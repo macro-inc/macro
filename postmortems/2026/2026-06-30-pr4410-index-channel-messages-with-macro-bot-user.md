@@ -12,7 +12,7 @@ paths:
   - "rust/cloud-storage/mention_utils/src/tests.rs"
   - "rust/cloud-storage/search_processing_service/src/process/channel.rs"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(search): index channel messages with Macro-bot user mentions
@@ -21,28 +21,24 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Channel messages containing a bot mention failed indexing and were missing from search.
 
 ## Root cause
 
-_not recorded_
+`ParsedUserMention` in `mention_utils/src/parse.rs` tried to decode the bot identifier as a branded user ID. `process_channel_message_update` propagated the parse error.
 
 ## Fix
 
-Channel messages containing a Macro-bot user mention failed to index (DLQ, never searchable): the mention `userId` is a bare bot UUID, which `BorrowedUserIdStr` rejected, failing the whole message parse. Adds `BorrowedPrincipal` (User|Bot) in `macro_user_id` so a mention id resolves to a bot via the `bot_id` crate (accepts both `bot|<uuid>` and the bare UUID already in stored content), and makes `process_channel_message_update` log + index raw content on a parse error instead of erroring the pipeline.
-
-Existing affected messages are already DLQ'd — after deploy they need a channel reindex (`POST /internal/backfill/channels` on search_processing_service) to become searchable.
+`mention_utils` stores mention IDs as strings and formats mentions with the supplied display field. The channel processor logs parsing failures and indexes raw content so one invalid mention does not drop the message.
 
 ## How it was found
 
-_not recorded_
+The PR body records affected messages in the indexing dead-letter queue.
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `rust/cloud-storage/mention_utils/src/tests.rs`
+`rust/cloud-storage/mention_utils/src/tests.rs` adds bot mention coverage and updates user mention assertions for the string ID.
 
 ## Prior art
 
-_not recorded_
+None found.

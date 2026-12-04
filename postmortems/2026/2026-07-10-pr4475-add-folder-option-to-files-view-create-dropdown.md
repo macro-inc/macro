@@ -7,7 +7,7 @@ crates: []
 paths:
   - "js/app/packages/app/component/next-soup/soup-view/soup-view-create-button.tsx"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(files): add Folder option to Files view create dropdown
@@ -16,26 +16,25 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+The Files view's Create dropdown had no Folder option.
 
 ## Root cause
 
-Reported by Evan in #bug-reports (2026-07-02): *"no option to create a folder in `Files` create dropdown."*
-
-Folder creation already exists everywhere else — the global launcher (`CREATABLE_BLOCKS` has a Folder entry), the in-folder `ProjectCreateMenu`, and the Files empty state all offer it — so this was just an omission from this one view's allowlist. The option reuses the existing `runCreateAction('project')` plumbing and `EntityIcon` lookup; no new code paths.
+The `documents` entry in `VIEW_CREATE_BLOCKNAMES` omitted the `project` block type.
 
 ## Fix
 
-Adds a **Folder** entry to the Files view's create dropdown by including `'project'` in the `documents` allowlist in `VIEW_CREATE_BLOCKNAMES` (`soup-view-create-button.tsx`).
+`soup-view-create-button.tsx` includes `project` in the Files allowlist. The Folder
+option uses the existing `runCreateAction` path.
 
 ## How it was found
 
-_not recorded_
+A user reported that the Files Create dropdown did not offer folder creation.
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

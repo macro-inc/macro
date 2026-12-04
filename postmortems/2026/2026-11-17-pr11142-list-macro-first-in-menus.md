@@ -16,7 +16,7 @@ paths:
   - "apps/web/src/lib/core/util/freshSort.ts"
   - "docs/agent-guide/navigation.md"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(mentions): list Macro first in @ menus
@@ -25,21 +25,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+The built-in assistant appeared below people in channel and Discussion mention menus.
 
 ## Root cause
 
-#11095 gave assignee menus and @ menus one order: you, people, then agents with Macro first among them. In @ menus that put Macro below every person, in channel composers (where it used to be first) as well as in Discussion inputs. Mentioning Macro is how people call the agent, so @ menus should list it first. Assignee menus keep #11095's order.
+The shared people-before-agents ordering was applied identically to assignee and mention menus.
 
 ## Fix
 
-The rule stays in one place, `@core/user/people-before-agents`. Its helpers take a `MenuOrder` with `viewerId` and an explicit `mention` option instead of a bare viewer id:
-
-- `peopleBeforeAgents(rows, id, { viewerId, mention: true })` lists Macro, then you, then people, then the other agents and bots. Without `mention` the order is unchanged: you, people, then agents with Macro first.
-- `placeAgentsAfterPeople` / `rankAgentsAfterPeople` (searching) put Macro at the top while its name starts with the query (`m`, `ma`, `mac`, `macro`), even above a person whose first name is the query. When the query only appears inside the name (`cro`), Macro is placed like any other agent, after the people who match as well. Other agents keep #11095's rule: never above a person who matches as well, and agents that match only by scattered letters are dropped.
-- `useUsersMention` passes `mention: true` in both modes, scoped (channel participants plus the built-in agents) and directory (Discussion inputs). Phones pin the hook's first rows above the blended list, so Macro is also the first pinned row there.
-
-Both Macro bot ids count as Macro; the mention menu only ever shows one of them.
+Add a mention-specific order to `people-before-agents` and pass it from `useUsersMention`. Put the built-in assistant first for blank queries and matching prefixes, while retaining the existing order in assignee menus.
 
 ## How it was found
 
@@ -47,11 +41,8 @@ _not recorded_
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `apps/web/src/lib/core/component/LexicalMarkdown/component/menu/MentionsMenu/hooks/useUsersMention.test.ts`
-- `apps/web/src/lib/core/user/people-before-agents.test.ts`
+Update `people-before-agents.test.ts` and `useUsersMention.test.ts` for the two menu policies.
 
 ## Prior art
 
-_not recorded_
+- [#11095](https://github.com/macro-inc/macro/pull/11095): Introduced the shared assignee and mention ordering that moved the assistant down.

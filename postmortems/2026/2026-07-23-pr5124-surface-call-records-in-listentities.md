@@ -33,7 +33,7 @@ paths:
   - "services/document_cognition_service/src/main.rs"
   - "services/mcp_service/src/context.rs"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(calls): surface call records in ListEntities
@@ -42,15 +42,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+ListEntities did not return call records, including when filtering by call tags or properties.
 
 ## Root cause
 
-_not recorded_
+The AI-tools Soup service was constructed with a no-op call query service.
 
 ## Fix
 
-The AI-tools soup was constructed with the no-op call query service, so ListEntities never returned call records (and call tag/property filtering never ran). Wired the real CallRecordQueryServiceImpl into every soup composition root and removed the redundant ListCallRecords tool so ListEntities is the single path for listing and tag-filtering calls.
+Soup composition roots use `CallRecordQueryServiceImpl`, and the redundant ListCallRecords tool is removed. `generate-dcs-tools.ts` also strips optional schema defaults that made generated tool inputs required.
 
 ## How it was found
 
@@ -58,10 +58,8 @@ _not recorded_
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `crates/soup/src/domain/service/tests.rs`
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

@@ -7,7 +7,7 @@ crates: []
 paths:
   - "js/app/packages/app/component/split-layout/SplitLayout.tsx"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(splits): fix no focused split after close first
@@ -16,15 +16,19 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Closing the first split could leave the layout without a focused split even when another
+split remained.
 
 ## Root cause
 
-_not recorded_
+`findNextSplitToActivate` in `SplitLayout.tsx` treated index zero as evidence that the
+closed split was the only one.
 
 ## Fix
 
-_not recorded_
+`js/app/packages/app/component/split-layout/SplitLayout.tsx` now takes the remaining
+split at index zero when the first split closes. For other positions, the focus tracker
+still chooses the split immediately to the left.
 
 ## How it was found
 
@@ -32,8 +36,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

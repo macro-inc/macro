@@ -10,7 +10,7 @@ paths:
   - "rust/cloud-storage/channels/src/outbound/pg_channels_repo.rs"
   - "rust/cloud-storage/channels/src/outbound/pg_channels_repo/tests.rs"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(channels): exclude attachments from deleted messages
@@ -19,15 +19,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+The channel attachments endpoint showed attachments from soft-deleted messages.
 
 ## Root cause
 
-_not recorded_
+The channel-level attachment query in `pg_channels_repo.rs` joined messages without filtering their `deleted_at` column.
 
 ## Fix
 
-_not recorded_
+The query excludes soft-deleted messages. The message-level attachment lookup remains covered separately, so a deleted thread parent can still be represented in message listings.
 
 ## How it was found
 
@@ -35,10 +35,8 @@ _not recorded_
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `rust/cloud-storage/channels/src/outbound/pg_channels_repo/tests.rs`
+`rust/cloud-storage/channels/src/outbound/pg_channels_repo/tests.rs` adds `channel_attachments_exclude_deleted_messages` and updates the batch lookup test using the deleted-message fixture.
 
 ## Prior art
 
-_not recorded_
+None found.

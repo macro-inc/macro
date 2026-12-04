@@ -7,7 +7,7 @@ crates: []
 paths:
   - "rust/cloud-storage/teams/src/inbound/axum_router/middleware.rs"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(team): require write stripe subscription on team create
@@ -16,15 +16,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+A user with the professional-features permission could create a team without subscription write permission.
 
 ## Root cause
 
-_not recorded_
+The extractor in `teams/src/inbound/axum_router/middleware.rs` only checked `ReadProfessionalFeatures` in the create-team flow.
 
 ## Fix
 
-_not recorded_
+Require both `ReadProfessionalFeatures` and `WriteStripeSubscription` through `CREATE_TEAM_PERMISSION`. Return `MissingPermission` if either one is absent.
 
 ## How it was found
 
@@ -32,8 +32,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+- [#2164](https://github.com/macro-inc/macro/pull/2164): introduced the premium permission check on team creation.

@@ -16,7 +16,7 @@ paths:
   - "apps/web/src/lib/urql-solid/create-urql-query.test.tsx"
   - "docs/agent-guide/channels.md"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(graphql): preserve shared operation documents
@@ -25,15 +25,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+A later GraphQL request or cache lookup could use an operation name absent from its serialized query.
 
 ## Root cause
 
-Deep result reconciliation can mutate shared GraphQL operation documents while cached query text retains its earlier contents. Later requests and cache lookups can then use an operation name that does not exist in their serialized document.
+In `lib/urql-solid/create-base-query.ts`, deep reconciliation mutated shared operation documents while cached query text still described the original document.
 
 ## Fix
 
-Publish data and metadata in one batch so effects observe current data and loading flags together. Reconcile result data only. Replace changed operation metadata so shared documents and cached request identities remain consistent.
+Reconcile result data only and replace changed operation metadata. Batch publication so consumers see data and loading flags together.
 
 ## How it was found
 
@@ -41,15 +41,8 @@ _not recorded_
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `apps/web/src/lib/urql-solid/browser-test/documents.browser.e2e.ts`
-- `apps/web/src/lib/urql-solid/browser-test/harness.tsx`
-- `apps/web/src/lib/urql-solid/browser-test/index.html`
-- `apps/web/src/lib/urql-solid/browser-test/playwright.config.ts`
-- `apps/web/src/lib/urql-solid/browser-test/vite.config.ts`
-- `apps/web/src/lib/urql-solid/create-urql-query.test.tsx`
+Add ownership and settled-state cases in `create-urql-query.test.tsx` and add desktop and iPhone browser coverage in `browser-test/documents.browser.e2e.ts`.
 
 ## Prior art
 
-_not recorded_
+None found.

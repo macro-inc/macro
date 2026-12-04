@@ -8,7 +8,7 @@ paths:
   - "js/app/packages/app/component/next-soup/filters/query-filters.ts"
   - "rust/cloud-storage/models_search/src/unified.rs"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(search): emails not excluded using nil thread id
@@ -17,15 +17,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Emails could still appear in search views that intended to exclude them.
 
 ## Root cause
 
-_not recorded_
+The email exclusion sentinel was checked in `recipients`, while email threads have their own ID filter.
 
 ## Fix
 
-This updates the search filter parsing to check `email_thread_ids` rather than `recipients` for nil uuid instead to make it consistent with the checks for the other entity types
+`query-filters.ts` sends the exclusion sentinel in `email_thread_ids`. Search filter parsing checks that field consistently with the entity ID filters.
 
 ## How it was found
 
@@ -33,8 +33,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+- [#2534](https://github.com/macro-inc/macro/pull/2534): Earlier search fix that excluded noise email results.

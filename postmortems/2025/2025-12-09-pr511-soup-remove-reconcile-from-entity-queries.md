@@ -7,7 +7,7 @@ crates: []
 paths:
   - "js/app/packages/macro-entity/src/components/Provider.tsx"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix?(soup): remove reconcile from entity queries
@@ -16,20 +16,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Switching tabs incurred a quadratic reconciliation step on every entity query fetch.
 
 ## Root cause
 
-_not recorded_
+`Provider` set a `reconcile` default on entity queries that called `find` on the old array for each new entity and ran `deepEqual` on matches.
 
 ## Fix
 
-Every entity query would need to perform an O(n^2) reconcile step for every fetch, which I believe was causing performance issues when switching tabs.
-
-
-
-- This query client will be consolidated anyway soon.
-- Seems like this reconcile was here to try and ensure referencial stability, but don't think it is needed.
+`Provider.tsx` removes `reconcile` from the entity query defaults. Fetches skip that nested scan, and `_reconcileEntities` remains in the file as a reference.
 
 ## How it was found
 
@@ -37,8 +32,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

@@ -8,7 +8,7 @@ paths:
   - "rust/cloud-storage/comms_service/src/channel_permissions.rs"
   - "rust/cloud-storage/macro_db_client/src/share_permission/channel_permission/create.rs"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(entity_access): channel share
@@ -17,15 +17,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Channel share permission updates could leave their changes uncommitted or split across different database connections.
 
 ## Root cause
 
-_not recorded_
+`update_channel_share_permission` in `channel_permissions.rs` inserted permissions using the pool and did not explicitly commit the surrounding transaction.
 
 ## Fix
 
-_not recorded_
+`channel_permissions.rs` passes the transaction connection to `insert_channel_share_permission` and commits it before continuing. `create.rs` accepts a generic PostgreSQL executor so the insert can run on that connection.
 
 ## How it was found
 
@@ -33,8 +33,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

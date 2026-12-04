@@ -11,7 +11,7 @@ paths:
   - "apps/web/src/components/view-shell/ViewCreateButton.test.tsx"
   - "apps/web/src/components/view-shell/ViewCreateButton.tsx"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(desktop): stop create menus from leaking unowned Solid computations
@@ -20,25 +20,24 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Opening or closing a view's New menu could log Solid warnings about computations created outside a root.
 
 ## Root cause
 
-Fixes Desktop Factory issue df-56: Opening or closing a view's New create menu logs Solid 'computations created outside a createRoot' warnings
+Conditional JSX tooltip and disabled props created memos when event handlers read them outside a component owner.
 
 ## Fix
 
-`ViewCreateButton` passed its tooltip as a conditional JSX expression, and Kobalte triggers pass `Button` a conditional `disabled`; Solid compiles both into getters that create a memo on every read, and Tooltip and Button read them from event handlers outside any root. The tooltip now comes from a plain accessor, and Button memoizes its `unavailable` state under the component, so those handlers read cached values.
+`ViewCreateButton.tsx` supplies a plain tooltip accessor. `Button.tsx` memoizes its unavailable state under the component owner before handlers use it.
 
 ## How it was found
 
-_not recorded_
+The warning was reproduced in the native Linux app.
 
 ## Prevention
 
-- **Run after the fix (passes):** `/home/eric/state/factories/desktop-factory/log/fixes/df-56/evidence/after-native.json` (same native session and steps): 0 warnings on open and close for the Tasks, Drive, Calendar and Customers create menus, through the task composer and Ctrl+K, and the stack hook records none.
-- **Checks:** `just check`, `bun run type-check`, `bunx vitest run src/components/ui src/components/view-shell` (369 tests, including the new `ViewCreateButton.test.tsx` and a new Button key-handler test)
+`Button.test.tsx` and `ViewCreateButton.test.tsx` cover event-handler reads without unowned computations.
 
 ## Prior art
 
-_not recorded_
+None found.

@@ -23,7 +23,7 @@ paths:
   - "crates/email_api_client/src/outbound/outlook/calendar/test/sync.rs"
   - "crates/macro_db_client/migrations/20261105222458_outlook_members_reader_revision.sql"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(calendar): import Outlook series whose meetings moved
@@ -32,38 +32,24 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Some recurring Outlook series disappeared from the calendar after sync skipped them for missing original occurrence times.
 
 ## Root cause
 
-Since #9573 shipped, production Outlook calendars no longer block on one unreadable event, but the skip warning fires on recurring series: 188 of 189 skips name `instances.originalStart`. Each skipped series is missing from its calendar.
-
-Graph leaves `originalStart` out of `GET /me/events/{id}/instances` unless the request selects it, even though its reference says it is returned for occurrences and exceptions. Macro sent no `$select`. On dev every stored occurrence of the test mailbox's Outlook series has no original start, which only happens when Graph sends none; Microsoft's Q&A threads report the same and that `$select=originalStart` brings it back. Occurrences fell back to their own start without complaint. An exception, though, cannot be paired with the slot it replaces without it, so the normalizer rejected the whole series. Any series with a moved or edited meeting in the window was skipped. The dev mailbox has no such meeting, so dev never skipped.
-
-The same request backs `instance_at`, which finds one meeting of a series by its original start for editing, answering, deleting, ending a series at a meeting and inviting to one meeting. With no `originalStart` it matched nothing, so these were most likely broken in production for every Outlook series: an edit, answer, invitation or end of series failed as if the meeting were gone, and deleting one meeting reported success without deleting it.
-
-The skips repeat on secondary calendars: Graph v1.0 has no delta for them, so each round lists and reads every event again, imported ones included. Primary calendars use delta and skipped each series once. A skipped series there is not read again until it changes, so a parser fix alone would not bring it back.
+The Graph instances request did not explicitly select `originalStart`, so exceptions could not be matched and the adapter rejected the series. Primary delta sync would not revisit an unchanged skipped series.
 
 ## Fix
 
-- `instances` now selects `INSTANCE_PROPERTIES`: every property Graph's v1.0 `event` returns by default, plus `originalStart`. A `$select` returns only what it names, and the replacement flow copies nearly every property of an occurrence, so the list is the whole default set rather than what the normalizer reads.
-- An exception Graph still returns without `originalStart` no longer hides its series. It is left out and the rest of the series imports. Precedent: Google sync never shows an exception it cannot pair with its original start (`map_upsert` and `map_snapshot` refuse it), and #9573 keeps one unreadable item from hiding what can still be shown. The two causes now report different `rejected_field` labels: `instances.originalStart.missing` for an exception without one, `instances.originalStart` for a value Macro cannot parse, which still rejects the series.
-- Each event a sync step reads is stamped with the worker's `OutlookCalendarReader::READER_REVISION` (now 1) in `calendar_outlook_members.reader_revision`. A delta round also reads again the listed events that have no stored copy and were last read by an older revision, or by a build before revisions (NULL). A member it finds with a stored copy is stamped instead, so quiet polls check each member once. After this deploys, each primary calendar reads again only the series an older build skipped, once, on its next round. A skip by this build costs no further read until the event changes or the revision rises. Workers of the previous build still running during the rollout stamp nothing, so a series one of them skips is read again on a later round. Secondary calendars need nothing extra: their next round reads every event anyway.
-
-```
-before:  instances (no $select) -> exception has no originalStart -> Rejected -> series skipped, every round on secondary calendars
-after:   instances ($select ... originalStart ...) -> exception pairs with its slot -> series imported
-         primary calendar, next delta round: members without a copy, read by an older revision -> read again once
-```
+Select the normal instance fields plus `originalStart` and skip unreadable exceptions individually. Track Outlook reader revisions so delta sync retries previously unreadable members without stored copies.
 
 ## How it was found
 
-_not recorded_
+Production skip telemetry overwhelmingly identified the missing instances original-start field.
 
 ## Prevention
 
-_not recorded_
+Add Graph sync, mutation and normalization cases in `email_api_client/src/outbound/outlook/calendar` tests and revision tracking coverage in `calendar_events/src/outbound/pg/test/outlook.rs`.
 
 ## Prior art
 
-_not recorded_
+- [#9573](https://github.com/macro-inc/macro/pull/9573): Earlier change to skip unreadable Outlook events without blocking calendar sync.

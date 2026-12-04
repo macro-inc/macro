@@ -20,7 +20,7 @@ paths:
   - "services/email_service/src/outbound/inbox_connection/test.rs"
   - "services/email_service/src/outbound/inbox_connection/transactions.rs"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(email): connect a Gmail inbox a deleted account still holds without a 500
@@ -29,43 +29,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Connecting Gmail could offer to share a deleted account's inbox, then fail or attach to a mailbox already being purged.
 
 ## Root cause
 
-Deleting an account removes its profile at once and its inboxes later,
-asynchronously. In between, connecting a Gmail inbox that account held found
-its leftover link, offered "Share this inbox?", and the share failed with a 500
-("Failed to add inbox") on every retry: the share path read the deleted owner's
-organization with `fetch_one` and got `RowNotFound`.
-
-A Gmail link whose disconnect or purge had started was also offered for
-sharing, and the share succeeded: the user was told the inbox connected while
-the link it attached to was being purged.
-
-This is the Gmail half of #11412, which fixed the same cases on Outlook.
+The connection flow acted on existing links without checking whether their owners or mailbox data were being removed.
 
 ## Fix
 
-A held Gmail link is *departing* when its removal has started or its owner's
-account is gone (the deleted account's purge will remove it). The Gmail connect
-path (`crates/email/src/domain/mailbox/connection/gmail.rs`) never attaches to
-a departing link:
-
-```
-grant reconnect / delegate / share finds a departing link -> INBOX_BEING_REMOVED (coded 400)
-share finds a live link                                    -> share prompt, then Promote (unchanged)
-Promote finds the link departing under its row lock         -> INBOX_BEING_REMOVED
-```
-
-Outlook takes a deleted account's link over (#11412). Gmail can't do the
-equivalent by connecting a second link beside the dying one: Gmail keeps one
-push watch per mailbox, the old link's teardown stops it (with a cached token),
-and pushes route to one link per address. A takeover would need new credential,
-watch and history-cursor handling, so the connect waits for the purge and
-succeeds once the old link is gone. `INBOX_BEING_REMOVED` and its app notice
-("This inbox is still being removed. Try again in a few minutes.") come from
-#11412.
+`connection/gmail.rs` checks link departure for sharing, delegation, and reconnect. The repository checks again under the promotion lock and returns `InboxBeingRemoved` while cleanup is pending.
 
 ## How it was found
 
@@ -73,8 +45,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+`crates/email/src/domain/mailbox/connection/test.rs` and `services/email_service/src/outbound/inbox_connection/test.rs` cover departing links.
 
 ## Prior art
 
-_not recorded_
+- [#11412](https://github.com/macro-inc/macro/pull/11412): fixed the corresponding Outlook connection cases.

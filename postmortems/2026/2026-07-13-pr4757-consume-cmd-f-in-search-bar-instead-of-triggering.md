@@ -8,7 +8,7 @@ crates:
 paths:
   - "apps/web/src/features/next-soup/soup-view/filters-bar/soup-view-search-bar.tsx"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(soup): consume cmd+f in search bar instead of triggering browser find
@@ -17,15 +17,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Pressing Command-F while the Soup or email search bar was focused opened the browser's Find UI.
 
 ## Root cause
 
-_not recorded_
+The search bar shortcut lacked `runWithInputFocused`, so the app skipped it while the editor had focus.
 
 ## Fix
 
-The soup/email search bar's `cmd+f` handler lacked `runWithInputFocused`, so pressing cmd+f while already focused in the search bar was skipped and fell through to the browser's native find. Adds `runWithInputFocused: true` so the event is consumed (and re-selects the query on cmd+f).
+Enable that option in `soup-view-search-bar.tsx`. Have the shortcut select the search query in the Lexical editor.
 
 ## How it was found
 
@@ -33,8 +33,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

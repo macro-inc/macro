@@ -22,7 +22,7 @@ paths:
   - "crates/skills/src/domain/selection.rs"
   - "crates/skills/src/domain/selection/test.rs"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(agent-inmem): route SDK docs on the previous user message too
@@ -31,18 +31,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Short follow-up prompts could lose the SDK docs selected for the previous turn, making the agent search for tools again.
 
 ## Root cause
 
-SDK doc routing for code-mode agent turns ranked entities on the latest user message only. A follow-up such as "yes" or "now do the same for the other one" selected no entities, so the model lost the SDK docs it had used the turn before and went looking for tools instead. Skill routing already reads the previous user message for this reason.
+SDK documentation routing ranked candidates against only the newest user message.
 
 ## Fix
 
-- `RoutingRequest { latest, previous }` moves from `skills` (`SkillRequest`) to `cognition::domain`, which both routers already use, with one `decision_input` that builds Jev's input. `drive_turn` builds one request and passes it to both skill and SDK doc routing.
-- SDK doc routing now sends the previous user message as `previousRequest`, like skill routing. `DescribeCodeTools`' task path has no conversation and sends none.
-- Both messages are clipped at skill routing's existing 8000-character limit.
-- Tests: a follow-up "now do the same for the other one" after a booking-link request loads the calendar entity's docs (it fails without the previous message), and the shared input's keys and clipping.
+Move `RoutingRequest` into the shared cognition domain and have `drive_turn` pass it to both skill and SDK documentation routing. Include the previous user message when building the SDK routing input.
 
 ## How it was found
 
@@ -50,8 +47,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+Update the SDK documentation routing tests and eval cases for the shared request shape.
 
 ## Prior art
 
-_not recorded_
+None found.

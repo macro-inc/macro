@@ -10,7 +10,7 @@ paths:
   - "rust/cloud-storage/macro_user_id/src/email.rs"
   - "rust/cloud-storage/macro_user_id/src/email/tests.rs"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(email): disallow single quote in email parser
@@ -23,11 +23,11 @@ _not recorded_
 
 ## Root cause
 
-_not recorded_
+The upstream identity provider accepted addresses the application email parser rejected, including a single quote in the local part.
 
 ## Fix
 
-_not recorded_
+Validate the email in `create_user_webhook.rs` before accepting user creation. Remove the single quote from the accepted local-part characters in both `email_validator` and `macro_user_id`.
 
 ## How it was found
 
@@ -35,10 +35,8 @@ _not recorded_
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `rust/cloud-storage/macro_user_id/src/email/tests.rs`
+Added rejection cases in `email_validator/src/lib.rs` and `macro_user_id/src/email/tests.rs`.
 
 ## Prior art
 
-_not recorded_
+None found.

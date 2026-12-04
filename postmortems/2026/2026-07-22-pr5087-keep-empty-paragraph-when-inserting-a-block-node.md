@@ -8,7 +8,7 @@ crates:
 paths:
   - "apps/web/src/lib/core/component/LexicalMarkdown/utils.ts"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(editor): keep empty paragraph when inserting a block node into an empty doc
@@ -17,15 +17,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Pasting an image or inserting another block into an empty markdown document could leave nowhere to place the caret.
 
 ## Root cause
 
-_not recorded_
+`$insertNodesAndSplitList` used normal insertion, which could remove the editor's only empty paragraph when the inserted nodes could not merge with it.
 
 ## Fix
 
-Fixes the cursor becoming unplaceable when a decorator/block node (e.g. a pasted image, horizontal rule) is inserted into a doc containing only an empty paragraph, by inserting the new node before that paragraph instead of after it (macro-2499).
+Detect an anchor at the start of the only empty top-level element in `LexicalMarkdown/utils.ts`. Splice the new nodes before that element so it remains available for typing.
 
 ## How it was found
 
@@ -33,8 +33,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

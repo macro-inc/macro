@@ -13,7 +13,7 @@ paths:
   - "crates/macro_db_client/src/user/get_user_name/names_with_email.sql"
   - "crates/macro_db_client/src/user/get_user_name/tests.rs"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(contacts): read address-book names through the viewer's mailboxes
@@ -22,28 +22,24 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Name enrichment for a page of contact results could take seconds instead of milliseconds under some database statistics.
 
 ## Root cause
 
-The contact directory fills in a display name for every contact it returns, up to 500 per statement, and falls back to the viewer's own address book for people without a profile name. The statement joined `email_links` inside its per-contact subquery and filtered it by the viewer there. That left the planner two ways to find one address-book row: through the viewer's mailboxes, or by searching every mailbox's contacts for the address and discarding the rows that are not the viewer's. Which one it chose depended on what the `email_links` statistics say about the viewer.
-
-With statistics that overestimate the viewer's share of mailboxes, a custom plan took the second way: one trigram index search per requested contact, about 250,000 buffer hits and 2 to 3 seconds for a batch of 500, against about 3 ms through the viewer's mailboxes. A people search runs this statement once per page it scans, up to four times a request, and a change to people search in tabs without a local cache (#11705) is about to send more of those requests. This removes the slow plan before that change lands, so it should deploy first.
+The per-contact fallback joined `email_links` inside the lateral lookup, allowing a trigram search across other mailboxes before filtering by viewer.
 
 ## Fix
 
-The viewer's mailboxes are read once per statement into an array, and each contact's address-book name is an index probe on `(link_id, email_address)` for those mailboxes. The viewer no longer appears inside the per-contact subquery, so no estimate about them can change its plan. This is the shape the contact paging query already uses for its viewer.
+Materialize the viewer's mailbox IDs once in `names_with_email.sql` and look up each contact by mailbox ID and address. Use `query_file!` in `get_user_name.rs` with the same name precedence.
 
 ## How it was found
 
-_not recorded_
+Query plans reproduced roughly 250,000 buffer hits on a 500-contact batch with skewed statistics.
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `crates/macro_db_client/src/user/get_user_name/tests.rs`
+`macro_db_client/src/user/get_user_name/tests.rs` verifies mailbox-address index conditions under custom and generic plans.
 
 ## Prior art
 
-_not recorded_
+None found.

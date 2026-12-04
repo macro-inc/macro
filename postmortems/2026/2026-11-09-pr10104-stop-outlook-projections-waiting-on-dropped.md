@@ -26,7 +26,7 @@ paths:
   - "services/email_service/src/util/upload_attachment.rs"
   - "services/email_service/src/util/upload_attachment/test.rs"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(email): stop Outlook projections waiting on dropped upload claims
@@ -35,35 +35,24 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Outlook projection repeatedly deferred attachment effects without uploading the attachment or reporting its cause.
 
 ## Root cause
 
-The Outlook projection loop defers about 10.9k times a day with `defer_reason=effect`, and the rate is rising. The deferral logs no cause. Effect-deferred project spans had `outlook.attempts` up to 483 (median about 80), most of them sat at the 600 s backoff cap, and each took about 50 ms. So no upload ran at all: these were claims that never clear, not slow uploads.
-
-The cause is in the claiming queries. `new_email_document_atts` and `new_email_media_atts` set `upload_claimed_at` in a CTE and then return the claimed rows through an inner join on `from_contact_id`. That column is nullable: an Outlook draft has no sender. For such a message the attachment is claimed but never returned, so it is never uploaded. The projection then finds the claim pending and returns `MailboxError::Effect`. Three minutes later the existing stale-claim reclaim releases it, and the next attempt claims and drops it again, without end.
+The claim queries set `upload_claimed_at` before an inner sender join discarded sender-less draft rows.
 
 ## Fix
 
-```
-projection attempt
-  reclaim claims older than 3 min           (existing)
-  claim + return attachments
-    before: INNER JOIN sender  -> sender-less rows claimed, not returned
-    after:  LEFT JOIN sender   -> every claimed row is returned and uploaded
-  any claim still pending?  -> Effect(AttachmentUploadPending { attachment_id, claim_age_seconds })
-```
-
-Messages stuck today recover on their next retry: the reclaim releases their stale claims, and the fixed query returns those attachments.
+Use a left join and optional sender in the attachment upload queries so claimed rows are returned. Carry `EffectFailure` through projection telemetry with the effect and opaque attachment ID.
 
 ## How it was found
 
-_not recorded_
+Projection logs showed repeated effect deferrals and backoff without corresponding uploads.
 
 ## Prevention
 
-_not recorded_
+The mailbox projection tests add `effect_deferrals_name_the_effect_and_its_attachment`.
 
 ## Prior art
 
-_not recorded_
+None found.

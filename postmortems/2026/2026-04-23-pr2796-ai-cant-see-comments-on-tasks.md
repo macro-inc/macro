@@ -70,7 +70,7 @@ paths:
   - "rust/cloud-storage/documents/src/outbound/pg_document_repo/tests.rs"
   - "rust/cloud-storage/github/src/domain/service/sync/test.rs"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(documents): ai cant see comments on tasks
@@ -79,15 +79,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+The AI document-reading tool could omit comments attached to tasks.
 
 ## Root cause
 
-_not recorded_
+The document service and repository did not expose threaded document comments to the read-content tool.
 
 ## Fix
 
-_not recorded_
+`documents/src/domain/ports.rs` adds `get_document_comments`, and the document service resolves it through the entity access receipt. The patch updates `read_content.rs` and the generated tool schemas alongside the new comment models.
 
 ## How it was found
 
@@ -95,10 +95,8 @@ _not recorded_
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `rust/cloud-storage/documents/src/outbound/pg_document_repo/tests.rs`
+`documents/src/outbound/pg_document_repo/tests.rs` adds repository coverage using `documents/fixtures/document_pdf_comments_and_highlights.sql`.
 
 ## Prior art
 
-_not recorded_
+None found.

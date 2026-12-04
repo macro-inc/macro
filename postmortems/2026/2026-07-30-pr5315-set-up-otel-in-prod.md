@@ -7,7 +7,7 @@ crates: []
 paths:
   - ".github/workflows/release-production.yml"
 severity: ci
-source: backfilled
+source: enriched
 ---
 
 # fix(otel): set up otel in prod
@@ -20,11 +20,14 @@ _not recorded_
 
 ## Root cause
 
-_not recorded_
+The production web release workflow did not supply the OpenTelemetry exporter and
+environment variables.
 
 ## Fix
 
-_not recorded_
+`.github/workflows/release-production.yml` sets `VITE_OTEL_EXPORTER_URL` and
+`VITE_OTEL_ENV` for the production web build. The build receives the production trace
+endpoint and environment label.
 
 ## How it was found
 
@@ -32,8 +35,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

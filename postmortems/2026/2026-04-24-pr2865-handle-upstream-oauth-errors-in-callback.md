@@ -10,7 +10,7 @@ paths:
   - "rust/cloud-storage/mcp_auth_proxy/src/domain/service.rs"
   - "rust/cloud-storage/mcp_auth_proxy/src/inbound/axum_router.rs"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(mcp): handle upstream oauth errors in callback
@@ -19,15 +19,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+An OAuth callback that returned an error without an authorization code could fail before the client received the provider error.
 
 ## Root cause
 
-_not recorded_
+The callback model in `mcp_auth_proxy/src/domain/models.rs` required a code and had no fields for the upstream error.
 
 ## Fix
 
-_not recorded_
+The callback model makes the code optional and accepts the error and description. The service returns upstream errors to the client through the saved redirect, and `axum_router.rs` responds with a bad request when both code and error are absent.
 
 ## How it was found
 
@@ -35,8 +35,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

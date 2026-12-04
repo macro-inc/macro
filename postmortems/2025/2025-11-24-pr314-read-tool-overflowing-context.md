@@ -16,7 +16,7 @@ paths:
   - "rust/cloud-storage/document_cognition_service/src/api/tools/mod.rs"
   - "rust/cloud-storage/document_cognition_service/src/main.rs"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(ai): read tool overflowing context
@@ -25,15 +25,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Reading a large channel transcript through the AI read tool could overflow the model context.
 
 ## Root cause
 
-_not recorded_
+`Read` in `ai_tools/src/read.rs` called `get_channel_transcript` with no time cutoff or message limit.
 
 ## Fix
 
-_not recorded_
+Cap channel transcripts at 300 messages and apply a seven-day cutoff by default. Expose `messages_since` for a different time window and retrieve single channel messages with zero surrounding messages. Update the tool schema and debug mock for the new input.
 
 ## How it was found
 
@@ -41,8 +41,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

@@ -15,7 +15,7 @@ paths:
   - "rust/cloud-storage/call_recording_preview_handler/scripts/package-ffmpeg.sh"
   - "rust/cloud-storage/call_recording_preview_handler/src/event.rs"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix: call recording preview handler
@@ -24,15 +24,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+The cloud storage deploy artifact omitted the call-recording preview Lambda's FFmpeg layer.
 
 ## Root cause
 
-_not recorded_
+`.github/scripts/build-cloud-storage-lambdas.sh` copied only `bootstrap.zip` from each Lambda output directory.
 
 ## Fix
 
-_not recorded_
+Copy the full Lambda output directory and require `ffmpeg-layer.zip` for the preview handler in the build script and deployment workflow. Wire the layer artifact into the handler in `call-recording-preview-lambda.ts`.
 
 ## How it was found
 
@@ -40,8 +40,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+The build script and `.github/workflows/deploy-cloud-storage-on-push.yml` check that the preview handler includes `ffmpeg-layer.zip`.
 
 ## Prior art
 
-_not recorded_
+None found.

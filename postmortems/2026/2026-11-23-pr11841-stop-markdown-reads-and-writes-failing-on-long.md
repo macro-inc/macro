@@ -15,7 +15,7 @@ paths:
   - "services/ai-editing-worker/src/spreadsheet/runtime.test.ts"
   - "services/ai-editing-worker/src/sync-document.ts"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(ai-editing-worker): stop markdown reads and writes failing on long notes
@@ -24,41 +24,24 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+SDK Markdown reads or writes could repeatedly return 502 for long-lived or long documents.
 
 ## Root cause
 
-SDK markdown reads and writes (`contentWithRevision` / `setContent`) fail for good on long-lived or long notes. The storage service answers 502 `read_failed` / `write_failed` because the editing worker's `POST /markdown` gets a 413 from sync-service in two ways:
-
-1. **Long history.** The worker loads the full `/state` snapshot, history included. Once that passes sync-service's 4 MiB limit, every read and write of the document fails, even when its current content is small.
-2. **Structural edits on long notes.** The block diff's LCS table is capped at 4M cells. When the changed span is longer than about 2000 blocks on each side (for example, two edits near opposite ends of a 3000-paragraph note), the whole span is removed and reinserted. That comes to about 300k operations, over sync-service's 100k-operation update limit.
-
-Over the last week, traces show about 100k failed markdown writes and 47k failed reads with this 413, spread across about 55 documents.
+The worker fetched complete snapshots with history, hitting the sync snapshot limit. Oversized LCS tables fell back to replacing the entire changed span, which could exceed the update operation limit.
 
 ## Fix
 
-```
-before: worker ── GET /state ───────────────► full snapshot + history  (> 4 MiB → 413)
-after:  worker ── GET /state?shallow=true ──► current content, same revision
-
-block diff: trim shared prefix/suffix ─► middle ≤ 4M cells: LCS (unchanged)
-                                       └► larger middle: Myers, ≤ 2000 changed blocks
-                                                        └► more: replace the middle (as before)
-```
-
-Shallow state carries the same editable revision. sync-service's own tests already show that updates built from it apply, and the Rust sync client already reads it this way.
+`sync-document.ts` requests shallow state. `markdown/body.ts` uses a bounded Myers diff for spans above the LCS limit, and the endpoint reports oversized writes as writes.
 
 ## How it was found
 
-_not recorded_
+Service errors showed HTTP 413 from sync underneath the failing Markdown endpoint.
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `services/ai-editing-worker/src/markdown/body.test.ts`
-- `services/ai-editing-worker/src/spreadsheet/runtime.test.ts`
+`services/ai-editing-worker/src/markdown/body.test.ts` adds a distant-edit regression for a large document.
 
 ## Prior art
 
-_not recorded_
+None found.

@@ -9,7 +9,7 @@ paths:
   - "tooling/xtask/crates/xtask_workflows/src/workflows/deploy_website.rs"
   - "tooling/xtask/crates/xtask_workflows/src/workflows/deploy_website/test.rs"
 severity: ci
-source: backfilled
+source: enriched
 ---
 
 # fix(ci): launch the website build's Chromium without the dev shell's LD_LIBRARY_PATH
@@ -18,26 +18,24 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Deploy Website prerendered its pages but failed when the homepage hydration check launched Chromium.
 
 ## Root cause
 
-_not recorded_
+The Nix dev shell reapplied `LD_LIBRARY_PATH` through `BASH_ENV`. Chromium then loaded Nix libraries requiring a newer system glibc.
 
 ## Fix
 
-_not recorded_
+`deploy_website.rs` generates a build step that runs `env -u LD_LIBRARY_PATH bun run build`. Chromium inherits the runner's normal library resolution.
 
 ## How it was found
 
-_not recorded_
+The first deployment after #7331 failed with a missing `GLIBC_ABI_GNU2_TLS` symbol.
 
 ## Prevention
 
-- `cargo test -p xtask_workflows` and `cargo x workflows --check` pass.
-- Only the generated `run:` line changed in `deploy_website.yml`.
-- The workflow only runs on `main` or by hand. To exercise it before merging, run `gh workflow run deploy_website.yml --ref synoet/fix-website-deploy-chromium -f environment=dev`. That deploys this branch, which is `main` plus this fix, to dev.
+`tooling/xtask/crates/xtask_workflows/src/workflows/deploy_website/test.rs` asserts the generated build command clears the library path.
 
 ## Prior art
 
-_not recorded_
+- [#7331](https://github.com/macro-inc/macro/pull/7331): Preceded the failing website deployment.

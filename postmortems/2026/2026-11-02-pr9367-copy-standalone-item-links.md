@@ -11,7 +11,7 @@ paths:
   - "apps/web/src/features/drive-view/components/DriveDetailView.tsx"
   - "docs/agent-guide/files.md"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(sharing): copy standalone item links
@@ -20,23 +20,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+A file link copied from Drive could include the surrounding split layout. A PDF location link could also carry unrelated URL parameters.
 
 ## Root cause
 
-Copying a file link from Drive can include the surrounding view and other
-open splits instead of just the selected item. PDF location links can also
-retain unrelated browser query parameters.
+The Drive copy action used the current view URL, and PDF location copying reused browser query state.
 
 ## Fix
 
-- Let Drive's header and Share dialog use the existing standalone item
-  link builder instead of copying the current browser URL.
-- Build PDF location links from the document identity and selected
-  location, preserving page coordinates and annotation targets without
-  unrelated view parameters.
-- Cover PDF links opened from another item and split layout, and document
-  standalone file-link behavior in the Files guide.
+Drive now uses the standalone item link builder. `block-pdf/signal/location.ts` builds the link from the document ID and selected page coordinates or annotation.
 
 ## How it was found
 
@@ -44,10 +36,8 @@ _not recorded_
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `apps/web/src/features/block-pdf/signal/location.test.ts`
+`block-pdf/signal/location.test.ts` covers location links from another item and split layout.
 
 ## Prior art
 
-_not recorded_
+None found.

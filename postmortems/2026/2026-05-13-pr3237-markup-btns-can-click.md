@@ -7,7 +7,7 @@ crates: []
 paths:
   - "js/app/packages/block-pdf/component/MarkupToolbar.tsx"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(pdf): markup btns can click
@@ -16,15 +16,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Clicks on PDF markup toolbar buttons could fail to trigger them.
 
 ## Root cause
 
-_not recorded_
+The wrapper in `js/app/packages/block-pdf/component/MarkupToolbar.tsx` stopped click propagation.
 
 ## Fix
 
-_not recorded_
+Remove the wrapper's `stopPropagation` handler. Button clicks can now reach delegated click handlers.
 
 ## How it was found
 
@@ -32,8 +32,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

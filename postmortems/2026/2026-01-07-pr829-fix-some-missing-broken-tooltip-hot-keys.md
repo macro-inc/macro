@@ -8,7 +8,7 @@ paths:
   - "js/app/packages/app/component/dock/Dock.tsx"
   - "js/app/packages/app/component/split-layout/components/SplitHeader.tsx"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(core): fix some missing/broken tooltip hot keys
@@ -17,15 +17,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+The dock settings tooltip omitted its keyboard shortcut, and the split-close tooltip showed an unrelated shortcut.
 
 ## Root cause
 
-_not recorded_
+In `Dock.tsx`, the settings tooltip was a plain string, while `SplitCloseButton` used the window-close token for a split control.
 
 ## Fix
 
-_not recorded_
+Render the settings label through `LabelAndHotKey` with `TOKENS.global.toggleSettings`. Drop the window-close token from the split-close label in `SplitHeader.tsx` and update the dock AI icon.
 
 ## How it was found
 
@@ -33,8 +33,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

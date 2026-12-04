@@ -30,7 +30,7 @@ paths:
   - "apps/web/src/lib/queries/soup/backfill.ts"
   - "docs/agent-guide/email.md"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(email): recover first-use offline drafts in discovery
@@ -39,20 +39,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+A first offline email draft could disappear from Drafts and mobile name search after the composer closed.
 
 ## Root cause
 
-A first-use offline email composer can save its text locally before sender metadata is available. Without a queued GraphQL save, that working copy has no thread/search record and disappears from the current Drafts view and mobile name search after closing the composer.
-
-Addresses [MACRO-3950](https://macro.com/app/tasks/01a16060-6455-76e5-a0d6-3f6dfaf11799).
+The composer could save locally before sender metadata was available. Without an enqueued GraphQL save, discovery lacked a thread or search record for the working copy.
 
 ## Fix
 
-- Warm the durable sending-account catalog alongside authenticated GraphQL backfill, before the first composer opens.
-- Reuse account-scoped working-copy recovery in the current Mail Drafts/search and mobile email Quick Access. Preserve inbox, alias, and facet filters, show local rows while remote discovery is pending, and prefer current local subjects over stale cached copies.
-- Report a failed server save of a locally saved draft as "Draft could not be synced" rather than "Failed to save draft"; saving itself stays silent. Reopen never-confirmed standalone working copies even when a server lookup returns 404, without marking temporary IDs read or overriding confirmed deletion and access errors.
-- Cover first-use discovery, offline reopening without a server thread, sender-catalog persistence, and retirement after synchronization. Update Mail and cache guidance.
+Authenticated backfill warms the durable sender catalog. Mail and Quick Access merge in account-scoped working copies, and `EmailThreadLoadGate.tsx` lets the composer reopen a never-confirmed local copy.
 
 ## How it was found
 
@@ -60,16 +55,8 @@ _not recorded_
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `apps/web/src/features/block-email/component/EmailThreadLoadGate.test.tsx`
-- `apps/web/src/features/email-thread/queries/offline-reply.test.ts`
-- `apps/web/src/features/email-view/queries/use-email-query.test.ts`
-- `apps/web/src/lib/core/context/quickAccess/QuickAccessSource.test.ts`
-- `apps/web/src/lib/graphql-cache/host/tauri-host.test.ts`
-- `apps/web/src/lib/queries/email/settings.test.ts`
-- `apps/web/src/lib/queries/soup/backfill.test.tsx`
+`apps/web/src/features/block-email/component/EmailThreadLoadGate.test.tsx`, `apps/web/src/features/email-view/queries/use-email-query.test.ts`, and `apps/web/src/lib/core/context/quickAccess/QuickAccessSource.test.ts` cover local reopening and discovery.
 
 ## Prior art
 
-_not recorded_
+None found.

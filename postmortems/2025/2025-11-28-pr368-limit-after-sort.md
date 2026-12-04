@@ -7,7 +7,7 @@ crates: []
 paths:
   - "rust/cloud-storage/models_pagination/src/cursor.rs"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(pagination): limit after sort
@@ -16,15 +16,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+A paginated response could leave out records that belonged on the page in the requested sort order.
 
 ## Root cause
 
-_not recorded_
+In `models_pagination/src/cursor.rs`, `iter.take(limit)` ran before the optional sort by cursor value. Anything after the limit was excluded from sorting.
 
 ## Fix
 
-fixes a bug where sorting was happening after limiting
+When `ensure_sort` is set, collect and sort the iterator before truncating it to `limit`. When no sort is requested, keep taking only the requested number of items.
 
 ## How it was found
 
@@ -32,8 +32,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

@@ -11,7 +11,7 @@ paths:
   - "docs/agent-guide/documents.md"
   - "docs/agent-guide/tasks.md"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(tasks): pin due date by default
@@ -20,18 +20,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Task due dates did not appear under the title without pinning them manually.
 
 ## Root cause
 
-Due dates are not visible below task titles by default, so the property must be pinned manually.
+The task defaults in `property/constants.ts` omitted `SYSTEM_PROPERTY_IDS.DUE_DATE`.
 
 ## Fix
 
-- Add Due Date to the default task pins alongside Status, Priority, and Assignees.
-- Preserve saved pin lists, including explicitly empty lists, and allow Due Date to be unpinned.
-- Update the Tasks and Documents guides to describe the defaults and saved-pin behavior.
-- Restore the task composer's missing `isTouchDevice` import in a separate commit to fix the integration typecheck failure.
+Add Due Date to the defaults and apply them only when no saved pin list exists. Restore the task composer's missing `isTouchDevice` import for the integration check.
 
 ## How it was found
 
@@ -39,8 +36,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

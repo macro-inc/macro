@@ -9,7 +9,7 @@ paths:
   - "js/app/packages/channel/Channel/ScrollToBottomOverlay.tsx"
   - "js/app/packages/channel/Channel/create-target-message-controller.ts"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(channel): fix scroll to bottom when mid pagination
@@ -18,15 +18,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Scroll to Bottom failed to reach the latest channel messages when the loaded window had more pages on both sides.
 
 ## Root cause
 
-_not recorded_
+`ScrollToBottomOverlay` directly scrolled the existing list. Around a target message, that list could end before the channel's latest messages.
 
 ## Fix
 
-- Fixes scroll to bottom button when you are in middle of both previous and next message pages.
+`Channel.tsx` clears the target-message state and resets the default messages query when the current window has a previous page. Otherwise, the callback scrolls the list to its end. `ScrollToBottomOverlay` delegates to that callback.
 
 ## How it was found
 
@@ -34,8 +34,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

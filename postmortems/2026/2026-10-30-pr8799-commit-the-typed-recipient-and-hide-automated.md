@@ -12,7 +12,7 @@ paths:
   - "apps/web/src/lib/core/component/RecipientSelector.tsx"
   - "docs/agent-guide/email.md"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(email-compose): commit the typed recipient and hide automated suggestions
@@ -21,50 +21,24 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Pressing Enter on a full typed recipient address could select a different suggested address. Exact human names could also rank beneath weaker matches.
 
 ## Root cause
 
-Depends on #8798 and includes its commits until it merges.
-
-Typing `sam@example.com` in To and pressing Enter committed `sam+123456@example.com`. Fuzzy search gives every hit the same score, so recency and length chose the first suggestion, and the typed address was appended after every match. Mail could go to someone other than the person typed.
-
-Typing `gab` left a contact named Gab Lee, on an `onmicrosoft.com` address, out of the top suggestions, below recent people whose names only contain "gab". The same-domain boost also followed the Macro login, so an Outlook inbox on another domain favored the login's colleagues.
-
-After Send refused an empty To, adding a recipient left "Please select at least one recipient" on screen until the next Send. Missing message and subject errors behaved the same.
-
-Recipient suggestions offered notification, bounce and no-reply mailboxes next to people.
+Fuzzy matches shared a score, so recency and length could promote a suggestion over the typed address. Same-domain ranking used the signed-in account instead of the sending inbox.
 
 ## Fix
 
-Search keeps freshSort's order, then sorts by match strength, stable within each group. The typed address is ranked with the results.
-
-```
-               query "sam@example.com"     query "gab"
-address        the typed address           (none)
-address-start  the typed address + ".au"   (needs "@")
-word-start     sam+123456@example.com      Gabriel Ortiz, Gab Lee
-other          ...                         Ana Ngabo, Vagabond Coffee
-```
-
-Send checks a table of requirements and remembers the first one the draft misses. Its error shows only while that requirement is still unmet.
-
-```
-Send -> first unmet { error, met } -> refused
-validationError(type) -> refused.error while refused.type == type and !refused.met()
-```
+Prioritize the typed address for commit and improve exact-name ranking in `RecipientSelector.tsx`. Use the active inbox for same-domain ranking and suppress automated suggestions.
 
 ## How it was found
 
-_not recorded_
+The PR body records a case where Enter selected an address with a different local part.
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `apps/web/src/features/email-compose/primitives/email-composer.test.ts`
-- `apps/web/src/lib/core/component/RecipientSelector.ranking.test.tsx`
+Updated `RecipientSelector.ranking.test.tsx` and `email-composer.test.ts`.
 
 ## Prior art
 
-_not recorded_
+None found.

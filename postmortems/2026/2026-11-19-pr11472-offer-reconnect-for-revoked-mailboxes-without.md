@@ -11,7 +11,7 @@ paths:
   - "docs/agent-guide/calendar.md"
   - "docs/agent-guide/setup-cards.md"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(calendar): offer reconnect for revoked mailboxes without calendar
@@ -20,32 +20,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+A revoked mailbox without calendar access showed Enable or Turn On instead of Reconnect in the calendar sidebar and settings.
 
 ## Root cause
 
-When a mailbox needs a full reconnect and also lacks calendar access, the
-calendar view says **Reconnect calendar**, but the calendar sidebar card said
-**Enable calendar** / **Turn on calendar** and the calendar settings menu said
-**Enable**. Their buttons already ask for email and calendar access together,
-so only the action they named was wrong.
+`toCalendarAccounts` checked missing calendar access before checking `needs_reauth`.
 
 ## Fix
 
-- `toCalendarAccounts` checks `needs_reauth` before missing calendar access,
-  the order the calendar view's setup status uses. A revoked mailbox offers
-  `reconnect` whether its calendar access was never granted, lost or turned
-  off. The consent each button requests is unchanged (mailbox and calendar,
-  for the same account). Every other state maps as before.
-- The card reads **Reconnect calendar** / "Reconnect <address> to resume
-  calendar sync." with **Reconnect calendar**, and the menu reads
-  **Reconnect**.
-- Behavior change: for a calendar the user turned off whose mailbox now needs a
-  full reconnect, the card and menu say Reconnect instead of Turn on, as the
-  calendar view already does. The button does the same as before: it reconnects
-  the mailbox and turns calendar back on.
-- Tests cover the three revoked cases; they fail on the old mapping.
-- The agent guide's calendar menu and setup card entries say so.
+The mapper prioritizes the revoked mailbox state and returns reconnect even when calendar access is missing or disabled. The sidebar card and settings action then use the reconnect labels.
 
 ## How it was found
 
@@ -53,10 +36,8 @@ _not recorded_
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `apps/web/src/features/calendar/hooks/use-calendar-accounts.test.ts`
+`apps/web/src/features/calendar/hooks/use-calendar-accounts.test.ts` covers the revoked cases.
 
 ## Prior art
 
-_not recorded_
+None found.

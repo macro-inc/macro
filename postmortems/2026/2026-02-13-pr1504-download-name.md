@@ -8,7 +8,7 @@ paths:
   - "js/app/packages/core/util/currentBlockDocumentName.ts"
   - "js/app/packages/service-clients/service-storage/util/filename.ts"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix: download name
@@ -17,15 +17,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+A downloaded document with an uppercase extension could receive a second extension.
 
 ## Root cause
 
-_not recorded_
+The formatter in `js/app/packages/service-clients/service-storage/util/filename.ts` used a case-sensitive suffix check.
 
 ## Fix
 
-_not recorded_
+Add the `caseInsensitiveSuffix` option to `formatDocumentName`. Enable it in `useBlockDocumentName` in `js/app/packages/core/util/currentBlockDocumentName.ts`.
 
 ## How it was found
 
@@ -33,8 +33,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+- [#785](https://github.com/macro-inc/macro/pull/785): fixed the document download path for unknown and code blocks that uses the same filename helpers.

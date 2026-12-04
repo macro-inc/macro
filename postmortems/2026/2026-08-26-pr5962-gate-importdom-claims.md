@@ -16,7 +16,7 @@ paths:
   - "packages/lexical-core/nodes/VideoNode.ts"
   - "packages/lexical-core/tests/mediaWrapperImport.test.ts"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(lexical): gate importDOM claims
@@ -25,29 +25,24 @@ source: backfilled
 
 ## Symptom
 
-Lexical's HTML importer picks a **single claimant per element** (ties go to the first-registered node) and **never falls back** when that claimant's conversion returns `null`. Several of our nodes claimed every `<div>` unconditionally and only checked their identifying marker inside the conversion function — so they swallowed every other node's divs: the element lost its conversion entirely and its structure was flattened on import.
-
-Most visible symptom (how this was found): reopening an email reply draft with the quoted thread appended lost the quote wrapper's `ClassedBlockNode` identity, so **"Hide quoted text" no-opped** after a draft save/reload, and the next send appended a **duplicate quote**.
+Reopening an email reply draft broke Hide quoted text. Sending the reply could append a second copy of the quote.
 
 ## Root cause
 
-_not recorded_
+Several Lexical nodes claimed unrelated divs before checking their markers. The importer selected one claimant and did not fall back when its conversion returned null.
 
 ## Fix
 
-_not recorded_
+Move the marker checks into the div claim callbacks of the paste, HTML, document card, and unknown mention nodes. Require a direct, single media child for image and video wrapper claims so ancestor containers keep their intended node type.
 
 ## How it was found
 
-_not recorded_
+The issue was observed when saving and reopening an email reply draft containing a quote.
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `apps/web/src/features/block-email/util/appendedReplyRoundTrip.test.ts`
-- `packages/lexical-core/tests/mediaWrapperImport.test.ts`
+`apps/web/src/features/block-email/util/appendedReplyRoundTrip.test.ts` checks quoted-reply HTML export and import. `packages/lexical-core/tests/mediaWrapperImport.test.ts` checks media wrapper imports.
 
 ## Prior art
 
-_not recorded_
+None found.

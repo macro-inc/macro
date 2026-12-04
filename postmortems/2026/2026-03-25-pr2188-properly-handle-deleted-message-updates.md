@@ -7,7 +7,7 @@ crates: []
 paths:
   - "js/app/packages/queries/channel/sync.ts"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(new-channels): properly handle deleted message updates
@@ -16,15 +16,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Deleted channel messages could remain visible when the client processed a message update.
 
 ## Root cause
 
-_not recorded_
+In `queries/channel/sync.ts`, `handleCommsMessage` treated update payloads as inserts without checking `deleted_at`.
 
 ## Fix
 
-_not recorded_
+When `deleted_at` is present, resolve the target and remove it from its caches. For live updates, replace the cached state while preserving attachments, or insert the message if it is missing.
 
 ## How it was found
 
@@ -32,8 +32,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

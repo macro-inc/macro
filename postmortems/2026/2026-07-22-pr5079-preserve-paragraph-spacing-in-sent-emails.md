@@ -10,7 +10,7 @@ paths:
   - "apps/web/src/features/block-email/util/flattenConsecutiveParagraphs.ts"
   - "apps/web/src/features/block-email/util/prepareEmailBody.ts"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(email): preserve paragraph spacing in sent emails
@@ -19,30 +19,25 @@ source: backfilled
 
 ## Symptom
 
-Bug report: paragraphs written in the email composer arrive with all their vertical spacing removed — the recipient (e.g. Gmail) sees every paragraph collapsed onto consecutive lines.
-
-**Why:** the compose editor renders each `<p>` with a visible vertical gap (`my-4` in the markdown editor theme), so a single Enter looks like a paragraph break with a blank-line-sized gap. But before sending, `flattenConsecutiveParagraphs` (added in #1078, when the editor had no paragraph margins) rewrites runs of `<p>`s into a single `<div>` joined by **one** `<br>` each. On the wire that's just a line break, so the paragraph gap the sender sees never reaches the recipient. The theme change in #3645 made the editor spacing and the wire format disagree.
+Email recipients saw consecutive paragraphs without the vertical gaps visible in the composer.
 
 ## Root cause
 
-_not recorded_
+`flattenConsecutiveParagraphs` joined exported paragraphs with one line break, while the editor theme displayed paragraph margins.
 
 ## Fix
 
-Join non-empty consecutive paragraphs with two `<br>`s so a paragraph break renders as a blank line, matching what the sender sees in the editor. Empty paragraphs (explicit blank lines, exported by Lexical as `<p><br></p>`) keep contributing their own `<br>` with no extra separator, so intentional blank lines still stack proportionally.
-
-Also extracts `flattenConsecutiveParagraphs` from `prepareEmailBody.ts` into its own module (logic otherwise unchanged) so it can be unit-tested without pulling in the Lexical dependency graph, and adds tests covering paragraph joins, empty paragraphs, non-adjacent runs, media-only paragraphs, and inline markup.
+Extract `flattenConsecutiveParagraphs` from `prepareEmailBody.ts` and use two breaks between non-empty paragraphs. Explicit empty paragraphs keep their own break without another separator.
 
 ## How it was found
 
-_not recorded_
+A bug report described paragraphs arriving on consecutive lines.
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `apps/web/src/features/block-email/util/flattenConsecutiveParagraphs.test.ts`
+Added paragraph spacing, explicit blank line, separate run, media, and markup cases in `flattenConsecutiveParagraphs.test.ts`.
 
 ## Prior art
 
-_not recorded_
+- [#1078](https://github.com/macro-inc/macro/pull/1078): Introduced paragraph flattening for the outbound body.
+- [#3645](https://github.com/macro-inc/macro/pull/3645): Changed the editor paragraph spacing that the outbound body needed to match.

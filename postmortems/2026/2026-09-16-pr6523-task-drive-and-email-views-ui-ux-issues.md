@@ -15,7 +15,7 @@ paths:
   - "apps/web/src/features/tasks-view/components/TasksHeader.tsx"
   - "apps/web/src/features/tasks-view/tasks-view.tsx"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(web): task, drive, and email views ui/ux issues
@@ -24,15 +24,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+The split header could show a Return to Drive control for content outside Drive. Email and Tasks headers also used separate layouts.
 
 ## Root cause
 
-_not recorded_
+`SplitDriveReturnButton` keyed visibility only on the source list, without checking current split content.
 
 ## Fix
 
-_not recorded_
+Gate the return control on Drive-compatible content in `SplitHeader.tsx`. Add folder actions to `DriveBreadcrumbs.tsx` and update the Email and Tasks headers and detail views to use the view shell layout.
 
 ## How it was found
 
@@ -40,8 +40,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

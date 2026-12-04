@@ -15,7 +15,7 @@ paths:
   - "crates/search_service/src/api/search/unified.rs"
   - "services/document_storage_service/src/api/context.rs"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(search): use MacroAuthorizationExtractor
@@ -32,7 +32,7 @@ _not recorded_
 
 ## Fix
 
-_not recorded_
+Use `MacroAuthorizationExtractor` in the channel, simple unified, and unified search handlers. Build the shared authorization state in the search service context and use the user identity from the extractor.
 
 ## How it was found
 
@@ -40,8 +40,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

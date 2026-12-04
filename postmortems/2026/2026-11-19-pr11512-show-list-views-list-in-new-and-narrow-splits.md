@@ -24,7 +24,7 @@ paths:
   - "docs/agent-guide/navigation.md"
   - "docs/agent-guide/notifications.md"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(view-shell): show list views' list in new and narrow splits
@@ -33,31 +33,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+A secondary Notifications split could show an empty preview behind Show navigation. Narrow desktop Chat could likewise show a conversation placeholder instead of its list.
 
 ## Root cause
 
-A split opened beside another started with its workspace navigation hidden at
-any width, while list views (Notifications) only fill a split with their list
-at 720px or narrower. A new Notifications split wider than 720px therefore
-showed an empty preview behind a **Show navigation** toggle. Desktop Chat had
-the same symptom at 720px or narrower: a layout rework dropped its `asideList`,
-so a narrow split showed "Select a conversation" behind the overlay toggle.
-
-The width breakpoint itself was already shared (ViewShell measures its own
-root against 720px); the disagreement came from the new-split default.
-
-Task: https://macro.com/app/task/01a1f4d6-6be0-7058-9db8-08fd17f70c0e
+Secondary splits initialized with navigation collapsed, and the Chat shell no longer declared its aside as a list.
 
 ## Fix
 
-Only the 720px breakpoint hides navigation automatically now:
-
-```
-split width   nothing open                  row open
-> 720px       list docked beside preview    list + preview (user may hide)
-<= 720px      list fills the split          preview fills it, Back -> list
-```
+`SplitPanel.tsx` starts secondary navigation open. `ViewShell` and Chat use the list-aside behavior so narrow splits give the collection list the full width.
 
 ## How it was found
 
@@ -65,16 +49,8 @@ _not recorded_
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `apps/web/src/components/app/split-layout/tests/SplitPanel-collection-navigation.test.tsx`
-- `apps/web/src/components/view-shell/ViewShell.test.tsx`
-- `apps/web/src/components/view-shell/browser-test/list-split.browser.e2e.ts`
-- `apps/web/src/components/view-shell/browser-test/list-split.html`
-- `apps/web/src/components/view-shell/browser-test/list-split.tsx`
-- `apps/web/src/features/channels-view/channels-view.test.tsx`
-- `apps/web/src/features/channels-view/components/rail/ChannelsRail.test.tsx`
+`apps/web/src/components/view-shell/browser-test/list-split.browser.e2e.ts` checks a secondary list split across the 720 px breakpoint.
 
 ## Prior art
 
-_not recorded_
+None found.

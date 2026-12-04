@@ -7,7 +7,7 @@ crates: []
 paths:
   - "js/app/packages/queries/properties/bulk.ts"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix: property status updates in soup after block-md change
@@ -16,26 +16,24 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+After changing a task property and returning to the unified list, the row still showed the old property value.
 
 ## Root cause
 
-_not recorded_
+`useBulkEntityPropertiesQuery` in `js/app/packages/queries/properties/bulk.ts` set `refetchOnMount: false`.
 
 ## Fix
 
-this fixes the issue where changing a property on a task and then going back to the unified list didn't update that property
-
-https://github.com/user-attachments/assets/1bdabf78-4e09-41ef-bef0-d6803bc9a713
+`useBulkEntityPropertiesQuery` removes the explicit disable setting. Stale property results can now refresh when the unified list mounts.
 
 ## How it was found
 
-_not recorded_
+The PR documents changing a task property and returning to the unified list.
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

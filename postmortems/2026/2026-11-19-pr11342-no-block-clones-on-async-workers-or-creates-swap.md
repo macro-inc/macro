@@ -33,7 +33,7 @@ paths:
   - "services/firecracker_host/src/outbound/zfs.rs"
   - "services/firecracker_host/src/outbound/zfs/test.rs"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(firecracker_host): no block clones on async workers or creates, swap only in RAM
@@ -42,32 +42,24 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Creating a computer could stall unrelated host requests for several seconds. The host also accepted swap configurations that could page VM memory to disk.
 
 ## Root cause
 
-- **Runtime stalls.** After every create, the agent refilled its spare disk sets by block-cloning a 68 GiB empty `/home` template (`copy_file_range`) on a tokio worker. That stalled the whole runtime for 2-10 s: a 404 lookup took 3.5 s and a create's PUT 9.7 s, while the launch itself took 1.4 s. perf caught a tokio worker inside `zfs_clone_range`.
-- **Block cloning on the create path.** That same template copy meant creates used ZFS block cloning, although the design is dataset clones only. The startup checks also left gaps: only the NixOS module checked the OpenZFS version and `zfs_bclone_wait_dirty`.
-- **No real swap guard.** No host configured swap, so the memory squeeze had nothing to swap to. The swap check only asked for `SwapTotal > 0`, so a swap file or partition passed it, and kernel reclaim or the squeeze could push guest memory to disk.
+Spare pool refill block-cloned a large home disk template on a Tokio worker, and the startup guard checked only the presence of swap.
 
 ## Fix
 
-```
-before:  create ── zfs clone golden@built ── copy_file_range(templates/home-68g.ext4) ──> home.ext4   (on an async worker)
-after:   create ── zfs clone golden@homes-<ts>   (the snapshot already holds home-<gib>g.ext4 per sold size)
-                   └─ keep home-<mine>g.ext4 as home.ext4 (new UUID), delete the other sizes
-```
+Prepare home disk variants in the golden dataset and create via dataset clones. Run remaining block clone operations on the blocking pool and enforce the supported swap and filesystem startup configuration.
 
 ## How it was found
 
-_not recorded_
+A profiler captured a Tokio worker in the ZFS clone path during the runtime stall.
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `nix/hosts/_nixos/firecracker-host-test.nix`
+Updated `firecracker_host/src/outbound/file_clone/test.rs`, `outbound/disks/test.rs`, and host probe and memory pressure coverage.
 
 ## Prior art
 
-_not recorded_
+None found.

@@ -7,7 +7,7 @@ crates: []
 paths:
   - "js/app/packages/notifications/components/DebouncedNotificationReadMarker.tsx"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(email): Marking email as seen not updating in soup
@@ -16,15 +16,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Marking an email as seen did not refresh its state in Soup.
 
 ## Root cause
 
-_not recorded_
+In `DebouncedNotificationReadMarker.tsx`, `EmailDebouncedReadMarker` gated the mutation on a matching notification and did not invalidate DSS queries on success.
 
 ## Fix
 
-_not recorded_
+Invoke the mutation from the debounced callback without the notification lookup. On success, invalidate queries whose key includes `dss` so Soup can fetch the new seen state.
 
 ## How it was found
 
@@ -32,8 +32,9 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+- [#770](https://github.com/macro-inc/macro/pull/770): It changed the unread guard in the same debounced mark-seen flow.
+- [#418](https://github.com/macro-inc/macro/pull/418): It addressed how the UI reflects the same mark-seen mutation.

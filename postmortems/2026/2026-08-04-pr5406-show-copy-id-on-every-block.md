@@ -9,7 +9,7 @@ paths:
   - "apps/web/src/features/next-soup/actions/make-copy-entity-id-action.ts"
   - "apps/web/src/features/next-soup/actions/use-block-entity-commands.ts"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(command): show Copy ID on every block
@@ -18,24 +18,24 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Copy ID was missing for email, call, or newly created blocks absent from Quick Access.
 
 ## Root cause
 
-_not recorded_
+In `use-block-entity-commands.ts`, the registration required a full entity from the recent-items cache even though copying only needed the block ID.
 
 ## Fix
 
-Copy ID was gated on resolving a full `EntityData` from Quick Access, a recents cache that never indexes emails or calls and misses items created moments ago — so the command silently disappeared, and with no keybinding the command menu is its only entry point. A block is keyed by its entity id, so copy that directly. Verified on an email opened by URL (previously missing, now present and copying the right id) and on a doc (unchanged).
+Add `executeById` to the copy action. Register the block command against its existing ID without requiring a cached entity.
 
 ## How it was found
 
-_not recorded_
+The PR body records reproducing the missing command on an email opened directly by URL.
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

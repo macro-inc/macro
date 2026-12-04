@@ -45,7 +45,7 @@ paths:
   - "docs/agent-guide/media/calls/android-incoming-call.png"
   - "docs/development/android.md"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(android): improve incoming calls and trace native call handling
@@ -54,21 +54,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Incoming Android calls used the active-call drawer on the lock screen. Answering from a notification with missing microphone permission could depend on a background receiver launching an activity.
 
 ## Root cause
 
-Incoming Android calls reused the active-call drawer on the lock screen. Answering from a notification could also depend on opening an activity from a background receiver when microphone access was missing.
+The incoming and active call surfaces shared presentation, and the notification answer action did not go straight to the call activity.
 
 ## Fix
 
-Keep the self-managed Android calling UI, with a full-screen incoming view and a standard notification fallback. Connected OpenTelemetry spans follow the call across the backend and native handoffs:
-
-```text
-call.push.send → call.incoming
-                  ├─ receipt / notification / activity
-                  └─ permission / answer → ring-status HTTP → LiveKit connect
-```
+Add a dedicated incoming-call screen and preserve the standard notification fallback. Route Answer to `CallActivity.kt` for the offered call and propagate tracing across the push, native activity, and connection.
 
 ## How it was found
 
@@ -76,10 +70,8 @@ _not recorded_
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `apps/web/src/observability/native-call-tracing.test.ts`
+`IncomingCallPresentationTest.kt`, `CallTracingTest.kt`, `CallOfferTest.kt`, and `crates/notification/src/outbound/mobile/payload/test.rs` cover native presentation, offers, and trace propagation.
 
 ## Prior art
 
-_not recorded_
+None found.

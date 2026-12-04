@@ -28,7 +28,7 @@ paths:
   - "packages/teammate/eval/world/self.ts"
   - "packages/teammate/eval/world/state.ts"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(teammate): label the charter's layers, answer in the reply when it can, and eval fixes
@@ -37,27 +37,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+The teammate prompt did not identify the owners of its charter layers. An evaluation also found that a simple checklist question was deferred to a later run.
 
 ## Root cause
 
-Prompt fixes from review, evals and the audit. First, the composed system prompt ran the packaged base rules straight into the teammate's own principles and its owner's `AGENT.md`, so nothing in it said whose each part was.
+The base, principles and owner instructions ran together in the composed prompt, and the reply guidance left quick-read questions open to deferral.
 
 ## Fix
 
-- `charter/intro.md` now opens the packaged base (L0) with `# From Macro, who made you`, plus a line saying these rules are Macro's, are the same for every teammate, and come before the teammate's principles and its owner's instructions.
-- `charter.ts` puts `# From your owner` before the text of `AGENT.md`. The principles layer keeps its own heading.
-- `PROMPTS.md` describes the layers and their headings, for the wake and for calls.
-- Reply first: in an eval on Pi, a teammate asked what was left on a checklist posted in a channel handed the question to a later task and replied "on it". `chat/reply.md` and `charter/running.md` now say that a message a few quick reads answer is answered in that run, and that its post is the answer. Only real work is handed over with `doLater`: anything that needs the computer, makes more than a small change, or takes more than a minute or two. The `chat-dm-checklist` eval case now fails a run that hands the question over.
-- From a full eval on Pi:
-  - A quick capability script, or one small action (the one email, message or task asked for), is answered in the reply run.
-  - A reply may look up who or what is meant before handing work over. It then asks which one in a line, or names its choice in the `ack`.
-  - The eval's chat stand-in now refuses a reply run's second post in one place, as the real chat does (`AlreadyAnswered`), so duplicate replies in the eval came from the stand-in. A test covers it.
-  - The "led with the answer" check counts a mention chip as one word, not its JSON.
-- `packages/teammate/AGENTS.md` and `crates/prompt/AGENTS.md` describe the charter's layers and the shared mention rules (from the audit).
-- The charter snapshots are regenerated.
-
-Stacked on #12903. It retargets to main once #12903 merges.
+Label the base and owner layers in `charter.ts` and its prompt files. Update reply guidance to answer questions achievable with a few quick reads and make the evaluation stand-in enforce a single reply.
 
 ## How it was found
 
@@ -65,11 +53,8 @@ _not recorded_
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `packages/teammate/eval/test/eval.test.ts`
-- `packages/teammate/eval/test/one-answer.test.ts`
+Update prompt snapshots and add reply coverage in `packages/teammate/eval/test/one-answer.test.ts`. Add a check that the shared mention rules match in `behavior/prompt/test/mention-tags.test.ts`.
 
 ## Prior art
 
-_not recorded_
+None found.

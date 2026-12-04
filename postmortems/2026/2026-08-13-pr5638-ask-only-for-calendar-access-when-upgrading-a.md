@@ -18,7 +18,7 @@ paths:
   - "services/authentication_service/src/api/link/gmail.rs"
   - "services/authentication_service/src/api/link/gmail/test.rs"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(auth): ask only for calendar access when upgrading a connected inbox
@@ -27,17 +27,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Adding calendar access to an already connected inbox re-requested mailbox permissions. The settings button could also leave calendar permission missing.
 
 ## Root cause
 
-_not recorded_
+`/link/gmail` exposed only an `include_calendar` flag, and the settings action used the mailbox reconnect path without requesting calendar access.
 
 ## Fix
 
-Adding calendar to an already-connected inbox now shows only the calendar permissions instead of re-consenting to Gmail and Contacts, via Google's incremental authorization — `/link/gmail` takes a `scopes` shape (`gmail`, `gmail_and_calendar`, `calendar`) in place of the `include_calendar` flag, and the calendar upgrade requests the calendar scopes plus the `openid email` the callback needs to resolve the account from the id_token.
-
-Also fixes the settings Enable calendar button, which called `onReconnect` and requested no calendar access at all, so it could never clear the `needs_calendar_permission` state that made it appear.
+The endpoint accepts explicit mailbox, combined, or calendar scope modes. The settings button and calendar-only upgrade use the calendar mode, with the identity scopes needed by the callback.
 
 ## How it was found
 
@@ -45,8 +43,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+`services/authentication_service/src/api/link/gmail/test.rs` updates OAuth scope tests for the explicit modes.
 
 ## Prior art
 
-_not recorded_
+- [#5602](https://github.com/macro-inc/macro/pull/5602): first restricted calendar scopes to explicit setup flows.

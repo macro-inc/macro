@@ -10,7 +10,7 @@ paths:
   - "js/app/packages/block-channel/hooks/channel.tsx"
   - "js/app/packages/core/component/LexicalMarkdown/utils.ts"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(channel): no more suspending!
@@ -19,15 +19,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+The channel block repeatedly entered its top-level Suspense fallback.
 
 ## Root cause
 
-_not recorded_
+`ChannelContextProvider` in `hooks/channel.tsx` created `useChannelQuery` within the block's Suspense subtree.
 
 ## Fix
 
-- Something about where channelQuery was being defined was causing suspense to constantly trigger
+`BlockChannel` in `Block.tsx` creates the query outside the Suspense subtree and passes it to the provider. The top-level fallback now logs when it mounts, and `MessageList.tsx` reads thread children through accessors.
 
 ## How it was found
 
@@ -35,8 +35,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

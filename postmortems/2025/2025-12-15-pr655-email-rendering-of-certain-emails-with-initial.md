@@ -11,7 +11,7 @@ paths:
   - "js/app/packages/block-email/util/parseEmailHTML.ts"
   - "js/app/packages/block-email/util/prepareEmailBody.ts"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix[email]: rendering of certain emails with initial style tags
@@ -20,21 +20,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Emails with leading style tags rendered incorrectly.
 
 ## Root cause
 
-_not recorded_
+The email HTML paths returned body HTML after DOM parsing, dropping style elements the parser had put in the head.
 
 ## Fix
 
-Emails with initial style tags were not being rendered correctly. Now they are. As an additional benefit we now support `@media (prefers-color-scheme)` rendering in emails, which gmail and superhuman do not.
-
-BEFORE:
-
-
-
-AFTER:
+Preserve head styles in `js/app/packages/block-email/util/parseEmailHTML.ts` and `EmailMessageBody.tsx`, including when the quoted reply is removed. Carry those styles into quoted content in `js/app/packages/block-email/util/prepareEmailBody.ts`.
 
 ## How it was found
 
@@ -42,8 +36,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

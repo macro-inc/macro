@@ -19,7 +19,7 @@ paths:
   - "packages/sdk/src/mentions.ts"
   - "packages/sdk/tests/mentions.test.ts"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(sdk): escape tag delimiters in mention tag JSON
@@ -28,15 +28,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+SDK-written document mentions could disappear when a title contained the mention's closing delimiter.
 
 ## Root cause
 
-_not recorded_
+`wrapXml` placed raw `JSON.stringify` output between the tags, but mention readers stop at the first closing tag.
 
 ## Fix
 
-`wrapXml` wrote `JSON.stringify` output straight between the mention tags, and every reader (the web `getDocumentMentions`, lexical-core's parsers and markdown import) takes everything up to the first closing tag. So a document named `</m-document-mention>` ended its mention early, the JSON failed to parse, and the mention was dropped. The SDK now writes `<`, `>` and `&` in the payload as `<`, `>` and `&`, which `JSON.parse` decodes back to the original text, matching what Rust's `mention_utils::serialize::tag_json` already does for `<` and `>`. Tests cover the SDK output and both parsers reading an escaped name; the code-mode bundle, its documentation JSON and the SDK reference are regenerated. The SDK version is not bumped, matching recent SDK changes. Left out: Rust's `mention_utils::serialize::document_mention` still serializes without `tag_json`, so markdown document mentions written by the backend keep the same gap.
+The SDK escapes angle brackets and ampersands in the JSON payload so the tag scanners see only the outer delimiters. JSON parsing restores the original title, and the generated SDK bundle and reference are refreshed.
 
 ## How it was found
 
@@ -44,12 +44,8 @@ _not recorded_
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `apps/web/src/lib/core/util/documentMentions.test.ts`
-- `packages/lexical-core/tests/mentions.test.ts`
-- `packages/sdk/tests/mentions.test.ts`
+`packages/sdk/tests/mentions.test.ts`, `packages/lexical-core/tests/mentions.test.ts`, and `apps/web/src/lib/core/util/documentMentions.test.ts` cover escaped output and decoding.
 
 ## Prior art
 
-_not recorded_
+None found.

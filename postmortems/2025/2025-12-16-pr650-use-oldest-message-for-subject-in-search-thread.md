@@ -11,7 +11,7 @@ paths:
   - "rust/cloud-storage/email_db_client/src/user_history/mod.rs"
   - "rust/cloud-storage/email_db_client/src/user_history/test.rs"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(email-service): Use oldest message for subject in search thread histories endpoint
@@ -20,15 +20,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Email search results could show a reply subject, including a `Re:` prefix, for the thread.
 
 ## Root cause
 
-_not recorded_
+`get_thread_summary_info` took the thread subject from the latest message used to build the summary.
 
 ## Fix
 
-Return the subject of the first (oldest) message of the email thread in the endpoint search uses to hydrate results. This will ensure the subject doesn't have any `Re:` s inside of it.
+`email_db_client/src/user_history/mod.rs` selects the thread subject separately from the first message, prioritizing non-drafts with a send time. Search hydration receives the original subject even when the latest message has a different one.
 
 ## How it was found
 
@@ -36,8 +36,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+`get_thread_summary_info_subject_is_from_earliest_message` in `email_db_client/src/user_history/test.rs` uses `email_db_client/fixtures/get_thread_summary_info.sql` to verify the original subject wins over the reply subject.
 
 ## Prior art
 
-_not recorded_
+None found.

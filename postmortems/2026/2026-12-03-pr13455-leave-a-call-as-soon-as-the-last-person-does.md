@@ -11,7 +11,7 @@ paths:
   - "packages/teammate/behavior/capabilities/calls/join.ts"
   - "packages/teammate/behavior/capabilities/calls/test/join.test.ts"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(teammate): leave a call as soon as the last person does
@@ -20,17 +20,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+An agent teammate could sit alone on a call for 30 seconds after the last person left.
 
 ## Root cause
 
-A teammate stayed on a call for 30 s after everyone else had left, with no setting to change it, so people saw it sitting alone in the call.
+`calls/join.ts` waited 30 seconds for `aloneMs` and checked the condition once a second.
 
 ## Fix
 
-- `aloneMs` drops from 30 s to 1.5 s: long enough for a reconnect blip, and otherwise the agent leaves right away. The alone check runs every 250 ms instead of every second.
-- A new join test drives it end to end: a human joins and leaves, and the join ends with `everyone left` and gives its seat back.
-- `DESIGN.md` and the `joinCall` docs are updated to match.
+The leave delay is 1.5 seconds to allow a brief reconnect, and the join loop checks every 250 milliseconds. The agent gives its call seat back after the last participant leaves.
 
 ## How it was found
 
@@ -38,10 +36,8 @@ _not recorded_
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `packages/teammate/behavior/capabilities/calls/test/join.test.ts`
+`packages/teammate/behavior/capabilities/calls/test/join.test.ts` checks the leave result and seat release after a participant joins and leaves.
 
 ## Prior art
 
-_not recorded_
+None found.

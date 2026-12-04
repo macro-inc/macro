@@ -24,7 +24,7 @@ paths:
   - "rust/cloud-storage/ai_toolset/src/toolset/tool_object/tool_async.rs"
   - "rust/cloud-storage/ai_toolset/src/toolset/types.rs"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix: tool type generation
@@ -37,11 +37,16 @@ _not recorded_
 
 ## Root cause
 
-_not recorded_
+The frontend generator needed a workaround for JSON Schema reference siblings because
+its resolver did not merge those keywords. The renderers also treated optional tool
+fields as required.
 
 ## Fix
 
-_not recorded_
+`rust/cloud-storage/ai_tools/src/bin/gen_tool_schemas.rs` emits a combined schema and
+mangles collisions, and `ai_toolset/src/schema/generate.rs` normalizes reference
+siblings. `js/app/scripts/generate-dcs-tools.ts` changes reference resolution. The
+list-entities and send-email renderers handle missing sort or recipient fields.
 
 ## How it was found
 
@@ -49,8 +54,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

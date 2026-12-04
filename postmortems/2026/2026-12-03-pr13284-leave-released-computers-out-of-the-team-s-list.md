@@ -11,7 +11,7 @@ paths:
   - "crates/hosted_runtimes/src/domain/service/test.rs"
   - "crates/hosted_runtimes/src/domain/service/usage.rs"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(computers): leave released computers out of the team's list
@@ -20,17 +20,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+The team computer list and usage graphs included permanently released computers.
 
 ## Root cause
 
-A released computer stays in the `destroying` phase for good (its row is kept on purpose), so removed teammates' computers kept appearing in the team's computer lists as Released.
+Released rows remained in `Phase::Destroying` and still passed team list and usage selection.
 
 ## Fix
 
-- `ComputerService::list` and the usage graphs skip released computers (`Phase::Destroying`); the row and the computer's own status are unchanged.
-- A test that a released computer drops out of the list while a running one stays, and still answers Released for itself.
-- `crates/hosted_runtimes/AGENTS.md` notes it.
+Filter that phase from `ComputerService::list` and `usage.rs`. Keep the row so direct status still returns Released.
 
 ## How it was found
 
@@ -38,8 +36,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+`crates/hosted_runtimes/src/domain/service/test.rs` checks that a released item is absent from the list and retains its direct status.
 
 ## Prior art
 
-_not recorded_
+None found.

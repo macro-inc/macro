@@ -11,7 +11,7 @@ paths:
   - "apps/web/src/lib/service-clients/service-storage/graphql-favorites.test.ts"
   - "apps/web/src/lib/service-clients/service-storage/graphql-favorites.ts"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # Fix omitted Favorites filter in cache queries and optimistic updates
@@ -24,11 +24,11 @@ _not recorded_
 
 ## Root cause
 
-_not recorded_
+The unfiltered favorites cache paths omitted the `filter` GraphQL variable.
 
 ## Fix
 
-Fix an issue where we were missing a filter argument
+Reuse `UNFILTERED_FAVORITES_VARIABLES` with explicit `filter: null` in the favorites query and cache targets. Use the same variables for the cache projection.
 
 ## How it was found
 
@@ -36,11 +36,8 @@ _not recorded_
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `apps/web/src/lib/queries/favorites/graphql.test.tsx`
-- `apps/web/src/lib/service-clients/service-storage/graphql-favorites.test.ts`
+Update `graphql.test.tsx` and `graphql-favorites.test.ts` to cover explicit null variables.
 
 ## Prior art
 
-_not recorded_
+- [#6619](https://github.com/macro-inc/macro/pull/6619): introduced reactive GraphQL handling for favorites.

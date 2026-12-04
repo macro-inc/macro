@@ -7,7 +7,7 @@ crates: []
 paths:
   - "js/app/packages/block-channel/component/NewChannelBlockAdapter.tsx"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(new-channels): notifications not marked as read from new channels
@@ -16,15 +16,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Opening a channel in the new channel UI did not mark its notifications as read.
 
 ## Root cause
 
-_not recorded_
+`NewChannelBlockAdapter.tsx` rendered the channel without a read marker wired to the global notification source.
 
 ## Fix
 
-_not recorded_
+The adapter mounts `ChannelDebouncedNotificationReadMarker` with the open channel ID and global notification source. It uses a 500 ms debounce.
 
 ## How it was found
 
@@ -32,8 +32,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

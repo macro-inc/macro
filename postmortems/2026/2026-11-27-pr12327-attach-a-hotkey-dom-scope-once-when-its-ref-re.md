@@ -9,7 +9,7 @@ paths:
   - "apps/web/src/lib/core/hotkey/dom-scope-reattach.test.tsx"
   - "apps/web/src/lib/core/hotkey/hotkeys.ts"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(desktop): attach a hotkey DOM scope once when its ref re-runs
@@ -18,15 +18,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Opening or closing the Email Save View dialog could log a duplicate hotkey scope warning.
 
 ## Root cause
 
-Fixes Desktop Factory issue df-43: Opening or closing the Email Save view dialog logs 'Attempting to attach create-saved-view hotkey scope, but the specified element already has a hotkey scope attached'
+Tooltip state reran the button ref on the same element. `useHotkeyDOMScope` treated that scope's existing attribute as a conflict.
 
 ## Fix
 
-Kobalte's tooltip trigger spreads its open state beside the ref, so Solid re-ran the + button's hotkey attach on the same element whenever the tooltip opened or closed, and the attach reported its own scope as a duplicate. The attach now treats an element that already carries its scope as a re-attach: it re-adds the focus listener and skips the parent linking and the error, while a different scope on the element is still reported.
+Allow the same scope to reattach in `core/hotkey/hotkeys.ts` by restoring its focus listener without relinking the scope. Keep the warning for a different scope ID.
 
 ## How it was found
 
@@ -34,9 +34,8 @@ _not recorded_
 
 ## Prevention
 
-- **Run after the fix (passes):** `/home/eric/state/factories/desktop-factory/log/fixes/df-43-view-hotkey-scope/evidence/after-unit-test.log`: 2/2 pass; no error on re-run, the scope attribute is kept, and focus still activates the scope after the ref re-runs. Not re-run in the desktop build.
-- **Checks:** `just check`, apps/web type-check, vitest on `src/lib/core/hotkey`, `src/components/view-shell`, `src/features/saved-views`, `src/features/email-view` (66 files, 783 tests)
+`core/hotkey/dom-scope-reattach.test.tsx` covers same-scope attachment and distinct-scope conflicts.
 
 ## Prior art
 
-_not recorded_
+None found.

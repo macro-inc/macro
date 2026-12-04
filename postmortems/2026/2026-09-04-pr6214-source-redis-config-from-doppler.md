@@ -9,7 +9,7 @@ paths:
   - "infra/stacks/agent-harness-service/Pulumi.prod.yaml"
   - "infra/stacks/agent-harness-service/index.ts"
 severity: internal
-source: backfilled
+source: enriched
 ---
 
 # fix(agent-harness): source Redis config from Doppler
@@ -18,34 +18,24 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Agent harness tasks failed to start after Redis command routing rolled out.
 
 ## Root cause
 
-_not recorded_
+`infra/stacks/agent-harness-service/index.ts` injected standalone `REDIS_URI`, but `macro_config` read exclusively from `APP_SECRETS_JSON` when present.
 
 ## Fix
 
-- remove the standalone ECS `REDIS_URI` environment variable, which is ignored when `APP_SECRETS_JSON` is present
-- remove the now-unused Macro cache Pulumi configuration
-- rely on the agent-harness Doppler contract check now present on `main`
+The service receives the Redis URI through its Doppler configuration. The Pulumi stack removes the unused standalone environment value and cache secret settings.
 
 ## How it was found
 
-_not recorded_
+The failures appeared during startup after the Redis routing rollout.
 
 ## Prevention
 
-- `cargo metadata --no-deps --format-version 1`
-- `cargo test -p agent_harness_service`
-- `cargo fmt --all -- --check`
-- `cargo clippy -p agent_harness_service --bin agent_harness_service_doppler_config -- -D warnings`
-- loaded the agent-harness `dev` and `prd` Doppler configs through the validation binary
-- `bun run lint` in `infra/`
-- `git diff --check`
-
-Local `bun run check` could not execute because this isolated worktree does not have infra dependencies installed (`tsc: command not found`); CI runs the repository TypeScript check.
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+- [#6195](https://github.com/macro-inc/macro/pull/6195): Introduced Redis-based command routing for the harness.

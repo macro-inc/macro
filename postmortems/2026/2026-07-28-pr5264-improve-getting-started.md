@@ -15,7 +15,7 @@ paths:
   - "services/authentication_service/src/service/user/support_channel_welcome.rs"
   - "services/authentication_service/src/service/user/support_channel_welcome/test.rs"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix: improve getting started
@@ -32,7 +32,7 @@ _not recorded_
 
 ## Fix
 
-_not recorded_
+Remove descriptions from the visible Getting Started action rows and add a tutorial action that opens `InteractiveOnboardingModal`. Simplify the authentication service's welcome-message flow and stop passing the starter guide from `create_user_webhook.rs`.
 
 ## How it was found
 
@@ -40,8 +40,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+`services/authentication_service/src/service/user/support_channel_welcome/test.rs` changes alongside the simplified welcome flow.
 
 ## Prior art
 
-_not recorded_
+None found.

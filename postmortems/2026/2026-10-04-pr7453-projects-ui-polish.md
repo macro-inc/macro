@@ -35,7 +35,7 @@ paths:
   - "apps/web/src/lib/queries/soup/grouped/graphql/create-graphql-grouped-soup-queries.ts"
   - "docs/AGENT_GUIDE/tasks.md"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(projects): projects ui polish
@@ -44,7 +44,7 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Project views could display raw project references, allow property text to overrun columns, and require repeated Load More clicks in task groups.
 
 ## Root cause
 
@@ -52,7 +52,7 @@ _not recorded_
 
 ## Fix
 
-Polish project navigation and task management: show project names consistently, keep property values inside their columns, and make project tasks accessible without per-group “Load More” clicks.
+Project and task views resolve project names, constrain long property values, and add loading skeletons. The project task query automatically drains group pages with safeguards against duplicate requests and stale results.
 
 ## How it was found
 
@@ -60,12 +60,8 @@ _not recorded_
 
 ## Prevention
 
-- `just check` passed (existing promise-style warnings in the grouped-query files).
-- `NODE_OPTIONS=--max-old-space-size=8192 bun run type-check` passed.
-- Project and Tasks context tests passed: 95 tests. Subsequent pagination changes passed 13 focused app tests and 6 grouped-query tests; property rendering tests also passed.
-- Exercised the local app in the browser: project names/truncation, dropdown selection and dismissal, sidebar navigation/collapse, project creation shortcut, and all 20 tasks loading without Load More.
-- Inspected desktop and mobile loading layouts and confirmed the description skeleton disappears when the editor is ready.
+`features/projects/queries/project-soup.test.ts`, `project-tasks.test.ts`, and the project sidebar and add-tasks tests update coverage.
 
 ## Prior art
 
-_not recorded_
+- [#7384](https://github.com/macro-inc/macro/pull/7384): Updated task project assignment from these views.

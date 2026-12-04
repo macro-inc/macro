@@ -23,7 +23,7 @@ paths:
   - "apps/web/src/lib/service-clients/service-storage/graphql/channel-activity-notifications.graphql"
   - "apps/web/src/lib/service-clients/service-storage/graphql/generated/graphql.ts"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(notifications): use endpoints to mark entity notifications read and done
@@ -36,11 +36,11 @@ _not recorded_
 
 ## Root cause
 
-_not recorded_
+The mark-read paths did not consistently update notifications by typed entity references, including pull request blocks and GraphQL list actions.
 
 ## Fix
 
-_not recorded_
+`Block.tsx` supplies a `foreign_entity` reference for pull requests. The entity-list actions and `utils.ts` call `updateNotificationsForEntities` for GraphQL-backed notification changes.
 
 ## How it was found
 
@@ -48,11 +48,8 @@ _not recorded_
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `apps/web/src/features/next-soup/actions/make-mark-done-action.test.ts`
-- `apps/web/src/features/next-soup/utils.test.ts`
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+- [#4867](https://github.com/macro-inc/macro/pull/4867): Fixed stale fetches overwriting a channel mark-read update.

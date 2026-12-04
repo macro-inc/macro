@@ -11,7 +11,7 @@ paths:
   - "apps/web/src/features/channel/use-channel-bot-mention-users.ts"
   - "docs/AGENT_GUIDE/channels.md"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(channels): gate query reads until ready
@@ -20,15 +20,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Cold channel loads or pending reply and mention queries could suspend parts of the channel UI.
 
 ## Root cause
 
-_not recorded_
+The message index read `.data` before `EntityLoadGate` existed, and other components used individual loading or success checks before reading their queries.
 
 ## Fix
 
-_not recorded_
+Apply `queryReadyGate` in `Channel.tsx`, `ChannelThread.tsx` and the bot mention hook before reading query data. Supply the existing empty or undefined fallback while each query is pending.
 
 ## How it was found
 
@@ -36,8 +36,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+Add manual verification steps for cold loads and pending replies to `docs/AGENT_GUIDE/channels.md`.
 
 ## Prior art
 
-_not recorded_
+- [#4785](https://github.com/macro-inc/macro/pull/4785): Earlier channel fix for a query causing unexpected Suspense behavior.

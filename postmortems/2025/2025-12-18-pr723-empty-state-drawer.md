@@ -9,7 +9,7 @@ paths:
   - "js/app/packages/app/component/dock/Dock.tsx"
   - "js/app/packages/core/component/Toast/Toast.tsx"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix: empty state drawer
@@ -18,15 +18,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+The help drawer for an empty unified list appeared after a two-second delay.
 
 ## Root cause
 
-_not recorded_
+`UnifiedListEmptyState.tsx` used `EMPTY_STATE_HELP_DRAWER_TIMEOUT_MS = 2000`.
 
 ## Fix
 
-_not recorded_
+`UnifiedListEmptyState.tsx` sets the delay to zero. `Dock.tsx` also returns focus through the global split manager after the updated action.
 
 ## How it was found
 
@@ -34,8 +34,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+- [#109](https://github.com/macro-inc/macro/pull/109): Fixed the visibility condition for the same help drawer when the view contained items.

@@ -63,7 +63,7 @@ paths:
   - "packages/sdk/specs/auth.json"
   - "services/authentication_service/src/api/swagger.rs"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(teammate-sidebar): portrait editor, live names and tasks from QA
@@ -72,62 +72,24 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Agent portrait editing could reset the existing look, and a renamed teammate could keep the old name in the conversation UI. The open Tasks pane could miss newly created tasks.
 
 ## Root cause
 
-QA of the agent teammates on a local stack found these side-panel problems:
-- The picture editor opened on a default look, not the agent's portrait. Saving after one change wiped the rest.
-- After a rename, the DM header, split title and composer placeholder kept the old name until a reload.
-- During setup, the Agents row greyed out a face that the panel showed in colour.
-- On phone, the picture sheet's pencil button covered the Blue and Teal swatches.
-- The Tasks pane missed a task the teammate created while the pane was open.
+Portrait configuration was not persisted alongside the picture. Conversation labels did not respond to changes in the teammate cache, and the Tasks pane lacked a refresh for new work.
 
 ## Fix
 
-**Backend (`team_agents`)**
-- An agent's portrait look (colour and background) is now stored in `persona_seed.portrait` and returned as `TeamAgent.portrait`. No migration is needed.
-- Invite saves it.
-- `PATCH` accepts `portrait` only together with `avatarUrl`:
-  - A drawn picture stores its look.
-  - An uploaded picture clears the look.
-  - A rename keeps the look.
-  - `portrait` without `avatarUrl` is refused with a 400.
-- Regenerated the web and SDK clients.
-
-**Web**
-- The creator sends the look with the picture.
-- The editor opens on the stored look. A picture with no stored look stays until something is picked, and Save with nothing changed writes nothing.
-- `useConversationName`: in a teammate DM, the header, split title and composer placeholder read the teammate's name from the team's agents cache. A rename updates that cache.
-- Agents rows dim a face only while the teammate is offline or has no computer.
-- On touch, the picker's colours start below the pencil.
-- The Tasks pane reads its list again when the teammate's status changes, and every minute while it is shown. Nothing pushes new tasks from other users.
-
-**Tests**
-- Postgres repo, service and router tests for the portrait.
-- Creator tests for the look sent at Add.
-- Browser tests:
-  - the editor opens on the stored look (amber over dunes);
-  - Save with no change sends nothing;
-  - the DM title follows a rename;
-  - on phone, the colours don't sit under the pencil;
-  - Tasks re-reads its list on a status change.
+Persist the portrait in `persona_seed.portrait` and initialize the editor from it. Use the teammate cache for conversation names and refresh Tasks on a status change or while the pane stays open. Adjust the setup avatar and mobile swatch layout.
 
 ## How it was found
 
-_not recorded_
+QA reproduced the problems on a local stack.
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `apps/web/src/features/agent-creator/primitives/create-agent-creator.test.ts`
-- `apps/web/src/features/agents-view/core/teammate-agents.test.ts`
-- `apps/web/src/features/teammate-sidebar/browser-test/sidebar.browser.e2e.ts`
-- `apps/web/src/features/teammate-sidebar/browser-test/sidebar.tsx`
-- `apps/web/src/features/teammate-sidebar/browser-test/stubs/channels.ts`
-- `apps/web/src/features/teammate-sidebar/browser-test/stubs/use-tasks-query.ts`
+Add portrait repository, service, and router cases and teammate sidebar browser coverage.
 
 ## Prior art
 
-_not recorded_
+None found.

@@ -7,7 +7,7 @@ crates: []
 paths:
   - "js/app/packages/app/component/soupFilters.ts"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(unified-list): Make channels always show with signal filter
@@ -16,15 +16,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Channels absent from recent views were missing with the Signal filter selected.
 
 ## Root cause
 
-_not recorded_
+The channel branch of `signalFilter` in `js/app/packages/app/component/soupFilters.ts` required `hasRecentlyViewed(entity)`.
 
 ## Fix
 
-_not recorded_
+Return true for channels in that branch. Channel inclusion under Signal no longer depends on recent views.
 
 ## How it was found
 
@@ -32,8 +32,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+- [#639](https://github.com/macro-inc/macro/pull/639): adjusted channel inclusion in the companion Noise filter.

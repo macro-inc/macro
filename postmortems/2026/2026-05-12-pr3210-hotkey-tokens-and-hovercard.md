@@ -11,7 +11,7 @@ paths:
   - "js/app/packages/ui/components/HoverCard.tsx"
   - "js/bun.lock"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(ui): hotkey tokens and hovercard
@@ -20,15 +20,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Shortcut hints could show the command-menu shortcut for unrelated launcher or sidebar actions.
 
 ## Root cause
 
-_not recorded_
+`Launcher.tsx` and the sidebar used command-menu tokens as placeholders in their `Hotkey` components.
 
 ## Fix
 
-_not recorded_
+`tokens.ts` adds sidebar navigation tokens, and `sidebar.tsx` uses those tokens with the sidebar leader where appropriate. `Launcher.tsx` displays Shift directly, and `HoverCard.tsx` switches its hover overlay to a Kobalte tooltip.
 
 ## How it was found
 
@@ -36,8 +36,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

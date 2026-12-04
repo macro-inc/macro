@@ -13,7 +13,7 @@ paths:
   - "apps/web/src/lib/queries/channel/notification-selection.ts"
   - "docs/AGENT_GUIDE/channels.md"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix: clicking channel goes to most recent unread notification
@@ -22,7 +22,7 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Clicking a conversation in the Chat sidebar did not reliably open its newest unread message or thread reply.
 
 ## Root cause
 
@@ -30,11 +30,7 @@ _not recorded_
 
 ## Fix
 
-Clicking a conversation in the Chat sidebar opens its newest currently unread notification, including thread replies. Each click uses current unread state and falls back to the latest message when no unread notifications remain.
-
-Selections use available notifications synchronously; channels that require notification hydration use a guarded async path. Home keeps its existing row-target behavior.
-
-Validation: 73 focused tests passed, TypeScript and `just check` passed, and opening an unread channel was verified in the browser.
+`ChannelsRail.tsx` uses current notifications to pick the newest unread target and follows the latest-message fallback when none remain. A guarded asynchronous path handles channels whose notifications still need to load.
 
 ## How it was found
 
@@ -42,11 +38,8 @@ _not recorded_
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `apps/web/src/features/next-soup/utils.test.ts`
-- `apps/web/src/lib/queries/channel/notification-selection.test.ts`
+`apps/web/src/features/next-soup/utils.test.ts` and `apps/web/src/lib/queries/channel/notification-selection.test.ts` cover notification-based target selection.
 
 ## Prior art
 
-_not recorded_
+None found.

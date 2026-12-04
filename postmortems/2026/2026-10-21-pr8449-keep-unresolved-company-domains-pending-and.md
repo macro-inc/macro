@@ -34,7 +34,7 @@ paths:
   - "services/email_service/src/lib.rs"
   - "services/email_service/src/pubsub/context.rs"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(crm): keep unresolved company domains pending and enrich them later
@@ -43,40 +43,24 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+CRM companies could stay labeled with bare domains and no logos after an enrichment attempt returned no data.
 
 ## Root cause
 
-CRM company names and logos come from `crm_domain_directory`, a cache shared by all teams and keyed by domain. Entries were first-write-wins and never retried, so any resolve that came back empty stayed empty forever. Manual, API, and agent company creation run in binaries wired with `NoOpCompanyMetadataResolver` (DSS, MCP, agent tools), so they always wrote an empty entry. Every team that later tracked that domain then showed the bare domain with no logo, because populate's enrichment only ran when no entry existed. Apollo rate limits, timeouts, a missing key, and unfurl failures were cached empty the same way.
-
-In dev, 994 of 2,779 directory entries are empty, and 963 of those belong to domains a team still tracks. Only 3 of the 963 come from manually created companies; the rest are populate-time failures or no-matches. Production counts are unmeasured.
+The shared `crm_domain_directory` cache treated unavailable resolution as a resolved empty entry. First-write-wins behavior prevented later enrichment.
 
 ## Fix
 
-```
-create (DSS / MCP / agent tools)          populate (email pubsub workers)
-        │ no-op resolver                          │ Apollo or unfurl
-        ▼                                         ▼
-  Unavailable ──► pending entry          Resolved ──► resolved entry (first write wins)
-                 (enriched_at NULL)      Unavailable ──► pending entry
-                        │
-                        ▼  every 60 s, email pubsub workers
-         claim ≤10 pending entries of tracked domains (SKIP LOCKED, attempt += 1)
-                        │
-               resolve ─┴─ Resolved ──► fill the entry, stamp enriched_at
-                         └ Unavailable ──► stays pending; retried after 6 h, at most 5 attempts
-```
-
-Team-specific names are unaffected. A manual or renamed company keeps `crm_companies.custom_name`, which every read path COALESCEs over the directory name, and enrichment only writes directory entries.
+`CompanyMetadataResolver` distinguishes unavailable lookups from resolved answers. The CRM service stores unavailable domains as pending, and the email worker retries them in bounded batches with backoff.
 
 ## How it was found
 
-_not recorded_
+The PR body reports inspecting empty directory entries for tracked domains.
 
 ## Prevention
 
-_not recorded_
+`apollo_resolver/test.rs`, `companies_repo/test/domain_directory.rs`, and `crm/src/domain/service/test.rs` cover outcome handling and pending directory entries.
 
 ## Prior art
 
-_not recorded_
+None found.

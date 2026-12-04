@@ -11,7 +11,7 @@ paths:
   - "apps/web/src/lib/service-clients/service-storage/itemType.test.ts"
   - "apps/web/src/lib/service-clients/service-storage/itemType.ts"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(web): do not post document history for GitHub PR entities
@@ -20,15 +20,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Opening a GitHub pull request block triggered a document-history request that returned 401.
 
 ## Root cause
 
-_not recorded_
+The block-to-item mapping in `itemType.ts` classified the pull request as a document, so document access checks ran on a foreign entity ID.
 
 ## Fix
 
-Opening a PR block was mapped to item type `document`, so the client POSTed /history/document/{foreign_entity_id} and got 401 from document ACL. Map `pr` to `foreign` so open-tracking skips that call.
+The mapper returns `foreign` for a pull request block. `trackBlockOpened.ts` omits that type from document history tracking.
 
 ## How it was found
 
@@ -36,11 +36,8 @@ _not recorded_
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `apps/web/src/lib/core/internal/trackBlockOpened.test.ts`
-- `apps/web/src/lib/service-clients/service-storage/itemType.test.ts`
+`apps/web/src/lib/service-clients/service-storage/itemType.test.ts` checks the pull-request mapping.
 
 ## Prior art
 
-_not recorded_
+None found.

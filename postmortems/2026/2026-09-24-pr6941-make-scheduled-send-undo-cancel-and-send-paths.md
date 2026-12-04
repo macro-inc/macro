@@ -16,7 +16,7 @@ paths:
   - "apps/web/src/features/email-compose/primitives/send-schedule.test.ts"
   - "apps/web/src/features/email-compose/tests/reply.ts"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(email): make scheduled send undo, cancel, and send paths consistent
@@ -25,29 +25,24 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Scheduled email undo could reopen an empty composer. A local send could also be treated as an external delivery, with a misleading toast or duplicate draft.
 
 ## Root cause
 
-_not recorded_
+The lifecycle observer reacted while submission was still pending. Scheduling did not save an undo snapshot and the thread composer could consume one intended for reopening.
 
 ## Fix
 
-_not recorded_
+Defer lifecycle observations until submission settles. Save an undo snapshot when scheduling, consume it only on a draft-ID reopen, and refresh the thread after delivery changes from `compose-adapter.ts`.
 
 ## How it was found
 
-_not recorded_
+The PR body records reproducing the undo, cancel, and send interactions in development.
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `apps/web/src/features/email-compose/primitives/compose-persistence.test.ts`
-- `apps/web/src/features/email-compose/primitives/draft-session-scenarios.test.ts`
-- `apps/web/src/features/email-compose/primitives/send-schedule.test.ts`
-- `apps/web/src/features/email-compose/tests/reply.ts`
+Add or update `compose-persistence.test.ts`, `draft-session-scenarios.test.ts`, and `send-schedule.test.ts` under `apps/web/src/features/email-compose/primitives/`.
 
 ## Prior art
 
-_not recorded_
+- [#6708](https://github.com/macro-inc/macro/pull/6708): introduced scheduled submission and management.

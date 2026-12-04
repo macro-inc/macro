@@ -13,7 +13,7 @@ paths:
   - "apps/web/src/lib/i18n/locales/en/crm.ts"
   - "docs/agent-guide/crm.md"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(crm): put email sharing beside its status and trim the copy
@@ -22,15 +22,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+The CRM email sharing control appeared far below the status it changed, and blacklist sections repeated explanatory text.
 
 ## Root cause
 
-In CRM settings, **Share my emails with CRM** sat alone at the bottom of the email contribution page, below Team blacklist, My blacklist and Excluded threads, far from the **Sharing off** status it changes. Every section also opened with three or four sentences of explanation, and two of them were identical in both blacklists.
+_not recorded_
 
 ## Fix
 
-The page now follows the CRM settings page's own sections (Who can use CRM, Stages): a section explains itself in `SettingsSection`'s `description` under its title, and an action sits in the `SettingsRow` beside the status it changes.
+`email-privacy.tsx` places Share or Stop beside the mailbox and sharing status in both settings variants. It uses section descriptions and responsive rows to keep the decision and relevant text together.
 
 ## How it was found
 
@@ -38,12 +38,8 @@ _not recorded_
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `apps/web/src/features/crm/browser-test/privacy/privacy.browser.e2e.ts`
-- `apps/web/src/features/crm/browser-test/privacy/selective.browser.e2e.ts`
-- `apps/web/src/features/crm/views/email-privacy.test.tsx`
+`apps/web/src/features/crm/views/email-privacy.test.tsx` and `browser-test/privacy/privacy.browser.e2e.ts` and `selective.browser.e2e.ts` cover the sharing controls and layout.
 
 ## Prior art
 
-_not recorded_
+None found.

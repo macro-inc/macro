@@ -17,7 +17,7 @@ paths:
   - "apps/web/src/lib/core/component/Toast/browser-test/vite.config.ts"
   - "docs/agent-guide/settings.md"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(notifications): keep persistent prompts off popovers and the touch composer
@@ -26,40 +26,24 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+The browser-notifications prompt covered the desktop calendar RSVP controls and a mobile email attachment pill.
 
 ## Root cause
 
-The Enable Browser Notifications prompt covered two controls during the October 23 walkthrough on dev: the Going? Yes/Maybe/No row of the desktop event popover (popover y 515–870, prompt y 780–868) and the `.ics` attachment pill of the phone's full-screen email composer opened by Forward by email.
-
-#8641 made the phone prompt region step aside while an element with `aria-modal=true` is open. Only corvu drawers set that attribute. Kobalte popovers and dialogs carry `role="dialog"` without `aria-modal`, so the rule never fired for the desktop event popover, any desktop dialog, or the phone's full-screen reply composer (a fullscreen Kobalte dialog). The desktop prompt region had no rule at all. The new-email composer on touch is a full-frame pane rather than a dialog, so no overlay selector could catch it.
+The mobile prompt container only hid for `aria-modal=true`, which missed Kobalte dialogs and popovers. The desktop region and full-frame composer had no equivalent suppression.
 
 ## Fix
 
-Both prompt regions (`prompt-region`, `mobile-prompt-region`) now hide while the body contains an open dialog layer or a presented surface that holds prompts:
-
-```
-body:has([role=dialog], [role=alertdialog], [data-holds-prompts]:not([inert] *))
-```
-
-- `role=dialog` covers Kobalte Popover and Dialog content and corvu drawers (their default role); `role=alertdialog` covers Kobalte's AlertDialog. Tooltips, menus and hover cards use other roles, so they don't hide the prompt.
-- `data-holds-prompts` is set by the touch new-email composer. It sits next to the empty bottom accessory slot the composer already claims so the New button cannot float over the message. A holder inside an inert pane (a phone pane behind the presented one) does not count.
-- The prompt comes back as soon as the layer closes. It is persistent, so stepping aside loses nothing. Transient toasts and reminder regions are unchanged.
+`ToastRegion.tsx` hides persistent prompts around dialogs, popovers, drawers, and surfaces marked `data-holds-prompts`. `email-compose.tsx` marks its full-frame composer.
 
 ## How it was found
 
-_not recorded_
+A development walkthrough showed the prompt covering the RSVP row and attachment pill.
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `apps/web/src/lib/core/component/Toast/browser-test/index.html`
-- `apps/web/src/lib/core/component/Toast/browser-test/main.tsx`
-- `apps/web/src/lib/core/component/Toast/browser-test/playwright.config.ts`
-- `apps/web/src/lib/core/component/Toast/browser-test/prompt.browser.e2e.ts`
-- `apps/web/src/lib/core/component/Toast/browser-test/vite.config.ts`
+`Toast/browser-test/prompt.browser.e2e.ts` checks prompt suppression across overlay types.
 
 ## Prior art
 
-_not recorded_
+- [#8641](https://github.com/macro-inc/macro/pull/8641): Hid the mobile prompt while a drawer was open.

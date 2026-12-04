@@ -10,7 +10,7 @@ paths:
   - "apps/web/src/features/command/rank-command-search-items.ts"
   - "apps/web/src/features/command/useCommandItems.ts"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(command): rank a command named by a partly typed last word above names starting with it
@@ -19,15 +19,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Typing a partial final word such as `sett` in Cmd+K could rank recently viewed tasks above Go to Settings.
 
 ## Root cause
 
-_not recorded_
+The command ranker elevated whole trailing words but gave a partial last-word match the same rank as an ordinary name prefix.
 
 ## Fix
 
-Typing the start of what a command acts on (`sett` or `setting` for Go to Settings) tied the command with every name starting with the query, so recently viewed tasks listed above it. A query longer than three characters that reaches into a command label's last word now ranks the command as the whole word does: under exact names, above names that only start with it. Queries of up to three characters, where the menu already lists its best commands first, keep today's order, and the two now share one length.
+Give longer partial queries that reach a command's last word the trailing-word rank in `rank-command-search-items.ts`. Share `SHORT_QUERY_LENGTH` with `useCommandItems.ts` to preserve the ordering for queries of up to three characters.
 
 ## How it was found
 
@@ -35,10 +35,8 @@ _not recorded_
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `apps/web/src/features/command/rank-command-search-items.test.ts`
+`rank-command-search-items.test.ts` covers partial last-word ranking and preserves precedence for exact names.
 
 ## Prior art
 
-_not recorded_
+None found.

@@ -10,7 +10,7 @@ paths:
   - "apps/web/src/lib/core/component/LexicalMarkdown/component/decorator/TagMention.tsx"
   - "apps/web/src/lib/core/component/LexicalMarkdown/plugins/mentions/mentionsPlugin.ts"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(md): no focus hijacking on remote doc name changes
@@ -19,16 +19,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+A remote document rename could pull focus or scroll the editor.
 
 ## Root cause
 
-_not recorded_
+Lexical mention decorators applied remote label updates as discrete historic transactions without selection and scrolling suppression tags.
 
 ## Fix
 
-- **fix(md): no focus hijacking on remote doc name changes**
-- **followup**
+`PullRequestMention.tsx`, `TagMention.tsx`, and the affected mention decorators include `SKIP_DOM_SELECTION_TAG` and `SKIP_SCROLL_INTO_VIEW_TAG` on those updates. The label can refresh without moving the editor selection or scrolling.
 
 ## How it was found
 
@@ -36,8 +35,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

@@ -9,7 +9,7 @@ paths:
   - ".sqlx/query-3077b37e938c3d4c03d3a555a2bafbee6ca8ad05a9fca54736aeb6fc19409002.json"
   - "crates/teams/src/outbound/team_repo.rs"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(teams): only set is_paying if subscription id is provided
@@ -18,15 +18,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+A newly created team could be marked as paying without a subscription ID.
 
 ## Root cause
 
-_not recorded_
+`TeamRepositoryImpl` inserted a literal `TRUE` in the paying column.
 
 ## Fix
 
-_not recorded_
+`team_repo.rs` binds `subscription_id.is_some()` to the paying column. Team creation now derives the flag from subscription presence.
 
 ## How it was found
 
@@ -34,8 +34,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

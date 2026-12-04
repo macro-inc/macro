@@ -12,7 +12,7 @@ paths:
   - "apps/web/src/routes/use-sync-login-cookie.ts"
   - "docs/agent-guide/login.md"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(auth): disable graphql cache on confirmed session expiry
@@ -21,19 +21,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+An expired session could retain its normalized GraphQL cache after an HTTP 401 confirmed sign-out.
 
 ## Root cause
 
-_not recorded_
+The root login sync prioritized retained user identity and ignored the definitive unauthorized result.
 
 ## Fix
 
-Why:
-Expired sessions could retain normalized caching because the login sync ignored auth errors, even when a 401 confirmed the user was signed out.
-
-What:
-Handle definitive unauthorized responses before retained user identity, clear login hints, and dispose the GraphQL session through its existing gate. Preserve session state during loading and transient failures. Add regression coverage and document signed-out verification.
+The root delegates to `use-sync-login-cookie.ts`, which handles confirmed 401s first, clears the login hint, and closes the cache through its existing gate. Loading and transient errors preserve session state.
 
 ## How it was found
 
@@ -41,10 +37,8 @@ _not recorded_
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `apps/web/src/routes/use-sync-login-cookie.test.ts`
+`routes/use-sync-login-cookie.test.ts` covers retained user data with an unauthorized result and transient failure handling.
 
 ## Prior art
 
-_not recorded_
+- [#7923](https://github.com/macro-inc/macro/pull/7923): Introduced the GraphQL cache session gate.

@@ -12,7 +12,7 @@ paths:
   - "crates/prompt/src/mentions.rs"
   - "crates/prompt/src/tool_usage.rs"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(prompt): CreateDocument can't link docs correctly over MCP
@@ -21,15 +21,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Documents created through MCP contained links that did not render as working in-app item links.
 
 ## Root cause
 
-_not recorded_
+The plain-URL rule in `mcp_item_links.rs` was broad enough to cover content the model wrote into Markdown documents.
 
 ## Fix
 
-Scopes the MCP "link items as plain URLs, never mention tags" rule to the model's own chat replies and adds a document-content-linking prompt section (composed into both the in-app and MCP instructions) so content written into a document via CreateDocument/EditDocument still uses `<m-document-mention>` tags, fixing task 2545.
+Scope the URL rule to MCP chat replies. Add `document_content_links.rs` to the in-app and MCP prompts so CreateDocument and EditDocument use mention markup for links in Markdown.
 
 ## How it was found
 
@@ -37,8 +37,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

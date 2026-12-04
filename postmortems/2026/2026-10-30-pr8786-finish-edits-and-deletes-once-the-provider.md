@@ -13,7 +13,7 @@ paths:
   - "crates/email_api_client/AGENTS.md"
   - "crates/email_api_client/src/outbound/outlook/transport.rs"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(calendar): finish edits and deletes once the provider accepts them
@@ -22,26 +22,24 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Outlook calendar save and delete could appear stuck for many seconds after the provider had accepted the change.
 
 ## Root cause
 
-Save on an Outlook event looked inert for 20 to 30 s with Cancel disabled, and delete took about 14 s with no feedback, though both changes applied. In QA's dev session the Graph write was about 420 ms of a 478 ms `update_calendar_event` span in calendar-service. The form's next request went out about 29 s later. The update mutation's `onSettled` awaited the delta sync and viewport refetch, and those queued behind about 19 s of local soup evaluation in the calendar cache worker.
+In `calendar/mutations.ts`, the awaited `onSettled` refresh kept the mutation pending while delta sync and viewport reads queued behind local cache work.
 
 ## Fix
 
-TanStack Query keeps a mutation pending until the promise its `onSettled` returns has settled. Update, delete, and guest invite now start their invitation, preview, and viewport refreshes without returning them, so the mutation finishes when the provider answers. The optimistic patch already shows the change. A failed write still rolls back in `onError`, and a later write's `onMutate` still cancels an in-flight refetch.
+Complete the mutation once the provider result settles and run refresh in the background. Skip an older refresh if a newer write has begun and add timing spans for the provider transport.
 
 ## How it was found
 
-_not recorded_
+A development trace showed the provider write below one second while the next UI request lagged by roughly 29 seconds.
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `apps/web/src/lib/queries/calendar/tests/mutations.test.tsx`
+`calendar/tests/mutations.test.tsx` covers settling before the refresh and protecting a newer write from an older refetch.
 
 ## Prior art
 
-_not recorded_
+None found.

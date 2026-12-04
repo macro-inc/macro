@@ -7,7 +7,7 @@ crates: []
 paths:
   - "rust/sync-service/src/durable_object.rs"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(sync service): send to search service more often
@@ -16,15 +16,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+A newly created document, such as an unopened task, could be absent from search.
 
 ## Root cause
 
-_not recorded_
+The sync durable object reported changes when the last collaborator disconnected. A document with no connections never reached that path.
 
 ## Fix
 
-tldr: we do not send a change notification to search service when you create a doc, only when everyone "leaves." and that doesn't happen if nobody has entered, such as when you make a task that you never open
+`durable_object.rs` extracts `report_new_doc_state` and invokes it beyond the disconnect path, including at creation. It publishes the shallow snapshot to document storage and requests a search index update when search is enabled.
 
 ## How it was found
 
@@ -32,8 +32,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

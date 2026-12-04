@@ -22,7 +22,7 @@ paths:
   - "apps/web/src/features/calendar/events/event-composer-dirty.ts"
   - "apps/web/src/features/calendar/events/useOpenEventComposer.ts"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(calendar): ui improvements
@@ -39,7 +39,7 @@ _not recorded_
 
 ## Fix
 
-_not recorded_
+Update calendar time formatting, period selection, and setup UI in the calendar feature. Forward `onDirtyChange` through the calendar event composer registration.
 
 ## How it was found
 
@@ -47,8 +47,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

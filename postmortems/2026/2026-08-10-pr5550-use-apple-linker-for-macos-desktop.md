@@ -7,7 +7,7 @@ crates: []
 paths:
   - "nix/tauri-desktop.nix"
 severity: ci
-source: backfilled
+source: enriched
 ---
 
 # fix(ci): use Apple linker for macOS desktop
@@ -16,24 +16,26 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+The macOS arm64 CI build stopped with SIGTRAP while linking the desktop binary.
 
 ## Root cause
 
-_not recorded_
+The final Cargo link used Nix's cctools linker, which crashed on the large desktop
+binary on the macOS 15 runner.
 
 ## Fix
 
-_not recorded_
+`nix/tauri-desktop.nix` sets the aarch64 Darwin linker to the runner's `/usr/bin/clang`.
+The final link uses Apple's toolchain in the signing build.
 
 ## How it was found
 
-_not recorded_
+The build failure was a SIGTRAP on the macOS arm64 CI runner.
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

@@ -19,7 +19,7 @@ paths:
   - "js/app/packages/core/user/index.ts"
   - "js/app/packages/service-clients/service-auth/client.ts"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # Fix(comms): Use contacts as single source of truth
@@ -32,11 +32,11 @@ _not recorded_
 
 ## Root cause
 
-_not recorded_
+Recipient and contact surfaces drew on both `useOrganizationUsers` and `useEmailContacts`, with `useCombinedRecipients` merging and deduplicating the sources.
 
 ## Fix
 
-We consolidate contacts from a couple of sources but we should be using a single source of truth. This PR removes usage of `useOrganizationUsers` (organizations are being replaced with teams anyway) and `useEmailContacts` in favor of just using `useContacts`.  With this we can also remove the combination and deduping of sources' items in `useCombinedRecipients` and just use `useContacts`. Switches to use `getUserNamesWithEmail` for `fetchDisplayNames`
+The command menu, participant picker, and recipient components switch to `useContacts`. The recipient picker can use that list directly, and `fetchDisplayNames` resolves names using `getUserNamesWithEmail`.
 
 ## How it was found
 
@@ -44,8 +44,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+- [#417](https://github.com/macro-inc/macro/pull/417): addressed duplicate people listings in mentions.

@@ -14,7 +14,7 @@ paths:
   - "apps/web/src/features/channel/Thread/tests/create-target-reply-scroller.test.ts"
   - "apps/web/src/features/channel/touch-drag.ts"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(channel): harden channel scroll to location
@@ -23,15 +23,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Navigating to a channel message or reply could scroll to the wrong location.
 
 ## Root cause
 
-_not recorded_
+`Channel.tsx` used different pending-target checks to load thread data and suppress initial list scrolling. The initial-scroll check omitted pending reply targets.
 
 ## Fix
 
-_not recorded_
+Use `hasPendingElementScroll()` for both checks in `Channel.tsx`. Coordinate the target controller, reply scroller, and thread list so pending element navigation can complete before the list's initial scroll.
 
 ## How it was found
 
@@ -39,11 +39,8 @@ _not recorded_
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `apps/web/src/features/channel/Channel/tests/create-target-message-controller.test.ts`
-- `apps/web/src/features/channel/Thread/tests/create-target-reply-scroller.test.ts`
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+- [#4993](https://github.com/macro-inc/macro/pull/4993): addressed scrolling to replies in nested channel threads.

@@ -8,7 +8,7 @@ paths:
   - "js/app/packages/app/component/next-soup/soup-view/soup-toolbar.tsx"
   - "js/app/packages/app/component/next-soup/soup-view/soup-view.tsx"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(soup): suspense and clear search text
@@ -17,15 +17,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Search text could remain set when the user invoked a toolbar entity-type shortcut.
 
 ## Root cause
 
-_not recorded_
+The shortcut in `soup-toolbar.tsx` changed the query filters without clearing the search text. `SoupView` mounted the toolbar directly.
 
 ## Fix
 
-_not recorded_
+The toolbar clears the search text as part of the shortcut. `soup-view.tsx` also wraps `SoupToolbar` in a Suspense boundary.
 
 ## How it was found
 
@@ -33,8 +33,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

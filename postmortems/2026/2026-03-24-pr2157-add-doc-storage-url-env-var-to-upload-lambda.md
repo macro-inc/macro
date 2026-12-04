@@ -8,7 +8,7 @@ paths:
   - "infra/stacks/search-upload/index.ts"
   - "infra/stacks/search-upload/search-upload-lambda.ts"
 severity: internal
-source: backfilled
+source: enriched
 ---
 
 # fix(search): add doc storage url env var to upload lambda
@@ -17,15 +17,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Some items were missing from development search.
 
 ## Root cause
 
-_not recorded_
+The search upload Lambda configuration omitted `DOCUMENT_STORAGE_SERVICE_URL`.
 
 ## Fix
 
-already ran this locally to fix dev, there's gonna be a few missing items im not gonna backfill.
+`infra/stacks/search-upload/index.ts` passes the document storage service URL for the current stack. `search-upload-lambda.ts` adds the variable to the Lambda's environment type.
 
 ## How it was found
 
@@ -33,8 +33,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

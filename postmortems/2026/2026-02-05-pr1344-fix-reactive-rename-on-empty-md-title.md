@@ -11,7 +11,7 @@ paths:
   - "js/app/packages/queries/history/history.ts"
   - "js/app/packages/queries/history/transforms.ts"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(md): fix reactive rename on empty md title
@@ -20,16 +20,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Renaming an empty Markdown title failed to update the name reactively.
 
 ## Root cause
 
-_not recorded_
+`useSaveMarkdownDocument` in `block-md/signal/save.ts` used the generic `renameItem` path without the prior entity name.
 
 ## Fix
 
-- **fix(md): fix reactive rename on empty md title**
-- **cleanup**
+`TitleEditor.tsx` reads the previous name and passes it to `renameMarkdownDocument`. `save.ts` invokes `createRenameDssEntityMutation` with the old entity name and the new title.
 
 ## How it was found
 
@@ -37,8 +36,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

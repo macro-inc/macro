@@ -7,7 +7,7 @@ crates: []
 paths:
   - "js/app/packages/app/component/next-soup/soup-view/soup-view.tsx"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(email): Invalidate thread cache on new message
@@ -16,15 +16,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Opening an email thread after a new-message notification could show cached messages without the new one.
 
 ## Root cause
 
-_not recorded_
+In `soup-view.tsx`, `useSoupNotificationInvalidators` did not invalidate the thread messages query for the notification entity.
 
 ## Fix
 
-Invalidate thread cache when a new message comes in for a thread, so the thread is re-fetched the next time it's loaded instead of showing the stale cached thread that doesn't have the new message
+Invalidate `emailKeys.threadMessages` using the notification's entity ID. Opening the thread can then fetch updated messages.
 
 ## How it was found
 
@@ -32,8 +32,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

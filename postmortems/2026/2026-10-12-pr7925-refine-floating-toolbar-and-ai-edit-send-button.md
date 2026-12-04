@@ -11,7 +11,7 @@ paths:
   - "docs/AGENT_GUIDE/channels.md"
   - "docs/AGENT_GUIDE/documents.md"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(editor): refine floating toolbar and AI edit send button
@@ -28,9 +28,7 @@ _not recorded_
 
 ## Fix
 
-Refine the shared floating toolbar with a 36px minimum control-row height, concentric button corners, and a white light-mode surface with a thin border and soft shadow. Keep the raised dark-mode treatment and match menu hover styling.
-
-Use the shared Send button for selected-text AI edits: a black button with a white arrow when an instruction is entered in light mode, and a muted disabled state for empty or whitespace-only prompts. Update the app agent guides for both changes.
+Update `components/ui/components/Toolbar.tsx` with a 36 px minimum control row, adjusted corners, and a bordered light surface. Use the shared Send control in `MarkdownPopup.tsx` and disable it for an empty or whitespace-only instruction.
 
 ## How it was found
 
@@ -38,12 +36,8 @@ _not recorded_
 
 ## Prevention
 
-- `just check`
-- Button tests: 5 passed
-- Inspected the reference toolbar in the browser and verified the updated toolbar geometry in the local Macro app.
-- Browser component previews verified light/dark toolbar appearance, hover/dropdown behavior, and empty, whitespace-only, and enabled send-button states.
-- No AI edit request was submitted during visual verification.
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

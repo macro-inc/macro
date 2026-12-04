@@ -7,7 +7,7 @@ crates: []
 paths:
   - "rust/cloud-storage/chat/src/outbound/postgres/mod.rs"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(ai): suppress noisy log
@@ -16,15 +16,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Resolved-message lookups emitted noisy error logs.
 
 ## Root cause
 
-_not recorded_
+Both `get_resolved_message` implementations in `chat/src/outbound/postgres/mod.rs` enabled automatic error output on the tracing span.
 
 ## Fix
 
-_not recorded_
+Remove `err` from the tracing attributes in the `ChatRepo` and `MessageRepo` implementations. Retain the spans and their existing arguments.
 
 ## How it was found
 
@@ -32,8 +32,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

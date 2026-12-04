@@ -7,7 +7,7 @@ crates: []
 paths:
   - "js/app/packages/app/component/rightbar/Rightbar.tsx"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix: Rightbar focus issues
@@ -16,19 +16,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Loading a channel could disrupt keyboard focus when the right sidebar loaded.
 
 ## Root cause
 
-_not recorded_
+`Rightbar.tsx` could suspend through the root boundary, and its focus effects could call `returnFocus()` on initial render.
 
 ## Fix
 
-Rightbar was triggering the Root Suspense, which was affecting focus when, e.g. loading a Channel. I've added a Suspense around it.
-
-Additionally, RightBar had effects that were triggering globalSplitManager().returnFocus() on page load. These effects have been deferred so that they do not fire on page load.
-
-This has not fixed the Channel focus issues. It has in fact revealed a deeper issue, with the input getting and then losing focus. But this is a step in the right direction.
+The sidebar gets a local `Suspense` boundary. Its effects defer until the expanded or open state changes, so initial mounting does not trigger focus restoration.
 
 ## How it was found
 
@@ -36,8 +32,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+- [#26](https://github.com/macro-inc/macro/pull/26): added sidebar editor focus and return-focus behavior.

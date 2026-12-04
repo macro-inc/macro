@@ -32,7 +32,7 @@ paths:
   - "crates/search_service/src/api/search/simple/simple_unified/test.rs"
   - "crates/search_service/src/api/search/unified.rs"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(search): keep email-form user ids off search traces
@@ -41,18 +41,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Search spans and log messages could record user identifiers that contain email addresses.
 
 ## Root cause
 
-A Macro user id is an email address (`macro|<address>`), and search traces recorded it on most of their spans: `#[tracing::instrument]` records every argument it doesn't skip, and these took `user_id: &str` without skipping it. Two log events in the search handlers named it too, and an id that failed to parse was written into the error, which each span's error event records. The observability rule says to skip user ids or use `skip_all` with explicit fields.
+Tracing captured unskipped user arguments and some search log and error paths included the raw ID explicitly.
 
 ## Fix
 
-- `search_service`: the unified search's root span (`perform_unified_search`) records the caller as `fusionauth_user_id` instead of `user_id`, as other services' spans do, and leaves it off when the caller has none (internal callers usually send no FusionAuth id). The `unified_search` and `simple_unified_search` log events drop `user_id`. `SearchError::InvalidUserId` no longer carries the id it refused, so neither the error event nor the 401 body repeats it. The fifteen spans that enrich and filter its hits (`enrich_*`, `enrich_search_response`, `filter_*`) skip `user_id`. They sit in the root span's trace, so the caller stays findable by that id.
-- `name_search::search_channel_names`: no longer records the user id.
-- `channels::outbound::channel_name::batch_resolve_channel_names`: `skip_all` with `channel_count`. It recorded the viewer's user id and every channel id it resolved.
-- Tests: the root span's field list now names `fusionauth_user_id`, a caller without one leaves the field off, and one test polls each of the fifteen enrich and filter functions once over an unreachable handler state and checks no span holds a user id. The channel name search and the batch lookup get a span test each. Each of these fails without the change.
+Skip raw identifiers in search instrumentation and remove them from request logs and invalid-ID errors. Record the opaque authentication ID on the unified search root span when available.
 
 ## How it was found
 
@@ -60,8 +57,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+Add span-field coverage in `crates/search_service/src/api/search/simple/simple_unified/test.rs`, `crates/name_search/src/channel/test.rs` and `crates/channels/src/outbound/channel_name/test.rs`.
 
 ## Prior art
 
-_not recorded_
+- [#10560](https://github.com/macro-inc/macro/pull/10560): Earlier change to remove user-supplied search text from search traces.

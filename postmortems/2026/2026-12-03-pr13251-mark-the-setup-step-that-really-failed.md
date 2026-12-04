@@ -27,7 +27,7 @@ paths:
   - "packages/sdk/generated/auth/types.gen.ts"
   - "packages/sdk/specs/auth.json"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(computers): mark the setup step that really failed
@@ -36,23 +36,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Setup reported a computer creation failure when the computer was connected and its agent had never come online.
 
 ## Root cause
 
-MACRO-7381. When an agent teammate's computer was created, started and connected but the agent never reported online (`agent_not_started`), setup showed the failure on **Creating the computer** with "The computer could not be set up" and greyed out every later step. The API sent only the failure's sentence; with no setup step left on a failed computer, the web fell back to the first stage.
+The API exposed only a failure sentence. With no active progress step, the frontend fell back to the first stage.
 
 ## Fix
 
-- `ComputerStatus.failure`: the lifecycle `Failure` kind, beside `failureReason`, present exactly when that is (a give-up with no retry). Regenerated the auth OpenAPI, web client and SDK.
-- `failedSetupStage` maps each kind to the stage that stopped:
-  - `create` → Creating the computer
-  - `power`, `kept_crashing` → Starting up
-  - `host_lost`, `setup_exhausted` → Starting up once the guest exists (`harnessId`), else Creating
-  - `agent_not_started`, `agent_unsupported` → after Connected to Macro: every computer stage done, and in the agent's DM **Says hello** failed
-  - an unknown kind keeps the old fallback.
-- Honest copy for the agent case: the step says "Its computer is set up and connected. Retry starts the agent again on it…", and the dialog banner reads "The computer is up, but its agent didn't start".
-- Docs: architecture and the settings agent guide.
+`ComputerStatus` exposes the lifecycle failure kind. `setup-progress.ts` and `team-agent-setup.ts` map it to the actual failed step, including an agent startup failure after a successful connection.
 
 ## How it was found
 
@@ -60,11 +52,8 @@ _not recorded_
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `apps/web/src/features/settings/computers/core/setup-progress.test.ts`
-- `apps/web/src/features/settings/core/team-agent-setup.test.ts`
+`apps/web/src/features/settings/computers/core/setup-progress.test.ts`, `apps/web/src/features/settings/core/team-agent-setup.test.ts`, and `crates/hosted_runtimes/src/domain/operator/test.rs` update failure mapping coverage.
 
 ## Prior art
 
-_not recorded_
+None found.

@@ -15,7 +15,7 @@ paths:
   - "crates/channels/src/inbound/list_router.rs"
   - "crates/channels/src/inbound/list_router/test.rs"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(channels): paginate list channels (temp)
@@ -24,15 +24,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+The channel list could omit channels beyond the first 100.
 
 ## Root cause
 
-_not recorded_
+The web query used a single unpaginated `getChannels` call, and the channel list handler returned a bare array.
 
 ## Fix
 
-temporary fix to paginate the list channels endpoint past 100, this should be replaced by using existing gql entities endpoint when available.
+`crates/channels/src/inbound/list_router.rs` accepts cursor and limit parameters and returns items with a next cursor. `apps/web/src/lib/queries/channel/channels.ts` follows each cursor and accumulates the channels through the updated storage client.
 
 ## How it was found
 
@@ -40,10 +40,8 @@ _not recorded_
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `apps/web/src/lib/queries/channel/tests/channels.test.ts`
+`crates/channels/src/inbound/list_router/test.rs` adds coverage for paginated responses and forwarding the cursor and limit to the service.
 
 ## Prior art
 
-_not recorded_
+None found.

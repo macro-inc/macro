@@ -16,7 +16,7 @@ paths:
   - "rust/cloud-storage/notification/src/domain/models/apple.rs"
   - "rust/cloud-storage/notification/src/domain/service/voip/test.rs"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix[call-kit]: add tauri capabilities and required sns key
@@ -25,16 +25,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+The iOS call integration could not invoke its native commands, and SNS could reject VoIP notifications.
 
 ## Root cause
 
-_not recorded_
+The CallKit plugin declared no commands for capability generation, and the VoIP payload model lacked the required `aps` field.
 
 ## Fix
 
-SNS requires a 'aps' key, even though push-kit doesn't use it
-Added capabilities to tauri plugin, so swift code could be called from js
+Register `get_voip_token` and `end_active_call` in the plugin build and allow them in `capabilities/mobile.json`. Add the empty `aps` object to the VoIP model and populate it from the call service. Require the VoIP platform output in infrastructure.
 
 ## How it was found
 
@@ -42,8 +41,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+Update the VoIP payload fixtures in `notification/src/domain/service/voip/test.rs` to include `aps`.
 
 ## Prior art
 
-_not recorded_
+None found.

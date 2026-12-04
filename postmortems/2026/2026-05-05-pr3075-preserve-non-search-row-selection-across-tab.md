@@ -7,7 +7,7 @@ crates: []
 paths:
   - "js/app/packages/app/component/command/CommandMenu.tsx"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(kommand): preserve non-search row selection across tab
@@ -16,15 +16,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+In Cmd+K, moving through an empty category could leave the search row selected when the next category had selectable results.
 
 ## Root cause
 
-_not recorded_
+In `CommandMenu.tsx`, the selection-reset effect watched the query but did not rerun on category changes, and separate handlers forced index zero.
 
 ## Fix
 
-When tabbing through Cmd+K categories, the search row was sticking as the selected item after passing through a tab with no other results. Made the selection-reset effect depend on `categoryFilter` too, so each tab switch re-checks whether to skip past the search row.
+The effect now watches `CommandState.categoryFilter` as well as the query. Removing forced index resets lets the effect choose the first applicable row on each category change.
 
 ## How it was found
 
@@ -32,8 +32,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+- [#3041](https://github.com/macro-inc/macro/pull/3041): Changed automatic selection of the same search row.

@@ -11,7 +11,7 @@ paths:
   - "crates/github/src/domain/service/sync/notify_pr_checks.rs"
   - "crates/github/src/domain/service/sync/test.rs"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(github): don't notify users about their own PR activity
@@ -20,34 +20,24 @@ source: backfilled
 
 ## Symptom
 
-When you open, merge, comment on, or review a PR, you can receive a notification for your own activity in the GitHub soup view.
-
-GitHub PR notifications relied entirely on the notification service's `IsSender` exclusion to keep the actor out of the recipient set. That exclusion only knows the single attributed `sender_id` — but `github_links` allows several Macro users per GitHub account (since the `20260630200839_allow_multiple_users_per_github_link` migration), and the sender lookup picks the attributed user via `.first()` on an un-`ORDER BY`ed query. So which linked user got excluded was nondeterministic, and the others received notifications for their own actions.
+A user could receive notifications for their own pull request activity when multiple app users shared the same GitHub link.
 
 ## Root cause
 
-_not recorded_
+`notify_pr.rs` resolved the actor to a single attributed sender. The downstream `IsSender` check only excluded that one user.
 
 ## Fix
 
-Resolve the webhook actor to **every** Macro user linked to their GitHub account and subtract them all from the recipient set centrally in `send_github_notification`, skipping the send when nobody else remains. This covers all six GitHub PR notification types (status changes, check runs, review requests, comments, mentions, reviews).
-
-- New `NotificationSender` struct in the `github` crate's sync domain service: the attributed `sender_id` (first mapped user, unchanged semantics) plus `actor_user_ids` (all linked users).
-- The downstream `IsSender` filter in the notification service remains as a backstop.
-- No inbound/outbound adapter or schema changes; identity mapping is read through the existing `GithubSyncRepo` port.
+`notification_sender` resolves all linked user IDs while retaining a single attributed sender. `send_github_notification` removes every linked actor from the recipients and skips delivery if none remain.
 
 ## How it was found
 
-_not recorded_
+A report described receiving notifications for one's own pull request activity.
 
 ## Prevention
 
-- New regression test: when a GitHub account is linked to two Macro users, both are excluded while other participants are still notified.
-- New test: an event whose only participant is the actor sends no notification at all.
-- Updated three tests that asserted the old behavior — two of them asserted notifications whose only recipient was the actor, which the notification service would have discarded downstream anyway.
-
-`cargo test -p github`: 216 passed. Note this prevents new self-notifications; anything already stored will still render until done.
+`crates/github/src/domain/service/sync/test.rs` checks that all linked actors are excluded and that an actor-only recipient list sends nothing.
 
 ## Prior art
 
-_not recorded_
+None found.

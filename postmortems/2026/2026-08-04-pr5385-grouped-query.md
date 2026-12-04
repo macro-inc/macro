@@ -9,7 +9,7 @@ paths:
   - "crates/soup/src/outbound/pg_soup_repo/expanded/dynamic.rs"
   - "crates/soup/src/outbound/pg_soup_repo/grouping/test.rs"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(soup): grouped query
@@ -18,24 +18,24 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+A grouped list request to `/items/soup/ast/grouped` could return HTTP 500 when its filter excluded chats.
 
 ## Root cause
 
-_not recorded_
+In `expanded/dynamic.rs`, untyped NULLs in the document and project UNION arms could resolve to text without the chat arm. That type conflicted with the calendar arm's boolean NULL.
 
 ## Fix
 
-the /items/soup/ast/grouped 500 was a UNION type-mismatch bug (introduced when calendar events were added in commit `56292616a`): untyped NULLs in the document/project arms resolve to text when a filter excludes the chat arm that normally anchors the boolean type, colliding with the calendar arm's NULL::boolean.
+The grouped detail clauses explicitly cast placeholder NULLs to the types of their output columns. The UNION columns stay compatible even when a filter removes a branch.
 
 ## How it was found
 
-_not recorded_
+The grouped endpoint returned a PostgreSQL UNION type mismatch.
 
 ## Prevention
 
-_not recorded_
+`crates/soup/src/outbound/pg_soup_repo/grouping/test.rs` adds `grouped_soup_runs_when_chat_arm_excluded` with the mixed-item fixture.
 
 ## Prior art
 
-_not recorded_
+None found.

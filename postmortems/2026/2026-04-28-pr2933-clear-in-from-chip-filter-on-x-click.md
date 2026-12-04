@@ -7,7 +7,7 @@ crates: []
 paths:
   - "js/app/packages/app/component/next-soup/filters/filter-store/query-store.ts"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(search): clear In/From chip filter on X click
@@ -16,17 +16,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Clicking X on a search In or From chip left the filter active.
 
 ## Root cause
 
-_not recorded_
+`queryFilters.set` in `filter-store/query-store.ts` omitted the cleared key from a merged object. Solid merged that object into the existing store and kept the old value.
 
 ## Fix
 
-`queryFilters.set` was calling `setState('include', prev => mergeFields(prev, …))`. `mergeFields` correctly produced a new object without the cleared key, but Solid's `setState` *merges* the returned object into the existing one — so the dropped key stuck around and chip-cleared filters never actually cleared. The X on Type/Importance chips appeared to work because that path goes through `queryFilters.replace`, which had the same problem but was masked by always sending a fresh state.
-
-Switch `set()` to a partial update where deletions are encoded as `undefined` (Solid's store removes those keys), and `replace()` to use `reconcile()` so it actually replaces. Also close the searchable chip popup on X click so the chip-alive-while-popup-open gate in `pushSearchableChip` doesn't keep the empty chip around.
+`set` now encodes cleared fields as `undefined` so Solid deletes them. `replace` reconciles the entire compacted query state so omitted filters are removed.
 
 ## How it was found
 
@@ -34,8 +32,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

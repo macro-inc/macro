@@ -7,7 +7,7 @@ crates: []
 paths:
   - "js/app/packages/app/component/app-sidebar/soup-filter-presets.ts"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(soup): email attachments showing in documents view
@@ -16,15 +16,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Email attachments appeared in the Documents view.
 
 ## Root cause
 
-_not recorded_
+The document tab presets lacked an `isEmailAttachment` constraint.
 
 ## Fix
 
-_not recorded_
+`soup-filter-presets.ts` adds `isEmailAttachment: false` to the affected document presets. Documents queries now exclude email attachments.
 
 ## How it was found
 
@@ -32,8 +32,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

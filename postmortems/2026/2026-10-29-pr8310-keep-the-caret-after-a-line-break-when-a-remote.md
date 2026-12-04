@@ -14,7 +14,7 @@ paths:
   - "apps/web/src/lib/core/component/LexicalMarkdown/fuzz/regressions.browser.e2e.ts"
   - "packages/lexical-core/constants.ts"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(collab): keep the caret after a line break when a remote edit lands
@@ -23,47 +23,24 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+A remote edit could move a local caret from the line after a break to the start of the Markdown block.
 
 ## Root cause
 
-If your caret sits right after a line break, any edit by someone else, anywhere in the document, moves it to the start of the block. Your next keystrokes land there.
-
-**Reproduce** (two people on one markdown document):
-
-1. Alice types `abc` and presses **Shift+Enter**. Her caret is now on the new empty line.
-2. Bob types anything, anywhere in the document.
-3. Alice types `xyz`.
-
-Expected `abc⏎xyz`; Alice gets **`xyzabc⏎`**. The same happens on a new line in a code block (```` ``` ```` Enter, `abc`, Enter, then a remote edit, then `xyz`: the block holds `xyzabc⏎`). It hits only the person whose caret is after the line break, never anyone alone in the document. The fuzzer found it in nearly every 3-person seed, and `regressions.browser.e2e.ts` fails without this change:
-
-```
-- "text": "Peer A:abc\nxyz"
-+ "text": "xyzPeer A:abc\n"
-```
+In `collaboration/cursor.ts`, element-point encoding used the node's position in its parent and decoding forced the child offset to zero.
 
 ## Fix
 
-After applying a remote change, `CollabProvider` puts the local caret back from its Loro cursor (`$createSelectionFromPeerAwareness`). A caret after a line break is a Lexical *element* point: element node, child offset. Element points were lost both ways:
-
-```
-             encode (lexicalPointToCursor)            decode ($createPointFromKeyAndOffset)
-before:  (paragraph, 2) → cursor on the paragraph's   → offset forced to 0 for element points
-                          place in its parent list       → (paragraph, 0): start of the block
-after:   (paragraph, 2) → cursor in the paragraph's   → that child offset, clamped
-                          own children list             → (paragraph, 2)
-```
+Encode element points in the element's own child list and decode the clamped offset. Keep the existing zero-offset fallback for older cursor shapes.
 
 ## How it was found
 
-_not recorded_
+A collaboration fuzzer found the problem, and a two-peer browser regression reproduced it after remote changes.
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `apps/web/src/lib/core/component/LexicalMarkdown/fuzz/regressions.browser.e2e.ts`
+`fuzz/regressions.browser.e2e.ts` covers caret restoration after paragraph and code-block line breaks.
 
 ## Prior art
 
-_not recorded_
+- [#8309](https://github.com/macro-inc/macro/pull/8309): Added the fuzzer and harness that exposed the caret regression.

@@ -25,7 +25,7 @@ paths:
   - "docs/AGENT_GUIDE/channels.md"
   - "docs/AGENT_GUIDE/surfaces.md"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(app-views): home breadcrumb and narrow split, not narrow chats rail
@@ -38,11 +38,11 @@ _not recorded_
 
 ## Root cause
 
-_not recorded_
+The channels view selected a slim rail from split width, and the preview had separate navigation controls.
 
 ## Fix
 
-_not recorded_
+`channels-view.tsx` removes its width-driven rail selection and `channels-view-context.tsx` drops the corresponding state. `PreviewPanel.tsx` uses `ViewShell.TopBar`, with split label and sidebar title spacing updates.
 
 ## How it was found
 
@@ -50,8 +50,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+- [#6426](https://github.com/macro-inc/macro/pull/6426): Changed the view header and slim channels rail.

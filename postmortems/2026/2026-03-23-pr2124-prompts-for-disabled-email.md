@@ -11,7 +11,7 @@ paths:
   - "js/app/packages/block-email/component/Compose.tsx"
   - "js/app/packages/core/component/EmailPermissionsBanner.tsx"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(fe): Prompts for disabled email
@@ -20,17 +20,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+After signing in without email permissions, users lacked a re-authentication prompt in Mail or Compose.
 
 ## Root cause
 
-_not recorded_
+The account settings offered a separate Enable flow, and the mail and compose views did not explain the missing link.
 
 ## Fix
 
-- When a user has not granted email permissions during Google OAuth sign-in, show an informative banner in the Soup mail view and the email Compose view explaining they need to re-authenticate with email permissions enabled, with a Logout button
-- Update the Settings Account page to show Disabled with a (?) tooltip explaining the missing permissions, instead of the old Enable button that triggered a separate OAuth flow
-- Replace DeprecatedTextButton with the Button component from @ui/components/Button in the new banners
+`SoupView` and the compose view render `EmailPermissionsBanner` for the missing-permissions case. Account settings show a disabled status with an explanation, and the auth callback prompts users to select email permissions at sign-in.
 
 ## How it was found
 
@@ -38,8 +36,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

@@ -9,7 +9,7 @@ paths:
   - "apps/web/src/lib/core/context/quickAccess/person-list.provider.test.tsx"
   - "apps/web/src/lib/core/context/quickAccess/person-list.ts"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(quick-access): stop rebuilding the people list on every keystroke and page
@@ -18,21 +18,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Searching for people in the command menu could repeatedly reload page one and freeze the tab.
 
 ## Root cause
 
-The Quick Access person window reads the search term and its own query state (cursor and generation) while it is being set up. Quick Access builds each list inside a memo, so that memo subscribed to those values and rebuilt the entire list whenever they changed:
-
-- every keystroke in the command menu tore the list down and built a new one;
-- requesting the next page of people set the cursor, which rebuilt the list back at page one, still reporting more pages. The command menu pages automatically near the end of its results, so it asked again immediately, without end. Each cycle repeated the cache search and the people search.
-
-A typed search matching more than one page of people could therefore freeze the tab and starve the cache worker shared by the other tabs. No error was thrown, so nothing was reported. The same path serves mobile name search and the people property pickers.
+`createPersonList` read search and pagination state while Quick Access constructed it inside a memo. Changes rebuilt the contact window and reset the cursor before pagination could advance.
 
 ## Fix
 
-- Set up the person window untracked in `createPersonList`, so a list is built once and its window re-queries and pages in place.
-- Add a regression test that mounts the real provider and person list, types, and pages automatically. Before the fix the list is built again on each keystroke and never leaves the first page; now it is built once and reaches the second page with one request.
+Construct the contact directory window under `untrack` in `person-list.ts`. Keep one list instance while the query and cursor change.
 
 ## How it was found
 
@@ -40,10 +34,8 @@ _not recorded_
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `apps/web/src/lib/core/context/quickAccess/person-list.provider.test.tsx`
+`person-list.provider.test.tsx` verifies that typing keeps the list and pagination advances past page one.
 
 ## Prior art
 
-_not recorded_
+None found.

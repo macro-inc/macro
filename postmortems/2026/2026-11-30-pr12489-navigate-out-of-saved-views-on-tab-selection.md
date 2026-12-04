@@ -11,7 +11,7 @@ paths:
   - "apps/web/src/features/tasks-view/tasks-view-context.tsx"
   - "docs/agent-guide/tasks.md"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(tasks): navigate out of saved views on tab selection
@@ -20,18 +20,19 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Selecting a built-in Tasks tab from a saved view could leave the saved view selected and
+change its draft filters.
 
 ## Root cause
 
-Selecting a built-in Tasks tab from a saved view retained the saved-view ID in the destination URL. The tab's filters then changed the selected saved draft instead of leaving the saved view.
+The destination search retained the saved-view ID and tab filters changed while the
+saved draft was still active.
 
 ## Fix
 
-- Navigate with the requested built-in tab and an explicitly cleared saved-view ID before applying tab filters.
-- Preserve the saved definition and restore its stored filters on Back without marking a clean saved draft dirty during the switch.
-- Extend existing route tests across all six task/project tab destinations, clean and edited saved views, open task detail, and history restoration.
-- Document built-in tab navigation and correct the saved-view draft leave-prompt instructions.
+`apps/web/src/features/tasks-view/tasks-view-context.tsx` clears the saved-view ID in
+the destination and navigates before applying the built-in filters. History can restore
+the saved view with its original definition.
 
 ## How it was found
 
@@ -39,10 +40,9 @@ _not recorded_
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `apps/web/src/features/tasks-view/route.test.tsx`
+`apps/web/src/features/tasks-view/route.test.tsx` covers all six tab destinations,
+edited and clean drafts, open task detail, and history restoration.
 
 ## Prior art
 
-_not recorded_
+None found.

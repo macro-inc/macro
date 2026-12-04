@@ -23,7 +23,7 @@ paths:
   - "apps/web/src/lib/i18n/locales/en/agent-controls.ts"
   - "docs/agent-guide/ai-chat.md"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(agents): preserve model selector choices and focus
@@ -32,31 +32,24 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+A delayed model change or stale stored recents could overwrite a newer choice, and catalog refresh could move keyboard focus off the selected row.
 
 ## Root cause
 
-Follow up on the selector review in #11919. A delayed model change or stale stored history could overwrite a newer choice, catalog refreshes could replace the focused row, and some labels bypassed host names or interface translations.
+The picker did not track newer speed decisions across pending confirmation, accepted stale persistence data, and rebuilt equivalent provider groups by object identity.
 
 ## Fix
 
-Explicit speed choices carry a revision so a completed in-memory model change cannot replace a newer speed choice. Recents compare observed storage payloads and advance that observation after confirmed writes. Provider sections retain stable identities across equivalent catalog refreshes.
+The speed and recent-selection state preserve newer choices through delayed completions. `model-selection-list.tsx` keys groups with stable IDs and resolves labels through the interface's naming and translation paths.
 
 ## How it was found
 
-_not recorded_
+The PR body identifies selector review findings from the earlier change.
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `apps/web/src/features/agents-view/components/ChatComposer.test.tsx`
-- `apps/web/src/features/agents-view/views/NewChatPage.test.tsx`
-- `apps/web/src/features/block-agent/component/AgentComposer.test.tsx`
-- `apps/web/src/features/block-agent/context/recent-agent-selections.test.ts`
-- `apps/web/src/features/routines/views/routine-execution-picker.test.tsx`
-- `apps/web/src/lib/core/component/AI/signal/speed.test.ts`
+`recent-agent-selections.test.ts`, `speed.test.ts`, and the agent composer and routine picker tests cover choice preservation and picker behavior.
 
 ## Prior art
 
-_not recorded_
+- [#11919](https://github.com/macro-inc/macro/pull/11919): Selector work whose review identified these follow-ups.

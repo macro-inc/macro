@@ -9,7 +9,7 @@ crates:
 paths:
   - "crates/client/cache-core/src/codec.rs"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(cache-core): store records past the inflate bound raw
@@ -22,14 +22,11 @@ _not recorded_
 
 ## Root cause
 
-A record whose encoded size is over 64 MiB could be stored deflated, but the reader refuses to inflate a blob past 64 MiB (`RECORD_MAX_INFLATED_BYTES`) and treats it as corrupt, which marks the whole cache for a reset. A record that size has not been seen; the writer should not be able to store what the reader rejects.
+The cache record writer could compress an encoded record beyond the maximum size the reader would inflate.
 
 ## Fix
 
-- `cache-core`, `codec.rs`: a record is deflated only when its encoded size is at least `RECORD_COMPRESSION_MIN_BYTES` and at most `RECORD_MAX_INFLATED_BYTES`, the most the reader inflates. A larger one is stored raw, which the reader accepts. Builds before this one read it too, since they take a raw blob at any length.
-- A test stores a record one byte past the bound and checks it is raw and reads back, and one exactly at the bound and checks it is deflated. On the parent commit it fails.
-
-Stacked on #11769.
+Limit compression in `cache-core`'s `codec.rs` to encoded sizes at or below `RECORD_MAX_INFLATED_BYTES`. Write larger records raw so the reader can still load them.
 
 ## How it was found
 
@@ -37,8 +34,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+The PR body records a test checking the exact bound and the raw round trip one byte above it.
 
 ## Prior art
 
-_not recorded_
+None found.

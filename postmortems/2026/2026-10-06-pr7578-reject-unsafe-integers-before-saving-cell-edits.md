@@ -12,7 +12,7 @@ paths:
   - "apps/web/src/features/block-database/component/GridCell.tsx"
   - "docs/AGENT_GUIDE/databases.md"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(databases): reject unsafe integers before saving cell edits
@@ -21,19 +21,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Editing a Number cell to an unsafe integer silently saved a rounded value.
 
 ## Root cause
 
-_not recorded_
+The handler in `GridCell.tsx` converted the draft with `Number()` before validating the typed write.
 
 ## Fix
 
-Editing a Number cell with `9007199254740993` silently saved `9007199254740992`: the editor called `Number()` before the typed write validated the value. Use the existing database number parser so unsafe integers and invalid numeric syntax keep the original draft focused with an error. Signed decimals and scientific notation still save normally.
-
-Adds regression coverage for rejected and accepted drafts, a Chromium interaction test that verifies no write occurs for the unsafe integer, and the corresponding database interaction guide update.
-
-Validation: 73 focused Vitest tests, `just check`, and the full app TypeScript check pass (TypeScript requires a 12 GB Node heap here). The new Chromium browser regression passes after Vite is warm; a fresh dev-server start can exceed the harness's existing five-second grid-ready assertion. A separate full database browser run passed all six tests.
+The editor uses the shared database number parser before saving. Invalid input stays focused with an error, while valid decimals and exponent notation still save.
 
 ## How it was found
 
@@ -41,12 +37,8 @@ _not recorded_
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `apps/web/src/features/block-database/browser-test/table.browser.e2e.ts`
-- `apps/web/src/features/block-database/browser-test/table.tsx`
-- `apps/web/src/features/block-database/component/GridCell.test.tsx`
+`GridCell.test.tsx` covers rejected and accepted drafts, and `browser-test/table.browser.e2e.ts` checks that an unsafe integer remains in the editor without a write.
 
 ## Prior art
 
-_not recorded_
+None found.

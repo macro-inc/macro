@@ -9,7 +9,7 @@ paths:
   - "js/app/packages/channel/Call/ChannelCallButton.tsx"
   - "js/app/packages/channel/Call/call-panel-breakpoints.ts"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(calls): add breakpoints to call control layout
@@ -18,15 +18,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Call controls became crowded in narrow splits.
 
 ## Root cause
 
-_not recorded_
+The call overlay and channel call button used the same layout at every split width.
 
 ## Fix
 
-Call control button layout clutters on narrow splits. Create 2 call overlay specific breakpoints to simplify UI based on split width. Remove descriptive labels and share toggle depending on space.
+The call controls use the split width and shared 720 px and 420 px breakpoints. `CallOverlay.tsx` condenses labels and sharing controls based on available width, and `ChannelCallButton.tsx` suppresses its in-call label in very narrow splits.
 
 ## How it was found
 
@@ -34,8 +34,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

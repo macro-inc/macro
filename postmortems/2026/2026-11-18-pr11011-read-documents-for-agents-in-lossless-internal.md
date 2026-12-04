@@ -51,7 +51,7 @@ paths:
   - "packages/sdk/src/entities/initiatives/initiative.ts"
   - "services/ai-editing-worker/src/markdown/body.test.ts"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(agents): read documents for agents in lossless internal markdown
@@ -60,41 +60,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+An agent reading and writing back a document could flatten mention chips into plain text.
 
 ## Root cause
 
-Agents read Macro documents and write the text back. Several agent reads returned the external markdown target, which writes every mention as plain `@name`. An agent that read a document and called `setContent` with the text it got back turned person, document and date chips into plain text. The internal target is lossless, but it lost some stored rich nodes too.
-
-`document.content()` and `document.contentWithRevision()` disagreed until now: `contentWithRevision()` (the ai-editing-worker `/markdown` read) already returned internal markdown, but `content()` (`/text-content`) returned external markdown.
+`LiveMarkdownReader`, collab-surface reads, and task assignment context used external Markdown. Some internal round-trips also lost stored rich nodes.
 
 ## Fix
 
-**Agent reads use internal markdown.** `LexicalClient::get_agent_markdown` is the one documented entry point for reads that reach an agent. Three readers switch to it:
-
-| Reader | Agent surface | Before | After |
-| --- | --- | --- | --- |
-| `documents` `LiveMarkdownReader` (`GET /documents/{id}/text-content`) | SDK `document.content()`, code mode | external | internal |
-| `collab_surface` surface markdown (`GET /initiatives/{id}/description`, project read tool) | SDK `initiative.description()`, project tool reads | external | internal |
-| `agent_trigger` task brief | task-assignment prompt | external | internal |
-
-These were already internal: SDK `contentWithRevision()`, MCP `ReadContent` (cognition v2), the harness agent-context prompt, and the skills reader.
-
-Routine event content (`scheduled_action` `event_content.rs`) stays external. It is a truncated, read-only excerpt for the condition classifier and the routine program's input, so it is never written back.
-
-**Stored documents round-trip through internal markdown.** `packages/lexical-core` changes what `INTERNAL_TRANSFORMERS` emits in these cases (for the AI-editing team, which reads this format):
-
-1. Date, pull-request and agent-session mentions with no uuid. Loro stores the missing uuid as `null`, so these exported `"mentionUuid":null`, while the same markdown parsed fresh exported no key. The nodes now read a stored `null` as absent, so the key is no longer written. Without this, a write-back saw unchanged blocks as changed and replaced them, which dropped their comment marks.
-2. Image and video sizes. A stored `null` `constrainedWidth`/`constrainedHeight` is now read as absent, so `<m-image>`/`<m-video>` no longer write `"constrainedWidth":null,"constrainedHeight":null`.
-3. Images with no constrained size. An uploaded image (`srcType` other than `url`, or with an id) now exports `<m-image>{…}</m-image>` instead of ``. The old form dropped `srcType` and `id` and kept only the signed URL, which expires. A plain URL image with no id or size still exports ``.
-4. A video inside a paragraph, which is where `<m-video>` import puts it, now exports `<m-video>{…}</m-video>`, also when blank text or a line break sits beside it. Before, it exported nothing. `I_VIDEO` is in the external set too, so external markdown now writes that tag for these videos instead of dropping them, as it already did for top-level videos.
-5. A top-level display equation (what the editor's equation insert and `$$` blocks create) now exports `<m-katex-equation>{"equation":…,"inline":false}</m-katex-equation>` instead of its bare LaTeX. The new `I_BLOCK_EQUATION_NODE` writes it and imports a line holding only that tag back to the top level. Equation tags inside prose still import inline through `I_EQUATION_NODE`. It is in `INTERNAL_TRANSFORMERS` and `ALL_TRANSFORMERS`.
-
-The skill reader, which already read internal markdown, now goes through `get_agent_markdown` too.
-
-**Docs.** The SDK agent guidance for documents (shown by
-
-_Truncated; see [the PR](https://github.com/macro-inc/macro/pull/11011)._
+Those agent reads use `LexicalClient::get_agent_markdown` for internal Markdown. The Lexical and editing-worker changes preserve more rich nodes during round-trips.
 
 ## How it was found
 
@@ -102,11 +76,8 @@ _not recorded_
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `packages/lexical-core/tests/internal-round-trip.test.ts`
-- `services/ai-editing-worker/src/markdown/body.test.ts`
+`crates/documents/src/outbound/markdown_text/test.rs`, `crates/collab_surface/src/outbound/surface_init/test.rs`, `packages/lexical-core/tests/internal-round-trip.test.ts`, and `services/ai-editing-worker/src/markdown/body.test.ts` cover these reads and round-trips.
 
 ## Prior art
 
-_not recorded_
+None found.

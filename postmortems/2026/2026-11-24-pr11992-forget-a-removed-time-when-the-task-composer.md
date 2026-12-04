@@ -11,7 +11,7 @@ paths:
   - "apps/web/src/features/task-composer/primitives/task-composer.ts"
   - "apps/web/src/features/task-composer/views/shared/task-composer-parts.tsx"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(tasks): forget a removed time when the task composer saves a date
@@ -20,15 +20,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Removing a task composer's date time could leave “12:00 AM” on the pill and save the task as a timed date.
 
 ## Root cause
 
-_not recorded_
+A nested store update merged the new property into the previous one, preserving the omitted `hasTime` field.
 
 ## Fix
 
-The task composer stored property edits with a store set by path, which merges the new value into the old one: after Add time and then Remove time (or Clear) on a date pill, the draft kept `hasTime: true` with the new midnight value, so the pill read "12:00 AM" and the created task saved the date at 12:00 AM with a time. The composer's save handler and its custom property editor now replace the property's whole value (`setPropertyValue`, a set at the store's root), as the other composer writers (the customer/contact pill, drafts restore, templates) already do. A side effect: with the plain date picker (start dates off, or a custom date property), picking a new day no longer keeps a time that came from a template or a restored draft, which is how a saved task already behaves. The project composer keeps its drafts in a map it replaces and never had the problem.
+Use `setPropertyValue` in `taskComposerProperties.ts` to replace the whole property value at the store root. Removed time fields now disappear from the draft.
 
 ## How it was found
 
@@ -36,10 +36,8 @@ _not recorded_
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `apps/web/src/features/block-md/util/taskComposerProperties.test.ts`
+Cover time removal in `apps/web/src/features/block-md/util/taskComposerProperties.test.ts`.
 
 ## Prior art
 
-_not recorded_
+None found.

@@ -21,7 +21,7 @@ paths:
   - "js/app/packages/block-project/signal/selectedItems.ts"
   - "js/app/packages/block-project/signal/view.ts"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix: project block clean up + top bar reactivity fix
@@ -30,15 +30,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+The project top bar could show stale project metadata.
 
 ## Root cause
 
-_not recorded_
+`TopBar.tsx` read the separate `projectSignal` for the ID, name, and owner in the header and file actions.
 
 ## Fix
 
-_not recorded_
+Use the current block ID and derive the name and owner from `projectBlockDataSignal`. Share `getIsSpecialProject` between the block and toolbar to gate actions for root and trash, and remove unused project controls and signals.
 
 ## How it was found
 
@@ -46,8 +46,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

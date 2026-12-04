@@ -7,7 +7,7 @@ crates: []
 paths:
   - "rust/cloud-storage/email_formatting/templates/digest.html"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(notif): update email template
@@ -24,7 +24,7 @@ _not recorded_
 
 ## Fix
 
-- **update email template**
+Reworked `email_formatting/templates/digest.html` into a full HTML document. It adds viewport settings and Office-specific rendering metadata and updates the digest layout.
 
 ## How it was found
 
@@ -32,8 +32,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

@@ -9,7 +9,7 @@ paths:
   - "js/app/packages/app/component/next-soup/utils.ts"
   - "js/app/packages/queries/notification/user-notifications.ts"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(soup): return notification-backed items to list on undo mark-done
@@ -18,15 +18,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+A notification-backed Soup item could return to the feed after mark-done, before the user chose Undo. Undo could also fail to restore it after notification cache removal.
 
 ## Root cause
 
-_not recorded_
+Only emails were removed from the Soup feed cache. Other entities relied on a notification overlay, which could be cleared or lose its backing cache item during notification updates.
 
 ## Fix
 
-Marking a notification-backed item (channel/chat/doc) done only flipped a notification `done` overlay and relied on `notDoneFilter` to hide it; once the server confirmed, a sync event cleared the overlay and a stale notification refetch re-inserted the item not-done, re-adding it to the soup feed before the user could even undo. Now mark-done removes every marked entity from the soup feed cache (authoritative, the way emails already worked) and undo restores it via the cache rollback plus a notification re-insert so it passes `notDoneFilter` again.
+Pass all marked entity IDs to the optimistic Soup removal in `next-soup/utils.ts`. Snapshot their notifications with `snapshotUserNotifications` before updating and restore them as part of rollback along with the feed entries.
 
 ## How it was found
 
@@ -34,8 +34,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

@@ -7,7 +7,7 @@ crates: []
 paths:
   - "js/app/packages/app/component/next-soup/soup-view/soup-view-tabs.tsx"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(soup): group by option persisting across all tabs
@@ -16,15 +16,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+A Group By selection carried over when switching Soup tabs.
 
 ## Root cause
 
-_not recorded_
+The tab-change path in `soup-view-tabs.tsx` left the active group ID in shared Soup state.
 
 ## Fix
 
-_not recorded_
+The tab handler now calls `soup.grouping.setActiveGroupId(undefined)`. The previous tab's grouping is cleared on switch.
 
 ## How it was found
 
@@ -32,8 +32,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

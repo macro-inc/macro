@@ -30,7 +30,7 @@ paths:
   - "js/app/packages/service-clients/service-storage/client.ts"
   - "js/app/packages/service-clients/service-storage/service.ts"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix: new soup item on create
@@ -39,21 +39,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+A newly created item could be missing from the existing Soup list.
 
 ## Root cause
 
-_not recorded_
+The tracking path could update the viewed timestamp for a cached item, but could not refresh the list when the item was absent.
 
 ## Fix
 
-ideally we would optimistically update on the soup item on create, and failing that -- at least do the invalidation on the create hook. however, creating involves many code paths that live outside the comopnent tree, and trying to get those to take a query client without breaking is gonna be a lot of effort/refactoring. i wanna do this eventually, but for now the easiest way to fix is to invalidate the soup call directly in our track if it doesn't already exist, since we already have logic for optimistically updating the viewed at anyways. 
-
-i also do some unrelated work that will make refactoring create easier:
-- deprecate unrelated create markdown files 
-- consolidate some create logic
-
-i also noticed that the last ineraction timestamp was using seconds but all our other created/viewed timestamps are in ms so we should keep them as such
+The tracking path invalidates the Soup query when it cannot find the item in cache. The change also standardizes the last-interaction timestamp to milliseconds and consolidates markdown creation in `createMarkdownFile`.
 
 ## How it was found
 
@@ -61,11 +55,8 @@ _not recorded_
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `js/app/packages/core/util/dateSearch/dateParser.test.ts`
-- `js/app/packages/core/util/freshSort.test.ts`
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

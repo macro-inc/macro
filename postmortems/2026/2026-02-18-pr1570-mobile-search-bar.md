@@ -7,7 +7,7 @@ crates: []
 paths:
   - "js/app/packages/app/component/next-soup/soup-view/soup-toolbar.tsx"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix: mobile search bar
@@ -16,15 +16,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+On mobile, the Soup search bar could collapse to zero width and its contents could overlap the Inbox button.
 
 ## Root cause
 
-_not recorded_
+`SearchBar` in `js/app/packages/app/component/next-soup/soup-view/soup-toolbar.tsx` used `grow min-w-0` in a scrolling flex row and allowed the item to shrink.
 
 ## Fix
 
-The fix: Added shrink-0 to the SearchBar's outer div at soup-toolbar.tsx:539. The issue wa that grow min-w-0 (from commit 62b06ecad93) allowed the search bar to collapse to 0 width in the scrollable flex container on mobile, causing its content to overflow and overlap with the Inbox button. shrink-0 prevents the flex item from shrinking below its content size.
+The outer search bar adds `shrink-0`. Its contents retain space when the toolbar scrolls horizontally.
 
 ## How it was found
 
@@ -32,8 +32,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

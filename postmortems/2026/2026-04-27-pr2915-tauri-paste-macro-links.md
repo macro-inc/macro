@@ -7,7 +7,7 @@ crates: []
 paths:
   - "js/app/packages/core/component/LexicalMarkdown/plugins/text-paste/textPastePlugin.ts"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix[tauri]: paste macro links
@@ -16,15 +16,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Pasting a web app link into the native editor did not recognize it as an internal mention.
 
 ## Root cause
 
-_not recorded_
+`isValidMentionHostname` compared the link hostname with the current origin, which is localhost in Tauri.
 
 ## Fix
 
-_not recorded_
+Add a Tauri-localhost branch in `textPastePlugin.ts`. It accepts recognized production and development app hosts as internal mention targets.
 
 ## How it was found
 
@@ -32,8 +32,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

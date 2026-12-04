@@ -7,7 +7,7 @@ crates: []
 paths:
   - ".github/workflows/deploy-lexical-service.yml"
 severity: ci
-source: backfilled
+source: enriched
 ---
 
 # fix(ci): auto deploy lexical service on path changes
@@ -16,17 +16,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Lexical service changes merged to main did not trigger a deploy automatically.
 
 ## Root cause
 
-_not recorded_
+`.github/workflows/deploy-lexical-service.yml` accepted only a manual environment selection.
 
 ## Fix
 
-- run lexical-service deploy automatically on pushes to `main` when lexical service/core-related paths change
-- deploy both `dev` and `prod` automatically using a matrix
-- keep manual dispatch for one selected environment
+The workflow triggers on main pushes affecting the lexical service, its dependencies, or the workflow file. Pushes use a development and production matrix, while manual dispatch selects one environment.
 
 ## How it was found
 
@@ -34,8 +32,9 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+- [#4110](https://github.com/macro-inc/macro/pull/4110): moved the lexical deployment workflow to manual dispatch.
+- [#4114](https://github.com/macro-inc/macro/pull/4114): fixed bundling for the same deploy.

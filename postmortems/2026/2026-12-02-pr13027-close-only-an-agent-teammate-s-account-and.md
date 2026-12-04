@@ -28,7 +28,7 @@ paths:
   - "crates/team_agents/src/domain/service/removal.rs"
   - "services/agent_harness_service/AGENTS.md"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(connectors): close only an agent teammate's account, and announce what went
@@ -37,38 +37,24 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+An internal connector cleanup could accept a human account, and partial cleanup could skip events for connections already removed.
 
 ## Root cause
 
-Follow-up to #12928 from the pre-push audit (teammates only, no change for people):
-
-- The internal "remove every connection of an account" route accepted any account, though it is only meant for agent teammates.
-- If one connection failed to go, `integration_disconnected` was never sent for the ones that did.
-- `Source::close` had a default, so a source never had to decide whether closing must revoke (CS-33).
+`remove_all` accepted a general account ID and surfaced only an overall failure. `Source::close` also had a default implementation.
 
 ## Fix
 
-- **connectors:** `remove_all` takes an `AgentAccount`, which only wraps an `@agents.macro.invalid` id (any case). `DELETE /internal/connectors/user/{id}` answers 404 for a person's id, with nothing removed.
-- **connectors:** `remove_all` answers `ClosedConnections { removed, failure }`. The route fires the removed hook for every connection that went, then answers the failure, so a partial failure still sends one `integration_disconnected` per removed connection and the retry finishes the rest.
-- **connectors:** `Source::close` has no default. Native, the GitHub link and the fake implement it explicitly (closing is removing, and each says why). Pipedream and Connect keep their strict close.
-- **connectors:** a best-effort revocation logs a fixed message with the grant kind as a field.
-- **team_agents:** finishing a removal matches the agent domain in any case, as `macro_authorization` does. AGENTS.md now maps `service/removal.rs`.
-- Docs: connectors and agent_harness_service AGENTS.md.
+`remove_all` takes `AgentAccount` and returns `ClosedConnections` with removed records and a failure. The router emits removal events for successful closes before returning any failure, and each source must implement `close`.
 
 ## How it was found
 
-_not recorded_
+The issues were found during a pre-push audit.
 
 ## Prevention
 
-- connectors: `remove_all` reports what went alongside a failure; `AgentAccount` accepts the agent domain in any case and refuses a person; the route answers 404 for a person's account with nothing removed and no hook fired.
-- `cargo test -p connectors --features test-fakes`, `cargo test -p team_agents --features outbound,inbound`, clippy `-D warnings` (connectors, team_agents, authentication_service) and `cargo fmt --check` pass locally.
-
-**Scope:** teammates only. A person's single-connection removal (`Source::remove`) is unchanged.
-
-🤖 Generated with [Claude Code](https://claude.com/claude-code)
+`connectors/src/domain/service/test/remove_all.rs` and `inbound/axum_router/test.rs` cover scoping and partial outcomes.
 
 ## Prior art
 
-_not recorded_
+- [#12928](https://github.com/macro-inc/macro/pull/12928): Added the agent teammate removal steps that call connector cleanup.

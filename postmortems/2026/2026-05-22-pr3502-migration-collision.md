@@ -8,7 +8,7 @@ paths:
   - "rust/cloud-storage/macro_db_client/migrations/20260522131111_team_crm_settings.down.sql"
   - "rust/cloud-storage/macro_db_client/migrations/20260522131111_team_crm_settings.up.sql"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix migration collision
@@ -17,15 +17,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+The CRM settings migration collided with another migration version.
 
 ## Root cause
 
-_not recorded_
+The up and down migration filenames for `team_crm_settings` shared a version already in use.
 
 ## Fix
 
-migration collision
+Rename both files in `macro_db_client/migrations/` to use version `20260522131111`. Retain their SQL contents.
 
 ## How it was found
 
@@ -33,8 +33,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

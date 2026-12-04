@@ -8,7 +8,7 @@ crates:
 paths:
   - "crates/github/src/domain/service/sync.rs"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(github): warn when a PR record is skipped for an unlinked install
@@ -17,15 +17,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+A linked task could open a pull request only externally, while the production logs gave no visible explanation for the missing in-app record.
 
 ## Root cause
 
-_not recorded_
+`github/src/domain/service/sync.rs` skipped record storage when no team or user was linked to the installation and logged that branch only at trace level.
 
 ## Fix
 
-A webhook from a GitHub App installation that no Macro team or user is associated with still links the tasks its pull request references, but never stores the pull request record that lets those tasks open it in Macro, so they only link to GitHub. That exit logged at trace and was invisible in production; it now logs a warning with the installation id, the numeric repository id and the pull request number.
+The skip emits a warning with the installation ID, numeric repository ID, and pull request number. Operators can see which unmatched installation caused the missing record.
 
 ## How it was found
 
@@ -33,8 +33,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

@@ -9,7 +9,7 @@ paths:
   - "js/app/packages/block-channel/component/Message/MessageContainer.tsx"
   - "js/app/packages/block-channel/component/MessageList/MessageList.tsx"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix: arrow keys in channel work to navigate messages
@@ -18,15 +18,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Arrow keys inside a channel moved through the surrounding list instead of navigating messages.
 
 ## Root cause
 
-_not recorded_
+`Channel.tsx` focused the channel wrapper when opened via list shortcuts, and its backward-navigation handler returned early when the wrapper held focus.
 
 ## Fix
 
-Arrow keys were getting over-ridden to control Soup navigation. Instead arrow keys now work to navigate messages, as expected.
+Pass the last message body ref from `MessageContainer.tsx` through `MessageList.tsx` to `Channel.tsx`. Wait for the message to enter the DOM before focusing it, and let channel navigation handle arrow keys while freeing the letter shortcuts.
 
 ## How it was found
 
@@ -34,8 +34,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

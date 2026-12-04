@@ -11,7 +11,7 @@ paths:
   - "apps/web/src/features/channels-view/components/rail/next/ExpandedChannelsRail.tsx"
   - "docs/agent-guide/setup-cards.md"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(routine-suggestions): line up the suggestions card in every sidebar
@@ -20,44 +20,24 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+The suggested routines card shifted vertically when switching desktop sidebars.
 
 ## Root cause
 
-The suggested routines card did not sit in the same place across the desktop
-inner sidebars. Measured on a local stack (card edge to the New button above,
-and to the next section below):
-
-| Sidebar | Above | Below |
-| --- | --- | --- |
-| Email, Tasks, Drive, Customers, Calls, Reviews | 16px | 24px |
-| Calendar | 8px | 24px |
-| Chat (sections rail) | 8px | 11px |
-| Chat (older rail, sections flag off) | 12px | 12px |
-
-So the card jumped when switching between views.
+Calendar used smaller top padding, and the two Chat rails mounted their cards outside the standard `ViewSidebar.Content` spacing.
 
 ## Fix
 
-The common placement comes from rendering the card as the first child of a
-default `ViewSidebar.Content`: its `--sidebar-content-inset` (1rem) top padding
-puts the card 1rem under New, and its `--sidebar-section-gap` (1.5rem) gap
-separates it from the next section. Calendar's Content starts with `pt-2`
-instead, and both Chat rails mount the card outside Content, so each of those
-three hosts now pads the card to land on the same 1rem / 1.5rem.
-
-Padding rather than margin: `CollapseTransition` animates the card wrapper's
-padding to zero when the card is hidden, so the hidden layout is the same as
-before this change.
+`CalendarSidebar.tsx` and both `ExpandedChannelsRail.tsx` implementations adjust card spacing to match the shared inset and section gap. The guide records the placement.
 
 ## How it was found
 
-_not recorded_
+Local layout measurements showed different gaps above and below the card in Calendar and Chat.
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

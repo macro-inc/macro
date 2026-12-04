@@ -9,7 +9,7 @@ paths:
   - "js/app/packages/core/component/Emoji/EmojiSelector.tsx"
   - "js/app/packages/core/component/Message.tsx"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix[channels]: emoji react menu
@@ -18,15 +18,20 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Channel reaction controls could disappear when the pointer left a message for its emoji
+picker.
 
 ## Root cause
 
-_not recorded_
+`js/app/packages/core/component/Message.tsx` rendered hover actions only while the row
+itself was hovered.
 
 ## Fix
 
-_not recorded_
+`js/app/packages/block-channel/component/Message/ActionMenu.tsx` controls a portalled
+emoji popover and reports when it opens or closes. The message row also renders actions
+while its caller requests hover, and `EmojiSelector.tsx` uses Enter for keyboard
+selection.
 
 ## How it was found
 
@@ -34,8 +39,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

@@ -17,7 +17,7 @@ paths:
   - "crates/ai_billing/src/outbound/pg_billing_repo.rs"
   - "crates/ai_billing/src/outbound/pg_billing_repo/test.rs"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(billing): atomically credit paid reload webhooks
@@ -26,25 +26,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+An automatic reload could charge the user without crediting the balance if the ledger write failed.
 
 ## Root cause
 
-_not recorded_
+The webhook committed the reload status as paid before writing credits. A replay skipped the already-paid row.
 
 ## Fix
 
-Paid automatic-reload webhooks previously committed the reload's `paid` status before inserting its purchased credits. If the ledger write failed, later deliveries skipped the paid row and the customer could remain charged without credits.
-
-Resolve paid reloads in one Postgres transaction that updates the status and books the credits together. Preserve the payer-before-reload lock order and deduplicate credit issuance by Stripe invoice. The domain service now relies on this atomic repository contract.
-
-Regression coverage forces a ledger INSERT failure, verifies the reload remains pending with no credits, and verifies a retry issues credits exactly once. Additional coverage verifies that credits already booked by the collector are not duplicated; existing duplicate and late-failure webhook coverage remains passing.
-
-Validation:
-- `cargo test -p ai_billing --quiet`: 237 tests passed against a separate local database, with `SQLX_OFFLINE` unset.
-- `just check`: passed.
-- Workspace-root SQLx metadata generated with `cargo sqlx prepare --workspace -- -p ai_billing --tests --quiet`.
-- Hexagonal boundary checked: billing policy remains in the domain; transaction mechanics live in the Postgres adapter.
+`crates/ai_billing/src/outbound/pg_billing_repo.rs` updates status and books credits in one transaction, retaining payer-first locking and invoice deduplication. The domain service relies on that atomic repository operation.
 
 ## How it was found
 
@@ -52,8 +42,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+`crates/ai_billing/src/outbound/pg_billing_repo/test.rs` forces a failed credit write and checks retry, replay, and credits already booked by the collector.
 
 ## Prior art
 
-_not recorded_
+None found.

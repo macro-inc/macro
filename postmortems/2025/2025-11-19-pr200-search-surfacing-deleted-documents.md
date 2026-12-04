@@ -24,7 +24,7 @@ paths:
   - "rust/cloud-storage/search_service/src/api/search/email/test.rs"
   - "rust/cloud-storage/search_service/src/api/search/project.rs"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix: search surfacing deleted documents
@@ -33,15 +33,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Search results included soft-deleted documents.
 
 ## Root cause
 
-_not recorded_
+The history queries dropped soft-deleted rows before search metadata enrichment, so the response could not distinguish a deleted entity from one with missing metadata.
 
 ## Fix
 
-same as before but now explicitly filters out items from the response that have a non null deleted at
+The history queries in `macro_db_client` now return `deleted_at` for chats, documents, and projects. The response models carry optional database metadata, and search filters response items with a populated deletion timestamp.
 
 ## How it was found
 
@@ -49,8 +49,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+The diff changes search tests in `search_service/src/api/search/channel/test.rs`, `chat/test.rs`, `document/test.rs`, and `email/test.rs` under the same search directory.
 
 ## Prior art
 
-_not recorded_
+None found.

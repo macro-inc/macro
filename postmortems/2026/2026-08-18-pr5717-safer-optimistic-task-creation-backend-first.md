@@ -31,7 +31,7 @@ paths:
   - "packages/sdk/generated/storage/types.gen.ts"
   - "packages/sdk/specs/storage.json"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix: safer optimistic task creation (backend-first)
@@ -44,11 +44,11 @@ _not recorded_
 
 ## Root cause
 
-_not recorded_
+`ComposeTask.tsx` generated a client-side Loro snapshot separately from the snapshot used to initialize the new task on the backend.
 
 ## Fix
 
-_not recorded_
+The task creation response carries the backend's initial snapshot. `createTaskWithInitialSnapshot` decodes it, and `ComposeTask` uses that snapshot for its optimistic open instead of generating another one.
 
 ## How it was found
 
@@ -56,10 +56,8 @@ _not recorded_
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `apps/web/src/lib/core/util/base64.test.ts`
+`apps/web/src/lib/core/util/base64.test.ts` adds coverage for the shared snapshot and email base64 decoder.
 
 ## Prior art
 
-_not recorded_
+None found.

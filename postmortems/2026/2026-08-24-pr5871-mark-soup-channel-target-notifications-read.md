@@ -10,7 +10,7 @@ paths:
   - "apps/web/src/features/next-soup/utils.test.ts"
   - "apps/web/src/features/next-soup/utils.ts"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(web): mark soup channel target notifications read
@@ -19,15 +19,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Opening a channel message from Soup could leave its notification unread.
 
 ## Root cause
 
-_not recorded_
+The channel's message marker relied on the separately paginated global notification source. The Soup row could carry the notification edge even when that source omitted it.
 
 ## Fix
 
-Fix another issue with mark notification as read, if it exists outside the global source it would fail to mark the specific notification, leaving orphaned unreads
+Invoke `markChannelTargetSeenOnOpen` from the Soup open paths. Match the attached unread notification to the targeted message so it can be marked read independently of the global page.
 
 ## How it was found
 
@@ -35,10 +35,8 @@ _not recorded_
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `apps/web/src/features/next-soup/utils.test.ts`
+Add tests in `features/next-soup/utils.test.ts` for marking an attached notification read and reporting a marking failure.
 
 ## Prior art
 
-_not recorded_
+None found.

@@ -10,7 +10,7 @@ paths:
   - "infra/stacks/monitoring/monitors/apm.ts"
   - "infra/stacks/monitoring/monitors/rum.ts"
 severity: internal
-source: backfilled
+source: enriched
 ---
 
 # fix(infra): preserve imported Datadog monitor settings
@@ -19,30 +19,24 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+The first production preview after importing monitoring resources proposed updates to all 35 existing monitors.
 
 ## Root cause
 
-_not recorded_
+The monitoring declarations did not preserve imported evaluation-window, draft, monitor-type, and host-delay settings.
 
 ## Fix
 
-The first production preview after importing Datadog resources proposed updates to all 35 existing monitors. Preserve partial evaluation windows, keep the existing APM latency monitor in draft, omit log-only options from RUM monitors, and declare the provider's host-delay default explicitly.
-
-The adoption run also normalized only the input/output host-delay field in Pulumi state for 16 monitors where Datadog omits it. Each was verified not to be grouped by host, so that field is ignored by Datadog. State was backed up first; no existing Datadog resource was modified. The README documents the import/refresh and normalization requirements.
-
-Validation: infrastructure TypeScript check, Biome, and `just check` pass. The refreshed production preview showed only two intended AI-editing creates. [Deployment](https://app.pulumi.com/macro-inc/monitoring/prod/updates/4) created both alerts with 37 resources unchanged (including the stack). API comparison verified that all 35 existing monitor definitions and modification timestamps, plus the synthetic definition, remained unchanged. The two new alerts are published, currently OK, and route to `@slack-monitoring`.
-
-Final [refreshed preview](https://app.pulumi.com/macro-inc/monitoring/prod/previews/745b9648-bfed-41f3-9118-77d2c814761f) passed `--expect-no-changes`: 39 unchanged (38 Datadog resources plus the stack).
+The monitoring stack preserves partial evaluation windows and the draft APM monitor, omits log-specific options from RUM monitors, and explicitly declares the provider's host-delay default. The accompanying state normalization addresses omitted host-delay values without changing the existing monitor definitions.
 
 ## How it was found
 
-_not recorded_
+The first production preview proposed changes to all 35 imported monitors.
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

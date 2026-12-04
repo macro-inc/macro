@@ -112,7 +112,7 @@ paths:
   - "services/agent_harness_service/src/api/swagger.rs"
   - "services/agent_harness_service/src/main.rs"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(agents): align session sharing with tasks
@@ -125,11 +125,11 @@ _not recorded_
 
 ## Root cause
 
-_not recorded_
+Agent session access lacked the task-style sharing settings flow, and agent controls did not consistently consume the session's edit access.
 
 ## Fix
 
-_not recorded_
+Add session sharing models, API, and persistence in `crates/agent_session/src/domain/sharing.rs` and the corresponding router and repository. Pass feature-owned permissions into the toolbar, and gate session editing and queue actions on `canEdit`.
 
 ## How it was found
 
@@ -137,15 +137,8 @@ _not recorded_
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `apps/web/src/features/block-agent/component/AgentComposer.test.tsx`
-- `apps/web/src/features/block-agent/ui/AgentInput.test.tsx`
-- `apps/web/src/features/block-agent/ui/QueuedPrompts.test.tsx`
-- `apps/web/src/lib/core/component/ForwardToChannel.test.tsx`
-- `apps/web/src/lib/core/component/TopBar/ShareButton.test.tsx`
-- `apps/web/src/lib/core/component/TopBar/linkShare.test.ts`
+`agent_session/src/domain/sharing/test.rs` tests grant validation and owner checks. `agent_session/src/outbound/postgres/sharing/test.rs` covers link and channel grant persistence, and `block-agent/component/AgentComposer.test.tsx` covers composer access behavior.
 
 ## Prior art
 
-_not recorded_
+None found.

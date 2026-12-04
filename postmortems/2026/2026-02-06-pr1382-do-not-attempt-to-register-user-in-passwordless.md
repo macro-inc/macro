@@ -7,7 +7,7 @@ crates: []
 paths:
   - "rust/cloud-storage/authentication_service/src/api/login/passwordless.rs"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix: do not attempt to register user in passwordless flow
@@ -16,17 +16,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Passwordless login could return an internal error during application registration.
 
 ## Root cause
 
-_not recorded_
+`passwordless.rs` called `register_user` even though registration had moved to the `user.create.complete` webhook.
 
 ## Fix
 
-We used to need to register users in the passwordless flow but this happens in the `user.create.complete` webhook now.
-
-Having the registration here as well was causing unexpected errors in fusionauth
+Removed the inline registration call and its error branch from the passwordless handler. The webhook handles application registration.
 
 ## How it was found
 
@@ -34,8 +32,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

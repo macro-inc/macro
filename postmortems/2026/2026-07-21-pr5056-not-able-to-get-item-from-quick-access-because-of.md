@@ -10,7 +10,7 @@ paths:
   - "apps/web/src/lib/core/context/quickAccess/record-selection-list.test.ts"
   - "apps/web/src/lib/core/context/quickAccess/record-selection-list.ts"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(quick-access): not able to get item from quick access because of pagination
@@ -19,15 +19,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+The property dropdown could not find some contacts through Quick Access even though their records were cached.
 
 ## Root cause
 
-_not recorded_
+The record selection list exposed only a local page of already loaded items.
 
 ## Fix
 
-Since we are already loading all the items from the cache, we don't actually need this fake pagination as it causes issues for places that expect to get data from quick-access but aren't able to like for the property dropdown that was trying to get contacts from quick access
+The quick-access source removes its page size, and `record-selection-list.ts` exposes the complete filtered result set. The list reports no more pages.
 
 ## How it was found
 
@@ -35,10 +35,8 @@ _not recorded_
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `apps/web/src/lib/core/context/quickAccess/record-selection-list.test.ts`
+`record-selection-list.test.ts` updates the filtering, sorting, search, and count assertions for the unpaginated list.
 
 ## Prior art
 
-_not recorded_
+None found.

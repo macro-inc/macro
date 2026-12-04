@@ -13,7 +13,7 @@ paths:
   - "apps/web/tauri/src-tauri/src/desktop_update/state.rs"
   - "apps/web/tauri/src-tauri/src/desktop_update/state/test.rs"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(desktop): keep checking for newer releases while an update is ready
@@ -22,47 +22,30 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+A desktop user could receive successive update notices and restart several times to
+install releases already available when they first restarted.
 
 ## Root cause
 
-A desktop app user kept getting the "Desktop app update ready" notice back after each Restart. Telemetry shows the chain:
-
-- One 2026.1117.0 process stayed open for six days. It had downloaded 2026.1118.0, and that download stayed Ready while 2026.1119.x and 2026.1123.0 shipped.
-- Restart installed 1118. The relaunched 1118 found 1123 (and an OTA bundle) within seconds and prompted again.
-- The result was three prompts and three restarts in about a minute.
-
-The cause is `State::begin_check`: it refused every check while an update was Ready. An app left open never looked at the feed again, so it installed a stale release and only found the next one after relaunching. The notice's own dismissal works as designed (per `native:<version>` id, kept across launches). Each reappearance was a new update id, not a lost dismissal.
-
-Task: https://macro.com/app/task/01a20f5f-8094-700b-9240-8e984e52fc7c
+ `State::begin_check` refused update checks while an earlier installer was ready.
+Long-running processes therefore kept a stale ready release until restart.
 
 ## Fix
 
-```
-Ready(1118) ──6h check──▶ feed offers 1123 (newer)
-     │                         │
-     │ stays Ready, installable│ downloads to native-update/next/, verified
-     │                         ▼
-     └──────────── under the state lock, if still ready:
-                    rename next/download.bin over download.bin
-                    → Ready(1123), a new notice id, so the notice shows once
-```
-
-A Restart or quit at any point installs whichever update is ready at that moment. While an update is ready, these keep it as it is:
-
-- a failed download
-- a feed that offers the same, an older or no release
-- a release this Mac can't run
-- an install that has already started
+`apps/web/tauri/src-tauri/src/desktop_update/desktop.rs` checks for newer releases while
+keeping the existing installer ready. `desktop/download.rs` stages and verifies the
+replacement before adopting it under the update state lock.
 
 ## How it was found
 
-_not recorded_
+Update telemetry showed an older ready download surviving newer releases, followed by
+three prompts and restarts in about a minute.
 
 ## Prevention
 
-_not recorded_
+`apps/web/tauri/src-tauri/src/desktop_update/desktop/test.rs` covers replacing a ready
+update with a newer download. `state/test.rs` updates the ready-state checks.
 
 ## Prior art
 
-_not recorded_
+None found.

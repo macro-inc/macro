@@ -7,7 +7,7 @@ crates: []
 paths:
   - "flake.nix"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix: dont filter the golden snapshot from nix deploy builds
@@ -16,15 +16,16 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Nix deployment sources omitted the golden snapshot binary.
 
 ## Root cause
 
-_not recorded_
+The source filter in `flake.nix` had no branch for `.bin` paths.
 
 ## Fix
 
-_not recorded_
+`flake.nix` adds `binFilter` to the source selection. Binary fixtures now survive
+filtering for the deployment build.
 
 ## How it was found
 
@@ -32,8 +33,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

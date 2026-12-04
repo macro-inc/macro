@@ -9,7 +9,7 @@ paths:
   - "js/app/packages/service-clients/service-cognition/generated/tools/types.ts"
   - "rust/cloud-storage/anthropic/src/types/response/code_execution.rs"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(ai): Rename variant to expected
@@ -18,15 +18,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+An AI code execution error could fail to decode when the response used the expected invalid-input variant.
 
 ## Root cause
 
-_not recorded_
+The Rust enum `CodeExecutionErrorCode` declared the error as `InvalidToolInput`.
 
 ## Fix
 
-_not recorded_
+Rename the variant to `InvalidInput` in `anthropic/src/types/response/code_execution.rs`. The enum then uses the expected response variant.
 
 ## How it was found
 
@@ -34,8 +34,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

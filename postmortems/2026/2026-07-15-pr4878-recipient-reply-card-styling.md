@@ -8,7 +8,7 @@ crates:
 paths:
   - "apps/web/src/features/block-email/component/FromInboxSelector.tsx"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(email): recipient reply card styling
@@ -25,7 +25,7 @@ _not recorded_
 
 ## Fix
 
-_not recorded_
+`FromInboxSelector.tsx` adds a hover style to selectable sender pills. It makes the trigger transparent and fits it to the rounded pill.
 
 ## How it was found
 
@@ -33,8 +33,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

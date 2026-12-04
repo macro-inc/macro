@@ -10,7 +10,7 @@ paths:
   - "apps/web/src/lib/queries/calendar/graphql/tests/range.test.ts"
   - "docs/agent-guide/calendar.md"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(calendar): refetch covered weeks whose cached events cannot be read
@@ -19,39 +19,24 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+A calendar viewport could omit a one-off event already returned by the server and treat the covered week as loaded.
 
 ## Root cause
 
-On dev, "Projects discussion", a one-off event Gab organizes, was missing from his calendar in one browser, while the recurring events of the same week showed. The server returns the event over REST and GraphQL, and a browser with a cold cache renders it. The browser's local calendar cache was dropping it.
-
-Normalized cache records survive deploys when the schema change is compatible (#5275), and #8607 and #8578 added `isSnapshot` and `viewerCan.organize` to `CalendarEventFields`. A record written by an older bundle lacks those fields, so `readRecordsByKeys` reports it as a miss. `readCalendarRange` dropped such occurrences silently while the week still counted as covered, so nothing ever refetched it. Recurring events recover whenever any later page rewrites their event record; a one-off event in an already covered week stays hidden.
-
-Reproduced on dev in an isolated browser context: occurrences cached without those two fields make every covered week render empty from the cache, with no request. With this change, the same cache refetches each week once and renders it, including the event above.
+Older cache records lacked newly selected calendar fields, so their records could not be read even though week coverage still existed.
 
 ## Fix
 
-```
-calendarRange(viewport) -> covered keys
-readRecordsByKeys(keys) -> items + unreadable keys
-  unreadable keys this host has not refetched yet?
-    yes -> fetch the viewport window (the gap-fetch path: coverage merge,
-           watermark lowered) -> calendarRange -> read again
-           a failed fetch answers with what was readable, as offline,
-           and releases the keys so a later read retries
-    no  -> answer with the readable items
-```
+In `queries/calendar/graphql/range.ts`, a covered range with unreadable occurrences can refetch once per affected week for that host. The response repairs the relevant cache records.
 
 ## How it was found
 
-_not recorded_
+An isolated browser with older cached occurrences reproduced the empty covered weeks.
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `apps/web/src/lib/queries/calendar/graphql/tests/range.test.ts`
+`queries/calendar/graphql/tests/range.test.ts` checks refetching a covered viewport with unreadable records.
 
 ## Prior art
 
-_not recorded_
+None found.

@@ -7,7 +7,7 @@ crates: []
 paths:
   - "infra/stacks/fusionauth-instance/origins.ts"
 severity: internal
-source: backfilled
+source: enriched
 ---
 
 # fix(auth): allow Microsoft's sign-in origin in FusionAuth
@@ -16,15 +16,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Microsoft sign-in could exit with `invalid_origin`.
 
 ## Root cause
 
-_not recorded_
+FusionAuth's shared origin allowlist did not contain Microsoft's login origin.
 
 ## Fix
 
-Sign in with Microsoft ended with `invalid_origin`: Microsoft's login pages send the browser back to FusionAuth from `https://login.microsoftonline.com`, which FusionAuth did not list as an allowed origin, the same failure Google's sign-in had before its origin was added. This adds it to the origins every stack shares. The `fusionauth-instance` stack deploys only by manual dispatch, so it takes effect when that stack is deployed.
+Add Microsoft's sign-in origin in `infra/stacks/fusionauth-instance/origins.ts`. The shared configuration applies the entry to the FusionAuth stacks.
 
 ## How it was found
 
@@ -32,8 +32,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+- [#9139](https://github.com/macro-inc/macro/pull/9139): Added Google's login origin to address the same sign-in failure.

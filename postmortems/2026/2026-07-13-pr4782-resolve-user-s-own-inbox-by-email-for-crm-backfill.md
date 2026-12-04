@@ -13,7 +13,7 @@ paths:
   - "services/email_service/src/pubsub/backfill/depopulate_crm_for_user.rs"
   - "services/email_service/src/pubsub/backfill/populate_crm_for_user.rs"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(crm): resolve user's own inbox by email for CRM backfill
@@ -22,17 +22,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+CRM backfill could populate from the wrong inbox for a team member with more than one connected mailbox.
 
 ## Root cause
 
-_not recorded_
+`fetch_link_by_macro_id` chose the newest link and did not check whether its address matched the member's identity.
 
 ## Fix
 
-When CRM is enabled for a team, each member gets a `PopulateCrmForUser` backfill job carrying only their `macro_id`. The consumer resolved that member's email link via `fetch_link_by_macro_id`, which returns the **newest** link on the macro_id (`ORDER BY created_at DESC LIMIT 1`). For a user with more than one connected inbox, this seeded the CRM from an arbitrary account — whichever happened to be linked most recently — rather than the user's own mailbox.
-
-This change resolves the link whose `email_address` equals the email embedded in the `macro_id` (`macro|<email>`), so backfill always uses the user's own inbox.
+`links/get.rs` adds a lookup matching both the user ID and the inbox address case-insensitively. `populate_crm_for_user.rs` and `depopulate_crm_for_user.rs` derive the address from the member identity and use the same lookup.
 
 ## How it was found
 
@@ -40,8 +38,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+`crates/email_db_client/src/links/get/test.rs` covers selecting the own inbox over a newer link, case-insensitive matching, and returning none without a match.
 
 ## Prior art
 
-_not recorded_
+None found.

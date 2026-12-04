@@ -16,7 +16,7 @@ paths:
   - "crates/cursor_cloud_agents/src/domain/service/test.rs"
   - "packages/sdk/generated/agent-fold/index.ts"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(cursor): show a failed Cursor run as a notice and trace why it failed
@@ -25,39 +25,24 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+A failed Cursor run could expose a raw internal report in the transcript while giving operators little detail about the underlying failure.
 
 ## Root cause
 
-Prod session `01a17920-0bbb-773b-bbb3-67559f69d9e2` (a @cursor mention in #bug-reports) failed after two minutes of normal work. Cursor reported the run as `status: ERROR` right after the agent read a screenshot. The person saw the raw report as the turn's error:
-
-```
- ● cursor run run-982e1723-… ended in Error
- ├ crates/cursor_cloud_agents/src/domain/service.rs:2114
- ╰ Tracing spans: …
-```
-
-Nothing recorded why it failed:
-
-- Cursor's API carries no reason for a failed run. The run record, the `result` event (`{runId, status, durationMs, git}`) and the docs have no error field, and there's no events endpoint. The run's cursor.com page is the only place that says why.
-- The stream's `error` events were dropped without a log (`CursorEvent::Error { .. } => break None`). Prod journals hold 393 in the last 30 days: `stream_unavailable` (238) and `stream_error` (155).
-- `cursor.run.ingest` had no outcome field, and the harness logged nothing for the run. All 7 ERROR runs in the last 30 days look the same.
+Stream errors in `cursor_cloud_agents/src/domain/service.rs` were discarded, and ingestion traces did not record the outcome of a failed run.
 
 ## Fix
 
-- `RunFailed` (`domain/error.rs`) is the refusal a run gets when it ends in neither `FINISHED` nor `CANCELLED`. It carries a new `FailureNoticeKind::ProviderRunFailed` notice: "Cursor run failed", plus an **Open in Cursor** link to `cursor.com/agents/<bcId>`. The web app already renders notices generically through `FailureNoticeCard`, so no frontend change is needed beyond the regenerated types.
-- `run_failure` (`domain/service.rs`) builds it for both terminal paths: the live stream or poll, and a terminal status recovered after a restart. It reads the last journaled `error` event for the run and records `cursor.run.status`, `cursor.run.error.code` and `cursor.run.error.message` on the `cursor.run.ingest` span. It also emits a structured warning with those fields.
-- Every stream `error` event is now logged with its code and message before the loop gives up on the connection.
-- Cursor's stream error message is not put in the person's notice. Every one seen in prod describes the stream, not the run, so it would misstate why the run failed.
+The adapter maps a failed run to `RunFailed` with a `ProviderRunFailed` notice and a link to the provider's run page. It also logs stream failures and records the ingest outcome.
 
 ## How it was found
 
-_not recorded_
+A production run ended in `ERROR`, and logs showed discarded stream errors without run-level reasons.
 
 ## Prevention
 
-_not recorded_
+`crates/cursor_cloud_agents/src/domain/service/test.rs` checks failed-run handling and notice output.
 
 ## Prior art
 
-_not recorded_
+None found.

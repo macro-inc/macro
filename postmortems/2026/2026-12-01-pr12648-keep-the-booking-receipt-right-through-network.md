@@ -17,7 +17,7 @@ paths:
   - "apps/web/src/features/scheduling/views/booking-receipt-view.tsx"
   - "docs/agent-guide/calendar.md"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(scheduling): keep the booking receipt right through network blips
@@ -26,37 +26,24 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+After a network change the booking receipt could stay unreadable or report cancellation failure before later showing the booking was cancelled.
 
 ## Root cause
 
-Three problems on the guest's private booking receipt, all seen on dev while a network interface changed under the browser:
-
-- The first read of the receipt after booking failed on the network change and the page stayed on "We could not load this booking…": the query ran with `retry: false` and the error state had no way to try again, though the booking was confirmed.
-- A cancel whose answer was lost read as refused ("Cancellation failed. Your booking has not been marked cancelled."), under a processing heading written for a new booking ("Finishing your booking", "Your time is reserved…"), and then flipped to "Booking cancelled" by itself. The server finishes a cancel or reschedule even when its caller is gone, so a lost answer is not a refusal, and a booking is `processing` while it is made, moved or cancelled.
-- A cancelled receipt still said "Keep this private link to reschedule or cancel your booking." with no controls left to do either.
+The receipt read had no retry action, and the UI interpreted a missing mutation response as a refusal while the server continued processing.
 
 ## Fix
 
-- **Receipt read:** the read retries three times (TanStack's 1, 2, 4 s backoff) on a network error, a 500 or another 5xx, never on 404/403 or other 4xx. The error state gets a Try again button that refetches.
-- **Lost answer to the guest's own change:** `createBookingReceiptSource` keeps the change whose answer was lost (`UnansweredChange`, in the new `core/booking-change.ts`) and reads the booking back. `changeProgress` decides from the booking what happened. A booking that is cancelled, or at the requested time, settles the change as applied at once. One that is `processing` or being retried keeps it in flight. An unchanged booking keeps it in flight until a read made 10 s after the lost answer, and only then counts it as not applied: the server checks the booking, and for a move the whole new time, before it writes `processing`, so an early read-back can see the booking untouched. The receipt reads every 2 s while the change is in flight, on top of its usual processing/failed polling, so a read-back that also fails keeps trying instead of deciding on stale data. The change is scoped to the booking it was made on. A failure that carries an answer (409, 403, 422…) is still a refusal and shows the existing error.
-- **Tracing:** a `scheduling.receipt.unanswered_change` span opens when an answer is lost, parents the first read back, and ends when the booking settles the change. It records the booking id, the change kind and the outcome (`applied`, `not-applied`, `superseded`, `left`), so its duration and outcomes show whether the 10 s window fits the server.
-- **The view** shows "Cancelling your booking" / "Moving your booking" while the guest's change is in flight, with no actions, and shows a failure only once the settle window has passed with the booking unchanged. Any other `processing` booking reads "Updating your booking" with a status line that fits every change. The status line and the private-link line are left out on a cancelled receipt, which also drops the empty paragraph that padded the card.
-- The heading, icon and status line moved from nested ternaries into small functions with early returns. The existing strings are unchanged apart from the processing ones.
+Offer Try again on receipt load errors. Track unanswered cancel and move requests and reconcile them against the server receipt, using action-specific processing copy and dropping the private-link line once cancelled.
 
 ## How it was found
 
-_not recorded_
+The PR body records seeing the problems on development while a network interface changed.
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `apps/web/src/features/scheduling/browser-test/booking.browser.e2e.ts`
-- `apps/web/src/features/scheduling/browser-test/fixture.tsx`
-- `apps/web/src/features/scheduling/queries/receipt.test.ts`
-- `apps/web/src/features/scheduling/views/booking-receipt-view.test.tsx`
+`apps/web/src/features/scheduling/queries/receipt.test.ts`, `views/booking-receipt-view.test.tsx`, and `browser-test/booking.browser.e2e.ts` cover receipt recovery.
 
 ## Prior art
 
-_not recorded_
+- [#11956](https://github.com/macro-inc/macro/pull/11956): It addressed bookings that complete after the guest disconnects.

@@ -7,7 +7,7 @@ crates: []
 paths:
   - "js/app/packages/core/component/LexicalMarkdown/theme.ts"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(soup/md): add override for quote nodes in list
@@ -24,7 +24,7 @@ _not recorded_
 
 ## Fix
 
-_not recorded_
+`LexicalMarkdown/theme.ts` adds a `quote` style override to the list preview theme. It sets a left border, left padding, italic text, and reduced text color opacity.
 
 ## How it was found
 
@@ -32,8 +32,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

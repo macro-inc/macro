@@ -7,7 +7,7 @@ crates: []
 paths:
   - "js/app/packages/entity/src/composed/ListEntity.tsx"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(email): adjust sender column spacing in email list
@@ -16,17 +16,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+The wide email list left too much space between sender and subject, and long sender names truncated later than intended.
 
 ## Root cause
 
-_not recorded_
+`WideLayout` used a 12rem sender column with no narrower inner text limit.
 
 ## Fix
 
-- Reduces sender column width from 12rem to 10rem for tighter spacing between sender and subject
-- Truncates sender name text at 8rem within the 10rem column, so long names like "The Google Workspace" truncate sooner while column alignment is preserved
-- Follows up on #2339 which switched from percentage-based to fixed-width sender column
+`js/app/packages/entity/src/composed/ListEntity.tsx` reduces the fixed sender column to 10rem. It wraps `EmailIdentity` in an inner container with an 8rem truncation limit, preserving column alignment.
 
 ## How it was found
 
@@ -34,8 +32,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+- [#2339](https://github.com/macro-inc/macro/pull/2339): Introduced the fixed-width sender column adjusted here.

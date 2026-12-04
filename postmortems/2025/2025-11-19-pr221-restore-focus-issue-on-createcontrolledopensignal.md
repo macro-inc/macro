@@ -7,7 +7,7 @@ crates: []
 paths:
   - "js/app/packages/core/util/createControlledOpenSignal.ts"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix restore focus issue on createControlledOpenSignal
@@ -16,15 +16,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Closing a controlled menu could restore focus to the wrong element.
 
 ## Root cause
 
-_not recorded_
+In `createControlledOpenSignal.ts`, `customSetter` read `document.activeElement` after invoking `setCreateMenuOpen`. That order could capture focus after the open-state change.
 
 ## Fix
 
-_not recorded_
+`customSetter` snapshots the active element before updating the open signal. When the result is open, it saves that snapshot as the element to restore.
 
 ## How it was found
 
@@ -32,8 +32,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+- [#26](https://github.com/macro-inc/macro/pull/26): Earlier focus fixes for composers and big chat touched the same controlled-open helper.

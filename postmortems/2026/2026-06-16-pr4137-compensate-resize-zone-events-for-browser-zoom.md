@@ -7,7 +7,7 @@ crates: []
 paths:
   - "js/app/packages/core/component/Resize/Resize.tsx"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(core): compensate resize.zone events for browser zoom
@@ -16,15 +16,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Dragging a resize gutter at browser zoom could move the layout by the wrong amount.
 
 ## Root cause
 
-_not recorded_
+`Gutter` in `Resize.tsx` used pointer movement without compensating for the resize zone's scale.
 
 ## Fix
 
-_not recorded_
+`Resize.tsx` passes the zone root to `Gutter`, which divides the position delta by the measured scale along the resize axis. Pointer completion clears the stored position and listeners.
 
 ## How it was found
 
@@ -32,8 +32,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

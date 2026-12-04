@@ -8,7 +8,7 @@ paths:
   - "js/app/packages/queries/team/teams.ts"
   - "rust/cloud-storage/teams/src/inbound/axum_router/get_team.rs"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(soup): black screen navigating back to soup for team-less users
@@ -17,15 +17,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Navigating back to a unified list could black out the split for about 2.4 seconds for users without a team.
 
 ## Root cause
 
-_not recorded_
+`useIsTeamAdmin` read pending team data below a Suspense boundary with no fallback. The required membership extractor made `GET /team` return 401 for a user without membership, triggering token refresh and retries.
 
 ## Fix
 
-Navigating back to a soup view black-screened the whole split pane for ~2.4s for users without a team: `useIsTeamAdmin` read the pending team query under the fallback-less SplitPanel Suspense, while `GET /team` 401'd ("not in a team") and the client burned through jwt refresh+retry cycles that can never succeed. `GET /team` now resolves membership via the optional extractor and returns 404 when the user has no team, and `useIsTeamAdmin` gates the read with `queryReadyGate` so it resolves to `false` instead of suspending.
+`get_team.rs` uses an optional membership extractor and returns a team-not-found error for missing membership. In `queries/team/teams.ts`, `useIsTeamAdmin` uses `queryReadyGate` and returns false until the data is ready.
 
 ## How it was found
 
@@ -33,8 +33,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

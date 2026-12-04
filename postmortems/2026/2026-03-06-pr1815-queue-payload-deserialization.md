@@ -10,7 +10,7 @@ paths:
   - "rust/cloud-storage/macro_tower_layers/Cargo.toml"
   - "rust/cloud-storage/macro_tower_layers/src/test.rs"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(notif): queue payload deserialization
@@ -19,19 +19,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+The push notification queue consumer failed to deserialize event payloads.
 
 ## Root cause
 
-_not recorded_
+The SNS subscription did not enable raw delivery, so the SQS consumer received an SNS envelope around the event.
 
 ## Fix
 
-Add a test for the starvation detections
-Fix the queue payload deserialization
-
-- **add tests**
-- **fix sqs payload**
+`infra/stacks/notification-service/push.ts` enables `rawMessageDelivery` so the subscription delivers the event body directly to SQS. The tower layer test setup also enables Tokio's test time controls.
 
 ## How it was found
 
@@ -39,8 +35,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+`starvation_detector_does_not_warn_within_grace_period` in `macro_tower_layers/src/test.rs` checks the detector with paused Tokio time.
 
 ## Prior art
 
-_not recorded_
+- [#1805](https://github.com/macro-inc/macro/pull/1805): Earlier fix in the same starvation detector and push notification infrastructure.

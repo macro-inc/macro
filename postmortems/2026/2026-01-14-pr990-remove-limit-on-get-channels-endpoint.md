@@ -8,7 +8,7 @@ paths:
   - "rust/cloud-storage/comms/src/domain/models.rs"
   - "rust/cloud-storage/comms/src/outbound/postgres/comms_repo/dynamic.rs"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(comms): remove limit on get_channels endpoint
@@ -17,15 +17,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Calls to the channels endpoint without a limit returned at most 20 channels.
 
 ## Root cause
 
-_not recorded_
+The request conversion in `comms/src/domain/models.rs` defaulted missing limits to 20 and clamped supplied limits to 20–100.
 
 ## Fix
 
-removes the default limit
+Keep the limit optional when converting `GetChannelsRequest` to `GetChannelsParams`. Pass the optional value to the PostgreSQL path in `comms_repo/dynamic.rs` so an omitted limit remains unset.
 
 ## How it was found
 
@@ -33,8 +33,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

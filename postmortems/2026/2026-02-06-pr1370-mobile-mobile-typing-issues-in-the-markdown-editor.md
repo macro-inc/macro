@@ -13,7 +13,7 @@ paths:
   - "js/app/packages/core/component/LexicalMarkdown/plugins/ios-cursor-scroll/iosCursorScrollPlugin.ts"
   - "js/app/packages/core/component/LexicalMarkdown/plugins/restore-focus/restoreFocusPlugin.ts"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix[mobile]: mobile typing issues in the Markdown editor
@@ -22,28 +22,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+On iOS the keyboard could obscure the Markdown cursor. Tapping a checklist box could also interfere with editor focus.
 
 ## Root cause
 
-_not recorded_
+`restoreFocusPlugin` cleared its pointer flag before delayed touch focus arrived. `checklistPlugin` used mouse events and compared the pointer's Y coordinate against itself plus padding.
 
 ## Fix
 
-**New: iOS cursor scroll-into-view plugin** (`iosCursorScrollPlugin`)
-- When the iOS virtual keyboard opens, the cursor may end up hidden behind it. This new plugin detects keyboard appearance and scrolls the editor so the cursor stays visible with comfortable padding above the keyboard. Maintains this padding as the user types or moves their cursor. 
-
-**Fix: Checkbox focus** (`checklistPlugin`)
-- Switched event listeners from `mousedown`/`click` to `pointerdown`/`click` with `PointerEvent` types so they fire correctly on touch.
-- Fixed a bounds-check bug (`y <= y + ...` → `y <= top + ...`).
-- Moved the bounds check and drag-distance guard _outside_ `editor.update()` so unnecessary editor transactions are avoided when the tap isn't on a checkbox.
-
-**Fix: Restore-focus plugin touch timing** (`restoreFocusPlugin`)
-- On iOS touch, `focusin` doesn't fire synchronously after `pointerdown` like it does with mouse clicks. Extended the click-flag timeout from 0ms to 500ms for touch events so the plugin correctly distinguishes user-initiated focus from programmatic focus restoration. This fixes the checkbox focus bugs.
-
-**UI: Hide non-essential elements on mobile** (`MarkdownEditor`, `FrontMatterProperties`)
-- Hide the word count overlay and the Lexical state debugger on mobile to save screen real estate.
-- Default front-matter properties to collapsed on mobile (expanded on desktop).
+`MarkdownEditor` mounts `iosCursorScrollPlugin` to keep the cursor visible above the keyboard. `checklistPlugin` uses pointer events and checks bounds and drag distance before editing. `restoreFocusPlugin` keeps the touch flag set for 500 ms.
 
 ## How it was found
 
@@ -51,8 +38,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+- [#570](https://github.com/macro-inc/macro/pull/570): introduced the shared focus-restoration logic to handle checkbox interactions.

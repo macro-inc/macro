@@ -10,7 +10,7 @@ paths:
   - "apps/web/src/lib/core/constant/featureFlags.ts"
   - "docs/AGENT_GUIDE/ai-chat.md"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix: remove composer feature flag
@@ -19,15 +19,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+The Create Agent entry point could use the direct creation path independently of the chat-v3 agents flag.
 
 ## Root cause
 
-_not recorded_
+The launcher checked a dedicated `enableAgentSessionComposer` flag to decide whether to open the composer.
 
 ## Fix
 
-_not recorded_
+Check `enableChatV3Agents` in `Launcher.tsx` for the session composer. Remove the separate flag from `featureFlags.ts` and update the agent guide.
 
 ## How it was found
 
@@ -35,8 +35,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

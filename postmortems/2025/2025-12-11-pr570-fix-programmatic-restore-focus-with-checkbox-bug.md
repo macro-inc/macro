@@ -12,7 +12,7 @@ paths:
   - "js/app/packages/core/component/LexicalMarkdown/plugins/restore-focus/index.ts"
   - "js/app/packages/core/component/LexicalMarkdown/plugins/restore-focus/restoreFocusPlugin.ts"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(md): fix programmatic restore focus with checkbox bug
@@ -25,11 +25,11 @@ _not recorded_
 
 ## Root cause
 
-_not recorded_
+The channel markdown area and chat composer called `editor.focus()` on every `focusin`, including focus acquired by a pointer action.
 
 ## Fix
 
-_not recorded_
+ `restoreFocusPlugin.ts` records pointer input and lets pointer-driven focus proceed through the browser. The channel, document, and composer editors use the shared plugin to restore the Lexical selection on programmatic focus.
 
 ## How it was found
 
@@ -37,8 +37,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+- [#26](https://github.com/macro-inc/macro/pull/26): addressed earlier focus issues in the composers and chat editor.

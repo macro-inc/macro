@@ -75,7 +75,7 @@ paths:
   - "services/email_service/AGENTS.md"
   - "services/email_service/src/composition/api.rs"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(crm): bound selected email rule discovery
@@ -84,30 +84,24 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Team email discovery with many selected contributors could time out. Oversized policies could also pass authoring before exhausting discovery work during reads.
 
 ## Root cause
 
-Live contact/company rules can repeat large unmatched address expansions in the Team email probe and page. In the private million-thread fixture, the existing expanded-policy path timed out at ten seconds for 100 selected contributors; bounded discovery completed in 436–447 ms. Policy authoring also needs the same limits so an oversized definition cannot activate successfully and immediately break teammates' email reads.
-
-This is a dormant hardening increment. The selective-contribution flag stays off; no activation, migration or new index is included.
+Live contact and company rules repeatedly expanded shared sources for different contributors, and policy admission did not apply the read path's work bounds.
 
 ## Fix
 
-CRM owns one discovery core over factual storage operations. It resolves each shared live source once, preserves each contributor's visibility, and returns either the complete mailbox-contact set or a named resource error. The Team probe and page reuse that set inside their existing snapshot. All-mail reads bypass discovery and retain their SQL.
-
-The same core checks a proposed replacement together with the team's other active selected policies. Validation is read-only; replacement checks under its existing locks before saving or granting, and refusal rolls back identity, history transfer, audit and idempotency changes. Withdrawal and switching to all-mail bypass this admission step.
+Share bounded discovery between CRM policy validation, replacement and Team email reads. Reuse resolved sources and complete results within the read snapshot while preserving contributor visibility, and return a named error if the complete result would exceed a work limit.
 
 ## How it was found
 
-_not recorded_
+A large fixture reproduced a ten-second timeout on the expanded-policy read.
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `crates/soup/src/inbound/axum_router/tests.rs`
+Add bound, admission and Team-scope cases in `crates/crm/src/domain/email_rule_discovery/test.rs`, `outbound/companies_repo/test/email_policy/api/limits.rs` and `crates/email/src/outbound/email_pg_repo/dynamic/query/team_scope/test/selected.rs`.
 
 ## Prior art
 
-_not recorded_
+None found.

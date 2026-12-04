@@ -8,7 +8,7 @@ crates:
 paths:
   - "crates/macro_entrypoint/src/lib.rs"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(macro_entrypoint): decouple otel trace filter from RUST_LOG
@@ -17,24 +17,24 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Cloud storage APM traces disappeared after log filtering was lowered to warnings.
 
 ## Root cause
 
-_not recorded_
+`macro_entrypoint` attached the `RUST_LOG` filter at the registry, so INFO instrument spans were dropped before reaching the OpenTelemetry exporter.
 
 ## Fix
 
-The `RUST_LOG` `EnvFilter` was attached at the Registry level, so lowering it to `warn` in Doppler dropped `#[tracing::instrument]` spans (INFO by default) before the otel layer saw them — this is what killed cloud-storage APM traces on 7/15. Filters are now per-layer: logs keep following `RUST_LOG`, spans follow the new optional `OTEL_TRACE_FILTER` (EnvFilter syntax, defaults to `info` when unset or invalid).
+`crates/macro_entrypoint/src/lib.rs` applies log and span filters on separate layers. The exporter uses the optional `OTEL_TRACE_FILTER` and defaults to INFO.
 
 ## How it was found
 
-_not recorded_
+The PR body records the trace loss after changing log verbosity.
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

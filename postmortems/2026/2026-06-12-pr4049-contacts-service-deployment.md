@@ -8,7 +8,7 @@ paths:
   - "infra/stacks/contacts-service/index.ts"
   - "infra/stacks/contacts-service/service.ts"
 severity: internal
-source: backfilled
+source: enriched
 ---
 
 # fix: contacts service deployment
@@ -21,11 +21,11 @@ _not recorded_
 
 ## Root cause
 
-_not recorded_
+The Contacts Service container definition omitted the configured container secrets.
 
 ## Fix
 
-_not recorded_
+Pass `containerSecrets` to the service container in `infra/stacks/contacts-service/service.ts`. This makes the configured secrets available to the running container.
 
 ## How it was found
 
@@ -33,8 +33,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

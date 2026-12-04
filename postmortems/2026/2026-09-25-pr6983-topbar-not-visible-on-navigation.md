@@ -15,7 +15,7 @@ paths:
   - "apps/web/src/lib/core/constant/SettingsState.test.tsx"
   - "apps/web/src/lib/core/constant/SettingsState.tsx"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(calendar): topbar not visible on navigation
@@ -24,15 +24,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Calendar and Search could open without a top bar after leaving a new app view.
 
 ## Root cause
 
-_not recorded_
+The old view could leave composable-header metadata on the next mount.
 
 ## Fix
 
-Leaving a new app view was rewriting the next mount as composable and hiding Calendar and Search top bars.
+Resolve initial component metadata in `apps/web/src/components/app/split-layout/componentRegistry.tsx` for the view being mounted. Use that metadata in split navigation so the new route gets its own header behavior.
 
 ## How it was found
 
@@ -40,11 +40,8 @@ _not recorded_
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `apps/web/src/features/agents-view/route.test.tsx`
-- `apps/web/src/lib/core/constant/SettingsState.test.tsx`
+Update route and settings state tests in `apps/web/src/features/agents-view/route.test.tsx` and `apps/web/src/lib/core/constant/SettingsState.test.tsx`.
 
 ## Prior art
 
-_not recorded_
+None found.

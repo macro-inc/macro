@@ -14,7 +14,7 @@ paths:
   - "js/app/packages/channel/Thread/ChannelThread.tsx"
   - "js/app/packages/core/util/scroll-intent.ts"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(new-channels): scroll jankyness, thread stability improvements
@@ -23,17 +23,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Channel scrolling could jump when the virtualizer moved, and expanded threads could destabilize the thread list while replies loaded.
 
 ## Root cause
 
-_not recorded_
+`ThreadList.tsx` allowed scroll events from the virtualizer to count as pagination intent. Reply fetching in `ChannelThread.tsx` also affected list rendering while the request was pending.
 
 ## Fix
 
-- Introduces explcit user scroll / navigation intent tracking to prevent virtualizer internal scroll from triggering paginated shifts / prepends. Pagination should onlcy occur as a direct result of user behavior.
-- Stabilize ThreadList by properly suspending fetching thread replies.
-- DebuSuspense to debug suspense issues in new channels
+`ThreadList.tsx` uses explicit scroll intent, and `create-channel-hotkeys.ts` marks keyboard navigation in the matching direction. `ChannelThread.tsx` uses the reply preview while full replies load. `DebugSuspense.tsx` adds named fallbacks for diagnosing channel suspensions.
 
 ## How it was found
 
@@ -41,11 +39,8 @@ _not recorded_
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `js/app/packages/channel/Channel/tests/create-target-message-controller.test.ts`
-- `js/app/packages/channel/Channel/tests/thread-list-scroll.test.ts`
+`js/app/packages/channel/Channel/tests/thread-list-scroll.test.ts` updates coverage for thread list scrolling and pagination intent.
 
 ## Prior art
 
-_not recorded_
+- [#2100](https://github.com/macro-inc/macro/pull/2100): Earlier adjustment to thread scrolling and channel navigation.

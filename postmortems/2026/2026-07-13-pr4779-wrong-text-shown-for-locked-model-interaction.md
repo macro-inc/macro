@@ -9,7 +9,7 @@ paths:
   - "apps/web/src/lib/core/component/AI/component/input/ChatInput.tsx"
   - "apps/web/src/lib/core/constant/PaywallState.tsx"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(paywall): wrong text shown for locked model interaction
@@ -18,15 +18,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Selecting a locked AI model displayed daily usage-limit copy.
 
 ## Root cause
 
-_not recorded_
+The model picker in `ChatInput.tsx` opened `PaywallKey.MODEL_LIMIT`, whose message described exhausting daily requests.
 
 ## Fix
 
-_not recorded_
+Use `PaywallKey.O1_LIMIT` for the locked selection. Remove the unused `MODEL_LIMIT` key and copy from `PaywallState.tsx`.
 
 ## How it was found
 
@@ -34,8 +34,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

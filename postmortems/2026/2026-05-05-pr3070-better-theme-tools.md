@@ -13,7 +13,7 @@ paths:
   - "js/app/packages/theme/types/themeTypes.ts"
   - "js/app/packages/theme/utils/themeUtils.ts"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(ui): better theme tools
@@ -30,7 +30,7 @@ _not recorded_
 
 ## Fix
 
-_not recorded_
+Extract per-theme actions into `theme/components/ThemeCrud.tsx`, which checks whether a theme belongs to the user. Rework the editor toolbar in `ThemeTools.tsx` around the invert and save actions.
 
 ## How it was found
 
@@ -38,8 +38,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

@@ -9,7 +9,7 @@ paths:
   - "apps/web/src/features/tasks-view/components/TasksSidebar.tsx"
   - "docs/AGENT_GUIDE/tasks.md"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(projects): preserve sidebar when switching projects
@@ -18,26 +18,24 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Clicking a project in the Tasks sidebar remounted the sidebar while the project loaded.
 
 ## Root cause
 
-_not recorded_
+`TasksSidebar.tsx` called `openProject` on a regular click, replacing the split entry and its Tasks shell.
 
 ## Fix
 
-Clicking a project in the Tasks sidebar replaced the split entry and remounted the whole Tasks shell. Navigate within the existing Tasks route so the sidebar stays mounted while project content loads.
+A regular click now navigates to the project overview within the existing Tasks route. Shift-click continues to open the project in a separate split.
 
 ## How it was found
 
-_not recorded_
+A browser reproduction showed the sidebar remounting on project switches.
 
 ## Prevention
 
-- Reproduced sidebar remounts in the browser and verified stable Projects/Tags control identities across repeated project navigation after the fix.
-- Passed 12 focused sidebar and route tests; removed the newly added test at the user's request.
-- Passed TypeScript checking and `just check`.
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

@@ -8,7 +8,7 @@ paths:
   - "tooling/xtask/crates/xtask_local/src/local/gen_compose.rs"
   - "tooling/xtask/crates/xtask_local/src/local/gen_compose/test.rs"
 severity: internal
-source: backfilled
+source: enriched
 ---
 
 # fix(local): leave computer settings out of a stack without computers
@@ -17,17 +17,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Local stacks started with `--no-computers` could leave the agent harness in a crash loop.
 
 ## Root cause
 
-`run_local --no-computers` wrote `COMPUTERS_FLEET=disabled` for agent_harness_service, which rejects that value at startup (an absent selector already means no fleet). The harness crash-looped on every such stack, and the stack's own validator flagged the key too.
+The generator set `COMPUTERS_FLEET=disabled`, which the harness rejected as an invalid selector.
 
 ## Fix
 
-With no fleet selected, `add_computers` removes every `COMPUTERS_*` key from the harness environment. The test now seeds stale settings and checks they're gone.
-
-🤖 Generated with [Claude Code](https://claude.com/claude-code)
+In `xtask_local/src/local/gen_compose.rs`, remove all `COMPUTERS_*` environment settings when no fleet is selected. Absence is the supported configuration.
 
 ## How it was found
 
@@ -35,8 +33,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+`local/gen_compose/test.rs` seeds stale computer settings and verifies that the no-fleet stack omits them.
 
 ## Prior art
 
-_not recorded_
+None found.

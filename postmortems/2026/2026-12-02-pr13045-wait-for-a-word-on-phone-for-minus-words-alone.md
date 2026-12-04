@@ -13,7 +13,7 @@ paths:
   - "apps/web/src/features/next-soup/soup-view/search-empty-state.tsx"
   - "apps/web/src/features/next-soup/soup-view/search-wait-message.ts"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(search): wait for a word on phone for minus-words alone
@@ -22,20 +22,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Phone searches with only excluded words displayed “Search failed” or “No results” instead of asking for a search word.
 
 ## Root cause
 
-Phone Search sent a search made only of minus-words, such as `-birds`, to the search service. The service refuses it for want of a word. The phone showed "Search failed" with a Retry that failed the same way; since the refusal stopped counting as a failure it showed "No results" instead. Desktop Search holds that search back and says "Words after a minus are left out. Add a word to search for."
+The mobile full-text query did not honor the parsed wait state. The legacy category query also treated the service's missing-word response as a generic failure.
 
 ## Fix
 
-By the Search view's precedent:
-
-- **Typed operators on:** `createMobileFullTextSearch` sends nothing while `searchQueryParts(...).waitsForWord` is set, as desktop's `serviceText` does. Operators alone still list through the feed only when their text has no minus-word, so `type:task -birds` waits as on desktop instead of listing every task.
-- **Typed operators off:** `createMobileCategoryFullTextSearch` sends the text as typed, as desktop does with the flag off. The service's refusal for want of a word (`OPERATORS_NEED_A_WORD`) now reads as waiting there too, not as a failure.
-- Both expose `waits()`, the reason from desktop's `searchWaitReason`. `MobileFullTextResults` shows that reason's line in place of "No results".
-- `searchWaitMessage` (new, `soup-view/search-wait-message.ts`) maps a reason to its line for the desktop empty state and the phone list.
+Skip typed search requests while waiting for a word and map the equivalent server response to the same state for category search. Use `searchWaitMessage` in mobile and desktop results.
 
 ## How it was found
 
@@ -43,11 +38,8 @@ _not recorded_
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `apps/web/src/features/command/mobile/MobileSearchResults.test.tsx`
-- `apps/web/src/features/command/queries/mobile-full-text-search.test.ts`
+Add request and empty-state coverage in `mobile-full-text-search.test.ts` and `MobileSearchResults.test.tsx`.
 
 ## Prior art
 
-_not recorded_
+None found.

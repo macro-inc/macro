@@ -17,7 +17,7 @@ paths:
   - "crates/search_service/AGENTS.md"
   - "crates/search_service/src/api/search/simple/filter.rs"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(search): hide a mailbox's mail from search once its disconnect starts
@@ -26,17 +26,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+A disconnecting mailbox could remain visible in email search while data purge and indexing caught up.
 
 ## Root cause
 
-Disconnecting a mailbox marks its link as deleting, purges its rows in batches, and only then publishes `email.link_disconnected`, after which search-processing deletes the link's documents from the email index. A purge can run from minutes to hours, and the whole time the mailbox's unpurged mail still matches searches, both its owner's and a delegate's.
+Search scoped hits by inbox owners, while the index cleanup event was published only after mailbox purge.
 
 ## Fix
 
-- Email search already reads the caller's inboxes, own and delegated, to scope the query by their owners. It now reads them with `fetch_search_inboxes_for_macro_id`, which returns the id, the owner and whether `deleting_at` is set. It is the same union over `email_links` and `macro_user_links` on the same indexes, with fewer columns, replacing the call `email_search` already made, so no query is added.
-- Links being disconnected go into a new `exclude_link_ids` on the email query, which becomes a `must_not` `terms` on `link_id`. It sits on the whole email clause, so it applies to every path into email search: `/search`, `/search/simple`, the internal route the AI search tools use, and hits reached through owner, delegation or thread ids.
-- Scoping is by owner `user_id`, not by link, so dropping the link from the inbox list would not have hidden its mail: the owner's other links share that `user_id`.
+The mailbox lookup supplies link IDs and deletion state. The email query excludes hits belonging to those disconnecting links across the search entry points.
 
 ## How it was found
 
@@ -44,8 +42,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+`email_db_client/src/links/get/test.rs` and `opensearch_client/src/search/emails/test.rs` cover inbox state and query exclusions.
 
 ## Prior art
 
-_not recorded_
+None found.

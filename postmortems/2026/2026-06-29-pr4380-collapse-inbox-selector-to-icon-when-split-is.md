@@ -7,7 +7,7 @@ crates: []
 paths:
   - "js/app/packages/app/component/next-soup/soup-view/filters-bar/inbox-selector.tsx"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(multi-inbox): collapse inbox selector to icon when split is narrow
@@ -16,15 +16,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+The compose button could overlap the inbox selector in a narrow split.
 
 ## Root cause
 
-_not recorded_
+`InboxSelector` retained its labeled trigger width as neighboring header items collapsed.
 
 ## Fix
 
-In a narrow split the inbox selector pill kept its width while the compose button shrank, so the orange button overlapped the "All inboxes" pill. Register the inbox selector as a `CollapsibleHeaderItem` (like the tabs/search/compose neighbors) so it collapses to an icon-only trigger when the header runs out of room, keeping its `aria-label` and dropdown intact.
+Register the selector as a `CollapsibleHeaderItem` in `inbox-selector.tsx`. Use an icon-only trigger when space is limited while keeping the dropdown and accessible label.
 
 ## How it was found
 
@@ -32,8 +32,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

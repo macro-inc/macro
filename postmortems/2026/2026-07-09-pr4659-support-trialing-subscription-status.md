@@ -7,7 +7,7 @@ crates: []
 paths:
   - "rust/cloud-storage/teams/src/outbound/customer_repo.rs"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(teams): support trialing subscription status
@@ -16,15 +16,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+A trialing subscription was rejected by the team customer repository.
 
 ## Root cause
 
-_not recorded_
+The subscription check in `teams/src/outbound/customer_repo.rs` accepted only `Active`.
 
 ## Fix
 
-_not recorded_
+Accept both `Active` and `Trialing` in the status check. Other statuses still take the rejection path.
 
 ## How it was found
 
@@ -32,8 +32,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

@@ -8,7 +8,7 @@ crates:
 paths:
   - "apps/web/src/features/agents-view/views/AgentsView.tsx"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(agents): keep a routine opened from a link clear of the phone back button
@@ -17,17 +17,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+On a phone, a routine opened from a mention had its breadcrumb partly covered by the floating back button.
 
 ## Root cause
 
-On a phone, a routine opened from a mention is a front pane with the floating back button, and its "Routines" breadcrumb sat partly under that button. The Agents main area, which hosts the routine view on both paths (a mention and Agents > Routines), reserved only the status bar (`--safe-top`), not the floating header strip.
+The main area in `AgentsView.tsx` reserved the status bar inset without reserving the floating header.
 
 ## Fix
 
-- The Agents main area reserves `--mobile-content-inset-top` (status bar plus floating header) on touch, the same spacer `ChangesSplit` and the full-frame rule in `.agents/rules/web/mobile.md` use, and resets that inset to `0px` for its children so nested headers and panels do not reserve it again.
-- On touch the main area hosts the Routines pages; conversations open as their own agent pane. Agents > Routines opened from the dock has no floating header, so its spacing is unchanged at a 0px safe area. On a notched phone, the routines list header no longer adds the status bar a second time (with a 47px safe area its title moves from 110px to 63px from the top).
-- Desktop is unchanged: every class involved is `touch:` only.
+Use the mobile content inset in the Agents workspace and fall back to the safe area. Reset the inset for children to prevent double spacing.
 
 ## How it was found
 
@@ -35,8 +33,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

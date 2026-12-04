@@ -7,7 +7,7 @@ crates: []
 paths:
   - "nix/tauri-desktop.nix"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix desktop Nix builds with cache crates
@@ -16,15 +16,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Desktop Nix builds could not resolve the native GraphQL cache crates and their schema input.
 
 ## Root cause
 
-_not recorded_
+The filtered Crane source in `nix/tauri-desktop.nix` was rooted in the nested Tauri workspace, excluding repository-level path dependencies and the schema.
 
 ## Fix
 
-_not recorded_
+Use the repository root as the Cargo source and include the GraphQL schema. Restore the nested lockfile, configure the Tauri target path, and run app build commands from the Tauri directory.
 
 ## How it was found
 
@@ -32,8 +32,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+- [#4695](https://github.com/macro-inc/macro/pull/4695): Previously fixed Tauri workspace source selection for plugins.

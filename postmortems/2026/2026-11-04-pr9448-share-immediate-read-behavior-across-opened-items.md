@@ -59,7 +59,7 @@ paths:
   - "docs/agent-guide/pull-requests.md"
   - "docs/agent-guide/tasks.md"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(notifications): share immediate read behavior across opened items
@@ -68,34 +68,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+An unread dot could remain visible after opening an item until the detail view's read timer ran.
 
 ## Root cause
 
-Opening an item could leave its unread dot visible until a detail timer ran. Separate row handlers covered only some entity types, and email also needed its mailbox cache updated.
+Row-open read handling was spread across entity-specific paths, and email required a separate mailbox-state update.
 
 ## Fix
 
-- Share optimistic row-open reads across documents/tasks, legacy chats, email, calendar events, agents, CRM records, PRs, calls, and projects. Use the same handler for Home previews, list activation, keyboard following, action advance, and split opens.
-- Reuse the email read operation for row opens and detail controls, preserving inbox targeting and normalized-cache behavior. Refresh only the affected REST thread after a failed write, and preserve isolated Spam/Trash preview refreshes.
-- Mark ready document/chat/PR/email details read on mount. Wait for cold REST notifications and cancel the read if the detail closes; keep email mailbox writes independent.
-- Preserve channel and external-conversation message visibility rules and existing notification rollback.
-- Support modern projects in entity-wide GraphQL notification writes with the `INITIATIVE` target; keep legacy Drive folders on `PROJECT`.
-
-[Agent session](https://macro.com/app/agent/d85644cf-e88c-534b-a05f-54225f35211a)
-
-<details>
-<summary>Browser evidence: unread dot clears while the write is pending</summary>
-
-Isolated Chromium fixture using the production row-read helper, notification source, and unread indicator with synthetic data and controlled network/cache boundaries.
-
-| Before opening | Read update pending |
-| --- | --- |
-|  |  |
-
-[Browser evidence](https://gab-dev.tail90e751.ts.net/pr-unread-dot/)
-
-</details>
+A shared row-open handler updates notification state optimistically across supported entities and reuses email's mailbox read operation. Detail entry points mark eligible mounted items read, and GraphQL accepts initiative targets for projects.
 
 ## How it was found
 
@@ -103,21 +84,8 @@ _not recorded_
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `apps/web/src/features/block-email/component/EmailThreadLoadGate.test.tsx`
-- `apps/web/src/features/block-pr/views/PrDetail.test.ts`
-- `apps/web/src/features/email-view/email-view-context.test.tsx`
-- `apps/web/src/features/next-soup/soup-view/use-soup-view-hotkeys.test.ts`
-- `apps/web/src/features/notifications/tests/agent-session-notification-read.test.ts`
-- `apps/web/src/features/notifications/tests/calendar-notification-read.test.ts`
-- `apps/web/src/features/notifications/tests/crm-notification-read.test.ts`
-- `apps/web/src/features/notifications/tests/debounced-notification-read-marker.test.tsx`
-- `apps/web/src/features/notifications/tests/row-notification-read.test.ts`
-- `apps/web/src/features/tasks-view/tasks-board.test.tsx`
-- `apps/web/src/lib/queries/email/read-state-graphql.test.tsx`
-- `apps/web/src/lib/queries/notification/tests/entity-mutations.test.ts`
+`apps/web/src/features/notifications/tests/row-notification-read.test.ts` and the related detail and read-marker tests cover immediate reads and mount behavior.
 
 ## Prior art
 
-_not recorded_
+- [#8658](https://github.com/macro-inc/macro/pull/8658): Earlier immediate unread clearing for agent session rows.

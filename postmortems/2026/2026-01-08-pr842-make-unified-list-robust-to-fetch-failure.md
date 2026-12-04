@@ -7,7 +7,7 @@ crates: []
 paths:
   - "js/app/packages/macro-entity/src/components/UnifiedInfiniteList.tsx"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix: make unified list robust to fetch failure
@@ -16,16 +16,20 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+If a follow-up page request failed, the unified list could hide data from pages it had
+already loaded.
 
 ## Root cause
 
-_not recorded_
+`createUnifiedInfiniteList` required an enabled query to be in `isSuccess` before
+reading its data. A failed next-page request changed that status even when earlier pages
+were cached.
 
 ## Fix
 
-- show pages with valid data for infinite queries
-- log error + show toast reactively
+`js/app/packages/macro-entity/src/components/UnifiedInfiniteList.tsx` reads available
+data for enabled queries regardless of success status. A reactive effect reports errors
+and uses distinct messages for initial fetch and next-page failures.
 
 ## How it was found
 
@@ -33,8 +37,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

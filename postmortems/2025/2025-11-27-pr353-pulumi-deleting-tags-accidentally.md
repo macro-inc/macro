@@ -29,7 +29,7 @@ paths:
   - "infra/stacks/search-upload/search-upload-lambda.ts"
   - "infra/stacks/sha-ref-count-resetter/sha-ref-count-resetter-worker.ts"
 severity: internal
-source: backfilled
+source: enriched
 ---
 
 # fix(infra): pulumi deleting tags accidentally
@@ -38,19 +38,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Publishing an image with the same digest as the previous tagged image could delete its registry tags.
 
 ## Root cause
 
-_not recorded_
+The Pulumi image builder mishandled tag updates when the digest being uploaded matched the previous one.
 
 ## Fix
 
-This PR fixes pulumi image builder accidentally deleting tags if the sha that is being uploaded is the same as the previous tag.
-
-The fix was to bump pulumi package version.
-
-I also add in a more sensible lifecycle in the ECR repository where we only delete untagged images that are > 1 day old
+The infrastructure dependency update in `infra/bun.lock` upgrades the Pulumi image builder. The ECR lifecycle policy is scoped to untagged images older than one day.
 
 ## How it was found
 
@@ -58,8 +54,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+- [#346](https://github.com/macro-inc/macro/pull/346): changed automatic ECR lifecycle policy creation, which this fix revisits when defining image retention.

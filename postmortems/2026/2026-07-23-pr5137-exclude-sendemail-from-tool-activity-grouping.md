@@ -8,7 +8,7 @@ crates:
 paths:
   - "apps/web/src/lib/core/component/AI/component/message/AssistantMessageParts.tsx"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(chat): exclude SendEmail from tool activity grouping
@@ -17,15 +17,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+The email send or cancel composer could be hidden inside a collapsed tool group while chat waited for a choice.
 
 ## Root cause
 
-_not recorded_
+The assistant message renderer grouped `SendEmail` with other tool calls.
 
 ## Fix
 
-SendEmail suspends chat on an interactive send/cancel compose UI, so it's now excluded from the collapsible tool-activity group like DisplayResults, instead of getting stuck collapsed with other tool calls (macro-2605).
+Add `SendEmail` to `STANDALONE_TOOLS` in `AssistantMessageParts.tsx`. Its interactive UI now renders outside the collapsible group.
 
 ## How it was found
 
@@ -33,8 +33,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

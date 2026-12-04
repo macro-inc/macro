@@ -11,7 +11,7 @@ paths:
   - "tooling/xtask/crates/xtask_workflows/src/workflows/deploy_ai_editing_worker.rs"
   - "tooling/xtask/crates/xtask_workflows/src/workflows/mod.rs"
 severity: ci
-source: backfilled
+source: enriched
 ---
 
 # fix(ci): deploy ai-editing-worker to prod on release
@@ -20,15 +20,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+The AI editing worker was not deployed to production as part of the release workflow.
 
 ## Root cause
 
-_not recorded_
+`deploy_ai_editing_worker.yml` did not expose a reusable workflow entry point for the release job.
 
 ## Fix
 
-fix sync service CI
+The worker workflow adds `workflow_call` with the deployment environment and Cloudflare secret. The release flow can invoke it for production, and manual dispatch retains explicit environment choices.
 
 ## How it was found
 
@@ -36,8 +36,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

@@ -7,7 +7,7 @@ crates: []
 paths:
   - "js/app/packages/app/component/interactive-onboarding/InteractiveOnboarding.tsx"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(onboarding): state not resetting
@@ -16,15 +16,18 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Resetting interactive onboarding could leave state from the previous sandbox session.
 
 ## Root cause
 
-_not recorded_
+`InteractiveOnboardingInner` reset tutorial state and the continue controls without
+resetting the sandbox.
 
 ## Fix
 
-_not recorded_
+`js/app/packages/app/component/interactive-onboarding/InteractiveOnboarding.tsx` adds
+`resetSandbox` to the reset operation. It batches the sandbox, tutorial, and control
+updates together.
 
 ## How it was found
 
@@ -32,8 +35,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

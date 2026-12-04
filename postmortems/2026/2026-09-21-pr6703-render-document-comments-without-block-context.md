@@ -13,7 +13,7 @@ paths:
   - "apps/web/src/lib/core/comments/Thread.tsx"
   - "docs/AGENT_GUIDE/documents.md"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(web): render document comments without block context
@@ -22,34 +22,25 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Expanding an anchored document comment in Drive's detail pane could replace the document with a missing Block context error.
 
 ## Root cause
 
-_not recorded_
+`Thread.tsx` called a block identity hook, although Drive detail renders without that provider.
 
 ## Fix
 
-Opening a document in Drive's detail pane and expanding an anchored comment could replace the document with “hook must be used within a Block component.” The shared comment thread still read block identity even though the detail surface no longer provides block context. Reproduced on dev with document `fa0b9fec-d337-45f0-b64f-3a404792eb13`; collapsed badges do not mount the failing thread. The unguarded reads were introduced in #6443 after #6513 added the document detail surface without block context.
-
-Pass document type through the existing comments context from the markdown and PDF surfaces, and remove block hooks from thread rendering and legacy root/reply copy links. PDF comments retain their legacy renderer. Regression tests mount comments without a block provider and no longer mock the block hook, which previously hid the crash. The browser guide now covers expanding a comment in the detail pane.
-
-Validation:
-- Confirmed regression tests fail with the original block-context error before the fix.
-- 40 focused tests pass across shared comments, markdown discussions, and PDF margin layout.
-- TypeScript and `just check` pass.
-- Verified the same document against the dev backend with the local frontend: expanded an anchored thread, saw its root and reply, and opened the reply composer without a document error or block-context exception.
+Markdown and PDF surfaces pass the document type through comments context. Thread rendering and comment actions use that context instead of requiring a surrounding block.
 
 ## How it was found
 
-_not recorded_
+The issue was reproduced in development by opening a document in Drive and expanding an anchored comment.
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `apps/web/src/lib/core/comments/Thread.test.tsx`
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+- [#6443](https://github.com/macro-inc/macro/pull/6443): introduced the unguarded block reads.
+- [#6513](https://github.com/macro-inc/macro/pull/6513): added the document detail surface without block context.

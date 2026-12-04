@@ -13,7 +13,7 @@ paths:
   - "docs/AGENT_GUIDE/channels.md"
   - "docs/AGENT_GUIDE/databases.md"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(databases): let channel query controls handle clicks and Enter
@@ -22,29 +22,24 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Embedded database question clicks could be intercepted and Enter could send the surrounding channel message.
 
 ## Root cause
 
-_not recorded_
+The decorator lacked an interactive marker, and the delegated question key handler ran too late to stop the composer.
 
 ## Fix
 
-Embedded database questions now retain their clicks and handle Enter before the channel composer intercepts the event. Database decorators use the existing interactive-control marker, and the question editor handles Enter with native listeners so asking or accepting an answer cannot submit the surrounding message. This also restores the same controls in other shared editor hosts.
-
-Validation: 33 focused query-editor/decorator tests, full frontend TypeScript, `just check`, and five review lenses passed. Chromium exercised real QueryEditor controls under composer event interception: Enter generated and accepted an answer without sending, and Ask/Insert clicks reached their handlers. Network generation was mocked; the provider-side `/database` error is fixed separately in #7409. Updated channel/database interaction guides.
+Mark interactive areas in `DatabaseQuery.tsx`. In `query-editor.tsx`, handle Enter through native key listeners and stop propagation before asking or accepting an answer.
 
 ## How it was found
 
-_not recorded_
+The behavior was reproduced in Chromium with composer interception and mocked question generation.
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `apps/web/src/features/database-query/views/query-editor.test.tsx`
-- `apps/web/src/lib/core/component/LexicalMarkdown/component/decorator/DatabaseQuery.test.tsx`
+`apps/web/src/features/database-query/views/query-editor.test.tsx` and the decorator's `DatabaseQuery.test.tsx` cover Enter and click propagation.
 
 ## Prior art
 
-_not recorded_
+None found.

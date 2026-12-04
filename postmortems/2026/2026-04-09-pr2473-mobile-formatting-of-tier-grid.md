@@ -9,7 +9,7 @@ paths:
   - "js/app/packages/app/component/paywall/PaywallComponent.tsx"
   - "js/app/packages/app/component/paywall/PlanGrid.tsx"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # Fix mobile formatting of tier grid
@@ -18,15 +18,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+The plan grid could appear with the desktop layout on a mobile viewport.
 
 ## Root cause
 
-_not recorded_
+`PlanGrid.tsx` selected its layout by touch capability.
 
 ## Fix
 
-_not recorded_
+Use `isMobile()` to stack cards, center their contents, and adjust the feature list on mobile. Give each card and its footer full width, and update the onboarding and paywall renderers to use the revised layout.
 
 ## How it was found
 
@@ -34,8 +34,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

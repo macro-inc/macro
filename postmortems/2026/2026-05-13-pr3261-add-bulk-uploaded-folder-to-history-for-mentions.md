@@ -9,7 +9,7 @@ paths:
   - "js/app/packages/queries/soup/normalized-cache/operations.test.ts"
   - "js/app/packages/queries/soup/normalized-cache/operations.ts"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(upload): add bulk-uploaded folder to history for mentions
@@ -18,15 +18,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+A newly uploaded folder project was missing from Quick Access and the mentions menu until history refreshed.
 
 ## Root cause
 
-_not recorded_
+`useHandleFileUpload` did not refetch user history after a successful bulk upload.
 
 ## Fix
 
-After a bulk folder upload completes, also add the new project to user history so it shows up in QuickAccess and the MentionsMenu immediately without needing a refresh.
+`handleFileUpload.ts` calls `refetchHistory` on success. In the Soup cache, `buildSingleEntityFilter` uses the shared base filters and now builds a targeted request for calls.
 
 ## How it was found
 
@@ -34,10 +34,8 @@ _not recorded_
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `js/app/packages/queries/soup/normalized-cache/operations.test.ts`
+`js/app/packages/queries/soup/normalized-cache/operations.test.ts` checks that the single-entity filter enables only the requested type, including calls.
 
 ## Prior art
 
-_not recorded_
+None found.

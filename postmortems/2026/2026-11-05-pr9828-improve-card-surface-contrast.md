@@ -12,7 +12,7 @@ paths:
   - "apps/web/src/components/kanban/kanban.tsx"
   - "docs/agent-guide/ui-conventions.md"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(kanban): improve card surface contrast
@@ -21,21 +21,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Kanban card surfaces blended into the board while strong borders made resting and hovered cards visually prominent.
 
 ## Root cause
 
-Kanban cards blend into the board, while strong resting and hover outlines
-make the cards visually distracting.
+The board and lanes used local color treatments, and drag previews did not inherit the source layer colors.
 
 ## Fix
 
-- Advance boards one relative Layer and use its surface token for cards and inset token for lanes.
-- Add a subtle frame-token border and medium resting shadow only in light themes.
-- Keep dark card borders transparent and preserve card geometry, drag states, and pending states.
-- Preserve resolved backgrounds and surface tokens in card and lane drag previews.
-- Cover drag previews moving between contrasting surfaces with regression tests.
-- Document the Layer-based surfaces and require existing semantic tokens instead of local color mixes.
+Advance the board's `Layer` in `kanban.tsx` and use semantic surface, inset and frame tokens. Copy resolved fill and surface tokens into the overlay in `drag-preview.ts`.
 
 ## How it was found
 
@@ -43,10 +37,8 @@ _not recorded_
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `apps/web/src/components/drag-drop/drag-preview.test.ts`
+Add cross-surface preview coverage in `components/drag-drop/drag-preview.test.ts`.
 
 ## Prior art
 
-_not recorded_
+None found.

@@ -12,7 +12,7 @@ paths:
   - "rust/cloud-storage/email/src/outbound/email_pg_repo/label.rs"
   - "rust/cloud-storage/email/src/outbound/email_pg_repo/mod.rs"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(email): cancel scheduled sends when trashing a thread
@@ -21,17 +21,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+A scheduled draft could still be sent after its thread was moved to trash.
 
 ## Root cause
 
-_not recorded_
+`update_thread_labels_impl` in `email/src/domain/service/thread_labels.rs` applied the trash label without clearing scheduled sends for drafts in the thread.
 
 ## Fix
 
-When a user trashes a thread that contains a draft with a scheduled send, the scheduled send was not being cancelled. This meant the draft could still be sent after the thread was moved to trash.
-
-This adds a TRASH label side effect to the `update_thread_labels` endpoint: when adding the TRASH label, any unsent scheduled messages for draft messages in the thread are deleted from `email_scheduled_messages`.
+When trash is successfully applied, collect the affected draft IDs and cancel their scheduled sends. The Postgres implementation in `email/src/outbound/email_pg_repo/label.rs` deletes only unsent rows for those IDs and the current link.
 
 ## How it was found
 
@@ -39,8 +37,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+- [#1983](https://github.com/macro-inc/macro/pull/1983): Addressed applying thread labels to drafts, the path used for trashing here.

@@ -12,7 +12,7 @@ paths:
   - "apps/web/src/features/block-agent/ui/ActionLine.test.tsx"
   - "apps/web/src/features/block-agent/ui/ActionLine.tsx"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(block-agent): let session errors expand to show the full message
@@ -21,17 +21,15 @@ source: backfilled
 
 ## Symptom
 
-When an agent session turn fails, the error line in the transcript truncates with `…`. The runtime's error was only reachable through a hover `title` tooltip — slow, undiscoverable, and absent on touch. The error was also appended to an already-long label, so it was always the part cut off.
+An agent turn failure showed a truncated transcript line, and touch users could not see the full hover tooltip.
 
 ## Root cause
 
-_not recorded_
+`AgentMessage` appended the runtime error to a long label, while `ActionLine` exposed full details only through a hover title.
 
 ## Fix
 
-- `ActionLine`: with a `detail`, the label becomes a button with a caret; clicking unclamps the label and reveals the verbatim detail in a wrapping, selectable, scroll-capped block. Lines without detail render as before.
-- `AgentMessage`: failed-turn label is just the instruction; the runtime message lives only in the expandable detail.
-- Gallery example + tests updated; new `ActionLine.test.tsx`.
+`ActionLine.tsx` renders a disclosure button when detail is available and expands to wrapping, selectable text. `AgentMessage.tsx` uses a short instruction as the failed-turn label.
 
 ## How it was found
 
@@ -39,10 +37,8 @@ _not recorded_
 
 ## Prevention
 
-- `bun run test` on ActionLine, AgentMessage, ControlPart tests: 40 passed
-- `just check`: OK
-- Not yet exercised in a browser.
+`apps/web/src/features/block-agent/ui/ActionLine.test.tsx` exercises expanding details, and `component/AgentMessage.test.tsx` updates the failed-turn expectations.
 
 ## Prior art
 
-_not recorded_
+None found.

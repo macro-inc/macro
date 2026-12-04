@@ -10,7 +10,7 @@ paths:
   - "crates/macro_db_client/migrations/20260906060601_cursor_session_replay.down.sql"
   - "crates/macro_db_client/migrations/20260906060601_cursor_session_replay.up.sql"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(db): use postgres14 compatible syntax for migration
@@ -19,15 +19,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+The cursor session replay migration used foreign-key syntax incompatible with PostgreSQL 14.
 
 ## Root cause
 
-_not recorded_
+`20260906060601_cursor_session_replay.up.sql` used column-specific `ON DELETE SET NULL` on a composite foreign key.
 
 ## Fix
 
-_not recorded_
+Clear the history start pointer through a delete trigger using PostgreSQL 14-compatible syntax. Drop the trigger and function in the down migration.
 
 ## How it was found
 
@@ -35,8 +35,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+`.pi/agents/db-checker.md` adds PostgreSQL 14 migration and SQL review requirements.
 
 ## Prior art
 
-_not recorded_
+None found.

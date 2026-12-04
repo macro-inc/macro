@@ -13,7 +13,7 @@ paths:
   - "apps/web/src/lib/core/orchestrator.test.tsx"
   - "apps/web/src/lib/core/orchestrator.tsx"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(md): navigate an open document when a comment mention is clicked
@@ -22,17 +22,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Clicking a comment mention in an already open markdown document did not scroll or highlight the comment.
 
 ## Root cause
 
-`/app/md/<id>` now redirects to the drive entity detail view, which renders the document through `MarkdownDetail` without a block container. Nothing registered a block handle for it. `openDocument` found the open view and activated it. It then called `getBlockHandle(id)`, which waited out its 10s timeout and returned nothing, so `goToLocationFromParams` never ran. This happens whether the chip is in the document's own Discussion or in another split, such as an agent session.
+Drive `MarkdownDetail` did not register a block handle. `openDocument` activated the view but could not dispatch `goToLocationFromParams`.
 
 ## Fix
 
-- `BlockOrchestrator.registerBlockHandle(type, id)` registers a handle for block content mounted outside a block container. The handle is removed when the calling owner is disposed. It returns `undefined` if another block already holds the id, so a real block mount is never overwritten.
-- `MarkdownDetail` creates its `MarkdownDocumentState` itself, registers an `md` handle, and exposes `goToLocationFromParams` as `state.params.navigate`. That is the same method the md block adapter registers. Any caller that navigates through the orchestrator can now reach a document open in a detail view: mention chips, notification navigation and `DocumentPreview`.
-- `MessageCommentsProvider` used to latch comment navigation on the `comment_id` value, so a second click on a link to the same comment was ignored. It now counts navigations instead. A new `useParamNavigationCount` in `ParamsProvider` counts every `goToLocationFromParams` call that names a param, repeats included. A navigation counts when that number goes up, or when the URL value changes before any link has navigated the document. Two cases still don't count: a settling link query, and the URL's `comment_id` reappearing after a navigation that cleared it. Neither can pull focus away.
+Register a markdown handle in `MarkdownDetail.tsx` and expose the registration through the orchestrator. Use `useParamNavigationCount` in `MessageCommentsProvider.tsx` so imperative navigation can retarget the same comment.
 
 ## How it was found
 
@@ -40,11 +38,8 @@ _not recorded_
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `apps/web/src/lib/core/component/ParamsProvider.test.tsx`
-- `apps/web/src/lib/core/orchestrator.test.tsx`
+`ParamsProvider.test.tsx` verifies that the navigation count changes for explicitly named parameters.
 
 ## Prior art
 
-_not recorded_
+- [#5344](https://github.com/macro-inc/macro/pull/5344): added per-parameter navigation reactivity used by comment targeting.

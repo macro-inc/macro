@@ -7,7 +7,7 @@ crates: []
 paths:
   - "js/app/packages/channel/Call/CallContext.tsx"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(call): noise filtering
@@ -16,15 +16,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+The microphone noise filter could be attached without suppressing noise.
 
 ## Root cause
 
-_not recorded_
+`createCallState` in `CallContext.tsx` attached the noise processor without enabling it explicitly.
 
 ## Fix
 
-another attempt
+The call setup requests the high-quality filter setting and calls `setEnabled(true)` after attaching it. This activates filtering on the microphone track.
 
 ## How it was found
 
@@ -32,8 +32,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+- [#2553](https://github.com/macro-inc/macro/pull/2553): previously fixed noise suppression when microphone selection changes.

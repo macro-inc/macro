@@ -7,7 +7,7 @@ crates: []
 paths:
   - "js/app/packages/core/constant/servers.ts"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # Fix remote server
@@ -16,15 +16,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Remote frontend configuration sent email-service requests to localhost.
 
 ## Root cause
 
-_not recorded_
+The email-service entry in `serverHostRemote` used a local URL.
 
 ## Fix
 
-_not recorded_
+`core/constant/servers.ts` points the remote entry at the HTTPS email-service host for the configured dev environment.
 
 ## How it was found
 
@@ -32,8 +32,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+- [#1110](https://github.com/macro-inc/macro/pull/1110): corrected another service URL in the same server map.

@@ -10,7 +10,7 @@ paths:
   - "rust/cloud-storage/opensearch_client/src/search/model/mod.rs"
   - "rust/cloud-storage/opensearch_client/src/search/model/test.rs"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(search): precise email-address highlighting
@@ -19,27 +19,24 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Searching for an email address could highlight its domain in unrelated addresses and split a matching address into two highlights.
 
 ## Root cause
 
-_not recorded_
+`build_simple_query_string` passed addresses as unquoted terms, letting analyzed fields match their tokens separately. The highlighter also emitted separate spans around the tokens on either side of the at sign.
 
 ## Fix
 
-Searching for `@hutch` (which expands to `user@example.com`) produced a valid recipient highlight but a bogus content highlight: `macro.com` was being highlighted inside unrelated addresses like `user@example.com`. Two fixes:
-
-- **`emails.rs::build_simple_query_string`** — Wrap email-like terms (containing `@`) in quotes so `simple_query_string` treats them as a phrase. The `standard` analyzer tokenizes `user@example.com` into `[hutch, macro.com]`; without phrase semantics the content highlighter matches those tokens anywhere they appear, so `macro.com` lit up inside other addresses. Keyword fields (`recipients`, `sender`, etc.) are unaffected — single-token keywords match phrase queries the same way.
-- **`model::merge_highlights_across_at`** — The `plain` highlighter wraps each matched token individually, producing `<macro_em>hutch</macro_em>@<macro_em>macro.com</macro_em>`. Post-process content fragments (via `normalize_highlight_fragment`) to collapse `</macro_em>@<macro_em>` back into a single span so the address reads as one highlight. Switching highlighter types to fix this at the index level is more invasive and costs the perf we get from `plain`, so doing it in Rust is the simpler path.
+`search/emails.rs` quotes address terms for phrase matching. `search/model/mod.rs` merges adjacent highlighted tokens across the at sign during fragment normalization.
 
 ## How it was found
 
-_not recorded_
+The PR body records a search that highlighted a domain inside an unrelated address.
 
 ## Prevention
 
-_not recorded_
+`rust/cloud-storage/opensearch_client/src/search/emails/test.rs` tests phrase quoting alone and with another word. `rust/cloud-storage/opensearch_client/src/search/model/test.rs` tests span merging and unchanged standalone fragments.
 
 ## Prior art
 
-_not recorded_
+None found.

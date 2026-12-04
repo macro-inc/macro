@@ -44,7 +44,7 @@ paths:
   - "infra/stacks/opensearch/helpers/scripts/create_indices.ts"
   - "services/search_processing_service/src/process/calendar_event.rs"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(search): from:me finds events you made on a shared Google calendar
@@ -53,39 +53,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Calendar searches for events organized by the current user missed events they created on shared calendars.
 
 ## Root cause
 
-Google names the calendar an event was made on as that event's organizer. An event made on a shared (group) Google calendar has the calendar's id (`…@group.calendar.google.com`) as its organizer, not the address of the person who made it. `type:meeting from:me` and `author:me type:event` matched only the addresses of the caller's own inboxes, so they missed every event the caller made on such a calendar.
-
-Counting every calendar the caller can write as theirs is too wide. A team calendar is written by everyone on the team, and Google makes everyone who can edit a calendar its owner, so no access role tells a team calendar from the caller's own. A colleague's primary calendar shared with edit rights is worse: its id is the colleague's address, so their whole schedule would read as the caller's.
+The operator matched only the user's inbox addresses against the organizer. On shared calendars, the organizer identity is the calendar itself.
 
 ## Fix
 
-An organizer `me` on a calendar event now matches either:
-
-- an event whose organizer is one of the caller's own inbox addresses, as before, or
-- an event whose organizer is a Google group calendar one of those inboxes can write, **and** whose creator (Google's `creator.email`, stored as `calendar_events.creator_email`) is one of those addresses.
-
-A person's address never counts as the caller's: a colleague's primary calendar shared as writer or owner adds nothing, and neither does a colleague's event on a team calendar.
-
-```
-type:meeting from:me
-  operator names      me -> CalendarEventLabelReader::own_organizers
-                            addresses:        each own inbox's address
-                            group_calendars:  writable calendars whose id is
-                                              …@group.calendar.google.com
-  calendar filter     organizer_email in addresses
-                      OR (organizer_email in group_calendars
-                          AND creator_email in addresses)
-```
-
-The group-calendar half applies only while every organizer operator in the search names `me` (`own_organizer_calendars`). `from:me OR from:ana` is one operator, so it finds everything `from:me` finds plus Ana's events. `from:me author:<address>` is two operators that must both hold, so only that address counts. These rules from #13201 still hold:
-
-- Delegated inboxes don't count.
-- A typed address stands only for itself.
-- `inbox:` keeps its own read of the inboxes the caller can read.
+Also match events on writable group calendars when the event creator belongs to the caller's inbox addresses. Keep the existing direct organizer match.
 
 ## How it was found
 
@@ -93,12 +69,8 @@ _not recorded_
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `crates/opensearch_client/tests/content_search/calendar_organizers.rs`
-- `crates/opensearch_client/tests/content_search/entity_kinds.rs`
-- `crates/opensearch_client/tests/content_search/main.rs`
+Expanded organizer coverage in `opensearch_client/tests/content_search/calendar_organizers.rs` and `search_service/src/domain/operator_names/test.rs`.
 
 ## Prior art
 
-_not recorded_
+- [#13201](https://github.com/macro-inc/macro/pull/13201): Added the calendar organizer operators extended here.

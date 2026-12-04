@@ -7,7 +7,7 @@ crates: []
 paths:
   - "js/app/packages/app/component/app-sidebar/sidebar.tsx"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(sidebar): allow opening duplicate views
@@ -16,15 +16,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Opening another instance of a sidebar view did not create a duplicate.
 
 ## Root cause
 
-_not recorded_
+Split-opening calls in `AppSidebar` and `SidebarLink` omitted `allowDuplicate`.
 
 ## Fix
 
-_not recorded_
+Pass `allowDuplicate: true` at the three sidebar call sites in `sidebar.tsx`. These actions can now open repeated instances of a view.
 
 ## How it was found
 
@@ -32,8 +32,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

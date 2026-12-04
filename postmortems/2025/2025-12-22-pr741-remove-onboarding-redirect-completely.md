@@ -7,7 +7,7 @@ crates: []
 paths:
   - "js/app/packages/app/component/Root.tsx"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(auth): remove onboarding redirect completely
@@ -16,15 +16,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Unauthenticated users opening the base path were redirected to onboarding.
 
 ## Root cause
 
-_not recorded_
+The unauthenticated branch of `BasePathComponent` in `Root.tsx` returned a redirect to `/onboarding`.
 
 ## Fix
 
-_not recorded_
+Change the redirect target in `BasePathComponent` to `/signup`. Unauthenticated base-path visits now enter signup directly.
 
 ## How it was found
 
@@ -32,8 +32,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+- [#29](https://github.com/macro-inc/macro/pull/29): Earlier fix involving onboarding routing in the same root component.

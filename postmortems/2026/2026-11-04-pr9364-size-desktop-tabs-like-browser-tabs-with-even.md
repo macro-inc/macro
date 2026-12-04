@@ -8,7 +8,7 @@ crates:
 paths:
   - "apps/web/src/components/app/tab-layout/DesktopTabStrip.tsx"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(tabs): size desktop tabs like browser tabs with even padding
@@ -17,17 +17,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Desktop tabs were narrow, and the close control nearly filled their height.
 
 ## Root cause
 
-Desktop tabs were narrow (176px max) and their padding was uneven, with the close button nearly filling the tab's height.
+In `tab-layout/DesktopTabStrip.tsx`, tab sizing and padding limited available room, and the strip hid overflow.
 
 ## Fix
 
-- Tabs prefer 224px and shrink down to 76px, similar to Firefox.
-- Tabs are 32px tall with an even 4px inset around the close button and matching text padding.
-- When tabs reach their minimum width, the strip scrolls horizontally with a hidden scrollbar and keeps the active tab in view.
+Give tabs a larger preferred width and a minimum width, with a 32 px height and even close-button inset. Enable horizontal overflow and scroll the active tab into view.
 
 ## How it was found
 
@@ -35,8 +33,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

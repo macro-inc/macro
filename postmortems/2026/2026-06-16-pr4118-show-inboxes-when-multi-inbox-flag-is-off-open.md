@@ -8,7 +8,7 @@ paths:
   - "js/app/packages/app/component/EmailAuth.tsx"
   - "js/app/packages/app/component/settings/Email.tsx"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(email): show inboxes when multi-inbox flag is off, open Email settings tab after add
@@ -17,15 +17,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Turning off multi-inbox hid already-linked secondary inboxes from Email settings. Completing an inbox link opened Account settings.
 
 ## Root cause
 
-_not recorded_
+In `settings/Email.tsx`, the section was gated only on the feature flag. `EmailAuth.tsx` selected the Account tab after authentication.
 
 ## Fix
 
-When the multi-inbox flag is off but inboxes already exist, Settings → Email now shows the full inbox list (remove still works, the primary still re-enables) and only hides Add inbox; the inbox selector, mobile filter drawer, and search facet already degraded this way. Also repoints the post-add redirect from the Account settings tab to the new Email settings tab.
+Email settings render the existing inbox list when secondary inboxes are present and gate the Add action separately. `EmailAuth.tsx` now opens the Email tab.
 
 ## How it was found
 
@@ -33,8 +33,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

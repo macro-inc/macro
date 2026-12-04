@@ -9,7 +9,7 @@ paths:
   - "apps/web/src/features/channel/Channel/InlineMessageEditor.tsx"
   - "docs/agent-guide/channels.md"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(channels): restore message edit controls
@@ -18,17 +18,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Editing a channel message or thread reply offered Send without attachment or discard controls.
 
 ## Root cause
 
-Message edits show only Send, leaving no attachment picker or inline cancel action.
+The shared `MessageEditorContent` rendered only the submit action in the edit footer.
 
 ## Fix
 
-- Restore attachment and discard actions in the shared message editor for inline and unified edits, including thread replies.
-- Use the native media picker on iOS and retain the existing Send and Escape behavior.
-- Update the channel composer guide with the restored controls and interaction checks.
+`apps/web/src/features/channel/Channel/InlineMessageEditor.tsx` adds the attachment picker and Discard Edit action. The attachment control uses the native media picker on iOS.
 
 ## How it was found
 
@@ -36,8 +34,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

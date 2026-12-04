@@ -13,7 +13,7 @@ paths:
   - "rust/cloud-storage/email_service/src/api/internal/gmail/create.rs"
   - "rust/cloud-storage/macro_db_client/migrations/20260615224322_add_active_backfill_job_unique_index.sql"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(email): close backfill dedup race with a partial unique index
@@ -22,15 +22,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Concurrent `/email/init` requests could create duplicate active backfill jobs for the same link.
 
 ## Root cause
 
-_not recorded_
+The active-job precheck ran separately from `create_backfill_job`, leaving a race between checking and inserting.
 
 ## Fix
 
-Follow-up to #4095. The active-job pre-check there is check-then-create, so two concurrent `/email/init` calls could both pass it and create duplicate active backfill jobs. This adds a partial unique index (one active `Init`/`InProgress` job per link) and makes `create_backfill_job` `ON CONFLICT DO NOTHING` (returns `Option`); init, resync, and internal-create reuse the in-flight job on conflict rather than failing, and the `email_links_history` write now happens only for a genuinely new job. The migration is index-only — the one-off cleanup of pre-existing duplicate active jobs is deployed ahead of it.
+A partial unique index enforces one active job per link, and `backfill/job/insert.rs` uses `ON CONFLICT DO NOTHING`. Init, resync, and internal-create reuse the active job on conflict, and only a new job writes email link history.
 
 ## How it was found
 
@@ -38,8 +38,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+`rust/cloud-storage/email_db_client/src/backfill/job/insert/test.rs` adds `create_backfill_job_dedupes_active_job`.
 
 ## Prior art
 
-_not recorded_
+- [#4095](https://github.com/macro-inc/macro/pull/4095): Added the active-job precheck that this change makes atomic.

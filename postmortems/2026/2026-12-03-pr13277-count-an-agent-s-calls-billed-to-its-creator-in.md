@@ -14,7 +14,7 @@ paths:
   - "crates/ai_billing/src/outbound/pg_usage_reader/daily_cost.sql"
   - "crates/ai_billing/src/outbound/pg_usage_reader/test.rs"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(teammate): count an agent's calls billed to its creator in its Costs
@@ -23,22 +23,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+New model spend disappeared from an agent's Costs pane when calls were billed to its creator.
 
 ## Root cause
 
-An agent teammate's model calls are now billed to its creator: `ai_usage.user_id` is the creator and `agent_user_id` is the agent. The agent's Costs pane still read `user_id = agent`, so new spend no longer showed there.
+In `ai_billing/src/outbound/pg_usage_reader/daily_cost.sql`, the query looked for the agent only in `user_id` while new usage identified it in `agent_user_id`.
 
 ## Fix
 
-- `daily_cost.sql` now sums two sets of rows:
-  - the agent's calls billed to its creator, matched by `agent_user_id`;
-  - its older calls recorded as its own, where `user_id = agent` and `agent_user_id IS NULL`.
-- The two sets are joined with `UNION ALL`, so each keeps its own index.
-- The Costs pane still shows spend only.
-- A new test covers which rows count:
-  - **Counted:** calls billed to the creator and older calls recorded under the agent.
-  - **Not counted:** the creator's own calls and another agent's calls.
+Combine the current attribution query with a legacy query for unattributed rows recorded directly against the agent. Aggregate both without counting unrelated creator or agent calls.
 
 ## How it was found
 
@@ -46,8 +39,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+Add creator-billed and legacy attribution coverage in `crates/ai_billing/src/outbound/pg_usage_reader/test.rs`.
 
 ## Prior art
 
-_not recorded_
+None found.

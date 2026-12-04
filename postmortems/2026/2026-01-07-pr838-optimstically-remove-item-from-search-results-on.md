@@ -7,7 +7,7 @@ crates: []
 paths:
   - "js/app/packages/macro-entity/src/queries/dss.ts"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix: optimstically remove item from search results on delete
@@ -16,15 +16,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Deleting an item from the Soup search context menu could leave it in the results. Refetching could reshuffle the visible results.
 
 ## Root cause
 
-_not recorded_
+`createBulkDeleteDssItemsMutation` in `queries/dss.ts` updated only the infinite Soup query and assumed each cached item exposed a top-level ID.
 
 ## Fix
 
-removes search results on context delete like we do for regular soup items. also fixes how optimistic updates happen by using onerror so that it doesn't force a full re-fetch where the sort order gets all out of whack and looks unstable (especially during serach)
+The mutation derives IDs from the Soup and search response shapes and removes matching entries from both caches. It snapshots the previous data and restores it on mutation failure.
 
 ## How it was found
 
@@ -32,8 +32,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

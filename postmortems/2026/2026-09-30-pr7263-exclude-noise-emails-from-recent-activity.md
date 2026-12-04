@@ -13,7 +13,7 @@ paths:
   - "apps/web/src/lib/queries/soup/transform-utils.test.ts"
   - "docs/AGENT_GUIDE/surfaces.md"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(home): exclude noise emails from recent activity
@@ -22,38 +22,24 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Recently touched Noise or unclassified emails appeared in desktop Home despite the Signal inbox filter.
 
 ## Root cause
 
-_not recorded_
+In `features/home/queries/home-results.ts`, the shared merge admitted unfiltered recent email activity.
 
 ## Fix
 
-Desktop Home merges Signal inbox results with recent activity. The recent-activity source is unfiltered, so recently touched Noise emails could appear in Home even though the inbox query correctly excluded them.
-
-Require the server's `isSignal === true` classification before admitting recent emails into Home, including the shared merge used by local search. Preserve other recent activity and pagination through pages containing only Noise. Add the existing wire field to `EmailEntity`, regression coverage, and browser verification guidance.
-
-The unfiltered activity merge was introduced in #6419. Recent rollout/navigation changes may have exposed it more broadly; this change does not assume a particular rollout caused the report.
-
-Validation:
-- New regression tests failed before the fix with Noise, Noise drafts, and unclassified emails in Home.
-- `bun run test src/features/home/queries src/lib/queries/soup/transform-utils.test.ts`: 79 tests passed across 7 files.
-- `just check` and `git diff --check` passed.
-- Browser verification was blocked by browser runtime setup failing on a disallowed `node:process` import.
+Allow recent email into `mergeHomeEntities` only when `isSignal === true`. Expose the wire field on `EmailEntity` and preserve pagination across Noise-only pages.
 
 ## How it was found
 
-_not recorded_
+Regression cases reproduced Noise messages, Noise drafts, and unclassified email appearing in Home.
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `apps/web/src/features/home/queries/home-results.test.ts`
-- `apps/web/src/features/home/queries/use-home-query.test.ts`
-- `apps/web/src/lib/queries/soup/transform-utils.test.ts`
+Add coverage in `home-results.test.ts`, `use-home-query.test.ts`, and `lib/queries/soup/transform-utils.test.ts`.
 
 ## Prior art
 
-_not recorded_
+- [#6419](https://github.com/macro-inc/macro/pull/6419): Introduced the unfiltered activity merge.

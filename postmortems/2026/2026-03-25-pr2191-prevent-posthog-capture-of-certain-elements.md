@@ -38,7 +38,7 @@ paths:
   - "js/app/packages/entity/src/extractors-search/search-content-hit-row.tsx"
   - "js/app/packages/entity/src/extractors-search/search-location.tsx"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(analytics): prevent posthog capture of certain elements
@@ -51,13 +51,11 @@ _not recorded_
 
 ## Root cause
 
-_not recorded_
+Elements displaying sensitive information were missing the class used to exclude them from analytics capture.
 
 ## Fix
 
-This PR adds the Posthog `ph-no-capture` class to many elements that display sensitive information that we don't want to be captured.
-
-This is just a first pass and there are definitely other places to cover. But for now, this handles a good chunk including channels (new & old), email, documents, soup, and settings
+The patch adds `ph-no-capture` to affected elements across channels, email, documents, Soup, and settings. In `SplitLabel.tsx`, the static split label also accepts a class from its caller.
 
 ## How it was found
 
@@ -65,8 +63,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

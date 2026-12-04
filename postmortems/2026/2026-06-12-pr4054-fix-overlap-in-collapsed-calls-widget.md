@@ -7,7 +7,7 @@ crates: []
 paths:
   - "js/app/packages/channel/Call/InCallPanel/InCallPanelView.tsx"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(sidebar): fix overlap in collapsed calls widget
@@ -16,15 +16,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Controls could overlap in the collapsed call widget.
 
 ## Root cause
 
-_not recorded_
+`InCallPanel` rendered the full-call expand control even when `slim()` was true.
 
 ## Fix
 
-_not recorded_
+`InCallPanelView.tsx` hides that control in collapsed mode and removes its slim-mode pulse styling.
 
 ## How it was found
 
@@ -32,8 +32,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

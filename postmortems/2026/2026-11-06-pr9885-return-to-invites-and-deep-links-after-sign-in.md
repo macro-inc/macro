@@ -13,7 +13,7 @@ paths:
   - "apps/web/src/features/onboarding/onboarding.tsx"
   - "docs/agent-guide/settings.md"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(auth): return to invites and deep links after sign-in
@@ -22,33 +22,24 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+After sign-in, invitees could land on Home or generic onboarding instead of the team invite or deep link they opened.
 
 ## Root cause
 
-Team invite acceptance is low, and part of the leak is in our own flow. A signed-out invitee who opens an invite clicks **Sign In to Continue** and lands on `/login?redirect=/team-invite?id=…`, but `Login` never reads `redirect`. After sign-in or sign-up, everyone goes to Home or into generic onboarding. The invite only comes back on onboarding's team step, the seventh step.
-
-Across five weeks of emailed invites, about 40% of invitees who opened the invite link still never joined. About a quarter of them stopped on the sign-in prompt. More than half signed up and then quit onboarding before reaching the team step that would have shown their invite. Channel invites, meeting links, and the invite-link portal use the same `?redirect=` and lose their destination the same way.
+Login did not consume the `redirect` parameter, and the desktop SSO callback did not preserve it.
 
 ## Fix
 
-```
-before: /team-invite?id=X ─► /login?redirect=… ─► sign up ─► onboarding (8 steps) ─► Home
-                                                               └─ invite shown at step 7, if reached
-after:  /team-invite?id=X ─► /login?redirect=… ─► sign up ─► /team-invite?id=X ─► Accept
-                                                               └─► onboarding opens already on the team
-```
+`post-auth-target.ts` sanitizes and resolves a return destination. `auth.tsx` uses that target across sign-in and onboarding, and `useSsoLogin.ts` carries the redirect through the desktop callback.
 
 ## How it was found
 
-_not recorded_
+Analysis of invite funnel events showed drop-off at sign-in and before the onboarding step that redisplayed invitations.
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `apps/web/src/features/auth/core/post-auth-target.test.ts`
+`apps/web/src/features/auth/core/post-auth-target.test.ts` covers selection and propagation of post-auth destinations.
 
 ## Prior art
 
-_not recorded_
+None found.

@@ -10,7 +10,7 @@ paths:
   - "apps/web/src/features/property/hooks/usePropertyEntityDisplay.tsx"
   - "docs/AGENT_GUIDE/surfaces.md"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(activity): preserve live entity preview subscriptions
@@ -19,19 +19,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Opening Activity with GraphQL previews enabled could freeze the page.
 
 ## Root cause
 
-_not recorded_
+`usePropertyEntityDisplay.tsx` read reactive preview values inside the logic that owned preview subscriptions. Updates could repeatedly recreate subscriptions and rebatch synchronously.
 
 ## Fix
 
-Opening Activity with GraphQL previews enabled could enter a synchronous subscription/rebatch loop and freeze the page. Keep preview and channel-name subscription ownership separate from reactive value reads, and prevent eager TanStack fallback setup from tracking preview results in the subscription-owning memo.
-
-The regression exercises the real preview batcher and disabled TanStack query, with a bounded failure so the test cannot hang. Validation: 242 focused tests, frontend TypeScript, `just check`, and all five QC reviewers passed. Verified and recorded in the shared `--with-chrome` browser: initial Activity rendering, populated entity names and overview, reload, scrolling, and no JavaScript exceptions. The proof video is retained separately at `target/activity-pr-proof/6678-crash-fix.mp4` in the shared workspace, outside this PR’s diff.
-
-Stack foundation: merge this first, then #5674, then #5675.
+`usePropertyEntityDisplay` memoizes subscription sources separately from reading their reactive values. It also untracks fallback query setup so preview results do not cause the owning memo to resubscribe.
 
 ## How it was found
 
@@ -39,10 +35,8 @@ _not recorded_
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `apps/web/src/features/property/hooks/usePropertyEntityDisplay.test.tsx`
+`apps/web/src/features/property/hooks/usePropertyEntityDisplay.test.tsx` exercises the real preview batcher with a disabled TanStack fallback and bounds the regression failure so the test cannot hang.
 
 ## Prior art
 
-_not recorded_
+None found.

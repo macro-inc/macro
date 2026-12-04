@@ -10,7 +10,7 @@ paths:
   - "crates/email_api_client/src/outbound/outlook/test.rs"
   - "crates/email_api_client/src/outbound/outlook/transport.rs"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(email): send content-length on bodyless outlook graph writes
@@ -19,33 +19,24 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Outlook sends returned 411 Length Required and were marked `send_rejected`. The underlying Graph response was missing from worker diagnostics.
 
 ## Root cause
 
-Sending from Outlook always failed after #7461. Microsoft Graph requires `Content-Length: 0` on [`POST /me/messages/{id}/send`](https://learn.microsoft.com/en-us/graph/api/message-send?view=graph-rest-1.0). reqwest omits the header when a request has no body, so Graph answered with 411 Length Required. The transport mapped the 411 to a permanent error, and the draft worker marked the message `send_rejected`. Teo reproduced this with the same HTTP client: without the header Graph returns 411, and with it the request passes.
-
-Nothing logged the underlying failure. The transport dropped the status, Graph error code, and body before the error reached the draft worker, so a `send_rejected` couldn't be diagnosed.
+`reqwest` omitted `Content-Length` from the bodyless send POST. The Outlook transport discarded provider error details when mapping the failure.
 
 ## Fix
 
-```text
-conditional_request ── bodyless POST/PATCH ──> + Content-Length: 0
-        │
-send_request ── non-2xx and not GET ──> warn!(method, path, status,
-        │                                     graph_error_code, graph_request_id,
-        │                                     body only if it has no Graph error code)
-        └──> EmailApiError (mapping unchanged) ──> send_rejected / retry
-```
+Set `Content-Length: 0` for bodyless POST and PATCH requests in `email_api_client`'s Outlook `transport.rs`. Log bounded provider diagnostics for rejected writes.
 
 ## How it was found
 
-_not recorded_
+A teammate reproduced the 411 with the same HTTP client and verified that the zero-length header made the send pass.
 
 ## Prevention
 
-_not recorded_
+The Outlook transport tests add `bodyless_send_declares_zero_content_length`.
 
 ## Prior art
 
-_not recorded_
+None found.

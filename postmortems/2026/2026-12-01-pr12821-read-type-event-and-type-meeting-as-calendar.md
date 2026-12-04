@@ -19,7 +19,7 @@ paths:
   - "crates/search_service/src/api/search/search_operators/typed_operators.json"
   - "docs/agent-guide/search.md"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(search): read type:event and type:meeting as calendar events
@@ -28,19 +28,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Search treated `type:event` and `type:meeting` as literal terms instead of calendar filters.
 
 ## Root cause
 
-_not recorded_
+The backend `Kinds::named` and frontend `TYPE_NAMES` did not recognize those names, and completion matched only canonical type labels.
 
 ## Fix
 
-- Both readers now take `event`, `events`, `meeting` and `meetings` for calendar. The fixture has rows for each, for mixed case, for `type:meeting OR type:task`, and for the partial `type:meet`, which stays a word.
-- Suggestions now offer each kind by the first of its names that the typed value starts. A row therefore writes the word being typed:
-  - `type:mee` offers `type:meeting`;
-  - `type:e` offers `type:email` and `type:event`.
-- The search bar uses `searchOperatorTypedWhole` to decide whether Enter takes the first row or runs the search. It judges that by comparing the field's last word with each row's text. A name typed whole (`type:meetings`) matches its own hidden row, so Enter runs the search instead of rewriting it to `type:calendar`.
+`search_operators.rs` and `search-operators.ts` recognize event and meeting aliases, including plurals. Operator completions and mobile starter logic use the shared names.
 
 ## How it was found
 
@@ -48,11 +44,8 @@ _not recorded_
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `apps/web/src/features/command/mobile/search-starters.test.ts`
-- `apps/web/src/features/next-soup/core/search-operator-completions.test.ts`
+The shared `typed_operators.json` fixture covers parsing, and `search-operator-completions.test.ts` and `search-starters.test.ts` cover suggestions.
 
 ## Prior art
 
-_not recorded_
+None found.

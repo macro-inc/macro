@@ -15,7 +15,7 @@ paths:
   - "apps/web/src/lib/graphql-cache/worker/browser-test/parking.browser.e2e.ts"
   - "docs/agent-guide/navigation.md"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(cache): complete reads across owner replacement
@@ -24,19 +24,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+An in-flight GraphQL read could stay pending after the cache engine owner changed.
 
 ## Root cause
 
-_not recorded_
+Generation invalidation discarded the read result while urql still deduplicated that operation key.
 
 ## Fix
 
-Why
-Generation invalidation could discard the only result of an active query while urql continued deduplicating its pending key, stranding the caller.
-
-What
-Retry still-current operation and watched snapshots once inside the exchange, retaining teardown and newer-result fences. Preserve network forwarding state and cache-only policy across the retry. Add focused regressions, a real-worker parked-query browser case, and anonymous retry timing. Update cache and navigation guidance. Mutation replay, ownership, and storage recovery policy are unchanged.
+The normalized cache exchange retries a still-current query or watched read once against the replacement generation. It keeps teardown and supersession fences and preserves network forwarding and cache-only semantics.
 
 ## How it was found
 
@@ -44,13 +40,8 @@ _not recorded_
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `apps/web/src/lib/graphql-cache/exchange/normalized-cache-exchange.test.ts`
-- `apps/web/src/lib/graphql-cache/exchange/replacement-read.test.ts`
-- `apps/web/src/lib/graphql-cache/worker/browser-test/parking-harness.ts`
-- `apps/web/src/lib/graphql-cache/worker/browser-test/parking.browser.e2e.ts`
+`apps/web/src/lib/graphql-cache/exchange/replacement-read.test.ts` covers replacement reads. `apps/web/src/lib/graphql-cache/worker/browser-test/parking.browser.e2e.ts` covers a parked read with a real worker.
 
 ## Prior art
 
-_not recorded_
+None found.

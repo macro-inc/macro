@@ -25,7 +25,7 @@ paths:
   - "apps/web/src/lib/core/component/LexicalMarkdown/component/decorator/ThemeMention.tsx"
   - "apps/web/src/lib/core/component/LexicalMarkdown/theme.ts"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(web): keep reading links the same color as the text
@@ -34,18 +34,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Reading links and some mention labels used accent-colored ink next to ordinary prose.
 
 ## Root cause
 
-Reading links used the accent color. In the default themes that accent is blue, so a document title or markdown link rendered blue next to white prose, while other chips stayed the color of the sentence.
-
-[Document title before and after, blue accent versus the surrounding text color](https://cursor.com/agents/bc-30f63f7d-a888-4397-add5-6d101a77dc05/artifacts?path=%2Fopt%2Fcursor%2Fartifacts%2Flink-color.png)
+Markdown and reading surfaces explicitly applied the link or accent color to their anchors and labels.
 
 ## Fix
 
-- Markdown links use the surrounding text color and the same hairline underline as mentions.
-- Mention titles, folder names, description anchors, fetched URLs, and phone links no longer force the accent color.
+Markdown links inherit the surrounding text color and use a subtle underline. Reading components such as `EventDetails.tsx`, `DocumentPreview.tsx`, and `WebFetch.tsx` also use their surrounding ink.
 
 ## How it was found
 
@@ -53,8 +50,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

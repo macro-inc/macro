@@ -15,7 +15,7 @@ paths:
   - "js/app/packages/core/component/RecipientSelector.tsx"
   - "js/app/packages/core/component/TopBar/ShareButton.tsx"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(style): various style nits and upgrades
@@ -32,9 +32,7 @@ _not recorded_
 
 ## Fix
 
-- **[wip]**
-- **[wip]**
-- **fix(style): varios style nits and upgrades**
+Wrap the entity selection toolbar in a `Layer` and restyle its container in `js/app/packages/app/component/EntitySelectionToolbarModal.tsx`. Use the shared `Button` in its action controls.
 
 ## How it was found
 
@@ -42,8 +40,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

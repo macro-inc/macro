@@ -27,7 +27,7 @@ paths:
   - "services/authentication_service/src/outbound/subscription_plan.rs"
   - "services/authentication_service/src/service/subscription_plan.rs"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(billing): bill Max immediately instead of inheriting a Pro trial
@@ -36,25 +36,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+A Max checkout or Pro trial upgrade could leave the subscription trialing and skip the immediate charge.
 
 ## Root cause
 
-The free trial is Pro only. Max checkout and a switch from a Pro trial were still able to leave a subscription `trialing` on the Max price, so those accounts were not charged up front. Max always requires payment immediately.
+Checkout accepted trial terms for Max and subscription price changes could retain the Pro trial when adding Max.
 
 ## Fix
 
-```
-Pro trial  --upgrade, or a team's first Max seat-->  trial_end=now
-                                                      billing_cycle_anchor=now
-                                                      invoice the new Max cycle today
-
-Pro trial  --add or remove Pro seats-------------->  trial continues
-
-Already trialing on Max  --any seat change-------->  trial continues to its end date
-
-Max checkout with trial terms -------------------->  rejected, no Stripe session
-```
+Reject Max trial checkout. End the trial and bill immediately on a personal Pro trial upgrade or the first Max team seat, and reflect that charge in billing and the paywall.
 
 ## How it was found
 
@@ -62,10 +52,8 @@ _not recorded_
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `apps/web/src/features/settings/Billing.test.tsx`
+Add checkout and team transition tests in `subscription_checkout/test.rs`, `team_service/test.rs`, and `customer_repo/test.rs`, with copy coverage in `Billing.test.tsx`.
 
 ## Prior art
 
-_not recorded_
+None found.

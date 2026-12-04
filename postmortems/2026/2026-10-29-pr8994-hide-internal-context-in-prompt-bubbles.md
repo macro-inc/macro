@@ -13,7 +13,7 @@ paths:
   - "apps/web/src/features/block-agent/ui/QueuedPrompts.tsx"
   - "docs/agent-guide/ai-chat.md"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(agents): hide internal context in prompt bubbles
@@ -22,34 +22,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Agent prompt bubbles and queued prompt previews could display an internal context prefix.
 
 ## Root cause
 
-Internal agent context can appear in queued prompt previews, and prompt bubbles
-pass the context envelope into Markdown rendering.
-
-MACRO-01a1792e-e147-735b-b7aa-b8497e1568a4
+The rendering paths passed the raw prompt into Markdown and the queue editor without stripping its context envelope.
 
 ## Fix
 
-- Strip the private context prefix before rendering user prompt parts, covering
-  both the optimistic echo and stored messages after reload.
-- Hide the prefix in queued previews and editors, retaining it when saving edits.
-- Reuse `stripAgentContext` so only a valid leading internal envelope is hidden;
-  quoted, embedded, or malformed user text keeps its existing behavior.
-- Keep transport and fold data intact, along with prompt-origin attribution.
-- Add regression coverage and context-bearing examples to the agent UI gallery;
-  document the behavior in the app agent guide.
-
-The gallery examples exercise the real prompt and queued-message components with
-synthetic context-bearing prompts. The queued preview previously showed the raw
-prefix; it now shows just the request. The expanded editor and prompt bubbles
-also retain only user text after reload, including on a phone viewport.
-
-| Before | After |
-| --- | --- |
-|  |  |
+In `AgentMessage.tsx` and `QueuedPrompts.tsx`, display paths reuse `stripAgentContext`. Queue edits preserve the valid envelope on save and strip it from the editor value.
 
 ## How it was found
 
@@ -57,11 +38,8 @@ _not recorded_
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `apps/web/src/features/block-agent/component/AgentMessage.test.tsx`
-- `apps/web/src/features/block-agent/ui/QueuedPrompts.test.tsx`
+`AgentMessage.test.tsx` and `QueuedPrompts.test.tsx` cover hiding the prefix and preserving it on edit.
 
 ## Prior art
 
-_not recorded_
+None found.

@@ -10,7 +10,7 @@ paths:
   - "apps/web/src/lib/core/component/LexicalMarkdown/component/menu/MentionsMenu/hooks/useEmailSearchMention.test.ts"
   - "apps/web/src/lib/core/component/LexicalMarkdown/component/menu/MentionsMenu/hooks/useEmailSearchMention.ts"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(database): list recent emails in an email column's @ picker
@@ -19,28 +19,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+An email-reference cell opened its mention picker with “No results” until the user typed three characters.
 
 ## Root cause
 
-In a database column that references email threads, typing `@` in a cell showed
-"No results", so no further email could be linked from the picker. The column's
-picker offers only the `emails` source, and email mentions came solely from the
-search service, which takes queries of three or more characters
-(`validateSearchServiceText`). The cell editor is seeded with `@` (#9162), so the
-term starts empty: no request is sent, the list is empty, and the menu reports
-no results until the user types three letters.
+The cell starts with a bare mention trigger, but its email-only source relied on search, which rejects short terms.
 
 ## Fix
 
-For an email-only menu, the picker's source depends on how much has been typed:
-
-```
-0-2 characters ──► Quick Access email bucket has threads? ──yes──► Quick Access rows
-                                    │ no (bucket needs the GraphQL cache)
-                                    └──────────────────────────► newest REST Soup threads
-3+ characters ───────────────────────────────────────────────────► search service (unchanged)
-```
+`useEmailSearchMention.ts` uses recent email threads for short input in email-only menus. `MentionsMenu.tsx` opts into that behavior for the email-only picker.
 
 ## How it was found
 
@@ -48,10 +35,8 @@ _not recorded_
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `apps/web/src/lib/core/component/LexicalMarkdown/component/menu/MentionsMenu/hooks/useEmailSearchMention.test.ts`
+`apps/web/src/lib/core/component/LexicalMarkdown/component/menu/MentionsMenu/hooks/useEmailSearchMention.test.ts` covers recent email suggestions and search transitions.
 
 ## Prior art
 
-_not recorded_
+- [#9162](https://github.com/macro-inc/macro/pull/9162): seeded the reference cell editor with the mention trigger.

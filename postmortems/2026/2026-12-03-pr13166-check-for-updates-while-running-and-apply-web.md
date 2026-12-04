@@ -66,7 +66,7 @@ paths:
   - "apps/web/tauri/src-tauri/src/lib.rs"
   - "docs/agent-guide/settings.md"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(desktop): check for updates while running and apply web updates
@@ -75,36 +75,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+An open desktop app could miss a released web bundle until it restarted. Sleeping could also delay native update checks beyond their interval.
 
 ## Root cause
 
-The desktop app only learned about a new version after it was quit and reopened, and then the person still had to click **Update** in the rail.
-
-- Web (OTA) bundles were checked once, when the app started. The foreground re-check exists only on mobile, so an open desktop app never heard of a production deploy. A downloaded bundle then waited for the **Update** click, for the window to be hidden, or for the next launch.
-- Native app updates were checked every six hours on a monotonic timer, which stops while the computer sleeps. A laptop that sleeps overnight could go much longer than six hours without a check, and nothing checked when the person came back.
-
-A production desktop app polls the production auth service, which offers only the production web deploy (`macro.com/app/bundle-manifest.json`). Field data confirms released desktop builds only ever load production bundles.
+Desktop bundle checking ran only at startup and downloaded updates waited for a user action or other lifecycle transition. The native timer used monotonic time, which did not advance during sleep.
 
 ## Fix
 
-```
-web bundle (desktop, from the page)
-
-  every 30 min ─┐
-  focus / wake ─┼─(≥10 min since last check)─► check_for_update
-                │
-  status Completed ─► apply when:
-     (window hidden or unfocused, or 60 s without input)
-     AND no reload hold AND no text being typed AND not preparing Restart
-     ─► save editors + flush query persistence (≤15 s)
-     ─► perform_update ─► reload ─► "Page reloaded to start latest version of Macro."
-
-native app (Rust)
-
-  check ─► wait until wall clock ≥ due (read every 60 s, so sleep counts)
-       ◄─ or a request: window focus ≥6 h after the last check, bundle_required
-```
+Poll desktop bundles and check on focus or wake using wall-clock timing. Apply them when idle or backgrounded and guard reloads while work is unsaved or active. Make native checks account for wall-clock elapsed time.
 
 ## How it was found
 
@@ -112,18 +91,8 @@ _not recorded_
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `apps/web/src/features/calendar/primitives/create-event-composer-close-guard.test.ts`
-- `apps/web/src/features/passwords/tests/import-dialog.test.tsx`
-- `apps/web/src/lib/core/util/reloadForNewerBuild.test.ts`
-- `apps/web/src/lib/tauri/bundle-auto-apply.test.ts`
-- `apps/web/src/lib/tauri/bundle-update-checks.test.ts`
-- `apps/web/src/lib/tauri/native-update-preparation.test.ts`
-- `apps/web/src/lib/tauri/native-updates.test.ts`
-- `apps/web/src/observability/native-bundle-check.test.ts`
-- `apps/web/src/observability/native-update.test.ts`
+`apps/web/src/lib/tauri/bundle-auto-apply.test.ts` and `bundle-update-checks.test.ts` cover idle application, holds, and polling. The desktop update test covers native timing.
 
 ## Prior art
 
-_not recorded_
+None found.

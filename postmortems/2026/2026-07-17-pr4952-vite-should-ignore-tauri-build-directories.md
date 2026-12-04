@@ -8,7 +8,7 @@ crates:
 paths:
   - "apps/web/vite.base.ts"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix: vite should ignore tauri build directories
@@ -17,15 +17,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Vite watched Tauri build output directories.
 
 ## Root cause
 
-_not recorded_
+The watcher configuration in `apps/web/vite.base.ts` lacked an ignore pattern for the `target` path segment.
 
 ## Fix
 
-_not recorded_
+The watcher adds an ignore pattern for `target` directories. It handles both forward and backslash path separators.
 
 ## How it was found
 
@@ -33,8 +33,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

@@ -15,7 +15,7 @@ paths:
   - "apps/web/src/lib/core/constant/settingsSplitUrl.ts"
   - "docs/AGENT_GUIDE/surfaces.md"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(settings): url layout and structure
@@ -28,11 +28,11 @@ _not recorded_
 
 ## Root cause
 
-_not recorded_
+Settings used a helper that embedded the selected tab in the active split URL.
 
 ## Fix
 
-_not recorded_
+`SettingsState.tsx` navigates to `/settings/<tab>` for standalone settings and saves the return URL. `Settings.tsx` resolves the tab from the route, and `EmailAuth.tsx` updates its post-link fallback.
 
 ## How it was found
 
@@ -40,12 +40,8 @@ _not recorded_
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `apps/web/src/components/app/split-layout/tests/activity-registration.test.tsx`
-- `apps/web/src/lib/core/constant/SettingsState.test.tsx`
-- `apps/web/src/lib/core/constant/settingsSplitUrl.test.ts`
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+- [#5167](https://github.com/macro-inc/macro/pull/5167): Preserved URL parameters when opening and closing settings.

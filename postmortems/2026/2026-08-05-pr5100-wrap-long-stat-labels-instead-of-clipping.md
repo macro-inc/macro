@@ -9,7 +9,7 @@ paths:
   - "apps/web/src/features/dynamic-ui/core/Layout.tsx"
   - "apps/web/src/features/dynamic-ui/widgets/Stat.tsx"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(dynamic-ui): wrap long stat labels instead of clipping
@@ -18,15 +18,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Long uppercase Stat labels clipped in narrow rows. Even wrapping rows could keep shrinking items on one line.
 
 ## Root cause
 
-_not recorded_
+`Stat.tsx` lacked word-break styling, and `Row` used zero minimum widths and a zero flex basis for all children.
 
 ## Fix
 
-Adds `break-words` to the Stat widget's label so single-word uppercase labels wrap instead of getting clipped when squeezed by the Row layout's min-w-0/flex-1 children (macro-2583).
+Allow long Stat labels to break across lines. Give wrapping rows a minimum child width and flex basis so their children can wrap.
 
 ## How it was found
 
@@ -34,8 +34,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

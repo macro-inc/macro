@@ -9,7 +9,7 @@ paths:
   - "infra/k8s/observability/cluster/manifests/prod/grafana/Deployment-grafana.yaml"
   - "infra/k8s/observability/cluster/modules/grafana.nix"
 severity: internal
-source: backfilled
+source: enriched
 ---
 
 # fix(observability): expand cluster alert summaries without a value
@@ -18,24 +18,24 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Grafana logged template expansion errors when a new Loki send-share rule evaluated without time series data.
 
 ## Root cause
 
-A cluster rule with no series yet (`noDataState` OK) still expands its annotations, without `$values.B`. The new Loki send-share rule's summary called `humanizePercentage` on that nil value, and both Grafana pods logged "Error in expanding template" on the first evaluation after #12471 rolled out.
+Cluster alert summaries formatted `$values.B.Value` even when the no-data evaluation did not provide that value.
 
 ## Fix
 
-- The "Observability cluster" rules' summaries read `$values.B` only inside a `with` block: the loss counts, the two shares, and the remote-write lag.
+Guard the value with a template `with` block in `modules/grafana.nix` for loss counts, shares and remote-write lag. Regenerate the alert provisioning configuration.
 
 ## How it was found
 
-_not recorded_
+Both Grafana pods reported template expansion errors on the first evaluation after rollout.
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+- [#12471](https://github.com/macro-inc/macro/pull/12471): Rolled out the new rule whose no-data case exposed the error.

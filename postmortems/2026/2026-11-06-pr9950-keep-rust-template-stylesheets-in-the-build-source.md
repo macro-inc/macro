@@ -7,7 +7,7 @@ crates: []
 paths:
   - "nix/cloud-storage.nix"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(nix): keep Rust template stylesheets in the build source
@@ -16,24 +16,27 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+The agent-harness-service deploy build failed after a template started including a
+stylesheet.
 
 ## Root cause
 
-`services/mcp_auth_proxy`'s templates include `broker_page.css` (`{% include "broker_page.css" %}`), but the cloud storage Nix source filter drops `.css` files. The agent-harness-service deploy build has failed on every push to main since the template landed: `template "broker_page.css" not found`.
+The Rust Nix source filter discarded CSS, so the MCP auth proxy's template could not
+load `broker_page.css`.
 
 ## Fix
 
-Keep `.css` files under a Rust crate's or service's `templates/` directory in the Nix source filter. Matching every `.css` file would pull the web app's stylesheets into the Rust source hash.
+`nix/cloud-storage.nix` adds `templateCssFilter` for stylesheets inside Rust crate and
+service template directories. That keeps the included stylesheet in the build source.
 
 ## How it was found
 
-_not recorded_
+The deploy build reported that the template `broker_page.css` was missing.
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+- [#8963](https://github.com/macro-inc/macro/pull/8963): Also adds a required build asset type to the Rust Nix source filter.

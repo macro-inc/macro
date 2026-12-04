@@ -13,7 +13,7 @@ paths:
   - "js/app/packages/block-md/component/TopBar.tsx"
   - "js/app/packages/block-md/signal/save.ts"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(md): escape hatches for lagging tanstack in rename mutation from title editor
@@ -22,16 +22,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+After a markdown rename, the split label and title UI could lag behind the title editor.
 
 ## Root cause
 
-_not recorded_
+The title rename relied on the query-backed document name propagating before other parts of the markdown block reflected the new name.
 
 ## Fix
 
-- **fix(md): escape hatches for lagging tanstack in rename mutation from title editor**
-- **fmt**
+Add `MarkdownNameProvider` to expose optimistic and persisted names and update the optimistic name from `TitleEditor.tsx`. Pass the markdown display name into `BlockItemSplitLabel` and use it for the panel handle and visible label.
 
 ## How it was found
 
@@ -39,8 +38,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+- [#1344](https://github.com/macro-inc/macro/pull/1344): addressed reactive title updates when renaming an empty markdown document.

@@ -16,7 +16,7 @@ paths:
   - "apps/web/src/lib/core/context/emailLinks.ts"
   - "docs/agent-guide/email.md"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(email): keep cached mail usable after offline launches
@@ -25,36 +25,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Mail could display an empty list or a loading message after a cold offline start despite cached data. On mobile, filter controls could be missing on the first visit.
 
 ## Root cause
 
-After a cold offline launch, Mail could show an empty list or leave a
-cached email body on Loading even after GraphQL backfill completed.
-Optional REST metadata reads suspended the surrounding cached content.
-On mobile, the first Mail visit could also lose its filter controls when
-the view mounted before the split header's portal targets.
+Optional inbox and operation metadata read query data before it was ready and suspended cached content. Split header portal refs were plain values and could be set after the view mounted.
 
 ## Fix
 
-- Gate optional inbox attribution and email operation status on query
-  readiness so cached rows and bodies remain visible while metadata is
-  fetching, paused, or disabled.
-- Make split header portal targets reactive and clear them only while
-  owned by the retiring header, preserving controls across delayed mounts
-  and header replacement.
-- Cover the failures with real TanStack Query/Suspense regressions and a
-  split panel/header mounting regression; document native cold-offline
-  Mail verification and portal target ownership.
-
-Before the main integration merge, the packaged Tauri iOS app was
-cold-launched with development service traffic blocked. Signal/Noise lists, cached email bodies, and mobile
-filter controls rendered; reads also worked under a 256 Kbit/s profile
-with added latency and packet loss. Automatic read-status updates drained
-after connectivity returned. The merged branch preserves the same guards
-and header fix alongside main's read-notice handling. Simulator images
-remain local because they contain mailbox content and this repository is
-public.
+Guard optional metadata reads with query readiness. Make `SplitPanel` header targets reactive and clear them only if the retiring header still owns them.
 
 ## How it was found
 
@@ -62,12 +41,8 @@ _not recorded_
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `apps/web/src/components/app/split-layout/tests/SplitPanel-header-targets.test.tsx`
-- `apps/web/src/features/email-thread/email-thread-operations.test.tsx`
-- `apps/web/src/lib/core/context/emailLinks.test.tsx`
+`SplitPanel-header-targets.test.tsx`, `email-thread-operations.test.tsx`, and `emailLinks.test.tsx` cover late targets and metadata readiness.
 
 ## Prior art
 
-_not recorded_
+None found.

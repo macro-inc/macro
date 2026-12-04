@@ -7,7 +7,7 @@ crates: []
 paths:
   - "js/app/packages/block-channel/component/MessageList/MessageList.tsx"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(channel): channel scrolling down after jumping to a message
@@ -16,15 +16,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+After jumping to a channel message, the list could scroll back down.
 
 ## Root cause
 
-_not recorded_
+The `threadRows` memo in `MessageListImpl` recreated every row object whenever it recomputed.
 
 ## Fix
 
-_not recorded_
+Use `mapArray` over the reversed message list in `MessageList.tsx`. This reuses mapped rows for unchanged message entries while preserving the display order.
 
 ## How it was found
 
@@ -32,8 +32,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+- [#533](https://github.com/macro-inc/macro/pull/533): Earlier fix for scroll jumps in the channel and email lists.

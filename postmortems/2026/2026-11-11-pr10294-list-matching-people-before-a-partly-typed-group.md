@@ -9,7 +9,7 @@ paths:
   - "apps/web/src/lib/core/component/LexicalMarkdown/component/menu/MentionsMenu/hooks/useUsersMention.test.ts"
   - "apps/web/src/lib/core/component/LexicalMarkdown/component/menu/MentionsMenu/hooks/useUsersMention.ts"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(mentions): list matching people before a partly typed group mention
@@ -18,16 +18,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Typing a partial person name in a channel and pressing Enter could insert the channel-wide group mention.
 
 ## Root cause
 
-In channel composers the channel-wide group mention (alias `here`) always came first in the mentions menu and matched any prefix of its alias. Typing the start of a name that shares that prefix ("he") and pressing Enter inserted the group instead of the person.
+In `useUsersMention.ts`, group prefix matches always preceded people, even for partially typed aliases.
 
 ## Fix
 
-- The group leads while browsing and once its alias is typed in full. For a partial alias, people matching the term come first and the group follows them.
-- A hook test covers the partial and the full alias.
+Put matching people before group prefix matches. Keep the group first for browsing or an exact alias.
 
 ## How it was found
 
@@ -35,10 +34,8 @@ _not recorded_
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `apps/web/src/lib/core/component/LexicalMarkdown/component/menu/MentionsMenu/hooks/useUsersMention.test.ts`
+Add partial and exact alias cases in `useUsersMention.test.ts`.
 
 ## Prior art
 
-_not recorded_
+None found.

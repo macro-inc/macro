@@ -8,7 +8,7 @@ paths:
   - "js/app/packages/channel/Channel/create-channel-find-bar.ts"
   - "rust/cloud-storage/search_service/src/api/search/channel.rs"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(search): match channel find-bar multi-word queries as exact phrase
@@ -17,15 +17,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Multi-word channel find queries containing a word shorter than three characters could return no results.
 
 ## Root cause
 
-_not recorded_
+`create-channel-find-bar.ts` sent every query as `partial`, and `search_service/src/api/search/channel.rs` split input on whitespace, exposing short words to term filtering.
 
 ## Fix
 
-The channel find bar dropped query terms shorter than 3 chars (e.g. `to` in `need to`), so multi-word queries containing a short word returned no results. `match_type: exact` now treats the query as a single phrase instead of whitespace-splitting it, and the find bar sends `exact` for multi-word input and `partial` (prefix) for a single word.
+The find bar sends `exact` for multi-word input and `partial` for single words. The channel search handler keeps exact input as one phrase and splits other match types into terms.
 
 ## How it was found
 
@@ -33,8 +33,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

@@ -24,7 +24,7 @@ paths:
   - "apps/web/src/lib/queries/team-agents/team-agents.ts"
   - "docs/agent-guide/agent-screen.md"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(agent-screen): say a restored screen's computer was deleted instead of connecting
@@ -33,23 +33,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+A restored screen pane for a deleted computer could end with no explanation or Close action. A stale machine list could also keep offering that screen.
 
 ## Root cause
 
-After a teammate was deleted and recreated, the app booted into a screen pane restored with the deleted computer's id. It minted a screen ticket for it, got a 404 ("unknown harness"), and left a broken, ended pane with no way to tell why or close it. Separately, creating or deleting a teammate didn't refresh the harness list, so the DM's Screen button could open a deleted computer for up to 15 s.
+The screen ticket's unknown-harness response was treated as a generic ended state, and teammate creation and deletion did not invalidate the harness list.
 
 ## Fix
 
-```
-open screen/<id>
-  ├─ id listed, then dropped while open ─▶ "This computer was deleted" (no ticket)
-  └─ otherwise ─▶ mint ticket ─┬─ 200 ─▶ connect as before
-                               ├─ 404 ─▶ "This computer was deleted" + Close
-                               └─ 403 ─▶ existing access message
-```
-
-The harness list only holds computers the viewer can run, so an id missing from it isn't proof of deletion: someone outside the owning team opening a link should still get the access message. The ticket's answer decides.
+The screen flow maps the ticket's 404 and the disappearance of a previously listed machine to a deleted state. `screen-overlay.tsx` names the cause and offers Close, and teammate mutations refresh the list.
 
 ## How it was found
 
@@ -57,15 +49,8 @@ _not recorded_
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `apps/web/src/features/agent-screen/browser-test/viewer.tsx`
-- `apps/web/src/features/agent-screen/core/harness-listing.test.ts`
-- `apps/web/src/features/agent-screen/primitives/screen-session.test.ts`
-- `apps/web/src/features/agent-screen/route-views.test.tsx`
-- `apps/web/src/features/agent-screen/views/agent-screen.test.tsx`
-- `apps/web/src/lib/queries/team-agents/team-agents.test.tsx`
+`apps/web/src/features/agent-screen/primitives/screen-session.test.ts`, `core/harness-listing.test.ts`, and `views/agent-screen.test.tsx` cover deleted screens and the overlay.
 
 ## Prior art
 
-_not recorded_
+None found.

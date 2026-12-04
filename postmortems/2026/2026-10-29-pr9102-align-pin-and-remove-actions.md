@@ -12,7 +12,7 @@ paths:
   - "apps/web/src/features/property/core/Root.tsx"
   - "apps/web/src/features/property/side-panel/properties/EntityPropertiesSection.tsx"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(properties): align pin and remove actions
@@ -21,19 +21,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Pin, add-value, and remove controls in the property side panel had inconsistent sizing and emphasis.
 
 ## Root cause
 
-Property-row pin and remove controls need consistent sizing, emphasis, and visibility without coupling the fix to the broader side-panel redesign.
+The side-panel row actions used different visual treatments, and the editor focus query could select a row action.
 
 ## Fix
 
-- Match pin and add-value actions at 24px with 16px glyphs and extra-muted resting ink.
-- Keep pin visible, use accent ink when pinned, and preserve the shared ghost hover treatment without a persistent selected fill.
-- Place add before pin without a gap; retain hover/focus/touch reveal for removal.
-- Use a shared danger-ghost Button variant and tooltip for removal.
-- Keep permission checks and existing mutation callbacks, and restore editor focus to value triggers rather than row actions.
+The side panel aligns pin and add-value controls and uses the new `danger-ghost` Button variant for removal. `property/core/Root.tsx` skips row actions when restoring focus.
 
 ## How it was found
 
@@ -41,8 +37,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

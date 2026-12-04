@@ -29,7 +29,7 @@ paths:
   - "apps/web/src/lib/queries/soup/transform-utils.ts"
   - "docs/agent-guide/channels.md"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(channels): render cached chat navigation without phantom favorites
@@ -38,44 +38,24 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Chat could wait for a new request on reopen even with channels cached. Favorites could show skeletons for rows that did not exist.
 
 ## Root cause
 
-Chat's bounded Soup lists did not reuse the already-persisted, account-scoped channel list. A normalized-cache miss therefore made reopening or reloading wait for another request. Favorites also displayed extra skeletons for metadata enrichment that could yield no additional visible rows.
-
-A non-browser Solid source harness ran five trials per case with six cached channels and real local GraphQL requests:
-
-| First source rows, median | Before | After |
-| --- | ---: | ---: |
-| Cold, no cache | 35.30 ms | 32.01 ms |
-| Warm shared cache | 32.13 ms | 0.32 ms |
-| Reload snapshot restore | 31.48 ms | 0.69 ms |
-
-These are source-readiness timings, not browser paint measurements. The harness controls the normalized-cache miss and models asynchronous snapshot restoration; it does not measure IndexedDB startup. Background HTTP still takes about 31–32 ms. The cold-load difference is measurement noise, not a backend speedup.
+Bounded Soup lists did not reuse the account-scoped channel projection, and Favorites treated pending metadata references as pending rows.
 
 ## Fix
 
-The existing viewer-scoped channel list seeds each bounded sidebar section while Soup loads. Partial local records enrich that seed. Only a cached or fetched page for the current input replaces its membership, including an empty page; previous-input placeholders and an empty offline index do not qualify.
-
-Favorites render their existing metadata without promising additional skeleton rows. Reference queries skip already-loaded channels, retain retry feedback on failure, and hide a missing favorite only after a page confirms its absence. Saved favorites are not deleted.
+The Chat view reuses a cached channel pool across lists, search, and mobile pins. It preserves cached rows until authoritative page evidence arrives and stops rendering speculative Favorites skeletons.
 
 ## How it was found
 
-_not recorded_
+A local source harness measured cached rows arriving later before the change.
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `apps/web/src/features/channels-view/components/rail/ChannelsRail.test.tsx`
-- `apps/web/src/features/channels-view/queries.test.ts`
-- `apps/web/src/features/crm/queries/activity.test.ts`
-- `apps/web/src/features/email-view/queries/use-email-query.test.ts`
-- `apps/web/src/features/home/queries/use-home-query.test.ts`
-- `apps/web/src/lib/queries/soup/graphql/items.test.ts`
-- `apps/web/src/lib/queries/soup/items.transport-refetch.test.ts`
+`apps/web/src/features/channels-view/queries.test.ts` and `components/rail/ChannelsRail.test.tsx` cover initial cache hydration, page evidence, and reference loading.
 
 ## Prior art
 
-_not recorded_
+None found.

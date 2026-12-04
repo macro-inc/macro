@@ -8,7 +8,7 @@ paths:
   - "js/app/packages/app/component/next-soup/soup-view/soup-view-tabs.tsx"
   - "js/app/packages/core/component/Resize/Resize.tsx"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(ui): tabs chevron && resize handle
@@ -17,15 +17,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Collapsed Soup tabs lacked a visible dropdown indicator.
 
 ## Root cause
 
-_not recorded_
+The trigger in `CollapsedSoupViewTabs` rendered without a chevron.
 
 ## Fix
 
-_not recorded_
+Add a down chevron to the trigger in `soup-view-tabs.tsx`. Update the resize gutter's visual state classes in `js/app/packages/core/component/Resize/Resize.tsx`.
 
 ## How it was found
 
@@ -33,8 +33,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

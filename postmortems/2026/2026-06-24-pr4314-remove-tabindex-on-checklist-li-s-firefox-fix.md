@@ -11,7 +11,7 @@ paths:
   - "js/lexical-core/nodes/CompletionNode.ts"
   - "js/lexical-core/nodes/UnlinkedTextNode.ts"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(md): remove tabindex on checklist li's - firefox fix
@@ -20,17 +20,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Firefox had a focus issue on Markdown checklist items.
 
 ## Root cause
 
-_not recorded_
+Lexical added `tabindex` to checklist list items.
 
 ## Fix
 
-- **[wip]**
-- **fix lex warnings**
-- **fix(md): remove tabindex on checklist li's - firefox fix**
+`checklistPlugin.ts` registers a handler to remove the attribute from checklist item elements. The patch also persists the notebook debugger toggle and defines `importDOM` on several custom Lexical nodes.
 
 ## How it was found
 
@@ -38,8 +36,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

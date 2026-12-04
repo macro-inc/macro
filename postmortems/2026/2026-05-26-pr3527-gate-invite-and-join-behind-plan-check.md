@@ -7,7 +7,7 @@ crates: []
 paths:
   - "js/app/packages/app/component/settings/Team.tsx"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(teams): gate invite and join behind plan check
@@ -16,15 +16,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Users on a free plan could reach team invite or join actions under the new pricing flow.
 
 ## Root cause
 
-_not recorded_
+The team settings actions lacked a check that combined the new pricing flag with paid access.
 
 ## Fix
 
-_not recorded_
+Add `useRequiresPaidUpgrade` in `Team.tsx`. Route invitation acceptance to the paywall when an upgrade is needed and gate member invitation controls.
 
 ## How it was found
 
@@ -32,8 +32,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

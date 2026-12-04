@@ -7,7 +7,7 @@ crates: []
 paths:
   - "js/app/packages/block-md/component/MarkdownEditor.tsx"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(md): strange click handling in checklists [M-5311]
@@ -16,15 +16,19 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Pointer clicks on markdown checklists could restore the editor's old selection as the
+editor gained focus.
 
 ## Root cause
 
-_not recorded_
+`MarkdownEditor` used the same root `focusin` handler for pointer and programmatic
+focus, calling the editor's selection-preserving focus path in both cases.
 
 ## Fix
 
-_not recorded_
+`js/app/packages/block-md/component/MarkdownEditor.tsx` now records root `pointerdown`
+in a flag cleared by a timer. The `focusin` handler skips selection restoration while
+the flag is set, letting the browser handle pointer-driven focus.
 
 ## How it was found
 
@@ -32,8 +36,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

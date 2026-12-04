@@ -10,7 +10,7 @@ paths:
   - "crates/universal_input/src/domain/temporal/resolve/test.rs"
   - "docs/agent-guide/navigation.md"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(universal-input): schedule a time with no day at its next occurrence
@@ -19,29 +19,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Universal input could omit the time from a calendar draft that named a clock without a day. The same input could cause task extraction to fail entirely.
 
 ## Root cause
 
-A draft such as "Team sync at 3pm" names a time but no day. The temporal
-model reports the clock, but the resolver only built a start when it had
-both a date and a clock, so the event draft came back with no start or end
-and the composer asked for a time the text already gave. A task deadline
-such as "by 3pm" was worse: the task path rejected a clock without a date,
-which failed the whole extraction and dropped every other suggested field.
+The temporal resolver in `universal_input/src/domain/temporal/resolve.rs` required a date to accompany a clock.
 
 ## Fix
 
-- `crates/universal_input/src/domain/temporal/resolve.rs`: a clock with no
-  date resolves to today, or to tomorrow once that clock has passed the
-  reference time. This matches how an upcoming weekday already rolls
-  forward when its clock is behind the reference time.
-- The resolver's date-only flag had no remaining effect, so it is removed
-  from `start` and its two call sites.
-- `resolve/test.rs`: covers an event clock still ahead today, one that has
-  passed (rolls to tomorrow), and a task deadline with only a clock.
-- `docs/agent-guide/navigation.md`: describes how a time with no day
-  resolves in the Command K draft.
+Resolve a clock-only value to its next occurrence relative to the reference time. Use today if it has yet to pass and tomorrow otherwise, for both event starts and task deadlines.
 
 ## How it was found
 
@@ -49,8 +35,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+`temporal/resolve/test.rs` covers clock-only starts and preservation of a task deadline.
 
 ## Prior art
 
-_not recorded_
+None found.

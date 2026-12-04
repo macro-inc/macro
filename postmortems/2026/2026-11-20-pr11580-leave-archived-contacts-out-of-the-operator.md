@@ -13,7 +13,7 @@ paths:
   - "crates/crm/src/outbound/companies_repo/contact_filing.rs"
   - "crates/crm/src/outbound/companies_repo/test/contact_filing.rs"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(crm): leave archived contacts out of the operator filing pass
@@ -22,15 +22,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+The operator CRM filing pass could create visible companies whose only contacts were archived.
 
 ## Root cause
 
-_not recorded_
+The filing candidate path tracked manually created contacts but did not check their archival state.
 
 ## Fix
 
-The operator filing pass (`POST /internal/crm/teams/{team_id}/file-unfiled-contacts`) filed archived manual contacts too, creating visible companies whose only contacts were archived, which email sync never does. It now leaves an archived contact without a company and counts it as `skipped.archived`, checking the listed row and again under the contact's row lock, so a contact archived mid-batch is also left and any company its transaction inserted rolls back. The listing query only gains the `hidden` column; its plan along `crm_contacts_unfiled_email_idx` is unchanged.
+The repository loads the archived flag and revalidates it before applying a filing. The domain skips archived contacts and the operator endpoint reports their count.
 
 ## How it was found
 
@@ -38,8 +38,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+`crm/src/outbound/companies_repo/test/contact_filing.rs` covers skipping an archived contact.
 
 ## Prior art
 
-_not recorded_
+None found.

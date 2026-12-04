@@ -11,7 +11,7 @@ paths:
   - "js/app/packages/entity/src/extractors-notification/notification-stacks.tsx"
   - "js/app/packages/notifications/notification-navigation.ts"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(tasks): various task routing bugs
@@ -20,16 +20,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Opening a task from a preview or notification could route to the Markdown editor.
 
 ## Root cause
 
-_not recorded_
+The affected paths derived the block from the file type alone, omitting the document subtype.
 
 ## Fix
 
-- **[wip]**
-- **fix(tasks): various task routing bugs**
+`MarkdownEditor.tsx`, `DocumentPreview.tsx`, and notification navigation use item-aware block selection. The notification stacks pass entity data so a task can resolve to the task block alias.
 
 ## How it was found
 
@@ -37,8 +36,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

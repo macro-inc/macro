@@ -8,7 +8,7 @@ crates:
 paths:
   - "apps/web/src/components/app/split-layout/components/SplitHeader.tsx"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # Fix close button visibility for single Preview Pair splits
@@ -17,15 +17,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+The close button appeared when a preview pair was the only open logical split.
 
 ## Root cause
 
-_not recorded_
+`SplitHeader.tsx` counted the controller and viewer as two independently closable splits.
 
 ## Fix
 
-Fixed the close button visibility logic in the split layout header to correctly account for Preview Pairs, which occupy two split slots but represent a single logical split.
+The header subtracts one slot per preview pair before checking for multiple splits. A lone preview pair now follows the same close-button rule as a lone split.
 
 ## How it was found
 
@@ -33,8 +33,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

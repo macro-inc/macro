@@ -13,7 +13,7 @@ paths:
   - "apps/web/src/features/home/queries/use-home-unread-query.ts"
   - "docs/agent-guide/navigation.md"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(ios): keep navigation visible while offline queries are pending
@@ -22,23 +22,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+An offline cold launch on iOS could leave the app blank despite a populated GraphQL cache.
 
 ## Root cause
 
-Cold iOS launch with unreachable services can leave the entire app blank
-although its GraphQL cache is populated. Navigation eagerly reads pending
-notification preferences, allowing a badge query to suspend the app shell.
-
-Tracks [Macro task](https://macro.com/app/tasks/01a1605f-dd9a-7721-bc16-54aff2021921).
+Navigation eagerly read pending preferences and unread query data. A paused request could be pending without satisfying the old loading guard and suspend the app shell.
 
 ## Fix
 
-- Guard preferences and navigation badge queries with `queryReadyGate`,
-  including paused requests that are pending without being loading.
-- Keep cached preferences and unread state usable after refetch failures.
-- Cover pending and paused preferences through real Solid Query/Suspense
-  resources, and document cold-start navigation behavior.
+`use-navigation-unread.ts` and `use-home-unread-query.ts` use `queryReadyGate` before reading reactive query data. Cached preferences and unread state can still be used after a refetch error.
 
 ## How it was found
 
@@ -46,11 +38,8 @@ _not recorded_
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `apps/web/src/components/app/use-navigation-unread.test.tsx`
-- `apps/web/src/features/home/queries/use-home-unread-query.test.ts`
+`use-navigation-unread.test.tsx` and `use-home-unread-query.test.ts` cover pending and paused requests. `docs/agent-guide/navigation.md` records the offline behavior.
 
 ## Prior art
 
-_not recorded_
+None found.

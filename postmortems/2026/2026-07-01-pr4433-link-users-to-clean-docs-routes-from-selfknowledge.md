@@ -7,7 +7,7 @@ crates: []
 paths:
   - "rust/cloud-storage/ai_tools/src/self_knowledge.rs"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(ai): link users to clean docs routes from SelfKnowledge
@@ -16,15 +16,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+The AI could point users to raw Markdown documentation links or links with tracking parameters.
 
 ## Root cause
 
-_not recorded_
+The citation instructions in `self_knowledge.rs` did not distinguish the model's fetch URL from the user-facing URL.
 
 ## Fix
 
-SelfKnowledge now tells the model to link users to clean docs.macro.com routes (no `.md` suffix, no tracking query params) while still fetching the `.md` variants for reading (macro-2140).
+Tell the model to keep using Markdown routes for reading. For citations, it now uses the human-facing page without a Markdown suffix or query string.
 
 ## How it was found
 
@@ -32,8 +32,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

@@ -7,7 +7,7 @@ crates: []
 paths:
   - "js/app/packages/app/component/UnifiedListEmptyState.tsx"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix: Help Drawer showing when View is not Empty
@@ -16,15 +16,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+A Soup help drawer could show for a tab that had items.
 
 ## Root cause
 
-_not recorded_
+ `EmptyState` in `UnifiedListEmptyState.tsx` called `setShowHelpDrawer` while building the empty-state branches, before the matching view mounted.
 
 ## Fix
 
-Help Drawers show on certain Soup tabs when you have nothing in that Soup tab. The setters that set this Help Drawer state needed to be wrapped in onMount() or else they fire too early.
+ `EmptyState` wraps each affected drawer setter in `onMount`. The drawer state is set when the corresponding empty-state branch mounts.
 
 ## How it was found
 
@@ -32,8 +32,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

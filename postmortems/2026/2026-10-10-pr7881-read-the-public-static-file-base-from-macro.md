@@ -21,7 +21,7 @@ paths:
   - "tooling/xtask/crates/xtask_local/src/local/local_env.rs"
   - "tooling/xtask/crates/xtask_local/src/local/local_env/test.rs"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(agent_harness_service): read the public static file base from macro_service_urls
@@ -30,34 +30,24 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+New production agent harness tasks exited on startup with a missing static file URL env var. Rollback also failed to pull the prior image.
 
 ## Root cause
 
-_not recorded_
+The image attachment engine became unconditional but read a local-only setting. Separately, ECR expiry removed untagged rollback images.
 
 ## Fix
 
-The harness now reads the browser-facing static file base from `macro_service_urls`, through a new `StaticFilePublicUrl`. Dev and prod no longer need any environment-specific variable.
-
-- **`macro_service_urls`:** new `StaticFilePublicUrl`, the browser-facing base that file links are stamped with. `StaticFileServiceUrl` is still the address services call. The two differ on a local stack: containers reach the service in-network, while browsers go through the instance proxy. Dev and prod defaults are the same as `StaticFileServiceUrl`'s.
-- **`agent_harness_service`:** `config::StaticFileServiceUrl` is deleted, and `public_base` comes from `StaticFilePublicUrl`. `StaticStorageBucket` is still read only in the `Local` + `LocalAwsUrl` branch.
-- **`static_file_service`:** permalinks are built from `StaticFilePublicUrl` (resolved at startup into `AppState`) instead of a `static_file_service_url` config field that read plain `STATIC_FILE_SERVICE_URL`. The harness therefore matches exactly the base the service stamps. A plain `STATIC_FILE_SERVICE_URL` in Doppler, if one exists, is now ignored.
-- **`xtask_local`:** sets `OVERRIDE_STATIC_FILE_PUBLIC_URL={frontend}/static-file` instead of plain `STATIC_FILE_SERVICE_URL`. `OVERRIDE_STATIC_FILE_SERVICE_URL` still points at `http://static-file-service:8080`.
-- **ECR:** the lifecycle rule now keeps the 20 most recent untagged images instead of expiring them after one day, so the digest a rollback needs is still there. The same change is made in `infra/packages/service/src/ecr.ts`, which every service uses, and in `infra/stacks/cloud-storage-cache/index.ts`.
+Use `StaticFilePublicUrl` from `crates/macro_service_urls/src/lib.rs` for browser-facing file URLs. Supply the named instance proxy URL in local environment generation.
 
 ## How it was found
 
-_not recorded_
+Production deployment logs showed missing-variable exits and image-pull failures.
 
 ## Prevention
 
-- `cargo test -p macro_service_urls -p agent_harness_service -p static_file_service -p xtask_local`, including the new `static_file_public_url_parses` test, the `OVERRIDE_STATIC_FILE_PUBLIC_URL` assertion, and the updated `xtask_local` permalink tests.
-- `cargo clippy` with CI's `-Dwarnings -Dclippy::disallowed_methods` on the same four packages.
-- `cargo fmt --all -- --check`, `cargo x deps --check`, `just check`.
-- `tsc --noEmit` for `infra/packages/service` and `infra/stacks/cloud-storage-cache`.
-- **Skipped:** an end-to-end check on a local stack that an image uploaded to an agent session still resolves. Bringing up a full stack was too costly for this fix; the local wiring is covered by the `xtask_local` env tests.
+Cover URL defaults and local instance environment behavior in `crates/macro_service_urls/src/test.rs` and `local_env/test.rs`.
 
 ## Prior art
 
-_not recorded_
+- [#7842](https://github.com/macro-inc/macro/pull/7842): enabled the image attachment engine outside local environments.

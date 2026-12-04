@@ -38,7 +38,7 @@ paths:
   - "services/email_service/src/calendar_refresh.rs"
   - "services/email_service/src/pubsub/util.rs"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(calendar): keep open join requests current when answered elsewhere
@@ -47,25 +47,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+An open event card could keep showing an already answered join request. Acting on the stale row could produce a misleading toast.
 
 ## Root cause
 
-When a join request was answered somewhere else (by a delegate, through the API, or in another window), open event details kept listing it with live `Add as guest` and `Decline`, because nothing told the list. A decline writes nothing to the provider, so it sent no refresh at all, and an acceptance's only refresh left with the invite, before the answer was stored. The notification delete reaches only a sharer who still holds a notification, never a delegate reading the same list. The requester's card had the same gap after a decline.
-
-Pressing `Decline` on such a row was safe, since the request stayed accepted, but the toast read the returned status alone and reported an invitation the user had just tried to refuse.
+Declines sent no provider refresh, and acceptance refreshed before the answer was stored. The notification deletion did not reach every viewer.
 
 ## Fix
 
-```
-answer stored
- ├─ calendar_changed ───────▶ refresh_calendar {synced} ───────────────────▶ inbox owner + delegates
- │                                                                            └─ refetch open request lists
- └─ join_request_answered ──▶ refresh_calendar {join_request_answered, event_id} ──▶ requester
-                                                                              └─ refetch that event's previews
-```
-
-The server's answer contract is unchanged: a request that is no longer pending comes back as it stands. The client now compares the returned status with the decision it sent, so a status other than the decision means another answer got there first. An acceptance can still overrule a decline that lands while its invitation is being written; that returns `accepted`, and it is reported as the invitation it is.
+Emit refresh events after storing the answer for inbox viewers and the requester. In `EventJoinRequests.tsx`, compare the returned state with the attempted decision before showing success.
 
 ## How it was found
 
@@ -73,11 +63,8 @@ _not recorded_
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `apps/web/src/features/calendar-view/components/EventJoinRequests.test.tsx`
-- `apps/web/src/lib/queries/calendar/tests/sync.test.ts`
+Cover refresh and answered state in `EventJoinRequests.test.tsx`, calendar `sync.test.ts`, and `crates/calendar_events/src/domain/mutations/test/join.rs`.
 
 ## Prior art
 
-_not recorded_
+None found.

@@ -15,7 +15,7 @@ paths:
   - "js/app/packages/ui/components/Checkbox.tsx"
   - "js/app/packages/ui/index.ts"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(ui): single check
@@ -32,7 +32,7 @@ _not recorded_
 
 ## Fix
 
-_not recorded_
+`group-dropdown.tsx` replaces its custom active-state indicator with `SingleSelectCheck`. The mobile filter drawer uses the shared selection indicator as well.
 
 ## How it was found
 
@@ -40,8 +40,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

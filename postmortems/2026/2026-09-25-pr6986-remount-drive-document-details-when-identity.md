@@ -8,7 +8,7 @@ crates:
 paths:
   - "apps/web/src/features/drive-view/route.tsx"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(web): remount Drive document details when identity changes
@@ -21,11 +21,11 @@ _not recorded_
 
 ## Root cause
 
-_not recorded_
+Drive document routes did not define an identity-based remount key.
 
 ## Fix
 
-_not recorded_
+In `drive-view/route.tsx`, build a remount key from the block type and document ID. Apply it to the root, folder, and tab document detail routes.
 
 ## How it was found
 
@@ -33,8 +33,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

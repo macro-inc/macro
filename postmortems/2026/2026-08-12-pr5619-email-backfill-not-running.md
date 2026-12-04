@@ -9,7 +9,7 @@ paths:
   - "apps/web/src/lib/service-clients/service-storage/graphql/generated/graphql.ts"
   - "apps/web/src/lib/service-clients/service-storage/graphql/soup.graphql"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(graphql): email backfill not running
@@ -26,7 +26,7 @@ _not recorded_
 
 ## Fix
 
-_not recorded_
+`apps/web/src/lib/service-clients/service-storage/graphql/soup.graphql` removes the `latestContentMessage` selection from `SoupItemFields`. The query no longer requests that nested email message payload.
 
 ## How it was found
 
@@ -34,8 +34,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

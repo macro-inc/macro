@@ -43,7 +43,7 @@ paths:
   - "services/email_service/src/outlook_flags.rs"
   - "services/email_service/src/server.rs"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(teammates): gate agent teammates as a whole behind enable-agent-teammates
@@ -52,39 +52,24 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Some agent teammate surfaces remained reachable when the teammate rollout was off.
 
 ## Root cause
 
-Agent teammates should sit behind one product flag, `enable-agent-teammates`, as a whole (no sub-flags). Most entry points already checked it. An audit found teammate surfaces that ignored it: with the flag off, a teammate that still ran could report itself online and notify its inviter, use its mailbox and vault, and the web still showed its Screen action, setup toasts and Passwords access requests.
+Backend and web entry points applied the feature flag inconsistently, and the agent vault used a separate flag.
 
 ## Fix
 
-Backend (each follows the agent's creator, through `agent_credentials::rollout`, failing closed):
-- `POST /team_agents/me/online` refuses with the rollout off, before any computer hand-off, ready notice or stamp.
-- Agent mailbox: a `TeammatesRollout` port (`CreatorRollout` adapter) gates every agent route; off answers `not_an_agent`. Release is never gated. `email_service` wires it with its PostHog client.
-- Agent vault: `agent_vault()` is `enable-agent-teammates` and `enable-passwords-v1` (the Passwords product flag, which still gates people) on the responsible human. The separate `enable-agent-vault` flag is retired; it never existed in PostHog, so this turns the agent vault on wherever teammates and Passwords are both on.
-
-Web (reactive reads; loading reads as off):
-- DM and member-card Screen action (`useAgentScreenHarnessId`).
-- Passwords: agent access requests are only fetched and shown with the flag on.
-- Setup toast for an agent notice shows nothing with the flag off; its inbox row opens the computer like any other.
-
-Docs: the design doc's Flags section lists every gated surface; passwords, agent_mailbox and feature_flags guides updated.
-
-Unchanged on purpose: removal (billing must stop), the generic Macro computer and its screen route, the `isAgent` badge (also SDK agents), ordinary DMs, and general agents.
+The online, mailbox, and vault paths apply the teammate creator's rollout, with the vault also requiring the Passwords flag. Web screen and notification entry points check the teammate flag before offering their actions.
 
 ## How it was found
 
-_not recorded_
+An audit found teammate entry points that did not consult the rollout.
 
 ## Prevention
 
-- `cargo test -p agent_mailbox --all-features`, `-p team_agents`, `-p passwords`: new tests for the off paths.
-- `apps/web`: `bun run check`; vitest for agent-screen, notifications and passwords, including the new flag-off cases.
-
-🤖 Generated with [Claude Code](https://claude.com/claude-code)
+`agent_mailbox/src/domain/service/test.rs`, `team_agents/src/domain/service/test.rs`, and `passwords/src/outbound/availability/test.rs` cover backend rollout behavior.
 
 ## Prior art
 
-_not recorded_
+- [#10773](https://github.com/macro-inc/macro/pull/10773): Set the creator as the identity used for teammate rollout.

@@ -12,7 +12,7 @@ paths:
   - "rust/cloud-storage/email_service/src/bin/pubsub_workers/pubsub_workers.rs"
   - "rust/cloud-storage/scheduled_action/src/bins/service.rs"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(queue): use notification ingress queue
@@ -21,15 +21,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Notification producers used the wrong queue.
 
 ## Root cause
 
-_not recorded_
+The affected services constructed `NotificationQueue`, which used the wrong environment variable for the ingress destination.
 
 ## Fix
 
-Wrong env var name lead to wrong queue being used
+`ai_tools/src/build_context.rs` and service `main.rs` entry points switch to `NotificationIngressQueue`. Producers now select the configured ingress queue.
 
 ## How it was found
 
@@ -37,8 +37,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

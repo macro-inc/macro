@@ -7,7 +7,7 @@ crates: []
 paths:
   - "infra/stacks/opensearch/index.ts"
 severity: internal
-source: backfilled
+source: enriched
 ---
 
 # fix(opensearch): declare the live response-version override
@@ -16,24 +16,24 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Production releases repeatedly planned the same OpenSearch advanced-options update.
 
 ## Root cause
 
-_not recorded_
+The domains already had the response-version override enabled, but the Pulumi stack did not declare the setting.
 
 ## Fix
 
-Both OpenSearch domains already have `override_main_response_version` set, which is why the root endpoint reports 7.10.2, but the stack never declared it, so every prod release planned an `advancedOptions` update that AWS ignored. Declaring the live value removes that diff: `pulumi preview` now shows 9 unchanged on both prod and dev, so merging changes nothing on either domain.
+`infra/stacks/opensearch/index.ts` declares the live value of `override_main_response_version`. The preview no longer proposes changing the domains.
 
 ## How it was found
 
-_not recorded_
+Pulumi showed a recurring update, and the root endpoint showed the effective version override.
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

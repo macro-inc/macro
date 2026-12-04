@@ -9,7 +9,7 @@ paths:
   - "apps/web/tauri/macro_bundle_updater_plugin/src/outbound/api_client.rs"
   - "apps/web/tauri/macro_bundle_updater_plugin/src/outbound/api_client/test.rs"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(app): bundle updater with new auth gateway
@@ -18,15 +18,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+The native bundle updater could send its check request to the wrong path on the auth gateway.
 
 ## Root cause
 
-_not recorded_
+`BundleClient` cleared the configured base path before adding the update endpoint segments.
 
 ## Fix
 
-_not recorded_
+Build the check URL in `api_client.rs` while retaining the gateway path prefix. Clear query and fragment components before adding the request parameters.
 
 ## How it was found
 
@@ -34,8 +34,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+`macro_bundle_updater_plugin/src/outbound/api_client/test.rs` checks URL construction with an auth path prefix.
 
 ## Prior art
 
-_not recorded_
+None found.

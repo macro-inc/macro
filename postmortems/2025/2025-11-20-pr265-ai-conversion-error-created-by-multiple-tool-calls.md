@@ -10,7 +10,7 @@ paths:
   - "rust/cloud-storage/ai/src/types/providers/openai/mod.rs"
   - "rust/cloud-storage/ai/src/types/providers/openai/response.rs"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix (ai): conversion error created by multiple tool calls
@@ -19,15 +19,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Chat request conversion could fail when an assistant turn contained multiple tool calls.
 
 ## Root cause
 
-_not recorded_
+The `ChatMessage` conversion in `rust/cloud-storage/ai/src/types/providers/openai/message.rs` accumulated assistant text separately from tool calls. The request conversion then relied on `order_messages_tool_calls` to reorder the converted messages.
 
 ## Fix
 
-_not recorded_
+The message conversion buffers assistant text and tool calls and emits them together in an assistant request message. The conversion in `rust/cloud-storage/ai/src/types/providers/openai/response.rs` uses the resulting order directly.
 
 ## How it was found
 
@@ -35,8 +35,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+The diff removes `test_order_correction` from `rust/cloud-storage/ai/src/types/providers/openai/mod.rs`. No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

@@ -8,7 +8,7 @@ paths:
   - "agents/transcription/requirements.txt"
   - "agents/transcription/transcriber.py"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(call): call transcription version pin
@@ -21,11 +21,11 @@ _not recorded_
 
 ## Root cause
 
-_not recorded_
+`Transcriber` read word timestamp properties named `start` and `end` while the dependency version was unpinned.
 
 ## Fix
 
-_not recorded_
+Pin the transcription agent's `livekit-agents[silero]` dependency to 1.5.7 in `agents/transcription/requirements.txt`. In `transcriber.py`, compute the word span using `start_time` and `end_time`.
 
 ## How it was found
 
@@ -33,8 +33,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

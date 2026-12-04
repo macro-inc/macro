@@ -8,7 +8,7 @@ crates:
 paths:
   - "apps/web/src/components/app/Layout.tsx"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix: draggable call widget cancellation
@@ -17,15 +17,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+The floating call widget could remain in drag mode after an interrupted touch gesture or after it was hidden.
 
 ## Root cause
 
-_not recorded_
+`DraggableCallWidget` only tore down its window move listener on `pointerup`, which does not arrive for cancelled pointers.
 
 ## Fix
 
-_not recorded_
+`Layout.tsx` records a stop function for the active drag and invokes it on pointer cancellation, hiding, and cleanup. Drag start requires the primary pointer.
 
 ## How it was found
 
@@ -33,8 +33,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

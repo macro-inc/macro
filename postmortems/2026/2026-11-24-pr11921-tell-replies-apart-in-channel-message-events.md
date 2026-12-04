@@ -17,7 +17,7 @@ paths:
   - "crates/scheduled_action/src/outbound/event_content/test.rs"
   - "services/agent_harness_service/src/routine_code/test.rs"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(routines): tell replies apart in channel message events
@@ -26,40 +26,24 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+A routine intended to act on new top-level channel posts could skip every message.
 
 ## Root cause
 
-A routine's channel message event fills `item.message.thread_id` with the
-thread's root on every message, top-level posts included (`unwrap_or(message.id)`
-in `message_json`). Everywhere else in Macro `thread_id` names the post a reply
-belongs to and is absent on a top-level post. So code that says "skip the
-message if it has a `thread_id`" skips every message. The drafter writes
-exactly that when asked to act on new posts and ignore replies: on main, a
-routine drafted from "make a task for each new top-level post in a channel,
-ignore replies" made no task for a top-level post.
+`message_json` filled `thread_id` with a root ID for every message, including the top-level post itself. The drafter could interpret its presence as meaning a reply.
 
 ## Fix
 
-```
-                 top-level post        reply
-before  thread_id   own id           root id      (never empty: can't tell them apart)
-after   is_reply    false            true
-        root_id     own id           root id      (the messages domain's name)
-        thread_id   own id           root id      (kept, deprecated, undocumented)
-```
-
-`STEP_CONTEXT` now types the message, so the checker catches a field that
-doesn't exist (`message.isReply`, `message.parent_id`).
+`event_content.rs` adds `is_reply` and `root_id` while retaining the legacy `thread_id` field. `routine_program/src/contract.rs` types the message in `STEP_CONTEXT` so checking catches invented field names.
 
 ## How it was found
 
-_not recorded_
+A drafted routine instructed to ignore replies failed to create a task for a top-level post.
 
 ## Prevention
 
-_not recorded_
+`crates/scheduled_action/src/outbound/event_content/test.rs` and `services/agent_harness_service/src/routine_code/test.rs` cover the payload and routine contract.
 
 ## Prior art
 
-_not recorded_
+None found.

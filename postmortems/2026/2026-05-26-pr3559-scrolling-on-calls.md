@@ -9,7 +9,7 @@ paths:
   - "js/app/packages/block-call/component/CallRecording/CallRecordingBody.tsx"
   - "js/app/packages/block-call/component/CallTranscript.tsx"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(calls): scrolling on calls
@@ -18,15 +18,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+The call recording view had scrolling problems.
 
 ## Root cause
 
-_not recorded_
+The call recording and transcript used nested sizing and overflow rules without consistently constraining their contents to the split.
 
 ## Fix
 
-_not recorded_
+`CallBlockAdapter.tsx` constrains the recording wrapper to the split. `CallRecordingBody.tsx` gives its scrollable content a bounded inner container, and `CallTranscript.tsx` updates its own overflow layout.
 
 ## How it was found
 
@@ -34,8 +34,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

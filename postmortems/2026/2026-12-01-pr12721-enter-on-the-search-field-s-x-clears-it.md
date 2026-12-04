@@ -9,7 +9,7 @@ paths:
   - "apps/web/src/features/next-soup/soup-view/filters-bar/soup-view-search-bar.tsx"
   - "apps/web/src/features/next-soup/soup-view/use-soup-view-hotkeys.test.ts"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(search): Enter on the Search field's x clears it
@@ -18,15 +18,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Pressing Enter on the Search field's focused clear button could open the highlighted result instead.
 
 ## Root cause
 
-_not recorded_
+The split Enter handler captured the key before the focused button received it, and the button did not declare ownership of Enter.
 
 ## Fix
 
-With a result highlighted in the Search view, Tab to the field's x and Enter opened that result instead of clearing the field, because the view's Enter hotkey runs from the document's capture phase before the focused button hears the key. The x now carries `data-owns-enter`, which that hotkey already leaves to the control (as the reminder and more-chats buttons do); the command menu's Search for already cleared, since its results only take Enter typed in the field.
+`SearchbarInput` in `soup-view-search-bar.tsx` marks the clear button with `data-owns-enter`. The existing view hotkey yields to that control.
 
 ## How it was found
 
@@ -34,10 +34,8 @@ _not recorded_
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `apps/web/src/features/next-soup/soup-view/use-soup-view-hotkeys.test.ts`
+`apps/web/src/features/next-soup/soup-view/use-soup-view-hotkeys.test.ts` covers Enter on the focused clear button.
 
 ## Prior art
 
-_not recorded_
+None found.

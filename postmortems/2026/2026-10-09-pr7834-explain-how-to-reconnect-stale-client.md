@@ -9,7 +9,7 @@ paths:
   - "services/mcp_auth_proxy/src/inbound/axum_router.rs"
   - "services/mcp_auth_proxy/src/inbound/axum_router/test.rs"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(mcp): explain how to reconnect stale client registrations
@@ -18,24 +18,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Older MCP connections failed authorization with HTTP 400 `unknown client_id` and showed no way to recover.
 
 ## Root cause
 
-_not recorded_
+Clients registered before persistence was added could reuse cached IDs that were absent from the server's registration store.
 
 ## Fix
 
-Connections registered before #6084 have cached client IDs that were never persisted. Their authorization attempt currently stops at `unknown client_id`, with no recovery instructions.
-
-Replace that response with instructions to remove the Macro MCP connection in the calling app, add it again, and sign in. Explain that retrying sign-in alone may reuse the stale registration. The response remains HTTP 400; client registration, callback allowlists, PKCE, and token bindings are unchanged.
-
-Validation:
-- `just check` passed inside Nix.
-- Browser preview of the plain-text recovery message verified.
-- `cargo test -p mcp_auth_proxy` passed inside Nix with SQLX_OFFLINE unset: 47 passed; 4 existing Redis integration tests ignored.
-
-Hexagonal boundary checked: authorization policy remains in the domain service; only the inbound error response and its existing router test change.
+`axum_router.rs` preserves HTTP 400 for `StartAuthorizationError::UnknownClient` and explains how to remove and reconnect the stale integration. The response calls out why retrying sign-in alone can reuse the registration.
 
 ## How it was found
 
@@ -43,8 +34,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+`services/mcp_auth_proxy/src/inbound/axum_router/test.rs` checks the recovery response.
 
 ## Prior art
 
-_not recorded_
+- [#6084](https://github.com/macro-inc/macro/pull/6084): Added validation against registered clients.

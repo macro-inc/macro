@@ -12,7 +12,7 @@ paths:
   - "tooling/seed_cli/seed/local_e2e/channel_messages.sql"
   - "tooling/seed_cli/src/entity/scenario/mod.rs"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(channels): open threads at the bottom without jank
@@ -21,19 +21,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Opening a long channel could briefly show the thread list above the bottom before scrolling into position.
 
 ## Root cause
 
-_not recorded_
+`ThreadList.tsx` corrected the bottom scroll position after mount, allowing an intermediate position to be painted.
 
 ## Fix
 
-- initialize newly opened channel threads at the bottom before the first visible paint
-- avoid the mount-time animated/corrective scroll that caused visible jumps
-- add a deterministic seeded channel scenario and Playwright regression test
-
-The thread list initially rendered away from its final bottom position and corrected its scroll position after mount. Depending on query and layout timing, users could see that intermediate position or a visible scroll adjustment when opening a channel.
+`ThreadList` pins a bottom-targeted list before initial paint and keeps it pinned while virtualized content is measured. The local E2E seed adds enough variable-height messages to exercise the overflowing list.
 
 ## How it was found
 
@@ -41,11 +37,8 @@ _not recorded_
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `apps/web/tests/e2e/helpers/scroll-presentation.ts`
-- `apps/web/tests/e2e/local-channel-scroll.spec.ts`
+`apps/web/tests/e2e/local-channel-scroll.spec.ts` verifies that the list first appears at the bottom even with delayed measurement. `apps/web/tests/e2e/helpers/scroll-presentation.ts` provides the measurement delay helper.
 
 ## Prior art
 
-_not recorded_
+None found.

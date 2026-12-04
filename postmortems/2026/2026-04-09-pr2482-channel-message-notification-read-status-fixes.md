@@ -38,7 +38,7 @@ paths:
   - "rust/cloud-storage/notification/src/domain/models/queue_message.rs"
   - "rust/cloud-storage/notification_service/src/api/swagger.rs"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix: channel message notification read status fixes
@@ -47,24 +47,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Channel message notifications could stay unread after viewing, appear out of order, or open a channel without targeting the unread message.
 
 ## Root cause
 
-_not recorded_
+`MarkMessageNotifications` checked only at mount and could miss a late notification update. New gateway notifications lacked IDs and timestamps, and the channel had no cleanup update for its last-viewed time.
 
 ## Fix
 
-a few issues here:
-
-- backend wasn't returning valid notification types since they didn't have an id field, any mark as seen logic was sending nulls. i fixed this by generating the connection gateway notification type and mapping to the unified notification with a zod-based safe parse
-- backend wasn't sending created_at/updated_at on a new notification, this was messing with some of the existing sort logic 
-- we didn't have a oncleanup mark channel as viewed, so the last viewed timestamp was out of date
-- the markmessagenotifications component had an onmount that read from notifications, however sometimes the notification source wasn't updated so there would be a race condition where we never mark the message as read. now we will subscribe to updates
-
-other changes:
-- i clean mark message notifications to assume a single notification for read. this seems to match up with existing logic where we don't send multiple channel message notifications for the same message send. this makes things like unsubscribing after an update easier
-- the unread widget indicator now works like a viewed notification stack, so you can keep clicking into it to see new and it will use the target message api. to do this i remove the debounced mark everything for an entity as read on the channel adapter, i don't think we need this anymore
+Parse gateway notifications into the unified shape and include the notification ID and timestamps. Subscribe to notification updates in `MarkMessageNotifications` and mark the channel viewed on cleanup. Open the latest notification from the sidebar widget so navigation targets its message.
 
 ## How it was found
 
@@ -72,8 +63,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+- [#2356](https://github.com/macro-inc/macro/pull/2356): Addressed read marking for notifications opened in the new channel view.

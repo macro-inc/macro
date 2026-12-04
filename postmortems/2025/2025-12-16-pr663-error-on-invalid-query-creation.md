@@ -9,7 +9,7 @@ paths:
   - "rust/cloud-storage/opensearch_client/src/search/builder.rs"
   - "rust/cloud-storage/opensearch_client/src/search/builder/test.rs"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(opensearch_client): error on invalid query creation
@@ -18,15 +18,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+An IDs-only search with an empty ID list produced an invalid OpenSearch query.
 
 ## Root cause
 
-_not recorded_
+`SearchQueryBuilder` allowed an empty list with `ids_only` enabled, although the query required a matching ID.
 
 ## Fix
 
-This PR adds in a new OpensearchClientError `EmptyIdsAndIdsOnly` which means you are trying to build a search request with ids only true while providing no ids.
+The builder returns `EmptyIdsWithIdsOnly` with the entity index. An empty list still works with IDs-only mode disabled.
 
 ## How it was found
 
@@ -34,8 +34,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+`test_build_content_and_name_query_empty_ids` in `rust/cloud-storage/opensearch_client/src/search/builder/test.rs` covers both settings.
 
 ## Prior art
 
-_not recorded_
+None found.

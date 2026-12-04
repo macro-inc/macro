@@ -11,7 +11,7 @@ paths:
   - "apps/web/src/lib/core/component/AI/component/message/AssistantMessageParts.tsx"
   - "apps/web/src/lib/core/component/AI/component/message/ChatMessages.tsx"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(chat): skip messages that only looked up tools
@@ -20,15 +20,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+A stored assistant message with only hidden tool lookups rendered an empty bubble and visible message actions.
 
 ## Root cause
 
-In chat, the agent's tool lookups (`DescribeCodeTools`, `ReadCodeDocs`, `SearchTools`, `LoadTools`) render nothing. A stored assistant message made only of those calls and their results still drew an empty bubble, with its copy and edit buttons.
+The part renderer skipped lookup activity, but the message emptiness check still counted those parts.
 
 ## Fix
 
-A message whose parts are all tool lookups or their results counts as empty. `AssistantMessage` and the streaming check in `ChatMessages` use the same helper, so the message isn't rendered at all. A message that also has text or other tool calls renders as before.
+The assistant message and streaming list share a check for lookup-only content. `AssistantMessageParts.tsx` uses the same lookup predicate, while mixed messages still render their visible parts.
 
 ## How it was found
 
@@ -36,10 +36,8 @@ _not recorded_
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `apps/web/src/lib/core/component/AI/component/message/AssistantMessage.test.tsx`
+`AssistantMessage.test.tsx` covers lookup-only and mixed messages.
 
 ## Prior art
 
-_not recorded_
+None found.

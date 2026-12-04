@@ -13,7 +13,7 @@ paths:
   - "apps/web/src/lib/queries/properties/graphql/entity.test.ts"
   - "apps/web/src/lib/queries/properties/graphql/entity.ts"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(graphql): don't throw when soup items are missing on document open
@@ -22,15 +22,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Preview, properties, and activity reads could crash while a GraphQL cache-and-network result contained only the user ID.
 
 ## Root cause
 
-_not recorded_
+Their selectors dereferenced `data.user.soup.items` before the Soup selection was present.
 
 ## Fix
 
-Live preview, properties, and activity reads assumed a full user.soup envelope and crashed when cache-and-network emitted only the user id.
+The activity selector uses optional access, and the preview and properties readers return unloaded when items are missing. The preview path can then use its REST fallback.
 
 ## How it was found
 
@@ -38,12 +38,8 @@ _not recorded_
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `apps/web/src/features/activity/queries/entity-query.test.ts`
-- `apps/web/src/lib/queries/preview/tests/graphql.test.ts`
-- `apps/web/src/lib/queries/properties/graphql/entity.test.ts`
+`activity/queries/entity-query.test.ts`, `queries/preview/tests/graphql.test.ts`, and `queries/properties/graphql/entity.test.ts` cover a user envelope without Soup items.
 
 ## Prior art
 
-_not recorded_
+None found.

@@ -9,7 +9,7 @@ paths:
   - "js/app/packages/core/hotkey/hotkeys.ts"
   - "js/app/packages/core/hotkey/utils.ts"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix: persistent tab state bug
@@ -18,15 +18,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Soup's saved tab state could restore at the wrong time, leaving the initial preview state unset for the first effect.
 
 ## Root cause
 
-_not recorded_
+In `SoupViewList` in `js/app/packages/app/component/next-soup/soup-view/soup-view.tsx`, the component body restored multiple settings in a batch before mount.
 
 ## Fix
 
-We were running `batch()` inside the bare component, which was causing issue with effect timing. Moved state setting into an onMount for correct timing.
+Restore the preview entity synchronously for the first-render effect. Move restoration of filters, sort, and active tab into `onMount`.
 
 ## How it was found
 
@@ -34,8 +34,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

@@ -62,7 +62,7 @@ paths:
   - "services/email_service/src/pubsub/inbox_sync/error_handlers/test.rs"
   - "services/email_service/src/pubsub/util.rs"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(email): time out mailbox writes that wait on a row lock
@@ -71,34 +71,24 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Gmail sync stalled across mailboxes after a long-running transaction held a mailbox row lock and waiting writes occupied the worker connection pool.
 
 ## Root cause
 
-A Gmail sync stall showed what happens when a mailbox write waits on a row lock with no limit. One team's CRM contact population held a share lock on a mailbox's `email_links` row for its whole transaction. Gmail history commits queued behind it, each one holding a pooled connection, until the email workers ran out and sync failed for every mailbox. #11471 gave that one commit a 5 s `lock_timeout`. Every other mailbox transaction in `mailbox_pg` still waits indefinitely, and most of them lock the link row too. Two pooled reads also lock it: the settings access check and the lifecycle snapshot each run an autocommit `FOR UPDATE`.
-
-Inbox sync failures also hid a lock timeout like that one. `prefix_error_source` rebuilt each error as `anyhow!("{op}: {source}")`, so only the outermost message survived. The SQLSTATE never reached the logs or the spans.
+Most `mailbox_pg` transactions had no lock timeout. Some pooled reads also took row locks, and inbox sync error wrapping could lose the deeper cause.
 
 ## Fix
 
-`PgMailboxSync::begin` opens a transaction and runs `SET LOCAL lock_timeout = '5s'`. Every `mailbox_pg` transaction goes through it, so a write that cannot get its locks fails with SQLSTATE 55P03 instead of holding a connection. Each caller then retries that error rather than treating it as permanent.
-
-- **Per transaction, not a pool default.** The email service's pool is shared with the CRM population, the backfill outbox and the other workers, which keep their current behaviour.
-- **One value for every caller.** User requests also get 5 s. A longer wait would not help a disconnect: Postgres keeps granting new share locks while a writer waits, so a disconnect queued behind share lockers can wait out any timeout. The user gets a retryable answer instead of a hung request.
-- **In-place retries are bounded.** They cover only what a later attempt cannot recover: writes that record a provider call's result (draft checkpoints, a command's draft write version), and link deletions the queue would dead-letter. Each attempt opens its own transaction, so no connection is held between attempts, and all the attempts fit inside the lease or the queue's visibility timeout.
-- **The tradeoff of retrying in place.** The draft, command and link-manager workers each run one unit at a time, so a contended unit holds its worker for up to about 80 s (drafts, commands) or 160 s (link manager) before it gives up. The lock wait it replaces held the worker without any limit. These are timed retries rather than a wait on a signal, because the lock belongs to another process and Postgres sends no wakeup when it is released.
-- **Reads that don't need the lock skip it.** The settings access pre-check runs again under the lock inside every write, so it reads without the lock. That lets the blocked-sender and pending-operation reads answer while a CRM population holds the link. Credential health is recorded on every Outlook token fetch and is nearly always unchanged; it is now read without the lock, and only a change locks and writes. Otherwise every Graph call for a share-locked mailbox would fail after 5 s, including the submit of a send that has already started.
+Use a shared transaction begin path with a five-second lock timeout for mailbox writes and locking reads. Remove locks from checks that the write repeats and preserve the error chain so contention is identifiable and retryable.
 
 ## How it was found
 
-_not recorded_
+The PR body ties the Gmail sync stall to a CRM transaction's share lock and pooled connections waiting behind it.
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `rules/ast-grep-tests/email-mailbox-transactions-time-out-locks-test.yml`
+Update the mailbox command tests for contention and retry behavior.
 
 ## Prior art
 
-_not recorded_
+- [#11471](https://github.com/macro-inc/macro/pull/11471): added the lock timeout to the Gmail history commit affected by the incident.

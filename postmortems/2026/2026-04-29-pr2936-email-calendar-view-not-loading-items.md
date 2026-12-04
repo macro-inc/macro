@@ -7,7 +7,7 @@ crates: []
 paths:
   - "js/app/packages/app/component/app-sidebar/soup-filter-presets.ts"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(soup): email calendar view not loading items
@@ -16,15 +16,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+The email calendar view omitted items outside the inbox.
 
 ## Root cause
 
-_not recorded_
+Its preset in `soup-filter-presets.ts` requested `emailView: 'inbox'`.
 
 ## Fix
 
-_not recorded_
+Change the calendar preset to request `emailView: 'all'`. Calendar queries can then include items outside the inbox.
 
 ## How it was found
 
@@ -32,8 +32,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

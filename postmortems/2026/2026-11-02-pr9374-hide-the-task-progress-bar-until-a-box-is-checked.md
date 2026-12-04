@@ -8,7 +8,7 @@ crates:
 paths:
   - "apps/web/src/lib/core/component/LexicalMarkdown/component/status/Progress.tsx"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(md): hide the task progress bar until a box is checked
@@ -17,15 +17,18 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+An inline task progress chip showed an empty bar next to the count when no checklist
+boxes were checked.
 
 ## Root cause
 
-With nothing checked, the inline task progress chip showed an empty bar beside 0/N, which looked wide and was unclear without hovering.
+ `ProgressChip` always rendered the progress track, even at zero completed items.
 
 ## Fix
 
-The chip shows only the count until at least one box is checked; the bar appears once progress starts. The tooltip is unchanged.
+`apps/web/src/lib/core/component/LexicalMarkdown/component/status/Progress.tsx` renders
+the bar only once `stats.completed` exceeds zero. The count remains visible before
+progress starts.
 
 ## How it was found
 
@@ -33,8 +36,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

@@ -11,7 +11,7 @@ paths:
   - "apps/web/tests/e2e/local-channel-scroll.spec.ts"
   - "tooling/seed_cli/seed/local_e2e/channel_messages.sql"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(channels): prevent over mounting messages (remove itemSize guess)
@@ -20,27 +20,24 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Opening a channel to a reply-heavy area could briefly mount far more messages than fit on screen.
 
 ## Root cause
 
-_not recorded_
+`ThreadList.tsx` supplied a fixed 64-pixel item size to the virtual list, underestimating the height of threads with replies.
 
 ## Fix
 
-_not recorded_
+Remove the fixed `itemSize` so the virtualizer can estimate from actual row measurements. Keep the 64-pixel buffer separate from item sizing.
 
 ## How it was found
 
-_not recorded_
+A trace showed excessive mounts before the rows settled.
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `apps/web/tests/e2e/helpers/scroll-presentation.ts`
-- `apps/web/tests/e2e/local-channel-scroll.spec.ts`
+`apps/web/tests/e2e/local-channel-scroll.spec.ts` uses reply-heavy seeded rows and a mount observer to cap transient counts at eight threads and 32 messages.
 
 ## Prior art
 
-_not recorded_
+- [#4958](https://github.com/macro-inc/macro/pull/4958): Addressed scrolling at the bottom of channel threads.

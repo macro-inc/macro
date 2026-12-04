@@ -35,7 +35,7 @@ paths:
   - "apps/web/src/lib/i18n/locales/en/calendar.ts"
   - "docs/agent-guide/calendar.md"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(calendar): let Connect calendar grant access to a connected inbox
@@ -44,27 +44,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Connect Calendar in Booking Links sent users with an existing inbox to a new account chooser.
 
 ## Root cause
 
-**Connect calendar** in Calendar's **Booking links** always started a brand-new account connection through the shared account chooser, titled "Connect email". Someone whose connected inbox only lacks calendar access was sent to connect another account, while the same page's "Enable calendar" prompt offers **Grant access** for the inbox they already have.
+The action always started a fresh combined email and calendar connection without using the calendar status already computed for owned inboxes.
 
 ## Fix
 
-Connect calendar now picks its consent from the person's own inboxes, using the same classification the calendar settings menu and the sidebar's calendar card already use (`toCalendarAccounts`):
-
-```
-own inboxes (primary first)
-  └─ one without working calendar access (enable / reconnect)?
-       prefer one whose calendar the person did not turn off
-       yes → that inbox's consent: its provider, its address preselected,
-             `calendar` scopes (`gmail_and_calendar` if its grant expired)
-             = what Grant access / Reconnect runs, no chooser
-       no  → new account, `gmail_and_calendar`, chooser titled "Connect calendar"
-```
-
-When the inbox list hasn't loaded yet, Connect calendar waits for it, as the account chooser's own duplicate-inbox check does; a list that still can't be read connects a new account, as before.
+`use-connect-calendar.ts` selects an existing inbox that needs calendar access or reconnection and starts the corresponding consent. It uses the new-account chooser with a calendar title when no existing inbox qualifies.
 
 ## How it was found
 
@@ -72,19 +60,8 @@ _not recorded_
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `apps/web/src/features/calendar-view/components/CalendarSidebar.test.tsx`
-- `apps/web/src/features/calendar-view/components/ConnectCalendarsPromotion.test.tsx`
-- `apps/web/src/features/calendar-view/components/SetupStatus.test.tsx`
-- `apps/web/src/features/calendar/browser-test/vite.config.ts`
-- `apps/web/src/features/calendar/hooks/use-connect-calendar.test.ts`
-- `apps/web/src/lib/core/component/AI/component/tool/calendar/DraftComposer.test.tsx`
-- `apps/web/src/lib/core/email-link/browser-test/account-chooser.browser.e2e.ts`
-- `apps/web/src/lib/core/email-link/browser-test/account-chooser.html`
-- `apps/web/src/lib/core/email-link/browser-test/account-chooser.tsx`
-- `apps/web/src/lib/core/email-link/browser-test/playwright.config.ts`
+`apps/web/src/features/calendar/hooks/use-connect-calendar.test.ts` checks account and consent selection. Calendar promotion, sidebar, and chooser tests update integration coverage.
 
 ## Prior art
 
-_not recorded_
+None found.

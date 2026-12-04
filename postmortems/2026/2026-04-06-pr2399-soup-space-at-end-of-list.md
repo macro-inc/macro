@@ -7,7 +7,7 @@ crates: []
 paths:
   - "js/app/packages/app/component/next-soup/soup-view/soup-view.tsx"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix[soup]: space at end of list
@@ -16,15 +16,16 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+The Soup list ended flush with its final item.
 
 ## Root cause
 
-_not recorded_
+`SoupViewList` rendered the last row without trailing spacing.
 
 ## Fix
 
-_not recorded_
+`js/app/packages/app/component/next-soup/soup-view/soup-view.tsx` renders an `h-15`
+spacer after the last row. Earlier rows keep their normal spacing.
 
 ## How it was found
 
@@ -32,8 +33,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

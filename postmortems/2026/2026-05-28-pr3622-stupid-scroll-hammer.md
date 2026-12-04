@@ -7,7 +7,7 @@ crates: []
 paths:
   - "js/app/packages/app/index.css"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(ui): stupid scroll hammer
@@ -24,7 +24,7 @@ _not recorded_
 
 ## Fix
 
-_not recorded_
+`app/index.css` removes the root `overscroll-behavior: none` rule. Apply `scrollbar-width: none` with a low-specificity selector covering all elements instead of styling only the root.
 
 ## How it was found
 
@@ -32,8 +32,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

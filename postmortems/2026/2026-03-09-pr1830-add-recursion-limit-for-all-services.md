@@ -17,7 +17,7 @@ paths:
   - "rust/cloud-storage/static_file_service/src/main.rs"
   - "rust/cloud-storage/unfurl_service/src/main.rs"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix: add recursion limit for all services
@@ -34,7 +34,7 @@ _not recorded_
 
 ## Fix
 
-_not recorded_
+`main.rs` files under `rust/cloud-storage/` now set the Rust crate recursion limit to 256. This raises the recursion depth available to the compiler in those service crates.
 
 ## How it was found
 
@@ -42,8 +42,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

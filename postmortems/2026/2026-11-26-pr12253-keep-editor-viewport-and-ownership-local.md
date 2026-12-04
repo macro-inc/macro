@@ -25,7 +25,7 @@ paths:
   - "apps/web/src/lib/core/component/LexicalMarkdown/utils.ts"
   - "docs/agent-guide/documents.md"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(collaboration): keep editor viewport and ownership local
@@ -34,24 +34,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Moving the camera in an embedded canvas could emit a shared Markdown update and interfere with another viewer's camera. Ordinary writes could also persist peer-local editor ownership.
 
 ## Root cause
 
-Embedded canvas navigation can update the Markdown card that hosts it. A
-camera movement is local to one viewer. Writing that view to the shared
-document can cause another viewer to send a competing camera change.
-
-Lexical also derives node ownership separately on each peer. An ordinary
-editor write can carry that local ownership flag into the shared state.
+Canvas navigation reached the host card's export path, and shared Lexical payloads could include local viewport and ownership state.
 
 ## Fix
 
-- Keep nested canvas navigation out of the host document's write path.
-- Preserve existing legacy viewport and ownership values without
-  re-emitting a peer's local values on ordinary edits.
-- Exercise viewport navigation and legacy payloads with two collaborating
-  clients, and verify peer-local ownership stays local.
+The embedded canvas keeps navigation out of the host write path. The Lexical synchronization code preserves legacy values without replacing them with the current peer's local state.
 
 ## How it was found
 
@@ -59,18 +50,8 @@ _not recorded_
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `apps/web/src/lib/core/component/LexicalMarkdown/collaboration/browser-test/canvas-viewport-preview.tsx`
-- `apps/web/src/lib/core/component/LexicalMarkdown/collaboration/browser-test/canvas-viewport-synthetic-source.ts`
-- `apps/web/src/lib/core/component/LexicalMarkdown/collaboration/browser-test/canvas-viewport.browser.e2e.ts`
-- `apps/web/src/lib/core/component/LexicalMarkdown/collaboration/browser-test/canvas-viewport.html`
-- `apps/web/src/lib/core/component/LexicalMarkdown/collaboration/browser-test/canvas-viewport.playwright.config.ts`
-- `apps/web/src/lib/core/component/LexicalMarkdown/collaboration/browser-test/canvas-viewport.tsx`
-- `apps/web/src/lib/core/component/LexicalMarkdown/collaboration/browser-test/canvas-viewport.vite.config.ts`
-- `apps/web/src/lib/core/component/LexicalMarkdown/component/decorator/DocumentCard.test.tsx`
-- `apps/web/src/lib/core/component/LexicalMarkdown/loroSyncState.test.ts`
+`apps/web/src/lib/core/component/LexicalMarkdown/loroSyncState.test.ts`, `component/decorator/DocumentCard.test.tsx`, and the collaboration `canvas-viewport.browser.e2e.ts` suite cover legacy payloads, peer-local state, and two-editor behavior.
 
 ## Prior art
 
-_not recorded_
+None found.

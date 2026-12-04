@@ -13,7 +13,7 @@ paths:
   - "rust/cloud-storage/macro_config/src/test.rs"
   - "rust/cloud-storage/macro_config_derive/src/lib.rs"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(macro_config): support LocalOrRemoteSecret
@@ -22,15 +22,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Remote secret fields in configuration remained unresolved after loading the environment.
 
 ## Root cause
 
-_not recorded_
+The `macro_config` derive logic built the config from environment values without a subsequent secret resolution step.
 
 ## Fix
 
-remote secrets weren't getting resolved automatically in the macro_config. this fixes that by allowing you to resolve the secrets after the config is created.
+Generate an asynchronous `resolve_remote_secrets` method for supported config fields. Call it after `Config::from_env()` in `document_storage_service/src/main.rs` to resolve `LocalOrRemoteSecret` values.
 
 ## How it was found
 
@@ -38,8 +38,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+`macro_config/src/test.rs` adds `macro_config_derived_resolve_remote_secrets_resolves_local_or_remote_fields`.
 
 ## Prior art
 
-_not recorded_
+None found.

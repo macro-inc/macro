@@ -7,7 +7,7 @@ crates: []
 paths:
   - "js/app/packages/core/component/Properties/utils/formatting.ts"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(property): date display
@@ -16,15 +16,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+A date property could display a different calendar day from the underlying timestamp's local date.
 
 ## Root cause
 
-_not recorded_
+`formatDate` in `Properties/utils/formatting.ts` extracted the UTC date with `toISOString()` and reinterpreted it as local midnight.
 
 ## Fix
 
-_not recorded_
+Format the original `Date` directly with `toLocaleDateString`. This uses the timestamp's local calendar day without a UTC-date round trip.
 
 ## How it was found
 
@@ -32,8 +32,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

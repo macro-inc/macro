@@ -7,7 +7,7 @@ crates: []
 paths:
   - "js/app/packages/macro-entity/src/components/UnifiedInfiniteList.tsx"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix: search name highlight for local source
@@ -16,15 +16,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Unified search results could lose their local fuzzy name highlights when merged with service results.
 
 ## Root cause
 
-_not recorded_
+`mergeSearchEntities` in `UnifiedInfiniteList.tsx` always preferred a truthy service `nameHighlight`, even when only the local value contained highlight markup.
 
 ## Fix
 
-search service || local doesn't work if local has a fuzzy match and search response does not, so we prefer the longer term under the basis that it will have a fuzzy match
+When both sources provide a `nameHighlight`, prefer the longer string, which can include the markup. Use the available value when only one source provides one.
 
 ## How it was found
 
@@ -32,8 +32,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

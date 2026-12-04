@@ -7,7 +7,7 @@ crates: []
 paths:
   - "js/app/packages/core/component/AI/component/tool/ListDocuments.tsx"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(ai): list tool text
@@ -16,7 +16,7 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+The AI list-documents tool labeled its count as `Search Results`.
 
 ## Root cause
 
@@ -24,7 +24,7 @@ _not recorded_
 
 ## Fix
 
-_not recorded_
+Update `ListDocumentsToolResponse` in `ListDocuments.tsx` to display `Found … Documents`. Use an accented span for the count.
 
 ## How it was found
 
@@ -32,8 +32,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

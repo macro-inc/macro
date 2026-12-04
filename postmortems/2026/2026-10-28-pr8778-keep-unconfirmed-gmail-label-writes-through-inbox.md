@@ -93,7 +93,7 @@ paths:
   - "services/email_service/src/pubsub/label_write_sim/world.rs"
   - "services/email_service/src/pubsub/mod.rs"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(email): keep unconfirmed Gmail label writes through inbox sync
@@ -102,42 +102,24 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Archived Gmail messages could reappear after an inbox sync while the archive operation was still waiting to retry.
 
 ## Root cause
 
-When Gmail rate-limits a label write (archive, trash, read state, labels), the operation waits in the gmail_ops retry queue, for up to about 11 minutes in the last 30 days. Any inbox sync for that message in the meantime copied Gmail's labels back over the local change, so archived mail reappeared and users archived it again. One message failed to archive 11 times across repeated bursts on Oct 22–24. Since Oct 14, 907 messages had a rate-limited archive.
+Inbox sync copied provider labels over local changes while queued writes had no persistent per-label marker.
 
 ## Fix
 
-Every Gmail label write records a marker per message and label, in the same transaction as the local change, until Gmail confirms or rejects it. Sync leaves marked labels in their local state.
-
-```
-user action ──► one tx, thread lock: read changed messages, apply, add a row per changed message (write W) ──► enqueue W's operations
-                                                                                                                     │
-inbox sync: label marked before or after the Gmail read? keep local state                                            ▼
-re-sync: change only labels where Gmail differs from the pre-fetch snapshot      gmail_ops: W newest on every message? ──► send
-                                                                                            a newer write still queued? ──► wait in the retry queue
-                                                                                 Gmail OK ──► remove W's rows and older ones
-                                                                                 rejected ──► remove W's rows, put labels back to the
-                                                                                              next older write's state or the original,
-                                                                                              recompute threads (one tx, thread lock)
-```
-
-The marker table keeps one row per write on a message's label, newest by sequence. Only the newest row's write sends that label to Gmail. An older write whose newer write is still on its way waits for it:
-- If Gmail confirms the newer write, the older one has nothing left to send.
-- If the newer write is abandoned (its enqueue failed, or Gmail rejected it), the label goes back to the older write's state and the older write sends it.
-
-Markers expire after 12 hours, longer than gmail_ops redelivers an operation.
+Stage each local label change and its pending marker together under the thread label lock. Preserve marked labels during sync and clear or roll back markers as provider results arrive, without overwriting newer writes.
 
 ## How it was found
 
-_not recorded_
+Provider rate-limit telemetry showed repeated archive attempts and writes waiting in the retry queue.
 
 ## Prevention
 
-_not recorded_
+`email_db_client/src/labels/pending_writes/test.rs` and the email service's `inbox_sync/operations/pending_labels/test.rs` and `gmail_ops/operations/modify_message_labels/test.rs` cover pending-write state and reconciliation.
 
 ## Prior art
 
-_not recorded_
+None found.

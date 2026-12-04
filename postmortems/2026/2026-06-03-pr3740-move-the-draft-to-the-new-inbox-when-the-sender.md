@@ -17,7 +17,7 @@ paths:
   - "rust/cloud-storage/email/src/outbound/email_pg_repo/test/draft.rs"
   - "rust/cloud-storage/email/src/outbound/email_pg_repo/thread.rs"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(email): move the draft to the new inbox when the sender is switched
@@ -26,24 +26,24 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Changing the sender inbox in an email draft could make the next save return 404 for the draft's existing message ID.
 
 ## Root cause
 
-_not recorded_
+`validate_existing_message` resolved a draft only within the selected inbox, although drafts remain attached to the inbox that created them.
 
 ## Fix
 
-Switching the composer's sender re-sends the existing draft id against the newly selected inbox, but a draft lives in one inbox, so the draft save 404'd ("Message with id … not found"). `validate_existing_message` now resolves the draft across the caller's accessible inboxes (own + delegated): if it already lives in the sending inbox it's updated in place; if it lives elsewhere (the sender was switched) it's deleted there — along with its now-empty thread — and a fresh draft is created in the sending inbox, re-threaded via the reply target. This makes any (db_id, sender) the client sends self-correcting and applies to both the inline reply and the full composer.
+Resolve existing drafts across the caller's accessible inboxes. Update in place for the same inbox or delete the old draft and its empty thread and recreate it in the selected inbox with the reply target. In `BaseInput.tsx`, save immediately when the sender changes.
 
 ## How it was found
 
-_not recorded_
+The PR body records the save error after switching senders.
 
 ## Prevention
 
-_not recorded_
+`email/fixtures/email_draft.sql` adds a draft that is the only message in its thread.
 
 ## Prior art
 
-_not recorded_
+None found.

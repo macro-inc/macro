@@ -8,7 +8,7 @@ paths:
   - "js/app/packages/core/component/LexicalMarkdown/plugins/checkbox-to-task/checkboxParsing.ts"
   - "js/app/packages/core/util/taskCreation.ts"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(md): make task creation not fail when listitem text length exceeds backend limit
@@ -17,15 +17,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Converting a checkbox item into a task could fail for some list item content.
 
 ## Root cause
 
-_not recorded_
+In `checkboxParsing.ts`, `$parseCheckboxNode` extracted the title from exported Markdown.
 
 ## Fix
 
-_not recorded_
+Derive the title from Lexical children in `js/app/packages/core/component/LexicalMarkdown/plugins/checkbox-to-task/checkboxParsing.ts`. Normalize whitespace and skip user and date mention nodes, which become task properties.
 
 ## How it was found
 
@@ -33,8 +33,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

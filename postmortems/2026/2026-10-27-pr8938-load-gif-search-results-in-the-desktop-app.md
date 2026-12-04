@@ -8,7 +8,7 @@ crates:
 paths:
   - "apps/web/src/index.tsx"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(desktop): load GIF search results in the desktop app
@@ -17,20 +17,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+The native app GIF picker showed Couldn't load GIFs.
 
 ## Root cause
 
-The desktop and mobile apps route every `fetch` through the Tauri HTTP
-plugin, whose scope only allows Macro hosts. Requests to the KLIPY API were
-rejected, so the GIF picker always showed "Couldn't load GIFs". KLIPY allows
-any origin and its terms require requests to come from the user's browser.
+The global fetch wrapper sent GIF search through the native HTTP plugin, whose scope rejected the third-party host.
 
 ## Fix
 
-Send requests to `api.klipy.com` through the webview's own `fetch`, like
-local dev server requests. This is frontend-only, so it ships without a
-native release.
+`index.tsx` uses the webview's own fetch for the GIF API. The browser now makes the picker request directly.
 
 ## How it was found
 
@@ -38,8 +33,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

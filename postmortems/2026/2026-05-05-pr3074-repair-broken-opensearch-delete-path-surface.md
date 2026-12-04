@@ -39,7 +39,7 @@ paths:
   - "rust/cloud-storage/search_service/src/api/search/channel/test.rs"
   - "rust/cloud-storage/search_service/src/api/search/unified/test.rs"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(search): repair broken OpenSearch delete path + surface deleted_at
@@ -48,15 +48,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Deleted channels, chats, documents, and emails could remain in search because index delete requests matched no records.
 
 ## Root cause
 
-_not recorded_
+The search upsert records moved to `entity_id` in #181, but `opensearch_client/src/delete` still queried the old ID field names.
 
 ## Fix
 
-PR #181 (2025-11-17) renamed every upsert struct's primary id field to `entity_id` but left the `delete_by_query` filters in `opensearch_client/src/delete/*.rs` pointing at the old names, so OpenSearch deletes have been silent no-ops across channels, chats, documents, and emails for ~5.5 months. This fixes the field names, surfaces `deleted_at` on per-message channel search hits (drops orphan hits with no DB row), makes the SPS update handlers self-heal soft-deleted rows, and removes the dead `delete_email_by_thread_id` helper. Follow-up task for hard-deleted orphan cleanup is filed at `019df9a8-f339-7cd6-b94a-fdd77f7a6c05`.
+The delete helpers use `entity_id`. Channel search results expose message deletion state and drop hits without a database row, while search-processing updates remove indexed entries for soft-deleted entities.
 
 ## How it was found
 
@@ -64,8 +64,9 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+- [#181](https://github.com/macro-inc/macro/pull/181): renamed the indexed identifier fields that the delete queries must match.
+- [#200](https://github.com/macro-inc/macro/pull/200): addressed deleted documents surfacing in search.

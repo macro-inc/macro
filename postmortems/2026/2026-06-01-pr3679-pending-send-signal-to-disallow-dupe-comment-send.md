@@ -11,7 +11,7 @@ paths:
   - "js/app/packages/core/comments/Inputs.tsx"
   - "js/app/packages/core/comments/Thread.tsx"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(comments): pending send signal to disallow dupe comment send
@@ -20,15 +20,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Sending a Markdown comment again while the first send was pending could post duplicates.
 
 ## Root cause
 
-_not recorded_
+The submit handler in `js/app/packages/block-md/component/DiscussionInput.tsx` awaited `onSend` without tracking an in-flight submission.
 
 ## Fix
 
-_not recorded_
+Set `isSending` before calling `onSend`, reject repeat submits, and disable the send action while it runs. Clear the flag in `finally`.
 
 ## How it was found
 
@@ -36,8 +36,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

@@ -7,7 +7,7 @@ crates: []
 paths:
   - "js/app/packages/app/vite.base.ts"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(dpt): include in vite deps document-processing-types
@@ -24,7 +24,7 @@ _not recorded_
 
 ## Fix
 
-_not recorded_
+`createAppViteConfig` in `js/app/packages/app/vite.base.ts` adds the document-processing types package to the dependency optimization list.
 
 ## How it was found
 
@@ -32,8 +32,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

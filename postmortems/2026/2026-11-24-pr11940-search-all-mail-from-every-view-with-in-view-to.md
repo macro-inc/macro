@@ -67,7 +67,7 @@ paths:
   - "packages/sdk/generated/search/types.gen.ts"
   - "packages/sdk/specs/search.json"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(email): search all mail from every view, with in:<view> to narrow
@@ -76,19 +76,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Searching Mail from Signal or Noise omitted other mail. Focus only searched rows already loaded on the device.
 
 ## Root cause
 
-Email search ran inside the open view. A search from Inbox > Signal asked the search service for Signal mail only, so it skipped Noise; Noise skipped Signal; and Focus never asked the server at all: it matched the words against the Focus rows already on the device. People expect a search to cover all their mail, as other mail clients do.
+Search inherited the selected view's filters by default, and Focus used local filtering.
 
 ## Fix
 
-- `search/email-search-scope.ts` parses `in:<view>` out of the search text: the last view named wins, an `in:` still being typed is left out of the words, and any other `in:` is searched as a word. The filter lives in the search string, so persistence and recent searches carry it unchanged.
-- The data source gets the words and a `searchScope` instead of reading the tab for search. `buildEmailSearchRequest` maps the scope to the filters its list applies, sent to the server before paging: the same fields the tabs already used (`importance`, `done`, `shared`, `view`, `calendar_only`), plus `done: false` for Inbox, Signal and Noise. Focus and Favorites hold the search to their thread ids, as Favorites already did. The Filters menu, the inbox picker, an alias and an open saved view's conditions still apply; only the tab's own slice is dropped. An alias or saved view still checks hits against a list, now the list of the view the search names (All for all mail and Inbox).
-- Operator tokens are one generic piece in `components/view-shell/search-operator-text.tsx`, for later operators (from:, has:, dates) to reuse: `splitSearchOperators` marks the tokens a caller recognises, `SearchOperatorText` draws them, and `SearchOperatorOverlay` mirrors an input's text behind the input (which paints its own text transparent and keeps its caret) and follows its horizontal scroll. `SearchBar` and `ListHeaderSearch` take an `operators` prop; a suggestion row can say it `editsQuery`, so picking it keeps the keyboard in the field.
-- Search rows now carry `has_received_mail`: `email_db_client::user_history::get_thread_summary_info`, which the search already runs to fill each email hit, also selects `email_threads.has_received_mail`, and the search response and the web search mapper pass it on. A done thread with no received mail (only sent or drafted) is out of the inbox because it was never in it, so it is not labelled Archived, the rule Mark not done already follows. The field defaults to received when absent, so a result from an older server, or a search an agent ran earlier and its session saved, still parses and keeps the label as before.
-- The view context exposes `shownTab`, the view a search runs in (`search`, which selects nothing, without an `in:`), which the sidebar, the header's title and tabs, and the phone pills all read, and it routes tab picks during a search through `in:`.
+The Email view searches all indexed mail by default and uses typed `in:` operators for optional view scope. The shared search field renders valid operators as tokens while retaining editable text.
 
 ## How it was found
 
@@ -96,21 +92,8 @@ _not recorded_
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `apps/web/src/components/view-shell/search-operator-text.test.ts`
-- `apps/web/src/features/email-view/components/EmailSearchLocation.test.tsx`
-- `apps/web/src/features/email-view/email-view-context.test.tsx`
-- `apps/web/src/features/email-view/queries/email-query.test.ts`
-- `apps/web/src/features/email-view/queries/use-email-query.test.ts`
-- `apps/web/src/features/email-view/queries/use-focus-email-source.test.ts`
-- `apps/web/src/features/email-view/queries/use-reminder-email-source.test.ts`
-- `apps/web/src/features/email-view/queries/use-scheduled-email-source.test.ts`
-- `apps/web/src/features/email-view/search/create-email-search-suggestions.test.ts`
-- `apps/web/src/features/email-view/search/email-search-scope.test.ts`
-- `apps/web/src/features/email-view/views/mobile/email-search.test.tsx`
-- `apps/web/src/lib/queries/soup/transform-utils.test.ts`
+`apps/web/src/features/email-view/queries/email-query.test.ts` and `use-email-query.test.ts` cover query scopes, and `apps/web/src/components/view-shell/search-operator-text.test.ts` covers token display.
 
 ## Prior art
 
-_not recorded_
+- [#11050](https://github.com/macro-inc/macro/pull/11050): applied email search filters before pagination, supporting explicit scopes.

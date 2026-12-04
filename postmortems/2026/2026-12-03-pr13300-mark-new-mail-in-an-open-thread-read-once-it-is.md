@@ -21,7 +21,7 @@ paths:
   - "apps/web/src/features/email-thread/views/message-list.tsx"
   - "docs/agent-guide/email.md"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(email): mark new mail in an open thread read once it is on screen
@@ -30,35 +30,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+New mail arriving in an already open thread could remain unread even after the reader saw the message.
 
 ## Root cause
 
-Opening an email thread marks it read once, as it opens. Mail that lands while the thread stays open kept its unread mark and its notification, so the reader saw the new message in front of them and still found the thread unread afterwards.
+The email read marker ran on open only, with no visibility-based read for newly arrived email cards.
 
 ## Fix
 
-An open channel already marks a message that arrives while it is on screen read, with `MessageReadVisibility`. The email thread now does the same, under the same conditions:
-
-```
-thread opens ──── EmailReadMarker marks it seen (unchanged)
-
-mail arrives ──── card index >= opened length, unread as it first shows
-      │
-      ▼
-MessageReadVisibility: card intersects the window and the thread's
-scroll area, clear of the touch header and floating reply buttons,
-tab in the foreground, pane not held by an agent arrival
-      │ on screen
-      ▼
-createArrivalReads.seen()   (one per thread, shared by its cards)
-  ├─ this card's arrival came unread, not marked yet → markArrivalSeen():
-  │    thread seen, gated by "Mark as read when opened" and the
-  │    reader's unread toggle; also writes the thread's notifications
-  └─ else, once no arrival waits to be seen: the thread's unseen
-       notifications, marked read by entity, re-armed when a late one
-       lands or a write settles, max 3 per batch
-```
+The thread adds arrival read tracking using `MessageReadVisibility`. It marks eligible new mail when visible and respects the mark-on-open setting and an explicit mark-unread action.
 
 ## How it was found
 
@@ -66,15 +46,8 @@ _not recorded_
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `apps/web/src/features/block-email/browser-test/new-mail.browser.e2e.ts`
-- `apps/web/src/features/block-email/browser-test/new-mail.tsx`
-- `apps/web/src/features/block-email/browser-test/thread-fixture.tsx`
-- `apps/web/src/features/email-thread/primitives/arrival-reads.test.ts`
-- `apps/web/src/features/email-thread/tests/fixtures.ts`
-- `apps/web/src/features/email-thread/thread-read-adapter.test.ts`
+`apps/web/src/features/email-thread/primitives/arrival-reads.test.ts` and `apps/web/src/features/block-email/browser-test/new-mail.browser.e2e.ts` cover visibility-driven marking.
 
 ## Prior art
 
-_not recorded_
+- [#13207](https://github.com/macro-inc/macro/pull/13207): updated how incoming messages appear and stay expanded in an open thread.

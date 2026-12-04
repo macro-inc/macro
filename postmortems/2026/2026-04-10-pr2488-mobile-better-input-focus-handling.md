@@ -8,7 +8,7 @@ paths:
   - "js/app/packages/app/component/useAppSquishHandlers.ts"
   - "js/app/packages/channel/Channel/create-inline-input-keyboard-handler.ts"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix[mobile]: better input focus handling
@@ -17,17 +17,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+On mobile, focusing an inline channel input could misalign it with the keyboard or make the main input disappear.
 
 ## Root cause
 
-_not recorded_
+`useAppSquishHandlers` treated visual viewport growth as evidence that the virtual keyboard had closed. Mobile Safari could emit that resize during keyboard appearance.
 
 ## Fix
 
-Fix `useAppSquishHandler` to work for recent versions of mobile Safari. The visualViewport shrinking was no longer a reliable signal that the virtual keyboard had disappered.
-
-Improved handling of inline input focus in channels. Much smoother on web mobile. Fixes main input disappearance bug in app.
+`js/app/packages/app/component/useAppSquishHandlers.ts` drops the viewport-growth reset and listens for focusout in the capture phase. `js/app/packages/channel/Channel/create-inline-input-keyboard-handler.ts` tracks the active input and uses keyboard height to scroll it above the keyboard.
 
 ## How it was found
 
@@ -35,8 +33,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+- [#1029](https://github.com/macro-inc/macro/pull/1029): Earlier fix to mobile keyboard layout in the app squish handler.

@@ -13,7 +13,7 @@ paths:
   - "apps/web/src/lib/core/internal/BlockLoader.test.tsx"
   - "apps/web/src/lib/core/internal/BlockLoader.tsx"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(documents): stop reloading an owner's document on every access poll
@@ -22,15 +22,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+An owner could see a document reload every 30 seconds, restarting the document queries and collaboration session.
 
 ## Root cause
 
-_not recorded_
+`FileDetailLoadGate` and `BlockLoader` compared the loaded `owner` level with the polling confirmation of `edit` as a permission change.
 
 ## Fix
 
-The access-requests poll can report an owner as `edit` while the loaded document reports `owner`, so `FileDetailLoadGate` and `BlockLoader` saw a permission change on every 30-second poll and tore down the document, its queries, and its collaboration session. Both hosts now compare through `matchesConfirmedAccess`, where a loaded owner matches a confirmed edit; any other difference still reloads as before. `useSharedAccessUpdates` still reports unchanged confirmations because `BlockLoader` relies on them to correct a load that raced an access change.
+`matchesConfirmedAccess` treats owner as matching confirmed edit. `FileDetail.tsx` and `BlockLoader.tsx` use it before deciding to reload.
 
 ## How it was found
 
@@ -38,11 +38,8 @@ _not recorded_
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `apps/web/src/features/drive-view/components/FileDetail.test.tsx`
-- `apps/web/src/lib/core/internal/BlockLoader.test.tsx`
+`FileDetail.test.tsx` and `BlockLoader.test.tsx` cover polling an owned document.
 
 ## Prior art
 
-_not recorded_
+None found.

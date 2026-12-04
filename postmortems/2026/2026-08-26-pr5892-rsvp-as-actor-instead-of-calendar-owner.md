@@ -32,7 +32,7 @@ paths:
   - "packages/sdk/specs/email.json"
   - "packages/sdk/specs/storage.json"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(calendar): rsvp as actor instead of calendar owner
@@ -41,17 +41,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+RSVP through a delegated calendar could update the calendar owner's attendee row. More than one guest could appear as “you.”
 
 ## Root cause
 
-RSVP and `(you)` were built from every visible calendar email, owned and delegated. When Jackson acts through Jacob's inbox, that list still contains Jacob. The patch can hit Jacob's attendee row, and both guests can render as `(you)`.
-
-Putting an event on Jackson's calendar is a destination, not agency. The clicker and the target grant stay separate.
+The calendar domain derived actor identity from all visible calendars, mixing the user's own addresses with delegated ones.
 
 ## Fix
 
-_not recorded_
+Separate the target's token identity from `ActorInboxes`, built only from owned inboxes. Use actor addresses for attendee matching and response labels, and return `NotAttendee` before a provider call when no actor can be matched.
 
 ## How it was found
 
@@ -59,18 +57,9 @@ _not recorded_
 
 ## Prevention
 
-- `cargo test -p calendar_events --lib` — 65 passed
-- `cargo test -p calendar_events --features google --lib` — 100 passed
-- `cargo test -p calendar_events --features postgres --lib` — 106 passed
-- `SQLX_OFFLINE=true RUSTFLAGS='-Dwarnings' cargo clippy -p calendar_events --features 'google,schema,inbound,postgres'` — clean
-
-New coverage: `from_owned_does_not_add_addresses_that_were_not_supplied`, `rsvp_through_a_delegated_inbox_never_hands_the_subject_email_to_the_provider`, `rsvp_through_a_delegated_inbox_without_an_own_inbox_is_not_attendee_before_any_provider_call`, and `creation_target_actor_is_owned_inboxes_not_the_calendar_inbox`.
-
-I did not drive two Google accounts through the product UI. The unit path is the attendee chosen for the RSVP patch and the remapped `is_self` flag.
-
-
-<div><a href="https://cursor.com/agents/bc-2891aa86-4fe5-45bb-a92f-6e5a08588b74?cursor_ref=pr_footer&cursor_cta=open_in_web"><picture><source media="(prefers-color-scheme: dark)" srcset="https://cursor.com/assets/images/open-in-web-dark.png"><source media="(prefers-color-scheme: light)" srcset="https://cursor.com/assets/images/open-in-web-light.png"></picture></a>&nbsp;<a href="https://cursor.com/background-agent?bcId=bc-2891aa86-4fe5-45bb-a92f-6e5a08588b74&cursor_ref=pr_footer&cursor_cta=open_in_cursor"><picture><source media="(prefers-color-scheme: dark)" srcset="https://cursor.com/assets/images/open-in-cursor-dark.png"><source media="(prefers-color-scheme: light)" srcset="https://cursor.com/assets/images/open-in-cursor-light.png"></picture></a>&nbsp;</div>
+Add actor construction, delegated RSVP, and creation target tests across `crates/calendar_events/src/domain/` and the Google and Postgres adapter test modules.
 
 ## Prior art
 
-_not recorded_
+- [#5891](https://github.com/macro-inc/macro/pull/5891): Established organizer-as-guest creation behavior that this change preserves.
+- [#5533](https://github.com/macro-inc/macro/pull/5533): Earlier fix to scope calendar RSVP and event responses.

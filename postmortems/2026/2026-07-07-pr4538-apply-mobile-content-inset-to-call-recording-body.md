@@ -7,7 +7,7 @@ crates: []
 paths:
   - "js/app/packages/block-call/component/CallRecording/CallRecordingBody.tsx"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(calls): apply mobile content inset to call recording body
@@ -16,26 +16,24 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+The call recording title could be clipped behind the floating header on mobile.
 
 ## Root cause
 
-_not recorded_
+The content container in `CallRecordingBody.tsx` used fixed top and bottom padding without the mobile content insets.
 
 ## Fix
 
-The call recording detail view (`CallRecordingBody.tsx`) didn't account for the mobile floating header/nav chrome, so the call title text ended up clipped/obscured behind it on mobile.
-
-Adds the same `mobile:pt-(--mobile-content-inset-top) mobile:pb-(--mobile-content-inset-bottom)` padding that every other mobile-aware surface already uses (e.g. `Chat.tsx`, `Email.tsx`, `Block.tsx`, `HtmlPreview.tsx`, `Settings.tsx`) to keep content clear of that chrome.
+The body applies the mobile top and bottom inset variables. The added padding keeps recording content clear of the floating controls.
 
 ## How it was found
 
-_not recorded_
+The PR body identifies an existing bug report found during a sweep.
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

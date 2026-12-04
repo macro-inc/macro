@@ -20,7 +20,7 @@ paths:
   - "js/app/packages/theme/utils/themeUtils.ts"
   - "js/app/packages/ui/components/Dropdown.tsx"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(themes): restore light / dark preferences
@@ -29,7 +29,7 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+The command menu lacked controls for choosing preferred light and dark themes.
 
 ## Root cause
 
@@ -37,7 +37,7 @@ _not recorded_
 
 ## Fix
 
-In cmd+k, but also add new ways to set them in the appearance settings panel.
+Restore default light and dark theme commands in `GlobalHotkeys.tsx` and expose those preferences in `settings/Appearance.tsx`. Connect the UI to the light and dark theme signals and the match-system preference.
 
 ## How it was found
 
@@ -45,8 +45,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

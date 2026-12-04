@@ -107,7 +107,7 @@ paths:
   - "js/app/packages/macro-icons/pixel/code.svg"
 paths_total: 150
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(ui): update hover card
@@ -124,7 +124,7 @@ _not recorded_
 
 ## Fix
 
-_not recorded_
+`MockAppChrome.tsx` and `list-property-value.tsx` remove nested hover-card wrappers around buttons. Property filter components also switch several icons to the shared icon imports.
 
 ## How it was found
 
@@ -132,8 +132,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+- [#3205](https://github.com/macro-inc/macro/pull/3205): Earlier hover-card cleanup.

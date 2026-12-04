@@ -8,7 +8,7 @@ paths:
   - "infra/packages/shared/src/ai_tools.ts"
   - "rust/cloud-storage/ai_tools/src/build_context.rs"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(email): configure gmail_ops_queue for the AI tools email service
@@ -17,15 +17,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+The AI email thread-label tool failed to enqueue changes with `gmail_ops_queue is not configured`.
 
 ## Root cause
 
-_not recorded_
+`build_context.rs` built its SQS client without configuring the queue used by `UpdateThreadLabels`.
 
 ## Fix
 
-`UpdateThreadLabels` enqueues Gmail label changes to the `gmail_ops` worker, but the AI tools context built its SQS client without the `gmail_ops` queue URL, so the enqueue failed with "gmail_ops_queue is not configured" (after the earlier token fix). Wires `GMAIL_OPS_QUEUE` (optional env) onto the SQS client in `build_context`, and provisions it in the ai-tools infra from the email-service stack's gmail-ops queue (name as the env var, arn added to `queueArns` for send permission).
+The AI tool context reads `GMAIL_OPS_QUEUE` and configures the SQS client. `infra/packages/shared/src/ai_tools.ts` supplies the email service queue and grants send permission.
 
 ## How it was found
 
@@ -33,8 +33,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+- [#3728](https://github.com/macro-inc/macro/pull/3728): Addressed earlier agent tool environment wiring.

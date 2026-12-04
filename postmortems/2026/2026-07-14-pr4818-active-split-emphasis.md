@@ -8,7 +8,7 @@ crates:
 paths:
   - "apps/web/src/components/app/split-layout/components/SplitPanel.tsx"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix: active split emphasis
@@ -21,11 +21,11 @@ _not recorded_
 
 ## Root cause
 
-_not recorded_
+In `SplitPanel.tsx`, the inactive style used the inverse of the active emphasis predicate, which also matched cases without multiple desktop splits.
 
 ## Fix
 
-_not recorded_
+Use independent predicates for active and inactive emphasis. Limit unfocused styling to an inactive split among multiple desktop splits.
 
 ## How it was found
 
@@ -33,8 +33,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+- [#4807](https://github.com/macro-inc/macro/pull/4807): It introduced stronger active-split styling in the same panel.

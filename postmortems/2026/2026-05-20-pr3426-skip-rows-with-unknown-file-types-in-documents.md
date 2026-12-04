@@ -7,7 +7,7 @@ crates: []
 paths:
   - "rust/cloud-storage/macro_db_client/src/document/get_documents_search.rs"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(search): skip rows with unknown file types in documents backfill
@@ -16,24 +16,24 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+The documents search backfill aborted after processing about 509,000 rows when it encountered an unknown file type.
 
 ## Root cause
 
-_not recorded_
+In `rust/cloud-storage/macro_db_client/src/document/get_documents_search.rs`, `get_documents_for_search` used `try_map` and propagated a single unrecognized file type as a column decode error.
 
 ## Fix
 
-The previous prod documents backfill ran for ~10 min, got through ~509k rows via the new keyset path, then aborted on a single row whose `fileType` value wasn't in the `FileType` enum because `try_map` propagated the per-row parse failure. Switches the source to `filter_map` + log a warning so one bad row can't stall the whole drain. Adding the missing variant itself will land in a separate PR.
+Filter mapped rows, log a warning when the type cannot be parsed, and continue with valid documents. One unknown extension no longer aborts the batch.
 
 ## How it was found
 
-_not recorded_
+The PR body records the failed keyset backfill run and the file-type parse failure.
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+- [#3412](https://github.com/macro-inc/macro/pull/3412): introduced the keyset path used by the failed run.

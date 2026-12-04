@@ -12,7 +12,7 @@ paths:
   - "apps/web/src/components/view-shell/browser-test/title-bar.html"
   - "apps/web/src/components/view-shell/browser-test/title-bar.tsx"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(desktop): center title bar controls on the macOS traffic lights
@@ -21,26 +21,24 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+The macOS title bar's app controls sat two pixels above the native window buttons.
 
 ## Root cause
 
-https://macro.com/app/task/01a22e5b-b933-72bc-93f4-4cf54d5d81fa (MACRO-6868)
+`DesktopTitleBar.tsx` centered controls in a 40-pixel bar, while the native traffic lights were centered 22 pixels from the top.
 
 ## Fix
 
-`DesktopTitleBar` centered its controls on its 40px bar (20px down), while `trafficLightPosition` puts the macOS window buttons' centers 22px down; a 4px top pad moves back/forward, the tabs, New Tab and the split buttons onto the traffic lights' center line.
+Add four pixels of top padding to the title bar. The back and forward controls, tabs, New Tab, and split buttons then share the native buttons' center line.
 
 ## How it was found
 
-_not recorded_
+A screenshot measurement found centers at 20 and 22 pixels.
 
 ## Prevention
 
-- New backend-free regression `title-bar.browser.e2e.ts` (view-shell browser suite) renders the real `DesktopTitleBar` with stand-in tab and split managers and asserts every control's center is 22px down; it fails at 20px without the fix and passes with it.
-- `DesktopTitleBar.test.tsx`, web type-check and `just check` pass.
-- Before/after screenshots from that fixture, with stand-in traffic lights at their native position and a guide line at 22px, are below.
+`view-shell/browser-test/title-bar.browser.e2e.ts` measures each control against the 22-pixel center.
 
 ## Prior art
 
-_not recorded_
+None found.

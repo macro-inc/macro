@@ -16,7 +16,7 @@ paths:
   - "apps/web/src/features/settings/connections/integrations-view.tsx"
   - "docs/agent-guide/settings.md"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(settings): keep integration names readable in a narrow split
@@ -25,24 +25,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Integration names in a narrow split could shrink to a letter or two, and badges could crowd them out on phones.
 
 ## Root cause
 
-_not recorded_
+The list added three fixed-width columns at 640 pixels and kept badges beside the name even when space was tight.
 
 ## Fix
 
-Settings → Integrations switched to its four columns once the list was 640px wide, where the fixed Category, Status and action columns left the name a few dozen pixels, so in a half-screen split every name showed as a letter or two. Category now joins only from an 860px list, with Name, Status and actions in between, and a name's badges wrap under it whenever it would otherwise show less than 6rem, which also brings back the phone sheet's Gmail name that its badge and two actions had squeezed out. The list's table wrapper moves beside its column rules so a new backend-free browser suite (`src/features/settings/browser-test/integrations-list`) can check that names stay readable and cells stay under their headers at split and phone widths; it fails on main at the half-screen split, an 800px pane and the phone.
-
-| | Before | After |
-| --- | --- | --- |
-| Half-screen split (700px page) |  |  |
-| Same, dark |  |  |
-| 800px page |  |  |
-| Full width (1200px page) |  |  |
-| Phone sheet |  |  |
-| Phone sheet, dark |  |  |
+Defer the Category column until 860 pixels in `integrations-list.tsx` and wrap badges below the name when it would otherwise have less than six rem. Keep the table wrapper tied to the list width.
 
 ## How it was found
 
@@ -50,14 +41,8 @@ _not recorded_
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `apps/web/src/features/settings/browser-test/integrations-list/fixture.tsx`
-- `apps/web/src/features/settings/browser-test/integrations-list/index.html`
-- `apps/web/src/features/settings/browser-test/integrations-list/integrations-list.browser.e2e.ts`
-- `apps/web/src/features/settings/browser-test/integrations-list/playwright.config.ts`
-- `apps/web/src/features/settings/browser-test/integrations-list/vite.config.ts`
+`apps/web/src/features/settings/browser-test/integrations-list/integrations-list.browser.e2e.ts` checks readable names and column alignment at split and phone widths.
 
 ## Prior art
 
-_not recorded_
+None found.

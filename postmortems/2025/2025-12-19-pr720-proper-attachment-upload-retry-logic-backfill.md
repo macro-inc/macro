@@ -24,7 +24,7 @@ paths:
   - "rust/cloud-storage/email_service/src/util/redis/rate_limit.rs"
   - "rust/cloud-storage/email_service/src/util/upload_attachment.rs"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(email-service): Proper attachment upload retry logic, backfill rate limit tiering
@@ -33,19 +33,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Email backfill could consume quota needed by normal email operations. A failed attachment upload during backfill did not use the other backfill retry paths.
 
 ## Root cause
 
-_not recorded_
+The backfill configuration had no lower request ceiling. Attachment upload errors were not passed through the backfill retry handling.
 
 ## Fix
 
-Adding a separate rate limit quota for backfilling emails that is slightly lower than the rate limit quota for normal email operations. This will ensure that normal email operations can still be processed, even while we are backfilling a user's email account. Backfill quota is 13000, normal quota is 14000, gmail's actual limit is 15000.
-
-Adding proper retry logic for attachment uploading during backfill. We attempt to retry the attachment upload like other backfill retry operations.
-
-Tested in dev.
+Added `REDIS_RATE_LIMIT_REQS_BACKFILL` with a 13,000-request limit so regular operations have quota headroom. Added a typed `UploadAttachmentError` and routed attachment upload failures through backfill error handling.
 
 ## How it was found
 
@@ -53,8 +49,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+- [#483](https://github.com/macro-inc/macro/pull/483): Fixed other failures in the shared email attachment upload path.

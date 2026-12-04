@@ -13,7 +13,7 @@ paths:
   - "packages/lexical-core/tests/document-mention-without-name.test.ts"
   - "packages/lexical-core/transformers/mentions.ts"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(markdown): render document mentions that omit documentName
@@ -22,18 +22,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Agent responses could show Unknown Item chips for otherwise valid calendar, email, call, channel, or document references.
 
 ## Root cause
 
-An agent briefing over this week's calls rendered every chip as **Unknown Item**. The agent wrote mentions such as `{"documentId":"…","blockName":"calendar","blockParams":{}}` and left out the empty `documentName` its instructions show. The lexical-core importer required that field, so every chip failed to parse: calendar events, emails, calls, channels and docs alike. Entity type resolution was fine. Every `blockName` in the session was valid.
+The mention and card transformers in `packages/lexical-core/transformers/mentions.ts` required the cached `documentName`, even when identity fields were present.
 
 ## Fix
 
-- `I_DOCUMENT_MENTION` requires only `documentId`, and `I_DOCUMENT_CARD` requires `documentId` and `blockName`. A missing `documentName` imports as `''`. It is only a cached label, and the chip replaces it with the live name (the prompt already tells agents to send `""`).
-- A lexical-core regression test uses the session's exact payloads.
-- A desktop/phone check in the block-agent mentions browser fixture (`?unnamed`).
-- A lexical-core `AGENTS.md` gotcha.
+Default the name to an empty string while keeping the required ID and card block type. The rendered chip can resolve its live name.
 
 ## How it was found
 
@@ -41,12 +38,8 @@ _not recorded_
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `apps/web/src/features/block-agent/browser-test/mentions.browser.e2e.ts`
-- `apps/web/src/features/block-agent/browser-test/mentions.tsx`
-- `packages/lexical-core/tests/document-mention-without-name.test.ts`
+`packages/lexical-core/tests/document-mention-without-name.test.ts` checks import, and `block-agent/browser-test/mentions.browser.e2e.ts` checks the rendered chip types.
 
 ## Prior art
 
-_not recorded_
+- [#9452](https://github.com/macro-inc/macro/pull/9452): Allowed user mentions with an ID and no cached name.

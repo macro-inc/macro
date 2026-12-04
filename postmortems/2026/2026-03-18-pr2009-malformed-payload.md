@@ -10,7 +10,7 @@ paths:
   - "rust/cloud-storage/notification_service/src/api/user_notification.rs"
   - "rust/cloud-storage/notification_service/src/api/user_notification/test.rs"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(notifs): malformed payload
@@ -19,24 +19,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Listing notifications failed to deserialize entries written with doubly tagged metadata.
 
 ## Root cause
 
-_not recorded_
+After queueing introduced a serialized `TaggedContent` wrapper, `create_notification` in `notification/src/outbound/repository.rs` stored the wrapper in the metadata column instead of the notification content.
 
 ## Fix
 
-When adding a queue infront we are forced to serialize payload and cannot rely on compile time inofmration like we previously did.
-
-This meant that the tagged type was making it to the db layer and we forgot to only take out the content, resulting in a doubly tagged notification which would fail to deserialize when listing.
-
-This adds the 1 liner fix then a bunch of tests to assert the correct behaviour
-
-
-- **fix issue**
-- **add tests for issue**
-- **add more tests**
+Serialize `request.notification.content` when writing metadata. The listing path can then deserialize the stored content using the separate notification type.
 
 ## How it was found
 
@@ -44,8 +35,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+`notification/src/outbound/repository/test.rs` adds `test_create_notification_stores_bare_metadata` to check the raw metadata and typed readback. The `model_notifications` tests add coverage for keeping valid rows when another row is malformed.
 
 ## Prior art
 
-_not recorded_
+- [#1780](https://github.com/macro-inc/macro/pull/1780): addressed malformed notification rows causing list failures.

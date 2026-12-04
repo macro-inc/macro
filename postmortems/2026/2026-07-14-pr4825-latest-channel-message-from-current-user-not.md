@@ -8,7 +8,7 @@ crates:
 paths:
   - "apps/web/src/lib/queries/channel/message.ts"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(inbox): latest channel message from current user not shown after sending message
@@ -17,15 +17,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+After sending a top-level channel message, the sender could still see the old latest message or channel position in Soup.
 
 ## Root cause
 
-_not recorded_
+`useSendMessageMutation` relied on the incoming notification to refresh the Soup entity, and the sender does not receive it.
 
 ## Fix
 
-Added invalidating and refetching the soup entity item for that channel on send
+Refetch and invalidate the channel Soup entity on a successful top-level send in `lib/queries/channel/message.ts`. The branch skips thread replies.
 
 ## How it was found
 
@@ -33,8 +33,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

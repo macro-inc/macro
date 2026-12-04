@@ -15,7 +15,7 @@ paths:
   - "apps/web/src/lib/i18n/locales/en/crm.ts"
   - "docs/agent-guide/crm.md"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(crm): keep merge dialog focus and let an offline confirm close
@@ -24,15 +24,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Keyboard focus could fall behind the CRM merge dialog during a step change. A merge confirmed offline left the dialog stuck on Merging.
 
 ## Root cause
 
-_not recorded_
+Each step could remove the focused control. A queued offline confirmation also disabled navigation without providing a close control.
 
 ## Fix
 
-_not recorded_
+Give each step a focus target in `crm-merge-dialog.tsx`, including the dialog itself during a pending write. Allow closing a queued offline confirmation, and retain its eventual result notification.
 
 ## How it was found
 
@@ -40,21 +40,8 @@ _not recorded_
 
 ## Prevention
 
-- Unit tests fail without the change:
-  - focus at each step;
-  - Try again or Close after a review;
-  - the confirm while it runs and when its review stays;
-  - focus after a late review answer, and after Show more runs out;
-  - the offline notice, Close, and the merge still announced once;
-  - coming back online with the dialog open;
-  - the toasts after closing;
-  - the host clearing the selection once, and naming nothing to another account.
-- A guard test keeps the online in-flight confirm unclosable.
-- The backend-free browser test (`crm/browser-test/merge-review.browser.e2e.ts`) mounts the real dialog:
-  - desktop keyboard: Enter, Tab staying inside, Escape closing;
-  - desktop and phone: a confirm made offline being closed and merging once, and a refusal after closing showing its toast.
-  The new browser tests fail without the change.
+Cover step focus and offline confirmation in `crm-merge-dialog.test.tsx`, `views/merge-dialog.test.tsx`, and `merge-review.browser.e2e.ts`.
 
 ## Prior art
 
-_not recorded_
+None found.

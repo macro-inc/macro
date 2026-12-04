@@ -23,7 +23,7 @@ paths:
   - "apps/web/tauri/src-tauri/tauri.android.conf.json"
   - "docs/agent-guide/notifications.md"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(notifications): open macOS alerts at their destination
@@ -32,19 +32,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Clicking a delivered macOS notification did not open the associated message or document.
 
 ## Root cause
 
-macOS notifications appeared, but clicking them did not open the relevant message or document because delivery had no response handler or retained destination.
+The native request did not retain its navigation ID and there was no retained response delegate to route a click.
 
 ## Fix
 
-- Preserve each notification's ID in the native request and install a retained UserNotifications response delegate before launch.
-- Restore and focus Macro on clicks, then route through the existing startup buffer and pending notification navigation. Receiving or dismissing an alert does not navigate.
-- Preserve the existing iOS and Android push handlers, with regression coverage for foreground, background, and buffered startup taps.
-- Update desktop notification and release guidance.
-- Increment Android versionCode from 5 to 6 for the mandatory shared-native-file gate, keeping both mobile minimum build floors unchanged. The mobile contracts are unchanged, so the PR uses the documented `skip-ios-update` and `skip-android-update` labels.
+The macOS handler carries the notification ID through a retained delegate and brings the main window forward on clicks. `PushNotification.tsx` and the native navigation bridge reuse the startup buffer to route the pending tap.
 
 ## How it was found
 
@@ -52,13 +48,8 @@ _not recorded_
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `apps/web/src/features/notifications/tests/notification-platform.test.ts`
-- `apps/web/src/lib/tauri/PushNotification.test.tsx`
-- `apps/web/src/lib/tauri/navigation.test.ts`
-- `apps/web/src/lib/tauri/notification.test.ts`
+`apps/web/tauri/src-tauri/src/macos_notification_permission/test.rs` and the web Tauri `PushNotification.test.tsx`, `navigation.test.ts`, and `notification.test.ts` cover notification handling and buffered taps.
 
 ## Prior art
 
-_not recorded_
+- [#7978](https://github.com/macro-inc/macro/pull/7978): Restored native macOS notification delivery before click handling was added.

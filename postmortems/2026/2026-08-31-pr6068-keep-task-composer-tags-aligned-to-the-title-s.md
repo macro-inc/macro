@@ -11,7 +11,7 @@ paths:
   - "apps/web/src/features/property/tags/EntityRowTags.tsx"
   - "apps/web/src/features/property/tags/TagPicker.tsx"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(web): keep task composer tags aligned to the title's first line
@@ -20,15 +20,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+The task composer's tag pill shifted down toward the middle of a wrapped title.
 
 ## Root cause
 
-_not recorded_
+`ComposeTask.tsx` centered the controls against the complete title row, so the editor's height determined the controls' vertical position.
 
 ## Fix
 
-The title row centered the inline tags pill against the whole title, so a title that wrapped onto several lines dragged the pill down to the middle of the block. Align the row to the top and pin the title's line box with an explicit `text-xl/7`, dropping the editor theme's paragraph margins so the first line starts at the top of the editor. Leading controls now sit in an h-7 wrapper that matches that line box, keeping them on the first line no matter how long the title gets.
+The title row aligns to the top, and `ComposeTaskTitleEditor` uses a fixed line height with paragraph margins removed. `COMPOSER_TITLE_LINE_CLASS` centers leading controls within the first line's height.
 
 ## How it was found
 
@@ -36,8 +36,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

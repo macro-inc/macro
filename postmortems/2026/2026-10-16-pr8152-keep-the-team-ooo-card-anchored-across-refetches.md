@@ -9,7 +9,7 @@ paths:
   - "apps/web/src/features/calendar-view/components/CalendarSidebar.test.tsx"
   - "apps/web/src/features/calendar-view/components/CalendarSidebar.tsx"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(calendar): keep the team OOO card anchored across refetches
@@ -18,17 +18,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+An out-of-office card anchored to a team calendar sidebar row could jump to the calendar corner on refresh.
 
 ## Root cause
 
-_not recorded_
+The `For` in `TeamOooUpcomingList` keyed by objects that were replaced on each refetch, so the anchor DOM disappeared.
 
 ## Fix
 
-Opening a teammate's out-of-office from the sidebar anchors the event card to that row, and every refetch of the upcoming OOO query (the 30 s poll, and the in-place refreshes from #8150) handed `<For>` a fresh array, so it replaced every row, detached the anchor, and the card jumped to the calendar's top-left corner. The rows are now keyed by occurrence id, so refetches update them in place and the card stays put. The grid re-anchors to its own chip when it renders one, so this matters whenever the team overlay is unchecked (#8149) and the sidebar row stays the anchor.
-
-Proof (tailnet-only, real dev data): http://gab-dev.tail90e751.ts.net:8750/ — `main` jumping on the poll vs this branch holding position, plus the #8150 payload matrix on the combined build.
+Use a `Key` list by occurrence ID in `apps/web/src/features/calendar-view/components/CalendarSidebar.tsx`. Refetched occurrences update their existing DOM anchors.
 
 ## How it was found
 
@@ -36,10 +34,8 @@ _not recorded_
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `apps/web/src/features/calendar-view/components/CalendarSidebar.test.tsx`
+Cover row reuse in `apps/web/src/features/calendar-view/components/CalendarSidebar.test.tsx`.
 
 ## Prior art
 
-_not recorded_
+- [#8150](https://github.com/macro-inc/macro/pull/8150): introduced in-place refreshes that also replaced the anchor rows.

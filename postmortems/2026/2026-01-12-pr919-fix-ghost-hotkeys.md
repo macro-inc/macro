@@ -10,7 +10,7 @@ paths:
   - "js/app/packages/core/component/Hotkey.tsx"
   - "js/app/packages/core/hotkey/utils.ts"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(command): fix ghost hotkeys
@@ -19,15 +19,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Command results could show empty or stale shortcut hints.
 
 ## Root cause
 
-_not recorded_
+`CommandItemCard` in `KonsoleItem.tsx` rendered hints from the command's hotkey array without checking whether the token currently resolved to a usable shortcut.
 
 ## Fix
 
-_not recorded_
+`utils.ts` adds `hasValidHotkey` to check the current token mapping for a nonempty shortcut. `KonsoleItem.tsx` gates rendering on that check and passes the token to `Hotkey.tsx`, which also suppresses empty hints.
 
 ## How it was found
 
@@ -35,8 +35,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

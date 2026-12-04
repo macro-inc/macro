@@ -91,7 +91,7 @@ paths:
   - "apps/web/src/features/tasks-view/tasks-view.tsx"
   - "apps/web/src/features/theme/utils/themeUtils.ts"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(web): handle floating promises in blocks, views and app components
@@ -100,25 +100,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Web block, view and app code left rejected promises unhandled, including failures during logout, refetch and clipboard writes.
 
 ## Root cause
 
-`apps/web` has 593 `typescript/no-floating-promises` violations, and each dropped rejection becomes an unhandled rejection. We're fixing them rather than suppressing them, then enforcing the rule. This PR is 4 of 4, after #8257, #8258 and #8259; the lint-enabling PR merges last.
-
-This PR fixes 149 violations in the `block-*` features, the view features (email, calendar, tasks, channels and others), `settings`, `theme`, and the app shell components (84 files). The two violations in `block-pdf/signal/location.ts` are fixed by #8208, so this PR leaves that file alone.
+Call sites in these features started promise-returning work without awaiting it or handling its rejection.
 
 ## Fix
 
-The decision order matches #8257:
-
-1. `await` or `return` it.
-2. Otherwise, a single `.catch` reporting through `Telemetry.error` or an existing toast.
-3. `void` only when the promise can't reject.
-
-About half of the `void`s are split-router `navigate` calls. The runner settles every navigation through a resolve-only deferred, so they don't reject. The rest are self-handling calls, each with a reason.
-
-Counts in this PR: `await` 14 (7 in tests), `return` 0, `.catch` 32, `void` 90, restructured 13.
+Await operations that determine completion and use existing error reporting for asynchronous failures. Use explicit `void` for nonrejecting or self-handling calls. In `themeUtils.ts`, report clipboard success only after the write completes.
 
 ## How it was found
 
@@ -126,16 +116,10 @@ _not recorded_
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `apps/web/src/components/app/sidebar-next/list-nav.test.tsx`
-- `apps/web/src/components/app/split-layout/tests/stacked-panes.test.ts`
-- `apps/web/src/features/block-database/browser-test/document.browser.e2e.ts`
-- `apps/web/src/features/block-spreadsheet/primitives/create-grid-controller.test.ts`
-- `apps/web/src/features/block-spreadsheet/primitives/create-range-move.test.ts`
-- `apps/web/src/features/email-compose/primitives/attachment-persistence.test.ts`
-- `apps/web/src/features/email-compose/primitives/send-schedule.test.ts`
+Update affected navigation and mutation tests to await completion without changing their assertions.
 
 ## Prior art
 
-_not recorded_
+- [#8259](https://github.com/macro-inc/macro/pull/8259): Prior batch of the same floating-promise cleanup.
+- [#8258](https://github.com/macro-inc/macro/pull/8258): Earlier batch of the same cleanup.
+- [#8257](https://github.com/macro-inc/macro/pull/8257): Established the promise-handling approach used by this batch.

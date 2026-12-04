@@ -10,7 +10,7 @@ paths:
   - "js/app/packages/queries/soup/normalized-cache/operations.test.ts"
   - "js/app/packages/queries/soup/normalized-cache/operations.ts"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(soup): items not updating optimistically
@@ -19,15 +19,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Some list items did not reflect optimistic updates.
 
 ## Root cause
 
-_not recorded_
+The list cache operations targeted `soupKeys.items._def` while active queries used `soupKeys.astItems._def`.
 
 ## Fix
 
-_not recorded_
+Use the AST list key in `queries/soup/normalized-cache/operations.ts` and import invalidation. Cancel and invalidate matching AST list queries during bulk copy in `macro-entity/src/queries/dss.ts`.
 
 ## How it was found
 
@@ -35,10 +35,8 @@ _not recorded_
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `js/app/packages/queries/soup/normalized-cache/operations.test.ts`
+Update the list cache seed and dependent query keys in `normalized-cache/operations.test.ts`.
 
 ## Prior art
 
-_not recorded_
+None found.

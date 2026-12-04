@@ -12,7 +12,7 @@ paths:
   - "apps/web/src/features/inbox-view/components/HomeChatStart.tsx"
   - "docs/AGENT_GUIDE/ai-chat.md"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(input): fix vertical stability
@@ -21,15 +21,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Opening repository settings could disturb the vertical position of the composer and greeting.
 
 ## Root cause
 
-_not recorded_
+`ChatComposer.tsx` rendered repository settings above the input, and the new-chat layouts reserved a centered greeting row.
 
 ## Fix
 
-_not recorded_
+`ChatComposer.tsx` renders the settings drawer after the input, and `agents-view.css` styles it as a footer. The Agents and Home layouts anchor their greeting above center.
 
 ## How it was found
 
@@ -37,10 +37,8 @@ _not recorded_
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `apps/web/src/features/agents-view/components/ChatComposer.test.tsx`
+`apps/web/src/features/agents-view/components/ChatComposer.test.tsx` checks that the settings follow the input without remounting the editor.
 
 ## Prior art
 
-_not recorded_
+None found.

@@ -7,7 +7,7 @@ crates: []
 paths:
   - "js/app/packages/block-channel/component/MessageList/MessageList.tsx"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix: channel scrolling feels off
@@ -16,15 +16,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Channel scrolling could reflect the transient position during the initial jump. The Jump to Latest control could also appear before that jump had finished.
 
 ## Root cause
 
-_not recorded_
+`MessageList` in `js/app/packages/block-channel/component/MessageList/MessageList.tsx` initialized `isNearBottom` to false and processed virtual-list scroll events during positioning. It deferred scrolling to the last message or to a target index with a zero-delay timer.
 
 ## Fix
 
-_not recorded_
+The two positioning branches call `scrollToIndex` directly. `MessageList` assumes it is near the bottom until the first scroll ends and suppresses scroll handling and Jump to Latest until then.
 
 ## How it was found
 
@@ -32,8 +32,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

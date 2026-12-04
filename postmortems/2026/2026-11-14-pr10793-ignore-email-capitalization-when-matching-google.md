@@ -15,7 +15,7 @@ paths:
   - "services/authentication_service/src/api/oauth2/account_link.rs"
   - "services/authentication_service/src/api/oauth2/account_link/test.rs"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(auth): ignore email capitalization when matching Google links
@@ -24,19 +24,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+A mixed-case Google address could prevent reconnecting an inbox or retrieving its token.
 
 ## Root cause
 
-Google can return capitalized email addresses while Macro stores them in lowercase. Exact comparisons then miss an existing FusionAuth link, dropping fresh reconnect grants and preventing token lookup.
+Google link display names preserved capitalization, while Macro stored lowercase addresses and the link lookup used exact matching.
 
 ## Fix
 
-- Match link email addresses without ASCII case sensitivity during grant replacement, token lookup, removal, and relocation.
-- Preserve user and identity-provider scoping and distinguish different inboxes and aliases.
-- Add regression coverage for reconnecting, retrieving the correct inbox token, and removing a link with mixed capitalization.
-
-[Agent session](https://macro.com/app/agent/d6c004db-fadc-59fc-a278-7f1636a52943)
+The authentication service compares link addresses with ASCII case folding during grant replacement, lookup, removal, and relocation. It retains user and provider scoping.
 
 ## How it was found
 
@@ -44,8 +40,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+`services/authentication_service/src/api/internal/google_access_token/test.rs`, `internal/remove_link/test.rs`, and `oauth2/account_link/test.rs` cover mixed-case lookup, removal, and reconnection.
 
 ## Prior art
 
-_not recorded_
+None found.

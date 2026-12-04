@@ -12,7 +12,7 @@ paths:
   - "apps/web/src/features/next-soup/core/search-query.ts"
   - "docs/agent-guide/search.md"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(search): list calendar events for type:calendar alone
@@ -21,15 +21,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Searching for Calendar alone could show no results even though events existed.
 
 ## Root cause
 
-_not recorded_
+Feed compilation excluded calendar events when no event ID was supplied, and the Calendar type's seed did not override that exclusion.
 
 ## Fix
 
-_not recorded_
+`search-operator-filters.ts` tracks when type selection explicitly includes Calendar and keeps that target open in the feed query. The search query tests distinguish the type-only and other filter cases.
 
 ## How it was found
 
@@ -37,11 +37,8 @@ _not recorded_
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `apps/web/src/features/next-soup/core/search-operator-filters.test.ts`
-- `apps/web/src/features/next-soup/core/search-query.test.ts`
+`apps/web/src/features/next-soup/core/search-operator-filters.test.ts` and `search-query.test.ts` cover type-only Calendar queries.
 
 ## Prior art
 
-_not recorded_
+None found.

@@ -11,7 +11,7 @@ paths:
   - "services/ai-editing-worker/src/ai-editing/doc/doc.test.ts"
   - "services/ai-editing-worker/src/ai-editing/doc/doc.ts"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(ai-editing): let move place images and other decorator blocks
@@ -20,27 +20,24 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+An AI edit could fail with `No block-level node` when moving an image, divider, or video or placing another block beside it.
 
 ## Root cause
 
-`editor.move` only resolved ElementNodes, so moving an image, divider, or video — or moving anything after/before one — failed with `No block-level node`. A prod section reorder spent ~40s of its 55s in coder retries that recreated the image by hand.
+`moveNode` used block resolution that accepted only `ElementNode` instances.
 
 ## Fix
 
-`moveNode` resolves and places nodes with the same `anchor()`/`place()` the insert path already uses for decorator blocks. The now-unused `$moveBlock`, `$appendBlock`, and `$prependBlock` helpers are removed. Regression test in `doc.test.ts`.
+`doc.ts` uses the existing `anchor` and `place` logic to move decorator nodes and use them as targets. `blocks.ts` drops the unused move helpers.
 
 ## How it was found
 
-_not recorded_
+A production section reorder spent much of its run retrying and recreating an image.
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `services/ai-editing-worker/src/ai-editing/ai-toolkit/blocks.test.ts`
-- `services/ai-editing-worker/src/ai-editing/doc/doc.test.ts`
+`doc.test.ts` covers moving an image and moving blocks before and after it.
 
 ## Prior art
 
-_not recorded_
+None found.

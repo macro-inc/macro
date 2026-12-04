@@ -7,7 +7,7 @@ crates: []
 paths:
   - "nix/tauri-desktop.nix"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix linux desktop TLS backend packaging
@@ -16,15 +16,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+The Linux desktop webview could not establish HTTPS connections.
 
 ## Root cause
 
-_not recorded_
+The packaged runtime lacked a GIO TLS backend.
 
 ## Fix
 
-This PR adds the missing TLS implementation to the linux desktop runtime such that the macro desktop app webview is able to create https connections.
+`nix/tauri-desktop.nix` includes `glib-networking` in the runtime. The desktop wrapper exposes its module path through `GIO_EXTRA_MODULES`.
 
 ## How it was found
 
@@ -32,8 +32,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

@@ -8,7 +8,7 @@ crates:
 paths:
   - "apps/marketing/src/app/routes/RouteDownload.tsx"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(marketing): change /download page to coming soon
@@ -25,7 +25,7 @@ _not recorded_
 
 ## Fix
 
-Changes the `/download` page on the marketing site to show a "coming soon" message instead of the actual download functionality.
+Replace desktop installer actions on the marketing download page with a Coming Soon heading and metadata. Remove platform detection and release lookups from `RouteDownload.tsx`.
 
 ## How it was found
 
@@ -33,8 +33,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+- [#7638](https://github.com/macro-inc/macro/pull/7638): Added the platform-specific installer behavior that the page now removes.

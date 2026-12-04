@@ -7,7 +7,7 @@ crates: []
 paths:
   - "js/app/packages/notifications/components/MarkMessageNotifications.tsx"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(channel): mark message notification viewed when it arrives after mount
@@ -16,26 +16,24 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Opening a channel after a cold start could leave its unread badge visible when the notification arrived through pagination after mount.
 
 ## Root cause
 
-_not recorded_
+In `js/app/packages/notifications/components/MarkMessageNotifications.tsx`, the mount-only cache lookup fell back to a websocket subscription that did not observe query results.
 
 ## Fix
 
-`MarkMessageNotifications` used `onMount`, which ran exactly once: it looked for a matching notification in the cache and, if missing, fell back to a websocket-only subscription. That fallback never fires for notifications that land in the cache via the subsequent paginated query fetch (cold start / full refresh), so `viewed_at` stayed null until the user reloaded the app.
-
-Switch to `createEffect` with a `marked` guard so the mark-as-read happens as soon as the notification appears in the reactive `notifications()` memo — whether it came from the query or a websocket push.
+Use a reactive effect over the notifications memo. Mark the matching unseen notification when it becomes available and guard against repeated writes.
 
 ## How it was found
 
-_not recorded_
+The PR body records a cold-start reproduction involving a message received while the app was closed.
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+- [#2482](https://github.com/macro-inc/macro/pull/2482): previously fixed channel message notification read status.

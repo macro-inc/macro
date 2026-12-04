@@ -84,7 +84,7 @@ paths:
   - "services/authentication_service/src/server.rs"
   - "tooling/xtask/crates/xtask_local/src/local/local_env.rs"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(computers): unique Stripe keys, agent hand-off retries and change-in-flight retry
@@ -93,40 +93,25 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Computer purchases could wait on a failed or pending billing removal, and agent startup could fail after a lost handoff message.
 
 ## Root cause
 
-Follow-ups to the Firecracker computers change (#11134), found in review and in testing on a private stack:
-
-- A computer's Stripe item removal was keyed by its effect id, and effect ids come from each database's own sequence. Two environments on one Stripe account (local, private and dev stacks) could send the same key with other parameters. Stripe refused it (`400 idempotency_error`), the change stayed pending, and every later change on the team's subscription waited on it.
-- A charge queued behind another subscription change waited out the billing backoff (30 s, doubling). A release followed by a buy waited 464 s for its payment.
-- The agent hand-off went over a fire-and-forget bus. One lost message could fail an agent's start, and two failures in a row released and refunded the computer.
-- An agent computer whose macrod can't take the `ApplyAgent` message waited out the full start deadline before failing.
+Removal keys could collide across environments sharing a billing account. Purchases waited through billing backoff, and agent handoff used fire-and-forget delivery without capability confirmation.
 
 ## Fix
 
-```
-macrod dials ── x-macro-runtime-accepts: agents-changed,apply-agent
-                     │
-          harness presence ── RuntimeAccepts { apply_agent }
-                     │
-   operator.macrod_connected(harness, apply_agent)
-        ├── apply-agent ─────► MacrodConnected ─► DeliverAgent (+ AgentRedeliver every 20 s until online)
-        └── no apply-agent ──► MacrodConnectedWithoutAgentHandOff ─► Failure::AgentUnsupported, pages
-
-billing worker: Charge ── Stripe 409 (change in flight) ── BillingError::ChangeInFlight
-                     └── defer_effect(now + 5 s), no attempt spent
-```
+Use distinct billing removal keys and retry queued subscription changes promptly. Retry agent handoff and advertise the apply-agent capability through runtime presence so unsupported runners fail early.
 
 ## How it was found
 
-_not recorded_
+Review and testing on a private stack found the billing and handoff failures.
 
 ## Prevention
 
-_not recorded_
+`crates/agent_harness/src/inbound/runtime_gateway/test.rs` and `outbound/runtime_registry/test.rs` cover runtime capabilities and presence.
 
 ## Prior art
 
-_not recorded_
+- [#11134](https://github.com/macro-inc/macro/pull/11134): It introduced the computer flow under test.
+- [#10642](https://github.com/macro-inc/macro/pull/10642): It addressed pending billing changes and idempotent removal retries.

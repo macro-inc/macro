@@ -18,7 +18,7 @@ paths:
   - "js/app/tauri/src-tauri/Cargo.toml"
   - "js/bun.lock"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix[mobile]: restructure push notification navigation
@@ -31,11 +31,11 @@ _not recorded_
 
 ## Root cause
 
-_not recorded_
+`PushNotification.tsx` handled a notification tap by navigating to a temporary notification route that resolved the ID inside a split.
 
 ## Fix
 
-_not recorded_
+The push handler validates the ID and records it in `notification-navigation-intent.ts`. `PendingNotificationNavigationEffect.tsx` waits for a split manager before consuming the ID and opening the notification, and the temporary route is removed.
 
 ## How it was found
 
@@ -43,8 +43,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+- [#1708](https://github.com/macro-inc/macro/pull/1708): Earlier mobile notification navigation fix.

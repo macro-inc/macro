@@ -16,7 +16,7 @@ paths:
   - "apps/web/src/lib/core/util/oklchToRgb.ts"
   - "docs/AGENT_GUIDE/surfaces.md"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(colors): fix invisible default color canvas, cleanup bg-message
@@ -25,15 +25,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+A neutral default color could be invisible on the canvas.
 
 ## Root cause
 
-_not recorded_
+`oklchToRgb.ts` did not interpret the OKLCH `none` hue in neutral colors.
 
 ## Fix
 
-_not recorded_
+The color converter maps the missing hue to zero. The patch also replaces the old message background token in call, email, search, and debug surfaces.
 
 ## How it was found
 
@@ -41,11 +41,8 @@ _not recorded_
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `apps/web/src/features/email-message/components/message-card.test.tsx`
-- `apps/web/src/lib/core/util/oklchToRgb.test.ts`
+`apps/web/src/lib/core/util/oklchToRgb.test.ts` checks neutral colors and numeric hue conversion. `apps/web/src/features/email-message/components/message-card.test.tsx` updates coverage for the message surface.
 
 ## Prior art
 
-_not recorded_
+None found.

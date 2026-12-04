@@ -13,7 +13,7 @@ paths:
   - "services/calendar_service/AGENTS.md"
   - "services/calendar_service/src/config.rs"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(calendar): let the projection relay alone publish an Outlook copy's changes
@@ -22,23 +22,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+An Outlook calendar edit could publish two change events and trigger duplicate search indexing.
 
 ## Root cause
 
-A Macro write to an Outlook event published its change to the `macro.calendar` topic twice. The mutation path published right after the write, and the projection relay published the `calendar_projection_outbox` row that the same write queued a relay round later. The topic's consumer, search indexing, re-read and reindexed the event twice, and counts on the topic overstated Outlook edits.
-
-The relay already announces every Outlook change to the topic and to viewers, whatever wrote it. The previous change stopped the mutation path's duplicate viewer refresh for Outlook copies; this one does the same for its topic event.
+The Outlook mutation published directly and also enqueued a projection outbox row whose relay published the same change later.
 
 ## Fix
 
-```
-before   write ──► persist ──► topic (mutation) + refresh (Google only)
-                     └──► outbox row ──► relay ──► topic + refresh
-
-after    write ──► persist ──► outbox row ──► relay ──► topic + refresh   (Outlook)
-         write ──► persist ──► topic + refresh                            (Google, unchanged)
-```
+Remove direct publication for Outlook copies in `calendar_events/src/domain/mutations.rs`. Let the projection relay publish and refresh Outlook changes, while Google copies keep their existing mutation path.
 
 ## How it was found
 
@@ -46,8 +38,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+Update `crates/calendar_events/src/domain/mutations/test.rs` for the provider-specific event behavior.
 
 ## Prior art
 
-_not recorded_
+- [#11259](https://github.com/macro-inc/macro/pull/11259): It removed the duplicate viewer refresh from the same Outlook mutation flow.

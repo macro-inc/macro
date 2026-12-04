@@ -15,7 +15,7 @@ paths:
   - "apps/web/src/features/property/side-panel/properties/EntityCollectionProperty.tsx"
   - "apps/web/src/features/property/utils/copy-entity-references.ts"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(property): keep references the user didn't touch when editing a multi-entity value
@@ -24,34 +24,24 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Removing one chip and then adding a reference in a multi-entity property could silently drop an untouched reference.
 
 ## Root cause
 
-Editing a multi-entity property could remove a reference the user never touched. Remove one chip from a side-panel collection, then add something with the picker: a reference that sat after the removed one was gone from the saved value. Nothing warned about it.
-
-The server and every response were correct after the removal. The loss was in the client. A property read from a query is a store, and an update rewrites the objects of its reference list in place: when the first of three references is removed, the object that held the second now holds the third. Three places kept those store objects after a save and read them again later:
-
-- the collection row's accepted values, shown until the query reflects the save;
-- `Property.Root`'s pick, shown until the source catches up;
-- the entity pickers' staged selection.
-
-After the update the kept list read "second, third" as "third, third". The row showed one chip twice, its copy never matched the query again so it was never dropped, the picker opened from it with the missing reference unchecked, and the next save wrote that to the server.
-
-It does not depend on how the value was written or on the reference's type. It needs a list with an item after the removed one.
+Collection and picker state retained reactive list item objects. A query update reused those objects for different references after the removal shifted their positions.
 
 ## Fix
 
-References kept past the next update are now plain copies, made by one small helper (`utils/copy-entity-references.ts`) at each place that keeps them. The store is left alone; nothing else about saving changes.
+`copy-entity-references` snapshots references before state retains them. `Root.tsx`, `entity-property-editor.tsx`, and `EntityEditor.tsx` use the copies for pending values and staged selection.
 
 ## How it was found
 
-_not recorded_
+API responses still contained the expected references after removal, which localized the loss to the client.
 
 ## Prevention
 
-Two regression tests drive a store-backed property through a removal and an in-place update, one through the collection row and one through `Property.Root`. Both fail on `main` with the loss (`doc,doc` where `task,doc` is expected). The picker and the list editor use the same helper and have no test of their own.
+`property/core/Root.test.tsx` and `EntityCollectionProperty.test.tsx` cover retention across query updates.
 
 ## Prior art
 
-_not recorded_
+None found.

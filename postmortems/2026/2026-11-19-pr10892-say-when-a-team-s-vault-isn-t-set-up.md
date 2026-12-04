@@ -60,7 +60,7 @@ paths:
   - "tooling/xtask/crates/xtask_local/src/local/passwords_vault.rs"
   - "tooling/xtask/crates/xtask_local/src/local/passwords_vault/test.rs"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(passwords): say when a team's vault isn't set up
@@ -69,18 +69,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Vault actions for a team without a provisioned vault showed generic server errors, including on every failed import item.
 
 ## Root cause
 
-A team whose OpenBao namespace was never created fails every vault call. OpenBao answers team login with 404 `Namespace`, which was mapped to `Error::Unavailable`, so an import reported every item as "Server error: couldn't save to the vault". Locally, nothing provisions a team at all unless someone runs `bootstrap.py` by hand.
+The OpenBao adapter treated the missing-namespace response during team login as general unavailability.
 
 ## Fix
 
-- **Backend (`crates/passwords`):** a missing namespace at team login (and only there) becomes `Error::NotProvisioned`. A 404 for a missing item stays `NotFound`. Every passwords route returns HTTP 409 with code `vault_not_provisioned`; the 409 description in the utoipa responses says so. Import items report `vault_not_provisioned`. The `passwords.openbao.authenticate` span now carries `team_id` and `outcome=not_provisioned`. Tests: a fake OpenBao HTTP server (missing namespace gives NotProvisioned; missing item stays not found; other login failures stay unavailable), the import service with a fake provider, and the inbound status/code table.
-- **Web:** the passwords client maps the code to a typed `notProvisioned` failure and to a non-retryable `not_provisioned` import reason. The vault view shows "This team's vault isn't set up yet." The import result groups those items under that reason and never resends them.
-- **Local stopgap (`xtask_local`, `infra/local/openbao`):** after the stack is up, every existing team is provisioned through the idempotent `bootstrap.py`, which now takes `--team-id` repeatedly and keeps its loopback guard. For a team created later, run `just passwords_provision [--instance <name>]`. It is documented in the OpenBao README and in running-locally.
-- Regenerated `openapi.json`, zod and the SDK storage types.
+The adapter maps that login response to `NotProvisioned` and the password routes return `vault_not_provisioned`. The web vault and import flow display a setup-specific explanation.
 
 ## How it was found
 
@@ -88,13 +85,8 @@ _not recorded_
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `apps/web/src/features/passwords/tests/fake-source.ts`
-- `apps/web/src/features/passwords/tests/import-dialog.test.tsx`
-- `apps/web/src/features/passwords/tests/import.test.ts`
-- `apps/web/src/features/passwords/tests/source.test.ts`
+`crates/passwords/src/outbound/openbao/test/not_provisioned.rs` checks the distinction, and `apps/web/src/features/passwords/tests/import-dialog.test.tsx` covers import feedback.
 
 ## Prior art
 
-_not recorded_
+None found.

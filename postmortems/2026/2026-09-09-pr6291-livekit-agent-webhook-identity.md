@@ -11,7 +11,7 @@ paths:
   - "crates/call/src/outbound/livekit_rtc_client.rs"
   - "crates/call/src/outbound/livekit_rtc_client/test.rs"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(calls): livekit agent webhook identity
@@ -20,15 +20,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Call participant webhooks could fail when a transcription agent joined with a non-user identity.
 
 ## Root cause
 
-_not recorded_
+The parser in `crates/call/src/outbound/livekit_rtc_client.rs` propagated a user-ID parse error for non-user identities that fell outside the special case.
 
 ## Fix
 
-_not recorded_
+The webhook parser retains valid user identities and treats other participant identities as absent. The event can continue without a user identity for an agent.
 
 ## How it was found
 
@@ -36,8 +36,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+`crates/call/src/outbound/livekit_rtc_client/test.rs` checks that agent join events are accepted and user join events retain the parsed identity.
 
 ## Prior art
 
-_not recorded_
+None found.

@@ -7,7 +7,7 @@ crates: []
 paths:
   - "js/app/packages/entity/src/components/DisplayName.tsx"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(entity): fix non-reactive display name usage
@@ -16,15 +16,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+The rendered display name could stay stale after the component received a different ID.
 
 ## Root cause
 
-_not recorded_
+`DisplayName.tsx` called `useDisplayNameParts(tryMacroId(props.id))` before the reactive computation.
 
 ## Fix
 
-_not recorded_
+`DisplayName.tsx` reads `props.id` inside the computation that renders the name. The display-name lookup now reruns when the ID changes.
 
 ## How it was found
 
@@ -32,8 +32,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

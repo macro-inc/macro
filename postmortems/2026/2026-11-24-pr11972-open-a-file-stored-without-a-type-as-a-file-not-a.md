@@ -15,7 +15,7 @@ paths:
   - "apps/web/src/features/crm/views/item-detail.test.tsx"
   - "apps/web/src/features/crm/views/item-detail.tsx"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(crm): open a file stored without a type as a file, not a note
@@ -24,15 +24,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Opening a file without a stored type from a CRM record could lead to a Markdown display error.
 
 ## Root cause
 
-_not recorded_
+The CRM route and viewer defaulted an absent file type to `md`.
 
 ## Fix
 
-A document stored without a file type, such as some imported email attachments, opened from a record's Files tab in the Markdown viewer and showed "This document couldn't be displayed", because Customers filled the missing type with `md`. The item URL, the route's claim and reference, and the item viewer now take the type through `fileTypeToBlockName`, so such a file opens in the unknown-file (download) view as it does everywhere else; notes store `md` and still open as notes. A Customers item URL typed without a file type now opens that same unknown-file view instead of guessing Markdown.
+Use `fileTypeToBlockName` in the CRM route, claim, and viewer. Missing types now use the downloadable unknown-file view, while stored Markdown still opens as a note.
 
 ## How it was found
 
@@ -40,13 +40,8 @@ _not recorded_
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `apps/web/src/features/crm/crm-route.test.ts`
-- `apps/web/src/features/crm/route-adapter.test.tsx`
-- `apps/web/src/features/crm/route-views.test.tsx`
-- `apps/web/src/features/crm/views/item-detail.test.tsx`
+Update `apps/web/src/features/crm/crm-route.test.ts`, `route-adapter.test.tsx`, `route-views.test.tsx`, and `views/item-detail.test.tsx` for untyped files.
 
 ## Prior art
 
-_not recorded_
+- [#11960](https://github.com/macro-inc/macro/pull/11960): It introduced opening record files in their own viewer.

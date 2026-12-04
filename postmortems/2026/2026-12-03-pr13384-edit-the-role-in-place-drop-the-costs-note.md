@@ -11,7 +11,7 @@ paths:
   - "apps/web/src/features/teammate-sidebar/views/panes/costs-pane.tsx"
   - "apps/web/src/lib/i18n/locales/en/teammate-sidebar.ts"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(teammate-sidebar): edit the role in place, drop the Costs note
@@ -20,34 +20,24 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Editing a teammate's role moved the text into a taller field. The empty role placeholder was long, and the Costs pane showed redundant copy.
 
 ## Root cause
 
-Feedback on the teammate side panel:
-- Clicking the teammate's role opened a taller, padded box, which moved the text.
-- The empty-role placeholder was long.
-- The Costs pane showed the line "Actual AI model usage at API prices.", which isn't needed.
+The edit state used a padded text field with different geometry from the read-only role line.
 
 ## Fix
 
-- The role field is now a bare one-line `textarea`, set exactly like the line it replaces: same font size, line height, horizontal padding and centring.
-  - It sits in the same place and grows only when the role wraps.
-  - A soft hover background shows it is being edited.
-- The placeholder is "Add role".
-- The Costs note is removed.
-- Browser tests check that opening the field leaves the line's position below the name and its height unchanged, on desktop and phone, and that an empty role shows "Add role".
+Use a one-line textarea with matching typography and positioning in `teammate-identity.tsx`, growing it only when text wraps. Shorten the placeholder to “Add role” and remove the Costs note.
 
 ## How it was found
 
-_not recorded_
+Feedback on the teammate side panel identified the editing shift and copy.
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `apps/web/src/features/teammate-sidebar/browser-test/sidebar.browser.e2e.ts`
+Cover layout and the empty placeholder at desktop and phone widths in `apps/web/src/features/teammate-sidebar/browser-test/sidebar.browser.e2e.ts`.
 
 ## Prior art
 
-_not recorded_
+None found.

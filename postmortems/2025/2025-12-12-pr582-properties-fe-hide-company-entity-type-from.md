@@ -8,7 +8,7 @@ paths:
   - "js/app/packages/core/component/Properties/hooks/usePropertySelection.ts"
   - "js/app/packages/core/component/Properties/utils/display.ts"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix [properties-fe] - hide company entity type from property creation and selection
@@ -17,15 +17,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+The property picker offered existing Company entity properties before support for that type was implemented.
 
 ## Root cause
 
-_not recorded_
+The filter in `Properties/hooks/usePropertySelection.ts` checked IDs and existing selections but did not exclude `COMPANY`.
 
 ## Fix
 
-fix [properties-fe] - hide company entity type from property creation and selection
+The selection filter now excludes properties with `specific_entity_type` set to `COMPANY`. In `Properties/utils/display.ts`, the commented creation option is annotated as unimplemented.
 
 ## How it was found
 
@@ -33,8 +33,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

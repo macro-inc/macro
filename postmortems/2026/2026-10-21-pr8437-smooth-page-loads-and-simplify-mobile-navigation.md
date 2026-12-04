@@ -16,7 +16,7 @@ paths:
   - "apps/marketing/src/features/setup/cream-preview.css"
   - "docs/agent-guide/README.md"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(marketing): smooth page loads and simplify mobile navigation
@@ -25,18 +25,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Cold visits to marketing product pages could briefly show only the header. Mobile showed a redundant menu caret.
 
 ## Root cause
 
-Cold visits to product pages briefly replaced page content with only the header while the lazy route loaded. Mobile navigation also showed an unnecessary second caret control, and light hero backgrounds lacked definition.
+A lazy route replaced the prerendered body before its code and styles were available. The mobile header rendered two menu affordances.
 
 ## Fix
 
-- Load the requested product route and its styles before replacing prerendered content, with a delayed-load regression test.
-- Use one mobile hamburger to open navigation, retain keyboard focus behavior, and keep the logo morph on desktop only.
-- Reuse the hero wallpaper in warm stone tones with a softer light-theme shadow.
-- Update the navigation and browser verification documentation.
+Keep prerendered content until the requested product route and styles are ready. Use one hamburger on mobile and adjust the light hero styling.
 
 ## How it was found
 
@@ -44,11 +41,8 @@ _not recorded_
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `apps/marketing/src/app/main/index.test.tsx`
-- `apps/marketing/src/features/marketing/components/SiteHeader.test.tsx`
+Cover delayed route loading in `apps/marketing/src/app/main/index.test.tsx` and menu behavior in `SiteHeader.test.tsx`.
 
 ## Prior art
 
-_not recorded_
+None found.

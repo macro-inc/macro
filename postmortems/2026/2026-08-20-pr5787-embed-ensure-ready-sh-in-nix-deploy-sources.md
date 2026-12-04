@@ -9,7 +9,7 @@ paths:
   - "crates/agent_harness/src/outbound/provision.rs"
   - "nix/cloud-storage.nix"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(agent_harness): embed ensure_ready.sh in nix deploy sources
@@ -18,29 +18,24 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+The Nix deploy build for the agent harness failed to compile because its readiness script was absent.
 
 ## Root cause
 
-_not recorded_
+`nix/cloud-storage.nix` filtered out shell scripts, including the file embedded by `include_str!` in `provision.rs`.
 
 ## Fix
 
-- Include `.sh` in the Nix `assetFilter` so the readiness script survives source pruning
-- Resolve the script from `CARGO_MANIFEST_DIR` instead of a path relative to `provision.rs`
+Include `.sh` files in the Nix asset filter. Resolve the embedded script from `CARGO_MANIFEST_DIR` so the crate can find it in the filtered tree.
 
 ## How it was found
 
-_not recorded_
+The deploy derivation reported the missing embedded script during compilation.
 
 ## Prevention
 
-- Not run (requested no validation)
-
-
-
-<div><a href="https://cursor.com/agents/bc-0928dcec-cbb3-4347-b2a4-32e58eab7841?cursor_ref=pr_footer&cursor_cta=open_in_web"><picture><source media="(prefers-color-scheme: dark)" srcset="https://cursor.com/assets/images/open-in-web-dark.png"><source media="(prefers-color-scheme: light)" srcset="https://cursor.com/assets/images/open-in-web-light.png"></picture></a>&nbsp;<a href="https://cursor.com/background-agent?bcId=bc-0928dcec-cbb3-4347-b2a4-32e58eab7841&cursor_ref=pr_footer&cursor_cta=open_in_cursor"><picture><source media="(prefers-color-scheme: dark)" srcset="https://cursor.com/assets/images/open-in-cursor-dark.png"><source media="(prefers-color-scheme: light)" srcset="https://cursor.com/assets/images/open-in-cursor-light.png"></picture></a>&nbsp;</div>
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

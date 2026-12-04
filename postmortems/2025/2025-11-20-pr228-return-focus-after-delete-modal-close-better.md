@@ -12,7 +12,7 @@ paths:
   - "js/app/packages/core/hotkey/hotkeys.ts"
   - "js/app/packages/core/util/sleep.ts"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(multi-select): return focus after delete modal close, better conditional checking
@@ -21,15 +21,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+After the delete modal closed, keyboard focus did not return to the entity list. The Mark done shortcut could remain available for selections that could not use it.
 
 ## Root cause
 
-_not recorded_
+In `SoupContext.tsx`, the post-delete flow updated the selected and highlighted IDs without focusing the virtualized row. The Mark done shortcut only checked whether the list was being viewed.
 
 ## Fix
 
-_not recorded_
+The delete flow scrolls the next row into view and waits two animation frames before attempting to focus it. The Mark done shortcut now checks the action registry against the selected entities, and the command menu uses a shared selection-modification tag.
 
 ## How it was found
 
@@ -37,8 +37,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+- [#201](https://github.com/macro-inc/macro/pull/201): It addressed which row the same entity list selects after a deletion.

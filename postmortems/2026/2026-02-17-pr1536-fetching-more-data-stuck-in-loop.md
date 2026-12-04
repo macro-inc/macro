@@ -8,7 +8,7 @@ paths:
   - "js/app/packages/app/component/next-soup/soup-view/soup-view.tsx"
   - "js/app/packages/app/component/next-soup/use-element-item-count.ts"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(soup): fetching more data stuck in loop
@@ -17,15 +17,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Soup could get stuck fetching more pages when the filtered rows did not fill the viewport.
 
 ## Root cause
 
-_not recorded_
+`SoupViewList` in `js/app/packages/app/component/next-soup/soup-view/soup-view.tsx` retriggered fetching from an effect that compared filtered row count with estimated viewport capacity.
 
 ## Fix
 
-_not recorded_
+`SoupViewList` requests more data when the row at 80 percent of the list is rendered. It removes the viewport-size effect and deletes the unused `use-element-item-count.ts` hook.
 
 ## How it was found
 
@@ -33,8 +33,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

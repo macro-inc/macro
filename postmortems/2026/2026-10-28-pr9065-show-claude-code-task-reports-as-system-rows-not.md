@@ -39,7 +39,7 @@ paths:
   - "docs/agent-guide/ai-chat.md"
   - "packages/sdk/generated/agent-fold/index.ts"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(agents): show Claude Code task reports as system rows, not prompts
@@ -48,26 +48,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Background task reports in native Claude Code sessions appeared as user prompt bubbles containing raw XML.
 
 ## Root cause
 
-Macro task: MACRO-01a18417-69f8-76aa-bb48-53b62ee44dcc
-
-When a background command, subagent, or monitor started by Claude Code finishes, Claude Code hands the agent a `<task-notification>` report as a user turn. In native Herdr sessions the transcript reader forwarded that line as an ordinary user chunk, so the session showed a prompt bubble full of raw XML (task id, tool-use id, output-file path, status, summary).
+`claude_fold` forwarded task notification lines as user chunks without carrying their `origin.kind` into the folded metadata.
 
 ## Fix
 
-Claude Code's transcript tags these lines with `origin: {kind: "task-notification"}`. The fold classifies on that tag, not on the text, so a person who types the same XML still sees their own prompt.
-
-```
-transcript line {type:user, origin:{kind:task-notification}, content:"<task-notification>…"}
-  claude_fold ─► user_message_chunk + _meta.claudeCode.origin = "task-notification"
-  agent_fold  ─► agent message part task_notification {status, summary, event}
-  web         ─► one-line ActionLine row in the agent reply (red when failed)
-```
-
-Only the display changes. Claude Code's own transcript, which the agent reads, keeps the full report.
+`claude_fold` preserves the origin, and `agent_fold` classifies tagged reports into task notification parts. `TaskNotificationPart.tsx` renders them as compact action rows in the agent response.
 
 ## How it was found
 
@@ -75,13 +64,8 @@ _not recorded_
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `apps/web/src/features/block-agent/browser-test/main.tsx`
-- `apps/web/src/features/block-agent/browser-test/notifications.browser.e2e.ts`
-- `apps/web/src/features/block-agent/browser-test/session.ts`
-- `apps/web/src/features/block-agent/component/parts/TaskNotificationPart.test.tsx`
+`crates/folds/agent_fold/src/domain/test/task_notifications.rs` tests classification. `apps/web/src/features/block-agent/browser-test/notifications.browser.e2e.ts` and `component/parts/TaskNotificationPart.test.tsx` cover rendering.
 
 ## Prior art
 
-_not recorded_
+None found.

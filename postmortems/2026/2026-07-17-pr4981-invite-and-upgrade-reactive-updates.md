@@ -11,7 +11,7 @@ paths:
   - "apps/web/src/features/paywall/use-checkout-completion-listener.ts"
   - "apps/web/src/routes/Root.tsx"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(teams): invite and upgrade reactive updates
@@ -28,7 +28,7 @@ _not recorded_
 
 ## Fix
 
-_not recorded_
+`sidebar.tsx` renders the first pending team invitation with Accept and Decline actions and disables both during mutations. `use-checkout-completion-listener.ts` refetches user information after checkout until an active or trialing license appears or the retry limit is reached.
 
 ## How it was found
 
@@ -36,8 +36,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

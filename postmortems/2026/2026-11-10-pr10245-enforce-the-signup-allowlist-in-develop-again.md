@@ -12,7 +12,7 @@ paths:
   - "services/authentication_service/src/config.rs"
   - "services/authentication_service/src/config/test.rs"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(auth): enforce the signup allowlist in develop again
@@ -21,33 +21,18 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+The hosted Develop auth service accepted signups outside its configured allowlist.
 
 ## Root cause
 
-Develop has accepted new accounts for any email address since #7561, which
-forced the signup-allowlist bypass on for Develop in
-`Config::signup_policy_for_environment`, whatever
-`DEVELOPMENT_BYPASS_SIGNUP_ALLOWLIST` said. The hosted dev environment should
-again be limited to `@macro.com` addresses and the configured allowlist.
+ `Config::signup_policy_for_environment` forced the bypass on for Develop regardless of
+its environment setting.
 
 ## Fix
 
-The signup policy is built once at startup and enforced by the FusionAuth
-`user.create` webhook (transactional, `AbsoluteMajority`), so every new
-FusionAuth user is checked: email codes (`/login/passwordless`, also used by
-the MCP sign-in), Google, Microsoft and other providers, FusionAuth's login
-page, and shared-mailbox relocation. `/login/passwordless` keeps its advisory
-precheck for a faster `403`.
-
-With the override gone, Develop resolves to:
-
-- bypass `false` or absent: `@macro.com` addresses plus
-  `DEVELOPMENT_SIGNUP_ALLOWLIST_JSON`; startup and the Doppler validator fail
-  if that allowlist is missing or invalid.
-- bypass `true`: every signup, as before.
-
-Production and Local still allow every signup.
+`services/authentication_service/src/config.rs` passes the configured bypass into signup
+policy. With the bypass off, Develop uses the internal domain and configured allowlist
+and fails config validation if the list is missing.
 
 ## How it was found
 
@@ -55,8 +40,9 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+`services/authentication_service/src/config/test.rs` tests Develop allow, deny, and
+missing-list behavior, plus permissive Production and Local behavior.
 
 ## Prior art
 
-_not recorded_
+- [#7561](https://github.com/macro-inc/macro/pull/7561): Introduces the forced Develop bypass.

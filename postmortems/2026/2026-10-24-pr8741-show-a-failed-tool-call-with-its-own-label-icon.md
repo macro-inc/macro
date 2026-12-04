@@ -33,7 +33,7 @@ paths:
   - "apps/web/src/lib/core/component/AI/component/tool/handler.tsx"
   - "docs/agent-guide/ai-chat.md"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(agents): show a failed tool call with its own label, icon and reason
@@ -42,43 +42,24 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+A failed agent tool call showed a raw name and generic icon and hid the failure reason.
 
 ## Root cause
 
-In an agent session, a failed Macro tool call rendered as the tool's code name with a generic wrench and "Failed" (for example `AddSharedCalendarEvent  Failed`), while the same call's success row reads "Add to calendar" with its calendar icon. It happened for every tool, Update and Delete calendar event included, and the reason the tool gave was never shown. Found on dev on October 24 while verifying #8703.
+In `MacroToolCall.tsx`, failures bypassed the registered renderer and used a summary card.
 
 ## Fix
 
-`MacroToolCall` used the registered renderer only for successful calls and dropped every failure to a summary `ToolCard` with the raw name. A failed call now goes through the same renderer, with no result and with the failure (and the tool's reason, when it gave one) in `ToolErrorContext`:
-
-```
-failed call ──► RenderTool(error = reason, no response)
-                   └─ ToolErrorContext { reason }
-                        └─ renderer's BaseTool: own label + icon, faded,
-                           "Failed ›" opens the reason
-```
-
-The reason is the error text the tool returned to the agent, or the `message` of a result that reports `success: false` (and the error code of a failed web fetch or search), which `MacroToolCall` already used to decide the call failed. It sits behind the caret on Failed, the same disclosure a successful row uses for its result, so rows stay one line in the tool window on desktop and phone.
+Send failed calls through the registered renderer with `ToolErrorContext`. Let `BaseTool` disclose the reason when present while retaining the tool-specific label and icon.
 
 ## How it was found
 
-_not recorded_
+Observed in development while verifying a calendar tool change.
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `apps/web/src/features/block-agent/component/parts/MacroToolCall.test.tsx`
-- `apps/web/src/features/block-agent/component/parts/ToolCallPart.test.tsx`
-- `apps/web/src/lib/core/component/AI/component/tool/AgentSessionActions.test.tsx`
-- `apps/web/src/lib/core/component/AI/component/tool/BookingLinks.test.tsx`
-- `apps/web/src/lib/core/component/AI/component/tool/CalendarTools.test.tsx`
-- `apps/web/src/lib/core/component/AI/component/tool/CodingAgents.test.tsx`
-- `apps/web/src/lib/core/component/AI/component/tool/GenerateImage.test.tsx`
-- `apps/web/src/lib/core/component/AI/component/tool/SendConfirmedEmail.test.tsx`
-- `apps/web/src/lib/core/component/AI/component/tool/Spreadsheet.test.tsx`
+Cover failed-call rendering in `MacroToolCall.test.tsx` and `ToolCallPart.test.tsx`.
 
 ## Prior art
 
-_not recorded_
+None found.

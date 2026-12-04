@@ -10,7 +10,7 @@ paths:
   - "js/app/packages/entity/src/extractors-notification/notification-actions.tsx"
   - "js/app/packages/entity/src/extractors-notification/notification-stacks.tsx"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(soup): restore focus on mark-done undo
@@ -19,16 +19,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Undoing Mark Done could leave the original row without the keyboard focus or highlighted selection.
 
 ## Root cause
 
-_not recorded_
+`make-mark-done-action.ts` did not capture the unified list's focused entity before the mutation. The notification-stack undo path also lacked the parent ID.
 
 ## Fix
 
-- Mark-done via the soup hotkey (`e`) now captures the focused entity id before the mutation and restores it through the undo lifecycle, so both soup state focus and DOM focus snap back to the original item whether the user clicks the toast Undo or hits `cmd+z`.
-- Mark-done on a notification stack inside an entity row now threads the parent entityId to the undo handler and, on undo, updates both the soup state's `focusedId` (which drives the orange highlight) and DOM focus so the entity re-highlights even if focus had moved elsewhere in the meantime.
+Carry a focus-restoration callback into the Mark Done mutation and invoke it on undo alongside DOM focus restoration. Pass the row entity ID from desktop and mobile notification stacks and use it to restore list state and DOM focus.
 
 ## How it was found
 
@@ -36,8 +35,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

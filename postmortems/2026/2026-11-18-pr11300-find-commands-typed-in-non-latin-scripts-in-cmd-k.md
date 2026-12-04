@@ -12,7 +12,7 @@ paths:
   - "apps/web/src/lib/core/util/fuzzy.test.ts"
   - "apps/web/src/lib/core/util/fuzzy.ts"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(command): find commands typed in non-Latin scripts in Cmd+K
@@ -21,15 +21,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Cmd+K could return no commands for names typed in non-Latin scripts and lose multiword matches in other result lists.
 
 ## Root cause
 
-_not recorded_
+`rank-command-search-items.ts` and `freshSort.ts` used uFuzzy defaults that split terms on characters outside the Latin alphabet.
 
 ## Fix
 
-Cmd+K filtered commands with uFuzzy's default options, which split a query into terms on anything but Latin letters, so a command typed by its Japanese, Chinese, Korean, Russian, Hindi or Thai name matched nothing; multi-word queries in those scripts also lost commands and documents in `freshSort`'s eligibility filter, which was built the same way. Both matchers now use uFuzzy's Unicode options, with combining marks kept inside words for Devanagari and Thai and a contraction rule that no longer cuts elided words such as "d'équipe" (the Unicode `\b` only sees ASCII letters); ASCII queries split and match exactly as before.
+Both matchers use `ANY_SCRIPT_FUZZY_OPTIONS` from `fuzzy.ts`. The options retain combining marks and match contractions without ASCII-only word boundaries.
 
 ## How it was found
 
@@ -37,11 +37,8 @@ _not recorded_
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `apps/web/src/features/command/rank-command-search-items.test.ts`
-- `apps/web/src/lib/core/util/fuzzy.test.ts`
+`apps/web/src/features/command/rank-command-search-items.test.ts` and `apps/web/src/lib/core/util/fuzzy.test.ts` cover Unicode matching.
 
 ## Prior art
 
-_not recorded_
+None found.

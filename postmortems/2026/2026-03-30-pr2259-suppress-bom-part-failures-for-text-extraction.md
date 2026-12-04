@@ -12,7 +12,7 @@ paths:
   - "rust/cloud-storage/target/lambda/document_text_extractor/bootstrap.zip"
   - "rust/cloud-storage/target/lambda/search_upload_handler/bootstrap.zip"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix: suppress bom part failures for text extraction
@@ -21,15 +21,19 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+DOCX BOM parts triggered text extraction failures and could be sent for search indexing.
 
 ## Root cause
 
-_not recorded_
+`DocumentKey::from_s3_key` required a two- or three-segment path. Content-addressed BOM
+parts have a single SHA-256 segment and no document ID.
 
 ## Fix
 
-- also prevents search upload from indexing bom parts
+`rust/cloud-storage/s3_key/src/document_key.rs` recognizes a SHA-256 key as `BomPart`
+and makes document IDs optional.
+`document_text_extractor/src/handler/extract_text_citations.rs` and
+`search_upload_handler/src/handler.rs` skip these keys.
 
 ## How it was found
 
@@ -37,8 +41,9 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+`rust/cloud-storage/s3_key/src/document_key/test.rs` adds `test_bom_part_key` for
+parsing, absent document and version IDs, and round-trip serialization.
 
 ## Prior art
 
-_not recorded_
+None found.

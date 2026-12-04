@@ -13,7 +13,7 @@ paths:
   - "apps/web/tauri/src-tauri/src/desktop_update/desktop.rs"
   - "apps/web/tauri/src-tauri/src/desktop_update/report.rs"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(desktop): compile the update check and report newer-OS skips
@@ -22,42 +22,25 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+The desktop app failed to compile on main. A machine below the updater's minimum OS also had no reported skip outcome.
 
 ## Root cause
 
-`main`'s desktop app doesn't compile. #11912 changed the native update
-`check()` to return `Result<bool, CheckError>`; #11924, branched before it
-merged, added an early `return Ok(());` for releases built for a newer macOS.
-Each passed CI alone because no pull request job compiles
-`apps/web/tauri/src-tauri` for a desktop target, and the text merged cleanly.
-
-Task: https://macro.com/app/task/01a20a02-e3d9-7b0b-b976-62a4d7db6c64
+`desktop_update/desktop.rs` added an early `Ok(())` against an older signature while another change switched the check to `Result<bool, CheckError>`.
 
 ## Fix
 
-- `desktop_update/desktop.rs`: the skip returns `Ok(true)`. The feed was read,
-  so the check counts as a success and resets the consecutive-failure count.
-- `desktop_update/report.rs`: a new `needs_newer_os` outcome carrying
-  `target_version` and the feed's `minimum_system_version`, reported before
-  the updater goes idle. Without it a Mac below the minimum reports nothing
-  and looks like it never checked.
-- `observability/native-update.ts`: the outcome becomes a
-  `native.update.check` span and a `native_update_outcome` event with
-  `native_update_target_version` and `native_update_minimum_system_version`;
-  the generated wire types are regenerated from Rust.
-- README update-telemetry section lists the new outcome.
+The newer-OS skip returns `Ok(true)` and reports the required version. `desktop_update/report.rs` and `observability/native-update.ts` carry that outcome into telemetry.
 
 ## How it was found
 
-_not recorded_
+The merged desktop target exposed the return-type mismatch missed by PR jobs.
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `apps/web/src/observability/native-update.test.ts`
+`apps/web/src/observability/native-update.test.ts` updates outcome coverage.
 
 ## Prior art
 
-_not recorded_
+- [#11912](https://github.com/macro-inc/macro/pull/11912): Changed the updater check's return type.
+- [#11924](https://github.com/macro-inc/macro/pull/11924): Added the newer-OS skip against the previous signature.

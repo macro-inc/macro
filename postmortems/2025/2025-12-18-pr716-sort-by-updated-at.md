@@ -9,7 +9,7 @@ paths:
   - "rust/cloud-storage/search_service/src/api/search/unified.rs"
   - "rust/cloud-storage/search_service/src/api/search/unified/test.rs"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(search): sort by updated at
@@ -18,15 +18,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Unified search ranked results by match score when the expected order was most recently updated first.
 
 ## Root cause
 
-_not recorded_
+`search_service/src/api/search/unified.rs` sorted the response using `UnifiedSearchResponseItem::average_score`.
 
 ## Fix
 
-Instead of sorting by the average score of search result matches we will instead sort the results by their updated at field
+Expose a common `updated_at` accessor in `models_search/src/unified.rs`. Use `sort_unified_search_results` to sort results by that timestamp in descending order.
 
 ## How it was found
 
@@ -34,8 +34,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+`test_sort_unified_search_results` in `search_service/src/api/search/unified/test.rs` verifies update-time ordering across mixed entity types.
 
 ## Prior art
 
-_not recorded_
+None found.

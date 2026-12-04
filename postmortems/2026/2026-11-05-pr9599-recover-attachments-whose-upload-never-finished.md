@@ -21,7 +21,7 @@ paths:
   - "crates/email_db_client/src/attachments/provider.rs"
   - "crates/email_db_client/src/attachments/provider/test.rs"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(email): recover attachments whose upload never finished
@@ -30,33 +30,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+An email attachment could repeatedly fail to open with Document location is not ready as a presigned URL.
 
 ## Root cause
 
-Opening an email attachment could fail with "Document location is not ready as a presigned URL" and never recover, even after a reload. Now, opening it from the email uploads the file again.
-
-An import links an attachment to its document before the bytes reach storage. If the upload or its finalization fails, the document stays pending, and every later path treats the attachment as done:
-
-- `AttachmentReadService::document` returns the linked document without checking it.
-- Sync stops offering the attachment, because the link exists.
-- A repeat import gets `presigned_url: None`, so it has nowhere to upload.
-
-Task: MACRO-4750
+Import linked the attachment to a document before upload finished. Later read and import paths treated the link as proof of upload completion.
 
 ## Fix
 
-```
-open attachment from an email
-  linked document awaiting its upload?
-    no  -> open it
-    yes -> read the bytes from the provider
-           DSS import reuses the document
-             pending and checksum matches -> new upload URL -> PUT -> finalizer marks it ready
-           any failure -> log it and open the document anyway
-```
-
-Uploading again is safe if the first upload is still running: the bytes are identical and the finalizer does nothing once a document is ready.
+In `attachment_access.rs`, retry through the provider when opening a linked document that is still awaiting its upload. In `documents/src/domain/service.rs`, let an import with matching bytes request an upload for the reused pending document.
 
 ## How it was found
 
@@ -64,11 +46,8 @@ _not recorded_
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `crates/documents/src/domain/service/tests.rs`
-- `crates/documents/src/outbound/pg_document_repo/tests.rs`
+The email attachment access tests cover reopening an attachment with a pending document.
 
 ## Prior art
 
-_not recorded_
+None found.

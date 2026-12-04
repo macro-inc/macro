@@ -10,7 +10,7 @@ paths:
   - "js/app/vitest.config.ts"
   - "rust/cloud-storage/call/src/outbound/livekit_rtc_client.rs"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(calls): change call audio to support firefox
@@ -19,15 +19,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Call recordings could fail to play in Firefox.
 
 ## Root cause
 
-_not recorded_
+The recording configuration used an audio codec that Firefox could not play in the recording format. `CallRecordingVideo` also lacked an explicit error view.
 
 ## Fix
 
-_not recorded_
+Use AAC audio in `livekit_rtc_client.rs`. Update `CallRecordingVideo.tsx` to track loaded and failed playback separately, keep the native player present, and show a fallback for an unsupported format.
 
 ## How it was found
 
@@ -35,10 +35,8 @@ _not recorded_
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `js/app/packages/block-call/component/CallRecording/CallRecordingVideo.test.tsx`
+`CallRecordingVideo.test.tsx` verifies the unsupported-format fallback while preserving the native video element.
 
 ## Prior art
 
-_not recorded_
+None found.

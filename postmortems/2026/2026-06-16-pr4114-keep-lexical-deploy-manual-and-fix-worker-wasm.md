@@ -10,7 +10,7 @@ paths:
   - ".github/workflows/release-production.yml"
   - "js/lexical-service/wrangler.jsonc"
 severity: ci
-source: backfilled
+source: enriched
 ---
 
 # fix(ci): keep lexical deploy manual and fix Worker wasm bundle
@@ -23,11 +23,11 @@ _not recorded_
 
 ## Root cause
 
-_not recorded_
+The Lexical worker used the default CRDT package entry during bundling.
 
 ## Fix
 
-_not recorded_
+`js/lexical-service/wrangler.jsonc` aliases the CRDT package to its bundler entry for WASM.
 
 ## How it was found
 
@@ -35,8 +35,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+- [#4110](https://github.com/macro-inc/macro/pull/4110): moved the Lexical deployment to a manual trigger.

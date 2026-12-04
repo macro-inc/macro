@@ -8,7 +8,7 @@ paths:
   - "rust/cloud-storage/model/src/document/file_type/suffix_trie.rs"
   - "rust/cloud-storage/model/src/document/file_type/tests.rs"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(upload): make file extension matching case-insensitive
@@ -17,19 +17,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Files with uppercase or mixed-case extensions could fail file-type detection.
 
 ## Root cause
 
-_not recorded_
+`ReversedSuffixTrie` looked up each suffix character as written, so uppercase input did not match the lowercase entries.
 
 ## Fix
 
-- The `ReversedSuffixTrie` used for file type detection performed case-sensitive character lookups, so filenames with capitalized extensions (e.g., `.PDF`, `.DOCX`) failed to match and were not recognized as valid file types
-- Added `.to_ascii_lowercase()` to the trie traversal in `string_has_suffix()` and `longest_suffix()` so extensions match regardless of case
-- Added test cases for capitalized and mixed-case extensions
-
-🤖 Generated with [Claude Code](https://claude.com/claude-code)
+`string_has_suffix` and `longest_suffix` in `suffix_trie.rs` lowercase ASCII characters as they traverse the trie. Both suffix matching and document-name cleanup recognize capitalized extensions.
 
 ## How it was found
 
@@ -37,10 +33,8 @@ _not recorded_
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `rust/cloud-storage/model/src/document/file_type/tests.rs`
+`rust/cloud-storage/model/src/document/file_type/tests.rs` adds capitalized and mixed-case cases for suffix matching and name cleanup.
 
 ## Prior art
 
-_not recorded_
+None found.

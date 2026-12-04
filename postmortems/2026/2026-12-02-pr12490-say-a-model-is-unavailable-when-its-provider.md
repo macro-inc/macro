@@ -17,7 +17,7 @@ paths:
   - "docs/runbooks/ai-providers.md"
   - "packages/sdk/generated/agent-fold/index.ts"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(agent): say a model is unavailable when its provider account is down
@@ -26,28 +26,24 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+A turn using an app-managed provider account returned a generic internal error when the provider suspended that account.
 
 ## Root cause
 
-https://macro.com/app/task/01a22d5f-c491-7350-9c38-6a108ee88659 (MACRO-6780)
-
-Macro agent session: https://macro.com/app/agent/dbcbf40a-3c9c-59de-96bf-1ebd7201db9e
+The agent turned the classified provider-account failure into the generic prompt refusal shown to the user.
 
 ## Fix
 
-A turn on Macro's key that the provider refuses because Macro's account there is suspended or out of credit (`genai_telemetry::provider_account::account_unavailable` on the rig completion error's status and body) now ends with a new `model_unavailable` failure notice: "<Model> is unavailable right now. Choose another model to continue." Turns on an agent's own key keep the old generic failure.
+`agent_inmem/src/domain/agent.rs` maps unavailable managed accounts to a model-unavailable notice, and `agent_runtime_protocol/src/domain/turn.rs` carries the new failure kind. The notice identifies the affected model and invites the user to choose another.
 
 ## How it was found
 
-_not recorded_
+A user report and production spans showed provider account suspension and a generic failure in the affected turns.
 
 ## Prevention
 
-- New tests in `agent_inmem`: a turn whose provider answers with Fireworks' 412 suspended body returns a `model_unavailable` notice (with no provider text in the error), and the same failure on an agent's own key gets no notice.
-- `cargo test -p agent_inmem --lib` (240 pass), `-p agent_runtime_protocol -p agent_fold` pass; `just check` passes; the fold TS types were regenerated with `just gen-agent-fold-types` and match.
-- No screenshots: the notice renders through the existing `FailureNoticeCard`, which shows any kind's title and body the same way.
+`crates/agent_inmem/src/domain/agent/test.rs` adds failure-notice coverage.
 
 ## Prior art
 
-_not recorded_
+None found.

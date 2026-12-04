@@ -7,7 +7,7 @@ crates: []
 paths:
   - "js/app/packages/app/component/split-layout/components/SplitPanel.tsx"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(split): fix spotlight split tw clases
@@ -24,7 +24,7 @@ _not recorded_
 
 ## Fix
 
-_not recorded_
+Move the `relative` class into the non-Spotlight branch in `SplitPanel.tsx`, alongside `size-full`. This limits those layout classes to ordinary split panels.
 
 ## How it was found
 
@@ -32,8 +32,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

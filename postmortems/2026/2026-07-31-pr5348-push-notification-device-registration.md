@@ -28,7 +28,7 @@ paths:
   - "crates/notification/src/outbound/repository.rs"
   - "tooling/notification_sandbox/src/adapters/sandbox_repository.rs"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(ios): push notification device registration
@@ -37,21 +37,15 @@ source: backfilled
 
 ## Symptom
 
-A device that switched from Account A to Account B kept receiving A's push notifications. The backend maps `user_id → device_token` and fans out to every row for a user. Nothing removed that row on an account switch: logout never called `/device/unregister`, login never called `/device/register`, the launch-time sync only re-registered when the APNs token rotated, and the permission prompt that would have triggered a fresh registration was suppressed by persisted state.
+An iOS device that switched accounts could still receive pushes for the previous account. A startup network failure could also incorrectly make push permission appear denied.
 
 ## Root cause
 
-_not recorded_
+Registration rows remained associated with the old user because logout did not unregister and login did not re-register. Startup refreshed only rotated tokens and could conflate registration failure with permission denial.
 
 ## Fix
 
-Every login and every app launch with an existing session now re-registers the device's tokens under the current user. Registration is idempotent on `user_id`, so this also retroactively heals stale rows in production on first launch after ship.
-
-Logout now unregisters, clears persisted push-registration state, and clears the user's delivered notifications from iOS Notification Center.
-
-On the backend, registration now enforces "one registration per physical token."
-
-Additional bug fixed where persisted client push state could flip off on a network blip at cold start no longer flips push to "denied" in Settings or breaks notification dedupe.
+Add a push registration lifecycle that synchronizes current APNs and VoIP tokens on login or startup and unregisters them on logout. Clear persisted and delivered push state on logout, enforce one owner per token on the backend and keep permission state independent of registration failures.
 
 ## How it was found
 
@@ -59,8 +53,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+Update registration coverage in `crates/notification/src/domain/service/device/test.rs` and push and VoIP fixtures in the corresponding service test modules.
 
 ## Prior art
 
-_not recorded_
+None found.

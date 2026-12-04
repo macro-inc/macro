@@ -9,7 +9,7 @@ paths:
   - "rust/cloud-storage/properties_service/src/api/permissions.rs"
   - "rust/cloud-storage/properties_service/src/api/properties/mod.rs"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix [properties-be] - allow view access for publicly shared entities
@@ -18,18 +18,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Anonymous callers could not retrieve property values for publicly shared entities.
 
 ## Root cause
 
-_not recorded_
+The `/properties` router in `api/mod.rs` applied JWT decoding to every child route, including entity property reads.
 
 ## Fix
 
-fix [properties-be] - allow view access for publicly shared entities
-
-- Added fallback permission check in check_entity_view_permission - when get_users_access_level_v2 returns no access, we now check if the entity is publicly shared via SharePermission.isPublic
-- Uses existing macro_db_client::share_permission::get::get_*_share_permission functions to determine public visibility
+The router now initializes user context and attaches a user when available. `api/properties/mod.rs` leaves the entity property GET route available for the public-entity permission check and adds `ensure_user_exists` to the protected routes.
 
 ## How it was found
 
@@ -37,8 +34,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

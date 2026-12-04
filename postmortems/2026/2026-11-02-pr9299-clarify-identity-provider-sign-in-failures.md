@@ -10,7 +10,7 @@ paths:
   - "infra/stacks/fusionauth-instance/theme-ids.ts"
   - "infra/stacks/fusionauth-instance/update-theme-message.ts"
 severity: internal
-source: backfilled
+source: enriched
 ---
 
 # fix(auth): clarify identity provider sign-in failures
@@ -19,20 +19,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+The hosted sign-in page showed a generic administrator message after identity-provider validation failed for an additional inbox.
 
 ## Root cause
 
-Identity-provider validation failures display a generic administrator message on the hosted sign-in page, leaving users without a recovery path when they try an additional Gmail inbox.
+The theme used the default `IdentityProviderValidationException` message, which offered no account-specific recovery guidance.
 
 ## Fix
 
-- Set one theme message to conditional recovery guidance: return to Macro and use Continue with email with the original account email, or contact support.
-- Provide one standalone script that reads the existing message bundle, replaces or adds that single-line entry, and patches the bundle. Preview is the default; explicit apply uses a JSON Patch test to prevent overwriting an intervening edit.
-- Share the existing theme IDs through a configuration-only map used by the updater and Pulumi; local and unsupported stacks still have no configured theme ID.
-- Document application and rollback. Authentication behavior, reconciliation checks, and Pulumi resource configuration are unchanged.
-
-The copy and existing theme layout are shown in these isolated FusionAuth 1.69.4 screenshots: [before](https://gab-dev.tail90e751.ts.net/auth-error-message/before.png), [after](https://gab-dev.tail90e751.ts.net/auth-error-message/after.png), [mobile](https://gab-dev.tail90e751.ts.net/auth-error-message/mobile.png).
+`update-theme-message.ts` prepares a single theme-message update that explains how to sign in with the original email. Applying it uses a JSON Patch check to guard against concurrent edits.
 
 ## How it was found
 
@@ -40,8 +35,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

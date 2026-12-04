@@ -28,7 +28,7 @@ paths:
   - "services/email_service/src/util/gmail/send.rs"
   - "services/email_service/src/util/gmail/send/test.rs"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(email): forward attachments across inboxes
@@ -37,23 +37,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Forwarding an email from another sending inbox could omit the original attachments.
 
 ## Root cause
 
-Forwarding a received email and choosing another account in the composer’s From dropdown keeps the original attachment IDs while moving the draft to the sending inbox. Attachment registration looked for those IDs in the sending inbox, and delivery also used that inbox’s Gmail credentials, so an otherwise valid forward could not include its original files.
+Attachment registration looked up source IDs in the destination inbox, and delivery used the destination inbox's credentials to fetch them.
 
 ## Fix
 
-The email domain authorizes the authenticated caller against both inboxes. Registration and delivery retain the original attachment’s inbox separately from the destination draft’s inbox. Delivery checks the persisted sending actor’s current access before downloading cross-inbox files, including after a scheduled delay.
-
-```text
-Received attachment in inbox A
-    → caller can access A and sending inbox B
-    → register original attachment on draft in B
-    → recheck actor access at delivery
-    → download with A’s credentials, send with B’s credentials
-```
+`forwarded_attachments.rs` authorizes the original inbox separately from the sending inbox. Delivery uses the source inbox for retrieval and rechecks the saved sending actor's current access.
 
 ## How it was found
 
@@ -61,8 +53,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+`crates/email/src/domain/forwarded_attachments/test.rs`, `crates/email_db_client/src/attachments/forwarded/test.rs`, and `services/email_service/src/util/gmail/send/test.rs` cover source inbox authorization and forwarding.
 
 ## Prior art
 
-_not recorded_
+None found.

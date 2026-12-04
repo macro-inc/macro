@@ -9,7 +9,7 @@ paths:
   - "apps/web/src/lib/service-clients/service-storage/websocket.test.ts"
   - "apps/web/src/lib/service-clients/service-storage/websocket.ts"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(desktop): keep retrying the storage websocket after an API outage
@@ -18,25 +18,24 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+The storage websocket stayed disconnected after an API outage of around 40 seconds while the device remained online.
 
 ## Root cause
 
-Fixes Desktop Factory issue df-45: Storage websocket (/websocket) never reconnects after a ~40 s API outage
+The storage socket used a fixed retry budget of 20 attempts. Backend recovery alone did not fire the browser events that restarted it.
 
 ## Fix
 
-The storage websocket stopped retrying after 20 refused attempts (about 40 s), and only a browser `online` or `visibilitychange` event revived it; neither fires when the API goes down while the device stays online. It now retries without limit (sign-out still closes it), with a wait that doubles from 2 s to a 16 s cap.
+In `service-storage/websocket.ts`, the reconnect policy removes the finite budget and uses exponential backoff. It continues trying until the API becomes available again.
 
 ## How it was found
 
-_not recorded_
+A test reproduced a longer outage where the old socket never returned to Open.
 
 ## Prevention
 
-- **Run after the fix (passes):** `/home/eric/state/factories/desktop-factory/log/fixes/df-45/evidence/after-unit-test.log`: the same test passes; the socket reconnects and reads OPEN once the API is back.
-- **Checks:** `just check`, `bun run type-check` (apps/web), `bunx vitest run --project service-clients` (71 files, 744 tests). The native harness was not rerun: the retry policy is platform-independent and the unit test exercises it directly. The connection-gateway socket (Desktop Factory issue df-46) has the same retry cap in its own builder (`service-connection/websocket.ts`); its fix is the same change to that builder's options, so no shared helper is needed.
+`service-storage/websocket.test.ts` exercises recovery after 150 seconds of refused connections.
 
 ## Prior art
 
-_not recorded_
+None found.

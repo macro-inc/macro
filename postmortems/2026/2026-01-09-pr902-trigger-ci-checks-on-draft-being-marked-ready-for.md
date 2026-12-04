@@ -11,7 +11,7 @@ paths:
   - ".github/workflows/code-check-infra.yml"
   - ".github/workflows/web-app-check-main.yml"
 severity: ci
-source: backfilled
+source: enriched
 ---
 
 # fix(ci): trigger ci checks on draft being marked ready for review
@@ -20,15 +20,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Promoting a draft PR to ready for review did not trigger the affected CI checks.
 
 ## Root cause
 
-_not recorded_
+The affected pull request workflows did not subscribe to `ready_for_review`.
 
 ## Fix
 
-_not recorded_
+Add `ready_for_review` alongside `opened`, `synchronize`, and `reopened` in the Cargo dependency checks and the cloud storage, infrastructure, and web check workflows.
 
 ## How it was found
 
@@ -36,8 +36,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+Add the `ready_for_review` trigger to `.github/workflows/cargo-deny.yml`, `cargo-workspace-dependency-check.yml`, `code-check-cloud-storage.yml`, `code-check-infra.yml`, and `web-app-check-main.yml`.
 
 ## Prior art
 
-_not recorded_
+None found.

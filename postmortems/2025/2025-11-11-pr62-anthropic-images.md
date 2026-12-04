@@ -15,7 +15,7 @@ paths:
   - "rust/cloud-storage/document_cognition_service/src/api/ws/chat_message/attachment.rs"
   - "rust/cloud-storage/document_cognition_service/src/api/ws/chat_message/mod.rs"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(ai): anthropic images
@@ -24,15 +24,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Image inputs produced malformed messages for the Anthropic API.
 
 ## Root cause
 
-_not recorded_
+The conversion in `anthropic/src/openai/request/conversions.rs` emitted URL and base64 values as top-level content kinds and passed the full data URI into the base64 data field.
 
 ## Fix
 
-fix anthropic images + remove unused file in dcs
+In `anthropic/src/types/request.rs`, `RequestContentKind::Image` wraps a typed `ImageSource`. The conversion now wraps both kinds of image sources and strips the data URI prefix from inline base64 data.
 
 ## How it was found
 
@@ -40,8 +40,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

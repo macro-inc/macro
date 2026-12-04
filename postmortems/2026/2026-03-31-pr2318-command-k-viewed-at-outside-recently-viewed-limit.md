@@ -8,7 +8,7 @@ paths:
   - "js/app/packages/core/internal/trackBlockOpened.ts"
   - "js/app/packages/queries/soup/recently-viewed.ts"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix: command k viewed at outside recently viewed limit
@@ -17,15 +17,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Opening an item outside the recent list limit could leave it absent from Command-K's recently viewed results.
 
 ## Root cause
 
-_not recorded_
+The block-open tracking code updated view state without inserting a missing item into the cached recently viewed page.
 
 ## Fix
 
-ensures item is in recently viewed if it's not in the item cache yet (which normy handles already). this is effectively an optimistic update so we don't need to refetch
+Add `ensureItemInRecentlyViewed` in `queries/soup/recently-viewed.ts` to prepend a cached entity if absent while preserving the limit. Call it from `core/internal/trackBlockOpened.ts`, after fetching the entity when required.
 
 ## How it was found
 
@@ -33,8 +33,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+- [#1306](https://github.com/macro-inc/macro/pull/1306): Earlier change to record shared documents in view history when opened.

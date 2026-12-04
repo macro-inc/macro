@@ -13,7 +13,7 @@ paths:
   - "services/document_text_extractor/src/handler/extract_text_citations.rs"
   - "services/search_upload_handler/src/handler.rs"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(document-upload): skip sync snapshots in upload consumers
@@ -22,17 +22,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Sync snapshot uploads were not recognized as a distinct key variant by document upload consumers.
 
 ## Root cause
 
-_not recorded_
+In `crates/s3_key/src/document_key.rs`, `DocumentKey` lacked a variant for sync service snapshots.
 
 ## Fix
 
-- Recognize `sync_service_snapshot/{document_id}` as a valid S3 key variant.
-- Skip snapshot objects in text extraction, search upload relaying, and upload finalization.
-- Add parser and accessor coverage for snapshot keys.
+Add `SyncServiceSnapshot` with parsing and document ID access. Skip that variant in the document text extraction and search upload handlers before normal processing.
 
 ## How it was found
 
@@ -40,8 +38,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+Add snapshot parser and accessor coverage in `crates/s3_key/src/document_key/test.rs`.
 
 ## Prior art
 
-_not recorded_
+None found.

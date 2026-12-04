@@ -13,7 +13,7 @@ paths:
   - "tooling/xtask/crates/xtask_workflows/src/workflows/build_cef_codecs/test.rs"
   - "tooling/xtask/crates/xtask_workflows/src/workflows/scripts/build_cef_codecs.sh"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(desktop): ship the codec-enabled CEF framework and unblock unpinned builds
@@ -22,26 +22,24 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+The macOS codec archive lacked the Chromium framework binary. An empty configured archive checksum also blocked Nix evaluation for desktop releases.
 
 ## Root cause
 
-The codec CEF build published an archive with headers but no `Chromium Embedded Framework.framework`: on macOS, CEF's `make_distrib.py` copies the framework out of `cefclient.app`, and the workflow built only `cefsimple`. Separately, `main` pins `cef-codecs.json` with an empty `sha256`, which made Nix evaluation of the macOS app fail, so the next tagged desktop release would not build.
+The codec workflow built `cefsimple`, while the distribution script copies the framework from `cefclient.app`. The Nix pin assumed a populated checksum.
 
 ## Fix
 
-- Build `cefclient` in the `Build CEF with codecs` workflow, and refuse to upload an archive without the framework binary. The earlier `args.gn` check is fixed to match its unspaced `key=value` format.
-- While `sha256` is empty, Nix warns and builds with the CDN CEF (the previous behaviour) instead of failing; once the hash is set, the codec build is embedded as before. The `cef` crate version check still fails evaluation on a mismatch.
-- The workflow's run on this PR publishes the rebuilt archive, and `cef-codecs.json` pins its sha256, so the macOS app embeds it.
+Build `cefclient` and fail before upload when the archive lacks the required binary. Adjust the desktop pin handling while the codec artifact is unavailable.
 
 ## How it was found
 
-_not recorded_
+The produced archive contained headers but no framework.
 
 ## Prevention
 
-_not recorded_
+Added archive validation in `build_cef_codecs.yml` and updated `xtask_workflows/src/workflows/build_cef_codecs/test.rs`.
 
 ## Prior art
 
-_not recorded_
+- [#9222](https://github.com/macro-inc/macro/pull/9222): Introduced the codec-enabled desktop build.

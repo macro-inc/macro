@@ -9,7 +9,7 @@ paths:
   - "apps/web/src/lib/queries/soup/backfill.ts"
   - "apps/web/src/routes/Root.tsx"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix: prioritize different item types for backfill
@@ -18,15 +18,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Backfilling calls and other less-used items could delay loading documents and tasks.
 
 ## Root cause
 
-_not recorded_
+The previous shared backfill used an all-items checkpoint alongside a separate email backfill.
 
 ## Fix
 
-This is so we can load things like documents/tasks at the same time as emails and other items. This prevents us waiting for things like calls from blocking the backfill of more important items like documents
+Define separate item-type backfill lanes in `queries/soup/backfill.ts`, including one for core entities. Start them together through `useSoupBackfills` in `Root.tsx`.
 
 ## How it was found
 
@@ -34,8 +34,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

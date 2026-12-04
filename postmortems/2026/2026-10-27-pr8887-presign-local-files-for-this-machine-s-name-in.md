@@ -9,7 +9,7 @@ paths:
   - "tooling/xtask/crates/xtask_local/src/local/local_env.rs"
   - "tooling/xtask/crates/xtask_local/src/local/local_env/test.rs"
 severity: internal
-source: backfilled
+source: enriched
 ---
 
 # fix(local): presign local files for this machine's name in static stacks
@@ -18,16 +18,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Presigned files from a local static frontend could fail with `ERR_CONNECTION_REFUSED` in a browser on another machine.
 
 ## Root cause
 
-A static-frontend stack's `LOCAL_AWS_PUBLIC_URL` was `https://localhost:<proxy>/local-storage`, so presigned media URLs (documents, WhatsApp attachments) failed with `ERR_CONNECTION_REFUSED` in a browser on another machine, such as a laptop on the tailnet using the stack's hostname.
+`LOCAL_AWS_PUBLIC_URL` used the frontend's `localhost` origin, which pointed the browser back at its own machine.
 
 ## Fix
 
-- `LOCAL_AWS_PUBLIC_URL` (and the local document CloudFront base built from it) uses `frontend::https_origin`: this machine's hostname on the proxy port, which the proxy certificate covers in both flavors. `FRONTEND_ORIGIN` is unchanged.
-- `local_env` test covers the hostname origin; `docs/development/running-locally.md` notes it.
+`local_env.rs` uses `frontend::https_origin` for the public storage endpoint and derived document URL base. The URLs now use the stack machine's hostname and proxy port.
 
 ## How it was found
 
@@ -35,8 +34,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+`xtask_local/src/local/local_env/test.rs` covers the hostname-based origin.
 
 ## Prior art
 
-_not recorded_
+- [#6466](https://github.com/macro-inc/macro/pull/6466): Routed local file URLs through the proxy.

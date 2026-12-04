@@ -8,7 +8,7 @@ crates:
 paths:
   - "apps/web/src/lib/core/component/RecipientSelector.tsx"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(recipient-selector): fix focus lock in recip selector combo box
@@ -17,15 +17,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+The recipient combobox could lock focus when the selector autofocused.
 
 ## Root cause
 
-_not recorded_
+The open state allowed the options popup to open before any input change on mount.
 
 ## Fix
 
-_not recorded_
+In `apps/web/src/lib/core/component/RecipientSelector.tsx`, initialize the combo box closed and route opening through `setComboboxOpen`. Suppress opening for the initial autofocus until the input changes.
 
 ## How it was found
 
@@ -33,8 +33,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+- [#5434](https://github.com/macro-inc/macro/pull/5434): previously addressed recipient selector focus and layout.

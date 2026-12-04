@@ -13,7 +13,7 @@ paths:
   - "crates/team_agents/src/inbound/axum_router.rs"
   - "crates/team_agents/src/inbound/axum_router/test.rs"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(team-agents): refuse creating an agent teammate to an agent's program
@@ -22,28 +22,24 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+An agent program using a team admin's authority could create an agent teammate and incur provisioning costs.
 
 ## Root cause
 
-Creating an agent teammate adds a member to the team, mints that member's API key and buys a computer. `POST /team_agents` only refused scoped sessions. An ordinary code-mode program acting as a team admin could therefore add a member with its own key and spend money.
+The create route only rejected scoped sessions and did not classify other program credentials.
 
 ## Fix
 
-- `POST /team_agents` refuses, with 403, a credential signed for an agent or a routine run, or a request with the code-mode header (`macro_authorization::is_program_run`). The message points the user to Settings, Agents.
-- A person's session is unaffected. The SDK does not expose the route: it is in `skipped.ts`, as an admin app flow.
-- The crate gets its first router test. The test depends on the crate with `inbound` enabled, which is listed in `cargo-shear`'s ignore list.
-
-Red/green: `a_program_cannot_create_a_team_agent` failed on main, where the program reached the service and got 404. It passes now, and a person still reaches the service.
+Check `is_program_run` in the `team_agents` router and return HTTP 403 for program calls. Direct user creation still uses the existing settings flow.
 
 ## How it was found
 
-_not recorded_
+The new router regression reached the create handler on the prior implementation.
 
 ## Prevention
 
-_not recorded_
+`crates/team_agents/src/inbound/axum_router/test.rs` adds `a_program_cannot_create_a_team_agent`.
 
 ## Prior art
 
-_not recorded_
+None found.

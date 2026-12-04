@@ -15,7 +15,7 @@ paths:
   - "apps/web/src/lib/utils/favorites.ts"
   - "docs/agent-guide/channels.md"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(channels): share channel and DM icons across surfaces
@@ -24,20 +24,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+A favorited team channel showed a people icon while its ordinary row showed a hashtag.
 
 ## Root cause
 
-Favorited team channels showed a people icon while regular channel rows showed a hashtag. Favorites, rows, and headers had separate channel and DM icon decisions, allowing them to drift.
+Favorites, entity rows, and conversation headers made separate icon choices.
 
 ## Fix
 
-- Share one ChannelIcon renderer across Favorites, entity rows, and conversation headers.
-- Use channel pictures or hashtag fallbacks for non-DMs, participant avatars for human and self-DMs, and persona avatars for bot DMs.
-- Remove the separate Favorites DM recipient lookup and preserve each surface's sizing and interaction behavior.
-- Cover participant hydration and persona changes across all three surfaces, and update the channel guidance.
-
-Local browser comparison with sample identity data and avatar images:
+Use the shared `ChannelIcon` in `features/channel/channel-icon.tsx` across the surfaces. Resolve channel pictures, human avatars, and bot personas in that renderer.
 
 ## How it was found
 
@@ -45,10 +40,8 @@ _not recorded_
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `apps/web/src/features/entity/tests/entity-icon.test.tsx`
+`entity/tests/entity-icon.test.tsx` covers participant hydration and persona changes across the icon consumers.
 
 ## Prior art
 
-_not recorded_
+- [#8930](https://github.com/macro-inc/macro/pull/8930): Preserved conversation avatars in detail breadcrumbs.

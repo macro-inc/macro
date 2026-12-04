@@ -9,7 +9,7 @@ paths:
   - "apps/web/src/features/settings/primitives/team-roster.ts"
   - "apps/web/src/features/settings/views/crm-member-access.test.tsx"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(crm): list everyone in Who can use CRM when agent teammates are refused
@@ -18,15 +18,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+When the agent teammate rollout was off, some admins saw Try again instead of the CRM access roster.
 
 ## Root cause
 
-_not recorded_
+The roster treated a denied agent teammate lookup as a first-load failure, even though the viewer could still list team members.
 
 ## Fix
 
-Who can use CRM waited for the agent teammates read before listing people, and showed a retry row when that read failed. The server refuses it (403) while the agent teammates rollout is off for the viewer, so for those admins the list never appeared. A refused read (403 or 401) now means there are no agents to tell apart, as Members already treats it, and the list shows everyone; only other failures (network, server errors) offer Try again.
+In `team-roster.ts`, treat 401 and 403 as an empty agent list. Keep the retry state for other failures.
 
 ## How it was found
 
@@ -34,10 +34,8 @@ _not recorded_
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `apps/web/src/features/settings/views/crm-member-access.test.tsx`
+Updated `settings/views/crm-member-access.test.tsx`.
 
 ## Prior art
 
-_not recorded_
+None found.

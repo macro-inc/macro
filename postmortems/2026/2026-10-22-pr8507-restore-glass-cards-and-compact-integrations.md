@@ -20,7 +20,7 @@ paths:
   - "apps/web/src/features/settings/primitives.tsx"
   - "docs/agent-guide/settings.md"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(settings): restore glass cards and compact integrations
@@ -29,20 +29,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Settings cards lost their raised appearance, and Integrations was wider and more vertically spaced than other settings views.
 
 ## Root cause
 
-The settings cleanup replaced raised composer cards with flat surfaces and gave Integrations a wider layout than the other settings pages. Core integration cards also took up unnecessary vertical space, while Add MCP Server had less padding above its title than on its sides.
+The settings cleanup switched cards to flat surfaces and gave Integrations a separate width.
 
 ## Fix
 
-- Restore the shared composer surface across settings cards, installed connectors, featured/catalog apps, empty states, and setup rows: glass in dark mode, soft shadows in light mode, and the existing touch treatment.
-- Use the standard settings content width for Integrations.
-- Stack core integrations in one column, combine GitHub and Granola account controls into compact rows, and place email account details inline with wrapping on narrow screens.
-- Give both Add MCP Server dialog headers equal 24px padding and allow integration actions to wrap on phones.
-- Give catalog search and category filtering matching labelled 44px outlined controls, using the shared input group and clear action; stack them on narrow panels.
-- Update the settings guide and web agent guidance.
+Restore the shared composer surface and standard settings width in Integrations. Compact the account controls and use even padding in both Add MCP Server dialog headers.
 
 ## How it was found
 
@@ -50,10 +45,8 @@ _not recorded_
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `apps/web/src/features/settings/connections/integrations-view.test.tsx`
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

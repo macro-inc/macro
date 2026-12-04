@@ -9,7 +9,7 @@ paths:
   - "js/app/packages/app/component/settings/Email.tsx"
   - "js/app/packages/core/email-link/index.ts"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix: email connect flow
@@ -18,15 +18,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Desktop users who skipped email permissions at initial login could have trouble connecting an inbox later.
 
 ## Root cause
 
-_not recorded_
+The Soup empty state and Email settings called the older `useEmailLinks` popup flow, bypassing the native auth handling in `useAddInboxFlow`.
 
 ## Fix
 
-Prefers `useAddInboxFlow` for all email connection, which correctly handles native tauri auth plugin. Also fixes issue with desktop connect for users who did not give email permissions on initial login.
+Route both entry points through `useAddInboxFlow` and remove the old connect helper from `core/email-link/index.ts`. Clear the settings pending state in a `finally` block.
 
 ## How it was found
 
@@ -34,8 +34,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

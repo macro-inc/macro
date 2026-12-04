@@ -7,7 +7,7 @@ crates: []
 paths:
   - "js/app/packages/app/lib/analytics/posthog.tsx"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(channel): opening channel causes infinite loop freeze
@@ -16,15 +16,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Opening a channel could put the app into an infinite loop and freeze it.
 
 ## Root cause
 
-_not recorded_
+In `app/lib/analytics/posthog.tsx`, `ShowFeatureFlag` resolved its children through Solid's `children` helper before the flag-controlled `Show`. The precise interaction with the block system is unrecorded.
 
 ## Fix
 
-Caused by some weird interaction with the solid-js `children` helper and our block system I think. The rendered blocks were ending up in a weird state. I removed the use of the helper for now in the feature flag util
+Render JSX children directly inside a keyed `Show`. Remove the child resolver and render-function form from `ShowFeatureFlag`.
 
 ## How it was found
 
@@ -32,8 +32,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

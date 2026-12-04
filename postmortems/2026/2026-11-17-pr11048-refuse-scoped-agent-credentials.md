@@ -17,7 +17,7 @@ paths:
   - "services/image_proxy_service/src/api/test.rs"
   - "services/image_proxy_service/src/main.rs"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(image-proxy): refuse scoped agent credentials
@@ -30,13 +30,11 @@ _not recorded_
 
 ## Root cause
 
-Every image proxy route fetches what its caller names: `GET /image-proxy/proxy?url=` fetches any URL, and `GET /image-proxy/logos?domain=` fetches any domain's icon. Whatever a caller puts in the URL leaves with the fetch.
-
-These routes authenticate with `UserOrInternal`, which admits the scoped credential that agent code holds in a suggestion generation or a run that sends nothing. The service checked no scope. Its gateway prefix shares a host and port with the SDK's services, so a scoped program's sandbox can reach it.
+The image proxy accepted scoped agent credentials through its shared request authentication without checking the signed scope.
 
 ## Fix
 
-This is the boundary for the image proxy: the service refuses the credential by its signed claim (`agent_scope`), whatever else the request carries. The code-execution sandbox's fetch checks (#11042) only raise the bar.
+Add `refuse_signed_scopes` middleware in `agent_correlation/src/inbound.rs` and attach it to image proxy routes. Reject credentials with a signed agent scope before processing the fetch.
 
 ## How it was found
 
@@ -44,8 +42,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+The image proxy tests add `a_scoped_credential_is_refused_every_fetch`.
 
 ## Prior art
 
-_not recorded_
+None found.

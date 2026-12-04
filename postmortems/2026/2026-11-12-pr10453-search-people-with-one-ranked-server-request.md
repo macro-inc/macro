@@ -39,7 +39,7 @@ paths:
   - "packages/sdk/src/utils/verbs.ts"
   - "packages/sdk/tests/users.test.ts"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(sdk): search people with one ranked server request
@@ -48,17 +48,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+The SDK's people search made many requests and took about five seconds for a large address book. Its rankings could put unrelated addresses before teammates.
 
 ## Root cause
 
-`macro.users.search` downloaded every contact id, then resolved names 100 ids at a time, one request after another: 127 requests and about 5 s for a user with 12.7k contacts. It then substring-matched email ids, so unrelated addresses outranked teammates.
+`macro.users.search` downloaded every contact ID, fetched names in sequential batches, and substring-matched email IDs on the client.
 
 ## Fix
 
-- New authenticated route `GET /contacts/search?query=&limit=` in the contacts service (inbound route → `PeopleSearchService` → `PeopleSearchRepository`), one bounded SQL query over the viewer's own contacts, themself and their current team's members. Ranked teammates first, then names or email local parts that start with the query, then substring matches. `limit` defaults to 20 and is capped at 50 (0 is a 400); a query under two characters returns nobody; over 512 bytes is a 400. Each result carries `userId`, `name`, `isTeammate` and `isAgent`. Per-user rate limited like `POST /contacts`.
-- Spans `contacts.directory.people_search` (service) and `contacts.people_search.read` (repository) record limit, query byte length, result count and outcome, never the query text or emails.
-- `macro.users.search(query)` keeps its signature and makes that one request, returning `User` handles in the server's order (at most 20), seeded with each name and agent flag. The full `GET /contacts` list is no longer called by the SDK (coverage exclusion).
+The contacts service adds `GET /contacts/search` backed by a bounded query over the viewer, their contacts, and current teammates. The SDK uses that endpoint and the query ranks teammates and prefix matches first.
 
 ## How it was found
 
@@ -66,10 +64,8 @@ _not recorded_
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `packages/sdk/tests/users.test.ts`
+`crates/contacts/src/outbound/repository/people_search/test.rs`, `crates/contacts/src/inbound/http/test.rs`, and `packages/sdk/tests/users.test.ts` cover ranking, the route, and the SDK.
 
 ## Prior art
 
-_not recorded_
+None found.

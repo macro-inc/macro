@@ -7,7 +7,7 @@ crates: []
 paths:
   - ".github/actions/setup-cachix/action.yml"
 severity: ci
-source: backfilled
+source: enriched
 ---
 
 # fix(ci): cachix fallback
@@ -16,15 +16,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Nix CI could fail when the binary cache returned metadata for an artifact whose download was unavailable.
 
 ## Root cause
 
-_not recorded_
+The setup action did not enable a local build fallback after failed cache download retries.
 
 ## Fix
 
-Adds in a cachix fallback so it can build resources locally should cachix fail
+In `.github/actions/setup-cachix/action.yml`, append `fallback = true` to the configuration exported in `GITHUB_ENV`. Preserve any existing runner configuration.
 
 ## How it was found
 
@@ -32,8 +32,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

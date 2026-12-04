@@ -11,7 +11,7 @@ paths:
   - "apps/marketing/scripts/verifyHomepage.ts"
   - "apps/marketing/src/features/setup/Homepage.tsx"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(marketing): preserve homepage styles during mobile hydration
@@ -20,18 +20,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+On mobile, homepage hydration left text unstyled, expanded icons, and overlapped sections. The prerendered GitHub graphic could briefly appear full-width.
 
 ## Root cause
 
-The homepage loses its shared layout styles when hydration switches to the mobile composition. Icons expand to the page width, text loses its styling, and sections overlap in WebKit and Chromium. The prerendered GitHub graphic also flashes at full width before its stylesheet loads.
+The layout switch unmounted shared styles and the prerendered head lacked lower-section stylesheet dependencies.
 
 ## Fix
 
-- Keep shared homepage styles mounted across desktop and mobile layouts.
-- Include lower-section stylesheet dependencies in the initial HTML.
-- Check mobile layout, icon dimensions, typography, and the first-paint GitHub graphic before and after hydration; support running the same checks in WebKit.
-- Document the WebKit release check.
+Keep shared homepage styles mounted across responsive compositions in `Homepage.tsx`. Include the static lower-section CSS dependencies in the initial head in `prerender.ts`.
 
 ## How it was found
 
@@ -39,8 +36,9 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+`apps/marketing/scripts/verifyHomepage.ts` checks mobile styles and graphic sizing before and after hydration and supports WebKit.
 
 ## Prior art
 
-_not recorded_
+- [#8147](https://github.com/macro-inc/macro/pull/8147): It addressed pre-script homepage styling.
+- [#8523](https://github.com/macro-inc/macro/pull/8523): It ensured product page styling was present before first paint.

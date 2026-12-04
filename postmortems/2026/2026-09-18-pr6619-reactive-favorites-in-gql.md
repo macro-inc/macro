@@ -9,7 +9,7 @@ paths:
   - "apps/web/src/lib/queries/favorites/graphql.test.tsx"
   - "apps/web/src/lib/service-clients/service-storage/graphql-favorites.ts"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix: reactive favorites in gql
@@ -18,15 +18,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Mounted favorite rows could keep preview or avatar subscriptions for the wrong entity after the list changed.
 
 ## Root cause
 
-_not recorded_
+`mapGraphqlFavorite` stripped the ID used to reconcile GraphQL list rows.
 
 ## Fix
 
-_not recorded_
+`graphql-favorites.ts` retains the GraphQL ID in the mapped favorite. The renderer can use that identity across updates.
 
 ## How it was found
 
@@ -34,10 +34,8 @@ _not recorded_
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `apps/web/src/lib/queries/favorites/graphql.test.tsx`
+`apps/web/src/lib/queries/favorites/graphql.test.tsx` checks mounted row identity across additions, removals, and reordering.
 
 ## Prior art
 
-_not recorded_
+None found.

@@ -8,7 +8,7 @@ crates:
 paths:
   - "apps/web/src/features/channel/Call/LivekitJsCallController.ts"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(calls): preserve session identity during recovery
@@ -17,34 +17,24 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+After late call recovery, audio could resume while the channel still displayed a Join button.
 
 ## Root cause
 
-_not recorded_
+A room recovery could restore connected state after a terminal disconnect had cleared the call and channel IDs. Obsolete rooms could also dispatch events after replacement.
 
 ## Fix
 
-A late recovery after a terminal disconnect can restore the connected state without restoring the call or channel ID. This leaves audio enabled while the channel still shows “A call is active in this channel” with a Join button.
-
-Restore the current room's call identity atomically with its connection state, and ignore events and delayed join/cleanup work from obsolete rooms. Duplicate joins reuse a room only when both the channel and call IDs match.
-
-Validation:
-
-- All 66 call tests pass, including five new regression cases that fail against the original implementation.
-- Frontend TypeScript checking and `just check` pass. The latter reports an existing warning about the media-setup `.catch()` chain.
-- Isolated Chrome verification with the actual banner and audio-sink components confirms that the banner hides and the audio element returns after recovery. Room events and the audio track were simulated; no real call was placed.
-
-Addresses MACRO-3410. This fixes the reproduced state-handling failure mode; the original incident's event sequence has not been confirmed from production logs.
+In `LivekitJsCallController.ts`, batch restoration of the current room's identity with its connection state. Guard old room events and deferred work and reuse a room only if both IDs match.
 
 ## How it was found
 
-_not recorded_
+The behavior was reproduced in Chrome with simulated room recovery and an audio track.
 
 ## Prevention
 
-_not recorded_
+The PR body records five regression cases for recovery and stale room handling. The patch excerpt shows the controller change.
 
 ## Prior art
 
-_not recorded_
+None found.

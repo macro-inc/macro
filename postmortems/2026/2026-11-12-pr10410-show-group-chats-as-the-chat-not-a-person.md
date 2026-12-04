@@ -23,7 +23,7 @@ paths:
   - "apps/web/src/features/notifications-inbox/views/inbox-row-avatar.tsx"
   - "apps/web/src/features/notifications-inbox/views/notifications-view.tsx"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(notifications-inbox): show group chats as the chat, not a person
@@ -32,23 +32,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+A group chat message in the notifications inbox looked like a message from one person, and unnamed group titles could list every participant.
 
 ## Root cause
 
-In the notifications inbox, a group chat's message row looked like a message from one person: it showed the avatar of whoever wrote last, was titled by a list of senders ("Ana, Leo and 7 others"), and an unnamed group chat spelled out every participant, including the reader. Other lists repeated the full participant list too.
-
-MACRO-01a1cb96-0336-7966-a2bf-fd42b050baed
-
-Before/after on phone and desktop: https://claude.ai/artifact/Xc9KxuMhHjpBoJ3TwvDBo5
+The row presented the last sender's avatar and used a sender-based title, while other lists displayed the raw participant-based channel name.
 
 ## Fix
 
-- Group chat message rows (private channel, `channel_message_send`) show the chat: its picture through the shared channel avatar, or the channel kind circle, instead of the last sender's avatar (`notifications-inbox/views/inbox-row-avatar.tsx`).
-- Those rows are titled by the chat's name and put the sender in the body (`Ana: Message 9`). The name comes from the row's channel entity, which is named for the reader, rather than the notification's copy, which is named for the sender and lists the reader.
-- `features/channel/group-chat-name.ts`: an unnamed group chat with more than three people shortens to two names and a count. The client cannot tell a chosen name from a server-built one, so the shortening applies to any private-channel name with more than three comma-separated parts.
-- Search rows, entity titles, Soup inbox cards, Home thread rows and the composer placeholder use the shortened name; a group chat named for its people no longer gets a `#` prefix. Named private channels keep theirs.
-- A backend-free desktop/phone Playwright fixture renders the real inbox row over synthetic notifications (`notifications-inbox/browser-test`); it fails on the base commit and passes here.
+The inbox row presents the group avatar and group name, with the sender in the message body. `group-chat-name.ts` abbreviates unnamed groups for compact lists.
 
 ## How it was found
 
@@ -56,15 +48,8 @@ _not recorded_
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `apps/web/src/features/channel/group-chat-name.test.ts`
-- `apps/web/src/features/notifications-inbox/browser-test/group-chat-rows.browser.e2e.ts`
-- `apps/web/src/features/notifications-inbox/browser-test/group-chat-rows.html`
-- `apps/web/src/features/notifications-inbox/browser-test/group-chat-rows.tsx`
-- `apps/web/src/features/notifications-inbox/browser-test/playwright.config.ts`
-- `apps/web/src/features/notifications-inbox/primitives/describe-row.test.ts`
+`apps/web/src/features/channel/group-chat-name.test.ts` checks name formatting and the notifications inbox's `browser-test/group-chat-rows.browser.e2e.ts` checks row presentation.
 
 ## Prior art
 
-_not recorded_
+None found.

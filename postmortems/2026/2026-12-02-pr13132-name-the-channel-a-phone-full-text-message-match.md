@@ -10,7 +10,7 @@ paths:
   - "apps/web/src/features/command/mobile/MobileSearchResults.tsx"
   - "docs/agent-guide/search.md"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(search): name the channel a phone full-text message match opens
@@ -19,15 +19,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Opening a phone full-text message result could temporarily label its channel “New Channel.”
 
 ## Root cause
 
-_not recorded_
+In `MobileSearchResults.tsx`, the fallback only read names from channel entities. A message hit stored its channel name in `channelName`.
 
 ## Fix
 
-Phone Search's full-text results list a message hit as a `channel_message` entity, which carries its channel's name in `channelName`, so the fallback name added for channel opens never reached it and the channel still opened as "New Channel" while the cache was slow. The fallback now reads that name for message hits too, and the unit test feeds a message hit as the service returns it. Desktop opens need no change: with the cache held, Cmd+K's name rows and the Search view's message matches already open the channel with its name, from the Chat view's own channel list.
+Extend `channelFallbackName` to read a message hit's channel name. Pass it through when opening the result while the channel list loads.
 
 ## How it was found
 
@@ -35,10 +35,8 @@ _not recorded_
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `apps/web/src/features/command/mobile/MobileSearchResults.test.tsx`
+Add a service-shaped message result case in `MobileSearchResults.test.tsx`.
 
 ## Prior art
 
-_not recorded_
+None found.

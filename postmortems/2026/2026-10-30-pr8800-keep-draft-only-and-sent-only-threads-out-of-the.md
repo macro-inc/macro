@@ -82,7 +82,7 @@ paths:
   - "packages/sdk/specs/email.json"
   - "static_assets/schema.graphql"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(email): keep draft-only and sent-only threads out of the inbox
@@ -91,27 +91,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Draft-only mail could appear in Inbox, and sent-only threads could offer Mark as not done even though the service rejected it.
 
 ## Root cause
 
-A new draft composed in Macro puts its thread in Inbox, on Gmail and Outlook. Gmail, Outlook and Inbox Zero all keep draft-only threads out of Inbox. Archived threads with no received mail also offer "Mark as not done", and the server then rejects it with `ThreadHasNoInboundMessages`.
-
-On main a synced Outlook draft also stops counting as a Macro draft. So an Outlook reply draft in a thread with received mail does not keep the thread in Inbox or bump its sort time the way a Gmail reply draft does.
+Inbox and action gating lacked a shared received-mail fact. Provider-synced drafts could also lose their local draft identity.
 
 ## Fix
 
-`email_threads.has_received_mail` records whether any message in the thread was received. A message counts when it is neither a draft nor sent, or when it is sent mail addressed to its own sender. That is the rule unarchive already enforces.
-
-A Macro draft has no provider id, or it has a live `email_mailbox_drafts` row. It makes its thread inbox-visible and supplies the inbound timestamp only when the thread has received mail.
-
-```text
-draft-only thread      -> has_received_mail = false -> done, lands in Archived and Drafts
-reply draft, received  -> has_received_mail = true  -> stays in Inbox, sorts by draft edit
-sent-only thread       -> has_received_mail = false -> no "Mark as not done"
-```
-
-`recompute_thread_metadata` and `thread_mail_projections_by_ids` both state the Macro-draft rule. Comments in each, and the `email_db_client` guide, say to change them together.
+The email backend persists `has_received_mail` and uses mailbox draft state to identify drafts. Email thread projections expose the field, and `EmailList.tsx` gates unarchive through `canMarkNotDone`.
 
 ## How it was found
 
@@ -119,25 +107,8 @@ _not recorded_
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `apps/web/src/features/block-email/component/EmailThreadLoadGate.test.tsx`
-- `apps/web/src/features/email-compose/queries/draft-lifecycle-source.test.tsx`
-- `apps/web/src/features/email-thread/queries/thread-source.test.ts`
-- `apps/web/src/features/email-thread/tests/fixtures.ts`
-- `apps/web/src/features/email-thread/thread-completion-adapter.test.ts`
-- `apps/web/src/features/email-view/components/EmailRowActions.test.tsx`
-- `apps/web/src/features/next-soup/actions/make-mark-not-done-action.test.ts`
-- `apps/web/src/lib/graphql-cache/worker/browser-test/mail-projection.browser.e2e.ts`
-- `apps/web/src/lib/queries/email/graphql/draft.test.ts`
-- `apps/web/src/lib/queries/email/graphql/mapper.test.ts`
-- `apps/web/src/lib/queries/email/graphql/thread.test.ts`
-- `apps/web/src/lib/queries/email/thread-fresh.test.ts`
-- `apps/web/src/lib/queries/email/thread-redirect.test.ts`
-- `apps/web/src/lib/queries/soup/graphql/browser-test/fixtures.ts`
-- `apps/web/src/lib/queries/soup/transform-utils.test.ts`
-- `apps/web/src/lib/service-clients/service-storage/graphql-soup.test.ts`
+Email repository thread and mailbox draft tests cover inbox eligibility and draft behavior. `make-mark-not-done-action.test.ts` covers action eligibility.
 
 ## Prior art
 
-_not recorded_
+None found.

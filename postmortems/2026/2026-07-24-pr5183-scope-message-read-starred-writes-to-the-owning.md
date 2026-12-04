@@ -21,7 +21,7 @@ paths:
   - "services/email_service/src/pubsub/gmail_ops/operations/modify_message_labels.rs"
   - "services/email_service/src/pubsub/inbox_sync/operations/update_labels.rs"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(email): scope message read/starred writes to the owning inbox
@@ -30,30 +30,15 @@ source: backfilled
 
 ## Symptom
 
-Threads opened in Macro sometimes stayed unread, or reverted to unread shortly after being opened.
-
-`update_message_read_status_batch` and `update_message_starred_status_batch` joined `email_links` and filtered on `l.fusionauth_user_id`, and two of their three callers passed the **calling user's** fusion id rather than the link's:
-
-- `api/email/threads/seen.rs` (read)
-- `api/email/messages/labels.rs` (read *and* starred)
-
-An inbox is not always owned by the macro user acting on it:
-
-- Shared mailboxes are promoted to their own macro user with a freshly minted fusion id (`macro_db_client::shared_inbox::promote_link_to_shared`), and the link is re-homed onto it.
-- Delegated inboxes are reached through `macro_user_links` edges, where the link belongs to a different macro/fusion user entirely.
-
-For those inboxes the caller's fusion id never matches the link's, so the update matched **zero rows** — logged as a `warn` while the surrounding transaction committed successfully.
+Threads in shared or delegated inboxes could stay unread or revert to unread after opening.
 
 ## Root cause
 
-_not recorded_
+Read and starred writes in `messages/update.rs` filtered by the acting user's FusionAuth ID, which could differ from the owning mailbox ID. A later metadata recompute reused stale message flags.
 
 ## Fix
 
-- **Scope all three helpers in `messages/update.rs` by `link_id`** and drop the `email_links` join. This removes the caller-identity parameter entirely, so the wrong value can no longer be passed. Inbox-sync already called these with the link's own `fusionauth_user_id`, so those sites are behaviour-preserving.
-- **Fail loudly rather than warn** when a non-empty id list matches no rows in the read batch. That state means the ids and the link disagree, which is a scoping bug rather than a race — silently absorbing it is what hid this.
-- **`/seen` now writes the thread flag unconditionally** inside the transaction, so a thread whose labels were already stripped can self-heal instead of being stuck. The event publish and Gmail sync stay gated on a message actually changing state.
-- **Fixed the same caller-scoped bug in the message labels handler**, which affected both the read and starred paths.
+Scope message updates to the mailbox's `link_id` and surface unexpected zero-row read updates. Update the thread flag in the seen handler even if its unread labels are already gone.
 
 ## How it was found
 
@@ -61,15 +46,8 @@ _not recorded_
 
 ## Prevention
 
-New coverage in `crates/email_db_client/src/messages/test.rs` with a dedicated fixture whose second link deliberately carries a `fusionauth_user_id` that differs from its `macro_id`, mirroring a shared inbox:
-
-- marks messages read and returns the updated count
-- **regression:** ids belonging to a different link than the one supplied are not updated, and the mismatch errors instead of being absorbed
-- messages in other inboxes are left untouched
-- the single-message helper returns `None` for a wrong link
-
-`cargo test -p email_db_client` (203 passed) and `cargo test -p email_service` both pass; `cargo clippy` reports no new findings.
+Add message update coverage for mailbox scoping in `crates/email_db_client/src/messages/test.rs`.
 
 ## Prior art
 
-_not recorded_
+- [#5073](https://github.com/macro-inc/macro/pull/5073): applied mailbox-link scoping to an email message lookup.

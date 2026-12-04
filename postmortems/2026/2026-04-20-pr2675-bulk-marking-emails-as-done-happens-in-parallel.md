@@ -7,7 +7,7 @@ crates: []
 paths:
   - "js/app/packages/app/component/next-soup/actions/make-mark-done-action.ts"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(soup): bulk marking emails as done happens in parallel
@@ -16,15 +16,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Bulk marking emails done processed the archive requests one at a time.
 
 ## Root cause
 
-_not recorded_
+`makeMarkDoneAction` awaited each `archiveEmail` call inside a loop.
 
 ## Fix
 
-_not recorded_
+`make-mark-done-action.ts` maps the whole selection and awaits it with `Promise.all`. Email archives can run in parallel with optimistic exclusion enabled.
 
 ## How it was found
 
@@ -32,8 +32,9 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+- [#1802](https://github.com/macro-inc/macro/pull/1802): Made email archiving part of mark done.
+- [#2038](https://github.com/macro-inc/macro/pull/2038): Added optimistic email archiving in the list.

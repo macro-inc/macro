@@ -8,7 +8,7 @@ crates:
 paths:
   - "services/document_storage_service/src/api/graphql_soup.rs"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # Fix GraphQL subscription loader context
@@ -21,11 +21,11 @@ _not recorded_
 
 ## Root cause
 
-_not recorded_
+The WebSocket and HTTP GraphQL paths populated their request contexts separately, with different data.
 
 ## Fix
 
-This PR align the context data that exists in websockets and regular requests
+In `document_storage_service/src/api/graphql_soup.rs`, subscription setup uses the acting user and installs context through the shared insertion helper. The regular request path uses the same context wiring.
 
 ## How it was found
 
@@ -33,8 +33,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

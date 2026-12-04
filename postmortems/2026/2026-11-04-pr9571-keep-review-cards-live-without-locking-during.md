@@ -15,7 +15,7 @@ paths:
   - "apps/web/src/features/email-compose/browser-test/agent-review.html"
   - "docs/agent-guide/ai-chat.md"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(agent-reviews): keep review cards live without locking during saves
@@ -24,40 +24,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+A review card could lock and lose focus or typed text while saving. The previous workaround made externally changed reviews stop updating.
 
 ## Root cause
 
-A review poll that lands while an edit save is in flight returns the
-revision that save already committed. The controller treated it as
-someone else's change and locked the card: focus fell to the page, typed
-text was lost, and `c` opened Create. #9433 hid this by passing the card
-the first loaded record, which also stopped polled updates. Drafts edited
-elsewhere never offered **Reload saved review**, and a review loaded
-before it was presented stayed on "Preparing saved review…" with the
-editor locked.
+A poll could observe the controller's own committed revision before the save settled, and the controller treated any newer revision as a conflicting edit.
 
 ## Fix
 
-- `PersistedReview` passes the live polled review to the email, calendar,
-  and import cards again.
-- `createReviewController` counts a newer revision as stale only once its
-  own saves and decisions have settled.
-- Opening a card no longer writes an edit. The email composer imported
-  the agent's Markdown body into HTML and filled empty recipient fields,
-  so its first emission never matched the saved draft. It now reports its
-  serialized draft once loaded; the controller skips saves that match it
-  while the saved draft is unchanged. Chat compares against the same form.
-- New backend-free browser regression
-  (`email-compose/browser-test/agent-review.app.e2e.ts`) mounts the real
-  card over a routed review API: the poll-during-save race (focus kept,
-  text kept, Create not pressed), status and draft changes from
-  elsewhere, late presentation, and no save on an untouched open. Unit tests cover the controller race
-  and live props.
-
-MACRO-4554
-
-🤖 Generated with [Claude Code](https://claude.com/claude-code)
+Restore the live review source in `persisted-review.tsx` and have `createReviewController` check for staleness only after saves and decisions settle. Avoid writing a draft during initial composer rendering.
 
 ## How it was found
 
@@ -65,14 +40,8 @@ _not recorded_
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `apps/web/src/features/agent-reviews/primitives/review-controller.test.ts`
-- `apps/web/src/features/agent-reviews/views/persisted-review.test.tsx`
-- `apps/web/src/features/email-compose/browser-test/agent-review-fixture.tsx`
-- `apps/web/src/features/email-compose/browser-test/agent-review.app.e2e.ts`
-- `apps/web/src/features/email-compose/browser-test/agent-review.html`
+Update `apps/web/src/features/agent-reviews/primitives/review-controller.test.ts`, `views/persisted-review.test.tsx`, and the email review browser case.
 
 ## Prior art
 
-_not recorded_
+- [#9433](https://github.com/macro-inc/macro/pull/9433): It froze the rendered review to avoid the original edit lock.

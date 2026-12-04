@@ -15,7 +15,7 @@ paths:
   - "apps/web/src/features/time-tracking/browser-test/vite.config.ts"
   - "apps/web/src/features/time-tracking/views/mobile/task-time-sheet.tsx"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(time-tracking): keep your own phone entries on the sheet's glass
@@ -24,15 +24,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+In the mobile task Time sheet, the viewer's own time entries appeared on a different background from other entries.
 
 ## Root cause
 
-_not recorded_
+The swipe row painted an opaque panel at rest to conceal its actions, while non-swipeable rows used the translucent sheet.
 
 ## Fix
 
-In a task's phone Time sheet the viewer's own entries sat on a lighter band than a teammate's, because their swipe rows paint an opaque panel to hide the edit and delete icons at rest, while other people's rows show the sheet's translucent glass. On this sheet the swipe row is now transparent at rest with its icons hidden, and fills with the sheet's opaque menu colour only while it is swiped (as `SwipeToReplyRow` styles off the row's `data-swipe-*` state), so the swipe looks and works as before; `SwipableRow` and its other users are unchanged. A new backend-free Playwright suite mounts the real sheet in light and dark and checks the rows at rest, the fill while a row is dragged, edit on a full right swipe, and the return to rest after a short release and a delete swipe.
+In `task-time-sheet.tsx`, keep the swipe row transparent at rest and hide its actions. Apply an opaque fill while the row is actively swiped.
 
 ## How it was found
 
@@ -40,15 +40,8 @@ _not recorded_
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `apps/web/src/features/time-tracking/browser-test/fixture.tsx`
-- `apps/web/src/features/time-tracking/browser-test/index.html`
-- `apps/web/src/features/time-tracking/browser-test/playwright.config.ts`
-- `apps/web/src/features/time-tracking/browser-test/sheet.browser.e2e.ts`
-- `apps/web/src/features/time-tracking/browser-test/task-time-adapter.ts`
-- `apps/web/src/features/time-tracking/browser-test/vite.config.ts`
+`sheet.browser.e2e.ts` covers rest and swipe appearance in light and dark, full-swipe editing, and returning to rest.
 
 ## Prior art
 
-_not recorded_
+None found.

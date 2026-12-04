@@ -10,7 +10,7 @@ paths:
   - "services/agent_harness_service/src/anthropic_gateway.rs"
   - "services/agent_harness_service/src/anthropic_gateway/test.rs"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(anthropic-gateway): accept sonnet 5.5 on macro credits
@@ -19,16 +19,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Agent teammates using Macro credits received a gateway rejection for Sonnet 5.5.
 
 ## Root cause
 
-Agent teammates use `claude-sonnet-5-5` for call judging, model switching, and people appraisal, but the Anthropic gateway rejects that model on Macro credits.
+The shared Anthropic gateway's model allowlist omitted `claude-sonnet-5-5`.
 
 ## Fix
 
-- Allow Sonnet 5.5 through the shared session and brain gateway, recording usage under its existing `claude-sonnet-5-5` pricing row.
-- Add a request regression covering forwarding and metering, update the rejection list, and document the supported teammate model.
+In `agent_harness_service/src/anthropic_gateway.rs`, the gateway accepts `Sonnet55` and records usage against the existing pricing ID. The supported-model error list includes it.
 
 ## How it was found
 
@@ -36,8 +35,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+`anthropic_gateway/test.rs` checks forwarding and metering.
 
 ## Prior art
 
-_not recorded_
+None found.

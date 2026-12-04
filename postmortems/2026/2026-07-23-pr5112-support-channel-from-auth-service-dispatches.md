@@ -11,7 +11,7 @@ paths:
   - "services/authentication_service/src/api/context.rs"
   - "services/authentication_service/src/main.rs"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(support): support channel from auth service dispatches notification
@@ -28,7 +28,7 @@ _not recorded_
 
 ## Fix
 
-_not recorded_
+Wire the authentication service's channel service through `SpawnedChannelEventDispatcher` in `services/authentication_service/src/api/context.rs`. Add startup wiring and the gateway client dependency for channel side effects.
 
 ## How it was found
 
@@ -36,8 +36,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

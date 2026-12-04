@@ -10,7 +10,7 @@ paths:
   - "apps/web/src/features/channel/Call/latest-async-request-queue.ts"
   - "apps/web/src/features/channel/Call/tests/latest-async-request-queue.test.ts"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(calls): audio and mic change issues
@@ -19,17 +19,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Quick changes to microphone or speaker selection during a call could race, leaving the active device out of sync with the selection.
 
 ## Root cause
 
-_not recorded_
+The input and output switch handlers in `CallContext.tsx` could run concurrently without checking whether a queued request still belonged to the active room.
 
 ## Fix
 
-- Serialize LiveKit audio input and output device changes so rapid selections cannot race, while coalescing pending changes to the latest requested device.
-- Ignore duplicate or stale room requests, update device state only after successful switches, and reapply noise suppression without cycling microphone mute state.
-- Add Vitest coverage for queue serialization, request replacement and deduplication, error recovery, and stale-request handling.
+Queue switches per device direction and keep only the latest pending request. Ignore stale rooms, update state after successful switches, and reapply noise suppression without toggling mute.
 
 ## How it was found
 
@@ -37,8 +35,8 @@ _not recorded_
 
 ## Prevention
 
-- Not run (not provided).
+`channel/Call/tests/latest-async-request-queue.test.ts` covers serialization, replacement, deduplication, error recovery, and stale requests.
 
 ## Prior art
 
-_not recorded_
+None found.

@@ -9,7 +9,7 @@ paths:
   - "js/app/packages/app/component/settings/Settings.tsx"
   - "js/app/packages/core/component/TabContent.tsx"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix: bring back inbox settings
@@ -18,15 +18,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+The Inbox settings tab was absent in developer mode.
 
 ## Root cause
 
-_not recorded_
+`SettingsPanel` in `Settings.tsx` omitted Inbox from the tab list, selection handler, and content.
 
 ## Fix
 
-_not recorded_
+`Settings.tsx` registers and renders Inbox in developer mode and accepts it as a tab selection. `Inbox.tsx` renders its own padded content inside that tab.
 
 ## How it was found
 
@@ -34,8 +34,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

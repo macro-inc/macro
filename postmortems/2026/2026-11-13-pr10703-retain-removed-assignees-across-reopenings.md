@@ -16,7 +16,7 @@ paths:
   - "apps/web/src/features/property/editors/selectors/scoped-user-options.ts"
   - "docs/agent-guide/tasks.md"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(properties): retain removed assignees across reopenings
@@ -25,18 +25,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Removing and saving a non-team assignee could make that person unsearchable after reopening the picker.
 
 ## Root cause
 
-Removing and saving a non-team assignee made their search return “No users found” after the picker was closed and reopened, so they could not be re-added.
+The retention state was tied to the editor instance, which unmounted when the picker closed.
 
 ## Fix
 
-- Retain previously assigned user IDs in the record-level properties provider across assignment remounts and picker reopenings.
-- Reset retention when the record changes, and keep unrelated contacts and users selected only in custom people fields excluded.
-- Preserve selected-first ordering and add close/reopen, remount, and scope-isolation regression coverage.
-- Update the assignee guidance to describe the lifecycle.
+`PropertiesContext.tsx` retains previously assigned user IDs for the record. `entity-property-editor.tsx` reads the retained IDs and keeps them scoped to the assignee field and current record.
 
 ## How it was found
 
@@ -44,11 +41,8 @@ _not recorded_
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `apps/web/src/features/property/editor/entity-property-editor.test.tsx`
-- `apps/web/src/features/property/editors/popover/EntityEditor.test.tsx`
+`entity-property-editor.test.tsx` and `EntityEditor.test.tsx` cover reopen, remount, and record isolation.
 
 ## Prior art
 
-_not recorded_
+- [#10463](https://github.com/macro-inc/macro/pull/10463): Kept removed assignees searchable before the retention state moved to the record.

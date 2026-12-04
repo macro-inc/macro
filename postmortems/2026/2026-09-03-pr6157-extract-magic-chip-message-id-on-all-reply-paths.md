@@ -13,7 +13,7 @@ paths:
   - "apps/web/src/features/channel/Thread/create-thread-hotkeys.ts"
   - "apps/web/src/features/channel/Thread/tests/message-actions.test.ts"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(channel/agent): extract magic chip message + id on all reply paths
@@ -22,15 +22,19 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+A keyboard or swipe reply to a message with rendered decorator content could have an
+empty reply preview.
 
 ## Root cause
 
-_not recorded_
+The channel and thread hotkeys and swipe row passed only the message object, omitting
+the rendered and selected text available to the hover reply action.
 
 ## Fix
 
-_not recorded_
+`apps/web/src/features/channel/Message/browser-selection.ts` adds a mounted-message
+lookup for the preview text. Channel and thread hotkeys and `SwipeToReplyRow.tsx`
+include those fields when invoking reply.
 
 ## How it was found
 
@@ -38,11 +42,11 @@ _not recorded_
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `apps/web/src/features/channel/Channel/tests/create-channel-hotkeys.test.tsx`
-- `apps/web/src/features/channel/Thread/tests/message-actions.test.ts`
+`apps/web/src/features/channel/Channel/tests/create-channel-hotkeys.test.tsx` checks
+that Enter passes resolved text.
+`apps/web/src/features/channel/Thread/tests/message-actions.test.ts` covers a
+reply-target and magic chip that need a rendered preview.
 
 ## Prior art
 
-_not recorded_
+None found.

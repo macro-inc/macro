@@ -37,7 +37,7 @@ paths:
   - "packages/sdk/specs/storage.json"
   - "tooling/xtask/crates/xtask_workflows/src/workflows/web_app_check_main.rs"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(databases): draw collaborator selections without shifting the grid
@@ -46,38 +46,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Remote database selections moved rows and covered cell values. A view-only collaborator could also appear to be editing.
 
 ## Root cause
 
-When someone else was in a database, their selected cell was outlined with
-borders on the cell itself, so the row grew 4px whenever presence appeared and
-shifted again each time they moved. Their name sat inside the cell's top-left
-corner, covering its value. Nothing told an editor that a collaborator could
-only view, and a view-only client could report itself as editing.
-
-Macro tasks:
-- MACRO-4558
+Selection used borders on the cell box, and presence did not distinguish verified edit and view states.
 
 ## Fix
 
-```
-before                         after
-┌──────────────┐               ┌──────────────┐ [Alex]   name above the
-│[Alex]value   │ +4px row      │ value        │          top-right corner
-└──────────────┘               └──────────────┘
- border on the cell             overlay span, position: absolute
-```
-
-The outline is an absolutely positioned overlay inside the cell, so it never
-takes layout space. Labels sit above the selection's top-right corner, outside
-the cell. A row carrying labels drops `content-visibility: auto`, because its
-paint containment clips anything outside the row. An IntersectionObserver on a
-1px edge at the cell's top decides whether labels paint over the sticky header
-and summary (cell edge in view) or slide under them (cell scrolled away).
-
-The server stamps `canEdit` on each awareness relay from the caller's grant,
-and never relays a view-only caller as editing.
+Draw selection without changing cell dimensions and move the collaborator name outside the value. Carry view/edit status in awareness and prevent view-only editors from reporting edit presence.
 
 ## How it was found
 
@@ -85,16 +62,8 @@ _not recorded_
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `apps/web/src/features/database/browser-test/grid.html`
-- `apps/web/src/features/database/browser-test/grid.tsx`
-- `apps/web/src/features/database/browser-test/playwright.config.ts`
-- `apps/web/src/features/database/browser-test/presence.browser.e2e.ts`
-- `apps/web/src/features/database/browser-test/vite.config.ts`
-- `apps/web/src/features/database/components/database-table.test.tsx`
-- `apps/web/src/lib/queries/storage/databases-sync.test.ts`
+Added database-grid browser verification to main CI and updated `database-table.test.tsx` and `databases/src/domain/service/test/awareness.rs`.
 
 ## Prior art
 
-_not recorded_
+None found.

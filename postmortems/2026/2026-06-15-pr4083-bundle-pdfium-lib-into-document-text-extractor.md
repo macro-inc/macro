@@ -8,7 +8,7 @@ paths:
   - ".github/scripts/build-cloud-storage-lambdas-nix.sh"
   - "flake.nix"
 severity: ci
-source: backfilled
+source: enriched
 ---
 
 # fix(ci): bundle pdfium lib into document-text-extractor lambda zip
@@ -17,24 +17,24 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+The document text extractor Lambda failed at startup with `LoadLibraryError`.
 
 ## Root cause
 
-_not recorded_
+The Lambda packaging added by #3948 zipped the bootstrap binary without the Pdfium library directory expected by the runtime.
 
 ## Fix
 
-The nix/crane lambda packaging from #3948 zipped only the bootstrap binary and never replicated document_text_extractor's `cargo lambda build --include ./pdfium-lib/linux`, so the deployed package shipped without libpdfium.so and the handler failed to dlopen it on startup (`LoadLibraryError` at main.rs:57). This adds `pdfium-lib/linux/` back into the lambda's bootstrap.zip at the relative path the runtime expects; confirmed the live dev package was missing it. document_text_extractor is the only deployed lambda using `--include`.
+The packaging rule in `flake.nix` includes `pdfium-lib/linux` in the extractor's zip. The library is now at the relative path the handler opens.
 
 ## How it was found
 
-_not recorded_
+Inspection of the deployed development zip confirmed that the library was missing.
 
 ## Prevention
 
-_not recorded_
+`.github/scripts/build-cloud-storage-lambdas-nix.sh` fails the build if the extractor zip lacks `pdfium-lib/linux/libpdfium.so`.
 
 ## Prior art
 
-_not recorded_
+- [#3948](https://github.com/macro-inc/macro/pull/3948): Introduced the Lambda zip packaging that dropped the bundled library.

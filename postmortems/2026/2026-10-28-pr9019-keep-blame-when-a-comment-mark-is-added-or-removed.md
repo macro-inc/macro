@@ -9,7 +9,7 @@ paths:
   - "services/sync-service/src/state.rs"
   - "services/sync-service/src/state/test.rs"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(sync-service): keep blame when a comment mark is added or removed
@@ -18,25 +18,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+The Markdown blame tooltip could attribute text to the person who added or removed a comment.
 
 ## Root cause
 
-The markdown editor's blame tooltip showed the wrong author for text that had been commented on. MACRO-019f94e0-ee4c-7255-b8d7-0c19055f10ec
-
-The tooltip reads one "last edited by" row per Lexical node. The sync service writes those rows from each imported update, crediting every node whose Loro containers the update touched to the peer who sent it. Adding a comment mark makes Lexical wrap the marked text in a `comment` node. The client's mirror writes that by deleting the text node and recreating it, with the same `$.id` and text, inside the comment node. A partial selection also splits the node. Removing the comment unwraps the text and merges the pieces back. All of those writes touch the author's text node, so the commenter (often the author of the neighbouring paragraph) took over its blame.
+The Lexical mirror rewrote text containers when it wrapped or unwrapped a comment mark. `touched_lexical_ids` treated that structural rewrite as an edit to the text.
 
 ## Fix
 
-```
-update from client
-  └─ touched_lexical_ids
-       ├─ any op sets a node's type to "comment"            ─┐
-       ├─ any MovableList delete removes a comment node      ─┴─▶ comment mark change: record no blame
-       └─ otherwise: changed containers → nearest $.id (unchanged)
-```
-
-Deleted comment nodes are read from Loro's retained state: the delete op's `start_id` names the list item, its insert op names the container, and Loro still answers `type` for a deleted container.
+`services/sync-service/src/state.rs` detects comment-node insertion or deletion in imported operations and skips blame for those updates. Ordinary updates still resolve touched containers to their node IDs.
 
 ## How it was found
 
@@ -44,8 +34,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+`services/sync-service/src/state/test.rs` adds comment-mark blame coverage.
 
 ## Prior art
 
-_not recorded_
+- [#8254](https://github.com/macro-inc/macro/pull/8254): Changed blame tracking to use imported operation spans.

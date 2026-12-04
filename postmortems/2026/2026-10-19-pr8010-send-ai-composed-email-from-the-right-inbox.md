@@ -44,7 +44,7 @@ paths:
   - "crates/soup/src/inbound/axum_router/tests.rs"
   - "docs/agent-guide/email.md"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(email): send AI-composed email from the right inbox
@@ -53,19 +53,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+AI-composed email could use an arbitrary connected inbox, and replies could fail with `MessageNotFound` for another accessible inbox.
 
 ## Root cause
 
-AI-composed email could use an arbitrary connected inbox. Replies could also fail with `MessageNotFound` when the target belonged to another accessible inbox, because validation received only the sending inbox.
-
-The draft card could silently replace an unavailable explicit sender, or show the primary inbox and its signature while the reply's receiving inbox was still unresolved.
+The email service picked a sending inbox independently of the target thread and validated replies against that inbox alone. The draft UI could also substitute the primary sender before resolving the reply inbox.
 
 ## Fix
 
-The email domain resolves the sending inbox in order: an explicitly named accessible address, the reply target's receiving inbox, then the caller's primary inbox. Reply validation receives the complete accessible inbox set. Unknown explicit addresses are rejected with the available choices.
-
-The composer preserves explicit sender choices. Implicit replies wait for the receiving inbox before displaying a sender or signature and enabling submission. An implicit sender stays omitted from tool arguments so the backend retains authority over the default.
+Resolve the sender in the email domain, preferring an explicit accessible inbox, then the receiving inbox for a reply, then the primary inbox. Validate replies across accessible inboxes, and keep submission and signature selection tied to the resolved sender in the draft UI.
 
 ## How it was found
 
@@ -73,12 +69,8 @@ _not recorded_
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `apps/web/src/lib/core/component/AI/component/tool/email/DraftComposer.test.tsx`
-- `apps/web/src/lib/core/component/AI/component/tool/email/sending-inbox.test.ts`
-- `crates/soup/src/inbound/axum_router/tests.rs`
+Add inbox resolution coverage in `crates/email/src/outbound/email_pg_repo/test/sending_inbox.rs` and frontend tests for pending, failed, disconnected, and recovered sender resolution.
 
 ## Prior art
 
-_not recorded_
+None found.

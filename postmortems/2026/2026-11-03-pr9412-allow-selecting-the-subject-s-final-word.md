@@ -9,7 +9,7 @@ paths:
   - "apps/web/src/features/email-thread/components/email-thread-title.tsx"
   - "docs/agent-guide/email.md"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(email): allow selecting the subject's final word
@@ -18,20 +18,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Selecting an email subject skipped its final word, including the only word of a one-word subject.
 
 ## Root cause
 
-Selecting an email subject omits its final word because the inline wrapper uses the app's default disabled text selection.
+The final-word wrapper inherited disabled selection.
 
 ## Fix
 
-- Enable text selection on the final-word wrapper, including single-word subjects.
-- Document full-subject selection in the email agent guide.
-
-| Before | After |
-| --- | --- |
-|  |  |
+Apply `select-text` to the wrapper in `email-thread-title.tsx`. Keep its existing no-wrap behavior.
 
 ## How it was found
 
@@ -39,8 +34,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

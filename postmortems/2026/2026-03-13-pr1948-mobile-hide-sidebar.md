@@ -8,7 +8,7 @@ paths:
   - "js/app/packages/app/component/Layout.tsx"
   - "js/app/packages/app/component/app-sidebar/sidebar.tsx"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix[mobile]: hide sidebar
@@ -17,15 +17,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+The app sidebar was rendered on mobile.
 
 ## Root cause
 
-_not recorded_
+`Layout.tsx` gated the sidebar on authentication alone, and `AppSidebar` included mobile drawer and overlay behavior.
 
 ## Fix
 
-_not recorded_
+`Layout.tsx` adds a mobile check before rendering the sidebar. `sidebar.tsx` revises the sidebar layout and removes the former outer mobile overlay wrapper.
 
 ## How it was found
 
@@ -33,8 +33,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

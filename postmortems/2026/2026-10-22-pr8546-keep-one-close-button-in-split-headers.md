@@ -12,7 +12,7 @@ paths:
   - "apps/web/src/features/agents-view/views/AgentsView.tsx"
   - "docs/agent-guide/ai-chat.md"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(agents): keep one close button in split headers
@@ -21,17 +21,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Narrow Agents panes and existing chat previews showed two close buttons.
 
 ## Root cause
 
-Narrow Agents panes showed two close buttons: the shared `ViewShell.TopBar` controls and an extra button added by the Agents header. The same duplication affected existing chat previews.
+`Topbar.tsx` and the chat preview's leading header slot supplied their own split close buttons in addition to `ViewShell.TopBar`.
 
 ## Fix
 
-- Remove the redundant close buttons from the Agents top bar and preview header contribution.
-- Keep `ViewShell.TopBar` in previews so sidebar controls, the header context menu, and shared layout remain intact.
-- Preserve mobile back navigation and document shared header ownership.
+`Topbar.tsx` and `AgentsView.tsx` drop their duplicate split controls. The shared top bar still supplies the desktop close button, and the Agents top bar retains mobile back navigation.
 
 ## How it was found
 
@@ -39,10 +37,8 @@ _not recorded_
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `apps/web/src/features/agents-view/components/Topbar.test.tsx`
+`apps/web/src/features/agents-view/components/Topbar.test.tsx` covers header controls.
 
 ## Prior art
 
-_not recorded_
+None found.

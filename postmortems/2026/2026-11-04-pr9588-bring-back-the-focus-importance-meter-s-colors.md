@@ -10,7 +10,7 @@ paths:
   - "apps/web/src/features/email-view/components/EmailFocusBadges.tsx"
   - "docs/agent-guide/email.md"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(email-view): bring back the Focus importance meter's colors and score
@@ -19,18 +19,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+The email Focus importance meter showed gray bars and hid the score in a tooltip, making rows harder to compare.
 
 ## Root cause
 
-Focus's importance meter went to neutral gray bars with the score only in a tooltip. That made rows harder to compare at a glance, so this brings the original look back.
+The meter rendered color-neutral bars irrespective of the score band.
 
 ## Fix
 
-- **`EmailFocusBadges.tsx`:** restores the band colors (green, lime, yellow, orange, red), the visible score beside the bars, and the original bar size.
-- **Behaviour kept:** the meter still shows only under the importance sort. Most recent has no meter, and touch layouts have no sort menu, so they don't show it.
-- **`focus-rows.browser.e2e.ts`:** now expects the visible score and a distinct color per band.
-- **`docs/agent-guide/email.md`:** describes the colors and score.
+Restore band colors, bar sizing, and the visible score in `EmailFocusBadges.tsx`. Continue showing the meter under importance sorting.
 
 ## How it was found
 
@@ -38,10 +35,8 @@ _not recorded_
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `apps/web/src/features/email-view/browser-test/focus-rows.browser.e2e.ts`
+Update `focus-rows.browser.e2e.ts` to check the score and band colors.
 
 ## Prior art
 
-_not recorded_
+None found.

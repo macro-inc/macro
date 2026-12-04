@@ -34,7 +34,7 @@ paths:
   - "packages/sdk/src/entities/suggestions/namespace.ts"
   - "packages/sdk/src/entities/suggestions/suggestion.ts"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(suggestions): keep a reply suggestion open until the person replies
@@ -43,21 +43,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Opening a reply suggestion moved it to Done before an email reply had been sent.
 
 ## Root cause
 
-On the For you page, opening a reply suggestion (its thread or its drafted reply) made it done at once, so it moved to Done today before any reply was sent. A reply suggestion should stay open until the person actually replies on that email thread.
+The suggestion acceptance transition treated opening a thread or draft as completion.
 
 ## Fix
 
-```
-before:  proposed --accept (open thread/draft)--> done
-after:   proposed --accept (open thread/draft)--> accepted   (status still "open")
-         proposed|accepted --answer (owner's reply on the thread)--> done
-```
-
-Opening a reply suggestion now only takes it on. The resolution consumer already sees the owner's reply (`email.message_sent` on the thread, which the suggestion's own draft fires when sent, or `message.posted`); instead of resolving the suggestion with `replied`, it now fires a new lifecycle event, `answer`, which moves it to `done`, so it shows under Done today. The web keeps showing the server's `status`; it has no logic change.
+Keep accepted reply suggestions open and complete them when the resolution consumer sees the owner's sent reply on the thread. Reflect the server's open status in the feed.
 
 ## How it was found
 
@@ -65,12 +59,8 @@ _not recorded_
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `apps/web/src/features/suggestions/browser-test/fixture.tsx`
-- `apps/web/src/features/suggestions/browser-test/for-you.browser.e2e.ts`
-- `apps/web/src/features/suggestions/primitives/feed.test.ts`
+Updated `suggestions/src/domain/lifecycle/test.rs`, `domain/resolution/test.rs`, and `features/suggestions/primitives/feed.test.ts`.
 
 ## Prior art
 
-_not recorded_
+None found.

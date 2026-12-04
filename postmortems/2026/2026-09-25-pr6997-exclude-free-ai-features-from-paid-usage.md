@@ -12,7 +12,7 @@ paths:
   - "crates/ai_billing/src/outbound/pg_usage_reader.rs"
   - "crates/ai_billing/src/outbound/pg_usage_reader/test.rs"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(ai-billing): exclude free AI features from paid usage
@@ -21,18 +21,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Memory, call summaries, and dictation could consume paid AI allowances or credits.
 
 ## Root cause
 
-_not recorded_
+The billed usage reader excluded projections only.
 
 ## Fix
 
-- Follow the existing AI projection pattern: retain provider cost records without charging for memory, projections, call summaries, or Whispr dictation.
-- Keep AI editing and direct AI conversations billable; leave other features unchanged.
-- Define the policy in the billing domain, update the usage reader, and regenerate SQLx metadata.
-- Add regression coverage for mixed paid/free, free-only, and unpriced usage.
+`ai_billing/src/domain/models.rs` defines the nonbillable feature set. `pg_usage_reader.rs` excludes it from metering and keeps provider cost records.
 
 ## How it was found
 
@@ -40,13 +37,8 @@ _not recorded_
 
 ## Prevention
 
-- `cargo test -p ai_billing`: 66 tests passed, SQLX_OFFLINE unset.
-- `just check`: passed.
-- Workspace SQLx preparation passed on the host toolchain with an explicit Clang include path (Nix unavailable).
-
-Task: MACRO-3658 — correct ai usage charging
-Macro task ID: `01a0d990-9d53-7d66-b0f3-dca815dbcbf6`
+`crates/ai_billing/src/outbound/pg_usage_reader/test.rs` covers mixed and free-only usage.
 
 ## Prior art
 
-_not recorded_
+- [#6919](https://github.com/macro-inc/macro/pull/6919): introduced the projection exclusion extended here.

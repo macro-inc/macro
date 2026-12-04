@@ -9,7 +9,7 @@ paths:
   - "crates/projects/src/domain/service.rs"
   - "crates/projects/src/domain/service/tests.rs"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(projects): keep inherited access when an edit does not move a folder
@@ -18,18 +18,17 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Renaming or sharing a nested folder could remove access inherited from its parent.
 
 ## Root cause
 
-`edit_project` always re-ran `move_project` against entity access, even when the edit left the parent alone (a rename, a team-share change). Re-running the move drops the access a nested folder and its contents inherit from the folders above, so sharing a nested folder silently removed inherited access.
-
-Split out of #8367.
+ `edit_project` called the entity access `move_project` handler on all edits, even when
+the request did not set a parent.
 
 ## Fix
 
-- `crates/projects/src/domain/service.rs`: `edit_project` calls `move_project` only when the request sets a new parent.
-- `crates/projects/src/domain/service/tests.rs`: regression test that sharing a nested project makes no entity-access move call.
+`crates/projects/src/domain/service.rs` checks for a requested parent before calling the
+access move. Edits that keep the parent preserve its inherited access.
 
 ## How it was found
 
@@ -37,10 +36,9 @@ _not recorded_
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `crates/projects/src/domain/service/tests.rs`
+`crates/projects/src/domain/service/tests.rs` expects no entity-access move when sharing
+a nested project.
 
 ## Prior art
 
-_not recorded_
+None found.

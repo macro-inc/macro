@@ -9,7 +9,7 @@ paths:
   - "apps/web/src/lib/queries/email/draft-sync.fuzz.test.ts"
   - "apps/web/src/lib/queries/email/local-drafts.ts"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(email): don't report a sent draft's lost save as a sync failure
@@ -18,26 +18,24 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+A draft could show a sync failure after being sent and reloading the page.
 
 ## Root cause
 
-A draft could show a sync failure after it had been sent. The draft-sync fuzz test found it (`EMAIL_DRAFT_FUZZ_SEED=-1923414228 EMAIL_DRAFT_FUZZ_PATH=61`): the draft ends `unconfirmed`, and `email_draft.sync_failed` is reported with cause `queue-entry-missing`, under faults that should pass silently. It is not a regression. The seed fails at #10267, which added the fuzz test, and at every commit since; CI's random seeds had not hit this case before.
+The send superseded an in-flight save, but startup reconciliation saw the absent queue entry and marked the local draft unconfirmed.
 
 ## Fix
 
-A save still on the wire when its draft is sent loses to that send. `onMutationAttemptResult` ignores its result because the send owns the draft (`ownedBySend`), and the queue drops the entry. The draft's local copy stays `queued`, with that save as its latest attempt, until the send completes and removes the copy. If the page reloads in between, the queue's startup reconciliation (`prepare()`) finds an admitted, `queued` copy with no queue entry, marks it `unconfirmed` and reports the failure.
+`local-drafts.ts` checks `emailSendOwnsDraft` before marking a missing save entry failed. A draft owned by the send can settle through that send.
 
 ## How it was found
 
-_not recorded_
+The draft-sync fuzzer found the failure across reload.
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `apps/web/src/lib/queries/email/draft-sync.fuzz.test.ts`
+`draft-sync.fuzz.test.ts` replays the minimized case where a save loses to a send.
 
 ## Prior art
 
-_not recorded_
+None found.

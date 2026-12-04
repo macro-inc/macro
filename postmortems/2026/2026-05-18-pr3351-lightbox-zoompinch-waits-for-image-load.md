@@ -7,7 +7,7 @@ crates: []
 paths:
   - "js/app/packages/core/component/Zoompinch.tsx"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(mobile channels): lightbox zoompinch waits for image load
@@ -16,15 +16,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+The lightbox could attempt its initial image centering before the image had usable dimensions.
 
 ## Root cause
 
-_not recorded_
+`Zoompinch` applied the initial transform unconditionally on the init event.
 
 ## Fix
 
-_not recorded_
+In `Zoompinch.tsx`, attempt centering on init and update. Apply it once, after both canvas and wrapper bounds have positive width and height.
 
 ## How it was found
 
@@ -32,8 +32,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

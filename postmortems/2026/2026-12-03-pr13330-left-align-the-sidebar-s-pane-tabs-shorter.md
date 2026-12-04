@@ -9,7 +9,7 @@ paths:
   - "apps/web/src/features/teammate-sidebar/views/shared/teammate-sidebar-body.tsx"
   - "apps/web/src/lib/i18n/locales/en/agent-creator.ts"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(teammates): left-align the sidebar's pane tabs, shorter creator hero line
@@ -18,16 +18,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+The teammate sidebar tabs were centered beneath left-aligned content, and the creator's introduction was long.
 
 ## Root cause
 
-The teammate sidebar's pane tabs (Tasks, Computer, Costs, Mail, Access) were centered under a left-aligned panel, and the agent creator's hero line was long.
+`AgentTeammateBody` set `justify-center` on the tab row and the English description contained two sentences.
 
 ## Fix
 
-- The pane tabs start at the left edge (`justify-start`).
-- The creator's description (`agentCreator.description`) reads "A Macro Bot of your own that can navigate your workspace". Other languages pick it up in the next translation pass.
+Left-align the tabs in `teammate-sidebar-body.tsx`. Shorten the English introduction in `agent-creator.ts`.
 
 ## How it was found
 
@@ -35,8 +34,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

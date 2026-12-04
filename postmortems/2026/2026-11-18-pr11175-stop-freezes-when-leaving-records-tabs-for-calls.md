@@ -14,7 +14,7 @@ paths:
   - "apps/web/src/components/app/split-layout/tests/SplitPanel-header-targets.test.tsx"
   - "docs/agent-guide/navigation.md"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(crm): stop freezes when leaving records tabs for Calls
@@ -23,19 +23,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Opening Calls from a CRM records tab could leave the old screen visible with navigation stuck.
 
 ## Root cause
 
-Opening Calls from a CRM records tab can leave the previous screen visible and navigation unusable. Calls renders before the layout mirror updates and misses its required collection provider.
-
-[Task](https://macro.com/app/task/01a1ebf3-143f-7753-b72d-9f2429456c1e)
+`SplitPanel` used a layout mirror that could lag the committed route. Calls mounted without its required collection provider.
 
 ## Fix
 
-- Resolve collection-provider ownership from the committed pane route before mounting its outlet.
-- Cover CRM-to-Calls navigation, history restoration, and split reuse with a regression that preserves the previous layout mount.
-- Document the provider boundary and desktop and phone navigation checks.
+`SplitPanel.tsx` resolves collection ownership from the committed pane route via the component registry before rendering the outlet. The provider follows the destination on reuse or history restoration.
 
 ## How it was found
 
@@ -43,12 +39,8 @@ _not recorded_
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `apps/web/src/components/app/split-layout/tests/SplitPanel-collection-navigation.test.tsx`
-- `apps/web/src/components/app/split-layout/tests/SplitPanel-frame-close.test.tsx`
-- `apps/web/src/components/app/split-layout/tests/SplitPanel-header-targets.test.tsx`
+`SplitPanel-collection-navigation.test.tsx` covers CRM-to-Calls navigation, history, and reuse without a layout remount.
 
 ## Prior art
 
-_not recorded_
+None found.

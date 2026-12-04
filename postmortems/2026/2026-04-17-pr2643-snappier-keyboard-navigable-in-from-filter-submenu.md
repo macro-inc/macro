@@ -10,7 +10,7 @@ paths:
   - "js/app/packages/app/component/next-soup/soup-view/filters-bar/unified-filter-dropdown.tsx"
   - "js/app/packages/app/component/next-soup/soup-view/filters-bar/use-filter-refinements.tsx"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(search): snappier, keyboard-navigable In/From filter submenu
@@ -19,15 +19,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Toggling a selection in the In or From filter could reset menu state.
 
 ## Root cause
 
-_not recorded_
+Changing an active chip's ID or label could remount the chip and discard open state and search text.
 
 ## Fix
 
-Clean up search filter components
+Use accessors for the changing ID and label in `js/app/packages/app/component/next-soup/soup-view/filters-bar/active-filter-chips.tsx`. Route the popup through the shared `SearchableMultiSelect` and support controlled open state.
 
 ## How it was found
 
@@ -35,8 +35,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+- [#2637](https://github.com/macro-inc/macro/pull/2637): addressed keeping these filter popups open during multi-select.

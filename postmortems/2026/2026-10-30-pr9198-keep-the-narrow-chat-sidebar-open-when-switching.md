@@ -10,7 +10,7 @@ paths:
   - "apps/web/src/features/channels-view/channels-view.tsx"
   - "docs/agent-guide/channels.md"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(channels): keep the narrow Chat sidebar open when switching tabs
@@ -19,15 +19,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Switching Chat sidebar tabs closed the overlay in a narrow split.
 
 ## Root cause
 
-_not recorded_
+In `channels-view.tsx`, tab state fed `asideRequired`, and changes to that prop caused the view shell to reset the overlay.
 
 ## Fix
 
-In a narrow split, switching tabs in the Chat sidebar (All, Recent, Threads) closed the navigation overlay. Chat folded the Threads tab into `asideRequired`, and the view shell resets the narrow overlay whenever anything that prop reads changes, so every tab switch reset it to closed. Threads now uses `asidePinned`, which still docks the rail with no hide control at desktop width but leaves the narrow overlay alone; `asideRequired` reads only the selection, so picking a conversation still closes the overlay.
+Move the Threads tab's pinning to `asidePinned` and derive `asideRequired` from channel selection. Tab changes can keep the overlay open.
 
 ## How it was found
 
@@ -35,10 +35,8 @@ _not recorded_
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `apps/web/src/components/view-shell/ViewShell.test.tsx`
+Cover the pinned and narrow overlay behavior in `apps/web/src/components/view-shell/ViewShell.test.tsx`.
 
 ## Prior art
 
-_not recorded_
+None found.

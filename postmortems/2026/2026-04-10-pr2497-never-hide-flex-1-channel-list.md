@@ -7,7 +7,7 @@ crates: []
 paths:
   - "js/app/packages/channel/Channel/Channel.tsx"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(channel): never hide flex-1 channel list
@@ -16,15 +16,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+The channel message-list container was absent when the channel had no messages.
 
 ## Root cause
 
-_not recorded_
+In `channel/Channel/Channel.tsx`, the message count guard wrapped the flex container and its refs.
 
 ## Fix
 
-_not recorded_
+Move the conditional inside the flex container. Keep the container mounted and render only its message content conditionally.
 
 ## How it was found
 
@@ -32,8 +32,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

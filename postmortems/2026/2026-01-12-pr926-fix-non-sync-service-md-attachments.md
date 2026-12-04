@@ -11,7 +11,7 @@ paths:
   - "rust/cloud-storage/lexical_client/src/parse_markdown.rs"
   - "rust/cloud-storage/scribe/src/document/fetcher.rs"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(dcs): fix non-sync-service `md` attachments
@@ -20,16 +20,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Markdown attachments stored outside the sync service could not be converted for AI use.
 
 ## Root cause
 
-_not recorded_
+The Markdown document path in `DocumentFetcher` lacked handling for the single presigned storage location returned for these files.
 
 ## Fix
 
-- Add `presignedUrl` endpoint to lexical service
-- Route `presignedUrl` markdown attachments to new lexical endpoint
+Route the single-URL location in `scribe/src/document/fetcher.rs` through the new `LexicalClient` Markdown conversion path. Add `CognitionPresignedEndpoint` to the Lexical service to convert the stored Lexical JSON or plain Markdown into cognition text.
 
 ## How it was found
 
@@ -37,8 +36,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

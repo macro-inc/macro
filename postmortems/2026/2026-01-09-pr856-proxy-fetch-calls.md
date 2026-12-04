@@ -7,7 +7,7 @@ crates: []
 paths:
   - "js/app/packages/app/index.tsx"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(tauri): proxy fetch calls
@@ -16,17 +16,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Requests from generated API clients in the Tauri app bypassed the Rust networking layer.
 
 ## Root cause
 
-_not recorded_
+Generated clients used the global `window.fetch`, which was not routed through `platformFetch` in `js/app/packages/app/index.tsx`.
 
 ## Fix
 
-This PR introduces a fetch proxy that will correctly forward network requests from generated clients into the rust layer
-
-NOTE: this doesn't yet correctly support running local backend services in conjunction with tauri app
+`index.tsx` proxies `window.fetch` through `platformFetch` for requests outside localhost. Localhost requests retain the original fetch, preserving development hot reload.
 
 ## How it was found
 
@@ -34,8 +32,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

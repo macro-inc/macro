@@ -11,7 +11,7 @@ paths:
   - "js/app/packages/app/component/next-soup/soup-view/soup-view.tsx"
   - "js/app/packages/block-project/component/Block.tsx"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(soup): navigation, signal filters, and performance improvements
@@ -20,17 +20,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+The J/K shortcuts could stop navigating Soup after opening a project from it.
 
 ## Root cause
 
-_not recorded_
+The project Soup list used the same split hotkey scope as the source list, allowing its hotkeys to override the source bindings.
 
 ## Fix
 
-- Removes signal filter logic for chats, non task docs, and projects
-- Fixes a bug where project soup view hotkeys would override the hotkeys of the soup view where the project was opened from. This was causing the j/k navigation to break
-- Improves performance of switching between `Inbox` and `Other`
+`SoupViewList` accepts a scope override, and the project block uses a DOM hotkey scope. `signal-filters.ts` drops the recent-view requirement for chats, projects, and non-task documents. The list renders rows with `ListEntity`.
 
 ## How it was found
 
@@ -38,8 +36,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

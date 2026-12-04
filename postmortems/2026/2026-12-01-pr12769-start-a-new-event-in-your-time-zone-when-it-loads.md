@@ -17,7 +17,7 @@ paths:
   - "apps/web/src/features/calendar/primitives/create-composer-metadata.ts"
   - "apps/web/src/features/calendar/views/composer/create-standalone-composer-setup.ts"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(calendar): start a new event in your time zone when it loads after the composer opens
@@ -26,15 +26,19 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+A new event could keep the device time zone when the person's preferred time zone
+finished loading after compose opened.
 
 ## Root cause
 
-_not recorded_
+The standalone composer read the preferred zone once during setup, when its flag or
+settings query could still be pending.
 
 ## Fix
 
-A new event's composer read the person's time zone once, when it opened. If it opened before that zone was known, because the flag was still loading or the settings read hadn't answered yet, the event kept the device's zone for good. Now, once the zone is known, an untouched draft moves to it at the same moments and still counts as unchanged. A draft the person already edited, an existing event, and a failed read stay as they were.
+`apps/web/src/features/calendar/primitives/create-composer-late-time-zone.ts` applies
+the loaded zone to untouched drafts while preserving their instants and clean state.
+`views/composer/create-standalone-composer-setup.ts` enables this for new events.
 
 ## How it was found
 
@@ -42,12 +46,11 @@ _not recorded_
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `apps/web/src/features/block-calendar/components/EventComposerSplit.test.tsx`
-- `apps/web/src/features/calendar-time-zone/calendar-time-zone.test.tsx`
-- `apps/web/src/features/calendar-time-zone/views/time-zone-prompt.test.tsx`
+`apps/web/src/features/block-calendar/components/EventComposerSplit.test.tsx` covers
+late zone resolution in the composer.
+`apps/web/src/features/calendar-time-zone/calendar-time-zone.test.tsx` covers loading
+the preference.
 
 ## Prior art
 
-_not recorded_
+None found.

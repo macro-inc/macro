@@ -14,7 +14,7 @@ paths:
   - "apps/web/src/features/email-view/primitives/create-email-open-thread.ts"
   - "docs/agent-guide/navigation.md"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(email): keep the open thread and selection when another row is done
@@ -23,18 +23,19 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Marking a different email thread done or setting a reminder could clear selection and
+advance the cursor away from the thread open in the reading pane.
 
 ## Root cause
 
-In Mail, a row's right-click menu, hover action or swipe moves the list's cursor onto the row it acts on. Mail's list didn't tell entity actions which thread its reading pane shows, so Mark Done (or Remind me) on that row treated it as the row the list was on. With several threads selected and one open in the reading pane, marking a different thread done from its menu cleared the selection and moved the cursor past the marked row. The same happened with no thread open, and with Remind me.
+Mail moved the cursor to the acted-on row but did not tell shared entity actions which
+thread was open.
 
 ## Fix
 
-- Home already solves this for its preview: `EntityActionListState.openEntity` tells Mark Done and Remind me's advance (`movesOnWithout`, `stayOnOpenEntity` in `next-soup/actions/open-entity.ts`) which entity the list shows open. Mail now supplies it the same way, so nothing changes in the shared action code.
-- `createEmailOpenThread` (`features/email-view/primitives/create-email-open-thread.ts`) reports the thread the reading pane shows while it has a row in the list. It also takes over the pane's 60 ms follow of the keyboard cursor from `EmailList`, so it knows when a follow is due. While one is, it reports nothing and actions move on from the cursor as before. This matches Home's due-preview rule.
-- Refocusing the open thread's row sets the list controller's focus directly, makes that row the Shift-selection anchor, and focuses the grid without scrolling. It doesn't go through the action adapter's `onFocus`, so it never triggers a pane follow.
-- When an action moves the cursor (`onFocus`), `actionMovedCursor` cancels any follow still due. The pane then follows the new row if it showed the row the cursor left, as before, or if it was about to follow the cursor. Activating a row also cancels a due follow.
+`apps/web/src/features/email-view/primitives/create-email-open-thread.ts` tracks the
+pane's open thread and pending keyboard follow. `components/EmailList.tsx` uses it to
+preserve the open thread and restore list focus when an action targets another row.
 
 ## How it was found
 
@@ -42,10 +43,9 @@ _not recorded_
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `apps/web/src/features/email-view/primitives/create-email-open-thread.test.ts`
+`apps/web/src/features/email-view/primitives/create-email-open-thread.test.ts` covers
+the open thread and pending follow behavior.
 
 ## Prior art
 
-_not recorded_
+None found.

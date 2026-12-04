@@ -11,7 +11,7 @@ paths:
   - "crates/mcp_client/src/domain/provider_registry/test.rs"
   - "crates/mcp_client/src/domain/service/oauth.rs"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(mcp): request explicit OAuth scopes for Linear's MCP connector
@@ -20,17 +20,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Connecting to the Linear MCP integration could produce a mismatch between approved and granted OAuth scopes.
 
 ## Root cause
 
-_not recorded_
+The dynamic client registration branch in `oauth.rs` passed an empty scope list to every server.
 
 ## Fix
 
-Requests explicit `read write` scopes during DCR for Linear's MCP server instead of an empty scope list, avoiding a scope mismatch between what mcp.linear.app records as approved and what it actually grants downstream.
-
-Ticket: https://macro.com/app/task/019f9127-ff4e-7865-ad3a-6ec6651763e9
+`provider_registry/mod.rs` supplies explicit `read` and `write` scopes for Linear's MCP server. `oauth.rs` passes them during registration and records them in the registration result.
 
 ## How it was found
 
@@ -38,8 +36,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+`crates/mcp_client/src/domain/provider_registry/test.rs` verifies the explicit scopes for Linear and empty defaults for an unknown server.
 
 ## Prior art
 
-_not recorded_
+None found.

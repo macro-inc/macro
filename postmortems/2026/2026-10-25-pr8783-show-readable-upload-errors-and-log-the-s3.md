@@ -10,7 +10,7 @@ paths:
   - "apps/web/src/lib/service-clients/service-storage/util/uploadToPresignedUrl.test.ts"
   - "apps/web/src/lib/service-clients/service-storage/util/uploadToPresignedUrl.ts"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(email): show readable upload errors and log the S3 rejection
@@ -19,36 +19,24 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+A rejected attachment upload displayed raw storage error XML in the email toast, potentially including credential material echoed in the response.
 
 ## Root cause
 
-When S3 rejects a presigned attachment upload, the composer shows the raw S3 error XML in its toasts. Gmail and Outlook drafts behave the same way. The XML was also the only record of why S3 refused. For a `SignatureDoesNotMatch` error, that body echoes the signature and the access key.
-
-The Oct 24 QA uploads failed with `AccessDenied` and the message "because no VPC endpoint policy allows the s3:PutObject action". Datadog has 21 of these errors, all from one QA browser. Our infrastructure has no restrictive S3 endpoint policy, so the deny most likely comes from the QA machine's network. This PR does not change that 403.
+The presigned upload helper returned the storage response body as the caller's message.
 
 ## Fix
 
-`uploadToPresignedUrl` turns any non-2xx response into the error `Upload failed`. It also emits one `storage_upload.rejected` warning with these fields:
-
-- the HTTP status
-- the S3 `Code`, `Message`, and `RequestId`
-- the URL's age when the request was sent, and its `X-Amz-Expires`
-- the first four characters of `X-Amz-Credential` (`ASIA` for role credentials, `AKIA` for static keys)
-
-These fields tell an expired URL, a credential problem, and a policy deny apart. The response body, the signature, the session token, and the full access key never reach the log or the caller.
+Return a generic upload failure from `uploadToPresignedUrl.ts` for fetch and XHR. Emit a structured warning with a limited set of rejection diagnostics and omit the raw response and credentials.
 
 ## How it was found
 
-_not recorded_
+QA attachment upload failures were observed in browser telemetry as storage access denials.
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `apps/web/src/lib/queries/email/attachment.test.tsx`
-- `apps/web/src/lib/service-clients/service-storage/util/uploadToPresignedUrl.test.ts`
+Add tests in `lib/service-clients/service-storage/util/uploadToPresignedUrl.test.ts` and `lib/queries/email/attachment.test.tsx`.
 
 ## Prior art
 
-_not recorded_
+None found.

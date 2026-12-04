@@ -7,7 +7,7 @@ crates: []
 paths:
   - "nix/tauri-desktop.nix"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(desktop): export frontend telemetry from desktop builds
@@ -16,24 +16,24 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Desktop frontend spans and logs were recorded but not exported. Monitoring had almost no desktop telemetry compared with iOS.
 
 ## Root cause
 
-Desktop bundles were built without `VITE_OTEL_EXPORTER_URL`, so the frontend recorded spans and logs but never exported them. Over 14 days Datadog shows desktop telemetry from only two users, while iOS, whose build script sets the URL, reports from 256.
+The desktop frontend derivation left `VITE_OTEL_EXPORTER_URL` unset.
 
 ## Fix
 
-Default the desktop frontend derivation in `nix/tauri-desktop.nix` to the production OTLP proxy and `prod` environment, matching `apps/web/scripts/ios-native-env.sh`. Either value can be overridden from the environment with `--impure`. Export stays behind the `enable-browser-otel` PostHog flag.
+`nix/tauri-desktop.nix` defaults the exporter URL to the production proxy and sets the telemetry environment. It accepts impure overrides and still uses the browser telemetry feature gate.
 
 ## How it was found
 
-_not recorded_
+A 14-day telemetry comparison showed desktop reports from two users and iOS reports from 256.
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

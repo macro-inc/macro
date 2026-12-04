@@ -9,7 +9,7 @@ paths:
   - "rust/cloud-storage/fusionauth/src/error.rs"
   - "rust/cloud-storage/fusionauth/src/identity_provider/link.rs"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(auth): no-op on already-linked Google identity in /link/gmail callback
@@ -18,15 +18,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Linking a Gmail identity already linked to the same account returned a generic HTTP 500.
 
 ## Root cause
 
-_not recorded_
+The FusionAuth client treated the provider's already-linked response as a generic failure, and `link_user` propagated it.
 
 ## Fix
 
-Hitting `POST /link/gmail` for a Google account that's already linked to the requesting FusionAuth user returned a generic 500 ("unable to link user an unknown error occurred") because FA responded with `[alreadyLinked]identityProviderUserId` and we mapped any non-200 to `FusionAuthClientError::Generic`. The link is already in the desired state, so it's a no-op for our purposes. This PR surfaces it as a typed `IdentityProviderLinkAlreadyExists` variant and falls through to `set_linked_email` + the original-URL redirect; `/email/init`'s idempotency check on `email_links(fusion_user_id, email, Gmail)` handles the downstream half.
+Map the response to `IdentityProviderLinkAlreadyExists` and treat it as success in `rust/cloud-storage/authentication_service/src/api/oauth2/google.rs`. Continue through linked-email setup and the original redirect.
 
 ## How it was found
 
@@ -34,8 +34,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

@@ -7,7 +7,7 @@ crates: []
 paths:
   - "js/app/packages/core/component/Properties/component/modal/shared/PropertyEntitySelector.tsx"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(properties): assignee menu rows overlapping when searching
@@ -16,15 +16,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Rows in the assignee picker could overlap when typing a search.
 
 ## Root cause
 
-_not recorded_
+`PropertyEntitySelector.tsx` used a Virtua `VList` while swapping the results during search.
 
 ## Fix
 
-Replaces the `virtua` VList in the assignee/entity picker with a plain scrollable `<For>`. The list is bounded at 50 items (20 during search), so virtualization wasn't needed and was the source of row-overlap glitches when data swapped during search. Keyboard scroll-into-view now uses `querySelector` on the scroll container via `data-entity-index`.
+`PropertyEntitySelector` renders the bounded result set in a plain scrollable list. Keyboard navigation looks up the active row by `data-entity-index` to scroll it into view.
 
 ## How it was found
 
@@ -32,8 +32,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

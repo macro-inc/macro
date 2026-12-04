@@ -63,7 +63,7 @@ paths:
   - "services/email_service/src/util/upload_attachment.rs"
   - "services/email_service/src/utils.rs"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(email): keep user email addresses out of spans and logs
@@ -72,52 +72,24 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Email service traces and logs could contain user and sender addresses, subjects, and attachment metadata.
 
 ## Root cause
 
-`MacroUserIdStr` prints the user's email address in both `Debug` and
-`Display`, so any `#[tracing::instrument]` that records it, or any
-`user_id = %…` field, sends that address to tracing. Draft save spans
-recorded `macro_id` on every call. Sweeping `crates/email` and
-`services/email_service` turned up the same pattern elsewhere, along with
-spans that carried a subject, attachment metadata (filename, sender,
-recipients) or a user's quoted send confirmation. The observability rule
-forbids personal data in spans.
+`MacroUserIdStr` exposed the address through Debug and Display. Email tracing recorded those arguments and other request values automatically, and sender-operation payloads printed addresses when debug-formatted.
 
 ## Fix
 
-- Draft save and delete spans skip `macro_id`; `link_id` stays recorded.
-  These functions receive no opaque user id.
-- Preview, thread label, focus, draft delete, mail projection and
-  attachment spans skip their user id argument.
-- AI email tool spans drop `user_id`, and `SendEmail` drops `subject`.
-- email-service route spans drop `user_id` and keep the opaque
-  `fusionauth_user_id`. The previews route drops `actor`, and the
-  schedule route skips its request body.
-- Attachment upload spans record `attachment_id` instead of the upload
-  metadata.
-- `BlockSenderPayload` and `UnblockSenderPayload` print no address in
-  `Debug`, as `Link` already does. Without this, gmail ops failure spans
-  and logs carried the blocked sender's address.
-- Logs name the link or FusionAuth id instead of an address. Warnings for
-  an address that fails to parse no longer include the parse error, which
-  quotes the address.
-- New tests read the draft spans back and check them for the caller's
-  address, the recipient, the subject and the body, and check that the
-  sender payloads' `Debug` prints no address.
-
-Nothing in `infra/stacks/monitoring` or the tests reads the fields that
-were removed.
+The email crate and service skip identifying and message-content arguments and record opaque IDs when available. Attachment uploads trace an attachment ID, and block and unblock payloads redact the address in Debug output.
 
 ## How it was found
 
-_not recorded_
+A tracing audit found the same address capture pattern across email paths.
 
 ## Prevention
 
-_not recorded_
+The diff updates `crates/email/src/outbound/email_pg_repo/test/draft.rs` and `crates/models_email/src/gmail/gmail_ops/test.rs`.
 
 ## Prior art
 
-_not recorded_
+None found.

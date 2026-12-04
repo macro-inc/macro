@@ -7,7 +7,7 @@ crates: []
 paths:
   - "js/app/packages/app/vite.base.ts"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(port-maxxing): remove hmr port option to default to same as http port
@@ -16,15 +16,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Running multiple local frontends on different HTTP ports could leave their hot-reload connections sharing port 3000.
 
 ## Root cause
 
-_not recorded_
+`createAppViteConfig` forced the HMR port from `process.env.PORT` or 3000 even when the CLI set a different HTTP port.
 
 ## Fix
 
-calling "PORT=3002 bun run dev" but calling "bun run dev -- --port 3002" would not let you port-max because it would leave multiple local front crosstalking on port:3000 (from env) and break. Vite's default behavior is to use the http port for the ws hmr connection as well
+`vite.base.ts` removes the explicit HMR port. Vite can use the selected HTTP port for the hot-reload connection.
 
 ## How it was found
 
@@ -32,8 +32,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

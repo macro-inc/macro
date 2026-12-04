@@ -14,7 +14,7 @@ paths:
   - "rust/cloud-storage/stream/src/outbound/redis_pg/queries/test.rs"
   - "rust/cloud-storage/stream/src/outbound/redis_pg/repo.rs"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix streams with new redis, stream debugger, better queries
@@ -23,15 +23,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+A chat could discard a completed stream before its message appeared in the chat history.
 
 ## Root cause
 
-_not recorded_
+`ChatProvider` in `ChatContext.tsx` skipped every stream with `isDone()`, even when it was a new stream ID. The active-stream query helpers also accepted the entity ID and key as independent strings.
 
 ## Fix
 
-_not recorded_
+`ChatProvider` uses the current stream ID to identify duplicate completed streams, while still filtering ID-less streams and streams already present as messages. The Redis/Postgres query helpers derive both lookup fields from `StreamId`, and `Chat.tsx` adds a development-only panel for inspecting active streams.
 
 ## How it was found
 
@@ -39,8 +39,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+`rust/cloud-storage/stream/src/outbound/redis_pg/queries/test.rs` updates active-stream insert and delete coverage to use `StreamId` and assert its serialized key.
 
 ## Prior art
 
-_not recorded_
+- [#1542](https://github.com/macro-inc/macro/pull/1542): Earlier stream close and active-stream lookup changes touched the same repository code.

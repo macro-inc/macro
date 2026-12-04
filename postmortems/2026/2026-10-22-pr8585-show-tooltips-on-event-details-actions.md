@@ -10,7 +10,7 @@ paths:
   - "apps/web/src/features/calendar/components/EventRsvpScopeDialog.tsx"
   - "docs/agent-guide/calendar.md"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(calendar): show tooltips on event details actions
@@ -19,17 +19,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+The desktop event details action buttons and the recurring RSVP close button lacked hover tooltips.
 
 ## Root cause
 
-_not recorded_
+The action buttons supplied only `aria-label`, which gives an accessible name but does not request a shared Button tooltip.
 
 ## Fix
 
-The event details header buttons (Copy event, Download .ics, Forward by email, Edit event, Delete event) passed only `aria-label`, so the `@ui` Button drew no tooltip, unlike Copy guest emails, Email guests and Add guests in the guests row below them. They now pass `label`, which keeps the same accessible name and adds the tooltip on desktop; touch devices still show no tooltips, so the phone drawer only changes in code.
-
-The close buttons are the exception: Kobalte's `Popover.CloseButton`/`Dialog.CloseButton` and corvu's `Close` inject their own `aria-label` ("Dismiss"/"close"), which Button prefers over `label`, so the popover's close keeps its `aria-label` and adds a matching `tooltip`, and the phone drawer's close is unchanged. The recurring RSVP dialog's desktop close had only Kobalte's "Dismiss" and no tooltip; it now reads "Close RSVP", like its phone sheet. Everything else in the details (RSVP row, delete dialog, call link, guest editor) already had text or a `label`. The calendar agent guide notes the tooltips.
+`SelectedEventDetails.tsx` passes `label` for the action icons and supplies an explicit tooltip for the popover close control. `EventRsvpScopeDialog.tsx` adds the Close RSVP accessible label and tooltip.
 
 ## How it was found
 
@@ -37,8 +35,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

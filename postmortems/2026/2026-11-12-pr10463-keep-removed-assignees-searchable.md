@@ -20,7 +20,7 @@ paths:
   - "packages/sdk-mcp/src/__snapshots__/tools.entity.json"
   - "packages/sdk-mcp/src/__snapshots__/tools.method.json"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(properties): keep removed assignees searchable
@@ -29,18 +29,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Removing an assignee outside the team made their name unsearchable for the rest of the edit.
 
 ## Root cause
 
-Assignees outside the current team roster were retained only while selected. Removing one during an edit made their search return “No users found” and prevented re-adding them.
+The property editors and filters included outside-roster users only while they were actively selected.
 
 ## Fix
 
-- Keep initially selected users available for removal and re-adding throughout the same editing session in property editors and assignee filters.
-- Preserve the existing team-only roster for new selections and the behavior after closing without the removed user.
-- Update the assignee guidance and regression coverage.
-- Refresh the MCP schema snapshots for client-minted row IDs.
+Keep the initial selections available for the active editing session. Users can remove and re-add them during that session while new candidates still come from the team roster.
 
 ## How it was found
 
@@ -48,12 +45,8 @@ _not recorded_
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `apps/web/src/features/next-soup/soup-view/filters-bar/unified-filter-dropdown.test.ts`
-- `apps/web/src/features/property/editor/entity-property-editor.test.tsx`
-- `apps/web/src/features/property/editors/popover/EntityEditor.test.tsx`
+Cover the reopened selection path in `entity-property-editor.test.tsx`, `EntityEditor.test.tsx`, and `unified-filter-dropdown.test.ts`.
 
 ## Prior art
 
-_not recorded_
+None found.

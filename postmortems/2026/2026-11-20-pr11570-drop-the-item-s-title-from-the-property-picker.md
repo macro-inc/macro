@@ -34,7 +34,7 @@ paths:
   - "apps/web/src/lib/i18n/locales/zh-Hans.ts"
   - "apps/web/src/lib/i18n/locales/zh-Hant.ts"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(property): drop the item's title from the property picker and toast
@@ -43,19 +43,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Long item names could overflow a phone property picker and make its save toast wrap across several lines.
 
 ## Root cause
 
-Setting a property through the property editor showed the item's whole title above the options and confirmed the save with "Set Companies for <whole title>". On a long title the picker opened with a wide grey bar (running past the edge of the phone drawer) and the toast wrapped to four or five lines, both repeating a title the person was already looking at.
+`PropertyEditorDialog` repeated the item title in the picker, and `PropertyEditorModal` included it in the success message.
 
 ## Fix
 
-- `PropertyEditorDialog` no longer has a title row: no item chip (or two chips and "+N more" for a selection), and no task title in the composer.
-- The toast after a save from `PropertyEditorModal` names only the property: "Companies set", or "Companies set on 3 items" when several items changed. It is a plural message, `entityActions.toastPropertySet`, translated into the 20 interface languages.
-- Removed what only the title row used: `EditingEntityPreview`, `propertyEditorEntityName`, and the `name` props of `PropertyEditorDialog` and `TaskComposerPropertyEditor`.
-- Docs: a "Property editor" section in the property README.
-- No new test: CODING.md asks for none on copy or on showing and hiding an element. The i18n tests check the new message's plural forms and placeholders in every language.
+The dialog removes its item preview row. The modal uses `entityActions.toastPropertySet` to report the property name and, for bulk edits, the item count.
 
 ## How it was found
 
@@ -63,10 +59,8 @@ _not recorded_
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `apps/web/src/features/block-md/component/InlineTaskProperties.test.tsx`
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

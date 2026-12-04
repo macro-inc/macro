@@ -23,7 +23,7 @@ paths:
   - "crates/calendar_events/src/outbound/pg/test.rs"
   - "crates/macro_db_client/migrations/20260923032706_calendar_watch_unsupported.sql"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(calendar): stop retrying watches Google refuses to push for
@@ -32,28 +32,24 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Calendar sync retried push watches for unsupported calendars and repeatedly logged errors and warnings.
 
 ## Root cause
 
-_not recorded_
+`watch_calendar` surfaced `pushNotSupportedForRequestedResource` as a generic failure, and renewal logic retried on each sync because it stored no refusal timestamp.
 
 ## Fix
 
-This is the full shape from the task, not the minimum one.
-
-- **Adapter:** `provider_response_error` classifies the `pushNotSupportedForRequestedResource` reason as a new `GoogleProviderErrorKind::PushUnsupported`. `watch_calendar` drops `err` from its `#[tracing::instrument]`, so a refusal no longer logs at error level. Other watch failures are still logged at `warn` by the domain, with the error attached.
-- **Domain:** when the watch fails with `PushUnsupported`, the backfill logs one `info` line and calls a new `CalendarBackfillRepository::record_watch_unsupported` port under the same lease fence as `record_watch_channel`. The renewal check (`watch_expires_at` within 12h) moved to `StoredGoogleCalendar::needs_watch_renewal`, which also returns false while a refusal is less than 7 days old (`WATCH_UNSUPPORTED_RETRY_INTERVAL`). Every other watch error takes the existing `warn` path unchanged.
-- **Schema:** a new nullable `calendars.watch_unsupported_at timestamptz` column. `record_watch_channel` sets it back to NULL, so a calendar that later accepts a watch drops out of the skip.
+`calendar_events` classifies the provider refusal as `PushUnsupported` and records `watch_unsupported_at` under the sync lease. `StoredGoogleCalendar::needs_watch_renewal` suppresses retry for seven days while polling continues. A successful watch clears the refusal.
 
 ## How it was found
 
-_not recorded_
+Production logs showed about 150 watch warnings in two hours for the HTTP 400 provider refusal.
 
 ## Prevention
 
-_not recorded_
+`crates/calendar_events/src/domain/models/test.rs`, `domain/service/test.rs`, `outbound/google/test.rs`, and `outbound/pg/test.rs` cover policy timing, refusal handling, error classification, and persistence.
 
 ## Prior art
 
-_not recorded_
+None found.

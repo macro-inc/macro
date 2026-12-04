@@ -19,7 +19,7 @@ paths:
   - "docs/AGENT_GUIDE/ai-chat.md"
   - "docs/AGENT_GUIDE/navigation.md"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(core): - mount debug-routes, fix(agents): better invert colors for light mode chat bubbles
@@ -28,16 +28,20 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Debug routes were unavailable through the split router, and light-mode agent bubbles had
+contrast issues.
 
 ## Root cause
 
-_not recorded_
+The split route table omitted debug routes. The bubble applied fixed foreground and
+background classes that did not supply a contrasting semantic palette to its contents.
 
 ## Fix
 
-- **[wip]**
-- **fix(core): - mount debug-routes, fix(agents): better invert colors for light mode chat bubbles**
+`apps/web/src/components/app/split-layout/split-router/app-routes.ts` mounts debug
+routes. `apps/web/src/components/ui/components/UserMessageBubble.tsx` wraps light-mode
+bubbles in `InvertUtil` so descendants inherit the inverted palette, and uses a surface
+layer in dark mode.
 
 ## How it was found
 
@@ -45,10 +49,9 @@ _not recorded_
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `apps/web/src/components/app/split-layout/tests/app-route-isolation.test.ts`
+`apps/web/src/components/app/split-layout/tests/app-route-isolation.test.ts` adds
+coverage for the debug routes.
 
 ## Prior art
 
-_not recorded_
+None found.

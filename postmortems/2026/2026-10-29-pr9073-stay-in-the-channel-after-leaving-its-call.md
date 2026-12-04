@@ -11,7 +11,7 @@ paths:
   - "apps/web/src/features/channel/Call/tests/call-exit-navigation.test.tsx"
   - "docs/agent-guide/calls.md"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(calls): stay in the channel after leaving its call
@@ -20,19 +20,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Leaving a call from a channel's Call tab opened the call record if the hangup ended it.
 
 ## Root cause
 
-Leaving a channel call from its Call tab opened the call record whenever the
-hangup ended the call, pulling the user away from the channel they were in.
+The channel tab reused the explicit meeting exit navigation based on the server's `callEnded` result.
 
 ## Fix
 
-- The Call tab's leave no longer navigates; the existing tab switch returns to
-  Messages in the same channel whether or not the call ended.
-- The meeting page keeps its server-confirmed exit destinations.
-- Update the call navigation notes in the web guide and calls agent guide.
+Remove exit navigation from the Call tab's leave action. The tab switch returns the user to Messages in the same channel.
 
 ## How it was found
 
@@ -40,10 +36,8 @@ _not recorded_
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `apps/web/src/features/channel/Call/tests/call-exit-navigation.test.tsx`
+Update `apps/web/src/features/channel/Call/tests/call-exit-navigation.test.tsx`.
 
 ## Prior art
 
-_not recorded_
+- [#8305](https://github.com/macro-inc/macro/pull/8305): added navigation to the call record on call end.

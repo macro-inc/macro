@@ -9,7 +9,7 @@ paths:
   - "js/app/bun.lock"
   - "js/app/package.json"
 severity: ci
-source: backfilled
+source: enriched
 ---
 
 # fix(ci): use bunx vitest, and upgrade bun to 1.3.0
@@ -18,15 +18,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+The web app CI test step ran into a module-resolution issue with Bun 1.3.2.
 
 ## Root cause
 
-_not recorded_
+The Test step in `.github/workflows/web-app-check-main.yml` invoked Vitest through the package script with `bun run test`. The PR body attributes the failure to module resolution on that path.
 
 ## Fix
 
-- Something is wrong with the bun module resolution in 1.3.2, have to run tests using bunx instead of through bun package.json
+The workflow invokes `bunx vitest` from `js/app`, bypassing the package script. The diff also adds a dependency named `1.3.0` in `js/app/package.json` and changes the lockfile.
 
 ## How it was found
 
@@ -34,8 +34,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

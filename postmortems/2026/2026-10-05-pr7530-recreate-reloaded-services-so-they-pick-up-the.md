@@ -7,7 +7,7 @@ crates: []
 paths:
   - "tooling/xtask/crates/xtask_local/src/local.rs"
 severity: internal
-source: backfilled
+source: enriched
 ---
 
 # fix(xtask): recreate reloaded services so they pick up the regenerated env
@@ -16,20 +16,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+A reloaded local service could crash-loop because a newly required variable was missing from its process despite being present in the generated env file.
 
 ## Root cause
 
-_not recorded_
+`reload_services` in `xtask_local/src/local.rs` used `docker restart`, which keeps the environment captured when the container was created.
 
 ## Fix
 
-`stack update` and the run_local `r` hotkey rewrite local.generated.env,
-then reloaded changed services with `docker restart`, which keeps the env
-the container was created with. A build that needs a newly mandatory var
-(AI_USAGE_* after #7508) crash-looped even though the env file had it.
-Reload with `compose up --force-recreate --no-deps --timeout 0` instead,
-like remount already does.
+The rebuild path supplies the regenerated environment to `reload_services`. It recreates only changed services with Compose, so their containers read the current environment.
 
 ## How it was found
 
@@ -37,8 +32,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+- [#7508](https://github.com/macro-inc/macro/pull/7508): The newly required AI usage variables exposed the stale container environment.

@@ -11,7 +11,7 @@ paths:
   - "crates/teams/src/domain/team_service.rs"
   - "crates/teams/src/domain/team_service/test.rs"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(teams): drop the owner's personal Pro role when the team lapses
@@ -20,42 +20,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+An owner could retain Pro features after the subscription moved to their team and lapsed.
 
 ## Root cause
 
-Owners who bought Pro personally and then created or linked a team stayed on Pro after that
-subscription was canceled or stopped paying. The app kept showing the Pro plan as current and kept
-unlocking Pro features and the Pro AI allowance.
-
-Creating or linking a team moves the owner's personal subscription onto the team (it writes
-`team_id` into the subscription's metadata). From then on, every webhook for that subscription takes
-the team path. When the subscription lapses, the team path removes only `team_subscriber` and the
-seat-tier roles. It never removes `professional_subscriber`, which the personal checkout granted.
-That one role is enough for `licenseStatus: active` and the `premium` tier, and every plan surface
-reads one of those two.
-
-Task: https://macro.com/app/task/01a1c0ea-feac-7edf-b03b-b806cc59aca1
+The team webhook revocation removed team and seat roles but left the personal `professional_subscriber` role granted by the original checkout.
 
 ## Fix
 
-```
-team subscription canceled / past_due / unpaid / paused / incomplete(_expired)
-  └─ revoke_permissions_for_team_members(team)
-       ├─ every member: remove team_subscriber + seat-tier roles      (unchanged)
-       └─ owner: any active or trialing subscription on their Stripe customer?
-            ├─ yes → keep professional_subscriber   (span: owner_personal_role=kept)
-            └─ no  → remove professional_subscriber (span: owner_personal_role=removed)
-```
-
-The owner keeps the role while any subscription on their customer is live:
-- **Another subscription:** it still pays for Pro.
-- **The team's own:** its lapse event arrived after it was paid again. Stripe doesn't guarantee
-  event order, so a stale failure leaves the owner's personal role alone, as before.
-
-On a real lapse the team's subscription is no longer active or trialing, so only another
-subscription keeps the role. If the lookup fails, revocation fails too and the webhook retries. The
-member removals before it are idempotent.
+In `team_service.rs`, remove the owner's personal Pro role when revoking team subscription permissions unless their customer still has an active or trialing subscription. This also preserves access when the lapse event is stale.
 
 ## How it was found
 
@@ -63,8 +36,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+`crates/teams/src/domain/team_service/test.rs` checks revocation without a live subscription and retention when one is still active.
 
 ## Prior art
 
-_not recorded_
+None found.

@@ -10,7 +10,7 @@ paths:
   - "crates/agent_mailbox/src/trace_context.rs"
   - "services/authentication_service/src/outbound/agent_mailboxes/test.rs"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(agent-mailbox): build without adapter features, and give the mail page fixture an injection risk
@@ -19,24 +19,24 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+The authentication service's internal mail page test failed to decode its response.
 
 ## Root cause
 
-A mailbox message now carries the provider's prompt-injection verdict, so email_service always sends `injectionRisk` and decoding a page requires it. The fixture in `reads_a_page_of_mail_through_the_internal_route` (authentication_service's agent mailbox client) had none, so the test failed on main to decode the page.
+The test fixture lacked the required `injectionRisk` field. The mailbox trace module also compiled helper code needed only by adapter builds.
 
 ## Fix
 
-The fixture's message carries `"injectionRisk": "none"`, as email_service sends it. Only the test changes.
+In `agent_mailboxes/test.rs`, the fixture now supplies the provider verdict. `agent_mailbox/src/trace_context.rs` feature-gates outgoing trace injection to inbound or outbound builds.
 
 ## How it was found
 
-_not recorded_
+The mail page decoding failure was observed in tests on the default branch.
 
 ## Prevention
 
-_not recorded_
+`reads_a_page_of_mail_through_the_internal_route` now exercises the current payload shape.
 
 ## Prior art
 
-_not recorded_
+None found.

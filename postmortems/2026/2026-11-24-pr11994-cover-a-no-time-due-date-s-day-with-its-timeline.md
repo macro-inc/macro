@@ -13,7 +13,7 @@ paths:
   - "apps/web/src/features/property/utils/start-due.test.ts"
   - "apps/web/src/features/property/utils/start-due.ts"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(tasks): cover a no-time due date's day with its timeline bar
@@ -22,17 +22,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+A timed timeline bar with an untimed due date stopped at the beginning of the due day, and its start could not be dragged onto that day.
 
 ## Root cause
 
-_not recorded_
+`Gantt.Bar` drew the due end using its stored midnight instant, while drag and save calculations also treated that instant as the endpoint.
 
 ## Fix
 
-A timed task or project bar whose due date was saved without a time ended at that date's stored instant, its midnight, so the bar stopped where the due day begins (Nov 24 10 AM → Nov 26 drew only to the start of Nov 26) and its start could not be dragged onto that day, while an all-day bar with the same dates covers it. `Gantt.Bar` now draws an end saved without a time over its whole day (a due date to the end of its day, a start from the start of its day), so the drag maths, drag label and hover title all work on the covered day; the start edge stops on the grid before such a due date.
-
-On save, `rescheduledStartDue` holds a start without a time at the start of its new day and orders the saves by that saved start, so a start held at the end of a day (as the server leaves one it pulled back to a suggestion's due date) is never saved after a timed due date on its day. A start dragged after a due date without a time on that due date's own day holds the due date at the end of the day, still without a time and saved first, so the server does not pull the start back to its midnight. Week and month zoom, all-day bars and the database timeline are unchanged.
+`gantt-bar.tsx` draws no-time ends through the end of the date and normalizes no-time starts to the beginning of the day. `rescheduledStartDue` orders and normalizes the stored dates so dragging does not trigger an unintended server pullback.
 
 ## How it was found
 
@@ -40,12 +38,9 @@ _not recorded_
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `apps/web/src/components/gantt/gantt-bar.test.ts`
-- `apps/web/src/components/gantt/gantt-time.test.ts`
-- `apps/web/src/features/property/utils/start-due.test.ts`
+`apps/web/src/components/gantt/gantt-bar.test.ts`, `gantt-time.test.ts`, and `apps/web/src/features/property/utils/start-due.test.ts` cover drawing, dragging, and saved date ordering.
 
 ## Prior art
 
-_not recorded_
+- [#11977](https://github.com/macro-inc/macro/pull/11977): Treated untimed timeline values as calendar days.
+- [#11983](https://github.com/macro-inc/macro/pull/11983): Moved untimed dates by whole days during a drag.

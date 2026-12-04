@@ -11,7 +11,7 @@ paths:
   - "js/app/packages/app/component/split-layout/mobile/createMobileSplitMotion.ts"
   - "js/app/packages/app/component/split-layout/mobile/createMobileSwipeLayout.ts"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(mobile): clean up forward transition state machine
@@ -24,11 +24,11 @@ _not recorded_
 
 ## Root cause
 
-_not recorded_
+`createMobileForwardAnimation` waited for incoming panel refs to report that the panel had mounted before it scheduled animation frames.
 
 ## Fix
 
-_not recorded_
+`MobileSplitContainer.tsx` replaces `MobileSwipeBackContainer` in `SplitLayout.tsx`. `createMobileForwardAnimation.ts` schedules the forward animation directly and adds a completion timeout that is cleared during cleanup.
 
 ## How it was found
 
@@ -36,8 +36,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

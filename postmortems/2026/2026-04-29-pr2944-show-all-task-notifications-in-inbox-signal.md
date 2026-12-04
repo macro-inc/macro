@@ -7,7 +7,7 @@ crates: []
 paths:
   - "js/app/packages/app/component/next-soup/filters/inbox-filters.ts"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(soup): show all task notifications in inbox signal
@@ -16,15 +16,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Task notifications were absent from Inbox signal for creators, mention recipients, or reply participants who were not assignees.
 
 ## Root cause
 
-_not recorded_
+`inbox-filters.ts` applied an assignee gate after the server had already restricted results to the user's unfinished notifications.
 
 ## Fix
 
-Inbox signal dropped task entities when the current user wasn't a task assignee, so notifications for task creators, mention recipients, and thread reply participants never surfaced. The inbox server query already gates on the user's not-done notifications (`documentDone: false`), so the client-side assignee gate was both redundant and wrong. `isSignalTask` now only excludes closed tasks.
+Remove the client-side assignment check. The task classification excludes closed tasks and lets eligible notification results from the inbox query through.
 
 ## How it was found
 
@@ -32,8 +32,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

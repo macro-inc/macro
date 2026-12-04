@@ -52,7 +52,7 @@ paths:
   - "packages/sdk/specs/search.json"
   - "packages/sdk/specs/storage.json"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(search): apply Sent, Drafts and attachment filters in email search
@@ -61,48 +61,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Searching Sent or Drafts could match all mail. An attachment filter could show no results when relevant matches were on later pages.
 
 ## Root cause
 
-#11050 made email search apply the Email view's Shared, Calendar, Read, Done and
-Archived filters before pagination. Three surfaces still searched all mail:
-
-- **Sent** and **Drafts** sent no scope, so a search there matched every thread,
-  and the client could not tell a sent or draft thread from the rest.
-- The **attachment filters** (PDFs, Images, Documents) had no service
-  counterpart. The client trimmed each 100-hit page, so a mailbox whose first
-  page held no matching attachment showed "No results" even when matches existed
-  further down.
+Sent and Drafts did not send a search scope, and attachment filtering only pruned individual result pages on the client.
 
 ## Fix
 
-Each filter means what the Email list means by it and is applied inside search,
-before the page is cut, using one of the two mechanisms from #11050:
-
-| Filter | Email list definition | How search applies it | Why |
-|---|---|---|---|
-| Sent | `latest_outbound_message_ts` is set (a present, untrashed sent message) | Allowlist per own inbox from `idx_email_threads_sent_view_link_ts_id`, at most 10,000 threads, else checked per hit | A bounded, indexed set, like Calendar |
-| Drafts | a present, untrashed draft in the thread | Allowlist per own inbox from `idx_email_messages_drafts_view` | An inbox holds few drafts |
-| Attachment kinds | any attachment of the thread, by MIME prefix | Checked per page of hits from `email_attachments`, refilling up to the existing 5-page bound | No index resolves it; see below |
-
-```
-EmailFilters { view: sent|drafts, attachments: [pdf|image|document] }
-        │
-        ├─ view ──────────► ThreadSet allowlist (Calendar, Sent, Drafts; sets intersect)
-        │                     └─ past 10,000 threads: per-hit check instead
-        └─ attachments ───► per-page state check + refill (read_until_page_kept)
-```
-
-**Attachment source.** The list's built-in tabs do not read the
-`has_*_attachment` thread flags: their facet filters rows on the client by every
-attachment of every message in the thread (`attachments_by_thread_ids`), matched
-by the same MIME prefixes as `email_db_client`'s `*_MIME_PREFIXES`. Search reads
-the same `email_attachments` rows with those prefixes, so it agrees with the
-tabs whether or not an environment has run the flag backfill
-(`backfill_link_attachment_kind_flags`). Saved views do read the flags; inside a
-saved view the client intersects search hits with the view's own predicate, so
-there the flags decide, as they do for the view's list.
+Send Sent, Drafts, and attachment filters from `email-search.ts` and apply them in search before pagination. Match the Email view's definitions so valid results can fill the page.
 
 ## How it was found
 
@@ -110,12 +77,8 @@ _not recorded_
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `apps/web/src/features/email-view/queries/email-query.test.ts`
-- `apps/web/src/features/email-view/queries/use-email-query.test.ts`
-- `crates/item_filters/src/ast/tests.rs`
+`apps/web/src/features/email-view/queries/email-query.test.ts` and `use-email-query.test.ts` cover scoped searches and attachment filters.
 
 ## Prior art
 
-_not recorded_
+- [#11050](https://github.com/macro-inc/macro/pull/11050): It moved other email filters into search before pagination.

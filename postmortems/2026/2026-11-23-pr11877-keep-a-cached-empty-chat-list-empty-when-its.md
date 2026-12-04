@@ -9,7 +9,7 @@ paths:
   - "apps/web/src/features/channels-view/queries.test.ts"
   - "apps/web/src/features/channels-view/queries.ts"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(desktop): keep a cached empty Chat list empty when its refresh fails offline
@@ -18,25 +18,29 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Offline desktop Chat could display a conversation load error after its online cache had
+already returned an empty list.
 
 ## Root cause
 
-Fixes Desktop Factory issue df-28: Offline Chat shows 'Couldn't load conversations' instead of 'No conversations yet' after the empty conversation list loaded online
+ `useChannelsDataSource` treated zero rows as an unanswered load and surfaced the
+refresh error even when `hasPageData` was true.
 
 ## Fix
 
-An empty channel list reported its network error whenever it had no rows, even when a cached page had answered empty, so offline Chat replaced the empty state with a load error. The list now reports that error only while no cached or fetched page has answered, which keeps the never-loaded case (df-19) as an error.
+`apps/web/src/features/channels-view/queries.ts` checks whether a cached or fetched page
+has answered. An answered empty page keeps the empty state after a network failure.
 
 ## How it was found
 
-_not recorded_
+A native desktop run logged a cached page, zero rows, and a network refresh error while
+showing the load error.
 
 ## Prevention
 
-- **Run after the fix (passes):** `/home/eric/state/factories/desktop-factory/log/fixes/offline-chat-empty-err/evidence/after/`: same native run, offline Chat shows "No conversations yet" under both sections.
-- **Checks:** `just check`, `bun run check` (apps/web), `bun run test src/features/channels-view src/lib/queries/channel src/lib/queries/soup/graphql/items.test.ts` (925 tests pass). A new unit test covers the cached empty page, and the existing test for the never-loaded list still expects the error.
+`apps/web/src/features/channels-view/queries.test.ts` covers an empty cached page whose
+refresh fails.
 
 ## Prior art
 
-_not recorded_
+None found.

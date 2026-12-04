@@ -9,7 +9,7 @@ paths:
   - "js/app/package.json"
   - "js/app/patches/%40tanstack%2Fsolid-query%405.90.3.patch"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix: tanstack query initial value undefined despite cached data
@@ -18,15 +18,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+A Solid Query consumer could initially receive undefined even when the query observer had a result.
 
 ## Root cause
 
-_not recorded_
+`useBaseQuery` created the Solid resource without seeding it from the available observer result.
 
 ## Fix
 
-_not recorded_
+`js/app/package.json` pins Solid Query to 5.90.3 and applies a patch to its development and production builds. The resource takes `observerResult` as its initial value when the observer has finished loading.
 
 ## How it was found
 
@@ -34,8 +34,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

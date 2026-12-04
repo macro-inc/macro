@@ -10,7 +10,7 @@ paths:
   - "apps/web/src/features/command/core/universal-input-mode.ts"
   - "docs/agent-guide/navigation.md"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(search): stop counting operators read as words toward the composer
@@ -19,15 +19,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Command K and mobile Search could switch into the agent composer when the query consisted of search operators.
 
 ## Root cause
 
-_not recorded_
+`universal-input-mode.ts` excluded only operators parsed as active filters or still being typed. Valid operator text treated as words could count toward the composer threshold.
 
 ## Fix
 
-Command K and phone Search switch to the agent composer once 34 characters of the field aren't search operators, but they left out only the operators the rest of the search applies, so beside `type:doc` two `from:` senders or a quoted `subject:` counted as a request and turned the search into a draft. Whole operators the search reads as words are now left out like ones still being typed, with a quoted value kept as one token; a name the search doesn't know, such as `form:`, still counts.
+The mode check excludes recognized email search operators even when they are treated as words, and preserves a quoted value as one token. Unrecognized names still count as text.
 
 ## How it was found
 
@@ -35,10 +35,8 @@ _not recorded_
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `apps/web/src/features/command/core/universal-input-mode.test.ts`
+`apps/web/src/features/command/core/universal-input-mode.test.ts` covers operator-only input with operators treated as words.
 
 ## Prior art
 
-_not recorded_
+- [#12747](https://github.com/macro-inc/macro/pull/12747): previously kept operator searches in the plain Command K field.

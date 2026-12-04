@@ -8,7 +8,7 @@ paths:
   - "js/app/packages/block-md/component/FrontMatterProperties.tsx"
   - "js/app/packages/core/component/Properties/component/panel/PropertyGrid.tsx"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(task): add create by as property display to task front-matter
@@ -17,15 +17,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Task front matter did not display a Created By property.
 
 ## Root cause
 
-_not recorded_
+The front matter renderer drew property rows from its property set and did not synthesize one from document ownership metadata.
 
 ## Fix
 
-_not recorded_
+In `js/app/packages/block-md/component/FrontMatterProperties.tsx`, read document metadata and build a display property from its owner for tasks. Include it in the displayed task properties when an owner is available.
 
 ## How it was found
 
@@ -33,8 +33,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

@@ -36,7 +36,7 @@ paths:
   - "services/agent_harness_service/src/computers/claude.rs"
   - "services/agent_harness_service/src/computers/claude/test.rs"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(settings): recover from invalid and timed-out Claude sign-ins
@@ -45,25 +45,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Claude computer sign-in could ask for the same rejected code after the CLI had already ended the session. A control-plane timeout could also discard a sign-in still completing on the computer.
 
 ## Root cause
 
-Review follow-ups to #11290's Claude sign-in for computers and agent teammates.
-
-- After a code is typed, the Claude CLI's own "Invalid code" ends its sign-in, but harnessd answered `malformed_code`, so the dialog asked the user to paste the same code into a sign-in that no longer existed.
-- A control-plane timeout on Complete can fire while the computer is still storing the credential, yet the dialog asked for a new link, throwing that sign-in away.
-- The recovery code was a bare string in an untyped JSON body, matched by hand on the web side.
-- Guided computer setup closed while the code was checked gave no sign of success; a reserved tab the user closed was reopened through the system browser.
+The CLI refusal was classified as `malformed_code`, and the frontend treated a completion timeout as a request to restart.
 
 ## Fix
 
-- **harnessd:** a code the CLI refuses, including its own "Invalid code", answers `invalid_code`; `malformed_code` stays the shape check before typing. A CLI timeout ends the sign-in and the service answers `sign_in_expired` (410), asking for a new link. harnessd ships in the computer guest image, so this reaches computers with the next image (noted in `crates/harnessd/AGENTS.md`).
-- **agent-harness:** sign-in routes return a typed `ClaudeSignInError` with a `SignInRecoveryCode` enum, in the OpenAPI schema and the generated web and SDK types. The enum preserves `rollout_disabled` separately from a missing management right, including on sign-out.
-- **web:** a service timeout waiting for the computer on Complete (504) keeps the code for sending again; a timeout reported by the computer asks for a new link; the client parses the generated recovery code and matches it exhaustively; closed guided setup toasts its success; a closed reserved tab stays closed; the tab title is restored only while it is still ours; the complete span records the failure code; the never-aborted signal is gone.
-
-
-Task: [MACRO-6205](https://macro.com/app/task/01a1f650-9700-71cb-b81e-4d6d9f03d16f)
+`harnessd` distinguishes invalid codes from malformed input and expired sessions. The harness exposes typed recovery codes, and the web dialog handles a completion timeout separately from a CLI rejection.
 
 ## How it was found
 
@@ -71,11 +61,8 @@ _not recorded_
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `apps/web/src/features/settings/computers/core/claude-sign-in-failure.test.ts`
-- `apps/web/src/lib/service-clients/service-agent-harness/computer-claude.test.ts`
+`crates/harnessd/src/claude/test.rs`, `services/agent_harness_service/src/computers/claude/test.rs`, and the web `claude-sign-in-failure.test.ts` and `computer-claude.test.ts` cover error classification and recovery.
 
 ## Prior art
 
-_not recorded_
+- [#11290](https://github.com/macro-inc/macro/pull/11290): Introduced the Claude computer and teammate sign-in flow.

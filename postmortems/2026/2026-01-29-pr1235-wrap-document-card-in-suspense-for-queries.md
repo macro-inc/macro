@@ -7,7 +7,7 @@ crates: []
 paths:
   - "js/app/packages/core/component/LexicalMarkdown/component/decorator/DocumentCard.tsx"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(md): wrap document card in suspense for queries
@@ -20,11 +20,14 @@ _not recorded_
 
 ## Root cause
 
-_not recorded_
+The document card's preview queries were read by eager memos without a card-local
+Suspense boundary.
 
 ## Fix
 
-_not recorded_
+`js/app/packages/core/component/LexicalMarkdown/component/decorator/DocumentCard.tsx`
+renders `DocumentCardInner` under `Suspense`. Preview data and previewability are now
+read through accessors under the boundary.
 
 ## How it was found
 
@@ -32,8 +35,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

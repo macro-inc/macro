@@ -13,7 +13,7 @@ paths:
   - "rust/cloud-storage/email_service/src/util/gmail/auth.rs"
   - "rust/cloud-storage/email_utils/src/token_cache_key.rs"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(auth): key gmail token cache by linked email, not macro_id
@@ -22,15 +22,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Backfill for a second linked Gmail account could pull messages from the primary inbox.
 
 ## Root cause
 
-_not recorded_
+The two links shared the same user IDs, while `TokenCacheKey` and the authentication lookup used the Macro user ID to select the mailbox.
 
 ## Fix
 
-When a macro user links a second Gmail, both `email_links` rows share the same `fusionauth_user_id` and `macro_id` — they only differ in `email_address`. The `TokenCacheKey` was discriminating on `macro_id`, so the auth service always resolved to the primary inbox's IdP link and backfill for the secondary link pulled the primary mailbox. Switch the discriminator to `link.email_address` end-to-end (token-cache key, redis key, auth-service `/internal/google_access_token` query param).
+Use the actual linked address in `email_utils/src/token_cache_key.rs` and in the internal `google_access_token.rs` lookup. Thread it through token retrieval and cache invalidation in the email service.
 
 ## How it was found
 
@@ -38,8 +38,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

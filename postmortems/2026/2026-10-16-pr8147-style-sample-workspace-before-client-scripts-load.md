@@ -12,7 +12,7 @@ paths:
   - "apps/marketing/src/features/setup/cream-preview.css"
   - "apps/marketing/vite.prerender.config.ts"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(marketing): style sample workspace before client scripts load
@@ -21,18 +21,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Safari could leave the homepage sample workspace displaying its prerendered view with unstyled controls, oversized avatars, and broken navigation.
 
 ## Root cause
 
-Safari can be left displaying the prerendered sample workspace when its iframe fails to boot. The prerender build skipped Tailwind, so that HTML had native buttons, oversized avatars, and broken navigation. The lazy-frame startup fix in #8105 is merged but was not included in the last production release.
+The marketing prerender build skipped Tailwind, and the demo's cream styles relied on palette state set by client route code.
 
 ## Fix
 
-- Compile the frozen website utilities in the prerender build as well as the client build.
-- Apply the cream palette from the HTML bootstrap before route code runs.
-- Verify the demo's palette, controls, icons, avatars, and responsive layout with client scripts blocked; exercise homepage iframe navigation and carousel switching.
-- Update the marketing README with the Safari iframe constraint and build checks.
+The marketing build compiles the frozen utilities in the prerender as well as the client build. `cream-preview.css` reads the palette already set on the HTML element.
 
 ## How it was found
 
@@ -40,8 +37,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+`apps/marketing/scripts/verifyDemo.ts` adds responsive checks with client scripts blocked. `apps/marketing/scripts/verifyHomepage.ts` exercises the homepage iframe and carousel.
 
 ## Prior art
 
-_not recorded_
+- [#8105](https://github.com/macro-inc/macro/pull/8105): Earlier fix for the sample workspace's Safari iframe startup.

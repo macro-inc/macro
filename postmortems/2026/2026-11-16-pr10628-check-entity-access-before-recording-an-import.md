@@ -23,7 +23,7 @@ paths:
   - "crates/import/src/outbound/pg_import_repo/test.rs"
   - "crates/slack_integration/src/outbound/import_ledger.rs"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(import): check entity access before recording an import
@@ -32,17 +32,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Recording an import could accept an entity the caller could not view or overwrite a ledger entry for an import still running.
 
 ## Root cause
 
-Recording an import (the CreateImportEntity tool and the `macro.imports` SDK route) wrote whatever entity id the caller named into their import ledger without checking they could see that entity. It could also overwrite a ledger row that a running import was still copying.
+`record_imported` did not obtain an entity view check. Its ledger upsert could replace an `importing` row.
 
 ## Fix
 
-- `record_imported` asks the entity creator whether the caller can view the entity, using the same view-receipt check other entity writes use (Linear, Jira and Notion as documents, Slack as a channel). The SDK route answers 403 when the caller can't see it. If the check itself fails, the route answers 500 and logs the cause.
-- The ledger upsert no longer touches `importing` rows; recording over one returns `ImportRunning` (409).
-- Tests cover both refusals and the allowed path at the domain, repository and source-mapping levels.
+The import service checks view access for the source's entity type and returns a forbidden result when access is absent. The repository preserves running entries and returns a conflict for those requests.
 
 ## How it was found
 
@@ -50,8 +48,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+`crates/import/src/domain/service/test/admission.rs` covers admission, and `crates/ai_tools/src/tool_context/test.rs` covers source-to-entity mapping.
 
 ## Prior art
 
-_not recorded_
+None found.

@@ -8,7 +8,7 @@ crates:
 paths:
   - "crates/agent_harness/container/Dockerfile"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(dockerfile): support podman for agent harness container
@@ -17,15 +17,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Building the agent-harness container with Podman could fail during base-image lookup.
 
 ## Root cause
 
-_not recorded_
+`crates/agent_harness/container/Dockerfile` used unqualified image names and invoked Podman's short-name resolution.
 
 ## Fix
 
-Stops podmans shortcut lookup (which fails)
+The Dockerfile qualifies its Rust and Ubuntu images with the Docker Hub registry and namespace. Podman can resolve the declared sources directly.
 
 ## How it was found
 
@@ -33,8 +33,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

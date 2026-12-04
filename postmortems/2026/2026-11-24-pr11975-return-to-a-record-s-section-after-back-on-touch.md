@@ -12,7 +12,7 @@ paths:
   - "apps/web/src/features/block-contact/component/ContactBlockAdapter.tsx"
   - "apps/web/src/features/crm/README.md"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(crm): return to a record's section after Back on touch
@@ -21,15 +21,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+On touch devices, returning from a file opened in a CRM record's Files section landed on Overview.
 
 ## Root cause
 
-_not recorded_
+The company and contact block adapters kept the selected section in a local signal that reset on remount.
 
 ## Fix
 
-On a phone or tablet, Back from a file opened in a company's or contact's Files section landed on Overview, because the standalone record view kept its section in a signal that restarted at Overview on remount. The company and contact block adapters now keep the section in their split history entry with `useEntryState`, which saves it before navigating away and restores it on Back. The key includes the record's type and id because preview hosts such as the notifications inbox show many records in one entry; each still starts on its own Overview, and a fresh open does too.
+Both adapters use `useEntryState` to store the section in split history. The state is keyed by record type and ID so records in one preview host retain independent sections.
 
 ## How it was found
 
@@ -37,11 +37,8 @@ _not recorded_
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `apps/web/src/features/block-company/component/CompanyBlockAdapter.test.tsx`
-- `apps/web/src/features/block-contact/component/ContactBlockAdapter.test.tsx`
+`CompanyBlockAdapter.test.tsx` and `ContactBlockAdapter.test.tsx` cover restoring the section.
 
 ## Prior art
 
-_not recorded_
+None found.

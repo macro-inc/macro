@@ -12,7 +12,7 @@ paths:
   - "js/app/packages/core/component/RecipientSelector.tsx"
   - "js/app/packages/lexical-core/nodes/HtmlRenderNode.ts"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix: email rendering
@@ -21,16 +21,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Email color processing failed in the minified build, and email drafts containing tables had serialization problems.
 
 ## Root cause
 
-_not recorded_
+`processEmailColors` parsed theme colors from CSS, and `HtmlRenderNode` exported embedded email HTML directly as children of a regular `div`.
 
 ## Fix
 
-1. Fixed email color processing issues. My naive oklch parsing was failing in the minified build. Now it uses our theme object. This should fix a big category of email rendering issues.
-2. Issue with serializing emails with tables in drafts fixed by shoving them in shadow dom.
+`transformEmailColors.ts` reads theme channels from `themeReactive`, and `EmailMessageBody.tsx` invokes color processing with `untrack`. `HtmlRender.tsx` mounts email HTML in an open shadow root. `HtmlRenderNode` exports the HTML inside a declarative shadow DOM template and imports the template contents back into the node.
 
 ## How it was found
 
@@ -38,8 +37,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

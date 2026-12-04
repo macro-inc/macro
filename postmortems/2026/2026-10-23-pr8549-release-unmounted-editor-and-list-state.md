@@ -18,7 +18,7 @@ paths:
   - "docs/agent-guide/channels.md"
   - "docs/agent-guide/navigation.md"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(web): release unmounted editor and list state
@@ -27,32 +27,24 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+After navigation away from an editor or list, its state could remain in memory.
 
 ## Root cause
 
-Navigating away from editors and lists could retain their component state. Heap inspection found persistent navigation callbacks retaining a departed list and cached query callbacks closing over component accessors. These paths add memory pressure in the iOS app.
+Persistent list callbacks retained mounted-view closures, and cached query functions captured component accessors.
 
 ## Fix
 
-- Isolate persistent list navigation and Escape callbacks from mounted-view closures; clear the virtualizer accessor on unmount while preserving detail navigation and paging.
-- Build preview and scheduling query callbacks from resolved request values in module scope, preserving existing cache retention and query behavior.
-- Add unit regressions for retired editor subscriptions, list virtualizer cleanup, and cached requests keeping their original session, owner, and date range. Editor initialization uses the shared owner-aware connection helper.
-- Update cleanup and navigation guidance.
+The list hotkey code isolates persistent callbacks and clears the virtualizer on unmount. Scheduling and preview queries use resolved request values, and Markdown editor startup uses the owner-aware connection helper.
 
 ## How it was found
 
-_not recorded_
+Heap inspection found retired lists and component accessors retained by callbacks.
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `apps/web/src/features/next-soup/soup-view/use-soup-navigation-hotkeys.test.ts`
-- `apps/web/src/features/scheduling/queries/source.test.ts`
-- `apps/web/src/lib/core/component/LexicalMarkdown/builder/MarkdownShell.test.tsx`
-- `apps/web/src/lib/queries/agent-session/preview.test.ts`
+Tests cover list cleanup in `apps/web/src/features/next-soup/soup-view/use-soup-navigation-hotkeys.test.ts`, editor subscriptions in `apps/web/src/lib/core/component/LexicalMarkdown/builder/MarkdownShell.test.tsx`, and request values in scheduling and session preview tests.
 
 ## Prior art
 
-_not recorded_
+None found.

@@ -13,7 +13,7 @@ paths:
   - "crates/calendar_scheduling/src/outbound/macro_services.rs"
   - "docs/agent-guide/calendar.md"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(calendar): strip Macro call links from exported .ics files
@@ -22,38 +22,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Downloaded or forwarded calendar files exposed the generated app call join text and location.
 
 ## Root cause
 
-The `.ics` export carries no join link, and the Forward by email body (#8555)
-already strips a Macro call. The renderer, though, wrote the stored
-description and location verbatim. A Macro call travels in those fields, so
-its `Join Macro call: <url>` paragraph, and the location when the call set
-it, reached every downloaded or forwarded file.
+The ICS renderer serialized stored descriptions and locations directly even though those fields also carry generated call details.
 
 ## Fix
 
-- `calendar_events/src/domain/meeting_links.rs` already owns the Macro call
-  shape: `attach_macro_call` writes it. It now also finds and strips it:
-  - `first_macro_call_url` moves here unchanged from `calendar_scheduling`'s
-    outbound `macro_services.rs`, which now imports it. The backend keeps one
-    detector.
-  - The new `strip_macro_call` follows the rules event details and the
-    forward body apply in the web (`removeCalendarMacroCall`). That code is
-    TypeScript and can't be called from the renderer. The rules:
-    - the generated join line goes, with or without its URL, whichever
-      call link it names, including the bracketed form html2text gives a
-      link;
-    - a location that is only the call link goes;
-    - everything the user wrote stays, including the link pasted anywhere
-      else.
-- `domain/ics.rs` applies it after reducing the description to plain text.
-  When the generated paragraph was the whole description, the export has no
-  `DESCRIPTION`.
-- The tests build the event with `attach_macro_call`, so they cover the
-  exact shape the backend writes. The web writes the same shape.
-- `docs/agent-guide/calendar.md` says the file leaves the call out.
+Use `first_macro_call_url` and `strip_macro_call` from `meeting_links.rs` before rendering the ICS fields. Reuse the same detector in `calendar_scheduling`.
 
 ## How it was found
 
@@ -61,8 +38,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+`crates/calendar_events/src/domain/ics/test.rs` checks stripping the call details from exported events.
 
 ## Prior art
 
-_not recorded_
+- [#8555](https://github.com/macro-inc/macro/pull/8555): It removed the same call details from the forward-by-email body.

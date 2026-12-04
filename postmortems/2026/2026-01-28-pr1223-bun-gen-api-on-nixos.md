@@ -8,7 +8,7 @@ paths:
   - "js/app/scripts/generate-api-schema.ts"
   - "js/app/scripts/generate-dcs-tools.ts"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix bun gen-api on nixos
@@ -17,15 +17,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+API generation scripts failed to run their Biome step on NixOS.
 
 ## Root cause
 
-_not recorded_
+Both `generate-api-schema.ts` and `generate-dcs-tools.ts` launched Biome through `bunx`.
 
 ## Fix
 
-fixes bun gen api script usage on nixos
+Detect NixOS and resolve Biome using a PATH with node_modules entries excluded. Use that executable for API schema checks and tool formatting, and use the normal `biome` command on other systems.
 
 ## How it was found
 
@@ -33,8 +33,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

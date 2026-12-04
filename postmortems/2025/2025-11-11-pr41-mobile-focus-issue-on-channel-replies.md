@@ -7,7 +7,7 @@ crates: []
 paths:
   - "js/app/packages/block-channel/component/BaseInput.tsx"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix: mobile focus issue on channel replies
@@ -16,15 +16,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+On mobile, a channel reply input could fail to take focus.
 
 ## Root cause
 
-_not recorded_
+`BaseInput` installed an `IntersectionObserver` that called `blurMarkdownArea` when the reply container stopped intersecting the viewport and still contained the active element.
 
 ## Fix
 
-Removed some logic that would blur a channel reply input when it was no longer on screen. This is no longer necessary, and may be a potential fix for the issue on mobile where reply input boxes could not be focused.
+`BaseInput.tsx` removes the observer setup. A reply input can keep focus when its container leaves the viewport.
 
 ## How it was found
 
@@ -32,8 +32,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

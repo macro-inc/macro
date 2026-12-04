@@ -9,7 +9,7 @@ paths:
   - "js/app/packages/notifications/components/DebouncedNotificationReadMarker.tsx"
   - "js/app/packages/notifications/index.ts"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(channel): notifications not being marked as read
@@ -18,17 +18,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+A channel could keep unread notifications while its split was active or after the user focused it.
 
 ## Root cause
 
-_not recorded_
+`Channel` lacked mark-as-read triggers for incoming notifications on an active split and for split activation with unread notifications.
 
 ## Fix
 
-- Adds `makeDebouncedMarker` and `makeDebouncedChannelNotificationReadMarker` primitives
-- Adds effect to listen for panel active state change to mark notifications as read
-- Adds effect to listen to incoming notifications for channel and marks them as read
+`Channel.tsx` listens for incoming notifications matching the active channel and for activation with unread notifications. Both paths use `makeDebouncedChannelNotificationReadMarker` to batch the mark-as-read calls.
 
 ## How it was found
 
@@ -36,8 +34,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

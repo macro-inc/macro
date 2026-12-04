@@ -7,7 +7,7 @@ crates: []
 paths:
   - "js/app/packages/app/component/next-soup/soup-view/use-soup-navigation-hotkeys.ts"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(soup): navigation scroll weird on small heights
@@ -16,15 +16,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Keyboard navigation in Soup scrolled awkwardly in short panes.
 
 ## Root cause
 
-_not recorded_
+`useSoupNavigationHotkeys` added or subtracted three rows from the selected index before asking the virtualizer to scroll.
 
 ## Fix
 
-Removes the offset scroll logic from soup navigation
+Remove the context offset logic in `use-soup-navigation-hotkeys.ts`. The virtualizer scrolls to the selected row's index.
 
 ## How it was found
 
@@ -32,8 +32,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

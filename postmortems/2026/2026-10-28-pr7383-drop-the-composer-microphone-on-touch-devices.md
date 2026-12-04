@@ -18,7 +18,7 @@ paths:
   - "docs/agent-guide/ai-chat.md"
   - "docs/agent-guide/channels.md"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(web): drop the composer microphone on touch devices
@@ -27,26 +27,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Touch users could accidentally tap the composer dictation button next to Send.
 
 ## Root cause
 
-The dictation microphone beside Send is easy to tap accidentally on touch
-devices. Their keyboards already provide dictation.
+The composer rendered touch-specific microphone controls alongside the send action.
 
 ## Fix
 
-- Gate composer dictation on the existing rollout flag and a non-touch
-  device, hiding the microphone and disabling recorder creation on touch.
-- Remove the touch-only microphone placements and the unused collapsed
-  input trailing action while preserving the current composer menus.
-- Preserve desktop recording, confirmation, cancellation, and transcription.
-- Update the channel and AI chat interaction guides.
-
-Mobile composer comparisons: [expanded](https://cursor.com/agents/bc-1fcc7623-8cdd-4185-b106-0123299fa991/artifacts?path=%2Fopt%2Fcursor%2Fartifacts%2Fmobile-composer-before-after.png),
-[collapsed](https://cursor.com/agents/bc-1fcc7623-8cdd-4185-b106-0123299fa991/artifacts?path=%2Fopt%2Fcursor%2Fartifacts%2Fmobile-collapsed-before-after.png).
-Desktop: [composer](https://cursor.com/agents/bc-1fcc7623-8cdd-4185-b106-0123299fa991/artifacts?path=%2Fopt%2Fcursor%2Fartifacts%2Fdesktop-composer-unchanged.png),
-[recording controls](https://cursor.com/agents/bc-1fcc7623-8cdd-4185-b106-0123299fa991/artifacts?path=%2Fopt%2Fcursor%2Fartifacts%2Fdesktop-dictation-panel.png).
+Gate dictation creation and visibility on a non-touch device and the existing flag. Remove the touch placements in channel and AI composers and the unused trailing action from `CollapsedInput.tsx`.
 
 ## How it was found
 
@@ -54,11 +43,8 @@ _not recorded_
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `apps/web/src/features/channel/Input/tests/input-slots.test.tsx`
-- `apps/web/src/features/dictation/components/dictation-controls.test.tsx`
+Update touch and desktop control coverage in `features/channel/Input/tests/input-slots.test.tsx` and `features/dictation/components/dictation-controls.test.tsx`.
 
 ## Prior art
 
-_not recorded_
+- [#6881](https://github.com/macro-inc/macro/pull/6881): Earlier change to the microphone placement and touch dictation panel.

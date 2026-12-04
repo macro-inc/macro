@@ -7,7 +7,7 @@ crates: []
 paths:
   - "js/app/packages/app/index.css"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(css): add comment color back to global css
@@ -16,15 +16,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+The global theme did not supply a comment color.
 
 ## Root cause
 
-_not recorded_
+The theme token declarations in `js/app/packages/app/index.css` omitted `--theme-comment`.
 
 ## Fix
 
-_not recorded_
+Define `--theme-comment` in `js/app/packages/app/index.css`. It takes lightness and chroma from `--a0` and uses a 90-degree hue.
 
 ## How it was found
 
@@ -32,8 +32,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

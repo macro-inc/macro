@@ -7,7 +7,7 @@ crates: []
 paths:
   - "js/app/packages/core/mobile/IosPushNotificationModal.tsx"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix[mobile]: push notification dialog wasn't showing
@@ -16,15 +16,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+The iOS push notification prompt did not show.
 
 ## Root cause
 
-_not recorded_
+In `core/mobile/IosPushNotificationModal.tsx`, the dialog was mounted continuously and received `shouldShow()` through its open prop.
 
 ## Fix
 
-_not recorded_
+Mount the dialog inside a `Show` gated by `shouldShow()` and initialize it open. Continue dismissing the prompt through the settings callback when the dialog closes.
 
 ## How it was found
 
@@ -32,8 +32,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

@@ -33,7 +33,7 @@ paths:
   - "js/app/tauri/src-tauri/icons/icon.iconset/icon_512x512%402x.png"
   - "js/app/tauri/src-tauri/icons/icon.png"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(icon): update tauri icons
@@ -50,7 +50,7 @@ _not recorded_
 
 ## Fix
 
-_not recorded_
+The patch replaces the PNG, ICO, and ICNS assets in `js/app/tauri/src-tauri/icons/`. It also adds an `icon.iconset` with multiple resolutions.
 
 ## How it was found
 
@@ -58,8 +58,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

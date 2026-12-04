@@ -7,7 +7,7 @@ crates: []
 paths:
   - "js/app/packages/entity/src/composed/list-entity/wide-layout.tsx"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(tags): render tag chips as the leftmost meta accessory for all entity rows
@@ -16,15 +16,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+In wide search rows for tasks, tag chips appeared after status, priority, and assignee controls.
 
 ## Root cause
 
-_not recorded_
+`wide-layout.tsx` rendered tag components later in the row's metadata slot than the task-specific controls.
 
 ## Fix
 
-Follow-up to #4648: move the document/email/chat tag blocks to the top of the row meta slot so tag chips are the leftmost accessory for every entity type. Previously task rows rendered their status/priority/assignee editors before the tags (visible in search), so tags were not left-aligned like other rows.
+The tag blocks move to the beginning of the metadata slot for documents, email, and chats. Task tag chips now share the leftmost accessory position.
 
 ## How it was found
 
@@ -32,8 +32,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+- [#4648](https://github.com/macro-inc/macro/pull/4648): preceded this adjustment to tag-chip placement.

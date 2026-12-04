@@ -8,7 +8,7 @@ paths:
   - "js/app/packages/block-md/component/ComposeTask.tsx"
   - "js/app/packages/ui/components/Button.tsx"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix[task-composer]: better handling for task creation failure
@@ -17,15 +17,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+The task composer could accept repeat submissions during creation. Closing the composer before a result also needed a way to recover a failed draft.
 
 ## Root cause
 
-_not recorded_
+The submit flow in `js/app/packages/block-md/component/ComposeTask.tsx` lacked an in-flight guard and coupled draft cleanup to waiting in the open composer.
 
 ## Fix
 
-_not recorded_
+Track `isCreating` to reject repeat submissions. For single creation, snapshot the draft and close the composer before awaiting the result, then restore and reopen it if creation returns no document ID.
 
 ## How it was found
 
@@ -33,8 +33,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+- [#1594](https://github.com/macro-inc/macro/pull/1594): first preserved the composer draft on task creation failure.

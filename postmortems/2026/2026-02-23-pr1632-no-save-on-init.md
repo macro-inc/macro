@@ -7,7 +7,7 @@ crates: []
 paths:
   - "js/app/packages/block-canvas/store/canvasData.ts"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(canvas): no save on init
@@ -16,15 +16,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Opening a canvas marked it for saving before the user made an edit.
 
 ## Root cause
 
-_not recorded_
+The bulk node, edge, and group setters in `canvasData.ts` always set `pendingUpdates`, including when loading the initial graph.
 
 ## Fix
 
-_not recorded_
+`useLoadCanvasData` passes an initialization option for all three collections. Their setters skip the pending-update flag during initialization.
 
 ## How it was found
 
@@ -32,8 +32,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

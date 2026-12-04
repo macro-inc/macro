@@ -14,7 +14,7 @@ paths:
   - "docs/agent-guide/calendar.md"
   - "docs/agent-guide/ui-conventions.md"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(desktop): keep Calendar's header Search on screen in a narrow window
@@ -23,25 +23,24 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Calendar's Search events button could be cut off in a narrow desktop split.
 
 ## Root cause
 
-Fixes Desktop Factory issue df-33: Calendar header pushes the Search events button off screen in a narrow window
+The header renamed the shared container used to collapse New, and the period controls could grow past the pane without wrapping.
 
 ## Fix
 
-Calendar's top bar renamed the shared `@container/split-header` container, so New never dropped its label, and its period-controls row could only grow past the pane. The top bar now keeps the shared container, and the controls row shows Today as its icon (`createLabelCollapse`, as Email's header does) and then wraps Search below the other controls, so Search stays inside the pane.
+`Header.tsx` retains the shared container and collapses Today to an icon. When space gets tighter, Search wraps onto a second row.
 
 ## How it was found
 
-_not recorded_
+A native smoke run reproduced clipped header controls at 440 px.
 
 ## Prevention
 
-- **Run after the fix (passes):** `/home/eric/state/factories/desktop-factory/log/fixes/df-33/evidence/after-smoke.log`: native smoke passes, including "PASS: Calendar header fits 440px and 400px windows" and the restored full-width header.
-- **Checks:** `just check`, `bun run check` (apps/web), app type check, `bunx vitest run src/features/calendar-view src/lib/core/signal` (160 tests), `bun run native:e2e:smoke`. `native:e2e:check` fails on an existing error in `developmentProxy.ts` that this branch does not touch.
+The native smoke runner in `apps/web/tests/native/runner.ts` checks narrow calendar header visibility.
 
 ## Prior art
 
-_not recorded_
+None found.

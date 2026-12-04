@@ -28,7 +28,7 @@ paths:
   - "docs/AGENT_GUIDE/channels.md"
   - "docs/AGENT_GUIDE/surfaces.md"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(mobile): search across views
@@ -45,7 +45,7 @@ _not recorded_
 
 ## Fix
 
-_not recorded_
+Use a shared channel search source in `channels-view.tsx` and connect it to mobile search text. Mount the mobile list inside its Suspense boundary.
 
 ## How it was found
 
@@ -53,15 +53,8 @@ _not recorded_
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `apps/web/src/features/channels-view/channels-view.test.tsx`
-- `apps/web/src/features/channels-view/components/rail/ChannelsRail.test.tsx`
-- `apps/web/src/features/channels-view/queries/channel-search-source.test.ts`
-- `apps/web/src/features/channels-view/queries/mobile-channel-search.test.ts`
-- `apps/web/src/features/command/mobile/use-mobile-search-text.test.ts`
-- `apps/web/src/features/tasks-view/tasks-view-context.test.tsx`
+Added or updated channel search source, channel rail, and mobile search text tests under `apps/web/src/features/`.
 
 ## Prior art
 
-_not recorded_
+None found.

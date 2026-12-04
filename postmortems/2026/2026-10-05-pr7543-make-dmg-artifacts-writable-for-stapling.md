@@ -9,7 +9,7 @@ paths:
   - ".github/workflows/build_dmg_on_tag.yml"
   - "tooling/xtask/crates/xtask_workflows/src/workflows/scripts/collect_dmg.sh"
 severity: ci
-source: backfilled
+source: enriched
 ---
 
 # fix(ci): make DMG artifacts writable for stapling
@@ -18,24 +18,28 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+The macOS release workflow failed with stapler error 73 after notarization had been
+accepted.
 
 ## Root cause
 
-_not recorded_
+Copying the Nix-built DMG preserved read-only permissions, so the staple step could not
+write Apple's ticket.
 
 ## Fix
 
-Make copied Nix DMGs writable so stapler can attach Apple's accepted notarization ticket instead of failing with error 73.
+`tooling/xtask/crates/xtask_workflows/src/workflows/scripts/collect_dmg.sh` makes the
+copied DMGs writable. Both generated desktop release workflows run that permission
+change before stapling.
 
 ## How it was found
 
-_not recorded_
+The staple step returned error 73 on the notarized DMG.
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+- [#7524](https://github.com/macro-inc/macro/pull/7524): Adds the macOS release notarization and stapling flow.

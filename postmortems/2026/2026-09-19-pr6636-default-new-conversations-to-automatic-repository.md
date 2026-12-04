@@ -15,7 +15,7 @@ paths:
   - "apps/web/src/features/agents-view/views/RepositoryPicker.tsx"
   - "docs/AGENT_GUIDE/ai-chat.md"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(agents): default new conversations to Automatic repository
@@ -24,22 +24,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+New coding conversations preselected a recent repository. The picker could also offer repositories absent from the permitted listing.
 
 ## Root cause
 
-_not recorded_
+In `NewChatPage.tsx`, the repository signal used a recent as its initial value. Repository ordering and typed input could add entries outside the listing.
 
 ## Fix
 
-New coding conversations always start on **Choose repository** (Automatic) instead of the last used / top repo.
-
-The repository dropdown only offers repositories from `GET /agent-repositories` (the listing a session is allowed to use):
-
-- Unlisted recents no longer appear
-- Typed GitHub URLs that are not in the listing are no longer offered as **Use owner/repo**
-
-Listed recents are still remembered and shown first in the dropdown; they just no longer change the Automatic default.
+New conversations start on Automatic. `repository.ts` limits recents to listed repositories, and `RepositoryPicker.tsx` filters the listing without synthesizing a typed repository.
 
 ## How it was found
 
@@ -47,15 +40,8 @@ _not recorded_
 
 ## Prevention
 
-- [x] Unit tests for `orderRepositories`, `RepositoryPicker`, and `NewChatPage` (33 passing)
-- [x] `just check` on the changed files
-- [ ] Browser: open Agents → New conversation → select a connected coding agent → confirm the trigger says **Choose repository** and the dropdown starts with **Choose automatically**, with no unlisted repos
-
-Local Cursor was not connected in this environment, so the live drawer could not be opened. Coverage is the unit tests above.
-
-
-<div><a href="https://cursor.com/agents/bc-4db3304a-33ad-4f28-baeb-02420ce4e45d?cursor_ref=pr_footer&cursor_cta=open_in_web"><picture><source media="(prefers-color-scheme: dark)" srcset="https://cursor.com/assets/images/open-in-web-dark.png"><source media="(prefers-color-scheme: light)" srcset="https://cursor.com/assets/images/open-in-web-light.png"></picture></a>&nbsp;<a href="https://cursor.com/background-agent?bcId=bc-4db3304a-33ad-4f28-baeb-02420ce4e45d&cursor_ref=pr_footer&cursor_cta=open_in_cursor"><picture><source media="(prefers-color-scheme: dark)" srcset="https://cursor.com/assets/images/open-in-cursor-dark.png"><source media="(prefers-color-scheme: light)" srcset="https://cursor.com/assets/images/open-in-cursor-light.png"></picture></a>&nbsp;</div>
+`repository.test.ts`, `RepositoryPicker.test.tsx`, and `NewChatPage.test.tsx` cover listed recents, allowed choices, and the default.
 
 ## Prior art
 
-_not recorded_
+- [#6562](https://github.com/macro-inc/macro/pull/6562): Updated the composer to honor the selected repository.

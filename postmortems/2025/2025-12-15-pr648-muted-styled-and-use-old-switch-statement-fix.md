@@ -9,7 +9,7 @@ paths:
   - "js/app/packages/app/component/command/state.ts"
   - "js/app/packages/core/component/TopBar/ShareButton.tsx"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(ShareButton): muted styled, and use old switch statement. fix(CommandConsole): remove fts switch.
@@ -26,7 +26,10 @@ _not recorded_
 
 ## Fix
 
-_not recorded_
+The command menu in `js/app/packages/app/component/command/Konsole.tsx` drops its
+full-text toggle and `state.ts` disables the full-text mode entry.
+`js/app/packages/core/component/TopBar/ShareButton.tsx` renders the share action through
+access-level branches inside a muted border.
 
 ## How it was found
 
@@ -34,8 +37,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+- [#589](https://github.com/macro-inc/macro/pull/589): Also changes the share control's styling for contrast.

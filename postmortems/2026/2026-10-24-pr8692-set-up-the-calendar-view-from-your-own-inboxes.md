@@ -10,7 +10,7 @@ paths:
   - "apps/web/src/features/calendar-view/components/SetupStatus.tsx"
   - "docs/agent-guide/calendar.md"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(calendar): set up the calendar view from your own inboxes only
@@ -19,15 +19,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+A delegated inbox could determine what the calendar setup prompt showed and which account it tried to reconnect.
 
 ## Root cause
 
-_not recorded_
+In `SetupStatus.tsx`, setup decisions used the entire links response, including inboxes owned by other users.
 
 ## Fix
 
-The calendar view's setup overlay counted every inbox in the links list, including ones another Macro user delegated to the viewer, so a delegated inbox could set the state (Enable calendar, Calendar is off, Reconnect) and become the account Grant access or Reconnect started consent for. It now decides and acts on the viewer's own inboxes only, so a delegate with no inbox of their own sees Connect your calendar, the rule the Enable calendar toast (#8639) and the calendar settings already follow. A working calendar the viewer can see, own or shared, still keeps the prompt to the bottom-right pill instead of covering an empty grid, so a delegate whose only working calendar is shared is never blocked.
+Use only the viewer's own links for setup and consent actions. Keep the prompt compact when the viewer has access to a working calendar, including a shared one.
 
 ## How it was found
 
@@ -35,10 +35,8 @@ _not recorded_
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `apps/web/src/features/calendar-view/components/SetupStatus.test.tsx`
+`apps/web/src/features/calendar-view/components/SetupStatus.test.tsx` checks that a delegate without an inbox of their own is asked to connect one.
 
 ## Prior art
 
-_not recorded_
+- [#8639](https://github.com/macro-inc/macro/pull/8639): It applied the same ownership rule to the enable-calendar toast.

@@ -7,7 +7,7 @@ crates: []
 paths:
   - "js/app/packages/app/component/app-sidebar/sidebar.tsx"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix[sidebar]: focus bug
@@ -24,7 +24,7 @@ _not recorded_
 
 ## Fix
 
-_not recorded_
+`SidebarLink` in `sidebar.tsx` adds a call to `layoutManager.returnFocus()`. The link handler uses the layout manager to restore focus when one is available.
 
 ## How it was found
 
@@ -32,8 +32,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

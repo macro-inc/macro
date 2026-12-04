@@ -14,7 +14,7 @@ paths:
   - "apps/marketing/src/features/marketing/components/feature-demo-art.css"
   - "apps/marketing/src/features/marketing/components/forms/form-stories.css"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(marketing): align nested demo frame corners
@@ -23,15 +23,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+The glass rim around several demos appeared wider at the corners, including at mobile sizes.
 
 ## Root cause
 
-The email and pipeline demos had a 12px glass rim that widened visibly at the corners. Other illustrations had the same mismatch when their inner radius changed on mobile.
+Outer and inner frames used independent radii, so responsive changes could leave their corners misaligned.
 
 ## Fix
 
-Derive the surround radius from the inner window radius plus the inset. Apply the shared geometry to custom app windows and use each standalone illustration’s responsive radius for its surround.
+The marketing demo uses a shared inner frame radius and computes the surrounding radius by adding the inset. Standalone CSS illustrations expose their own responsive radius to the surround.
 
 ## How it was found
 
@@ -39,8 +39,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

@@ -7,7 +7,7 @@ crates: []
 paths:
   - "js/app/packages/app/component/next-soup/soup-view/soup-view.tsx"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(soup): sort being shared across views
@@ -16,15 +16,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Opening a Soup view without a saved sort could carry over the sort from another view.
 
 ## Root cause
 
-_not recorded_
+`SoupViewList` restored an explicit sort but left the shared sort state alone when none was configured.
 
 ## Fix
 
-_not recorded_
+`soup-view.tsx` resets the active sort to `updated_at` in the fallback branch. Entering a view without a saved sort restores the default.
 
 ## How it was found
 
@@ -32,8 +32,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+- [#1415](https://github.com/macro-inc/macro/pull/1415): Addressed view-specific Soup state restoration.

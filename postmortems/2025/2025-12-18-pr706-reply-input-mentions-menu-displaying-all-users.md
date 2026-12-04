@@ -7,7 +7,7 @@ crates: []
 paths:
   - "js/app/packages/block-channel/component/ReplyInputsPortaler.tsx"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(channel): Reply input mentions menu displaying all users
@@ -16,15 +16,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+The channel thread reply composer's mentions menu showed all contacts.
 
 ## Root cause
 
-_not recorded_
+`ReplyInputsPortaler.tsx` rendered `BaseInput` without a participant list for mention suggestions.
 
 ## Fix
 
-The mentions menu in the reply input was displaying all contacts instead of just the channel participants. This was caused by not passing in the users to display for the mentions menu to `BaseInput`
+`ReplyInputsPortaler` maps the channel store's participants through `channelParticipantInfo`. It passes the resulting `channelUsers` accessor to `BaseInput` so the menu uses channel participants.
 
 ## How it was found
 
@@ -32,8 +32,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

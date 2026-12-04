@@ -7,7 +7,7 @@ crates: []
 paths:
   - "js/app/packages/app/component/next-soup/soup-view/filters-bar/unified-filter-dropdown.tsx"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(ui): remove old cancerous dropdown classes
@@ -20,11 +20,11 @@ _not recorded_
 
 ## Root cause
 
-_not recorded_
+`unified-filter-dropdown.tsx` used local minimum widths on several submenus and put the inline search directly in submenu content.
 
 ## Fix
 
-_not recorded_
+Remove the width overrides from the filter submenus. Wrap `SearchableMultiSelectInline` in a `Dropdown.Group` with zero padding and gap.
 
 ## How it was found
 
@@ -32,8 +32,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

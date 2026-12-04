@@ -62,7 +62,7 @@ paths:
   - "services/document_storage_service/AGENTS.md"
   - "services/document_storage_service/src/api/swagger.rs"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(passwords): keep favorites private to each viewer
@@ -71,15 +71,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+A view-only team vault member could see a star but could not use it. A star by an editor changed other members' Favorites.
 
 ## Root cause
 
-The item star required edit access and changed a team-wide metadata flag. View-only members could see the control but could not use it, and one person's star changed everyone else's Favorites.
+Favorite state lived on shared item metadata and used the credential edit path.
 
 ## Fix
 
-Favorites now belong to the authenticated human viewer. Dedicated PUT/DELETE endpoints check current view access and update only that viewer's preference, independently of credential leases and version guards. The UI updates its account/session/team cache optimistically and rolls back a failed request.
+The vault adds viewer-specific favorites with dedicated endpoints gated by view access. The migration seeds eligible legacy favorites for creators, and the UI updates its own pending state.
 
 ## How it was found
 
@@ -87,14 +87,8 @@ _not recorded_
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `apps/web/src/features/passwords/browser-test/vault.browser.e2e.ts`
-- `apps/web/src/features/passwords/tests/fake-source.ts`
-- `apps/web/src/features/passwords/tests/item-form.test.tsx`
-- `apps/web/src/features/passwords/tests/source.test.ts`
-- `apps/web/src/features/passwords/tests/vault.test.tsx`
+`passwords/src/outbound/postgres/favorites/test.rs` covers the private preference storage.
 
 ## Prior art
 
-_not recorded_
+None found.

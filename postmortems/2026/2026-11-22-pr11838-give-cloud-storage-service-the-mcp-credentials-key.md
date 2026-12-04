@@ -9,7 +9,7 @@ paths:
   - "infra/packages/shared/src/index.ts"
   - "infra/stacks/cloud-storage-service/index.ts"
 severity: internal
-source: backfilled
+source: enriched
 ---
 
 # fix(infra): give cloud-storage-service the MCP credentials key
@@ -18,24 +18,24 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Saving an agent with Specific apps returned 503 because connectors were not configured.
 
 ## Root cause
 
-Saving an agent with "Specific apps" returns 503 ("cannot verify MCP app ...: connectors are not configured") on dev, and prod will do the same, because cloud-storage-service never gets the MCP credentials key since the connectors crate moved there.
+The connectors crate moved into cloud storage, but that service's task lacked the MCP credential key reference and permission to read it.
 
 ## Fix
 
-Sets `MCP_CREDENTIALS_KEY_SECRET_NAME` (`mcp-credentials-key-<stack>`) in the service's container environment and adds that secret to its task role's Secrets Manager grant, in one change: the name without the grant makes `connectors_config_from_env` fail startup.
+`infra/stacks/cloud-storage-service/index.ts` provides the key reference and adds the task-role grant. The shared infrastructure helper supplies the reference consistently.
 
 ## How it was found
 
-_not recorded_
+The failure was reproduced in development by saving a new agent with Specific apps.
 
 ## Prevention
 
-`tsc --noEmit` and biome clean. `pulumi preview` on `cloud-storage-service/dev` shows the secrets policy gaining `mcp-credentials-key-dev` (the full preview stops at a missing local lambda build artifact, unrelated). Not run on dev: needs the merge and deploy; then the same save should return 200.
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

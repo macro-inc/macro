@@ -7,7 +7,7 @@ crates: []
 paths:
   - ".github/scripts/detect-affected-services.sh"
 severity: ci
-source: backfilled
+source: enriched
 ---
 
 # fix(ci): update detect-affected-services.sh
@@ -16,15 +16,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+The `deploy-cloud-storage-on-push` workflow missed changes under `rust/cloud-storage/`.
 
 ## Root cause
 
-_not recorded_
+`.github/scripts/detect-affected-services.sh` filtered paths, extracted package names, and selected the workspace using the old `cloud-storage/` location.
 
 ## Fix
 
-Fix for detect-affected-services which will fix the deploy-cloud-storage-on-push workflow.
+`.github/scripts/detect-affected-services.sh` now uses `rust/cloud-storage/` for the changed-file filter and package name match. It also enters `rust/cloud-storage` before reading workspace metadata.
 
 ## How it was found
 
@@ -32,8 +32,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

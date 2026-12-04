@@ -9,7 +9,7 @@ paths:
   - "apps/web/src/features/email-compose/primitives/draft-session-scenarios.test.ts"
   - "apps/web/src/features/email-compose/primitives/email-composer.ts"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(email-compose): poll draft status only after the server confirms it
@@ -18,31 +18,24 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+The standalone composer could stop tracking a draft's provider operation status after an initial HTTP 404.
 
 ## Root cause
 
-While testing Outlook drafts in dev after #7461, email-service logged `message_operation_status_handler` "not found" errors: 12 across 7 draft IDs between 20:35 and 20:45 UTC. Each failing ID was a client-minted draft handle, polled about 25 ms after it was minted and before the save that creates the row had landed.
-
-The standalone composer passed that handle to the message-operation query straight away. The query uses `retry: false`, and its refetch interval is off while it has no data. Its key also doesn't change when the same handle is later committed. So after the first 404, the composer stopped tracking that draft's provider status for good, including failures such as a rejected Outlook send. This affects Gmail too.
-
-The thread reply card stuck on "Synchronizing draft…" was a different problem: a deploy setting. The dev pubsub worker that handled the session started with `OUTLOOK_WRITES_ENABLED` off, so the draft worker never picked up new drafts. Writes were turned on and the workers restarted at about 21:00. Nothing in this PR changes that.
+The operation query received a client-minted ID before the draft row existed. Its first miss stopped polling, and confirmation did not change the query key.
 
 ## Fix
 
-- `email-composer.ts`: the operation source now gets the draft ID only once `session.serverConfirmed()` is true. `reply-composer.ts` and this composer's other REST reads already do this.
-- `draft-session-scenarios.test.ts`: new case, `reads operation status only under a server-confirmed draft ID`, for both the reply and compose surfaces. Before the fix, the compose case receives the queued client handle instead of `undefined` and fails.
+Pass an ID to the operation source only when `session.serverConfirmed()` is true in `email-composer.ts`. This matches the reply composer's gating.
 
 ## How it was found
 
-_not recorded_
+Development email-service logs contained operation status misses shortly after the client minted the draft IDs.
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `apps/web/src/features/email-compose/primitives/draft-session-scenarios.test.ts`
+Add server-confirmation scenarios for reply and compose in `draft-session-scenarios.test.ts`.
 
 ## Prior art
 
-_not recorded_
+None found.

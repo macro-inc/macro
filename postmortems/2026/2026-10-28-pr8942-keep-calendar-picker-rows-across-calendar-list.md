@@ -10,7 +10,7 @@ paths:
   - "apps/web/src/features/calendar/components/composer/EventForm.calendar-refetch.test.tsx"
   - "apps/web/src/lib/queries/calendar/calendars.ts"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(calendar): keep calendar picker rows across calendar list refetches
@@ -19,29 +19,24 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+The new event calendar picker could close during a refetch, making an Outlook calendar hard to select.
 
 ## Root cause
 
-With an Outlook calendar connected, the calendar list refetches every 30 seconds, and Solid Query returns new objects on each refetch. The open calendar picker in the new-event form rebuilt its rows, the focused row left the page, and the picker closed. A click or key press after the close missed the Outlook row, so the event stayed on the Google calendar. To a user the Outlook calendar looked impossible to pick, and a browser test saw the modal scrim take the click.
+The polled visible calendar query returned new object identities even for unchanged calendars, so the picker remounted its focused row.
 
 ## Fix
 
-- Reconcile the visible calendar list by calendar id on the REST and cache paths (`reconcile: 'id'` in `calendars.ts`). Unchanged calendars keep their objects, so the picker keeps its rows, focus, and open state. Renames, recolors, and sync errors still reach every reader, because reconcile updates changed fields in place.
-- Rejected memoizing option identity inside the composer. It would fix one picker and leave other readers of the same polled list to rebuild.
-- Add a component test that opens the picker, refetches the list with unchanged calendars, and picks the Outlook calendar from the keyboard.
-- Extend FE-49 in the web data rule: a query that refetches under open lists and pickers reconciles by id.
+`calendars.ts` sets `reconcile: 'id'` for both REST and cache query options, preserving row identity across refetches while applying changed values.
 
 ## How it was found
 
-_not recorded_
+A browser test observed the modal scrim receive the click after the picker closed.
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `apps/web/src/features/calendar/components/composer/EventForm.calendar-refetch.test.tsx`
+`apps/web/src/features/calendar/components/composer/EventForm.calendar-refetch.test.tsx` checks keyboard selection after a list refetch. `.agents/rules/web/data.md` documents reconciliation for polled picker data.
 
 ## Prior art
 
-_not recorded_
+None found.

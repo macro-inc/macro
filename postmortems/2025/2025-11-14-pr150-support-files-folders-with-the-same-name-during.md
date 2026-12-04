@@ -17,7 +17,7 @@ paths:
   - "rust/cloud-storage/upload_extractor_lambda_trigger/.env.sample"
   - "rust/cloud-storage/upload_extractor_lambda_trigger/justfile"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix: support files/folders with the same name during bulk upload
@@ -26,15 +26,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Bulk upload mishandled files and folders whose names matched after stripping the file extension.
 
 ## Root cause
 
-_not recorded_
+`FileSystemNode` in `model/src/folder.rs` built path keys from `FolderItem.name`, which omitted the file extension.
 
 ## Fix
 
-this fixes a bug where stripping the extension from the name causes the folder hashmap to be keyed incorrectly, passing the unstripped full_name fixes. also make local testing easier
+Added `FolderItem.full_name` for the original filesystem name. `FileSystemNode` uses that value for path keys, keeping the file and folder distinct.
 
 ## How it was found
 
@@ -42,8 +42,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+Updated folder-upload test fixtures in `macro_db_client/src/projects/upload_folder/mod.rs` to supply the names with extensions.
 
 ## Prior art
 
-_not recorded_
+None found.

@@ -10,7 +10,7 @@ paths:
   - "packages/sdk/src/entities/workspace/query.ts"
   - "packages/sdk/tests/workspace.test.ts"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(sdk): opt workspace listings into agent sessions with the unit literal
@@ -19,16 +19,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Default SDK workspace listings that included agent sessions returned HTTP 422.
 
 ## Root cause
 
-The server's `AgentSessionLiteral::Include` is a unit variant whose wire form is the bare string `"inc"`. The SDK sent `{ l: { inc: true } }` instead, which the server can't deserialize, so workspace listings that include agent sessions failed with 422. Agent sessions are included by default, so this broke every default `WorkspaceQuery` listing from the SDK. The web app compiles the same filter as a unit literal and was unaffected.
+`WorkspaceQuery` serialized `AgentSessionLiteral::Include` as an object even though the server expected a unit value.
 
 ## Fix
 
-- `packages/sdk/src/entities/workspace/query.ts`: send `{ l: 'inc' }`, with a unit test of the body it builds.
-- `packages/sdk/tests/workspace.test.ts`: the existing tests asserted the broken body; they now expect the unit literal.
+Send the unit literal `inc` from `entities/workspace/query.ts`. The default request can now deserialize on the server.
 
 ## How it was found
 
@@ -36,11 +35,8 @@ _not recorded_
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `packages/sdk/src/entities/workspace/query.test.ts`
-- `packages/sdk/tests/workspace.test.ts`
+`packages/sdk/src/entities/workspace/query.test.ts` and `packages/sdk/tests/workspace.test.ts` assert the unit literal in the request.
 
 ## Prior art
 
-_not recorded_
+None found.

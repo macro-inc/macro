@@ -8,7 +8,7 @@ crates:
 paths:
   - "crates/macro_db_client/src/chat_history/mod.rs"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix: broken chat history query
@@ -17,15 +17,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Chat history queries failed.
 
 ## Root cause
 
-_not recorded_
+The queries in `macro_db_client/src/chat_history/mod.rs` joined `ChatMessageAttachment` and selected message content without converting it to text.
 
 ## Fix
 
-_not recorded_
+Join `ChatAttachment` in both history queries and select `m.content::text` for the message content field. This matches the attachment table and returned content type.
 
 ## How it was found
 
@@ -33,8 +33,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

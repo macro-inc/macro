@@ -9,7 +9,7 @@ paths:
   - "js/app/packages/entity/src/utils/task-properties.ts"
   - "js/app/packages/property/mocks/mockProperties.ts"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(props): unify priority critical label
@@ -18,15 +18,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+The frontend used inconsistent labels for the highest task priority.
 
 ## Root cause
 
-_not recorded_
+The frontend lookup and task options used “Urgent” for the priority ID whose display label needed to match “Critical”.
 
 ## Fix
 
-note: we actaully want this to say urgent. but that will require a backend migration which is pretty low prio. better to be internally consistent on the front end for now
+Set the label to “Critical” in `property-helpers.ts`, `task-properties.ts`, and `mockProperties.ts`. Keep the same priority option ID.
 
 ## How it was found
 
@@ -34,8 +34,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

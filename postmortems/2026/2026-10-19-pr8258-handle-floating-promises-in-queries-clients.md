@@ -67,7 +67,7 @@ paths:
   - "apps/web/tests/native/android/smoke.mjs"
   - "apps/web/vite.base.ts"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(web): handle floating promises in queries, clients, router and tooling
@@ -76,45 +76,24 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+The web lint inventory found 212 floating promises in queries, clients, router code, and related tooling.
 
 ## Root cause
 
-`apps/web` has 593 `typescript/no-floating-promises` violations, and each dropped rejection becomes an unhandled rejection. We're fixing them rather than suppressing them, then turning the rule on as an error. This PR is 2 of 4, after #8257; the lint-enabling PR merges last.
-
-This PR fixes 212 violations in `src/lib/queries`, `src/lib/split-router`, `src/lib/service-clients`, `src/lib/utils`, `src/lib/tauri`, `src/lib/workers` and `src/lib/analytics`. It also covers `src/index.tsx`, `vite.base.ts` and the `scripts/` and `tests/` tooling (60 files).
+Various call sites discarded promise results without handling possible rejections, including the startup invocation of `main`.
 
 ## Fix
 
-The decision order matches #8257:
-
-1. `await` or `return` it.
-2. Otherwise, a single `.catch` reporting through `Telemetry.error` or an existing toast.
-3. `void` only when the promise can't reject.
-
-Most of this PR is `void` on TanStack `invalidateQueries`, which attaches `.catch(noop)` internally unless `throwOnError` is set (checked in `query-core` 5.90.3). Most of the `await`s are in router tests.
-
-Counts in this PR: `await` 87 (71 in tests), `return` 0, `.catch` 10, `void` 114, restructured 1.
+`apps/web/src/index.tsx` reports startup failures through telemetry. Other call sites await completion, handle rejections, or explicitly discard calls that handle rejection internally, including TanStack invalidations. `split-router/router/runner.ts` also updates how it tracks in-flight navigations.
 
 ## How it was found
 
-_not recorded_
+A `typescript/no-floating-promises` lint inventory identified the affected call sites.
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `apps/web/scripts/write-bundle-manifest.test.mjs`
-- `apps/web/src/lib/graphql-cache/exchange/inspection.test.ts`
-- `apps/web/src/lib/queries/preview/tests/preview.test.ts`
-- `apps/web/src/lib/queries/soup/normalized-cache/operations.cancellation.test.ts`
-- `apps/web/src/lib/service-clients/service-agent-harness/client.test.ts`
-- `apps/web/src/lib/service-clients/service-storage/graphql-channel-list-updates.test.ts`
-- `apps/web/src/lib/split-router/tests/history.test.ts`
-- `apps/web/src/lib/split-router/tests/router.test.ts`
-- `apps/web/src/lib/split-router/tests/solid.test.tsx`
-- `apps/web/tests/native/android/smoke.mjs`
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+- [#8257](https://github.com/macro-inc/macro/pull/8257): First part of the same floating-promise cleanup.

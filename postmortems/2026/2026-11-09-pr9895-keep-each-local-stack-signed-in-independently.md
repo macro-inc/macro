@@ -30,7 +30,7 @@ paths:
   - "tooling/xtask/crates/xtask_local/src/local/stack.rs"
   - "tooling/xtask/crates/xtask_local/src/local/stack/test.rs"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(local): keep each local stack signed in independently
@@ -39,34 +39,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Signing into one local stack could sign another out or cause it to respond as a user missing from its database.
 
 ## Root cause
 
-Browsers scope cookies by host and ignore the port, so every local stack
-on one machine (`just run_local`, `just stack up`) shared one cookie jar
-on `localhost`, the machine hostname or a tailnet name. Signing in to one
-stack replaced the other's session cookies. Because local stacks share a
-signing secret, the other stack then accepted the foreign token and
-answered as a user it doesn't have (500s), or signed the user out.
+Browsers shared cookies across ports on the same hostname, and local stack tokens used a shared signing secret.
 
 ## Fix
 
-Each instance's Caddy proxy namespaces the cookies it carries. Services
-and their cookie names don't change.
-
-```
-service  Set-Cookie: local-macro-access-token=…
-proxy a  Set-Cookie: macro-a--local-macro-access-token=…        (after any __Host- / __Secure-)
-
-browser  Cookie: macro-a--local-macro-access-token=…; macro-b--…; local-macro-…; login=true
-proxy a  Cookie: local-macro-access-token=…                     (only stack a's cookies,
-                                                                 prefix stripped; everything
-                                                                 else stays in the browser)
-```
-
-Only local mode does this. `run_dev` keeps hosted-style cookies, and
-production code paths are untouched.
+The local Caddy proxy namespaces cookies per instance while preserving the cookie names seen by services. The frontend selects local-proxy behavior for self-contained stacks.
 
 ## How it was found
 
@@ -74,11 +55,8 @@ _not recorded_
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `apps/web/src/features/auth/useSsoLogin.test.ts`
-- `apps/web/src/lib/core/constant/servers.test.ts`
+`tooling/xtask/crates/xtask_local/src/local/proxy/test.rs` covers proxy behavior, and the local stack tests cover instance setup.
 
 ## Prior art
 
-_not recorded_
+None found.

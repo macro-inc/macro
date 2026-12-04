@@ -108,7 +108,7 @@ paths:
   - "apps/web/src/lib/queries/database-sql/graphql-source.test.ts"
 paths_total: 143
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(web): stop unknown service variants crashing exhaustive matches
@@ -117,27 +117,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+The property entity picker threw a pattern matching error on an agent session in Quick Access.
 
 ## Root cause
 
-A bare ts-pattern `.exhaustive()` is only a compile-time check: at runtime it throws `NonExhaustiveError` on any value outside the union. When the value comes from another service, or from an app version that is older or newer than this one, a new variant crashes the view that rendered it.
-
-The latest case: opening the property editor's entity picker while quick access contains an agent session threw `Pattern matching error: no pattern matches value "AGENT_SESSION"`.
-- `getEntityType` upper-cased every entity type and cast it with `as EntityType`, so `agent_session` became `'AGENT_SESSION'` (and `call` became `'CALL'`, `form` became `'FORM'`).
-- The properties service has none of those types, so `entityTypeToItemType`'s `.exhaustive()` threw while rendering the row icon.
+The picker cast an uppercased service value to the properties `EntityType`. The icon mapper's bare `exhaustive()` could throw on variants outside that service's enum.
 
 ## Fix
 
-```
-before: wire value --as EntityType--> match().exhaustive()   -> throws on unknown
-after:  wire value --parse/validate--> match().exhaustive(fb) -> fallback on unknown
-```
-
-`.exhaustive(handler)` keeps the compile-time exhaustiveness check but calls `handler(input)` instead of throwing.
-- Read paths fall back to an empty or unknown value.
-- Write paths and request handlers fail the operation instead of sending or reporting a default: a rejected mutation, a thrown error inside an existing catch, or an `ok: false` reply.
-- Matches on closed, client-built values keep the bare form.
+Parse incoming entity types at the service boundary and use a runtime fallback for unrecognized values. Extend the item-type cast rules to cover service `EntityType` and entity-reference type casts.
 
 ## How it was found
 
@@ -145,24 +133,8 @@ _not recorded_
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `apps/web/src/features/block-database/queries/column-casts.test.tsx`
-- `apps/web/src/features/block-database/queries/rename-database.test.ts`
-- `apps/web/src/features/block-database/queries/trash-database.test.ts`
-- `apps/web/src/features/block-form/queries/form-detail.test.ts`
-- `apps/web/src/features/block-form/queries/form-publication.test.ts`
-- `apps/web/src/features/block-form/queries/form-sources.test.ts`
-- `apps/web/src/features/crm/queries/pipeline-data.test.tsx`
-- `apps/web/src/features/crm/queries/pipeline-entries.test.ts`
-- `apps/web/src/features/home/work-feed/queries/decode.test.ts`
-- `apps/web/src/features/property/editors/selectors/entityUtils.test.ts`
-- `apps/web/src/features/property/utils/entityConversion.test.ts`
-- `apps/web/src/lib/core/agent-fold/fold.worker.test.ts`
-- `apps/web/src/lib/graphql-cache/worker/coordinator-router.test.ts`
-- `apps/web/src/lib/graphql-cache/worker/worker-core.test.ts`
-- `apps/web/src/lib/queries/database-sql/graphql-source.test.ts`
+Update the TypeScript and TSX item-type cast checks and the affected frontend regression tests.
 
 ## Prior art
 
-_not recorded_
+None found.

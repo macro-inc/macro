@@ -12,7 +12,7 @@ paths:
   - "apps/web/src/features/calendar/browser-test/vite.config.ts"
   - "apps/web/src/lib/core/component/AI/component/tool/calendar/EventPreview.tsx"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(calendar): use the calendar's clock in the agent draft preview
@@ -21,19 +21,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+The calendar preview under an agent event draft could show 12-hour labels while the form used the user's 24-hour preference.
 
 ## Root cause
 
-_not recorded_
+`CalendarToolEventPreview` set the grid's time format from `getDefaultCalendarTimeFormat`, which uses the locale.
 
 ## Fix
 
-Under an agent's event draft, the small calendar preview labeled its hours and the drafted block on the locale's clock (2pm, 2–3pm) on a calendar set to 24-hour, while the form above it read 14:00. The preview now passes the persisted calendar time format from `useCalendarPreferences` to its grid, as the event editors do since #11701. A new fixture in the calendar browser suite mounts the real preview over the suite's stubbed routes and checks both clocks.
-
-| 24-hour | 12-hour |
-| --- | --- |
-|  |  |
+`EventPreview.tsx` reads `useCalendarPreferences` and passes its persisted time format to the grid. The form and preview now show the same clock.
 
 ## How it was found
 
@@ -41,13 +37,8 @@ _not recorded_
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `apps/web/src/features/calendar/browser-test/tool-preview.browser.e2e.ts`
-- `apps/web/src/features/calendar/browser-test/tool-preview.html`
-- `apps/web/src/features/calendar/browser-test/tool-preview.tsx`
-- `apps/web/src/features/calendar/browser-test/vite.config.ts`
+`apps/web/src/features/calendar/browser-test/tool-preview.browser.e2e.ts` checks both time formats in the real preview.
 
 ## Prior art
 
-_not recorded_
+- [#11701](https://github.com/macro-inc/macro/pull/11701): Applied the persisted time format to the calendar event editors.

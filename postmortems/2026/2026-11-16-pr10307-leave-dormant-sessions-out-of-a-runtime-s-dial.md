@@ -27,7 +27,7 @@ paths:
   - "services/agent_harness_service/src/harness_bindings.rs"
   - "services/agent_harness_service/src/harness_bindings/test.rs"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(agent-harness): leave dormant sessions out of a runtime's dial
@@ -36,46 +36,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+As a runtime accumulated old sessions, every reconnect classified more sessions even when most had been idle for days.
 
 ## Root cause
 
-An external runtime lists every session it still holds when it dials in, and
-nothing ever removes a session from that list. One runtime had reached about
-490 listed sessions, most of them untouched for over a week, and every redial
-resolved and classified all of them. #10224 bounds how many a dial restores at
-once and leaves idle ones lazy, but a dial still does per-session lookups for
-every listed session, so the cost of a dial keeps growing with the runtime's
-history.
+Reattachment limited restores but still resolved every listed session. The runtime's session list retained historical entries.
 
 ## Fix
 
-A listed session is dormant when it has had no server-side activity for
-seven days and nothing is waiting on it. It's derived on every dial in the
-query that already resolves the listing, never stored, and invisible to
-users:
-
-```
-runtime session/list ──> sessions_on_harness (one query)
-                           ├─ archived ───────> dropped
-                           ├─ dormant ────────> counted only (reattach_dormant)
-                           └─ live ───────────> dial_reattach: eager / lazy / skip
-```
-
-Activity is `GREATEST(modified_at, newest agent_session_log.created_at)`.
-`modified_at` alone isn't a liveness signal, because a turn ending or a log
-flush doesn't move it. The runtime's own `updatedAt` is not used. A session
-is never dormant while it has any of these:
-
-- a turn that is starting, running, stopping, blocked, or was interrupted by
-  a disconnect;
-- a queued prompt;
-- a tool call pending approval;
-- an undelivered notification;
-- a current conversation.
-
-A dormant session's next prompt or delivery reconnects it through #10224's
-lazy path, so it has nothing to clear.
+The `sessions_on_harness` query derives dormancy from server activity and pending work. `dial_reattach` skips dormant sessions when classifying eager and lazy attachments.
 
 ## How it was found
 
@@ -83,8 +52,9 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+`crates/agent_harness/src/domain/service/test/reattach.rs` and `services/agent_harness_service/src/harness_bindings/test.rs` cover dormancy and activity guards.
 
 ## Prior art
 
-_not recorded_
+- [#10224](https://github.com/macro-inc/macro/pull/10224): Bounded runtime restores and introduced backoff.
+- [#9225](https://github.com/macro-inc/macro/pull/9225): Added native session reattachment after reconnect.

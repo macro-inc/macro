@@ -12,7 +12,7 @@ paths:
   - "tooling/xtask/crates/xtask_workflows/src/workflows/scripts/firecracker_image_rollout_cli.sh"
   - "tooling/xtask/crates/xtask_workflows/src/workflows/scripts/firecracker_image_rollout_run.sh"
 severity: internal
-source: backfilled
+source: enriched
 ---
 
 # fix(firecracker): build rollout CLI before the migrator job
@@ -21,26 +21,24 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+The database migrator runner was lost before the image rollout job recorded an upgrade.
 
 ## Root cause
 
-The image rollout job on the database migrator lost its runner before recording an upgrade. The same step compiled the release CLI from source before accessing the database. The image build runner can prepare that binary while the migrator is still free to handle database jobs.
+The migrator job compiled the rollout CLI before accessing the database.
 
 ## Fix
 
-- Build and smoke-run a static `image-upgrade` binary from the workflow commit before publishing the image.
-- Upload the binary and pass its checksum independently through the build job output. Verify it on the migrator before opening any database connection.
-- Drop the image bucket credentials from both CLI invocations and keep image presigning and the dev database lookup on their existing path.
+Build and smoke-run a static CLI in the build job and transfer it as an artifact. Verify the independently supplied digest before the migrator opens a connection.
 
 ## How it was found
 
-_not recorded_
+The rollout job lost its runner before writing the upgrade.
 
 ## Prevention
 
-_not recorded_
+`tooling/xtask/crates/xtask_workflows/src/workflows/firecracker_image_rollout/test.rs` covers digest rejection at the migrator.
 
 ## Prior art
 
-_not recorded_
+None found.

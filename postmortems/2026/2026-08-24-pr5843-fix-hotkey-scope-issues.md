@@ -24,7 +24,7 @@ paths:
   - "apps/web/src/lib/core/hotkey/types.ts"
   - "apps/web/src/lib/core/hotkey/utils.ts"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(hotkeys): fix hotkey scope issues
@@ -33,17 +33,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Block shortcuts could stop working when the split header had focus or after interacting with the sidebar.
 
 ## Root cause
 
-_not recorded_
+Blocks registered in a narrower scope than the split header, and sidebar focus could switch the active scope to global. Keyed and unkeyed commands were also stored separately and could get out of sync.
 
 ## Fix
 
-We were running into issues where block-scoped hotkeys were not activating because the split header was focused. We now register block hotkeys to the split scope, and automatically dispose of them when the register callsite is unmounted. Additionally we fix a class of issues where the `global` scope would become active after interacting with the sidebar. 
-
-We also unify the keyed and unkeyed hotkey command storage. Previously keyed commands were kept in a map indexed by hotkey, and unkeyed commands were stored separately. This led to bugs where one would be updated but not the other. We now use a single array of Commands per scope. This will make hotkey lookups slower. This should be fine given the scale of hotkeys in our app, but if we notice any performance degradation we can introduce a derived per-key index, rebuilt on mutations.
+Block handlers register at the split scope and unregister when their owner unmounts. `sidebar.tsx` makes sidebar focus scope-neutral, and `apps/web/src/lib/core/hotkey/hotkeys.ts` uses a single command array per scope.
 
 ## How it was found
 
@@ -51,11 +49,8 @@ _not recorded_
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `apps/web/src/lib/core/hotkey/eclipse-override.test.ts`
-- `apps/web/src/lib/core/hotkey/scope-activation.test.ts`
+`apps/web/src/lib/core/hotkey/eclipse-override.test.ts` and `scope-activation.test.ts` add coverage for hotkey overrides and scope activation.
 
 ## Prior art
 
-_not recorded_
+None found.

@@ -107,7 +107,7 @@ paths:
   - "js/app/packages/app/component/next-soup/create-soup-state.test.ts"
 paths_total: 838
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(ui): tailwind and imports
@@ -124,7 +124,7 @@ _not recorded_
 
 ## Fix
 
-_not recorded_
+`js/app/biome.jsonc` enables import organization. The patch reorders imports and simplifies Tailwind utilities across the app, including using `inset-px` for the split modal in `EntityModal.tsx`.
 
 ## How it was found
 
@@ -132,11 +132,8 @@ _not recorded_
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `js/app/packages/app/component/interactive-onboarding/create-onboarding-state.test.ts`
-- `js/app/packages/app/component/next-soup/create-soup-state.test.ts`
+`js/app/biome.jsonc` enables the import organizer. No new regression test added.
 
 ## Prior art
 
-_not recorded_
+- [#2851](https://github.com/macro-inc/macro/pull/2851): Earlier update to Tailwind utility syntax.

@@ -7,7 +7,7 @@ crates: []
 paths:
   - "js/app/packages/core/component/Properties/component/modal/shared/PropertyEntitySelector.tsx"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix [properties-fe] - filter current entity from entity selection list
@@ -16,17 +16,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+The entity property picker let users select the current entity, including making a task its own parent.
 
 ## Root cause
 
-_not recorded_
+In `PropertyEntitySelector.tsx`, the local and server result filters did not exclude entries matching the current block ID and entity type.
 
 ## Fix
 
-fix [properties-fe] - filter current entity from entity selection list
-
-Prevents self-references when selecting entity properties (e.g., a task cannot be set as its own parent task).
+Read the block ID and entity type from context and exclude that pair from search, default results, and server email results. Apply the filter before limiting the default list.
 
 ## How it was found
 
@@ -34,8 +32,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

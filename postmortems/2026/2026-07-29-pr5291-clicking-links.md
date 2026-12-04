@@ -8,7 +8,7 @@ crates:
 paths:
   - "apps/web/src/lib/core/util/url.ts"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(ios): clicking links
@@ -17,15 +17,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+External links could fail to open from the native app.
 
 ## Root cause
 
-_not recorded_
+The external URL helper used browser window behavior without routing through the native navigation plugin.
 
 ## Fix
 
-_not recorded_
+`openExternalUrl` in `apps/web/src/lib/core/util/url.ts` uses same-window navigation in Tauri. The native plugin intercepts it and opens the destination in the system browser.
 
 ## How it was found
 
@@ -33,8 +33,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+- [#5049](https://github.com/macro-inc/macro/pull/5049): Earlier work on the same external URL handling.

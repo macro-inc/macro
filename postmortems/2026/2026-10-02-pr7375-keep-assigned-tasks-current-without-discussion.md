@@ -22,7 +22,7 @@ paths:
   - "crates/agent_trigger/src/domain/task_assignment/test.rs"
   - "docs/AGENT_GUIDE/tasks.md"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(agents): keep assigned tasks current without discussion noise
@@ -31,19 +31,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+An assigned agent could copy its response into the task discussion instead of maintaining the task, and its persistent instructions could omit the assignment context.
 
 ## Root cause
 
-_not recorded_
+The assignment path did not persist the original task guidance. Harness announcement and notification logic treated a chat agent's assignment announcement like a discussion reply.
 
 ## Fix
 
-Assigning an agent directly or through a project now keeps the original task reference and update guidance in the session's persistent instructions. Agents are told to maintain the task description and status as appropriate, and to leave discussion messages alone unless explicitly asked.
-
-Assignment announcements link to the session without copying its answer into the discussion. Explicit discussion follow-ups still receive replies, and completion/input notifications remain enabled.
-
-Validation: all CI jobs passed, including 828 backend tests, Rust format/Clippy, frontend typechecking, conventions, and generated SDK/docs checks. Locally, 468 Rust unit tests and `just check` passed. Browser verification has not been run.
+`task_assignment` carries the task reference and update guidance into session instructions. `SessionAnnouncement` uses a session link for assignments, and `notifications.rs` preserves completion and input notices when that link replaces automatic discussion answers.
 
 ## How it was found
 
@@ -51,8 +47,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+`crates/agent_trigger/src/domain/task_assignment/test.rs`, `crates/agent_harness/src/domain/notifications/test.rs`, and `crates/agent_harness/src/domain/service/test/chat_reply.rs` exercise assignment and discussion handling.
 
 ## Prior art
 
-_not recorded_
+None found.

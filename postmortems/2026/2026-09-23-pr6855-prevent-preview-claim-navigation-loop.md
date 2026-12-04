@@ -10,7 +10,7 @@ paths:
   - "apps/web/src/components/app/createPreviewSelectionGuard.ts"
   - "apps/web/src/features/drive-view/drive-detail-navigation.tsx"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(web): prevent preview claim navigation loop
@@ -19,15 +19,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Updating Drive detail preview selection could repeat navigation.
 
 ## Root cause
 
-_not recorded_
+A reactive caller could subscribe to internal claim state through `createPreviewSelectionGuard.ts`, and claiming a preview changed that state during the call.
 
 ## Fix
 
-_not recorded_
+The guard reads and handles claims within `untrack`. `drive-detail-navigation.tsx` scopes its effect to changes in the active target.
 
 ## How it was found
 
@@ -35,10 +35,8 @@ _not recorded_
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `apps/web/src/components/app/createPreviewSelectionGuard.test.tsx`
+`apps/web/src/components/app/createPreviewSelectionGuard.test.tsx` checks that the calling effect does not subscribe to internal claims.
 
 ## Prior art
 
-_not recorded_
+None found.

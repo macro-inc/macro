@@ -15,7 +15,7 @@ paths:
   - "docs/agent-guide/ai-chat.md"
   - "docs/agent-guide/settings.md"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(agents): open the composer in Auto with the sidebar's sparkle icon
@@ -24,18 +24,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+A new composer could reopen in Chat or Code because it remembered the last selection. The Auto glyph was hard to recognize.
 
 ## Root cause
 
-Auto's magic-wand glyph read as a bone, and the composer reopened on whatever mode was last picked, so Auto was rarely the default.
+`createWorkspaceMode` persisted a per-user composer mode, and `NewChatPage.tsx` used the magic-wand icon.
 
 ## Fix
 
-- Auto uses the sparkle icon the sidebar shows for Agents.
-- The Auto/Chat/Code mode is no longer persisted: every composer opens in Auto, and a Chat or Code choice lasts while it is mounted.
-- Local runtime setup opens the composer in Auto, with the new agent remembered as the usual coding agent.
-- Agent guide updated.
+`workspace-mode.ts` initializes a mount-local Auto signal. `NewChatPage.tsx` uses the sidebar sparkle icon, and local runtime setup returns to Auto while retaining the coding agent choice.
 
 ## How it was found
 
@@ -43,11 +40,8 @@ _not recorded_
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `apps/web/src/features/agents-view/primitives/workspace-mode.test.ts`
-- `apps/web/src/features/agents-view/views/NewChatPage.test.tsx`
+`apps/web/src/features/agents-view/primitives/workspace-mode.test.ts` and `views/NewChatPage.test.tsx` cover mode initialization and composer behavior.
 
 ## Prior art
 
-_not recorded_
+None found.

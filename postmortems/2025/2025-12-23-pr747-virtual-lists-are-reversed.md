@@ -7,7 +7,7 @@ crates: []
 paths:
   - "js/app/patches/virtua%400.48.1.patch"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix: Virtual lists are reversed
@@ -16,15 +16,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Virtual lists rendered in reverse order when they should have rendered normally.
 
 ## Root cause
 
-_not recorded_
+The scroll-direction probe in the `virtua` dependency patch treated offsets below one as negative, classifying zero as reversed.
 
 ## Fix
 
-Patches `virtua`'s calculation for whether the list is reversed or not. The existing calculation was returning an incorrect result and causing the list to render in reverse order
+The patch under `js/app/patches/` tests whether the probed offset is strictly below zero. Zero now stays on the normal-direction path.
 
 ## How it was found
 
@@ -32,8 +32,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

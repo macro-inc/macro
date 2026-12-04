@@ -9,7 +9,7 @@ paths:
   - "crates/generic_email_domains/src/lib.rs"
   - "crates/generic_email_domains/src/test.rs"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(teams): treat the Apple Hide My Email relay as a generic domain
@@ -18,22 +18,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Apple relay sign-ups could be automatically joined to an unrelated team.
 
 ## Root cause
 
-Sign in with Apple's "Hide My Email" gives each person a unique address on one shared domain, `privaterelay.appleid.com`. The shared generic-domain list in `crates/generic_email_domains` did not contain it (the CRM's separate list does), so the relay domain was treated as a company domain. The first relay user to create a team claimed it as the team's auto-join domain, and every later relay sign-up was joined into that team, with a DM to every member.
+The shared generic domain list treated the relay domain as a company domain eligible for team auto-join.
 
 ## Fix
 
-- Add `privaterelay.appleid.com` to `GENERIC_EMAIL_DOMAINS`, with a test that it is generic regardless of case.
-
-Every consumer of the list changes for relay addresses, as intended:
-
-- Team creation no longer stores the relay domain as the team's auto-join domain, and the auto-join toggle refuses it.
-- Onboarding no longer suggests a domain team to a relay user.
-- `email_service` no longer opens colleague DMs between relay addresses.
-- The mobile welcome email treats a relay address as personal and skips it, like other consumer domains.
+Add the relay domain to `GENERIC_EMAIL_DOMAINS` in `crates/generic_email_domains/src/lib.rs`. Its consumers now treat those addresses as personal for new team configuration and onboarding.
 
 ## How it was found
 
@@ -41,8 +34,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+Add a case-insensitive domain regression in `crates/generic_email_domains/src/test.rs`.
 
 ## Prior art
 
-_not recorded_
+None found.

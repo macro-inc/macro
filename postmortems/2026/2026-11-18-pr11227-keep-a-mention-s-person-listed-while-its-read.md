@@ -10,7 +10,7 @@ paths:
   - "apps/web/src/lib/core/context/quickAccess/person-list.test.tsx"
   - "apps/web/src/lib/queries/contacts/directory-query.ts"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(contacts): keep a mention's person listed while its read starts
@@ -19,30 +19,24 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+A matching person could briefly disappear from a mention menu. Pressing Enter during the gap could close the menu without adding the person to Cc.
 
 ## Root cause
 
-In an @ menu, a matching person could disappear for 25 to 110 ms right after the menu listed them. Enter in that gap closed the menu without inserting the mention, so a person mentioned in a reply was not added to Cc. This is the intermittent failure of the browser test "a person mentioned in a reply is added to Cc" (`apps/web/tests/email-e2e/compose-body.spec.ts`).
-
-The person list keeps still-matching rows only while its contact window reports `loading()`, and it takes those rows from its own last output. When the window's debounce caught up with the text, a computation reading the list could see the text settled while the query still held the previous key's pending, not yet fetching, result. `loading()` was false for that one step, so the list dropped its rows, and they stayed dropped until the page landed.
+The contact query was pending but had not started fetching its new key after debounce. `loading()` was false, so the person list dropped its retained matches.
 
 ## Fix
 
-- `createContactDirectoryWindow` also reports loading while its enabled query is pending, so `loading()` has no gap between the text settling and the read starting.
-- A person-list test reads the rows next to the loading state, as a menu does, and checks that the row is never dropped between the text settling and its read landing. It fails without the fix.
-- The web guide states that the window's loading must have no gap.
+`contacts/directory-query.ts` tracks who the settled query should read for and keeps the window pending through the handoff. Matching entries stay available while the next read is pending.
 
 ## How it was found
 
-_not recorded_
+The reply-to-Cc browser test intermittently failed, and the PR body records the brief empty menu interval.
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `apps/web/src/lib/core/context/quickAccess/person-list.test.tsx`
+`person-list.test.tsx` covers preserving matching rows across the pending query transition.
 
 ## Prior art
 
-_not recorded_
+None found.

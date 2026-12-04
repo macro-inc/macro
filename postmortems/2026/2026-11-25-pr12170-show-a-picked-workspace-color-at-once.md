@@ -12,7 +12,7 @@ paths:
   - "apps/web/src/features/onboarding/components/workspace-intro.css"
   - "apps/web/src/features/onboarding/components/workspace-intro.tsx"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(onboarding): show a picked workspace color at once
@@ -21,37 +21,24 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Workspace color selection on the first onboarding slide updated late and in steps on phones.
 
 ## Root cause
 
-Picking a workspace color on the first onboarding slide felt laggy on phones: the new color arrived late and in steps instead of on the tap.
-
-The slide eased `--intro-accent` over 220ms. That one property feeds the full-bleed glow, the dot grid, the icon and the burst, so every frame of the ease restyled the slide and repainted all of them, along with the grain that shares their layer.
-
-Measured in a phone-sized Chromium (390px, 3x), per tap:
-
-| | Before | After |
-| --- | --- | --- |
-| Style passes | ~14 | 1 |
-| Raster tasks | 78 (~440ms) | 8 (~44ms) |
-| Color fully shown after the tap | 237–289ms | 19–35ms |
+The accent variable animated for 220 ms and recomputed styles and painting for several large effects on every frame.
 
 ## Fix
 
-- `workspace-intro.css`: drop the `@property --intro-accent` registration and its transition, so a picked color swaps in one frame. The accent burst stays as the motion. This applies at every width; the ease was the cost, not the phone layout.
-- `workspace-intro.tsx`: a comment on `changeAccent` saying why the accent is not eased.
-- The handoff animation still copies `--intro-accent` onto its snapshot; it reads the property's value either way.
-- `apps/marketing/src/features/setup/components`: the website's onboarding preview has its own copy of the slide with the same ease; the same change there keeps the two copies alike.
+The app and marketing copies of `workspace-intro.css` drop the accent transition and its property registration. The color changes in one frame while the burst animation remains.
 
 ## How it was found
 
-_not recorded_
+A phone-sized Chromium trace measured style, raster, and time to show the selected color.
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

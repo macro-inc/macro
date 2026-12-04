@@ -28,7 +28,7 @@ paths:
   - "packages/sdk/specs/search.json"
   - "services/search_freshness_probe/src/outbound/search/test.rs"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(search): name channel message results by their channel
@@ -37,39 +37,24 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Channel message search results could display Unknown Filename when the local channel directory was cold or unavailable.
 
 ## Root cause
 
-Search titled every channel message row "Unknown Filename" for a user whose local cache had stopped answering, while the rows for the same channels showed their names. A message row took its channel's name only from the joined-channel directory, which the local cache fills; when the directory did not have the channel (a cold or failing cache, or an account with thousands of channels still backfilling) the mapper fell back to `blockNameToDefaultFile('channel')`, the default name of an unnamed document. Channel rows survived only because a channel-name hit carries the name in its highlight. Unified search sent message hits with ids but no channel name, so the client had nothing else to go on.
+Message hits lacked the channel name. The mapper relied on the joined-channel directory and fell back to a document-style default.
 
 ## Fix
 
-Message hits now carry the channel's name the way call hits already do (`metadata.channel_name`): the search service resolves it on the server, and the web prefers the directory's name and falls back to the server's.
-
-```
-unified search page
-  └─ enrich_channel_messages
-       ├─ fetch_channel_enrichment        (history info + message deletion states, as before)
-       └─ batch_resolve_channel_names     (one call per page, the page's distinct channel ids)
-            → channel_name on every ChannelMessageSearchResponseItem
-
-web mapper (channelMessage)
-  directory name  ??  channel_name  ??  "Unknown channel"
-```
-
-`batch_resolve_channel_names` is the viewer-aware resolver that channel name search and call hits use, so a DM is named after the other person and an unnamed group chat after its other members, exactly as the channel's own row reads.
+Include `channel_name` in search hit metadata and consume it in `transform-utils.ts`. Use `UNKNOWN_CHANNEL_NAME` as the channel-specific fallback.
 
 ## How it was found
 
-_not recorded_
+The PR body records the bad titles when the local cache stopped answering.
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `apps/web/src/lib/queries/soup/channel-message-search.test.ts`
+`channel-message-search.test.ts` covers mapper fallback, and search service channel tests verify the new metadata.
 
 ## Prior art
 
-_not recorded_
+None found.

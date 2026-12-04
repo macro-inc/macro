@@ -17,7 +17,7 @@ paths:
   - "apps/web/src/features/next-soup/utils.test.ts"
   - "apps/web/src/features/next-soup/utils.ts"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(inbox): resolve channel row click target and highlight correctly
@@ -26,15 +26,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Clicking a read channel row could jump to an old notification. Clicking a thread root could open the channel without scrolling or highlighting the root.
 
 ## Root cause
 
-_not recorded_
+`getChannelEntityTarget` treated read whole-channel rows and read thread rows alike, while the adapter decoded identical message and thread IDs as a reply to itself.
 
 ## Fix
 
-Channel inbox rows resolved their click target inconsistently: a read whole-channel row jumped to a stale notification far above the latest instead of opening at the bottom, and read thread rows fell back to `{root, root}` — which the channel decoder reads as a reply-within-itself, matching nothing and highlighting nothing. Now a whole-channel row with no unread notification opens at latest, thread/message rows target their driving notification regardless of read state, and `convertTargetMessage` (extracted into a pure, unit-tested module) collapses a message that is its own thread root to a top-level target so it highlights.
+Resolve whole-channel rows with no unread notification to a latest-message action and keep targeted rows tied to their driving notification. Extract `convertTargetMessage` into `block-channel/utils/target-message.ts` and collapse self-root targets to top-level messages.
 
 ## How it was found
 
@@ -42,11 +42,8 @@ _not recorded_
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `apps/web/src/features/block-channel/utils/target-message.test.ts`
-- `apps/web/src/features/next-soup/utils.test.ts`
+`block-channel/utils/target-message.test.ts` covers target decoding. `next-soup/utils.test.ts` covers channel row click intent.
 
 ## Prior art
 
-_not recorded_
+- [#4761](https://github.com/macro-inc/macro/pull/4761): Addressed another case where channel navigation used the notification instead of the intended message.

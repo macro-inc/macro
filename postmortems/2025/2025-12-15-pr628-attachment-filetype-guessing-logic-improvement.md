@@ -9,7 +9,7 @@ paths:
   - "rust/cloud-storage/email_service/src/util/upload_attachment.rs"
   - "rust/cloud-storage/gmail_client/src/parse/payload.rs"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(email-service): Attachment filetype guessing logic improvement
@@ -18,21 +18,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Some calendar invitation attachments failed to download. HEIC files declared as HEIF could be uploaded with the wrong extension.
 
 ## Root cause
 
-_not recorded_
+The upload helper in `rust/cloud-storage/email_service/src/util/upload_attachment.rs` depended on the first MIME-derived extension, and `mime_guess` did not recognize `application/ics`.
 
 ## Fix
 
-If `mime_guess` can't determine the file type of the file, fallback to using everything after the last `.` in the filename.
-
-`application/ics` isn't supported by `mime_guess`, so calendar invites with that mime type were failing to download. fallback to using the `ics` in `invite.ics`. 
-
-Also sometimes images have a .heic filename but a heif mime_type. heic is a subset of heif. In these cases, force the file type to be heic, so we don't upload the user's heic as an heif by guessing file type based on the mime_type.
-
-Also store filename extensions as lowercase in the database. Will update existing ones later.
+Fall back to the last filename extension and keep HEIC when the filename identifies it. Normalize stored extensions to lowercase in `rust/cloud-storage/email_db_client/src/parse/service_to_db.rs`.
 
 ## How it was found
 
@@ -40,8 +34,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+- [#609](https://github.com/macro-inc/macro/pull/609): handled missing filenames in the same attachment upload path.

@@ -7,7 +7,7 @@ crates: []
 paths:
   - "js/app/packages/app/component/next-soup/soup-view/filters-bar/unified-filter-dropdown.tsx"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(ui): keep filter search input focused when submenu is open
@@ -16,17 +16,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+The caret flashed and disappeared when opening a searchable filter submenu.
 
 ## Root cause
 
-`createSelectableCollection` inside Kobalte's menu schedules `setTimeout(tryAutoFocus, 0)` on mount. With an empty menu collection, `tryAutoFocus` falls back to `focusWithoutScrolling(refEl)` which focuses the SubContent div. The previous one-shot `onFocusIn` handler focused the input on the first `focusin`, then Kobalte's deferred timer re-focused SubContent, so the caret briefly flashed in the input and disappeared.
+The menu library scheduled deferred autofocus on the empty submenu container. This could steal focus after the existing handler had focused the combobox.
 
 ## Fix
 
-- Fixes cursor flash/disappear in the search filter submenu (Filter → Channels → In/From/Assignee).
-- Redirects `focusin` on `DropdownMenu.SubContent` to the inner `Combobox.Input` whenever focus lands on the SubContent container itself — this wins against Kobalte's deferred `tryAutoFocus` that focuses SubContent when the menu has no items of its own (true here — the Combobox owns the items).
-- Behavior is consistent for hover and keyboard: opening the sub focuses the search input and keeps it focused.
+In `SearchableFilterSubmenu`, schedule focus on the input after opening. If the input blurs while the submenu is open, restore focus in a microtask. Cancel the frame and remove the blur listener on cleanup.
 
 ## How it was found
 
@@ -34,8 +32,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+- [#2643](https://github.com/macro-inc/macro/pull/2643): It changed keyboard navigation for the same In and From submenus.

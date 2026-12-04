@@ -8,7 +8,7 @@ crates:
 paths:
   - "apps/web/src/features/block-calendar/components/SelectedEventDetails.tsx"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(calendar): stop event details popover from blocking inbox arrow-key navigation
@@ -17,15 +17,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Arrow-key navigation in Inbox stopped after previewing a calendar notification.
 
 ## Root cause
 
-_not recorded_
+`EventDetailsPopover` in `SelectedEventDetails.tsx` auto-focused its first button, moving focus out of the inbox hotkey scope.
 
 ## Fix
 
-Arrow-key navigation in the inbox previews a calendar notification into the viewer split, where the event details popover auto-focused its first button on mount; hotkey scope follows focus, so the list's arrow-key hotkeys went silent and navigation got stuck. Prevent the popover's open auto-focus (matching the composer popovers) — it is already built to live without focus, and Escape still closes it via the document listener.
+`EventDetailsPopover` prevents open autofocus, leaving focus on the inbox when a preview opens. Escape still reaches the existing document listener.
 
 ## How it was found
 
@@ -33,8 +33,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

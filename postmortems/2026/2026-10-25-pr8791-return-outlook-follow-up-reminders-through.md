@@ -19,7 +19,7 @@ paths:
   - "crates/reminders/src/outbound/pg_reminders_repo/email_followup/test.rs"
   - "crates/reminders/src/outbound/pg_reminders_repo/email_followup/test/outlook.rs"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(email): return Outlook follow-up reminders through mailbox commands
@@ -28,15 +28,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Setting, undoing, or returning an Outlook follow-up reminder could fail with HTTP 500. A stuck return could also break reminder reads.
 
 ## Root cause
 
-"Remind me" failed with a 500 on every Outlook thread. Setting, undoing and returning a follow-up reminder all looked up the Gmail INBOX label row, which Outlook links never have, so each step ended in `LabelNotFound`. Reminders stuck in `returning` then made every reminder GET fail. Follow-up `unavailable` also read Gmail labels, so it missed Outlook trash and junk and treated a category named TRASH as the trash folder.
+The follow-up code used Gmail system labels for inbox and unavailable state. Outlook mailboxes have no such label rows.
 
 ## Fix
 
-Archive and follow-up reminders now share `set_thread_inbox`. For Outlook it queues `MailboxAction::Archived` through the existing mailbox command outbox, which records the pending mailbox state and thread visibility in one transaction. For Gmail it writes the INBOX label as before. The return still records `returned_at` before the inbox write, so sent-only threads become inbox-visible.
+Use `set_thread_inbox` for follow-up changes, using mailbox commands for Outlook and labels for Gmail. Read Outlook trash and junk state from mailbox facts.
 
 ## How it was found
 
@@ -44,8 +44,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+Add Postgres behavior coverage in `email_pg_repo/test/followup.rs` and `thread_archive.rs`, plus return and reconciliation cases in `reminders/src/outbound/pg_reminders_repo/email_followup/test/outlook.rs`.
 
 ## Prior art
 
-_not recorded_
+None found.

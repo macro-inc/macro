@@ -10,7 +10,7 @@ paths:
   - "services/search_processing_service/src/domain/chat_message_repair.rs"
   - "services/search_processing_service/src/domain/chat_message_repair/test.rs"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(search): log each repair page's gone chat messages
@@ -19,24 +19,24 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+A deleted-chat repair dry run found gone messages, but traces retained too few pages to inspect the sample.
 
 ## Root cause
 
-_not recorded_
+`chat_message_repair.rs` put the sample of gone messages only on each repair-page span.
 
 ## Fix
 
-The deleted chat message repair (#11488) put each page's sample of gone messages only on its span, and a dev dry run showed traces keep too few of those pages to read it. Each page that finds gone messages now also logs one `info` event with the job id, the mode, the counts and up to 10 gone `chat_id:message_id` ids, so a production dry run's finds can be checked against `ChatMessage` from the logs, which keep this service's `info` events. The README's dev recipe also used a host that no longer resolves; it now uses the typed gateway URLs (`dev-gateway.macro.com/search-processing`, `gateway.macro.com/search-processing`) and the service's own `INTERNAL_API_KEY` through `doppler run`, the path the dev runs used.
+Pages with gone messages emit an info event with the job, mode, counts, and a bounded sample of message identifiers. The service README also updates its dry-run gateway recipe.
 
 ## How it was found
 
-_not recorded_
+A dev dry run showed that too few repair-page spans were retained.
 
 ## Prevention
 
-_not recorded_
+The diff updates `services/search_processing_service/src/domain/chat_message_repair/test.rs`.
 
 ## Prior art
 
-_not recorded_
+- [#11488](https://github.com/macro-inc/macro/pull/11488): Introduced the deleted-chat message repair job.

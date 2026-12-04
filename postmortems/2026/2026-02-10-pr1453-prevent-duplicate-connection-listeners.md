@@ -8,7 +8,7 @@ paths:
   - "js/app/packages/websocket/core/websocket.ts"
   - "js/app/packages/websocket/tests/websocket-heartbeat.test.ts"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(ws): prevent duplicate connection listeners
@@ -17,15 +17,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Scheduling a WebSocket reconnect twice could produce two retries.
 
 ## Root cause
 
-_not recorded_
+`scheduleConnectionRetryIfNeeded` in `websocket/core/websocket.ts` could schedule a timer while an earlier timer was still pending.
 
 ## Fix
 
-_not recorded_
+Cancel the existing retry before scheduling another. This leaves a single pending reconnect timer.
 
 ## How it was found
 
@@ -33,10 +33,8 @@ _not recorded_
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `js/app/packages/websocket/tests/websocket-heartbeat.test.ts`
+`websocket/tests/websocket-heartbeat.test.ts` calls the scheduler twice and asserts that the retry callback fires once.
 
 ## Prior art
 
-_not recorded_
+None found.

@@ -9,7 +9,7 @@ paths:
   - "apps/web/src/features/block-agent/component/parts/TextPart.test.tsx"
   - "apps/web/src/features/block-agent/component/parts/TextPart.tsx"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(agents): stop images in the last agent reply flashing on send
@@ -18,31 +18,24 @@ source: backfilled
 
 ## Symptom
 
-Sending a message in an agent session makes the images in the previous agent reply flash: each one drops back to its "Loading image" placeholder and reloads.
-
-When a prompt is sent, the session starts working before the new user message is in the list. For a moment the previous, finished agent message counts as the live turn, so its `TextPart` gets `inFlight=true`, and flips back once the prompt lands. `TextPart`'s markdown accessor reads `inFlight`, so each flip re-ran `StaticMarkdown`'s effects even though the string was unchanged. `StaticMarkdown` re-parses and rebuilds the whole message DOM, twice (sync parse plus the `replaceCitations` parse), which creates a new `` for every image.
+Sending a new prompt made images in the previous agent reply flash and reload.
 
 ## Root cause
 
-_not recorded_
+In `TextPart.tsx`, the previous reply briefly changed in-flight state. Its Markdown accessor retriggered the renderer even when the string stayed the same.
 
 ## Fix
 
-Memoize the markdown string in `TextPart`, so an `inFlight` flip that leaves the text unchanged doesn't reach `StaticMarkdown`.
+Memoize that string in `apps/web/src/features/block-agent/component/parts/TextPart.tsx`. An in-flight change that preserves the text no longer rebuilds the image elements.
 
 ## How it was found
 
-_not recorded_
+A local browser reproduction used a mutation observer to count image DOM recreations.
 
 ## Prevention
 
-- Reproduced on a local stack (`run_local --with-chrome`) with a `MutationObserver` on the transcript's images. The agent replied with two markdown images, then I sent "Say ok.":
-  - before: both images recreated 6 times (3 pairs)
-  - after: 0 recreations
-- Attachment images (`AttachmentPart`) were not affected in any scenario I tried: multiple attachments, a queued send during streaming, mobile viewport, Fast 3G.
-- `TextPart.test.tsx`: fails without the fix, passes with it.
-- `just check` passes.
+Add settled-message rerender coverage in `apps/web/src/features/block-agent/component/parts/TextPart.test.tsx`.
 
 ## Prior art
 
-_not recorded_
+- [#6533](https://github.com/macro-inc/macro/pull/6533): addressed flashing inline content during AI response updates.

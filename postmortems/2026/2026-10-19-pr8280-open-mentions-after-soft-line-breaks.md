@@ -11,7 +11,7 @@ paths:
   - "docs/agent-guide/documents.md"
   - "packages/lexical-core/nodes/InlineSearchNode.ts"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(markdown): open mentions after soft line breaks
@@ -20,16 +20,19 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Typing the mention trigger immediately after a soft line break in markdown inserted
+plain text without opening the menu.
 
 ## Root cause
 
-Typing a word, Shift+Enter, then `@` in markdown leaves `@` as plain text instead of opening mention search. Lexical places the caret between paragraph children after a soft break, but the trigger check treated that child index as a character offset into the preceding word.
+Lexical used an element caret between paragraph children, but the shared trigger check
+interpreted the child index as a character offset in the preceding text.
 
 ## Fix
 
-- Read text before and after element carets using child boundaries, so `@` opens and filters immediately after soft breaks while mid-word triggers stay literal.
-- Add regression coverage for hardware and software keyboard input, following-word preservation, and the other shared inline menus; document the interaction in the editor agent guide.
+`packages/lexical-core/nodes/InlineSearchNode.ts` reads neighboring text for element
+carets at child boundaries. A mention after Shift+Enter opens and filters the menu while
+an embedded mid-word trigger remains literal.
 
 ## How it was found
 
@@ -37,10 +40,10 @@ _not recorded_
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `apps/web/src/lib/core/component/LexicalMarkdown/tests/mentionTrigger.test.ts`
+`apps/web/src/lib/core/component/LexicalMarkdown/tests/mentionTrigger.test.ts` tests
+soft-break triggers on hardware and software keyboard paths and preservation of
+following text.
 
 ## Prior art
 
-_not recorded_
+- [#6790](https://github.com/macro-inc/macro/pull/6790): Also changes mention trigger behavior beside existing text.

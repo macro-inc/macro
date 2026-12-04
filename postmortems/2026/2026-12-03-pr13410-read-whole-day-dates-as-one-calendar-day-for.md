@@ -90,7 +90,7 @@ paths:
   - "services/document_storage_service/src/service/project_templates.rs"
   - "static_assets/schema.graphql"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(tasks): read whole-day dates as one calendar day for every viewer
@@ -99,44 +99,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Whole-day task and project dates could fall on the previous day in Soup filters, sorts, and groups west of UTC. A timed start on the same calendar day could also be adjusted incorrectly.
 
 ## Root cause
 
-A task or project date without a time stands for a calendar day. Agents, the SDK and tracker imports mostly store it as 00:00 UTC of that day, the convention database date cells use; the web will too, in a follow-up behind a flag.
-
-The server compared that instant with the viewer's local day boundaries. For anyone west of UTC, a whole day fell on the previous day in:
-- Soup filters ("due today", "overdue")
-- property sorts
-- date-range groups
-
-The start-on-or-before-due rule had the same problem: it moved a timed start on a whole day's due date back to the due date, because 15:00 in Los Angeles is later than 00:00 UTC.
+Date readers and the start/due rule compared a UTC-midnight date sentinel as a literal instant against local calendar boundaries.
 
 ## Fix
 
-The precedent is database date cells. A date without a time held at 00:00 UTC is that calendar day for every viewer; every other value keeps its instant.
-
-The viewer's zone travels on what reads dates, rather than as a parameter threaded through every SQL builder:
-
-```
-soup / groupSoup(timeZone)                    setEntityProperty(timeZone)
-        │ read_whole_days_in, every page               │
-        ├─ DateRange.whole_days_in   (filters)          ▼
-        ├─ DynamicSort::Property     (sort)       SetPropertyValue::Date.time_zone
-        └─ PropertyDateRanges        (groups)          │
-                    │                                  ▼
-                    ▼                           starts_after: compare
-        property_date_expression: a whole day   DateValue::day_in(zone) when
-        at 00:00 UTC → that day's midnight      either side is a whole day
-        in the zone; anything else → instant
-```
-
-A filter is rendered by several builders:
-- the flat and grouped queries
-- the `source_items` feed
-- candidate gates
-
-Carrying the zone on the literal reaches all of them identically. The cursor does not keep the zone, so continuations send it again, as they do `sortDirection`.
+The GraphQL Soup inputs pass the viewer's IANA zone through the date filters, property sorts, and groups. Date comparisons interpret the whole-day sentinel in that zone, and property writes can use the zone for start/due ordering.
 
 ## How it was found
 
@@ -144,14 +115,8 @@ _not recorded_
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `crates/email/src/outbound/email_pg_repo/dynamic/tests.rs`
-- `crates/graphql_soup/src/inputs/tests.rs`
-- `crates/item_filters/src/ast/tests.rs`
-- `crates/soup/src/inbound/axum_router/tests.rs`
-- `crates/soup/src/outbound/pg_soup_repo/expanded/tests.rs`
+`models_properties/src/shared/date_value/test.rs`, `models_grouping/src/property_date_ranges/test.rs`, and the Soup dynamic query tests cover whole-day comparison and grouping.
 
 ## Prior art
 
-_not recorded_
+None found.

@@ -9,7 +9,7 @@ paths:
   - "js/app/packages/queries/channel/message.ts"
   - "js/app/packages/queries/channel/reaction.ts"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(channels): prevent optimistic inserts mid page
@@ -18,15 +18,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+An optimistic channel send could insert a message into a historical page, and overlapping pages could yield duplicate messages.
 
 ## Root cause
 
-_not recorded_
+In `queries/channel/channel-messages.ts`, the insert helper assumed the newest loaded page was the channel's newest page. `createMessageIndex` iterated pages without deduplicating IDs.
 
 ## Fix
 
-_not recorded_
+Skip optimistic insertion when the newest loaded page has a previous cursor and deduplicate messages by ID in the index. Update the message and reaction mutations to target the channel message query prefix.
 
 ## How it was found
 
@@ -34,8 +34,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

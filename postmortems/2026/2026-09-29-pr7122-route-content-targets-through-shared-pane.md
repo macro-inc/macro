@@ -64,7 +64,7 @@ paths:
   - "docs/AGENT_GUIDE/navigation.md"
   - "docs/AGENT_GUIDE/surfaces.md"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(search): route content targets through shared pane navigation
@@ -73,22 +73,20 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Search clicks and channel-message mentions could open the right entity but lose the
+target location when a workspace redirected or reused a pane.
 
 ## Root cause
 
-_not recorded_
+Target delivery relied on individual open paths and did not consistently survive a route
+redirect, destination reuse, or repeat activation.
 
 ## Fix
 
-Search results and channel-message mentions could lose their location when navigation redirected into a workspace or reused an already-open item. Route search now carries targets for channel messages, email messages, Markdown nodes, PDF passages, agent turns, and call transcript segments.
-
-- Use the shared router to deliver compatible target namespaces to the owning pane, preserving its workspace and filters; issue a fresh request for repeated clicks and clear stale target fields.
-- Read targets in both routed details and legacy adapters, including channel @mentions, AI-generated channel mentions, new-tab URLs, and mobile fallbacks. Keep saved message/thread pairs together and clear route-owned targets without cancelling newer mention or preview requests.
-- Mark channel notifications read after routed navigation applies or a native pane is promoted, so cancelled or unavailable opens leave them unread.
-- Add regression coverage for all six target types, pane reuse, repeated activation, Home cleanup, and native navigation; update the app navigation guide.
-
-Validation: CI passes 9,452 tests; 645 focused navigation, route, adapter, and link-parser tests and 64 PDF/search tests pass locally, along with full frontend TypeScript checking and `just check`. The rebased preview verifies channel search and channel mention targets with cold and repeated opens. Earlier browser verification also covers Markdown and email targets, pane reuse, and opening a channel hit in a new tab.
+`apps/web/src/components/app/split-layout/split-router/content-navigation.ts` routes
+target requests through the shared split router. Routed and legacy readers consume fresh
+targets for channel messages, email messages, markdown nodes, PDF passages, agent turns,
+and call transcript segments. Channel notification reads wait for navigation to apply.
 
 ## How it was found
 
@@ -96,23 +94,12 @@ _not recorded_
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `apps/web/src/components/app/split-layout/tests/activity-registration.test.tsx`
-- `apps/web/src/components/app/split-layout/tests/layoutManager.test.ts`
-- `apps/web/src/features/agents-view/route.test.tsx`
-- `apps/web/src/features/block-agent/component/session-read-hosts.test.tsx`
-- `apps/web/src/features/block-call/component/CallBlockAdapter.test.tsx`
-- `apps/web/src/features/block-channel/component/NewChannelBlockAdapter.test.tsx`
-- `apps/web/src/features/block-email/EmailBlockAdapter.test.tsx`
-- `apps/web/src/features/block-pdf/component/PdfDocument.test.tsx`
-- `apps/web/src/features/channels-view/components/ChannelDetailView.test.tsx`
-- `apps/web/src/features/email-thread/primitives/thread-navigation-target.test.ts`
-- `apps/web/src/features/next-soup/search-navigation-readers.test.tsx`
-- `apps/web/src/features/next-soup/search-navigation.test.ts`
-- `apps/web/src/features/next-soup/utils.test.ts`
-- `apps/web/src/lib/split-router/tests/router.test.ts`
+`apps/web/src/features/next-soup/search-navigation.test.ts` and
+`search-navigation-readers.test.tsx` cover target types and readers.
+`apps/web/src/components/app/split-layout/tests/layoutManager.test.ts` and
+`apps/web/src/lib/split-router/tests/router.test.ts` cover routed delivery and pane
+reuse, with additional adapter tests.
 
 ## Prior art
 
-_not recorded_
+None found.

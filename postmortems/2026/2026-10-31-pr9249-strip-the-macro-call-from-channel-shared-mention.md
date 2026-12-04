@@ -15,7 +15,7 @@ paths:
   - "crates/calendar_events/src/outbound/pg/test.rs"
   - "crates/calendar_events/src/outbound/pg/test/mention_join_link.rs"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(calendar): strip the Macro call from channel-shared mention previews
@@ -24,20 +24,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Channel-shared calendar mention previews exposed a meeting join link to channel members who had not been invited.
 
 ## Root cause
 
-A channel share exposes the meeting, not its guest list or join link: the `.ics` download and the imported snapshot both leave the Macro call out. The mention preview did not. It returned the shared copy's raw description and location, so `POST /calendar-events/preview`, the agent's `ReadCalendarEvent` and meeting-note references kept handing the join link to channel members who were never invited, even after the web card stopped showing it.
+The preview path returned the shared event description and location directly, bypassing the stripping used by the calendar snapshot and download path.
 
 ## Fix
 
-- `domain/ics.rs`: the stripping moves out of `EventSnapshot::without_macro_call` into `content_without_macro_call`, so the preview applies the same rule. A description is now reduced to plain text only when it holds the link, as the doc comment already said. Before, a link in the location alone flattened it too. This applies to the snapshot as well.
-- `outbound/pg.rs`: `mention_preview_from_row` strips when the row is the channel-share fallback. This sits in the repository, not `CalendarService`, because `reference_previews` (meeting notes) calls the repository directly and a service-level step would miss it. Anyone resolving to their own copy keeps the link, since the card's Join button reads it from the preview.
-- The 4,000-character cap ran in SQL and the join line closes the description, so a long description reached the strip with that line sliced, leaving `Join Macro call: [https://macro.com/ap]` behind. Channel-share rows now come back uncapped and are capped after the strip. Holder rows keep the SQL cap, so their path is unchanged.
-- The rest of the rule needed no change here. The preview has no `conference_url` field and no guest list, only `attendee_count`, which stays because a count is not the list.
-
-As in the snapshot, a description holding the link is reduced to plain text to take the join line out, so a channel member's preview of such an event loses its rich text. A description without the link is left as written.
+Extract `content_without_macro_call` in `calendar_events/src/domain/ics.rs` and apply it when `mention_previews` falls back to a channel share. Convert the description to plain text only when it contains the link.
 
 ## How it was found
 
@@ -45,8 +40,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+The calendar `ics` and Postgres repository tests cover link removal and preservation of unrelated description formatting.
 
 ## Prior art
 
-_not recorded_
+None found.

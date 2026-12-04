@@ -37,7 +37,7 @@ paths:
   - "apps/web/src/lib/i18n/locales/en/view-menus.ts"
   - "docs/agent-guide/crm.md"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(crm): add admin discovery for removed people
@@ -46,20 +46,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Team admins and owners could remove a CRM person from normal lists but had no list view for finding that person again.
 
 ## Root cause
 
-Removed contacts disappeared from normal People lists without a way for team admins and owners to find them for restoration.
+The People list only requested active contacts, and visibility mutations did not refresh mounted GraphQL reader membership.
 
 ## Fix
 
-- Add an admin/owner-only **Show removed people** display option scoped to the current CRM team, with server-backed search and pagination.
-- Reset removed mode when the account, team, role or active list changes, and reject stale or injected hidden rows outside that scope.
-- Refresh mounted contact lists after remove/restore, retaining unfiled contacts and hidden-parent behavior.
-- Document discovery and restoration alongside the existing eye action.
-
-[Desktop and phone component proof](https://gab-dev.tail90e751.ts.net/crm-removed-people/). These screenshots show repository components in an isolated synthetic host, not an authenticated app session; routing, rows, session and network responses are fixtures.
+`people-display-menu.tsx` adds a team-scoped Show removed people mode for admins and owners. `collection-filters.ts` defines the hidden filter for server search and pagination, and contact visibility mutations refresh mounted lists.
 
 ## How it was found
 
@@ -67,20 +62,8 @@ _not recorded_
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `apps/web/src/features/crm/browser-test/people/entity-preview.ts`
-- `apps/web/src/features/crm/browser-test/people/fixture.tsx`
-- `apps/web/src/features/crm/browser-test/people/graphql-preview.ts`
-- `apps/web/src/features/crm/browser-test/people/index.html`
-- `apps/web/src/features/crm/browser-test/people/people.browser.e2e.ts`
-- `apps/web/src/features/crm/browser-test/people/playwright.config.ts`
-- `apps/web/src/features/crm/browser-test/people/preview-adapters.ts`
-- `apps/web/src/features/crm/browser-test/people/vite.config.ts`
-- `apps/web/src/features/crm/primitives/people-visibility.test.ts`
-- `apps/web/src/features/crm/queries/contact-visibility.test.tsx`
-- `apps/web/src/features/crm/views/crm-workspace.test.tsx`
+`people-visibility.test.ts`, `contact-visibility.test.tsx`, and the People browser tests cover visibility scope, refresh, and restoration.
 
 ## Prior art
 
-_not recorded_
+- [#9502](https://github.com/macro-inc/macro/pull/9502): Earlier work on contact visibility actions and team-list refreshes.

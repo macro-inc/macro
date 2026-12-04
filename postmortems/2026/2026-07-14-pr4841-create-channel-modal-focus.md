@@ -8,7 +8,7 @@ crates:
 paths:
   - "apps/web/src/features/channel/CreateChannelModal.tsx"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix: create channel modal focus
@@ -17,15 +17,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Opening the Create Channel dialog did not reliably focus the channel name field.
 
 ## Root cause
 
-_not recorded_
+In `CreateChannelModal.tsx`, the name input relied on its `autofocus` attribute while the dialog handled open focus.
 
 ## Fix
 
-_not recorded_
+Store a ref to the input and focus it in the dialog's `onOpenAutoFocus` handler. Prevent the default focus action so it cannot override the explicit focus.
 
 ## How it was found
 
@@ -33,8 +33,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

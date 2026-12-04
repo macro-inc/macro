@@ -9,7 +9,7 @@ paths:
   - "js/app/packages/core/email-link/index.ts"
   - "js/app/packages/core/util/createControlledOpenSignal.ts"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(email): Recipient selector losing focus on mount
@@ -18,19 +18,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Opening the email composer from the unified list briefly focused the recipient selector, then moved focus away.
 
 ## Root cause
 
-_not recorded_
+`useEmailLinks` read query data in a memo, triggering Suspense. Closing the create menu through `createControlledOpenSignal` tried to restore focus to the previous view.
 
 ## Fix
 
-When going from the unified list view to composing an email, the recipient selector would briefly receive focus and then immediately lose it. This was caused by a `Suspense` issue which was triggered by the `useEmailLinks` hook that was reading query data inside of a memo to provide a value for `status` (now renamed to `isConnected`) AND by the logic in `createControlledOpenSignal` that tries to focus the previously in focus element when setting the value to false. The problem with the latter is that it will try to focus an element that is no longer there when we transition to a different view like the email compose view and thus trigger cause the element on the new view which should have focus, to lose it.
-
-Reading a resource inside of a memo will immediately cause the nearest `Suspense` above the memo to be triggered because memos are not lazy in Solid 1.0.
-
-This also fixes issues with other inputs in blocks not receiving focus when going through the create menu
+`useEmailLinks` reads the query on demand through `isConnected`. `Launcher.tsx` suppresses focus restoration when opening another view.
 
 ## How it was found
 
@@ -38,8 +34,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+- [#221](https://github.com/macro-inc/macro/pull/221): addressed focus restoration in the same helper.

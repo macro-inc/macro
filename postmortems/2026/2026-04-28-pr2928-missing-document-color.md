@@ -7,7 +7,7 @@ crates: []
 paths:
   - "js/app/packages/app/index.css"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix: missing document color
@@ -16,15 +16,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+The document color token was missing from the app stylesheet.
 
 ## Root cause
 
-_not recorded_
+The `--color-note` declaration lacked a terminating semicolon, so the following declaration was parsed with it.
 
 ## Fix
 
-_not recorded_
+`js/app/packages/app/index.css` adds the terminator. The note color and the following color declaration can parse independently.
 
 ## How it was found
 
@@ -32,8 +32,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

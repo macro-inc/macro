@@ -11,7 +11,7 @@ paths:
   - "crates/prompt/src/about_macro.rs"
   - "docs/AGENT_GUIDE/channels.md"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(agents): move PR registration rule into shared system instructions
@@ -20,19 +20,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Every user message in an agent transcript showed a repeated pull-request registration instruction.
 
 ## Root cause
 
-_not recorded_
+`LexicalAgentPromptComposer` prefixed the rule to each composed user message.
 
 ## Fix
 
-Every user message sent to an agent was prefixed with a PR-registration instruction, exposing repeated boilerplate in the transcript. Return the composed user message unchanged and move the instruction into Macro's shared system-prompt section, which is also included in MCP server instructions.
-
-The rule is harness-independent and applies when `macro_internal.set_pull_request` is available. Instruction delivery follows each host’s existing shared Macro prompt or public Macro MCP instructions; runtimes attached only to Internal MCP receive no separate reminder. This intentionally removes the per-message delivery guarantee rather than adding another harness-specific injection. Updated the channel agent guide.
-
-Validation: `cargo test -p prompt -p agent_harness` and `just check` passed. Hexagonal boundaries are unchanged: prompt composition stays in its adapter and PR authorization remains in the session domain service.
+`agent_prompt_composer.rs` returns the composed context directly. `prompt/src/about_macro.rs` provides the rule in the shared system instructions, which also feed the public MCP instructions.
 
 ## How it was found
 
@@ -40,8 +36,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

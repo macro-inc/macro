@@ -10,7 +10,7 @@ paths:
   - "apps/web/src/lib/core/component/TopBar/ShareButton.tsx"
   - "docs/AGENT_GUIDE/ai-chat.md"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(agents): use standard conversation share form
@@ -19,15 +19,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Owners sharing an agent conversation encountered a separate form from the standard recipient-and-message flow.
 
 ## Root cause
 
-_not recorded_
+`ShareButton.tsx` rendered the owner-only helper copy and restricted controls based on item type.
 
 ## Fix
 
-_not recorded_
+Use forward permission to gate the restricted controls in the mobile drawer and desktop share modal. Owners get the standard form and non-owners see the owner-only information.
 
 ## How it was found
 
@@ -35,10 +35,8 @@ _not recorded_
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `apps/web/src/lib/core/component/TopBar/ShareButton.test.tsx`
+Update `apps/web/src/lib/core/component/TopBar/ShareButton.test.tsx` for the conversation share behavior.
 
 ## Prior art
 
-_not recorded_
+None found.

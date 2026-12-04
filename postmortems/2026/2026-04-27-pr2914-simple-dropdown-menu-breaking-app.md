@@ -7,7 +7,7 @@ crates: []
 paths:
   - "js/app/packages/app/component/SimpleDropdown.tsx"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix: simple dropdown menu breaking app
@@ -20,11 +20,11 @@ _not recorded_
 
 ## Root cause
 
-_not recorded_
+The `SimpleDropdown.tsx` adapter destructured Solid props in its parameter list, losing reactive prop access.
 
 ## Fix
 
-Destructuring props: bad.
+The adapter uses `splitProps` to discard `boundary`. It forwards the remaining reactive props to `DropdownMenu`.
 
 ## How it was found
 
@@ -32,8 +32,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

@@ -10,7 +10,7 @@ paths:
   - "apps/web/src/features/time-tracking/primitives/running-timer.ts"
   - "docs/agent-guide/tasks.md"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(time-tracking): show a timer whose change got no answer
@@ -19,15 +19,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+A timer change could reach the server while its reply and push were lost, leaving the tab on the old timer.
 
 ## Root cause
 
-_not recorded_
+`createRunningTimer` returned the write outcome without refreshing server state when the outcome was unknown.
 
 ## Fix
 
-When the connection drops, a timer change can land on the server while its reply and the push to the person's sessions are both lost, so the tab kept showing the old timer until a reload. A timer change that ends without a server answer now re-reads the running timer before the next press is allowed, and the change itself is never resent, since a second start would stop and save the first; a refusal the server answered is left as it is, and the reconnect path already re-reads. The agent guide's timer section now says so, and its Undo order matches the code (restart first, then delete the saved entry).
+`running-timer.ts` refreshes the running timer after an unanswered write before enabling another press. It avoids resending a write that may have succeeded.
 
 ## How it was found
 
@@ -35,10 +35,8 @@ _not recorded_
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `apps/web/src/features/time-tracking/primitives/running-timer.test.ts`
+`apps/web/src/features/time-tracking/primitives/running-timer.test.ts` covers a lost start response and a definite refusal.
 
 ## Prior art
 
-_not recorded_
+None found.

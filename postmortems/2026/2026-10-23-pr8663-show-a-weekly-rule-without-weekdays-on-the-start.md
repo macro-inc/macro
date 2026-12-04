@@ -10,7 +10,7 @@ paths:
   - "apps/web/src/features/calendar/components/composer/event-form-model.ts"
   - "docs/agent-guide/calendar.md"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(calendar): show a weekly rule without weekdays on the start's weekday
@@ -19,29 +19,24 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Editing a weekly event with no explicit weekday could show a Custom rule with no day selected.
 
 ## Root cause
 
-Editing an event whose rule is `RRULE:FREQ=WEEKLY;COUNT=3` opened the composer's Repeats pill on Custom with the builder's Repeat on row showing no weekday, although the event repeats every Saturday. A weekly rule without `BYDAY` repeats on the start's weekday (RFC 5545), but the composer read it as having no days, so even a plain `RRULE:FREQ=WEEKLY` missed the "Weekly on …" preset and opened as Custom. Found on dev on October 23 while verifying #8644.
+`recurrenceConfigFor` left an omitted weekly `BYDAY` empty instead of inferring the start's weekday in the recurrence time zone.
 
 ## Fix
 
-- **Read the implied weekday.** `recurrenceConfigFor` (`features/calendar/components/composer/event-form-model.ts`) fills a weekly rule's empty `byDay` with the start's weekday. The weekday is taken in the zone the recurrence is expressed in, as the preset list already does (`startForRecurrence`); `recurrenceChoiceFor` now reads the start the same way, so the preset match and the presets on screen agree. A plain `FREQ=WEEKLY` opens on `Weekly on <day>`, and one with an end opens Custom with that day selected.
-- **An end stays Custom.** Every preset in `recurrencePresetsFor` repeats forever, so the Repeats list has no preset-with-an-end state for a rule with `COUNT` or `UNTIL` to open on, and such a rule keeps opening the custom editor, as any rule with an end already did.
-- **Untouched rules are still saved as written.** The composer keeps the stored lines whenever the edited rule equals the stored one (so a reminder-only save sends no `recurrenceLines`). That comparison now reads the stored rule at the current start. Moving the start of a plain weekly event to another day keeps `FREQ=WEEKLY`, which follows the start like the preset. A custom rule whose chips still show the old day is written with that day spelled out, so the series repeats where the editor said it would.
-- `docs/agent-guide/calendar.md` describes both readings.
+`event-form-model.ts` fills the implied weekday using the event start in the recurrence zone. `recurrenceChoiceFor` uses the same start when matching presets, and bounded rules still use Custom.
 
 ## How it was found
 
-_not recorded_
+The issue was found in development while verifying #8644.
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `apps/web/src/features/calendar/components/composer/create-calendar-event-form-controller.test.ts`
+`apps/web/src/features/calendar/components/composer/create-calendar-event-form-controller.test.ts` adds coverage for weekly rules with implied weekdays.
 
 ## Prior art
 
-_not recorded_
+None found.

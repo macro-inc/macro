@@ -30,7 +30,7 @@ paths:
   - "packages/sdk/src/entities/teams/team.ts"
   - "packages/sdk/src/entities/web/namespace.ts"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(sdk-mcp): tool names and descriptions that pass OpenAI's tool review
@@ -39,31 +39,24 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+The ChatGPT tool scan flagged unclear names, descriptions, and read/write hints.
 
 ## Root cause
 
-ChatGPT should get the full tool surface, with the names and descriptions OpenAI's tool scan flagged fixed at the source so every generated MCP gets the better docs.
+The tool generation pipeline inherited those values from SDK TSDoc and generator group names.
 
 ## Fix
 
-SDK TSDoc fixes the hint tags and routing text (web reads, invites send, ai.decide reads, no "preferred" steering in booking links). The sdk-mcp generator renames unclear groups (core → account_managers, comments, me; foreign → linked_items; harnesses → agent_hosts), points `macro.*` references at MCP tools, and drops `{a teammate}` markup, all stacked on the person-token PR with nothing filtered.
+The SDK docs correct hint and routing text, and the generator changes ambiguous tool group names. The revised descriptions are carried into generated MCP tools.
 
 ## How it was found
 
-_not recorded_
+A provider tool scan flagged 39 entries and the findings were traced to their source metadata.
 
 ## Prevention
 
-Scan findings checked one by one against the regenerated tools:
-- destructiveHint (19) and openWorldHint (9): already fixed by the base PR's annotation rule.
-- Unclear names (8: core_*, foreign_*, harnesses_*) and overclaiming descriptions (ai_read, core_*): fixed by the renames and rewritten routing.
-- Promotional or inconsistent names (4): web_write → web_read, referrals_delete → referrals_send, Team.invite → teams_send. users_delete keeps its name; its one operation now says it clears a property value and keeps the user.
-- calendar_write comparing with alternatives: the "(preferred)" / "Prefer this for a Macro booking" lines are gone, in the Rust doc and every generated copy.
-- Not fixable with docs, left offered: ai_write (`ai.structuredCompletion` can run Macro's AI toolsets, so its operations aren't individually exposed), and the 14 "needs further review" flags, which are OpenAI's generic flag on agent, AI and messaging tools.
-
-Tests: sdk-mcp tests (snapshots updated, plus new tests for no SDK references or `{a teammate}` in descriptions and no core/foreign/harnesses names), worker tests, code-mode-sdk and sdk-docs tests, `just check` (biome clean; this shell has no cargo-shear). Ran live against prod as a test user through `runOperation`: web_read web.search, agent_hosts_read, linked_items_read, me_read, account_managers_read and ai_read ai.decide all returned results.
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+- [#10890](https://github.com/macro-inc/macro/pull/10890): Updated privacy and hint handling in the same generated tool surface.

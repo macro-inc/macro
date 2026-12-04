@@ -38,7 +38,7 @@ paths:
   - "apps/web/src/features/tasks-view/views/task-board-view.tsx"
   - "docs/AGENT_GUIDE/databases.md"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(databases): fix styling and align kanban components and usage
@@ -55,7 +55,7 @@ _not recorded_
 
 ## Fix
 
-_not recorded_
+`kanban-board.tsx` extracts a shared board used by database and task views. The database view adds a lane header and new-group control and updates grid cell and option picker interactions.
 
 ## How it was found
 
@@ -63,19 +63,8 @@ _not recorded_
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `apps/web/src/components/kanban/kanban-virtualizer.test.ts`
-- `apps/web/src/features/database/components/database-board.drag.test.tsx`
-- `apps/web/src/features/database/components/database-board.test.tsx`
-- `apps/web/src/features/database/components/database-table.test.tsx`
-- `apps/web/src/features/database/components/grid-cell.test.tsx`
-- `apps/web/src/features/database/components/option-picker.test.tsx`
-- `apps/web/src/features/database/tests/board-layout.ts`
-- `apps/web/src/features/database/views/database-board-view.test.tsx`
-- `apps/web/src/features/database/views/database-records-view.test.tsx`
-- `apps/web/src/features/tasks-view/components/task-board-composition.test.ts`
+`apps/web/src/components/kanban/kanban-virtualizer.test.ts` adds virtualizer coverage. `apps/web/src/features/database/components/database-board.test.tsx` and `grid-cell.test.tsx` update behavior coverage for the shared board and cell changes.
 
 ## Prior art
 
-_not recorded_
+None found.

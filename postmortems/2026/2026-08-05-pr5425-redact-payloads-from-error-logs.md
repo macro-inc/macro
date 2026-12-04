@@ -10,7 +10,7 @@ paths:
   - "crates/notification/src/outbound/digest_batcher.rs"
   - "crates/notification/src/outbound/queue.rs"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(notification): redact payloads from error logs
@@ -19,16 +19,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Notification deserialization failures could log full message payloads.
 
 ## Root cause
 
-_not recorded_
+The database listener, Redis batcher, and SQS queue adapters included the raw payload in their parse-error logs.
 
 ## Fix
 
-- Remove raw SQS, Redis, and Postgres notification payloads from deserialization logs.
-- Keep parsing errors and payload lengths as safe diagnostics.
+`notification_events_listener.rs`, `digest_batcher.rs`, and `queue.rs` log payload length instead. The parsing error remains available for diagnosis.
 
 ## How it was found
 
@@ -36,8 +35,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

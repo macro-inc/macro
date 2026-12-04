@@ -10,7 +10,7 @@ paths:
   - "apps/web/src/lib/queries/email/email-send-dispatcher.ts"
   - "docs/architecture/email.md"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(desktop): keep dispatching queued email sends when navigator.onLine reads offline
@@ -19,30 +19,29 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+An email send could stay on a native device after the API was reachable again.
 
 ## Root cause
 
-_not recorded_
+ `createEmailSendDispatcher` returned early while `navigator.onLine` was false and
+stopped polling. A native webview could stay in that state and never emit an online
+event.
 
 ## Fix
 
-The email send dispatcher returned early whenever `navigator.onLine` was false, which also stopped its poll loop. Native webviews can report offline while the API is reachable and may never fire `online`, so a queued send stayed on the device after the connection returned. This removes that gate: offline attempts fail quickly and back off through the journal's `nextAttemptAt` (capped at 30 s).
-
-The GraphQL mutation queue is not the stuck part. The exploration run's queue summary shows the queued `SaveEmailDraft` was attempted a second time and the queue then emptied (depth 0). The item left on the device was the send journal's intent, which the dispatcher never attempted because `navigator.onLine` stayed false in the harness's loopback-only network.
-
-Fixes https://github.com/macro-inc/macro/issues/10374
+`apps/web/src/lib/queries/email/email-send-dispatcher.ts` removes the offline gate from
+the poll loop. Failed requests use the send journal's bounded retry schedule.
 
 ## How it was found
 
-_not recorded_
+A dispatcher regression reproduced that submit was never attempted with the browser
+offline flag held false.
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `apps/web/src/lib/queries/email/email-send-dispatcher.test.ts`
+`apps/web/src/lib/queries/email/email-send-dispatcher.test.ts` keeps the flag false
+while the API recovers and checks retry without an online event.
 
 ## Prior art
 
-_not recorded_
+None found.

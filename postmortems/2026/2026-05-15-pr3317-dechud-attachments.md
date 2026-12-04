@@ -12,7 +12,7 @@ paths:
   - "js/app/packages/channel/Attachments/SectionHeader.tsx"
   - "js/app/packages/channel/Media/MediaGrid.tsx"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(ui): dechud attachments
@@ -29,7 +29,7 @@ _not recorded_
 
 ## Fix
 
-_not recorded_
+Use a single-column attachment list and let names shrink for truncation in `AttachmentEntityList.tsx` and `AttachmentEntityRow.tsx`. Update media gallery and section spacing, center the grid, and restyle the Load More control.
 
 ## How it was found
 
@@ -37,8 +37,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

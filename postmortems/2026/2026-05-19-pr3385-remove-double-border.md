@@ -7,7 +7,7 @@ crates: []
 paths:
   - "js/app/packages/app/component/split-layout/components/SplitHeader.tsx"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(split header): remove double border
@@ -16,15 +16,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+The split header displayed a double border.
 
 ## Root cause
 
-_not recorded_
+The header wrapper in `js/app/packages/app/component/split-layout/components/SplitHeader.tsx` drew its own bottom border.
 
 ## Fix
 
-_not recorded_
+Remove the bottom border classes from the `SplitHeader` wrapper. This eliminates the duplicate line.
 
 ## How it was found
 
@@ -32,8 +32,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

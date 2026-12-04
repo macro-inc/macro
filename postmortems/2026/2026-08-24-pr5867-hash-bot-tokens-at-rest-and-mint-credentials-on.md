@@ -58,7 +58,7 @@ paths:
   - "packages/sdk/generated/storage/types.gen.ts"
   - "packages/sdk/specs/storage.json"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(bots): hash bot tokens at rest and mint credentials on click
@@ -67,22 +67,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Bot credentials could appear in AI tool responses and were stored in plaintext at rest.
 
 ## Root cause
 
-_not recorded_
+Tool handlers returned the same bearer secret as the HTTP mint path, and `bot_tokens` persisted the raw credential.
 
 ## Fix
 
-CreateBot and IssueBotCredential no longer return bearer tokens in tool output. Chat cards and the settings token dialog mint via the existing HTTP endpoint into a local field.
-
-At rest, `bot_tokens` stores a SHA-256 `token_hash` and a `mbot_` display prefix instead of plaintext. HTTP create still returns the secret once.
-
-Hash/prefix helpers live in the `bot_token` leaf crate so mint (`bots`) and auth-time lookup (`macro_authorization`) share one digest without a crate cycle.
-
-
-<div><a href="https://cursor.com/agents/bc-7fd399d5-c7cf-4d63-b48d-d5f93e2d696c?cursor_ref=pr_footer&cursor_cta=open_in_web"><picture><source media="(prefers-color-scheme: dark)" srcset="https://cursor.com/assets/images/open-in-web-dark.png"><source media="(prefers-color-scheme: light)" srcset="https://cursor.com/assets/images/open-in-web-light.png"></picture></a>&nbsp;<a href="https://cursor.com/background-agent?bcId=bc-7fd399d5-c7cf-4d63-b48d-d5f93e2d696c&cursor_ref=pr_footer&cursor_cta=open_in_cursor"><picture><source media="(prefers-color-scheme: dark)" srcset="https://cursor.com/assets/images/open-in-cursor-dark.png"><source media="(prefers-color-scheme: light)" srcset="https://cursor.com/assets/images/open-in-cursor-light.png"></picture></a>&nbsp;</div>
+Keep tool results free of bearer secrets and mint through the HTTP endpoint when the UI needs a new credential. Store the SHA-256 digest and display prefix in `bot_tokens`. Share token hashing between minting and lookup through `crates/bot_token`.
 
 ## How it was found
 
@@ -90,12 +83,8 @@ _not recorded_
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `crates/bots/src/inbound/channel_webhook_router/tests.rs`
-- `crates/bots/src/outbound/pg_bots_repo/tests.rs`
-- `crates/integration_tests/local_e2e/tests/bot_entity_access.rs`
+Add digest tests in `crates/bot_token/src/test.rs` and update bot tool, repository, and authorization tests for the credential handling and output changes.
 
 ## Prior art
 
-_not recorded_
+None found.

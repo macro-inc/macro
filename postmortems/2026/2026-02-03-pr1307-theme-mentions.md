@@ -8,7 +8,7 @@ paths:
   - "js/app/packages/block-theme/components/ThemeTools.tsx"
   - "js/app/packages/core/component/LexicalMarkdown/component/decorator/ThemeMention.tsx"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix: theme mentions
@@ -17,15 +17,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Clicking a mention of a system theme could add that theme to the personal theme list.
 
 ## Root cause
 
-_not recorded_
+The existence check in `ThemeMention.tsx` only searched `userThemes()`, excluding themes already available from the system.
 
 ## Fix
 
-Does not add system themes to your list. Improves UI.
+Check the combined `themes()` list before saving a mentioned theme. In `ThemeTools.tsx`, show the delete action only for a saved theme present in the personal list, and update the mention styling.
 
 ## How it was found
 
@@ -33,8 +33,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+- [#1300](https://github.com/macro-inc/macro/pull/1300): Earlier change to sharing and opening themes.

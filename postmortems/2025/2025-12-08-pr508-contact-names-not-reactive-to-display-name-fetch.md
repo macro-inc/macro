@@ -8,7 +8,7 @@ paths:
   - "js/app/packages/core/user/contactService.ts"
   - "js/app/packages/core/user/displayName.ts"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # Fix: Contact names not reactive to display name fetch
@@ -17,15 +17,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Contact names did not refresh in the UI after display names were fetched.
 
 ## Root cause
 
-_not recorded_
+In `contactService.ts`, `getContacts` called `idToDisplayName` after an `await`, outside Solid's reactive tracking.
 
 ## Fix
 
-The data transformation in `getContacts` was not reactive to changes made to the `userDisplayNames` because reading after an `await` call breaks reactivity. This changes the data transformation for contacts to happen in `useContacts` instead which fixes the issue.
+Return contact IDs from `getContacts` and map them to contact records in the `useContacts` memo. The memo now tracks reads through `idToDisplayName` and reruns when the name store changes.
 
 ## How it was found
 
@@ -33,8 +33,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

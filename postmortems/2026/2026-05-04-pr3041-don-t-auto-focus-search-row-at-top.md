@@ -7,7 +7,7 @@ crates: []
 paths:
   - "js/app/packages/app/component/command/CommandMenu.tsx"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(kommand): don't auto-focus search row at top
@@ -16,15 +16,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Opening Cmd+K selected the search action at the top even when a result was available below it.
 
 ## Root cause
 
-_not recorded_
+`CommandMenuInner` selected index zero by default regardless of whether the first row was the search action.
 
 ## Fix
 
-Search row stays at the top of Cmd+K, but selection now lands on the first real result when one exists, so the search row no longer steals focus by default. Arrow up to reach it.
+`CommandMenu.tsx` selects index one when the first row is Search and another row exists. It keeps index zero when Search is the only choice, and Search remains reachable by moving up.
 
 ## How it was found
 
@@ -32,8 +32,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

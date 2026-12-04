@@ -9,7 +9,7 @@ paths:
   - "js/app/packages/block-email/component/EmailContext.tsx"
   - "js/app/packages/block-email/component/MessageList.tsx"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(email): Escape escapes email block
@@ -18,15 +18,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Pressing Escape on the newest message could collapse it and leave focus in the email block.
 
 ## Root cause
 
-_not recorded_
+The Escape handler in `Email.tsx` collapsed any focused expanded message without checking its position in the thread.
 
 ## Fix
 
-Escape shouldn't collapse newest message, should just escape email block
+Only consume Escape for collapsing an expanded message when it is not last. Keep explicit expansion state in `EmailContext.tsx` and apply the last-message and new-message expansion defaults in `MessageList.tsx`.
 
 ## How it was found
 
@@ -34,8 +34,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+- [#1380](https://github.com/macro-inc/macro/pull/1380): Earlier fix involving collapse behavior for the last email in a thread.

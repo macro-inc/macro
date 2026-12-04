@@ -9,7 +9,7 @@ paths:
   - "apps/web/src/features/home/components/HomeListEntity.tsx"
   - "apps/web/src/features/home/components/home-press.test.tsx"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(web): show bot sender names in Home reply notifications
@@ -18,23 +18,19 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+A bot reply notification in Home could display the thread author's name while opening
+the bot's reply.
 
 ## Root cause
 
-_not recorded_
+ `HomeListEntity` used reply metadata only when it had a human sender ID. Without one,
+it fell back to the root message sender.
 
 ## Fix
 
-Home could label a bot reply notification with the thread author's name while clicking the row opened the bot's reply. Bot notifications have no human sender ID, so the label incorrectly fell back to the root message author.
-
-Use the reply notification's `senderDisplayName` when no human sender ID is present. The reported row now reads “Codex in #bug-reports.” Unnamed senders display “Someone”; human names and “You” remain supported.
-
-Validation:
-- 11 tests pass in `home-press.test.tsx`, including reactive human-to-bot label updates and fallback cases.
-- Chromium component fixture verifies labels and single activation on click.
-- `just check` passes.
-- Web TypeScript check passes with a 12 GB Node heap.
+`apps/web/src/features/home/components/HomeListEntity.tsx` reads the notification's
+display name when the reply lacks a sender ID. An absent or blank name uses the generic
+sender label.
 
 ## How it was found
 
@@ -42,10 +38,9 @@ _not recorded_
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `apps/web/src/features/home/components/home-press.test.tsx`
+`apps/web/src/features/home/components/home-press.test.tsx` covers a human-to-bot sender
+change and missing-name fallbacks.
 
 ## Prior art
 
-_not recorded_
+None found.

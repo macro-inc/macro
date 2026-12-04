@@ -13,7 +13,7 @@ paths:
   - "services/mcp-chatgpt-worker/AGENTS.md"
   - "services/mcp-chatgpt-worker/wrangler.jsonc"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(mcp-chatgpt-worker): serve dev from its workers.dev host
@@ -22,26 +22,24 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+The development MCP Worker uploaded but failed to attach its custom domain.
 
 ## Root cause
 
-The dev deploy of the ChatGPT MCP Worker uploaded, but could not attach the `mcp-chatgpt.dev.macro.com` custom domain: macro.com's DNS is not a Cloudflare zone, so wrangler finds no zone for it.
+Its development hostname was outside a DNS zone managed by the deploy platform.
 
 ## Fix
 
-- Dev serves from `mcp-chatgpt-worker-dev.macroverse.workers.dev` (`workers_dev: true`), like the sync service.
-- `McpChatgptServiceUrl` (Rust and the infra table) and the dev `RESOURCE_URL` follow, so the dev OAuth broker issues Macro API tokens for the new `/mcp` resource once the harness redeploys from main.
-- Prod is unchanged.
+Serve development from the platform's Worker host and update `McpChatgptServiceUrl`, the infrastructure URL table, and the development OAuth resource URL. The resource and public host now agree.
 
 ## How it was found
 
-_not recorded_
+The development deploy reported no zone for the custom domain.
 
 ## Prevention
 
-_not recorded_
+Updated the development URL expectation in `macro_service_urls/src/test.rs`.
 
 ## Prior art
 
-_not recorded_
+None found.

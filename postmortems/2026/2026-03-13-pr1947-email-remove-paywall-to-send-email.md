@@ -7,7 +7,7 @@ crates: []
 paths:
   - "js/app/packages/block-email/component/Compose.tsx"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix[email]: remove paywall to send email
@@ -16,15 +16,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+The email composer displayed an upgrade prompt when a user without paid access tried to send email.
 
 ## Root cause
 
-_not recorded_
+`EmailCompose` branched on `hasPaidAccess()` in its footer.
 
 ## Fix
 
-_not recorded_
+Remove the paid-access branch and paywall dependency from `block-email/component/Compose.tsx`. Retain the prompt for an unconnected email account.
 
 ## How it was found
 
@@ -32,8 +32,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

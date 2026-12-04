@@ -36,7 +36,7 @@ paths:
   - "rust/cloud-storage/native_app_service/src/tests.rs"
   - "rust/cloud-storage/tools/native_app_server/src/main.rs"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(tauri): bundle updater fixes
@@ -45,23 +45,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+The native updater could install an older or incompatible web bundle, or reuse stale cached assets after a native app update.
 
 ## Root cause
 
-_not recorded_
+The updater lacked a monotonic bundle build identifier and compatibility policies for selecting and retaining cached bundles.
 
 ## Fix
 
-There were a few failure modes for our tauri bundle updater:
-
-1. It would pull older bundles than what was currently installed on user's device.
-2. It would use out-of-date cached bundles when user updated the app in TestFlight / App Store.
-3. It would pull bundles that included breaking changes for your version of the app.
-
-These issues are all fixed with these changes. On `bun run build` we generate a `dist/bundle-manifest.json` that includes epoch millisecond `bundleBuild` version number. We can use this to determine whether an update is out-of-date. Additionally, we can add bundle update policies to retroactively revoke breaking bundles that have already been downloaded.
-
-Also included is a script for generating a server for doing end-to-end smoke tests of the auto-updater.
+`write-bundle-manifest.mjs` writes a manifest with a time-based `bundleBuild` identifier. The updater uses bundle versions and server-provided policies to select compatible updates and revoke downloaded bundles.
 
 ## How it was found
 
@@ -69,10 +61,8 @@ _not recorded_
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `rust/cloud-storage/native_app_service/src/tests.rs`
+The bundle-selection tests in `rust/cloud-storage/native_app_service/src/tests.rs` changed alongside the update policy.
 
 ## Prior art
 
-_not recorded_
+- [#3656](https://github.com/macro-inc/macro/pull/3656): previously changed the native bundle update flow and status UI.

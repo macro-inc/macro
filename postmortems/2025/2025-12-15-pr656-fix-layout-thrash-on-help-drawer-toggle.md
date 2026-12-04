@@ -7,7 +7,7 @@ crates: []
 paths:
   - "js/app/packages/app/component/Soup.tsx"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(soup): fix layout thrash on help drawer toggle
@@ -16,15 +16,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Toggling the Help Drawer caused the Soup layout to shift.
 
 ## Root cause
 
-_not recorded_
+In `Soup.tsx`, a conditional class changed the view's vertical padding based on the drawer state.
 
 ## Fix
 
-_not recorded_
+Remove the drawer-dependent `pt-2 pb-0` class from `Soup`. The drawer toggle no longer changes that container's padding.
 
 ## How it was found
 
@@ -32,8 +32,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

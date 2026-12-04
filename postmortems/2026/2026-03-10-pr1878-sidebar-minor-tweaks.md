@@ -8,7 +8,7 @@ paths:
   - "js/app/packages/app/component/app-sidebar/channels-unread-widget.tsx"
   - "js/app/packages/app/component/app-sidebar/sidebar.tsx"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix[sidebar]: minor tweaks
@@ -17,15 +17,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+The sidebar displayed an empty Unread section and a Shortcuts button that was meant to be hidden.
 
 ## Root cause
 
-_not recorded_
+`ChannelsUnreadWidget` always rendered its section and used an empty-list fallback. `AppSidebar` rendered the shortcuts control.
 
 ## Fix
 
-Hide unread messages when no unread messages. Hide shortcuts button.
+Render the Unread section only when `channelGroups().length` is positive. Hide the Shortcuts button in `sidebar.tsx`.
 
 ## How it was found
 
@@ -33,8 +33,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+- [#1850](https://github.com/macro-inc/macro/pull/1850): Moved the shortcuts control within the sidebar.

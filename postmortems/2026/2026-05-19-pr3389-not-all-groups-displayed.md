@@ -7,7 +7,7 @@ crates: []
 paths:
   - "js/app/packages/app/component/next-soup/soup-view/soup-view-context.tsx"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(soup): not all groups displayed
@@ -16,15 +16,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Some groups were missing from grouped Soup views.
 
 ## Root cause
 
-_not recorded_
+`SoupViewContextProvider` used the same 100-item query limit for grouped and ungrouped requests, which could cut off entire groups.
 
 ## Fix
 
-_not recorded_
+`soup-view-context.tsx` increases the fetch limit to 2,000 when grouping is active. Ungrouped requests retain the 100-item limit.
 
 ## How it was found
 
@@ -32,8 +32,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

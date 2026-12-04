@@ -17,7 +17,7 @@ paths:
   - "apps/web/src/features/tasks-view/queries/task-gantt.ts"
   - "apps/web/src/features/tasks-view/tasks-gantt.tsx"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(tasks): read a timeline bar's date without a time as a day
@@ -26,15 +26,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+A date-only end of a task or project timeline bar could appear as midnight in its tooltip, accessible name, or drag label.
 
 ## Root cause
 
-_not recorded_
+`GanttBar` formatted both ends as timed instants even when one had been saved without a time.
 
 ## Fix
 
-A task or project timeline bar whose start or due date was saved without a time, while the other end has one, named that end with a time in its tooltip, accessible name and drag label (`Nov 24, 12 AM → Nov 27, 8 PM`), where the dates pill and the list cell read `Nov 24 → Nov 27, 8 PM`. `Gantt.Bar` now takes a `wholeDay` end, which the task and project timelines pass from the ends they already compute for rescheduling, and reads that end as its day, following the pill's rules (a whole-day start on the due date's day adds nothing). Bars without it, including the database timeline's, are unchanged.
+`gantt-bar.tsx` passes the `wholeDay` end into `gantt-time.ts` formatting. Task and project timelines derive that end from their existing rescheduling data.
 
 ## How it was found
 
@@ -42,13 +42,8 @@ _not recorded_
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `apps/web/src/components/gantt/gantt-bar.test.ts`
-- `apps/web/src/components/gantt/gantt-time.test.ts`
-- `apps/web/src/features/projects/queries/project-timeline.test.ts`
-- `apps/web/src/features/tasks-view/queries/task-gantt.test.ts`
+`apps/web/src/components/gantt/gantt-bar.test.ts` and `gantt-time.test.ts` cover the date-only formatting. Project and task timeline query tests cover propagation.
 
 ## Prior art
 
-_not recorded_
+None found.

@@ -7,7 +7,7 @@ crates: []
 paths:
   - "js/app/packages/queries/crm/companies.ts"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(crm): wipe cached company emails on hide/email-sync toggle
@@ -16,19 +16,15 @@ source: backfilled
 
 ## Symptom
 
-In the company (CRM) block, hiding/unhiding a company or enabling/disabling email sync left stale email threads on screen until a full page refresh. The two mutations (`useSetCompanyHiddenMutation`, `useSetEmailSyncMutation`) only **invalidated** the soup queries.
-
-`invalidateQueries` marks queries stale but keeps the cached rows and serves them stale-while-revalidate. On hide, the panel also navigates away to the companies list, so the now-inactive email query never refetched — the old emails just sat in the cache. Only a hard refresh (which clears the entire in-memory query cache) made them disappear.
+Hiding a CRM company or changing its email sync setting left old email threads visible until a full refresh.
 
 ## Root cause
 
-_not recorded_
+The company mutations only invalidated the Soup queries. Invalidated rows remained cached, and navigating away on hide left the email query inactive.
 
 ## Fix
 
-Both mutations now **remove** (wipe) the company's cached email soup queries in addition to the existing invalidations, so the data is physically gone and reloads cold — the same effect the refresh had.
-
-The email threads come from `useCompanyEmailsQuery` (`soup/ast` `astItems` queries): the Team view's `ecd` domain widener and the Me view's `ef` filter tree. A predicate matches those queries by the company's email domains (read from the cached company detail response) and `removeQueries` clears them.
+`queries/crm/companies.ts` adds eviction of matching company-email queries to both mutations. The predicate matches the company's domains against the Team and Me email query filters.
 
 ## How it was found
 
@@ -36,8 +32,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

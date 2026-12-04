@@ -17,7 +17,7 @@ paths:
   - "docs/agent-guide/home.md"
   - "docs/agent-guide/images/home-conversation-identity.png"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(home): preserve conversation avatars in detail breadcrumbs
@@ -26,18 +26,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Opening a DM from Home replaced its participant avatar with a generic icon in the detail breadcrumb.
 
 ## Root cause
 
-Home opened direct messages correctly but replaced their avatars with a generic channel icon in the detail breadcrumb. Shared detail breadcrumbs had the same identity loss.
+The shared breadcrumb mapped channel, message, and thread targets to a generic channel icon.
 
 ## Fix
 
-- Reuse the conversation identity renderer for Home, shared breadcrumbs, and channel titles.
-- Preserve participant and agent avatars, channel pictures, and channel glyphs without changing routes or editors.
-- Resolve message and thread breadcrumbs through their parent channel, and keep avatar clicks within breadcrumb navigation.
-- Document the behavior and include browser proof.
+Resolve the parent channel for each target and reuse `ChannelTitleIcon` in the breadcrumb and channel detail. Disable nested avatar actions so breadcrumb clicks still navigate.
 
 ## How it was found
 
@@ -45,11 +42,8 @@ _not recorded_
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `apps/web/src/features/channel/Channel/tests/channel-detail-navigation.test.tsx`
-- `apps/web/src/features/channel/Channel/tests/channel-detail-top-bar.test.tsx`
+Update `apps/web/src/features/channel/Channel/tests/channel-detail-navigation.test.tsx` and `channel-detail-top-bar.test.tsx` for conversation identity.
 
 ## Prior art
 
-_not recorded_
+None found.

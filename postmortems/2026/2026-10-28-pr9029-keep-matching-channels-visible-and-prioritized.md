@@ -15,7 +15,7 @@ paths:
   - "docs/agent-guide/channels.md"
   - "docs/agent-guide/navigation.md"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(command): keep matching channels visible and prioritized
@@ -24,29 +24,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Matching channels could disappear from Command-K while its cache was incomplete, or rank below less relevant contacts and sessions.
 
 ## Root cause
 
-Matching channels could disappear from Cmd-K while the local cache was
-incomplete, or rank below recent contacts and agent sessions despite a
-closer name match.
+With caching enabled, Quick Access treated the cached channel subset as authoritative, and the shared ranker lacked a general channel boost.
 
 ## Fix
 
-- Merge the complete loaded channel list into Quick Access while keeping
-  cached metadata and the newest view time for duplicate channels.
-- Apply the channel and DM ranking boost to desktop Cmd-K and mobile name
-  search, preserving multiword matching and internal-people ordering.
-- Preserve current cached names for projected results beyond the recent
-  channel list, and cover cache hydration, ranking, and rename regressions.
-- Refresh all channel metadata during hydration and record source counts
-  and the latest channel-index build duration on cache-search traces.
-- Update the web and navigation guides to describe the shared behavior.
-
-[Desktop and mobile screenshots](https://gab-dev.tail90e751.ts.net/cmdk-ranking/)
-show an older matching channel above a recent agent session with the cache
-enabled and the channel absent from it.
+Merge complete channel data with cached channels in `QuickAccessSource.tsx`, preserving cached metadata and newer timestamps. Boost matching channels and DMs in the shared desktop and mobile ranker.
 
 ## How it was found
 
@@ -54,11 +40,8 @@ _not recorded_
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `apps/web/src/features/command/rank-command-search-items.test.ts`
-- `apps/web/src/lib/core/context/quickAccess/QuickAccessSource.test.ts`
+Add merge, ranking and rename coverage in `QuickAccessSource.test.ts` and `rank-command-search-items.test.ts`.
 
 ## Prior art
 
-_not recorded_
+None found.

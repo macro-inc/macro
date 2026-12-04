@@ -12,7 +12,7 @@ paths:
   - "apps/web/src/features/next-soup/core/search-unmatched.ts"
   - "apps/web/src/features/next-soup/soup-view/search-empty-state.tsx"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(search): read multi-word tag and channel names when saying why a search waits
@@ -21,15 +21,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Search could show an unfinished-filter message for a query that actually had only excluded words after a multiword tag or channel name.
 
 ## Root cause
 
-_not recorded_
+`searchWaitReason` reparsed the text without known names and read the rest of a multiword name as separate search text.
 
 ## Fix
 
-With a tag you have named "team offsite", `tag:team offsite -birds` waits for a word as a search of only minus-words should, but Search said "Finish the filter, or add a word to search for." `searchWaitReason` parsed the text again without the names the lookup knows, so "offsite" read as a word of its own. It now takes the lookup and reads known multi-word tag and channel names whole, as the search and the filters do, for the Search view's empty state and phone Search alike.
+Pass the operator lookup from desktop and mobile Search into `search-unmatched.ts`. Use the known names when determining why the query waits.
 
 ## How it was found
 
@@ -37,11 +37,8 @@ _not recorded_
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `apps/web/src/features/command/queries/mobile-full-text-search.test.ts`
-- `apps/web/src/features/next-soup/core/search-unmatched.test.ts`
+`next-soup/core/search-unmatched.test.ts` and `command/queries/mobile-full-text-search.test.ts` cover multiword names with exclusion-only terms.
 
 ## Prior art
 
-_not recorded_
+- [#13045](https://github.com/macro-inc/macro/pull/13045): Added the phone Search wait state for exclusion-only terms.

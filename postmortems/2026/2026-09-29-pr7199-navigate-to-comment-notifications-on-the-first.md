@@ -10,7 +10,7 @@ paths:
   - "apps/web/src/features/block-md/comments/MessageCommentsProvider.tsx"
   - "docs/AGENT_GUIDE/documents.md"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(md): navigate to comment notifications on the first click
@@ -19,22 +19,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Opening an inline-comment notification while the Markdown editor loaded could leave the user at the top of the document until a second click.
 
 ## Root cause
 
-_not recorded_
+`MessageCommentsProvider` handled the target when marks were published, before the editor's location and target DOM element were ready.
 
 ## Fix
 
-Opening an inline-comment notification while its document loads could consume the navigation before the editor finished initializing, leaving the user at the top until a second click. Wait for the editor's location-ready signal and for the target mark to attach before scrolling, highlighting the reply, and marking the navigation handled.
-
-Adds regression coverage for both data/editor load orders, detached editors, and repeat navigation without stealing focus on background refresh. Updates the document browser-verification guide.
-
-Validation:
-- All 75 markdown tests pass after merging current main, including four navigation regressions.
-- TypeScript and `just check` pass.
-- Browser-verified initial loading and repeat navigation on an existing dev document with an inline root and reply. The reported production document was unavailable in the authenticated dev workspace.
+`MessageCommentsProvider.tsx` waits for `locationReady` and for the target mark to attach before scrolling, highlighting the reply, and consuming navigation.
 
 ## How it was found
 
@@ -42,10 +35,8 @@ _not recorded_
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `apps/web/src/features/block-md/comments/MessageCommentsProvider.test.tsx`
+`apps/web/src/features/block-md/comments/MessageCommentsProvider.test.tsx` covers both editor/data load orders, detached marks, and repeat navigation.
 
 ## Prior art
 
-_not recorded_
+None found.

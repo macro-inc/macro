@@ -13,7 +13,7 @@ paths:
   - "apps/web/src/features/notifications/tests/calendar-notification-read.test.ts"
   - "docs/agent-guide/calendar.md"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(calendar): clear unread reminders when opening events
@@ -22,19 +22,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Opening a calendar reminder from Home could leave an unread dot visible until the write finished. Clicking directly in the grid did not mark reminders read.
 
 ## Root cause
 
-Opening a calendar reminder from Home could leave its unread dot visible while the read request completed. Direct calendar-grid selections did not mark reminders read.
+The row open path did not update the clicked row through the notification source, and direct grid selection had no corresponding write.
 
 ## Fix
 
-- Mark the clicked row's loaded notifications through the notification source, clearing the dot immediately and restoring it if the write fails.
-- Mark direct grid selections by canonical event ID. Skip team projections and the navigation landing already handled by a list click.
-- Cover pending responses, stale list snapshots, rollback, and retry; document the read behavior.
-
-[Browser proof](https://gab-dev.tail90e751.ts.net/calendar-read-proof/): the dot clears while the GraphQL write is held. Screenshots use an anonymized event title; intercepted writes never reached the hosted backend.
+Mark loaded row notifications through the source with rollback on failure. Mark direct grid selections by canonical event ID, skipping projections and already-handled navigation.
 
 ## How it was found
 
@@ -42,10 +38,8 @@ _not recorded_
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `apps/web/src/features/notifications/tests/calendar-notification-read.test.ts`
+Test pending writes, stale snapshots, rollback, and retries in `apps/web/src/features/notifications/tests/calendar-notification-read.test.ts`.
 
 ## Prior art
 
-_not recorded_
+None found.

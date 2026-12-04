@@ -8,7 +8,7 @@ paths:
   - "rust/cloud-storage/comms/src/domain/models/channel_name.rs"
   - "rust/cloud-storage/comms/src/domain/models/channel_name/tests.rs"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(channels): resolve channel name with whitespace only
@@ -17,15 +17,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+A private or direct-message channel could display a blank name when its name or the other participant's display name was whitespace.
 
 ## Root cause
 
-_not recorded_
+In `rust/cloud-storage/comms/src/domain/models/channel_name.rs`, a present name was accepted without checking whether it contained any non-whitespace characters.
 
 ## Fix
 
-_not recorded_
+`resolve_private_channel_name` ignores whitespace-only explicit names and uses its fallback. The direct-message display-name lookup also ignores whitespace-only names and uses the address local part.
 
 ## How it was found
 
@@ -33,10 +33,8 @@ _not recorded_
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `rust/cloud-storage/comms/src/domain/models/channel_name/tests.rs`
+`rust/cloud-storage/comms/src/domain/models/channel_name/tests.rs` adds `test_resolve_direct_message_channel_name_whitespace_only_display_name`.
 
 ## Prior art
 
-_not recorded_
+None found.

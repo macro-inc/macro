@@ -12,7 +12,7 @@ paths:
   - "apps/web/src/features/next-soup/soup-view/filters-bar/soup-view-search-bar.tsx"
   - "docs/agent-guide/search.md"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(search): show suggestions closed with Escape again when the same text is typed
@@ -21,15 +21,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Search suggestions dismissed with Escape could remain hidden after clearing the input and entering the same text again.
 
 ## Root cause
 
-_not recorded_
+`SearchbarInput` keyed the dismissal to text, which made a later edit with identical text look like the dismissed edit.
 
 ## Fix
 
-Suggestion rows closed with Escape stayed closed when the field was cleared and the same text typed again, because the dismissal was keyed by the field's text; this is the field shared by the Search view, Command K's Search for and find in a channel. The dismissal now belongs to the edit it was made in, the per-edit object the highlighted row already uses (as in Mail's field), so any later edit shows the rows again, while focus leaving and coming back, which is no edit, still keeps them closed for a dialog that hands focus back to the field.
+`soup-view-search-bar.tsx` stores dismissal against the current `FieldEdit` object. Retyping creates a new edit, while focus returning without an edit retains the dismissal.
 
 ## How it was found
 
@@ -37,10 +37,8 @@ _not recorded_
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `apps/web/src/features/next-soup/soup-view/filters-bar/searchbar-input-keys.test.tsx`
+`apps/web/src/features/next-soup/soup-view/filters-bar/searchbar-input-keys.test.tsx` covers dismissal and retyping.
 
 ## Prior art
 
-_not recorded_
+- [#12669](https://github.com/macro-inc/macro/pull/12669): addressed Escape dismissal during focus handoff in the shared field.

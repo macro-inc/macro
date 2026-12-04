@@ -6,7 +6,7 @@ area: "unknown"
 crates: []
 paths: []
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix [email]: recipient list width bug
@@ -31,8 +31,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

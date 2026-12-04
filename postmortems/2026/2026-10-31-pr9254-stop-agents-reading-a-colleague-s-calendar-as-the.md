@@ -64,7 +64,7 @@ paths:
   - "packages/sdk/src/entities/calendar/namespace.test.ts"
   - "packages/sdk/src/entities/calendar/namespace.ts"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(calendar): stop agents reading a colleague's calendar as the user's
@@ -73,54 +73,24 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Calendar agents could describe a colleague's event as the user's own travel or count it as their scheduling conflict.
 
 ## Root cause
 
-An agent reading a calendar could not tell whose it was. An inbox syncs every calendar its account can see under its own address, so a colleague's calendar shared with the user reports the user's address as `inbox`. Occurrences named nothing else, and `role` called the user the organizer of anything on a calendar they can write. The agent took a colleague's all-day trip for the user's own location, asked about the wrong time zone, and ran a conflict check against someone else's meetings.
-
-Measured with the in-app agent on a fixture holding a colleague's calendar, three prompts at five runs each, same model before and after:
-
-| Failure | Before | After |
-| --- | --- | --- |
-| Tells the user they will be at the colleague's destination | 3/5, plus 1 hedged | 0/5 |
-| Plans the user's week around the colleague's trip | 1/5 | 0/5 |
-| Counts a colleague's or team calendar's event as the user's conflict | 3/5, plus 1 hedged | 0/5, plus 1 hedged |
+Occurrence data exposed the syncing inbox without the calendar name or its availability contribution. Access roles described permissions that did not identify whose schedule the event belonged to.
 
 ## Fix
 
-No provider field says whose a calendar is, so the guidance is worded for what the data supports:
-
-| Signal | Why it cannot say whose it is |
-| --- | --- |
-| `inbox` | The syncing account, the same on every calendar of that account |
-| Provider access role | Google gives `owner` to anyone with manage rights, on a colleague's primary calendar too; Outlook stores only `canEdit` |
-| `isPrimary` | False on a person's own other calendars |
-| `viewerCan.organize` | Writing a calendar grants it |
-
-`contributesToAvailability` is the nearest thing: the user's own setting, by default the primaries of inboxes they own. Team availability already treats it, with meetings the user attends, as their schedule ("Subscribed coworkers' events do not block a person's time unless they attend or included that calendar"), so the agent now uses the same rule. Anything else is named by its calendar and is not the user's location or busy time. The calendar's name is what says whose it is, since Google names a person's primary calendar after them or their address.
-
-```
-occurrence row    { inbox, role }  ->  { calendarName, contributesToAvailability, inbox, role }
-                                        |             |                         |      |
-                                        |             |                         |      organizer only with evidence
-                                        |             |                         unchanged, for the copy rules
-                                        |             what counts as the user's schedule
-                                        what to call it, and often whose it is
-```
-
-Code mode now gives an agent each method's signature and the first sentence of its doc per turn, and agents read `occurrences` with `ReadCodeDocs` but rarely the class. So the rule opens the `occurrences()` doc, and the new fields surface through the signature.
+Expose the calendar name and `contributesToAvailability` through visible calendars and occurrence output. Guide calendar tools and SDK consumers to distinguish visible events from the user's schedule or events they attend.
 
 ## How it was found
 
-_not recorded_
+Repeated agent prompts on a shared-calendar fixture reproduced the incorrect location and conflict claims.
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `packages/sdk/src/entities/calendar/namespace.test.ts`
+Extend calendar tool tests in `crates/calendar_events/src/inbound/toolset/test.rs` and `test/read_calendar_event.rs`, repository sharing tests, and `packages/sdk/src/entities/calendar/namespace.test.ts`.
 
 ## Prior art
 
-_not recorded_
+None found.

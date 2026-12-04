@@ -11,7 +11,7 @@ paths:
   - "rust/cloud-storage/document_storage_service/Cargo.toml"
   - "rust/cloud-storage/document_storage_service/src/api/documents/get_document.rs"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(dss): internal auth get document
@@ -20,26 +20,24 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Internal calls to get a document could fail access extraction.
 
 ## Root cause
 
-_not recorded_
+The `get_document` handler required `DocumentAccessExtractor<ViewAccessLevel>` before it could consider the optional internal-user extension.
 
 ## Fix
 
-_not recorded_
+`rust/cloud-storage/document_storage_service/src/api/documents/get_document.rs` selects the access level from either supported authentication path and returns unauthorized when neither is available. Separately, `comms/src/domain/models/channel_name.rs` reports direct-message naming failures through tracing while retaining the fallback name.
 
 ## How it was found
 
-_not recorded_
+A report in the bug-report channel identified the document access issue.
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `rust/cloud-storage/comms/src/domain/models/channel_name/tests.rs`
+`rust/cloud-storage/comms/src/domain/models/channel_name/tests.rs` updates the direct-message naming assertions for the new result type.
 
 ## Prior art
 
-_not recorded_
+None found.

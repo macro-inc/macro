@@ -8,7 +8,7 @@ paths:
   - "rust/cloud-storage/connection_gateway/src/api/connection/messages.rs"
   - "rust/cloud-storage/last_online_tracker/src/inbound.rs"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(notif): mark connection live during ping
@@ -17,17 +17,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+A long-lived connection could have a stale last-online timestamp despite continuing to ping, affecting digest notification handling.
 
 ## Root cause
 
-_not recorded_
+Connection lifetime guards recorded online state on creation and drop, but the ping path in `connection_gateway/src/api/connection/messages.rs` did not refresh it.
 
 ## Fix
 
-This PR refreshes the last online check timer during pings to connection gateway.
-
-This prevents the last online time from going stale in long lived sockets which will prevent receiving digest notification for notification received while connected to the server
+The ping handler now records the user's online status through the last-online worker. `last_online_tracker/src/inbound.rs` adds a `record_online` method to queue that update without creating a lifetime guard.
 
 ## How it was found
 
@@ -35,8 +33,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

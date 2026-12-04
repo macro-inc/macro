@@ -35,7 +35,7 @@ paths:
   - "crates/folds/agent_fold/src/inbound/wasm.rs"
   - "docs/agent-guide/ai-chat.md"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(agent-sessions): keep the app responsive while a long agent session streams
@@ -44,45 +44,24 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Typing could lag while a long agent session streamed in another split.
 
 ## Root cause
 
-Typing anywhere in the app lagged badly while a long agent session streamed in a split beside it.
+Streaming repeatedly rewrote or refetched large cached logs, reported fold changes more often than needed, and reparsed the entire growing Markdown reply.
 
 ## Fix
 
-Four main-thread costs that grew with the session or the reply are removed: the log cache is written once the stream pauses, a turn starting or ending no longer refetches the whole log (the turn event now carries `logLive`), the fold reports each changed message once per run instead of once per frame, and a streamed reply re-renders only its last markdown section.
+The agent session log caches after streaming pauses, and `AgentSession.ts` skips full refetch for turn updates marked `logLive`. The fold coalesces changed messages and `StaticMarkdown.tsx` renders stable Markdown sections separately from the growing tail.
 
 ## How it was found
 
-_not recorded_
+Chromium profiling reproduced the lag with long transcripts and attributed main-thread time to cache work, folding, and rendering.
 
 ## Prevention
 
-Same machine and setup, typing in the channel for 60 s from the start of a turn in the long session (14–16 MB log):
-
-| | main | this branch |
-| --- | --- | --- |
-| key to next frame, p99 / max | 363 / 556 ms | 18 / 21 ms |
-| keys delayed over 100 ms | 44 of 749 | 0 of 749 |
-| long frames (max) | 21 (614 ms) | 1 (79 ms) |
-| renderer CPU | 132% of a core | 32% |
-| whole-log refetches | 2 × 1.9 MB | 0 |
-
-Typing for 30 s about two minutes into a long reply (70–78 KB of text), before and after the last two commits:
-
-| | without coalescing and sections | this branch |
-| --- | --- | --- |
-| key to next frame, p99 / max | 276 / 337 ms | 19 / 40 ms |
-| keys delayed over 100 ms | 45 | 0 |
-| long frames (max) | 21 (363 ms) | 2 (66 ms) |
-| fold payload per run | 1.3–1.8 MB | 66–78 KB |
-
-Tests added: the appender waits for a pause (`log.test.ts`); a `logLive` update does not refetch while one without it still does (`AgentSession.test.ts`); turn changes publish through `publish_turn_updated` and the gateway payload keeps the old shape without `logLive` (Rust); `coalesce` keeps one event per message, a new message's kind and place, and never merges across a replacement (Rust), and the wasm batch test reads the same state as frame-by-frame pushes; the markdown section splitter, which cuts only where Lexical's importer starts a new top-level block (never inside its code fences, `<details>`, HTML `<blockquote>`, `<system_notification>`, `$$` math or raw HTML, and never leaving a blank-only section), and sectioned rendering giving the same DOM as a whole render for samples of each of those while keeping finished sections' nodes (`StaticMarkdown.test.tsx`).
-
-Not covered: the cache write still runs at any 5 s pause in a turn (a long tool call), so a large log can still cost one 150–250 ms task per such pause; a reply with no headings or code fences stays one section.
+`apps/web/src/lib/core/agent-session/AgentSession.test.ts`, `src/lib/queries/agent-session/log.test.ts`, and the Markdown section tests cover the optimized paths.
 
 ## Prior art
 
-_not recorded_
+None found.

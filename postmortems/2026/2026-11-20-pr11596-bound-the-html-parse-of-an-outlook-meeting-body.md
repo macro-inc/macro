@@ -17,7 +17,7 @@ paths:
   - "crates/email_utils/AGENTS.md"
   - "crates/email_utils/src/bounded_html.rs"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(calendar): bound the HTML parse of an Outlook meeting body on edit
@@ -26,41 +26,24 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Editing or replacing an Outlook meeting could use excessive memory and CPU while separating its conference block from the description.
 
 ## Root cause
 
-Editing the description of an Outlook online meeting from Macro, and replacing an Outlook event, separate the Teams block from the user's own text (`conference_body::split`). That parsed the whole HTML body with `scraper::Html::parse_fragment`, with no bound. The body is not always the editing user's own: whoever else can write the event (a delegate, someone sharing the calendar, an organizer whose meeting lists no guests) or text pasted into it decides what is parsed. html5ever's memory follows the nodes it builds, not the bytes it reads: it rebuilds every still-open formatting element inside each new paragraph, attributes and all. Measured on main, `split` peaked at 1.7 GB on a 214 KB body (five `<b>` with long titles, then 50,000 `<p>`) and at 326 MB on 13 KB (1,000 distinct `<b>`, then 1,000 `<p>`), spent minutes of CPU on 40,000 nested `<div>`s, and then wrote the result back to Outlook.
-
-The background Outlook sync is not affected: it stores the body as Graph returns it and never parses it. The parse runs only on those two Macro writes, and only for an online meeting the user may change, so an invitation's guest, whom Macro already refuses detail edits, never reaches it.
-
-Finding the blocks also checked every `div`'s ancestors, which reads an ancestor's class list once per `div` inside it. Within the parse bounds, an 8 MB body (one wrapper with a million classes around 10,000 Teams-classed `div`s) took 14.7 s in a release build.
+`conference_body::split` parsed the complete meeting body with an unbounded HTML fragment parser. The parsed tree could grow far larger than the input.
 
 ## Fix
 
-```
-Outlook event body (HTML from Graph)
-  │
-  ▼
-email_utils::bounded_html::parse_fragment    Html::parse_fragment's tree below the limits (minus the node loss #11595 fixed)
-  │
-  ├─ clipped ─▶ refuse with CalendarProviderError::refused ("edit the event in Outlook")
-  │             warn with body_bytes inside the mutation or replacement span; nothing is written
-  │
-  └─ whole ───▶ one walk: the outermost me-email* divs, in document order
-                  └─▶ (description, meeting), both serialized from that same tree
-```
-
-The clip follows `email_utils::body_replyless::extract_reply_html`, which keeps a clipped body whole rather than transform a partial parse. Here the transformation is a write back to Outlook, so splitting a clipped tree would cut the user's description off at the clip. Refusing writes nothing and leaves the event as it is.
+`conference_body::split` reuses the bounded HTML parser from `email_utils` and refuses clipped input before writing changes. The calendar error mapping surfaces that refusal, and the provider-block lookup walks the resulting tree once.
 
 ## How it was found
 
-_not recorded_
+Measurements showed high memory and CPU use while parsing crafted large trees.
 
 ## Prevention
 
-_not recorded_
+`conference_body/test.rs` covers preserving meeting blocks, nested blocks, and the bounded parse. `calendar_events/src/domain/mutations/test.rs` covers the refusal mapping.
 
 ## Prior art
 
-_not recorded_
+None found.

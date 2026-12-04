@@ -12,7 +12,7 @@ paths:
   - "crates/email/src/outbound/email_pg_repo/dynamic/query/owned_scope.rs"
   - "crates/email/src/outbound/email_pg_repo/dynamic/query/owned_scope/stream_plan.rs"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(email): keep sparse address reads on matching IDs
@@ -21,27 +21,24 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Exact-address email queries could scan millions of messages or threads even with very few matches.
 
 ## Root cause
 
-A complete-address email filter can scan the whole message table even when its capped probe finds only a small number of matches. On a private PostgreSQL 14 fixture with 8,014,001 messages, the fresh generic plan read every message to join 1,001 matching recipient rows. The personal-mailbox sparse page could also turn matching thread IDs into a scan of a million-thread mailbox. [Task](https://macro.com/app/task/01a1e9c1-83e4-72d7-b1ef-5ea74dedc3f9).
+The all-role recipient probe and sparse personal mailbox page allowed generic plans to choose broad joins despite small matching ID sets.
 
 ## Fix
 
-- Drive all-role complete-address recipient probes and sparse pages from the already deduplicated contact IDs, fencing each recipient lookup and subsequent message primary-key lookup.
-- Fetch the personal-mailbox sparse page's distinct thread IDs by primary key, preserving its mailbox/thread filters, cursor, ordering and preview checks.
-- Preserve restricted-role recipient joins, sender branches, larger personal-mailbox probes, dense fallbacks and General SQL. The original role-first or parallel plans matter for rare roles on dense contacts.
-- Add two regressions that fail with the original queries. They check fresh/stale custom/generic plans, rows touched, duplicate/missing/foreign IDs, recipient roles and cursor ties.
+Drive the recipient probe from deduplicated contact IDs and use indexed lookups for matching recipients and messages. Fetch the sparse owned page's distinct thread IDs by primary key in `owned_scope.rs`.
 
 ## How it was found
 
-_not recorded_
+Prepared query plans on a large fixture showed a full message scan to join a small recipient set.
 
 ## Prevention
 
-_not recorded_
+Add plan and result regressions in `dynamic/filters/address_queries/test.rs` and `dynamic/query/owned_scope/stream_plan.rs`.
 
 ## Prior art
 
-_not recorded_
+None found.

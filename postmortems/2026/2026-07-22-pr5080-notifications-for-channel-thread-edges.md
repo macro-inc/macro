@@ -9,7 +9,7 @@ paths:
   - "crates/notification/src/outbound/repository.rs"
   - "crates/notification/src/outbound/repository/test.rs"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix notifications for channel thread edges
@@ -18,15 +18,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Channel thread lookups could omit linked notifications.
 
 ## Root cause
 
-_not recorded_
+The notification repository filtered by the primary associated entity without matching the secondary association used by `ChannelThread`.
 
 ## Fix
 
-This PR allows fetching notifications by the secondary associated entity which is required to get linked notifications for ChannelThread entity types
+`crates/notification/src/outbound/repository.rs` checks secondary associations in the entity query and when matching rows back to requests. Batch lookups can return the notification under its channel thread.
 
 ## How it was found
 
@@ -34,8 +34,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+`test_get_entity_notifications_batch_matches_channel_thread_secondary_entity` in `crates/notification/src/outbound/repository/test.rs` exercises the secondary association.
 
 ## Prior art
 
-_not recorded_
+None found.

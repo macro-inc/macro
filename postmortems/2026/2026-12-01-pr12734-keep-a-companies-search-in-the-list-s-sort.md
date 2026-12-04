@@ -57,7 +57,7 @@ paths:
   - "docs/agent-guide/crm.md"
   - "static_assets/schema.graphql"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(crm): keep a Companies search in the list's sort
@@ -66,36 +66,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Searching in Companies sorted matches newest first even when the list was sorted by name.
 
 ## Root cause
 
-With Companies sorted by name, typing in **Search companies** listed the matches newest first. People search already kept its order.
-
-People search is a Soup filter (`crmContactSearch`) that the CRM contact listing applies on the server, paging in the chosen sort. Companies search set the Soup view's search text instead, which queries the full-text search service. The Soup view shows search results in the service's order and never applies the list's sort during a search (`soup-view-context` sorts only when `!search.isSearching()`).
+The company search box set Soup's full-text search term. Search results used search-service order instead of the list's selected sort.
 
 ## Fix
 
-Companies now search the way People and Sales Tasks do: the search reruns the list's own query.
-
-```
-Search companies box (primitives/company-search.ts, 250 ms pause)
-  -> crmCompanySearch query filter
-  -> AST ccf { search }  /  GraphQL GraphqlCrmCompanyLiteral { search }
-  -> Soup CRM company leg (extractor takes one text)
-  -> list_companies_for_soup(.., search, sort, ..)
-       timestamp sorts: list_companies_for_soup.sql   $9 in every branch
-       name sorts:      list_companies_by_name.sql    $10 in both candidate branches
-```
-
-- A company matches when its name (its own, else a domain's directory name) or any of its domains contains the text, case-insensitively. Both SQL files use the same predicate text, so matching does not depend on the sort.
-- Results page in the list's sort, name or time, in both directions, with the usual cursor. Grouping by Stage applies to them as to the full list.
-- The Soup extractor fails closed: two different search texts, or a search under an `Or`, skip the company leg, as conflicting `hidden` literals already do.
-- A searched timestamp listing runs under the name listing's 15-second statement timeout, because a rare match reads the team before the page fills. Unsearched listings run as before.
-- The local Soup index (`item_filter_index`) does not compile a company search, so a searched list always loads from the server, as contact email and text search already do.
-- A backend without the new `search` field refuses the whole list query. The web app can be live before its backend (the deploy job returns before new tasks serve, and a failed rollout rolls back under the new web app), so when the list's error is that refusal the box clears the filter and searches through the search service, as before, until the workspace remounts. The PR preview, which runs this web app on dev's current backend, exercises that path.
-- The workspace's `searchText` is now the company search box, so saved views keep working. The `crmCompanySearch` filter is the box's source of truth: when a URL tab change, a view or a per-tab restore replaces the filters, the box shows the new value and drops a search still waiting.
-- A view or stored entry that still holds the older `searchText` restores into the restored tab's own search: `crmContactSearch` on People, `crmCompanySearch` on Companies and lists.
+`primitives/company-search.ts` sets the debounced `crmCompanySearch` filter. The CRM repository uses it to page through company matches in the requested list order.
 
 ## How it was found
 
@@ -103,11 +82,8 @@ _not recorded_
 
 ## Prevention
 
-- `companies_repo/test/list_companies_for_soup.rs`: `search_keeps_each_sort_and_its_paging` seeds matches by own name, directory name, primary and later domain, plus non-matching, hidden and other-team companies, and walks every sort at page sizes 1, 2 and 100 with a mixed-case search; explicit ids and the hidden view are searched too.
-- `soup` `models/test/exclusions.rs`: a search reaches the company request with ids and hidden; two texts or a search under `Or` skip the leg.
-- Web: the compile and GraphQL AST mappings of `crmCompanySearch` (both fail on main), and `company-search.test.ts` for the box's pause, clear and restore.
-- The 6876 plan test passes the new parameter as NULL.
+`apps/web/src/features/crm/primitives/company-search.test.ts` and `crates/crm/src/outbound/companies_repo/test/list_companies_for_soup.rs` cover query wiring and filtered listing.
 
 ## Prior art
 
-_not recorded_
+None found.

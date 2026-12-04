@@ -7,7 +7,7 @@ crates: []
 paths:
   - "nix/tauri-desktop.nix"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(desktop): read the provisioning profile without a keychain
@@ -16,31 +16,24 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Signed macOS DMG builds failed with a certificate import write-permission error while decoding the provisioning profile.
 
 ## Root cause
 
-Signed macOS builds fail in `Build DMG with Nix` ([run 39942396810](https://github.com/macro-inc/macro/actions/runs/39942396810)):
-
-```
-security: cert import failed: Write permissions error.
-security: problem decoding
-```
-
-#8566 decodes the Developer ID provisioning profile with `security cms -D`, which also imports the profile's certificates into the user's keychain. The Nix build user has no writable keychain, so the decode fails. No earlier build reached this code because the profile secret was missing until today.
+`security cms -D` imported certificates into a keychain unavailable to the Nix build user.
 
 ## Fix
 
-- `nix/tauri-desktop.nix`: decode the profile with `openssl smime -verify -noverify`, which extracts the same plist without a keychain. The bundle ID and entitlement checks after it are unchanged.
+`nix/tauri-desktop.nix` extracts the profile plist with `openssl smime -verify -noverify`. The decode avoids keychain import and feeds the existing profile checks.
 
 ## How it was found
 
-_not recorded_
+The Build DMG with Nix job reported the keychain write error.
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+- [#8566](https://github.com/macro-inc/macro/pull/8566): Introduced the provisioning profile decode that attempted keychain import.

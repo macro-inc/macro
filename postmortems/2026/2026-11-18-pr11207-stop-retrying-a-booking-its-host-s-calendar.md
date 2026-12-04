@@ -18,7 +18,7 @@ paths:
   - "crates/calendar_scheduling/src/outbound/postgres/test.rs"
   - "docs/design/calendar-scheduling-v1.md"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(calendar): stop retrying a booking its host's calendar refuses
@@ -27,42 +27,24 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Booking recovery retried permanently refused calendar writes indefinitely.
 
 ## Root cause
 
-Booking recovery retried every failed calendar write without end. The
-calendar adapter mapped every calendar write error to
-`Error::CalendarUnavailable`, so `finish_operation` could not tell a refusal
-from an outage: it marked the booking failed, backed off to an hour, and
-tried again forever. `recover_once` only added an "operator attention" error
-log from the third attempt. On dev one booking whose host has no writable
-calendar has been retried hourly for over six weeks (more than a thousand
-attempts, each refused with `NoWritableCalendar`), for a meeting time that
-has already passed.
+The calendar adapter mapped both pre-provider refusals and outages to `CalendarUnavailable`, so recovery could not distinguish them.
 
 ## Fix
 
-```
-calendar write fails
-  ├─ refused before reaching the provider ──► abandon now
-  ├─ anything else, meeting still ahead ────► back off (5 min … 1 h), retry
-  └─ anything else, meeting has started ────► abandon
-
-abandon: booking stays failed, reservations kept, operation.abandonedAt set,
-         recovery_at = NULL (never claimed again), one error log;
-         the booking can now be cancelled, which releases the reservations
-         once the calendar accepts the cancellation
-```
+Map definitive refusals to `CalendarRejected` and record `abandoned_at` in `calendar_scheduling/src/domain/recovery.rs`. Exclude abandoned work from retries and bound other failures while retaining uncertain booking reservations.
 
 ## How it was found
 
-_not recorded_
+Development logs recorded hourly failures for a booking whose host had no writable calendar.
 
 ## Prevention
 
-_not recorded_
+`calendar_scheduling/src/domain/service/test.rs`, `outbound/macro_services/test.rs`, and `outbound/postgres/test.rs` cover rejection classification and abandoned-operation recovery.
 
 ## Prior art
 
-_not recorded_
+None found.

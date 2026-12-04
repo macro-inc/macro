@@ -16,7 +16,7 @@ paths:
   - "services/agent_harness_service/Cargo.toml"
   - "services/agent_harness_service/src/api.rs"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(agent-harness): add HTTP request observability
@@ -25,32 +25,24 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Agent control requests returned HTTP 500 after a resumed harness stopped responding, but those responses could not be queried directly in telemetry.
 
 ## Root cause
 
-_not recorded_
+`agent_harness_service/src/api.rs` lacked the standard request tracing layer, and request spans did not record Axum's matched route.
 
 ## Fix
 
-- install the standard HTTP request tracing layer on `agent_harness_service`
-- record low-cardinality `http.route` values for Datadog endpoint grouping
-- include safe agent action names on control spans
-- retain the standard request-level failure event alongside detailed handler/domain errors
-- exclude health checks from request tracing
+`api.rs` installs `MacroRequestIdAndTracingLayer` outside the health route. `macro_tower_layers/src/lib.rs` records `http.route` from `MatchedPath`, and `agent_session/src/inbound/axum_router.rs` records the control action on its handler span.
 
 ## How it was found
 
-_not recorded_
+Traces showed the resume request being written with no response before timeout and disconnect. The investigation found no corresponding HTTP status telemetry.
 
 ## Prevention
 
-- `cargo test -p macro_tower_layers`
-- `cargo test -p agent_session`
-- `cargo check -p agent_harness_service`
-- `cargo fmt --all -- --check`
-- `git diff --check`
+`crates/macro_tower_layers/src/test.rs` checks the matched route template and the request span's structured fields.
 
 ## Prior art
 
-_not recorded_
+None found.

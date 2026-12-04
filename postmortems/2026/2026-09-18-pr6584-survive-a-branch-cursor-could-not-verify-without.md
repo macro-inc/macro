@@ -14,7 +14,7 @@ paths:
   - "crates/cursor_cloud_agents/src/domain/service/test.rs"
   - "crates/cursor_cloud_agents/src/testing.rs"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(cursor): survive a branch Cursor could not verify without losing the conversation
@@ -23,38 +23,24 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+An initial coding-agent prompt could fail with an internal error when the provider could not verify the requested branch. A follow-up could start a new agent without the original context.
 
 ## Root cause
 
-Gab's `@cursor` session `01a0b16e-9409-7470-bb32-85da52815df9` failed at its first prompt with a `-32603 Internal error` carrying a raw rootcause report. Prod Datadog shows the cause: Cursor's `POST /v1/agents` answered
-
-```
-400 {"error":{"code":"validation_error","message":"Failed to verify existence of branch 'main' in repository macro-inc/macro. Please ensure the branch name is correct."}}
-```
-
-`main` exists and is the default branch. This is Cursor's GitHub-side verification flaking (documented as intermittent on their forum); the same key created a repo-backed agent 16 minutes later, and this was the only occurrence in prod in 7 days. Because Cursor files it under the generic `validation_error` code, `repository_is_inaccessible()` did not recognise it, so it fell through as a plain `PromptRejected` and the user saw the transport error verbatim.
-
-The follow-up made it worse: Gab's next prompt ("what's the error?") re-ran the repository chooser, which correctly chose no repository for a question, and minted a bare agent whose only input was that question, so it could not see the original message or the error.
-
-Two commits, both scoped to `crates/cursor_cloud_agents`.
+The branch verification response used a generic validation code and fell through to the untyped rejection path. A rejected create did not retain the repository choice and failed prompt for the next attempt.
 
 ## Fix
 
-_not recorded_
+The provider client classifies the branch-verification error, retries it within a budget, and returns a typed failure if it persists. The session retains the repository, failed prompt, and refusal context for a follow-up create.
 
 ## How it was found
 
-_not recorded_
+Production traces showed a branch verification rejection for an existing branch.
 
 ## Prevention
 
-`cargo test -p cursor_cloud_agents --lib` — 177 passed (Nix shell, local Postgres for the crate's SQLx deps). `just check` OK; `cargo clippy --tests` clean for `cursor_cloud_agents`, `agent_harness`, `agent_harness_service` (one pre-existing `type_complexity` warning in `agent_harness` codex tests, untouched).
-
-New/updated:
-- `api/test.rs`, against a scripted multi-response stand-in server: retry-then-success (two 400s, then 200; three identical requests sent); exhaustion typed as `BranchUnverifiable { starting_ref: "main" }` with a user message naming ref and repo and no `Bad Request`/`api.rs`; unrelated `validation_error` asked exactly once; `repository_access` now also asserts `reason == Inaccessible`.
-- `domain/service/test.rs::a_refused_create_keeps_its_repository_and_carries_the_prompt_forward`: refused create → follow-up prompt; asserts the chooser ran once, both creates target the same repo, the second create's prompt contains the refused prompt, the refusal text, and ends with the current prompt; and that once the agent exists a further prompt is a plain `CreateRun("thanks")`.
+`cursor_cloud_agents/src/api/test.rs` covers retry success, exhaustion, and unrelated errors. `src/domain/service/test.rs` covers preserving repository and prompt across a rejected create.
 
 ## Prior art
 
-_not recorded_
+None found.

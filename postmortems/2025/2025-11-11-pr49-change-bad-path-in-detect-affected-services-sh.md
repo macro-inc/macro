@@ -7,7 +7,7 @@ crates: []
 paths:
   - ".github/scripts/detect-affected-services.sh"
 severity: ci
-source: backfilled
+source: enriched
 ---
 
 # fix(ci): change bad path in detect-affected-services.sh
@@ -16,15 +16,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+The affected-service detector looked for its configuration at the wrong path when run in CI.
 
 ## Root cause
 
-_not recorded_
+All three `jq` calls in `.github/scripts/detect-affected-services.sh` resolved `.github/services-config.json` one directory too shallow.
 
 ## Fix
 
-_not recorded_
+Use `../../.github/services-config.json` to enumerate services and to read each service's source and stack paths. All three lookups now resolve the same configuration file.
 
 ## How it was found
 
@@ -32,8 +32,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

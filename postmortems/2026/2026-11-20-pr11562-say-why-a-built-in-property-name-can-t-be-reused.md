@@ -31,7 +31,7 @@ paths:
   - "packages/sdk/generated/properties/types.gen.ts"
   - "packages/sdk/specs/properties.json"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(properties): say why a built-in property name can't be reused
@@ -40,18 +40,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Creating a property with a reserved built-in name returned HTTP 500 and showed a generic error.
 
 ## Root cause
 
-Built-in property names (Status, Owner, Contacts and the other seventeen) are reserved: a database trigger refuses a user or team property that reuses one, whatever its case. The trigger raises a bare exception, so the create endpoint answered 500 and the Create property dialog showed "Unable to create property" with no reason. The dialog could not warn first either, because it never compared the name with the built-in ones. In the task composer this is easy to hit: Companies and Contacts are kept out of its property list, so searching "Contacts" there offers only `Create property "Contacts"`.
+The database trigger raised an unclassified exception, and the create dialog did not compare the typed name with system definitions.
 
 ## Fix
 
-- **Service** (`crates/properties`): `create_property_definition` compares the name with the built-in names before the insert, the way the trigger does (the whole name, ignoring case), and returns a new `PropertiesErr::ReservedName`. The endpoint answers 409 with a sentence that names the built-in property. The trigger stays as the backstop.
-- **Create property dialog**: it reads the built-in definitions and, when the typed name is one of theirs, says so under the name field and disables **Create**. **Use <name>** appears when that built-in property applies to the entity being edited, which the dialog learns from the same list narrowed to the entity type. If the list has not loaded and the request goes out anyway, the 409 shows the same sentence in place of the generic error, and the generic toast is skipped.
-- **Property editor**: it passes the create dialog the entity type its selected entities share, so the dialog can tell where a built-in property applies. A draft host already supplies the type through its properties context.
-- **Docs and generated specs**: the 409 on the create endpoint, the property guides and the agent guide.
+Return a reserved-name conflict from the properties service. In `CreatePropertyModal.tsx`, compare the whole name case-insensitively and show the same explanation for local validation and server rejection.
 
 ## How it was found
 
@@ -59,11 +56,8 @@ _not recorded_
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `apps/web/src/features/property/component/modal/CreatePropertyModal.test.tsx`
-- `apps/web/src/features/property/utils/builtInSuggestion.test.ts`
+`CreatePropertyModal.test.tsx`, `builtInSuggestion.test.ts`, and the properties crate's `domain/test.rs` and `inbound/axum_router/test.rs` cover reserved-name detection and response.
 
 ## Prior art
 
-_not recorded_
+None found.

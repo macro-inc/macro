@@ -16,7 +16,7 @@ paths:
   - "crates/soup/src/inbound/toolset/mod.rs"
   - "crates/soup/src/inbound/toolset/test.rs"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(chat): keep the AI from surfacing or reading its own running chat
@@ -25,15 +25,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+The AI agent could list or read the conversation it was currently running in.
 
 ## Root cause
 
-_not recorded_
+The soup and chat tool contexts did not carry the running chat ID, leaving the list and read handlers without a way to exclude it.
 
 ## Fix
 
-ListEntities and ReadChat now exclude/refuse the chat the AI agent is currently running in, so it can no longer see or read its own conversation via soup, search, or the read tool (macro-2457).
+Populate `self_chat_id` per request in `ai_tools/src/tool_context.rs`. Filter the chat out of `ListEntities` and reject direct reads in `read_chat.rs`.
 
 ## How it was found
 
@@ -41,8 +41,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+Add self-chat coverage in `crates/chat/src/inbound/toolset/test.rs` and `crates/soup/src/inbound/toolset/test.rs`.
 
 ## Prior art
 
-_not recorded_
+None found.

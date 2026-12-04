@@ -31,7 +31,7 @@ paths:
   - "services/authentication_service/src/outbound/microsoft/repository.rs"
   - "services/authentication_service/src/outbound/microsoft/repository/test.rs"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(email): import Outlook Inbox first and log refused refreshes
@@ -40,23 +40,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+A newly connected Outlook mailbox could show no Inbox mail for hours. An initial refresh refusal could also revoke a grant without retaining the provider's reason.
 
 ## Root cause
 
-A newly connected Outlook mailbox can show no Inbox mail for hours while its import runs:
-
-- Graph lists mail folders alphabetically, and discovery created every folder's import round in that order, all due at the same moment. Archive and Deleted Items come before Inbox.
-- An import keeps only two pages (200 messages) queued ahead of its reads. The rounds that read those pages are due again at once, and the rounds paced behind them are due 10 s later. So on every later trip the same folders take the import's pages, and the Inbox waits until they finish.
-- Each trip waits for the shared folder line, which is now longer than the 5-minute head start import rounds get (#11653), so each page can wait many minutes.
-
-Separately, a new grant whose first token refresh Microsoft refused was revoked with no record of why: the refusal's OAuth error and AADSTS code were dropped before anything was logged.
+Folder discovery created equally due import rounds in alphabetical order, causing other folders to repeatedly take the limited page slots. The refresh failure mapping discarded provider classification details.
 
 ## Fix
 
-1. **Inbox, then Sent, first.** When discovery creates a folder's stream, its first import round is due a couple of seconds early by role (`import_round_lead_seconds`): Inbox 2 s, Sent 1 s, every other folder now. The same order as the folder re-import's phases. Once the Inbox's round reads first, it stays ahead on every later trip, so a new import's Inbox finishes first and its Sent folder next.
-2. **Why Microsoft refused.** `fusionauth`'s refresh keeps the HTTP status, Microsoft's OAuth `error` and the first of its `error_codes` (the AADSTS number) on `MicrosoftRuntimeError::ReauthorizationRequired` and the new `Refused` variant. It never keeps the `error_description`, which can quote the user's address. The sign-in service logs `microsoft refused a token refresh` with those fields. Each refresh it attempts opens a `microsoft.token.refresh` span with the grant id, generation, outcome and whether the grant was revoked, and a revocation logs `microsoft grant revoked after a refused refresh`.
-3. **How long an import's next page waits.** The per-minute `outlook mailbox health` log adds `import_round_wait_seconds`: how long the mailbox's longest-due, unclaimed import round has waited for a claim. The monitoring stack turns it into a log metric and graphs it per mailbox on the Outlook sync dashboard.
+The mailbox import gives Inbox and Sent earlier initial due times through `import_round_lead_seconds`. The Microsoft refresh path preserves structured status and refusal codes for diagnosis.
 
 ## How it was found
 
@@ -64,8 +56,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+`crates/email/src/outbound/mailbox_pg/test/claim_order.rs` and `progress/test.rs` cover import priority. `crates/fusionauth/src/microsoft/runtime/test.rs` and the authentication repository tests cover refusal handling.
 
 ## Prior art
 
-_not recorded_
+- [#11366](https://github.com/macro-inc/macro/pull/11366): Addressed visibility of new Outlook mail while folder import runs.

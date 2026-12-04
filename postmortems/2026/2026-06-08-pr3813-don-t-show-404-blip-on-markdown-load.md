@@ -7,7 +7,7 @@ crates: []
 paths:
   - "js/app/packages/block-md/component/Block.tsx"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix: don't show 404 blip on markdown load
@@ -16,15 +16,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+A Markdown document could briefly show a 404 while loading.
 
 ## Root cause
 
-_not recorded_
+`BlockMarkdownContent` called `setBlockError('MISSING')` along the load path.
 
 ## Fix
 
-_not recorded_
+`Block.tsx` disables that assignment so the transient load state does not display the missing-document error. The code leaves handling a genuinely missing document unresolved.
 
 ## How it was found
 
@@ -32,8 +32,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

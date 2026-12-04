@@ -7,7 +7,7 @@ crates: []
 paths:
   - "js/app/packages/app/component/UnifiedListView.tsx"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(unified-list): don't refetch on inbox filter
@@ -16,15 +16,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Changing inbox filters could trigger an unnecessary Soup fetch.
 
 ## Root cause
 
-_not recorded_
+The email view option in `UnifiedListView.tsx` depended on the current signal and entity-type filters, which could override the inbox's selected email view.
 
 ## Fix
 
-- Defaulting email view correctly makes it such that inbox doesn't trigger a needless soup refetch. Which makes filtering feel much better.
+`UnifiedListView.tsx` uses the selected `emailView()` for the email view and defaults other views to `all`. This keeps changes to the inbox filters from switching that query option.
 
 ## How it was found
 
@@ -32,8 +32,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

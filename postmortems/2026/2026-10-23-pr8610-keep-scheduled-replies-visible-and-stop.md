@@ -10,7 +10,7 @@ paths:
   - "apps/web/src/features/email-compose/primitives/reply-composer.ts"
   - "apps/web/src/features/email-compose/primitives/send-schedule.test.ts"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(email-compose): keep scheduled replies visible and stop duplicating quoted threads
@@ -19,22 +19,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Scheduled replies could vanish until reload, and sending a reloaded reply could append the quoted thread a second time.
 
 ## Root cause
 
-Two reply bugs, both older than the outbox work:
-
-- **Scheduled replies vanished.** Scheduling a reply reset the composer and marked its draft discarded in the thread state, which hides it for the rest of the session. It only reappeared after a reload, which showed it with its "Scheduled for…" bar.
-- **Quoted threads piled up.** Scheduling or sending a reply appends the quoted thread to the body, skipping it only when the editor already holds a quote node. A reloaded draft keeps that quote as plain blocks, because the server keeps the `macro_quote` class but strips the editor's `data-` markers. Every later schedule or send of that draft appended another copy.
+The inline composer discarded its state after scheduling. Quote detection relied on editor markers that server sanitization removed from the persisted draft.
 
 ## Fix
 
-- `reply-composer.ts`: a successful schedule keeps the composer and its draft, as the new-email composer already does. The reply stays in the thread, locked, with "Scheduled for…" and Cancel.
-- `reply-composer.ts`: delivery saves and sends skip appending the quoted thread when the composer has detected it in the saved body (`form.replyAppended()`).
-- Tests: the schedule-ordering test now expects the reply to keep its confirmed schedule (it previously pinned the reset). A new test sends a reloaded reply and checks that the quote is not appended again; it fails without the fix.
-
-Verified in the browser against dev: a scheduled reply stays visible with its bar, and rescheduling a reloaded reply keeps its quote count unchanged.
+`reply-composer.ts` keeps the scheduled draft visible and locked. It recognizes the quote from the saved body so a restored reply can be sent without appending another quote.
 
 ## How it was found
 
@@ -42,11 +35,8 @@ _not recorded_
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `apps/web/src/features/email-compose/primitives/compose-persistence.test.ts`
-- `apps/web/src/features/email-compose/primitives/send-schedule.test.ts`
+`compose-persistence.test.ts` covers a reloaded reply's quote and `send-schedule.test.ts` checks visible scheduled state.
 
 ## Prior art
 
-_not recorded_
+None found.

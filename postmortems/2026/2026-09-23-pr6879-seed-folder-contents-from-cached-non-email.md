@@ -12,7 +12,7 @@ paths:
   - "apps/web/src/lib/queries/soup/items.ts"
   - "docs/AGENT_GUIDE/surfaces.md"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(drive): seed folder contents from cached non-email membership
@@ -21,15 +21,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+A folder could wait for its server response before showing entries already available in the local index.
 
 ## Root cause
 
-_not recorded_
+The mixed folder query included server-only email entries, so indexed non-email members lacked a path to seed the full list locally.
 
 ## Fix
 
-_not recorded_
+`drive-data-source.ts` enables mixed local reconciliation for folder listings. `graphql/items.ts` seeds and reconciles indexed members while preserving server-only email rows and the full server request.
 
 ## How it was found
 
@@ -37,10 +37,8 @@ _not recorded_
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `apps/web/src/lib/queries/soup/graphql/items.test.ts`
+`queries/soup/graphql/items.test.ts` adds mixed folder cases, including hydrating a never-visited folder before the server response. `docs/AGENT_GUIDE/surfaces.md` records the expected behavior.
 
 ## Prior art
 
-_not recorded_
+None found.

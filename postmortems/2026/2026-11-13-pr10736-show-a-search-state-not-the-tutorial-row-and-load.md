@@ -12,7 +12,7 @@ paths:
   - "apps/web/src/features/email-view/queries/use-email-query.ts"
   - "docs/agent-guide/email.md"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(email): show a search state, not the tutorial row and Load More
@@ -21,17 +21,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Email search could show the inbox tutorial and Load More while the query was too short or still debouncing. A filtered-out result page could also leave no rows and a Load More button.
 
 ## Root cause
 
-_not recorded_
+`EmailList` still used inbox tutorial and paging state during search. Automatic continuation was restricted to searches that needed membership checks.
 
 ## Fix
 
-Email search under 3 characters (the search service's minimum), or still debouncing, listed no rows but kept offering the inbox list's own next page, so Signal showed the Watch tutorial row over a lone Load More button and All mail and Archived showed just the button. While the search field has text the list now shows only search states: no tutorial row, the loading spinner while the search runs, "Keep typing to search" for a short query (the wording channel call search uses), and Load More only for further result pages.
-
-A page of hits that the tab drops on the client (Archived keeps only archived hits) could also leave Load More over no rows; those searches now page on by themselves until a row shows or results run out, which alias and saved-view search already did.
+`EmailList.tsx` uses search state for tutorials and paging, and `EmailEmptyState.tsx` distinguishes short and pending queries. `use-email-query.ts` automatically advances empty filtered pages until it can display a result or runs out of pages.
 
 ## How it was found
 
@@ -39,10 +37,8 @@ _not recorded_
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `apps/web/src/features/email-view/queries/use-email-query.test.ts`
+`apps/web/src/features/email-view/queries/use-email-query.test.ts` covers search paging behavior.
 
 ## Prior art
 
-_not recorded_
+None found.

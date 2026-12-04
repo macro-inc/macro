@@ -12,7 +12,7 @@ paths:
   - "infra/stacks/observability/README.md"
   - "infra/stacks/observability/nixos/publish-image.py"
 severity: internal
-source: backfilled
+source: enriched
 ---
 
 # fix(observability): deploy dev PostgreSQL query monitoring
@@ -21,29 +21,24 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Development PostgreSQL monitoring failed to bootstrap its role and launch the collector with the configured disk size.
 
 ## Root cause
 
-The first live dev PostgreSQL monitoring rollout exposed two bootstrap blockers:
-RDS administrators cannot alter superuser-only role attributes, and the image
-publisher imposed a 30 GiB AMI minimum on a collector configured with a 12 GiB root disk.
+`monitoring-role.sql` attempted role attribute changes unavailable to the managed database administrator. The image publisher also forced a larger root disk minimum than the collector requested.
 
 ## Fix
 
-- Reject privileged monitoring roles without attempting unsupported RDS attribute changes.
-- Grant schema resolution for the statistics extension without application-table SELECT.
-- Inherit the imported image snapshot's minimum root disk size.
-- Record the reviewed images and dev collector deployment configuration.
+`infra/stacks/database-observability/monitoring-role.sql` rejects privileged roles and grants schema usage for statistics views. `infra/stacks/observability/nixos/publish-image.py` inherits the image snapshot's minimum disk size, and the database observability stack adds development deployment settings.
 
 ## How it was found
 
-_not recorded_
+The first live development rollout exposed both bootstrap failures.
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

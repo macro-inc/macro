@@ -7,7 +7,7 @@ crates: []
 paths:
   - "js/app/packages/notifications/notification-platform.ts"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(notifications): notifications should focus on click and close
@@ -16,15 +16,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Clicking a browser notification could leave the app window unfocused and the notification visible.
 
 ## Root cause
 
-_not recorded_
+The browser notification click callback in `notification-platform.ts` only called `openNotification`.
 
 ## Fix
 
-- when clicking browser notification, window should focus and notification should be dismissed
+The click callback calls `window.focus()` before opening the notification target. It closes the notification handle after opening the target.
 
 ## How it was found
 
@@ -32,8 +32,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

@@ -9,7 +9,7 @@ paths:
   - "crates/macro_db_client/migrations/20260930171728_slack_archive_import.sql"
   - "crates/macro_db_client/tests/slack_archive_unique_keys.sql"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(db): support PostgreSQL 14 in Slack archive migration
@@ -18,27 +18,24 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Production migration `20260930171728` stopped with a syntax error near `NULLS`.
 
 ## Root cause
 
-_not recorded_
+The archive import migration used `UNIQUE NULLS NOT DISTINCT`, which PostgreSQL 14 does not support.
 
 ## Fix
 
-Production deployment stops at migration `20260930171728` with `syntax error at or near "NULLS"`. Production is configured for PostgreSQL 14.22, while `UNIQUE NULLS NOT DISTINCT` requires PostgreSQL 15+. Use PostgreSQL 14-compatible uniqueness enforcement so the migration can complete without upgrading the database.
+The migration keeps the ordinary composite constraint and adds a partial unique index on job ID for null channel keys. This preserves uniqueness for both record shapes and keeps the existing conflict target.
 
 ## How it was found
 
-_not recorded_
+The syntax error was reproduced on an isolated PostgreSQL 14.22 instance.
 
 ## Prevention
 
-- Reproduced the original syntax error in an isolated PostgreSQL 14.22 container, then applied the complete repaired Slack archive migration successfully with SQLx using minimal prerequisite tables.
-- Applied the original migration on PostgreSQL 16.0, updated its checksum, and confirmed SQLx accepts the repaired source without replaying it.
-- Passed the uniqueness regression SQL on both PostgreSQL versions.
-- `git diff --check` and `just check` passed.
+`crates/macro_db_client/tests/slack_archive_unique_keys.sql` covers null-key uniqueness, duplicate parts, distinct records, and the conflict target.
 
 ## Prior art
 
-_not recorded_
+None found.

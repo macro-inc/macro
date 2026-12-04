@@ -7,7 +7,7 @@ crates: []
 paths:
   - "js/app/packages/block-call/component/CallRecording/CallRecordingVideo.tsx"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(calls): preview image cors issue
@@ -16,17 +16,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+The call recording player could fail to display its poster because the browser blocked the cross-origin image.
 
 ## Root cause
 
-_not recorded_
+`CallRecordingVideo` used a presigned storage URL directly as the video poster, and that origin lacked the cross-origin resource policy the element needed.
 
 ## Fix
 
-Trying to load the preview image in the video tag was resulting in a CORPS issue since the image is served as S3 presigned url and not cloudfront. S3 doesn't support CORPS
-
-So now we grab the image in the app (where we have bucket level cors supporting it) and loading that into the video tag
+Fetch the poster using CORS and assign an object URL from the returned blob to the video. `CallRecordingVideo.tsx` aborts the request and revokes the object URL on cleanup.
 
 ## How it was found
 
@@ -34,8 +32,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

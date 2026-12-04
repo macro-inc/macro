@@ -7,7 +7,7 @@ crates: []
 paths:
   - "js/lexical-core/markdown-golden.ts"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(md): no fetch for golden bytes
@@ -16,15 +16,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Loading the Markdown golden bytes depended on a fetch that could fail with an HTTP error.
 
 ## Root cause
 
-_not recorded_
+`getMarkdownGoldenBytes` in `js/lexical-core/markdown-golden.ts` obtained the fixture from a URL and returned the cached byte array directly.
 
 ## Fix
 
-_not recorded_
+Dynamically import the bundled `MARKDOWN_GOLDEN` bytes and cache that load. Return a copy to each caller using `slice()`.
 
 ## How it was found
 
@@ -32,8 +32,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

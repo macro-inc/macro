@@ -32,7 +32,7 @@ paths:
   - "docs/AGENT_GUIDE/channels.md"
   - "tooling/notification_sandbox/src/adapters/sandbox_repository.rs"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(notification): speed up read updates and reconcile stale state
@@ -41,17 +41,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Marking notifications read could leave stale unread state in mounted notification and unified list views when the response was empty or partial.
 
 ## Root cause
 
-_not recorded_
+The mutation returned changed rows, while the client mainly revalidated channel lists. The repository could also rewrite rows that needed no status or timestamp change, and shared push keys could be cleared repeatedly.
 
 ## Fix
 
-- Skip entity notification writes that need no state/timestamp change, preserving done state and original read times.
-- Deduplicate iOS push clears and publish with bounded concurrency (the existing feature gate remains unchanged).
-- Reconcile mounted notification/Soup readers after empty or partial entity-mutation responses, preserving loaded pages, dormant feeds, and exact undo IDs.
+The notification repository filters entity updates by the requested transition and missing view time. `ingress.rs` deduplicates push clears and bounds publication concurrency. The frontend revalidates mounted readers while retaining the exact returned IDs for undo.
 
 ## How it was found
 
@@ -59,10 +57,8 @@ _not recorded_
 
 ## Prevention
 
-- Backend: 175 notification tests passed with `clear_ios_push` disabled and enabled.
-- Frontend: 149 tests passed; full TypeScript check and `just check` passed.
-- Chromium with the real normalized-cache worker and mocked responses: stale unread state clears after both empty and partial mutations; undo IDs remain exactly those returned by the mutation.
+`apps/web/src/lib/queries/notification/tests/graphql-revalidation.test.ts` covers mounted reader reconciliation. `crates/notification/src/domain/service/test/status_updates.rs` and `crates/notification/src/outbound/repository/test/state.rs` update notification state coverage.
 
 ## Prior art
 
-_not recorded_
+- [#5741](https://github.com/macro-inc/macro/pull/5741): Earlier entity-level read and done endpoints.

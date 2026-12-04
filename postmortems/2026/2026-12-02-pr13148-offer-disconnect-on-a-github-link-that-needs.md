@@ -10,7 +10,7 @@ paths:
   - "apps/web/src/features/settings/connections/integration-items.tsx"
   - "docs/agent-guide/settings.md"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(settings): offer Disconnect on a GitHub link that needs reauthorization
@@ -19,24 +19,24 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+A user could neither reconnect nor remove a GitHub integration after the stored account was deleted.
 
 ## Root cause
 
-A user whose linked GitHub account was deleted could neither reconnect nor remove the link.
+The needs-reauth Settings state offered only Reconnect, while the callback refused a different account until the existing link had been disconnected.
 
 ## Fix
 
-The Settings GitHub row now shows a menu with Disconnect next to Reconnect when the link needs reauthorization; reconnecting as a different account is refused until the old link is removed.
+`integration-items.tsx` offers Disconnect in the needs-reauth row alongside Reconnect. Removing the stale link lets the user connect another account.
 
 ## How it was found
 
-_not recorded_
+Production status traces showed HTTP 428 with `token_check=rejected`, and the callback returned 409 for a different account.
 
 ## Prevention
 
-Added a test that opens the row's menu in the needs-reauth state and checks Disconnect removes the GitHub connector. `just check`, the settings/connections vitest suite and i18n tests pass. No browser check was done.
+`apps/web/src/features/settings/connections/github-item.test.tsx` checks Disconnect in the needs-reauth state.
 
 ## Prior art
 
-_not recorded_
+- [#8359](https://github.com/macro-inc/macro/pull/8359): Addressed recovery for stale GitHub grants while preserving links.

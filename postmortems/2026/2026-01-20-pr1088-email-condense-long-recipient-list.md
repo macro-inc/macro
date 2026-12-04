@@ -7,7 +7,7 @@ crates: []
 paths:
   - "js/app/packages/block-email/component/BaseInput.tsx"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix[email]: condense long recipient list
@@ -16,15 +16,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Long recipient lists took more than one line in the email composer.
 
 ## Root cause
 
-_not recorded_
+`RecipientList` in `js/app/packages/block-email/component/BaseInput.tsx` did not limit recipient rendering to the available width.
 
 ## Fix
 
-The recipient list now gets truncated to one line
+Replace it with `TruncatedRecipientList`, which measures the available space and keeps the names that fit on one line. Show the remaining count with a “more” suffix.
 
 ## How it was found
 
@@ -32,8 +32,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

@@ -12,7 +12,7 @@ paths:
   - "docs/AGENT_GUIDE/navigation.md"
   - "docs/AGENT_GUIDE/surfaces.md"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(mobile): bring back unified inbox
@@ -21,15 +21,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Mobile navigation showed Home where the unified Notifications view was expected.
 
 ## Root cause
 
-_not recorded_
+The inbox entry and shared route did not select the original Notifications view for touch devices.
 
 ## Fix
 
-_not recorded_
+Use a Notifications label and bell icon in the mobile dock and touch sidebar. Route touch devices to the original Notifications soup view through `componentRegistry.tsx`.
 
 ## How it was found
 
@@ -37,8 +37,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

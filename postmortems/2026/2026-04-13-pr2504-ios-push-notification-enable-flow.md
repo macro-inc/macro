@@ -7,7 +7,7 @@ crates: []
 paths:
   - "js/app/packages/tauri/src/PushNotification.tsx"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix[ios]: push notification enable flow
@@ -16,15 +16,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Enabling iOS push notifications could require more than one click.
 
 ## Root cause
 
-_not recorded_
+`usePushNotifications` depended on permission and token resources updating before the server-registration refetch could use the new token.
 
 ## Fix
 
-Only one click required to enable Push Notifications.
+In `PushNotification.tsx`, register the newly returned token with the notification service directly in the enable flow. Clear persisted state when permission or the token is missing and explicitly re-register rotated tokens on launch.
 
 ## How it was found
 
@@ -32,8 +32,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+- [#1898](https://github.com/macro-inc/macro/pull/1898): Addressed APNS token refresh in the same lifecycle.

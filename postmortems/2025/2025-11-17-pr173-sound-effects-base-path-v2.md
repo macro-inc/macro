@@ -7,7 +7,7 @@ crates: []
 paths:
   - "js/app/packages/app/util/sound.ts"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # Fix/sound effects base path v2
@@ -16,15 +16,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Sound effects used invalid asset URLs when the app base path lacked a trailing slash.
 
 ## Root cause
 
-_not recorded_
+The URL builders in `app/util/sound.ts` appended the sound path directly to `import.meta.env.BASE_URL`. A base of `/app` produced `/appsounds`.
 
 ## Fix
 
-appsounds -> /app/sounds
+Add `getBasePath` to ensure the base ends in a slash. Use it in `_getSoundPath`, `playSound`, and `preloadSound` so the asset directory has the correct separator.
 
 ## How it was found
 
@@ -32,8 +32,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+- [#170](https://github.com/macro-inc/macro/pull/170): Earlier fix for sound URLs in development touched the same URL builder.

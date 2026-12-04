@@ -8,7 +8,7 @@ paths:
   - "rust/cloud-storage/ai_tools/src/search/search_service/content.rs"
   - "rust/cloud-storage/ai_tools/src/search/search_service/name.rs"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(ai): stop per-entity collapse in ContentSearch/NameSearch
@@ -17,15 +17,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+AI search returned only one matching message per channel or email thread.
 
 ## Root cause
 
-_not recorded_
+`ContentSearch` and `NameSearch` requested collapse on `entity_id`, which represents the whole channel or thread for these results.
 
 ## Fix
 
-`ContentSearch`/`NameSearch` passed `collapse: Some(true)`, which collapses results on the OpenSearch `entity_id` field — for channels that key is the channel id and for emails the thread id, so the AI tools returned only one message per channel/thread. Set to `None` so they return every matching message; documents/chats/call records are unaffected since the parent-child join already returns one parent per entity, making the collapse redundant there.
+`search_service/content.rs` and `name.rs` set `collapse` to `None`. Matching messages can now appear independently in the results.
 
 ## How it was found
 
@@ -33,8 +33,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

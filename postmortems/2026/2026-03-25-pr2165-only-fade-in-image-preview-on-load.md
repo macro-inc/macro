@@ -7,7 +7,7 @@ crates: []
 paths:
   - "js/app/packages/core/component/DocumentPreview.tsx"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(style): only fade in image preview on load
@@ -16,15 +16,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Image previews could animate from transparent even when the image query was already ready at mount.
 
 ## Root cause
 
-_not recorded_
+The image element in `ImageCoverStrip` always had an initial opacity of zero and always attached a load handler to fade it in.
 
 ## Fix
 
-_not recorded_
+Capture the query's loading state at mount in `DocumentPreview.tsx` without reading its data. Apply the opacity transition and load handler only when the query initially showed a loading state.
 
 ## How it was found
 
@@ -32,8 +32,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

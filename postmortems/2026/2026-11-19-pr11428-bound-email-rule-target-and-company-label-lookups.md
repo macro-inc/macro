@@ -21,7 +21,7 @@ paths:
   - "crates/crm/src/outbound/companies_repo/test/email_policy/targets.rs"
   - "crates/crm/src/outbound/companies_repo/test/list_companies_for_soup.rs"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(crm): bound email rule target and company label lookups
@@ -30,18 +30,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Validating an email policy or reading a small explicit company batch could scan many unrelated CRM rows.
 
 ## Root cause
 
-Stale statistics could make a 500-rule policy scan 50 million contact or company rows during validation, saving, or preview creation. Shared company-label reads could also scan the team and repeatedly read the viewer's history for a small explicit ID set.
+With stale statistics, the planner could start from broad team predicates instead of the provided IDs. Locking during the lookup also could precede the final team filter.
 
 ## Fix
 
-- Resolve contact/company IDs through fenced primary-key lookups before applying team and visibility filters, including contact-to-parent resolution.
-- Resolve same-team IDs before acquiring parent/contact SHARE locks in sorted order. A locking lateral would lock rows before its outer team filter and sort.
-- For explicit company-ID batches of at most 500, seek the IDs first and then at most one history row through the complete `UserHistory` primary key, requiring exact equality. Wider Soup inputs retain their previous set-based arm; the page limit does not cap the input array. Preserve duplicates-as-a-set, visibility, sorting, cursors, domains, and view timestamps.
-- Regenerate the five SQLx entries and cover target authorization, lock scope, live target changes, and company-list set semantics. No index, migration, API, flag, or activation change.
+Fence primary-key lookups before applying team and visibility filters. Resolve authorized targets before taking sorted locks, and scope history reads to the matched company IDs.
 
 ## How it was found
 
@@ -49,8 +46,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+Added lookup coverage in `companies_repo/test/email_policy/targets.rs` and `companies_repo/test/list_companies_for_soup.rs`.
 
 ## Prior art
 
-_not recorded_
+None found.

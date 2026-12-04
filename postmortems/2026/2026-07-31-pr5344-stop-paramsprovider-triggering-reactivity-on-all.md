@@ -9,7 +9,7 @@ paths:
   - "apps/web/src/lib/core/component/ParamsProvider.test.tsx"
   - "apps/web/src/lib/core/component/ParamsProvider.tsx"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(core): stop ParamsProvider triggering reactivity on all url params changes
@@ -18,17 +18,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Changing any URL parameter reran consumers of unrelated parameters.
 
 ## Root cause
 
-_not recorded_
+`ParamsProvider` exposed a single shallow-merged parameter accessor, so all consumers subscribed to changes in the object.
 
 ## Fix
 
-Fixes ParamsProvider to expose per-param accessors instead of one shallow-merged object, preventing *ALL* url param changes from retriggering downstream effects.
-
-Also adds a scoped navigation value bumping for goToLocationFromParams, so imperative navigation still reruns consumers for explicitly targeted params even when the value is unchanged.
+Expose stable per-key accessors in `ParamsProvider.tsx`. Increment version counters for keys targeted by `goToLocationFromParams` so repeated imperative navigation can retrigger those consumers.
 
 ## How it was found
 
@@ -36,10 +34,8 @@ _not recorded_
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `apps/web/src/lib/core/component/ParamsProvider.test.tsx`
+`ParamsProvider.test.tsx` covers isolated parameter reactivity and repeated imperative navigation.
 
 ## Prior art
 
-_not recorded_
+None found.

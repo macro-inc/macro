@@ -10,7 +10,7 @@ paths:
   - "js/app/packages/app/index.css"
   - "js/app/packages/block-md/component/DispatchAgentMenu.tsx"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(channel): misaligned rails
@@ -19,7 +19,7 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+The layout rails were misaligned.
 
 ## Root cause
 
@@ -27,10 +27,7 @@ _not recorded_
 
 ## Fix
 
-- **dechud**
-- **cleanup**
-- **no line**
-- **remove message mrgin**
+`SidePanel.tsx` reduces the maximum side-panel width from 440 to 380 pixels, and `TaskListHeader.tsx` removes the bottom border. `app/index.css` removes the desktop message margin, and `DispatchAgentMenu.tsx` drops the branch-copy hotkey label.
 
 ## How it was found
 
@@ -38,8 +35,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

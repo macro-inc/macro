@@ -27,7 +27,7 @@ paths:
   - "js/app/packages/core/component/References.tsx"
   - "js/app/packages/core/component/UserTooltip.tsx"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix: open in same or new split behavior
@@ -36,23 +36,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+The create menu and other entity actions used different rules for replacing the current split or opening a new one.
 
 ## Root cause
 
-_not recorded_
+`Launcher.tsx`, the command menu, and unified-list handlers made separate replace-or-insert decisions.
 
 ## Fix
 
-This PR updates the handling of opening blocks in the same or new split.
-
-- Adds a new method to `useSplitLayout` and layout manager called `openWithSplit` that handles calling replace or insert depending on preference or if there is no capacity. This replaces some (not all) the current usage of `replaceOrInsertSplit`, `insertSplit`, and `replaceSplit`
-- Adds `canAppendSplit` to layout manager to check whether there is enough space for another split to be added to the layout
-- Adds a `shift+enter` hotkey to `useSoupViewHotkeys` to open the focused entity in a new split 
-- Updates `References` to open items in a new split
-- Updates channel attachments to open in a new split
-- Updates the create menu to create the new entity/block in the same split
-- Replaces use of `opt` and `altKey` with `shift` and `shiftKey` to reverse the open operation (reverse of replace/new depending on default)
+Add `openWithSplit` and `canAppendSplit` to centralize the opening decision and account for available space. Default creation to the current split, prefer new splits for references and channel attachments, and use Shift to reverse the choice. Add Shift+Enter for opening the selected unified-list item in a new split.
 
 ## How it was found
 
@@ -60,8 +52,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

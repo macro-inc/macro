@@ -32,7 +32,7 @@ paths:
   - "js/app/packages/service-storage/client.ts"
   - "js/app/tsconfig.json"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix: source resolver broken opening blocks + deprecate start/html/color blocks
@@ -41,24 +41,24 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Clicking an HTML document failed to open its block.
 
 ## Root cause
 
-_not recorded_
+HTML had a block type but no corresponding registry entry. The source resolution path also accessed `syncServiceEnabled` without a null check.
 
 ## Fix
 
-this was caused by click an html document and a) block registry not having html block info despite us having html block defined and b) us not using null check for `syncServiceEnabled`. i remove the html-block references completely as well as deprecated start and color block. the html file will still have its html icon but on click it will convert to code which is acceptable behavior
+The patch removes the obsolete HTML, start, and color block references from the web app. `allBlocks.ts` maps HTML files to the code block, keeping their HTML icon. The source resolution path also guards the `syncServiceEnabled` lookup.
 
 ## How it was found
 
-_not recorded_
+Clicking an HTML document exposed the block-opening failure.
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

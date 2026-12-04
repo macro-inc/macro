@@ -8,7 +8,7 @@ crates:
 paths:
   - "apps/web/src/features/channel/sidebar/channels-recent-widget.tsx"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(sidebar): channel widget scroll gradient
@@ -21,11 +21,11 @@ _not recorded_
 
 ## Root cause
 
-_not recorded_
+The recent channels widget did not track whether its list had content above or below the visible area.
 
 ## Fix
 
-_not recorded_
+`channels-recent-widget.tsx` computes top and bottom overflow from the scroll position. It schedules updates on animation frames and uses those values to show scroll gradients.
 
 ## How it was found
 
@@ -33,8 +33,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

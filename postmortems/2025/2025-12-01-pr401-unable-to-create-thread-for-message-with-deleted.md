@@ -7,7 +7,7 @@ crates: []
 paths:
   - "js/app/packages/block-channel/component/Message/MessageContainer.tsx"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix: Unable to create thread for message with deleted reply
@@ -16,15 +16,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Trying to reply to a channel message whose existing replies had all been deleted did nothing.
 
 ## Root cause
 
-_not recorded_
+`shouldShowFirstReply` in `MessageContainer.tsx` checked whether `threadChildren` was absent. A defined empty array failed that check even though it had no remaining replies.
 
 ## Fix
 
-When trying to reply to a message with no active replies but deleted replies, it wouldn't do anything. This was just a bad check because sometimes the `threadChildren` array could be defined but empty
+`shouldShowFirstReply` now checks `threadChildren?.length`. Both missing and empty child lists allow the first-reply UI to appear when the thread view has an active reply.
 
 ## How it was found
 
@@ -32,8 +32,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

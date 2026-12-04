@@ -25,7 +25,7 @@ paths:
   - "packages/lexical-core/node-list.ts"
   - "packages/lexical-core/nodes/DocumentMentionNode.ts"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(calendar): support mentions in event descriptions
@@ -34,19 +34,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Calendar descriptions lacked mention support, and inserting a document mention could suspend and remount the calendar on a cold query.
 
 ## Root cause
 
-_not recorded_
+The description used a textarea, and the mention-capable editor depended on a suspending system-skills read when adding a document mention.
 
 ## Fix
 
-- replace the calendar description textarea with the same mention-capable editor used by email
-- expose email’s full mention source set in calendar descriptions: people, documents/agents/tasks, channels, companies, emails, and dates
-- export all mentions as email-compatible HTML, converting document-like entities into portable Macro links without adding people as guests
-- avoid a cold system-skills query read suspending and remounting the calendar when a document mention is inserted
-- share the mention-to-link conversion with email to keep both paths consistent
+Use the email mention-capable editor for calendar descriptions and share the mention-to-link conversion in `prepareEmailBody.ts`. Produce email-compatible HTML and avoid the cold system-skills suspension.
 
 ## How it was found
 
@@ -54,13 +50,8 @@ _not recorded_
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `apps/web/src/features/calendar/utils/calendar-description.test.ts`
-- `apps/web/src/lib/core/component/LexicalMarkdown/utils.test.ts`
-- `apps/web/src/lib/core/component/LexicalMarkdown/utils/convertDocumentMentionsToLinks.test.ts`
-- `apps/web/src/lib/queries/storage/system-skills.test.tsx`
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

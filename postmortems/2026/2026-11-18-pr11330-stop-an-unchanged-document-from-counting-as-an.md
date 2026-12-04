@@ -14,7 +14,7 @@ paths:
   - "packages/collaboration/src/collab/engine.test.ts"
   - "packages/collaboration/src/collab/engine.ts"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(markdown): stop an unchanged document from counting as an edit
@@ -23,34 +23,24 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Opening an API-created document could change its Updated time and create an edited activity without changing its content.
 
 ## Root cause
 
-Opening a document created through the API could move its Updated time, and log an `edited` activity, for whoever opened it. Every write of the editor's state adds two derived fields: `searchText` on each top-level block (builds with `ENABLE_MARKDOWN_SEARCH_TEXT`, today development builds such as dev.macro.com) and the markdown version stamp on the root (every build). A body created through the API stores neither, so a write of its unchanged state wrote them on their own, and the sync service counts any change to the stored state as an edit.
-
-The trigger seen on dev was not reproduced on purpose. Two opens wrote `searchText` alone, and seven instrumented attempts to make that recur failed. What reproduces the write every time is a local update that dirties nodes without changing them. Registering a node transform on a loaded editor makes one, because Lexical marks every node of that type dirty; a plugin that mounts after the document loaded does exactly that. On dev's current bundle that update sent `searchText` for all three blocks of an API document plus the version stamp, and moved its Updated time. This change guards the one place every write passes through, so the symptom is prevented on every path whatever the trigger.
+The editor wrote newly derived `searchText` and the markdown version stamp into otherwise unchanged stored state. The sync service interpreted that write as an edit.
 
 ## Fix
 
-A write is now built against the state stored in Loro. A derived field keeps its stored value, including none, unless the content it derives from changed:
-
-- a block's `searchText` changes only when that block's content changed, or when a stored value no longer matches the block's text (concurrent edits to one block merge its text but keep one peer's `searchText`); a block that stores none keeps none;
-- the root's `documentMetadata` changes only when something in the document changed (a block, the block order, or a root field). The stamp then goes out with the next real edit.
-
-To keep a keystroke cheap, the update listener records the top-level blocks each update dirties, and a write compares only those blocks with their stored copies. Lexical marks every ancestor of a changed node dirty, so an edit anywhere in a block marks the block.
+Track changed blocks in `CollabProvider.tsx` and compare them against the stored content before writing. Preserve stored derived fields on unchanged content so metadata-only differences don't look like a body edit.
 
 ## How it was found
 
-_not recorded_
+The PR body records two dev opens writing only derived fields and a local reproduction using a dirty update without a content change.
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `apps/web/src/lib/core/component/LexicalMarkdown/loroSyncState.test.ts`
-- `packages/collaboration/src/collab/engine.test.ts`
+`loroSyncState.test.ts` covers keeping stored state for unchanged blocks.
 
 ## Prior art
 
-_not recorded_
+None found.

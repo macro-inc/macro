@@ -9,7 +9,7 @@ paths:
   - "js/app/packages/app/component/next-soup/soup-view/soup-view.tsx"
   - "js/app/packages/app/component/split-layout/layoutManager.ts"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(layout): add tab titles to split view, fix tab title reconcile bug
@@ -18,16 +18,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Split-view tab titles could be missing or stale after reconciliation.
 
 ## Root cause
 
-_not recorded_
+Soup views did not register their display name on the split handle, and `layoutManager.ts` could retain an obsolete name for a replaced split.
 
 ## Fix
 
-- **fix(layout): add tab titles to split view, fix tab title reconcile bug**
-- **add meta to lambda**
+`soup-view.tsx` sets the split display name and `layoutManager.ts` clears the superseded name during reconciliation. The app-route Lambda marks the server-rendered title for the client and escapes the document title as HTML text.
 
 ## How it was found
 
@@ -35,8 +34,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+- [#171](https://github.com/macro-inc/macro/pull/171): Addressed an earlier split-layout reconciliation issue.

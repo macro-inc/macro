@@ -10,7 +10,7 @@ paths:
   - "apps/web/src/features/agents-view/components/AgentsSidebar.test.tsx"
   - "apps/web/src/features/agents-view/components/AgentsSidebar.tsx"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(agents): focus the composer after New → Conversation
@@ -19,18 +19,18 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Choosing Conversation from the Agents sidebar New menu left keyboard focus on the menu
+trigger instead of the composer.
 
 ## Root cause
 
-Choosing Conversation from the Agents sidebar's New menu left focus on the New button, so typing went nowhere. The menu ran its action in a microtask, before Kobalte closed the menu and returned focus to its trigger, which took focus back from the composer.
-
-MACRO-4968
+The action ran in a microtask before Kobalte restored focus to the trigger during close.
 
 ## Fix
 
-- The New menu records the chosen action and runs it from `onCloseAutoFocus`, skipping the return to the trigger, as the Tasks New menu already does. This covers every New choice (Conversation, Work agent, Coding agent, Routine).
-- A test opens the menu, picks each choice, and checks that focus stays where the action put it. The sidebar test turns off menu motion so the menu can close in jsdom.
+`apps/web/src/features/agents-view/components/AgentsSidebar.tsx` records the chosen
+action and runs it from `onCloseAutoFocus`. It prevents focus restoration to the trigger
+when an action handles focus.
 
 ## How it was found
 
@@ -38,11 +38,10 @@ _not recorded_
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `apps/web/src/features/agents-view/components/AgentCreateMenu.test.tsx`
-- `apps/web/src/features/agents-view/components/AgentsSidebar.test.tsx`
+`apps/web/src/features/agents-view/components/AgentCreateMenu.test.tsx` checks focus
+after each New choice. The sidebar test disables menu motion so the close can complete
+in the fixture.
 
 ## Prior art
 
-_not recorded_
+None found.

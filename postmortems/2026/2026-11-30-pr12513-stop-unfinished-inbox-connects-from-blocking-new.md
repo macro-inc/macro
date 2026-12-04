@@ -52,7 +52,7 @@ paths:
   - "services/authentication_service/src/outbound/microsoft/repository.rs"
   - "services/authentication_service/src/outbound/microsoft/repository/test.rs"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(email): stop unfinished inbox connects from blocking new ones
@@ -61,28 +61,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Abandoned inbox consent attempts could prevent the user from starting another connection until the next day.
 
 ## Root cause
 
-Every Gmail or Outlook connect stores a pending attempt, removed when the provider sends the browser back. A consent page that is closed, or that stops on the provider's own page, never comes back, so its attempt counted against the connect cap for 24 hours even though it stops being usable after 10 minutes (Outlook) or an hour (Gmail). After a few abandoned Outlook sign-ins a person could not connect Outlook until the next day, and the error never said when.
-
-The two providers also counted differently: Outlook refused at 5 attempts of any provider, refused ones included, while Gmail refused at 10 (a temporary raise for testing that was never put back) and skipped refused ones. With 5 to 9 pending attempts, Outlook said "Too many inbox connections in progress" while Gmail still connected.
+Unusable attempts counted against the cap until delayed cleanup. Gmail and Outlook also counted attempts and refusals differently.
 
 ## Fix
 
-Both inbox inits now start their attempt through one function, `begin_inbox_link`, in one transaction under the per-user advisory lock Outlook already took:
-
-```
-lock owner ──► release this provider's attempts that never came back
-           ──► cap check: the 5th newest counted attempt (24 h, not refused)?
-                 yes ─► refuse, retry_at = its created_at + 24 h
-                 no  ─► insert the new attempt
-```
-
-"Never came back" is an Outlook attempt not yet claimed by its callback, or a Google attempt with no linked address yet. Rows a callback holds locked are skipped (`SKIP LOCKED`), so a consent being completed at that moment is not released under it. Attempts that came back (being finished by `/email/init`, or waiting for their Google identity link to be released) are kept.
-
-The trade-off: a person has at most one unfinished attempt per provider, so an older consent tab can no longer finish once a newer connect started. That tab now returns to the app with a clear "expired, connect again" instead of a raw error page. The cap still bounds what one account can hold (stored attempts, and consent links that work in any browser); repeated connects of one provider can no longer grow that set at all.
+The authentication service starts both providers' attempts through the shared lifecycle policy and expires or replaces unusable attempts. `EmailAuth.tsx` and the email-link client handle expired returns and explain when new attempts can start.
 
 ## How it was found
 
@@ -90,13 +77,8 @@ _not recorded_
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `apps/web/src/features/auth/tests/inbox-link-deep-link.test.tsx`
-- `apps/web/src/lib/core/email-link/native-link.test.ts`
-- `apps/web/src/lib/service-clients/service-auth/pending-links-refusal.test.ts`
-- `apps/web/tests/email-e2e/ledger/manifest/settings.ts`
+`in_progress_user_link/test.rs` and authentication link-state and callback tests cover attempt expiry and refusal. The web inbox-link and pending-links tests cover user-facing outcomes.
 
 ## Prior art
 
-_not recorded_
+- [#11453](https://github.com/macro-inc/macro/pull/11453): Earlier cleanup work for an identity link created by a refused inbox connection.

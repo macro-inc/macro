@@ -7,7 +7,7 @@ crates: []
 paths:
   - "js/app/packages/app/component/next-soup/filters/configs.ts"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix[soup]: allow multiple inbox fiters to be applied
@@ -16,15 +16,16 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+The Soup inbox could only select one entity-type filter at a time.
 
 ## Root cause
 
-_not recorded_
+`createSoupFilters` set `allowMultiple` to false for the `entity-type` group.
 
 ## Fix
 
-_not recorded_
+`js/app/packages/app/component/next-soup/filters/configs.ts` enables multiple selections
+for that group. More than one entity type can remain selected.
 
 ## How it was found
 
@@ -32,8 +33,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

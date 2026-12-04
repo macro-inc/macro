@@ -16,7 +16,7 @@ paths:
   - "apps/web/src/lib/service-clients/service-storage/graphql/generated/graphql.ts"
   - "apps/web/src/lib/service-clients/service-storage/graphql/soup.graphql"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(soup-cache): select notification entityType without an alias
@@ -25,46 +25,30 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Soup backfill could repeatedly fetch pages containing notifications, and marking a
+notification seen or done could fail to update the corresponding item.
 
 ## Root cause
 
-`SoupNotificationStateFields` selected `entityType: targetEntityType`. The
-Soup cache adapter stores selected fields under their schema name, then
-reads `entityType`, so every cached notification looked incomplete. Any
-SoupBackfill page with a notification was rejected and refetched forever
-("SoupBackfill page contains an incomplete required cache projection"),
-and marking a notification seen or done stopped updating its item.
-
-Fixing the query in the web bundle reaches desktop users right away: the
-desktop app runs the adapter from its native binary, which only changes
-with a desktop release. The adapter now also reads `targetEntityType` in
-a separate change.
+`SoupNotificationStateFields` aliased `targetEntityType` as `entityType`. The cache
+adapter stores fields by schema name, so the required `entityType` remained absent.
 
 ## Fix
 
-- Select `entityType` and `targetEntityType` as separate fields.
-- Map notifications from `targetEntityType`, which also covers external
-  chats.
-- Regenerate the GraphQL client and update the notification fixtures.
-
-Watch it: `service:web-app env:prod "incomplete required cache projection"`.
+`apps/web/src/lib/service-clients/service-storage/graphql/soup.graphql` selects both
+fields independently. `graphql-soup.ts` maps the app notification from
+`targetEntityType` while the cache receives its required schema field.
 
 ## How it was found
 
-_not recorded_
+Backfill logged an incomplete required cache projection for pages with notifications.
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `apps/web/src/features/home/work-feed/tests/wire.ts`
-- `apps/web/src/lib/graphql-cache/worker/browser-test/parking-harness.ts`
-- `apps/web/src/lib/queries/channel/unread-cache.test.ts`
-- `apps/web/src/lib/service-clients/service-storage/graphql-channel-list-updates.test.ts`
-- `apps/web/src/lib/service-clients/service-storage/graphql-notification-receipt.test.ts`
-- `apps/web/src/lib/service-clients/service-storage/graphql-soup.test.ts`
+`apps/web/src/lib/service-clients/service-storage/graphql-soup.test.ts`,
+`graphql-notification-receipt.test.ts`, and `graphql-channel-list-updates.test.ts`
+update notification fixtures to exercise both type fields.
 
 ## Prior art
 
-_not recorded_
+None found.

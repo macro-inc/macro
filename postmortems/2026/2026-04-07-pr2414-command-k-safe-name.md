@@ -8,7 +8,7 @@ paths:
   - "js/app/packages/core/context/quickAccess/QuickAccessProvider.tsx"
   - "js/app/packages/queries/soup/transform-utils.ts"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix: command k safe name
@@ -17,15 +17,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Untitled notes and tasks appeared with blank names in Command K and mentions.
 
 ## Root cause
 
-_not recorded_
+`historyItemToEntity` sent the raw history name to `formatDocumentName` without supplying a fallback for an empty name.
 
 ## Fix
 
-fixes a temp regression where we show the empty string instead of "new note"/"new task" etc. in command k/mentions
+Pass the history item's type, file type, and subtype to `itemToSafeName` before formatting it in `QuickAccessProvider.tsx`. The helper supplies the default name for an untitled item.
 
 ## How it was found
 
@@ -33,8 +33,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

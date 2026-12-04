@@ -7,7 +7,7 @@ crates: []
 paths:
   - "js/app/packages/ui/components/Panel.tsx"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(panel): random zero header height on safari
@@ -16,15 +16,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Safari could report zero height for a panel header.
 
 ## Root cause
 
-_not recorded_
+`PanelHeader` in `js/app/packages/ui/components/Panel.tsx` set a minimum height without a full-height rule.
 
 ## Fix
 
-https://github.com/user-attachments/assets/f24ff254-4566-4994-9f03-45c0f86f8533
+The header adds `h-full` alongside its minimum height. The header can take the available height of its container.
 
 ## How it was found
 
@@ -32,8 +32,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

@@ -7,7 +7,7 @@ crates: []
 paths:
   - "rust/cloud-storage/tools/xtask/crates/xtask_local/src/local/mod.rs"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(local): ensure kafka is running in dev and local mode
@@ -16,15 +16,17 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Kafka was missing when bringing up the reduced development infrastructure stack.
 
 ## Root cause
 
-_not recorded_
+`bring_up_infra` listed Redis and LocalStack in its explicit service selection and
+omitted Kafka.
 
 ## Fix
 
-_not recorded_
+`rust/cloud-storage/tools/xtask/crates/xtask_local/src/local/mod.rs` adds Kafka to the
+selected services. The local infrastructure startup now includes the broker.
 
 ## How it was found
 
@@ -32,8 +34,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

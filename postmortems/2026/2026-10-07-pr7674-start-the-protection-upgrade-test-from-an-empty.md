@@ -8,7 +8,7 @@ crates:
 paths:
   - "crates/forms/src/outbound/pg_forms_repo/test/protections.rs"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(forms): start the protection-upgrade test from an empty public schema
@@ -17,26 +17,25 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+The Rust test job on main failed the forms protection upgrade test with a missing migration version.
 
 ## Root cause
 
-_not recorded_
+CI cloned tests from a pre-migrated template. The protection upgrade test disables automatic migrations and replays an earlier migration sequence, which conflicted with the inherited schema.
 
 ## Fix
 
-Fixes the Rust `test` job on main. #7588 made CI clone every `#[sqlx::test]` database from a pre-migrated `template1`; the new forms test `protection_upgrade_refuses_legacy_retyped_metadata_without_freezing_it` (`migrations = false`, from #7478) replays migrations up to a version itself, so it failed with `VersionMissing(20261006165503)`. It now starts from an empty `public` schema, like the other self-schema tests.
-
-Validation: all 212 `forms` tests pass against Postgres 18 with both a vanilla and a pre-migrated `template1`; this was the only `migrations = false` test on main without the reset.
+`protections.rs` recreates an empty public schema within the test database before replaying migrations. The test now controls its starting schema with either CI template.
 
 ## How it was found
 
-_not recorded_
+The main Rust job reported `VersionMissing(20261006165503)` for the forms test.
 
 ## Prevention
 
-_not recorded_
+`crates/forms/src/outbound/pg_forms_repo/test/protections.rs` resets the schema in `protection_upgrade_refuses_legacy_retyped_metadata_without_freezing_it`.
 
 ## Prior art
 
-_not recorded_
+- [#7588](https://github.com/macro-inc/macro/pull/7588): switched CI to a pre-migrated test database template.
+- [#7478](https://github.com/macro-inc/macro/pull/7478): added the self-migrating protection upgrade test.

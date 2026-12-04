@@ -8,7 +8,7 @@ paths:
   - "infra/stacks/cloud-storage-service/docx-unzip-handler-lambda.ts"
   - "infra/stacks/document-text-extractor/document-text-extractor.ts"
 severity: internal
-source: backfilled
+source: enriched
 ---
 
 # fix(lambda): rename infra
@@ -21,11 +21,11 @@ _not recorded_
 
 ## Root cause
 
-_not recorded_
+The `ZIP_LOCATION` constants for the DOCX unzip and document text extraction Lambdas still pointed to kebab-case artifact directories after their build outputs switched to snake case.
 
 ## Fix
 
-Somehow the just build lambdas have been renamed from kebab case to snake case. This pr updates the infra to reflect the current naming
+`docx-unzip-handler-lambda.ts` reads the ZIP from `docx_unzip_handler`. `document-text-extractor.ts` reads it from `document_text_extractor`, matching the build output names.
 
 ## How it was found
 
@@ -33,8 +33,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

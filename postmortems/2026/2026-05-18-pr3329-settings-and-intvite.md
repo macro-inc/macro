@@ -8,7 +8,7 @@ paths:
   - "js/app/packages/app/component/app-sidebar/sidebar.tsx"
   - "js/app/packages/core/constant/SettingsState.tsx"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(ui): settings and intvite
@@ -17,15 +17,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Using the Settings action while the split was already open did not bring it into focus.
 
 ## Root cause
 
-_not recorded_
+In `core/constant/SettingsState.tsx`, `useSettingsState` returned early when Settings was already open.
 
 ## Fix
 
-https://github.com/macro-inc/macro/pull/3289
+Open Settings through `openWithSplit` with activation enabled. Remove the separate Invite action from `app-sidebar/sidebar.tsx`.
 
 ## How it was found
 
@@ -33,8 +33,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

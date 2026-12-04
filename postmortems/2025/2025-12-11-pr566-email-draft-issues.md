@@ -15,7 +15,7 @@ paths:
   - "js/app/packages/block-email/util/getHeaderValue.spec.ts"
   - "js/app/packages/block-email/util/getHeaderValue.ts"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix: email draft issues
@@ -24,17 +24,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Saved replies could be missing when the email composer opened before thread data had loaded. Clearing a draft's content also left its saved draft behind.
 
 ## Root cause
 
-_not recorded_
+`Email.tsx` built the reply draft map from a one-time `untrack(threadData)` read. In `BaseInput.tsx`, collecting no draft returned an error without deleting a previously saved draft.
 
 ## Fix
 
-There was email logic that relied on non-reactive, immediate availability of data, which our new query pattern broke.
-
-This has been fixed, and the draft saving logic has been cleaned up.
+Populate the map when `threadQuery` settles, using `replying_to_id`, and gate reply rendering on `draftsSettled`. In `BaseInput.tsx`, delete a saved draft when its contents become empty and await draft deletion and reset after a successful send.
 
 ## How it was found
 
@@ -42,10 +40,8 @@ _not recorded_
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `js/app/packages/block-email/util/getHeaderValue.spec.ts`
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

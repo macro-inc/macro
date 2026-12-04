@@ -13,7 +13,7 @@ paths:
   - "js/app/packages/ui/components/Keyboard.tsx"
   - "js/app/packages/ui/index.ts"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(ui): toasts, settings
@@ -26,11 +26,11 @@ _not recorded_
 
 ## Root cause
 
-_not recorded_
+`Root` mounted the toast region on mobile unconditionally. The settings opener used `replaceOrInsertSplit`.
 
 ## Fix
 
-_not recorded_
+`Root.tsx` gates mobile toasts on `ENABLE_MOBILE_TOAST`. `SettingsState.tsx` opens settings with `insertSplit`, and `Shortcuts.tsx` takes over the shortcut definitions and rendering.
 
 ## How it was found
 
@@ -38,8 +38,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

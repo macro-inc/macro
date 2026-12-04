@@ -8,7 +8,7 @@ paths:
   - "infra/packages/shared/src/macro_notify.ts"
   - "infra/stacks/cloud-storage-service/index.ts"
 severity: internal
-source: backfilled
+source: enriched
 ---
 
 # fix[callkit]: remove duplicate notification service stack
@@ -17,15 +17,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+The cloud-storage Pulumi stack declared a duplicate notification-service stack reference for CallKit configuration.
 
 ## Root cause
 
-_not recorded_
+`infra/stacks/cloud-storage-service/index.ts` called `getMacroNotify()` for the queue outputs, then constructed a second reference to read the APNs VoIP platform ARN.
 
 ## Fix
 
-_not recorded_
+`infra/packages/shared/src/macro_notify.ts` exposes the VoIP ARN from the existing reference. The consumer reads the ARN and the queue outputs in the same call.
 
 ## How it was found
 
@@ -33,8 +33,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

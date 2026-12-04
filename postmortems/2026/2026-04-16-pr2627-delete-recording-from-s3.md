@@ -11,7 +11,7 @@ paths:
   - "rust/cloud-storage/call/src/outbound/pg_call_repo.rs"
   - "rust/cloud-storage/call/src/outbound/s3_recording_storage.rs"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(call): delete recording from s3
@@ -20,15 +20,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Deleting a call record could leave its recording object in storage.
 
 ## Root cause
 
-_not recorded_
+The repository deletion returned no recording key and the call service had no recording deletion operation to invoke.
 
 ## Fix
 
-_not recorded_
+Return `recording_key` from the database delete in `pg_call_repo.rs`. Add deletion to the recording storage port and S3 adapter, and have the service attempt cleanup and log storage errors independently of the row deletion.
 
 ## How it was found
 
@@ -36,8 +36,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

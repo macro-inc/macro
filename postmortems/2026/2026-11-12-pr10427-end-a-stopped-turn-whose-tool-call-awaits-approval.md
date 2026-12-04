@@ -17,7 +17,7 @@ paths:
   - "crates/mcp_toolset/src/toolset.rs"
   - "crates/mcp_toolset/src/toolset/test.rs"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(agents): end a stopped turn whose tool call awaits approval
@@ -26,37 +26,24 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Stop could leave an agent turn running while a tool call waited for owner approval.
 
 ## Root cause
 
-A teammate other than the owner can ask an in-process agent to act as the owner. The tool call is then held for the owner's approval. If Stop was pressed while it was held, the turn didn't end. Only Decline ended it, or the 300 s stall watchdog. The agent loop cancels cooperatively and waits for running tools, and neither path that can hold a call watched the turn's cancel token:
-
-- Macro's native tools, gated in-process by `GatedToolSet`.
-- Code mode's `ExecuteCode` and other harness-internal tools, which the in-process agent calls over MCP through `RemoteMcpToolSet`. Here the hold sits server-side, in code mode's `approve_run`, and it ends only when the client cancels the request.
-
-Found while testing #10311 end to end.
+The loop awaited running tools, but neither the in-process approval hold nor the remote call watched the turn's cancellation token.
 
 ## Fix
 
-- `mcp_toolset`: `RemoteMcpToolSet::dispatch_tool_call` races the call against `request_context.cancel`. rmcp sends `notifications/cancelled` when a call is dropped, so the server's request token fires and `approve_run` gives up. That drops its hold, and the existing `CancelOnDrop` resolves the approval row as `cancelled`. The resolved frame is announced, so the "Approval needed" card does not linger. `ReleaseHeldCallsOnTurnEnd` (agent_harness) also releases anything still pending when the turn ends.
-- Stop also cancels an `ExecuteCode` program that is already running past approval. The harness's internal MCP server hands the request token to code mode, and code mode cancels the execution with it.
-- For external MCP servers, Stop abandons a call the server may already have carried out. The model is told: "Stopped before the tool replied; the server may still have completed it." That way it doesn't assume nothing happened and repeat the work.
-- `agent_inmem`: `check_unless_cancelled` races the gate against the cancel token at both native-tool sites, `GatedToolSet` and the reviewed user-tool authorizer. `GatedToolSet` also refuses a call when the turn was cancelled before dispatch. That covers a verdict that lands just before Stop.
-- Tests:
-  - A duplex rmcp server whose tool waits for cancellation: the call returns the stop message on cancel, the server sees the cancellation, and a second call on the same session still works.
-  - `GatedToolSet` with a held gate: it returns the cancel refusal.
-  - `OwnerApprovalGate` over the in-memory store: dropping a held check leaves the approval `cancelled`, and a later Approve gets `NotPending`.
-- Docs: gotchas in `crates/agent_inmem/AGENTS.md` and `crates/mcp_toolset/AGENTS.md`.
+Race native approval and remote MCP dispatch against cancellation in `rig_engine.rs` and `mcp_toolset/src/toolset.rs`. Abandoning the waiting call cancels its approval and lets the stopped turn finish.
 
 ## How it was found
 
-_not recorded_
+End-to-end testing of the approval workflow exposed the stuck turn.
 
 ## Prevention
 
-_not recorded_
+`crates/agent_inmem/src/outbound/approval_gate/test.rs` and `outbound/rig_engine/test.rs` check cancellation and rejection of approval after the turn ends.
 
 ## Prior art
 
-_not recorded_
+- [#10311](https://github.com/macro-inc/macro/pull/10311): End-to-end coverage for it exposed the held-call stop failure.

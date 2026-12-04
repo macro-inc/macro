@@ -7,7 +7,7 @@ crates: []
 paths:
   - "js/app/packages/entity/src/composed/ListEntity.tsx"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(mobile): only condense single channel-message stacks
@@ -16,17 +16,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+On mobile, a single notification stack for a reply or mention could lose context when condensed into an entity row.
 
 ## Root cause
 
-_not recorded_
+`ListEntity.tsx` selected the condensed layout based on stack count alone.
 
 ## Fix
 
-Previously, any single mobile notification stack collapsed into the condensed entity row layout. That's the right behavior for "new messages" in a channel — the channel entity preview already conveys the gist — but it hides per-stack context for replies, mentions, and other notification types when they happen to be the only stack.
-
-Now we only condense single-stack groups when the stack type is `channel_message_send`; everything else renders as a stack.
+`ListEntity` condenses a single stack only when its type is `channel_message_send`. A lone reply, mention, or other notification retains the stack layout.
 
 ## How it was found
 
@@ -34,8 +32,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

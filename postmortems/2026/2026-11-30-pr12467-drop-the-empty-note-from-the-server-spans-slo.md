@@ -9,7 +9,7 @@ paths:
   - "infra/k8s/observability/cluster/manifests/prod/grafana/Deployment-grafana.yaml"
   - "infra/stacks/observability/nixos/grafana-provisioning/slo/dashboards.nix"
 severity: internal
-source: backfilled
+source: enriched
 ---
 
 # fix(observability): drop the empty note from the server spans SLO table
@@ -18,17 +18,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+The SLO dashboard's From server spans table claimed to be empty even after span metrics started supplying status codes.
 
 ## Root cause
 
-Span metrics now carry `http_response_status_code`, so the SLOs dashboard's
-server spans table has data, and its description still says it is empty
-until they do.
+The explanatory copy in `dashboards.nix` still assumed `http_response_status_code` was unavailable.
 
 ## Fix
 
-- Drop the stale sentence from the `From server spans` table's description.
+Remove the stale sentence in `dashboards.nix`. Update the generated Grafana config and provisioning checksum.
 
 ## How it was found
 
@@ -36,8 +34,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

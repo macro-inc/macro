@@ -37,7 +37,7 @@ paths:
   - "packages/spreadsheet/src/cell-copy.ts"
   - "packages/spreadsheet/src/fill-series.ts"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # Fix spreadsheet keyboard, formatting, and cross-sheet editing
@@ -46,15 +46,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Spreadsheet typing and arrow keys could escape to app navigation, and formatting mixed or whole-column selections behaved inconsistently. Direct percentage entry also used the wrong scale.
 
 ## Root cause
 
-_not recorded_
+Grid selection did not consistently own the keyboard, and direct editor parsing shared fractional percentage semantics with imported numeric values.
 
 ## Fix
 
-_not recorded_
+The spreadsheet grid keeps keyboard ownership and applies formatting consistently across selections. Editor input interprets typed percentages as percentage points, and formula editing stays attached to its originating sheet during cross-sheet reference picking. `ViewBreadcrumbs.tsx` also gives overlapping outlets distinct DOM roots.
 
 ## How it was found
 
@@ -62,14 +62,8 @@ _not recorded_
 
 ## Prevention
 
-- Frontend regression suite: 544 tests passed, including display-color regressions.
-- Shared spreadsheet/AI worker tests: 31 passed, including real IronCalc/CRDT formatting, cross-sheet formulas, numeric sequences, and month-end dates.
-- Breadcrumb and drive navigation tests: 3 passed.
-- Desktop Chromium browser suite: 33 passed. Added real XLSX import/theme-switch/export color preservation and normal-keystroke cross-sheet picking; interaction/formatting tests exercise the production mention editor and app hotkeys.
-- Mobile browser suite: 13 passed, 1 expected skip (native Android swipe check on WebKit).
-- Web TypeScript check and `just check` passed.
-- Manually exercised selected-cell typing, Files breadcrumbs, and repeated split resizing in Chrome. Verified imported-workbook dark-mode rendering locally and normal typing, cross-sheet picking, and fill formatting in a saved workbook on the PR preview.
+`apps/web/src/features/block-spreadsheet/browser-test/` adds editor interaction, formatting, and color coverage. The spreadsheet unit tests cover inputs, references, selection formatting, and fill, and `apps/web/src/components/view-shell/ViewBreadcrumbs.test.tsx` covers the overlapping outlets.
 
 ## Prior art
 
-_not recorded_
+None found.

@@ -22,7 +22,7 @@ paths:
   - "docs/design/passwords.md"
   - "services/document_storage_service/AGENTS.md"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(passwords): gate vault requests by user rollout
@@ -31,18 +31,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Vault access could be denied for a user with the rollout enabled, and retained cleanup could stop when flag evaluation failed.
 
 ## Root cause
 
-Vault requests required a service-targeted flag in addition to the user's flag, so service targeting could deny access to enabled users. Retained cleanup work also stopped when rollout evaluation failed or was disabled.
+User requests required both user and service flag checks. Cleanup also depended on rollout evaluation.
 
 ## Fix
 
-- Evaluate `enable-passwords-v1` only for the authenticated user, failing closed on disabled, missing or failed evaluations.
-- Run cleanup, reconciliation and trusted internal erasure independently of flags, checking provider configuration before erasure and preserving retry state on failure.
-- Allow empty maintenance passes without provider configuration and update the admission and lifecycle guidance.
-- Cover per-user flag denial and evaluation errors, flag-independent retained-work recovery, and empty maintenance without provider calls. The package suite passed with three real-provider opt-in tests left unexecuted.
+The vault evaluates `enable-passwords-v1` for the authenticated user and fails closed for denied or unavailable evaluations. Cleanup and internal erasure run independently and retain retry state when provider setup is unavailable.
 
 ## How it was found
 
@@ -50,10 +47,8 @@ _not recorded_
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `crates/passwords/src/domain/service/review_test.rs`
+The PR body records coverage for per-user denial and evaluation errors, flag-independent cleanup, and empty maintenance passes.
 
 ## Prior art
 
-_not recorded_
+None found.

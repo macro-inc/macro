@@ -80,7 +80,7 @@ paths:
   - "docs/agent-guide/login.md"
   - "docs/runbooks/slack-live-channel-import.md"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(onboarding): unify native and Pipedream connectors
@@ -89,15 +89,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+The onboarding catalog could show duplicate connectors, hide native tools after a catalog connection, or route a native connection through the wrong flow.
 
 ## Root cause
 
-_not recorded_
+The onboarding catalog and agent tool selection treated native and catalog connections separately without a shared selection policy.
 
 ## Fix
 
-_not recorded_
+The onboarding catalog combines the connection sources and routes actions by connector type. `crates/mcp_select` supplies shared connector selection for agent tools, and the onboarding tile reflects connection loading, error, and connection state.
 
 ## How it was found
 
@@ -105,17 +105,8 @@ _not recorded_
 
 ## Prevention
 
-Merged with `main` at `7107a84c7`. Local validation:
-
-- **163 frontend tests** across onboarding, connector icons/slugs, native GitHub linking, Slack import handoff, settings, and tours. Includes the Slack handoff and tour fixtures for the new slug and coexisting native/Pipedream connections. After the merge with `main`, the 310 tests in the affected onboarding, connections, Slack import, Pipedream, and GitHub-link suites pass.
-- **454 connector/runtime Rust tests**: 401 `agent_harness`, 39 `mcp_client`, and 14 `mcp_select`. The unchanged import/onboarding implementation also passes its 123 import and 8 onboarding regression tests. Tests used a separate local database with current schema; `SQLX_OFFLINE` was unset.
-- **Five connector browser scenarios passed**: ordered/deduplicated catalog and Google filtering; native GitHub linking from unlinked and reauthentication states; independent connection-status failure; enabling an existing native connection. The catalog screenshot test was rerun after making its theme explicit and adding Google logo fixtures.
-- `bun run check` (generated schemas, TypeScript, Biome) passed.
-- `just check` passed. The hexagonal boundary was reviewed: provider-selection policy stays in `mcp_select`, and existing authorization/selected-agent permissions are preserved.
-- Regenerated `.github/workspace-dep-closures.json` with `cargo x deps` for the new harness → selector dependency.
-
-`cargo-deny` previously failed on the pre-existing `rustls` advisories (RUSTSEC-2026-0346–0349). `main` now ignores those advisories (#8058), and this branch picks that up through the merge.
+`onboarding.browser.e2e.ts` and the onboarding `tool-catalog`, `connected-tools`, and `tool-connect` tests cover the catalog and connection flows. `mcp_select/src/selection/test.rs` covers tool selection.
 
 ## Prior art
 
-_not recorded_
+- [#5905](https://github.com/macro-inc/macro/pull/5905): Changed ordering and discovery in the same connector catalog.

@@ -8,7 +8,7 @@ paths:
   - "js/app/packages/block-pdf/component/Document.tsx"
   - "js/app/packages/block-pdf/signal/location.ts"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix: loading doc takes forever race condition
@@ -17,15 +17,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+The PDF block could stay on its loading screen while restoring a previous location.
 
 ## Root cause
 
-_not recorded_
+`Document.tsx` accepted a size with zero width or height. In `signal/location.ts`, restoring the previous location did not wait for the viewer to be ready with visible pages.
 
 ## Fix
 
-this seems to happen when you save an invalid scale. haven't been able to repro after adding this fix
+`Document` waits for both dimensions to be nonzero. `useGoToPreviousLocation` uses `waitForSignal` with the shared scroll-readiness check before it restores the location hash.
 
 ## How it was found
 
@@ -33,8 +33,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

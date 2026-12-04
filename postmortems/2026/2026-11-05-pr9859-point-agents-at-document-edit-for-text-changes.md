@@ -17,7 +17,7 @@ paths:
   - "packages/sdk/src/entities/documents/namespace.ts"
   - "packages/sdk/src/entities/tasks/task.ts"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(code-mode): point agents at document edit for text changes
@@ -26,36 +26,24 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Code-mode agents struggled to find the SDK method for editing text in place, especially on a task.
 
 ## Root cause
 
-Agents on the public MCP report that the SDK can't edit a document's text in place. Two causes:
-
-- The latest production release predates `Document.edit` (#9435), so the deployed SDK and catalog have no such method. Blind test agents on production reported the same limit in 4 of 4 runs and left the documents unchanged. This change does not fix that; the method reaches them with the next release.
-- Once it ships, discovery is still uneven. The public `ExecuteCode` text never names the method, the documents guide names only `CreateDocument` and `EditDocument`, which code mode hides, and the `save` methods read like the way to write text. The `tasks` index omits inherited methods, so agents editing a task body looked up `edit` a second time or guessed symbol names.
-
-Blind agents with a replay of the public MCP (generated catalog, real tool text, stubbed execution) found `edit` before and after this change. Task edits dropped from 6, 7 and 4 turns to 4 each, and small edits consistently pass `fast`.
+The public execution prompt omitted `Document.edit`, the docs pointed to tools unavailable in code mode, and the tasks index omitted inherited methods.
 
 ## Fix
 
-- `toolset/shared/program.md`: names `edit(instructions)` for both hosts, moved from the session-only text, and tells small edits to pass `fast`, since a full edit can use most of the execution deadline.
-- `Document.edit`: opens with the in-place rule, which is what the entity index shows.
-- `save`, `simpleSave`, `prepareSave`: say they are for files and point at `edit`.
-- `DocumentNamespace` `@agent`: adds how to change a document's text, for code and direct-tool hosts.
-- `Task`: its first sentence, shown in the index, says `Document` methods including `edit` work on it.
-- Regenerated web tool types.
+`toolset/shared/program.md` directs both hosts to `edit(instructions)` and mentions fast mode for small edits. The SDK's document and task documentation surfaces in-place editing and clarifies what save does.
 
 ## How it was found
 
-_not recorded_
+Blind agent runs against a replay of the public tool catalog exposed the extra lookup and editing steps.
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `packages/code-mode-sdk/src/documentation.test.ts`
+`packages/code-mode-sdk/src/documentation.test.ts` updates documentation coverage.
 
 ## Prior art
 
-_not recorded_
+- [#9435](https://github.com/macro-inc/macro/pull/9435): Added the in-place SDK edit method.

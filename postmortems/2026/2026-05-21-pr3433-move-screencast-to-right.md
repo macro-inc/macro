@@ -7,7 +7,7 @@ crates: []
 paths:
   - "js/app/packages/ui/components/ScreencastHotkeys.tsx"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix: move screencast to right
@@ -20,11 +20,11 @@ _not recorded_
 
 ## Root cause
 
-_not recorded_
+`ScreencastHotkeys` anchored its overlay to the bottom-left corner.
 
 ## Fix
 
-_not recorded_
+`ScreencastHotkeys.tsx` uses `right-3` for the fixed overlay. The overlay now appears at the bottom-right.
 
 ## How it was found
 
@@ -32,8 +32,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

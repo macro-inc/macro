@@ -7,7 +7,7 @@ crates: []
 paths:
   - "js/app/packages/core/component/AI/component/input/ChatInput.tsx"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(ai): button no border
@@ -16,15 +16,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+A button in the AI chat input had a visible border.
 
 ## Root cause
 
-_not recorded_
+`ChatInput.tsx` used the `base` button variant for that control.
 
 ## Fix
 
-_not recorded_
+The button uses the `ghost` variant and sets `text-ink`. This removes the border while preserving the text color.
 
 ## How it was found
 
@@ -32,8 +32,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

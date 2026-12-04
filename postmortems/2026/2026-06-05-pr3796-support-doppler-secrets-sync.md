@@ -16,7 +16,7 @@ paths:
   - "rust/cloud-storage/macro_env_var/src/lib.rs"
   - "rust/cloud-storage/macro_env_var/src/tests.rs"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(authentication_service): support doppler secrets sync
@@ -29,20 +29,11 @@ _not recorded_
 
 ## Root cause
 
-_not recorded_
+The runtime environment helpers in `macro_env_var` read individual environment variables, so they could not use a synchronized JSON secret payload.
 
 ## Fix
 
-Implemented JSON-backed runtime env loading for macro_env_var.
-
- Behavior now:
- - read_env("FOO") / maybe_read_env("FOO") first look in APP_SECRETS_JSON.
- - If JSON is missing, invalid, or lacks FOO, they fall back to normal env loading.
- - JSON values have priority over direct env vars.
- - String JSON values return as-is; non-string values use JSON .to_string().
- - new_comptime() and macro-generated types are unchanged.
-
-It also updates the task execution role policy to allow reading the secrets
+`read_env` and `maybe_read_env` look up values in `APP_SECRETS_JSON` before falling back to direct environment values. The authentication stack configures the synchronized secret and grants the execution role permission to read it.
 
 ## How it was found
 
@@ -50,10 +41,8 @@ _not recorded_
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `rust/cloud-storage/macro_env_var/src/tests.rs`
+`rust/cloud-storage/macro_env_var/src/tests.rs` extends coverage for JSON-backed runtime environment reads.
 
 ## Prior art
 
-_not recorded_
+None found.

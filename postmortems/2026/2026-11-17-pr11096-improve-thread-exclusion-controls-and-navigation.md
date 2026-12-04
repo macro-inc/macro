@@ -77,7 +77,7 @@ paths:
   - "packages/sdk/generated/storage/types.gen.ts"
   - "packages/sdk/specs/storage.json"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(crm): improve thread exclusion controls and navigation
@@ -86,19 +86,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+CRM thread exclusion was hard to find, could look enabled without mailbox consent, and listed excluded threads could not be opened from settings.
 
 ## Root cause
 
-Thread exclusions were hard to discover, appeared actionable without mailbox consent, and could not be opened from Email settings.
+Thread actions and settings used separate state and display paths, and the header lacked a narrow consent and exclusion lookup.
 
 ## Fix
 
-- Use “Exclude thread from CRM” and “Excluded threads”, with a concise Remove action and descriptive accessible labels.
-- Render excluded threads with the existing email mention, including its icon, subject, hover preview, keyboard opening, Shift-click and existing-split reuse. Use the owner-authorized list title inline and load full previews only on interaction. Keep Remove independent, and dismiss mobile settings after a successful open.
-- Add an accessible exclusion toggle immediately before the desktop reminder bell. Show disabled reasons consistently in the header and menus, keep phone actions beside sharing, and allow removal after consent withdrawal. Preserve the cached exclusion state after background errors while disabling actions until a successful read.
-- Keep header and settings state synchronized through the CRM query cache. Read mailbox consent through a narrow projection and exclusion state through an owner-scoped exact lookup, without loading domain lists or paging exclusions. Cancel pending owner lookups after thread writes so stale responses cannot restore removed exclusions.
-- Regenerate OpenAPI and SDK contracts and update the privacy and navigation documentation.
+Expose a consent-aware exclusion action in thread headers and render existing email links in settings. Share owner-scoped query state between both views and cancel stale reads after writes.
 
 ## How it was found
 
@@ -106,26 +102,8 @@ _not recorded_
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `apps/web/src/features/block-email/views/email-thread.test.tsx`
-- `apps/web/src/features/block-email/views/mobile/email-thread.test.tsx`
-- `apps/web/src/features/crm/browser-test/privacy/bootstrap.ts`
-- `apps/web/src/features/crm/browser-test/privacy/fixture.tsx`
-- `apps/web/src/features/crm/browser-test/privacy/index.html`
-- `apps/web/src/features/crm/browser-test/privacy/navigation-fixture.tsx`
-- `apps/web/src/features/crm/browser-test/privacy/navigation-stand-ins.tsx`
-- `apps/web/src/features/crm/browser-test/privacy/preview-adapters.ts`
-- `apps/web/src/features/crm/browser-test/privacy/privacy.browser.e2e.ts`
-- `apps/web/src/features/crm/browser-test/privacy/thread-menu-fixture.tsx`
-- `apps/web/src/features/crm/browser-test/privacy/vite.config.ts`
-- `apps/web/src/features/crm/browser-test/stage-requirements.tsx`
-- `apps/web/src/features/crm/queries/email-privacy.test.ts`
-- `apps/web/src/lib/core/component/DocumentPreview.test.tsx`
-- `apps/web/src/lib/core/component/HoverCard.test.tsx`
-- `apps/web/src/lib/core/component/LexicalMarkdown/component/decorator/DocumentMention.test.tsx`
-- `crates/soup/src/domain/service/tests/crm_association.rs`
+Add interaction coverage in `features/crm/browser-test/privacy/privacy.browser.e2e.ts`, query coverage in `features/crm/queries/email-privacy.test.ts`, and repository coverage in `companies_repo/test/email_privacy/thread_exclusions.rs`.
 
 ## Prior art
 
-_not recorded_
+None found.

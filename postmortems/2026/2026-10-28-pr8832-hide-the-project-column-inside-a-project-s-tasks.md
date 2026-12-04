@@ -14,7 +14,7 @@ paths:
   - "apps/web/src/features/tasks-view/views/task-board-view.tsx"
   - "docs/agent-guide/tasks.md"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(projects): hide the project column inside a project's tasks
@@ -23,21 +23,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+The Tasks tab inside a project repeated that project's selector in every row.
 
 ## Root cause
 
-Inside a project's Tasks tab, every row showed a Project selector with the same project name. It's redundant there.
+The project property visibility condition used the global Projects flag even in a project-scoped task view.
 
 ## Fix
 
-- `TasksViewProvider` takes `hideTaskProject`; the context exposes `showTaskProject` (Projects enabled and not hidden).
-- The task list column, its header, the narrow-row pill, and the board-card Project property use `showTaskProject` instead of `projectsEnabled`. "Add to project…" actions and the regular Tasks view are unchanged.
-- `ProjectTasksProvider` sets `hideTaskProject`.
-- `docs/agent-guide/tasks.md` notes the project Tasks tab hides the column.
-
-
-<div><a href="https://cursor.com/agents/bc-9415948c-9644-473d-a1bb-b4591e59b88c?cursor_ref=pr_footer&cursor_cta=open_in_web"><picture><source media="(prefers-color-scheme: dark)" srcset="https://cursor.com/assets/images/open-in-web-dark.png"><source media="(prefers-color-scheme: light)" srcset="https://cursor.com/assets/images/open-in-web-light.png"></picture></a>&nbsp;<a href="https://cursor.com/background-agent?bcId=bc-9415948c-9644-473d-a1bb-b4591e59b88c&cursor_ref=pr_footer&cursor_cta=open_in_cursor"><picture><source media="(prefers-color-scheme: dark)" srcset="https://cursor.com/assets/images/open-in-cursor-dark.png"><source media="(prefers-color-scheme: light)" srcset="https://cursor.com/assets/images/open-in-cursor-light.png"></picture></a>&nbsp;</div>
+Pass `hideTaskProject` from `ProjectTasksProvider` and use `showTaskProject` for the task list and board property. The scoped view can hide repeated project labels.
 
 ## How it was found
 
@@ -45,10 +39,8 @@ _not recorded_
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `apps/web/src/features/tasks-view/tasks-board.test.tsx`
+Update board coverage in `apps/web/src/features/tasks-view/tasks-board.test.tsx`.
 
 ## Prior art
 
-_not recorded_
+None found.

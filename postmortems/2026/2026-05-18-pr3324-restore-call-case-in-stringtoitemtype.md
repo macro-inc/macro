@@ -7,7 +7,7 @@ crates: []
 paths:
   - "js/app/packages/service-clients/service-storage/client.ts"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(channel): restore call case in stringToItemType
@@ -16,15 +16,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Shared call attachments appeared deleted.
 
 ## Root cause
 
-_not recorded_
+`stringToItemType` in `js/app/packages/service-clients/service-storage/client.ts` returned undefined for `call`, so the Soup query filtered the attachments out.
 
 ## Fix
 
-PR #3164 incidentally removed `case 'call':` from `stringToItemType`, which silently regressed the call-share fix from #3276 — call attachments fell through to `undefined`, got filtered out of the soup query, and rendered as deleted.
+`stringToItemType` restores the `call` case. The attachments keep their valid item type and can participate in the Soup query.
 
 ## How it was found
 
@@ -32,8 +32,9 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+- [#3164](https://github.com/macro-inc/macro/pull/3164): Removed the call type case.
+- [#3276](https://github.com/macro-inc/macro/pull/3276): Earlier fix for shared calls.

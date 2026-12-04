@@ -10,7 +10,7 @@ paths:
   - "js/app/packages/app/component/split-layout/layoutManager.ts"
   - "js/app/packages/app/component/split-layout/layoutUtils.ts"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(splits): filter split histories on delete items
@@ -19,15 +19,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Back and forward navigation in a split could still select deleted entities.
 
 ## Root cause
 
-_not recorded_
+`createNavigationEntityListShortcut` deleted entities without pruning their entries from the split histories.
 
 ## Fix
 
-_not recorded_
+`SoupContext.tsx` passes the deleted entity IDs to `globalRemoveFromSplitHistory`, which filters every split. `createHistory` adjusts its index for removed entries, and `createSplitLayout` reattaches the split when an entry remains.
 
 ## How it was found
 
@@ -35,8 +35,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

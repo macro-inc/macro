@@ -27,7 +27,7 @@ paths:
   - "docs/design/outlook-email-support.md"
   - "docs/runbooks/outlook-sync.md"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(email): settle an Outlook import read Graph answers 404 at once
@@ -36,25 +36,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Outlook imports could wait about 90 seconds after storing the last real message.
 
 ## Root cause
 
-On a test Outlook mailbox, Graph's Deleted Items delta lists entries that `GET /me/messages/{id}` answers 404 for, every time: 27 of the 341 items the folder's `totalItemCount` reports. The reconcile read each 404 as a location that had not settled, read again 30 s and 60 s later, then settled the row as `absent`. `absent` had nothing to mark, because nothing was ever stored. Import completion waits for every import row, so each import of that mailbox ended about 90 s after its last real message, and every new import round lists the entries again. Other mailboxes show the same deferrals (`location_unsettled` on import reconciles).
-
-The entries are most likely not mail. Graph's messages API does not serve deleted calendar items, contacts or tasks, yet the folder's count includes them. This is not confirmed: their item class has not been read.
+Graph listed some Deleted Items entries whose immutable IDs consistently returned 404. The importer retried them using the same temporary location rule as live sync.
 
 ## Fix
 
-```
-before  import row: read 404 -30 s- read 404 -60 s- read 404 -> absent -> import completes
-after   import row: read 404 -> absent -> import completes
-        live row:   read 404 -30 s- read 404 -60 s- read 404 -> absent   (unchanged)
-```
-
-Retrying a 404 covers a read that follows a change Graph's message read can briefly miss: a change notification, or a command Macro just sent. That is live work. An import row comes from an import round's listing of a folder, or it rechecks a message Macro already stored (after an expired delta cursor, or a re-import). Either way the message existed before the read. A 404 there means the message has left the mailbox, or the entry is one Graph lists but never serves as a message. A retry only gives the same answer later.
-
-For that to hold, a live change that lands on a queued import row has to make the row live. Folder pages (`is_import AND EXCLUDED.is_import`) and mailbox commands (`is_import = false`) already did that. The draft, draft-resolution, draft-transfer, settings and folder-catalog enqueues kept the flag, so a folder moved into Trash during a re-import, for example, would have left its messages' rechecks as import work. They now clear it on conflict too.
+Keep source information on the reconciliation lease and settle a missing import read immediately. Retain location retries for live reconciliation in `email/src/domain/mailbox.rs`.
 
 ## How it was found
 
@@ -62,8 +52,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+`email/src/outbound/mailbox_pg/test/import_reads.rs` and `test/outlook_import.rs` cover import read behavior and completion.
 
 ## Prior art
 
-_not recorded_
+None found.

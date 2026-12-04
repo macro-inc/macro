@@ -7,7 +7,7 @@ crates: []
 paths:
   - "js/app/packages/core/component/LexicalMarkdown/component/menu/FloatingLinkMenu.tsx"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(md): make unfurl link data in floating menu reactive
@@ -16,20 +16,18 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+The editor's floating link menu did not show a preview for the selected link.
 
 ## Root cause
 
-_not recorded_
+`FloatingLinkMenu` passed the initial value of `linkInfo()?.url` to `useUnfurl` before
+the current link was resolved.
 
 ## Fix
 
-`unfurlData` wasn't responsive to `linkInfo` so we weren't getting link previews in editor window.
-
-Before:
-
-
-After:
+`js/app/packages/core/component/LexicalMarkdown/component/menu/FloatingLinkMenu.tsx`
+calls `useUnfurl` with the current URL inside its reactive preview calculation. Changes
+to the selected link feed that URL into the preview lookup.
 
 ## How it was found
 
@@ -37,8 +35,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

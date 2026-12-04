@@ -8,7 +8,7 @@ crates:
 paths:
   - "apps/web/src/components/app/mobile/mobile-dock-views.ts"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(mobile): unify Chat icon with desktop sidebar
@@ -17,15 +17,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+The mobile dock showed a Channels label and hash icon where the desktop sidebar showed Chat.
 
 ## Root cause
 
-_not recorded_
+The mobile Chat route used the channel icon configuration in `mobile-dock-views.ts`.
 
 ## Fix
 
-Replace the hashtag icon (`hash-straight`) with the chats-circle icon for the Chat view in the mobile dock to match the desktop outer sidebar.
+Label the entry Chat and use `ChatsCircleIcon` and `ChatsCircleFillIcon`. Its label and icon now match the desktop navigation.
 
 ## How it was found
 
@@ -33,8 +33,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

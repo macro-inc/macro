@@ -16,7 +16,7 @@ paths:
   - "packages/lexical-core/tests/internal-transformer-fallbacks.test.ts"
   - "packages/lexical-core/transformers/mentions.ts"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(mentions): render users from id-only mention payloads
@@ -25,21 +25,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+A Markdown user mention containing only a valid human user ID rendered as “Unknown User.”
 
 ## Root cause
 
-User mentions containing only a user ID rendered as “Unknown User” because Markdown import required an email before the existing renderer could resolve the name.
-
-Task: [MACRO-4630](https://macro.com/app/task/01a1a296-e4b9-747c-ba72-defaee6f27c2)
-
-Session: [Agent session](https://macro.com/app/agent/4fe41e42-a8d7-5727-88cb-584de6b9f4a2)
+The importer in `packages/lexical-core/transformers/mentions.ts` required email metadata before the renderer could resolve a name.
 
 ## Fix
 
-- Derive missing email metadata from human user IDs and preserve the existing name lookup and email fallback.
-- Reject invalid identities and keep an unknown label for nonhuman IDs without usable metadata.
-- Cover ID-only mentions, lookup failures, and editor save/reopen; document the supported payload.
+Derive missing email metadata from valid human user IDs. Reuse the existing display-name lookup and fallback, and keep the unknown label for unusable identities.
 
 ## How it was found
 
@@ -47,13 +41,8 @@ _not recorded_
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `apps/web/src/lib/core/component/LexicalMarkdown/component/core/browser-test/README.md`
-- `apps/web/src/lib/core/component/LexicalMarkdown/component/core/browser-test/links.tsx`
-- `apps/web/src/lib/core/component/LexicalMarkdown/component/core/browser-test/user-mentions.browser.e2e.ts`
-- `packages/lexical-core/tests/internal-transformer-fallbacks.test.ts`
+Add transformer cases in `packages/lexical-core/tests/internal-transformer-fallbacks.test.ts` and browser tests in `user-mentions.browser.e2e.ts`.
 
 ## Prior art
 
-_not recorded_
+None found.

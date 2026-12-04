@@ -9,7 +9,7 @@ paths:
   - "js/app/packages/core/component/AI/component/input/useChatInput.tsx"
   - "js/app/packages/core/component/AI/signal/tabAttachments.ts"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(ai): auto attachments
@@ -22,11 +22,14 @@ _not recorded_
 
 ## Root cause
 
-_not recorded_
+The tab attachment control in `useChatInput.tsx` only attached all tabs on mount for a
+new chat. Later attachment additions depended on the control's callbacks.
 
 ## Fix
 
-_not recorded_
+`js/app/packages/core/component/AI/signal/tabAttachments.ts` exposes attachments derived
+from open tabs. `useChatInput.tsx` removes the tab attachment control and synchronizes
+those attachments as tabs open or close.
 
 ## How it was found
 
@@ -34,8 +37,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

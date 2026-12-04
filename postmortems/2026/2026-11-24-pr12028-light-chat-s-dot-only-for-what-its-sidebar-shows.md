@@ -49,7 +49,7 @@ paths:
   - "docs/agent-guide/notifications.md"
   - "static_assets/schema.graphql"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(channels): light Chat's dot only for what its sidebar shows
@@ -58,21 +58,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+The Chat navigation dot could remain lit while the sidebar reported no unread conversations.
 
 ## Root cause
 
-Chat's dot in the app rail could stay on while the Chat sidebar said "No unread conversations". The dot counted every unread channel row of the notifications inbox, and a row can be unread only because of a thread reply, a reaction or a ping, none of which the sidebar shows. The dot now lights only for what the sidebar can show: top-level messages and mentions, thread mentions included.
-
-#11647 made an unseen invite mark its channel unread in the sidebar so that it would match the dot. The inbox lists an invite but never counts it as unread, so the dot was never lit by one and the sidebar was what disagreed. That part of #11647 is undone.
+The dot counted all unread channel inbox rows, including replies, pings, and reactions that the sidebar does not show. The sidebar also treated unseen invites as unread although the inbox did not.
 
 ## Fix
 
-- **Server.** `unread_in_chat` (`crates/notification_inbox`) decides per unread row, from its notifications, because the row kind does not say: a thread row holds replies, mentions and its root message. `notificationInboxUnreadUpdates` gains `chatCount` beside `count`, computed from rows the count already reads, and is also sent when only `chatCount` changed.
-- **Where counting stops.** Counting an entity type stops at 100 unread rows. A hundred unread thread replies would now stop it before reaching a message Chat shows, leaving the dot off, so channels go on until 100 of their rows are also unread in Chat, still within the existing 500 groups.
-- **Web.** The Chat section sums `chatCount`; every other section still sums `count`.
-- **Undo of #11647.** The `topLevelMessagesOnly` filter, `isTopLevelChannelNotification` and `cacheNewChannelUnread` leave invites out again. Its open-time marking stays: opening a channel in Chat still marks its unseen invite seen, which keeps Notifications tidy.
-- **Unread only and collapsed sections.** They kept only channels with an unread message, so a channel whose only unread was a thread mention was hidden while the dot was lit. They now keep channels with an unread mention too, on desktop and phone, from the edge the list already loads. The row's unread dot and the section counts are unchanged.
+Use `unreadChatRows` for the dot so it follows top-level messages and mentions. Remove unseen invite marking from the Chat sidebar.
 
 ## How it was found
 
@@ -80,17 +74,8 @@ _not recorded_
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `apps/web/src/components/app/use-navigation-unread.test.tsx`
-- `apps/web/src/features/channels-view/components/ChannelsMobileView.test.tsx`
-- `apps/web/src/features/channels-view/components/rail/ChannelsRail.test.tsx`
-- `apps/web/src/features/channels-view/components/rail/hooks/useChannelRailActivity.test.ts`
-- `apps/web/src/features/notifications-inbox/core/inbox-unread.test.ts`
-- `apps/web/src/features/notifications-inbox/queries/inbox-unread.test.ts`
-- `apps/web/src/features/notifications/top-level-channel-notification.test.ts`
-- `apps/web/src/lib/queries/channel/unread-cache.test.ts`
+Update `apps/web/src/components/app/use-navigation-unread.test.tsx` and the mobile and rail sidebar tests for the aligned unread rules.
 
 ## Prior art
 
-_not recorded_
+- [#11647](https://github.com/macro-inc/macro/pull/11647): It added the unseen-invite rule removed here.

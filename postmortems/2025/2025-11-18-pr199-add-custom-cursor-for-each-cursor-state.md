@@ -48,7 +48,7 @@ paths:
   - "js/app/packages/app/component/split-layout/componentRegistry.tsx"
   - "js/app/packages/app/index.tsx"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(macro-cursor): Add custom cursor for each cursor state
@@ -65,8 +65,7 @@ _not recorded_
 
 ## Fix
 
-- add demo to test custom cursor http://localhost:3000/app/component/custom-cursor
-- add all custom cursor states
+Add custom cursor states and a demo for trying them. The PR metadata records both changes.
 
 ## How it was found
 
@@ -74,8 +73,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

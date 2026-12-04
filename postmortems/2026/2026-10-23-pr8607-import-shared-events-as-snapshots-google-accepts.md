@@ -106,7 +106,7 @@ paths:
   - "packages/sdk/src/entities/calendar/event.ts"
   - "static_assets/schema.graphql"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(calendar): import shared events as snapshots Google accepts
@@ -115,54 +115,24 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+A channel member who was neither organizer nor attendee could get HTTP 409 when adding a shared event to their calendar.
 
 ## Root cause
 
-Add to calendar on a channel-shared event failed on dev for exactly the people it is offered to. Peter, a channel member who is not on the meeting, got:
-
-```
-POST /calendar/events/{id}/copy
-409 provider_rejected: The owner of the calendar must either be the organizer or an attendee of an event that is imported. (reasons: participantIsNeitherOrganizerNorAttendee)
-```
-
-Google's `events.import` only takes an event into the calendar of its organizer or one of its attendees. The import body from #8558 sent the meeting's organizer and deliberately no attendees, so every import by a non-attendee was refused. #8558's tests stubbed the provider, so no real import ran before it merged.
+The Google event import sent the original organizer with no attendees, so it did not identify the destination calendar as a participant.
 
 ## Fix
 
-The copy is now a snapshot: the real organizer stays, and the target calendar is listed as the only guest, already accepted, so Google accepts the import while the meeting's guest list and join link still stay out. A private extended property marks it as Macro's snapshot, and sync stores that as `is_snapshot`.
-
-```
-import body                                   Macro after sync
------------                                   ----------------
-iCalUID   = meeting UID                       is_snapshot = true
-organizer = real organizer                    viewerCan   = nothing
-attendees = [calendar, accepted]              RSVP / invite -> 403 snapshot
-extendedProperties.private.macroSnapshot      details -> 403 guests_cannot_modify
-(no other guests, no conference)              delete, reminders -> allowed
-```
-
-Listing the viewer as a guest would otherwise make Macro treat the snapshot as a real invitation: RSVP buttons whose answers never reach the organizer, and Add guests on a private copy. A snapshot therefore grants no capability, and the server refuses answers and invitations on it with a typed `snapshot` error. Its owner may change only what a guest without modify rights may (reminders and availability, through #8557's rule), and may delete it.
+`calendar_events` imports a private snapshot containing the destination calendar as its sole accepted attendee. Sync persists the snapshot marker, and capabilities and `EventRsvpSection.tsx` suppress meeting mutations and RSVP for the copy.
 
 ## How it was found
 
-_not recorded_
+A development request to the event-copy endpoint returned `participantIsNeitherOrganizerNorAttendee`.
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `apps/web/src/features/calendar-view/components/EventRsvpSection.test.tsx`
-- `apps/web/src/features/calendar-view/components/SharedEventActions.test.tsx`
-- `apps/web/src/features/calendar/hooks/use-calendar-occurrence-data.test.tsx`
-- `apps/web/src/features/calendar/types.test.ts`
-- `apps/web/src/features/calendar/utils/event-guest-editing.test.ts`
-- `apps/web/src/features/email-thread/calendar-invitation.test.tsx`
-- `apps/web/src/features/meetings/queries/upcoming-calendar-events.test.ts`
-- `apps/web/src/lib/queries/calendar/graphql/tests/fixtures.ts`
-- `crates/graphql_calendar/src/test_fixtures.rs`
-- `packages/sdk/src/entities/calendar/event.test.ts`
+The `crates/calendar_events/src/domain/mutations/test/copy.rs`, `src/domain/capabilities/test.rs`, `src/outbound/google/test/import.rs`, and `src/outbound/pg/test.rs` suites cover snapshot import, capabilities, and persistence. The web `EventRsvpSection.test.tsx` and `SharedEventActions.test.tsx` cover the resulting UI.
 
 ## Prior art
 
-_not recorded_
+- [#8558](https://github.com/macro-inc/macro/pull/8558): Added the shared-event import path.

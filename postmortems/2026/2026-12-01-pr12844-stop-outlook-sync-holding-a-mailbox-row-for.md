@@ -21,7 +21,7 @@ paths:
   - "crates/email/src/outbound/mailbox_pg/settle.rs"
   - "crates/email/src/outbound/mailbox_pg/settle/test.rs"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(email): stop Outlook sync holding a mailbox row for minutes
@@ -30,41 +30,24 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+New-mail webhooks could time out waiting for an Outlook mailbox row locked by sync.
 
 ## Root cause
 
-Microsoft's new-mail notifications for some Outlook mailboxes failed with a lock timeout: the webhook waits at most 5 s for the mailbox's `email_links` row, and that row was held for minutes at a time. The holder was the Outlook sync itself.
-
-`maintain_lease` renewed a unit's lease every 30 s by pausing the unit until the renewal finished. A message's renewal updates its `email_message_reconciliation` row, which the message's open transaction (ingest, then completion) holds. A renewal that came due inside that transaction waited on it, the transaction waited to be polled, and it sat idle with the mailbox row locked until the database's 5-minute `idle_in_transaction_session_timeout` killed it. The database log shows the pattern: a renewal waiting 350 s, ended by "terminating connection due to idle-in-transaction timeout" on the holder, the same second every waiter on that mailbox row (webhooks, sync writes, Outlook calendar sync) got through.
-
-Large imports hit it every time. The last import row's completion (`settle_import`) queued the whole mailbox's attachment rechecks and counted its messages inside the link-locked transaction: 30 s to over 3 minutes on a mailbox with ~150k messages, so it always crossed a renewal. The completion rolled back, the import never completed, and each retry held the mailbox again for about 6.5 minutes.
+`maintain_lease` stopped polling ingestion while a renewal waited on a row held by that same ingestion transaction. The transaction could not commit and kept the mailbox link locked.
 
 ## Fix
 
-```
-before                                   after
-------                                   -----
-read + ingest + complete                 read + ingest        renewal (beside)
-   │ (lease renewed by pausing the work)    │ polled while a renewal waits
-   ▼                                        ▼
-complete_message tx (link locked)        complete_message tx (link locked)
-   settle: decide + recheck INSERT          settle: decide only
-           + count messages                 commit
-   commit                                ─ finish_settle (no link lock) ─
-                                            recheck: one worker, advisory lock,
-                                                     checks it is still due
-                                            count messages for the completion log
-```
+Lease renewal runs alongside the work, and message completion runs after renewal stops. `mailbox_pg/settle.rs` moves the import completion count and follow-up work outside the link-locked transaction.
 
 ## How it was found
 
-_not recorded_
+Webhook lock timeouts exposed mailbox rows held by sync for minutes.
 
 ## Prevention
 
-_not recorded_
+`crates/email/src/domain/mailbox/test.rs` covers lease and work progress. `crates/email/src/outbound/mailbox_pg/settle/test.rs` covers import settlement.
 
 ## Prior art
 
-_not recorded_
+None found.

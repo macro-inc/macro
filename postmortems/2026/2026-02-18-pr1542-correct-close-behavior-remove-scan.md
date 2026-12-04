@@ -30,7 +30,7 @@ paths:
   - "rust/cloud-storage/stream/src/outbound/redis_pg/test/repo.rs"
   - "rust/cloud-storage/stream/src/outbound/redis_pg/test/util.rs"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(stream): correct close behavior + remove scan
@@ -47,7 +47,7 @@ _not recorded_
 
 ## Fix
 
-_not recorded_
+Switch the gateway and cognition service from the Redis-only stream adapter to `RedisPostgresStreamRepo` and `RedisPostgresStreamManager`, and add the `active_streams` migration. Add an optional close delay to stream consumption in `stream/src/domain/`.
 
 ## How it was found
 
@@ -55,8 +55,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+Change Redis/Postgres stream manager and repository tests in `stream/src/outbound/redis_pg/test/` and add query tests in `stream/src/outbound/redis_pg/queries/test.rs`.
 
 ## Prior art
 
-_not recorded_
+None found.

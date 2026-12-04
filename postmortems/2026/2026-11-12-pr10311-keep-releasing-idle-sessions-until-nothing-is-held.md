@@ -62,7 +62,7 @@ paths:
   - "services/agent_harness_service/src/main.rs"
   - "services/email_service/src/bin/backfill_outlook_snippets/process.rs"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(agent-harness): keep releasing idle sessions until nothing is held
@@ -71,58 +71,32 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+The count of held in-process sessions and Tokio tasks kept rising after idle release was
+introduced.
 
 ## Root cause
 
-#10248 released idle in-process sessions, but in production the held-session
-gauges still grow without bound: `ahs.inmem.store_sessions` went 18 → 325 and
-`ahs.tokio.alive_tasks` 594 → 4,029 over 11 hours (about 10.6 tasks per held
-session), while `ahs.harness.workers` stayed at 4–15.
-
-Three things combine:
-
-- **A worker gives up after one try.** At its idle timeout a command worker
-  tried the release once and retired whatever came of it. Of 432 idle timeouts
-  in 11 hours, about 230 really released (the actor's `released while idle`
-  log). The rest kept the session's conversation, agent task and actor until
-  its next command, which for most sessions never comes.
-- **Sessions that presented a code-mode view never compared lossless.** The
-  session writes a presented card (a view, a review) into the log itself, and
-  the in-process agent never sees it. Replay rebuilt it as a tool call, so the
-  rebuild never matched the live conversation. About 16% of sampled releases
-  stopped here.
-- **The span reported every release as failed.** `agent.session.idle_release`
-  declared `closed_actor = false` and `released = false` and recorded `true`
-  later. tracing-opentelemetry 0.32 exports both values, and Datadog keeps the
-  first, so every span read `released=false`. For example, one session's span
-  says not released while the actor logged its release in the same
-  millisecond.
-
-The warm-session reaper is a separate bug, fixed in #10310: unclaimed warm
-sessions are never expired, so they are held too.
+The command worker retired after one release attempt, and replay treated presented
+code-mode cards as tool calls, blocking live and replay equality. Release span fields
+also exported both the initial false and final true values.
 
 ## Fix
 
-```
-idle timeout ──► release_idle(attempt) ──► IdleRelease
-                                             │
-             Released / OtherRuntime ◄───────┼──► NotLossless / Failed
-             (nothing held here)             │      keep worker, back off:
-                    │                        │      1×, 2×, 4×, then 16× the timeout
-             retire worker                   │
-                                             └──► NotQuiet / Busy / NotAttached
-                                                    keep worker, retry at 1×
-```
+`crates/agent_harness/src/domain/service/queue.rs` retries until the release outcome
+holds nothing. `service/idle.rs` reports the outcome with span fields recorded once.
+Presented card frames are marked and skipped by in-memory replay.
 
 ## How it was found
 
-_not recorded_
+Production session and task gauges rose over 11 hours despite a stable worker count. A
+release span disagreed with the actor's release log.
 
 ## Prevention
 
-_not recorded_
+`crates/agent_harness/src/domain/service/test/idle_release.rs` covers idle release
+outcomes and retry. `crates/agent_inmem/src/domain/replay/test.rs` covers replay, and
+the diff adds the `rust-span-field-recorded-once` ast-grep check.
 
 ## Prior art
 
-_not recorded_
+- [#10248](https://github.com/macro-inc/macro/pull/10248): Introduces release of idle in-process sessions.

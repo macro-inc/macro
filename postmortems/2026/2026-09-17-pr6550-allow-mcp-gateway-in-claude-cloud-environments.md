@@ -20,7 +20,7 @@ paths:
   - "docs/CLAUDE_CLOUD_DEMO.md"
   - "services/agent_harness_service/src/main.rs"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(agents): allow MCP gateway in Claude cloud environments
@@ -29,15 +29,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Hosted agent sessions could lack network access to the configured MCP gateway.
 
 ## Root cause
 
-_not recorded_
+The cloud environment preparation in `agent_harness/src/domain/claude.rs` did not ensure the gateway was allowed before session creation.
 
 ## Fix
 
-Allow the configured MCP gateway in the connected owner's Claude cloud environment before creating sessions, preserving existing network settings and keeping setup failures retryable.
+The harness prepares the owner's cloud environment before creating a session. `claude_cloud_agents/src/domain/environment.rs` adds only the configured gateway host to limited allowlists and preserves other settings.
 
 ## How it was found
 
@@ -45,8 +45,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+`crates/agent_harness/src/domain/claude/test.rs` covers preparation and failures. `crates/claude_cloud_agents/src/domain/environment/test.rs` checks that the update preserves existing network settings.
 
 ## Prior art
 
-_not recorded_
+None found.

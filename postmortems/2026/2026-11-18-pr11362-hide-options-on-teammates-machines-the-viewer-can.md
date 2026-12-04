@@ -11,7 +11,7 @@ paths:
   - "apps/web/src/features/settings/components/teammate-runtimes-section.test.tsx"
   - "apps/web/src/features/settings/components/teammate-runtimes-section.tsx"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(settings): hide Options on teammates' machines the viewer can't change
@@ -20,19 +20,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Machine rows in Settings showed an Options button even when all its actions were disabled for the viewer.
 
 ## Root cause
 
-In Settings → Machines → Teammates' machines, every row showed an Options button whose only item, "Don't ask before acting", is disabled for anyone but the machine's owner ("Only the owner can change this."). A menu with nothing to change is noise.
+The owner check only controlled the bypass option inside the menu.
 
 ## Fix
 
-- `runtime-options.tsx`: extract the existing owner check from `createBypassControl` into `canChangeRuntimeOptions`, so the menu item and the button share one permission.
-- `teammate-runtimes-section.tsx`: render Options on a teammate row only when `canChangeRuntimeOptions` holds; rows the viewer can't change show no button.
-- Tests: a unit test (a `user`-access row has no Options, an `owner`-access row keeps it), and the runtime-sharing browser suite now checks the teammate row has no Options.
-
-Your own machines and Macro computers already render Options only for owners, so nothing changes there.
+Share `canChangeRuntimeOptions` between the bypass control and the Options button. Render the button only for owners in `teammate-runtimes-section.tsx`.
 
 ## How it was found
 
@@ -40,11 +36,8 @@ _not recorded_
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `apps/web/src/features/runtime-sharing/browser-test/share.browser.e2e.ts`
-- `apps/web/src/features/settings/components/teammate-runtimes-section.test.tsx`
+Added owner visibility coverage in `teammate-runtimes-section.test.tsx`.
 
 ## Prior art
 
-_not recorded_
+None found.

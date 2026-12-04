@@ -8,7 +8,7 @@ paths:
   - "js/app/packages/core/component/LexicalMarkdown/component/accessory/CodeBoxAccessory.tsx"
   - "js/app/packages/core/component/LexicalMarkdown/directive/glueToElement.ts"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(md): fix node accessory position for deeply nested node accessories
@@ -17,15 +17,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Code-box accessories could appear in the wrong position on deeply nested editor nodes.
 
 ## Root cause
 
-_not recorded_
+`glueToElement.ts` used the target's `offsetLeft` and `offsetTop`, which are relative to the offset parent.
 
 ## Fix
 
-_not recorded_
+Compute the accessory coordinates from the target and editor root bounding rectangles. `CodeBoxAccessory.tsx` attaches the positioning function through its element ref.
 
 ## How it was found
 
@@ -33,8 +33,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

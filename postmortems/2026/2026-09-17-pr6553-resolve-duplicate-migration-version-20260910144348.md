@@ -8,7 +8,7 @@ crates:
 paths:
   - "crates/macro_db_client/migrations/20260917174100_messages_parent_aware_schema.sql"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(db): resolve duplicate migration version 20260910144348
@@ -17,24 +17,25 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+A fresh SQLx migration run aborted with a duplicate key on `_sqlx_migrations_pkey`.
 
 ## Root cause
 
-_not recorded_
+The OAuth grants and parent-aware messages migrations shared version `20260910144348`. SQLx keyed both by that same version.
 
 ## Fix
 
-Migration version `20260910144348` collides on main: PR #6423 (`messages_parent_aware_schema`) and PR #6465 (`add_claude_oauth_grants`) each generated the same sequential sqlx version and both merged, so a fresh `sqlx migrate run` aborts with a duplicate key on `_sqlx_migrations_pkey` immediately after the oauth-grants migration. This renames the parent-aware migration to a fresh trailing version `20260917174100` with identical SQL; because the run aborts before that migration ever applied, it becomes a clean unapplied version on the next run and the oauth-grants migration keeps its recorded checksum. Verified a fresh database migrates all 318 versions in order.
+The parent-aware migration moves to `20260917174100_messages_parent_aware_schema.sql` with the same SQL. The OAuth grants migration retains its version and recorded checksum.
 
 ## How it was found
 
-_not recorded_
+A fresh migration run hit the duplicate key immediately after the OAuth grants migration.
 
 ## Prevention
 
-_not recorded_
+No new regression test added. The PR records a fresh database applying all 318 versions after the rename.
 
 ## Prior art
 
-_not recorded_
+- [#6423](https://github.com/macro-inc/macro/pull/6423): Added the parent-aware migration with the colliding version.
+- [#6465](https://github.com/macro-inc/macro/pull/6465): Added the OAuth grants migration with the same version.

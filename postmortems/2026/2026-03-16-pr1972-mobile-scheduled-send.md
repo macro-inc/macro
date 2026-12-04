@@ -9,7 +9,7 @@ paths:
   - "js/app/packages/block-email/component/date-selector.tsx"
   - "js/app/packages/block-email/component/email-date-selector.tsx"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(email): Mobile scheduled send
@@ -18,18 +18,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+On mobile, the scheduled-send picker in a reply could be misplaced when the keyboard opened. Tapping a date or Clear could blur the input before the click registered.
 
 ## Root cause
 
-_not recorded_
+`BaseInput.tsx` rendered the picker in a portal, and actions in `date-selector.tsx` allowed pointer down to blur the combobox before click.
 
 ## Fix
 
-- **Fix scheduled send date picker positioning on mobile**: In the reply compose (BaseInput), the date picker modal now renders inline (without a portal) on mobile so it shifts up correctly with the compose box when the keyboard opens. The Compose page retains the portal behavior since it needs to escape overflow containers.
-- **Fix touch selection on mobile**: Added `onPointerDown` with `preventDefault` on date picker items and the "Clear" button to prevent input blur from closing the combobox before the selection click event fires.
-- **Close modal on date selection**: The date picker now closes automatically after selecting a date/time or pressing "Clear", instead of staying open.
-- **Compact mode on mobile**: On mobile, the date selector trigger only shows the clock icon (no date text) to save space. The icon is colored with the accent color when a scheduled time is set. On desktop, the full date text with accent background pill is preserved.
+The reply composer disables the portal on mobile so the picker moves with the composer. Picker actions prevent default on pointer down and close the popup after selection or clearing.
 
 ## How it was found
 
@@ -37,8 +34,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

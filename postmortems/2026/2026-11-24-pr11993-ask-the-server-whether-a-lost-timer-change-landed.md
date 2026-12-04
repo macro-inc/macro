@@ -13,7 +13,7 @@ paths:
   - "apps/web/src/features/time-tracking/views/shared/timer-actions.ts"
   - "apps/web/src/features/time-tracking/views/shared/timer-lost-reply.test.ts"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(time-tracking): ask the server whether a lost timer change landed
@@ -22,15 +22,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+A running timer change could be reported as failed when only its response was lost.
 
 ## Root cause
 
-_not recorded_
+The recovery path awaited a refetch but read the rendered timer snapshot, which could still be stale.
 
 ## Fix
 
-A timer change whose reply was lost was still reported as failed on the live app because the check read the live timer after a refetch, and a refetch can settle before the screen's copy has caught up. The app now reads the running timer from the server directly before judging whether the change landed, and a start names its timer by the id it sends, which the server keeps, so "did it land" is an id match and Undo can discard its restarted timer by id when deleting the saved entry fails. Tests drive a refetch that settles while the screen still shows the old timer, for start, stop and discard.
+Read the current timer directly from the server in `running-timer.ts` before judging the mutation. Send a client-selected timer ID for starts so recovery and Undo can identify the exact timer.
 
 ## How it was found
 
@@ -38,12 +38,9 @@ _not recorded_
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `apps/web/src/features/time-tracking/primitives/running-timer.test.ts`
-- `apps/web/src/features/time-tracking/views/shared/timer-actions.test.ts`
-- `apps/web/src/features/time-tracking/views/shared/timer-lost-reply.test.ts`
+`apps/web/src/features/time-tracking/primitives/running-timer.test.ts` and `views/shared/timer-lost-reply.test.ts` cover stale rendered state during start, stop, and discard.
 
 ## Prior art
 
-_not recorded_
+- [#11985](https://github.com/macro-inc/macro/pull/11985): It suppressed failure feedback when the lost update had landed.
+- [#11976](https://github.com/macro-inc/macro/pull/11976): It handled a timer change whose response never arrived.

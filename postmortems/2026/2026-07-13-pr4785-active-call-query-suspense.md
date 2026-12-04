@@ -9,7 +9,7 @@ paths:
   - "apps/web/src/features/channel/Channel/Channel.tsx"
   - "apps/web/src/lib/queries/call/call.ts"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(channels): active call query suspense
@@ -18,15 +18,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Loading the active-call query could suspend the channel view.
 
 ## Root cause
 
-_not recorded_
+`ActiveCallMessage` had no local Suspense boundary, and `useActiveCallQuery` had no placeholder.
 
 ## Fix
 
-_not recorded_
+Wrap `ActiveCallMessage` in `DebugSuspense` in `Channel.tsx`. Supply a null placeholder in `lib/queries/call/call.ts` while the query loads.
 
 ## How it was found
 
@@ -34,8 +34,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

@@ -8,7 +8,7 @@ paths:
   - "js/app/packages/core/component/AI/component/input/Attachment.tsx"
   - "js/app/packages/core/component/AI/util/attachment.ts"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(ai): loading state for uploaded attachments
@@ -17,20 +17,15 @@ source: backfilled
 
 ## Symptom
 
-When uploading a file into an AI chat (via drag-and-drop or the attach menu), document files showed **no pending/loading state** while uploading.
-
-The chat input's `UploadingAttachment` only handled images. Non-image documents (pdf/docx/etc.) fell through to a second `<Match when={isDssImage(...)}>` branch that is a strict subset of the `isImageAttachment` branch above it — so it was dead code and nothing rendered while a document uploaded.
+Documents dragged into an AI chat or selected from its attach menu showed no progress indicator while uploading.
 
 ## Root cause
 
-_not recorded_
+The second branch of `UploadingAttachment` in `Attachment.tsx` handled only document-storage images, already matched by the first image branch. Non-images matched neither.
 
 ## Fix
 
-- Replace the dead `isDssImage` branch with a `!isImageAttachment` document chip that renders a spinner + filename, mirroring the loading-state pattern already used in the channels input.
-- Remove the now-unused `isDssImage` helper.
-
-🤖 Generated with [Claude Code](https://claude.com/claude-code)
+`UploadingAttachment` renders a spinner and filename chip for non-images and keeps the existing image branch. `util/attachment.ts` removes the unused `isDssImage` helper.
 
 ## How it was found
 
@@ -38,8 +33,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

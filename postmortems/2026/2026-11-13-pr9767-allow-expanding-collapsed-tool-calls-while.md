@@ -17,7 +17,7 @@ paths:
   - "apps/web/src/features/channel/Channel/tests/thread-list-hold.test.tsx"
   - "docs/agent-guide/ai-chat.md"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(agents): allow expanding collapsed tool calls while generating
@@ -26,43 +26,24 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Opening a tool group while an agent reply streamed could lose the click or scroll the expanded group away.
 
 ## Root cause
 
-While an agent reply streams, the transcript stays pinned to its end, so everything above the growing text keeps moving up. Clicking **Called N tools** mid-stream either missed or opened the group only for it to scroll straight away. The new browser regression reproduces both on `main`:
-
-- **Desktop:** a 250 ms click on the group header is lost (`aria-expanded` stays `false`) because the header leaves the pointer before mouseup.
-- **Phone:** the tap opens the group, but within a second the transcript carries it 376 px up and away.
-
-MACRO-4363
+The virtualized transcript re-pinned its end as rows grew while it was close to the bottom.
 
 ## Fix
 
-The patched TanStack virtualizer re-pins the end whenever a row grows while the offset is within `scrollEndThreshold` of it. While the reader holds a position, that threshold becomes `-Infinity`, so nothing counts as "at the end".
-
-```
-press [aria-expanded] in a row ──▶ holding = true
-   row growth: no re-pin · appended rows: no follow · viewport/inset changes: offset kept
-user scrolls down to the end, or scrollToLatest / scrollToMessage / scrollToElement ──▶ holding = false
-```
-
-Key anchoring for prepends is unchanged, because `anchorTo` stays `end`.
+Enable `holdOnDisclosure` from `Transcript.tsx` and have `ThreadList.tsx` suspend bottom pinning when a disclosure press starts. Release the hold on intentional navigation or when scrolling to the end.
 
 ## How it was found
 
-_not recorded_
+Desktop and phone browser regressions reproduced the missed press and the group scrolling away.
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `apps/web/src/features/block-agent/browser-test/session.ts`
-- `apps/web/src/features/block-agent/browser-test/transcript.browser.e2e.ts`
-- `apps/web/src/features/block-agent/browser-test/transcript.html`
-- `apps/web/src/features/block-agent/browser-test/transcript.tsx`
-- `apps/web/src/features/channel/Channel/tests/thread-list-hold.test.tsx`
+Add browser streaming coverage in `transcript.browser.e2e.ts` and hold behavior tests in `features/channel/Channel/tests/thread-list-hold.test.tsx`.
 
 ## Prior art
 
-_not recorded_
+None found.

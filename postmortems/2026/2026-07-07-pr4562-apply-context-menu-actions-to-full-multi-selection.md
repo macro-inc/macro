@@ -7,7 +7,7 @@ crates: []
 paths:
   - "js/app/packages/app/component/next-soup/soup-view/soup-entity-context-menu.tsx"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(soup): apply context menu actions to full multi-selection
@@ -16,17 +16,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+A context menu action on a selected list row could affect only that row even when several rows were selected.
 
 ## Root cause
 
-_not recorded_
+`SoupEntityContextMenu` always passed a one-element array to `SoupEntityActionsMenu`.
 
 ## Fix
 
-Right-clicking a row in next-soup while multiple rows were selected only performed the chosen action on the right-clicked row, ignoring the rest of the selection.
-
-`SoupEntityContextMenu` always rendered `SoupEntityActionsMenu` with just the right-clicked entity, even though the actions menu and `buildActionGroups` already fully support multiple entities (this is how cmd+k and the selection toolbar do bulk actions).
+`soup-entity-context-menu.tsx` passes the whole selection when the clicked row belongs to it. Right-clicking another row still passes just that row, and the existing action builder handles multi-selection eligibility.
 
 ## How it was found
 
@@ -34,8 +32,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

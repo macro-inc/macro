@@ -19,7 +19,7 @@ paths:
   - "services/agent_harness_service/src/computers/wake.rs"
   - "services/agent_harness_service/src/computers/wake/test.rs"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(agent_harness): rebind a redialed session still on the evicted socket
@@ -28,32 +28,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+A redialed runtime could report a session restored while dropping its frames until a later prompt reconnected it.
 
 ## Root cause
 
-Macro: MACRO-5108 (https://macro.com/app/task/01a1c726-0d39-752b-88c5-e98aa974be58)
-
-When an external runtime redials, the registry evicts the old connection
-at once, but each session actor on it leaves `active` only after it has
-stored its `disconnected` frame (bounded by the actor's 60 s write
-timeout). `reattach` treated "in `active` with commands" as attached, so a
-dial landing in that window reported the session restored without
-binding it to the new socket. The new connection then dropped the
-session's frames as belonging to a session that had gone, until its next
-prompt reconnected it.
+Reattach treated any active actor as already attached while the displaced connection's actor was still storing its disconnected frame.
 
 ## Fix
 
-```
-redial ──► registry: insert B, evict A ──► A's actors: write `disconnected` … leave
-   │
-   └─► reattach(session)
-         attached here?  no ─────────────────────────► reconnect (bind on B)
-                         yes, on B (current) ────────► keep actor
-                         yes, on A (displaced) ──► close_session (wait for A's actor)
-                                                    └► reconnect (bind on B)
-```
+Distinguish the actor's connection identity from the newly dialed one. Close the actor on the displaced connection before rebinding the session.
 
 ## How it was found
 
@@ -61,8 +44,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+Cover reconnect behavior in `crates/agent_harness/src/domain/service/test/reattach.rs`.
 
 ## Prior art
 
-_not recorded_
+- [#9225](https://github.com/macro-inc/macro/pull/9225): added reattach after native runtime reconnects.

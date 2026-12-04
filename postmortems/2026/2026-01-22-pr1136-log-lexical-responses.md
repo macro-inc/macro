@@ -7,7 +7,7 @@ crates: []
 paths:
   - "rust/cloud-storage/lexical_client/src/parse_markdown.rs"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(logging): log lexical responses
@@ -16,15 +16,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Empty Markdown responses from the Lexical service produced no warning in the client.
 
 ## Root cause
 
-_not recorded_
+`lexical_client/src/parse_markdown.rs` decoded successful responses without checking whether `CognitionResponseData.data` was empty.
 
 ## Fix
 
-_not recorded_
+Inspect the decoded value in both parsing paths and warn when the Markdown is empty. Keep returning the decoded response to the caller.
 
 ## How it was found
 
@@ -32,8 +32,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

@@ -7,7 +7,7 @@ crates: []
 paths:
   - "js/app/packages/app/component/next-soup/soup-view/filters-bar/soup-filters-bar.tsx"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(ui): preview button active state visible
@@ -16,15 +16,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+The Soup preview button's active state looked like its inactive state.
 
 ## Root cause
 
-_not recorded_
+In `soup-filters-bar.tsx`, the active branch used `base`, which had a transparent background after the Button consolidation.
 
 ## Fix
 
-The preview button's active state was indistinguishable from inactive after the Button variant consolidation in 605a221bb — `variant='base'` resolved to a transparent background. Switched the active branch to `variant='active'`, which provides the accent background/border.
+Use the `active` variant when `soup.previewEntity()` exists. It supplies the accent background and border.
 
 ## How it was found
 
@@ -32,8 +32,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+- [#3106](https://github.com/macro-inc/macro/pull/3106): consolidated the button variants involved in the regression.

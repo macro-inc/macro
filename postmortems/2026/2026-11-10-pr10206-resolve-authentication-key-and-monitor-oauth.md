@@ -19,7 +19,7 @@ paths:
   - "services/agent_harness_service/src/scheduling/config.rs"
   - "services/agent_harness_service/src/scheduling/config/test.rs"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(agent-harness): resolve authentication key and monitor OAuth failures
@@ -28,33 +28,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Linked GitHub accounts could be unavailable to MCP because the harness received unauthorized responses from the authentication service.
 
 ## Root cause
 
-The harness sent a Secrets Manager name as `x-internal-auth-key`, so
-authentication-service requests returned 401. Linked GitHub token lookups
-reused that client, leaving successful account links unavailable to MCP.
-The harness task role already grants access to the secret.
-
-OAuth connection failures also need dedicated monitoring: suppressed
-lookup errors and low-volume provider failures can miss general service
-error thresholds.
+The harness used the AWS secret's name as `x-internal-auth-key` instead of resolving its value.
 
 ## Fix
 
-- Resolve the authentication key in the harness, cognition, and
-  scheduling configs before constructing authentication clients.
-- Cover deployed secret resolution in the harness and scheduling config
-  tests; keep direct local keys working.
-- Add three production Datadog log monitors through the existing
-  non-paging GoAlert route: linked-token failures (3 in 15 minutes),
-  native MCP/Pipedream connection failures (3 in an hour), and OAuth
-  client-credential rejection codes (1 in 15 minutes).
-- Exclude explicit consent cancellations from the connection-flow alert;
-  ordinary 401 challenges and expired user grants do not trigger the
-  client-credential alert.
-- Document configuration, alert thresholds, triage, and coverage limits.
+Harness, cognition, and scheduling configuration resolve the authentication key before constructing internal clients. The monitoring stack adds focused alerts for OAuth token lookup, connector flow, and client credential failures.
 
 ## How it was found
 
@@ -62,8 +44,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+`services/agent_harness_service/src/config/test.rs` and `src/scheduling/config/test.rs` cover deployed secret resolution and direct local values.
 
 ## Prior art
 
-_not recorded_
+None found.

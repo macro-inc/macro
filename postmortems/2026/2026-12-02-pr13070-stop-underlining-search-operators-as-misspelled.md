@@ -14,7 +14,7 @@ paths:
   - "apps/web/src/lib/core/component/LexicalMarkdown/builder/MarkdownShellContent.tsx"
   - "docs/agent-guide/search.md"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(search): stop underlining search operators as misspelled
@@ -23,15 +23,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+The browser underlined search operators and addresses as misspellings.
 
 ## Root cause
 
-_not recorded_
+The shared Markdown editor shell exposed no spellcheck setting to search fields.
 
 ## Fix
 
-The browser's spell checker underlined operators such as `type:task` and addresses in the search fields that read them. The editor shell now takes a `spellcheck` prop, and `SearchbarInput` sets it off whenever it reads operators: the Search view, Command K's **Search for** and find in a channel. Phone Search turns spelling off while it reads a search and leaves it on while it holds a draft, so notes and messages written there are still checked.
+Pass a `spellcheck` prop through `MarkdownShell` and disable spelling in operator-enabled `SearchbarInput` fields. Keep it enabled for drafts in phone Search.
 
 ## How it was found
 
@@ -39,11 +39,8 @@ _not recorded_
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `apps/web/src/features/next-soup/soup-view/filters-bar/searchbar-input-operators.test.tsx`
-- `apps/web/src/features/universal-input/browser-test/mobile-input.browser.e2e.ts`
+`searchbar-input-operators.test.tsx` and `apps/web/src/features/universal-input/browser-test/mobile-input.browser.e2e.ts` cover operator spellcheck and mobile draft behavior.
 
 ## Prior art
 
-_not recorded_
+None found.

@@ -15,7 +15,7 @@ paths:
   - "rust/cloud-storage/opensearch_client/src/search/emails/test.rs"
   - "rust/cloud-storage/opensearch_client/src/search/unified/test.rs"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(search): force exact matching for quoted search terms
@@ -24,15 +24,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+A fully quoted search term could still match words with the same prefix.
 
 ## Root cause
 
-_not recorded_
+`createSearchState` did not send exact mode for a single quoted term. The email query path also hard-coded a prefix wildcard regardless of `match_type`.
 
 ## Fix
 
-Quoting a single term in search didn't force exact matching. The search view now sends `match_type: exact` for a fully-quoted query, and the email text query honors `exact` — it previously hardcoded a prefix wildcard and ignored `match_type`, so an exact search still matched any word sharing the prefix (documents and channels already honored it). The `ContentSearch`/`NameSearch` AI tools also gain an optional `matchType` (partial default, or exact) so the model can request whole-token matching.
+`create-search-state.ts` requests exact mode for a fully quoted term. The OpenSearch email query honors exact mode, and `ContentSearch` and `NameSearch` expose an optional `matchType`.
 
 ## How it was found
 
@@ -40,8 +40,9 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+- [#2778](https://github.com/macro-inc/macro/pull/2778): Added prefix matching to email text search.
+- [#3473](https://github.com/macro-inc/macro/pull/3473): Addressed another quoted-query case in email search.

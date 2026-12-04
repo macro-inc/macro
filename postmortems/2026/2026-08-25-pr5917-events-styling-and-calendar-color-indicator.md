@@ -10,7 +10,7 @@ paths:
   - "apps/web/src/features/calendar/components/EventContent.tsx"
   - "apps/web/src/features/calendar/types.ts"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(calendar): events styling and calendar color indicator
@@ -27,7 +27,7 @@ _not recorded_
 
 ## Fix
 
-_not recorded_
+`EventContent.tsx` shows a dot for timed events in month view and a color bar elsewhere. `calendar.css` updates event backgrounds and focus outlines, and `types.ts` lets the calendar choose event display mode automatically.
 
 ## How it was found
 
@@ -35,8 +35,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

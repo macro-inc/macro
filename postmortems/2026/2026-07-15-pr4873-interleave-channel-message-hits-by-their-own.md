@@ -31,7 +31,7 @@ paths:
   - "crates/search_service/src/api/search/enrich.rs"
   - "crates/search_service/src/api/search/unified/test.rs"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(search): interleave channel message hits by their own recency in unified search
@@ -40,15 +40,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Unified Search displayed a channel's matching messages as one block ranked by the newest hit in that channel.
 
 ## Root cause
 
-_not recorded_
+`UnifiedSearchResponseItem::Channel` grouped matching messages by channel and used the maximum hit timestamp for sorting.
 
 ## Fix
 
-Unified `/search` previously grouped all of a channel's message hits into one item sorted by its newest hit, so every match from a recently-active channel rendered as one contiguous block at the top of the Search view. It now returns one `channelMessage` item per matching message, timestamped by the message itself, so channel hits interleave with other results by true recency. `/search/channel` (the in-channel find-bar) keeps its grouped shape.
+`models_search/src/channel.rs` adds a per-message result shape, and unified search uses each matching message's own timestamp. The web cache keys each result by channel and message ID. The in-channel search endpoint keeps its grouped response.
 
 ## How it was found
 
@@ -56,10 +56,8 @@ _not recorded_
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `apps/web/src/lib/queries/soup/normalized-cache/operations.test.ts`
+`crates/search_service/src/api/search/channel/test.rs`, `crates/search_service/src/api/search/unified/test.rs`, and `apps/web/src/lib/queries/soup/normalized-cache/operations.test.ts` update coverage for channel search and per-message cache entries.
 
 ## Prior art
 
-_not recorded_
+None found.

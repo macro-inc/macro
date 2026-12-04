@@ -38,7 +38,7 @@ paths:
   - "services/authentication_service/src/api/user/stripe/shared.rs"
   - "services/authentication_service/src/api/user/stripe/shared/test.rs"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(billing): disable Max plan purchases
@@ -47,7 +47,7 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+The Max plan was available for new subscriptions.
 
 ## Root cause
 
@@ -55,7 +55,7 @@ _not recorded_
 
 ## Fix
 
-_not recorded_
+Remove Max purchase options from the web paywall and billing surfaces. Update the checkout and plan-change handlers and their shared billing policy, along with customer billing documentation.
 
 ## How it was found
 
@@ -63,11 +63,8 @@ _not recorded_
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `apps/web/src/features/paywall/plans.test.ts`
-- `apps/web/src/features/settings/Billing.test.tsx`
+Update `features/paywall/plans.test.ts` and `authentication_service/src/api/user/stripe/shared/test.rs`.
 
 ## Prior art
 
-_not recorded_
+None found.

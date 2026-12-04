@@ -30,7 +30,7 @@ paths:
   - "crates/prompt/src/code_mode.rs"
   - "docs/agent-guide/ai-chat.md"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(agents): keep code mode out of every surface people see
@@ -39,29 +39,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Agent transcripts, chat, channel notices, and approval notifications could expose tool discovery and raw code-mode implementation details.
 
 ## Root cause
 
-People should never see that an agent works by writing and running code. Several surfaces still exposed it:
-
-- **Session view and chat:** rows for the agent's own tool lookups (`DescribeCodeTools`, `ReadCodeDocs`, "Search tools for…"), plus a "Run code" row that opened to the raw result.
-- **Channel replies:** "Execute code" steps.
-- **Thread notices and the owner's approval notification:** both named `ExecuteCode`.
-- **The agent's own replies:** it could narrate its programs and the SDK.
+The agent fold and presentation layers treated internal tool lookups and execution as visible activity and surfaced their original names or output.
 
 ## Fix
 
-- **Agent fold:** tool lookups (`DescribeCodeTools`, `ReadCodeDocs`, `SearchTools`, `LoadTools`) belong to no segment and make no row, like thoughts. A code run with no observed workspace steps reads as **Working / Worked in your workspace**, or **Workspace step failed**.
-- **Session view:** `ToolCallPart` renders nothing for those lookups (`state/code-mode-support.ts`).
-- **Chat:**
-  - The lookup renderers render nothing, and the activity group neither counts nor previews them.
-  - The `ExecuteCode` fallback reads as workspace work, with no program or JSON.
-- **Thread notice and approval notification:** a held code run asks to allow, or to work in, the person's workspace instead of naming `ExecuteCode`.
-- **Agent instructions:** when the agent describes its own work, it never mentions code, programs, scripts, the SDK, requests or tool names, and it never shows the code it ran. It still helps normally when someone asks it for code or about the SDK.
-- **Docs:** the AI chat guide and the fold guide record the rule.
-
-The tool-call grouping and count, and the status-line prompt rule, ship in the companion tool-call UI change. Routine code steps are a separate feature and are unchanged.
+The fold and web renderers suppress code-mode support calls and summarize execution as workspace activity. The harness uses workspace-oriented text for approval notices, and the prompt guidance applies the same language to agent replies.
 
 ## How it was found
 
@@ -69,12 +55,8 @@ _not recorded_
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `apps/web/src/features/block-agent/component/parts/ToolCallPart.test.tsx`
-- `apps/web/src/lib/core/component/AI/component/message/AssistantMessageParts.test.tsx`
-- `apps/web/src/lib/core/component/AI/component/tool/CodeMode.test.tsx`
+`crates/folds/agent_fold/src/domain/model/segment/test.rs`, the harness notification and channel-announcer tests, and web `ToolCallPart.test.tsx`, `AssistantMessageParts.test.tsx`, and `CodeMode.test.tsx` cover the affected outputs.
 
 ## Prior art
 
-_not recorded_
+- [#8384](https://github.com/macro-inc/macro/pull/8384): Added user-facing workspace operations to inline activity.

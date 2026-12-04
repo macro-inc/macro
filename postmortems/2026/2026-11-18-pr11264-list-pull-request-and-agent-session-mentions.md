@@ -13,7 +13,7 @@ paths:
   - "crates/notification_inbox/src/domain/service/test.rs"
   - "docs/agent-guide/notifications.md"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(notifications): list pull request and agent session mentions under Mentions
@@ -22,15 +22,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Mentions in pull requests or agent session prompts were hidden by the Mentions filter and survived a clear of that filter.
 
 ## Root cause
 
-_not recorded_
+The notification inbox's `also_listed_as` mapping did not include those event kinds as discussion mentions.
 
 ## Fix
 
-A mention of you in a GitHub pull request or in a prompt to an agent session was listed only under Pull requests or Agents, so the Mentions filter hid it and a clear of mentions left it. Such a row is now also listed as a discussion mention, the kind for mentions outside a channel (as comment mentions are), through the same `also_listed_as` rule as #11232; row types and how rows look are unchanged, and the web already matches clears on `alsoListedAs` (#11242), so it needs no change.
+Return `DiscussionMention` for pull request and agent rows whose visible notifications include a mention. Keep their primary row type and reuse the existing filter and clear rules.
 
 ## How it was found
 
@@ -38,8 +38,9 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+`notification_inbox/src/domain/rows/test.rs` checks row classification, and `domain/service/test.rs` checks clearing mentions.
 
 ## Prior art
 
-_not recorded_
+- [#11232](https://github.com/macro-inc/macro/pull/11232): Added listing of replies under Mentions through the same mechanism.
+- [#11242](https://github.com/macro-inc/macro/pull/11242): Made the web clear match secondary row categories.

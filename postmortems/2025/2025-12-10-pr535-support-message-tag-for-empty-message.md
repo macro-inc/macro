@@ -7,7 +7,7 @@ crates: []
 paths:
   - "js/app/packages/macro-entity/src/components/EntityWithEverything.tsx"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix: support message tag for empty message
@@ -16,15 +16,19 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+A message notification with empty-string content lost its message tag, while one with a
+newline kept the tag.
 
 ## Root cause
 
-_not recorded_
+`EntityWithEverything` required `messageContent` to be truthy when classifying
+notification metadata.
 
 ## Fix
 
-if the message content was "\n" it would be truthy but if it was "" it would be falsy. however both of these are still messages. a teammate will work on adding some sort of *sent attachment* text to make it clearer what's going on
+`js/app/packages/macro-entity/src/components/EntityWithEverything.tsx` now classifies
+the notification as a message whenever its metadata has the `messageContent` field. An
+empty string therefore produces the same tag as other message content.
 
 ## How it was found
 
@@ -32,8 +36,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

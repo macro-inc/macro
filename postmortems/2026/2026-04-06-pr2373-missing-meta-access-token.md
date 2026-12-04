@@ -9,7 +9,7 @@ paths:
   - "infra/stacks/authentication-service/Pulumi.prod.yaml"
   - "infra/stacks/authentication-service/index.ts"
 severity: internal
-source: backfilled
+source: enriched
 ---
 
 # fix(analytics): missing meta access token
@@ -22,11 +22,11 @@ _not recorded_
 
 ## Root cause
 
-_not recorded_
+The authentication service's `index.ts` had the lookup for `META_ACCESS_TOKEN` commented out.
 
 ## Fix
 
-_not recorded_
+The development and production stack files now configure the secret reference. `index.ts` reads it from Secrets Manager and passes it to the service.
 
 ## How it was found
 
@@ -34,8 +34,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

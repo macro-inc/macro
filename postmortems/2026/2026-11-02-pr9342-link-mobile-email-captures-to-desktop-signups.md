@@ -35,7 +35,7 @@ paths:
   - "services/authentication_service/AGENTS.md"
   - "services/authentication_service/src/api/mobile_welcome_email.rs"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(analytics): link mobile email captures to desktop signups
@@ -44,24 +44,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+A mobile ad visitor who submitted an email and later signed up on desktop appeared to be an unrelated direct visit.
 
 ## Root cause
 
-A phone ad click that left an email could not be matched to the later desktop signup. `mobile_signup_submitted` was captured on an anonymous person, and the email's desktop link dropped every campaign parameter, so the laptop session looked like a direct visit.
+The mobile event was captured anonymously and the welcome link discarded campaign parameters.
 
 ## Fix
 
-```
-ad landing (phone)                         email                              laptop
-utm_* + click id -> identify(email) then   POST /mobile-welcome-email  ->  /app/signup?utm_*&signup_flow=mobile_email
-                    mobile_signup_submitted allowlisted params only         cookie, then PostHog person properties
-                                                                            merge email person into the account id
-```
-
-The auth service copies only known ad parameters onto the link and always sets `signup_flow=mobile_email`. Unsafe or overlong values are dropped. The web app stores that set before the identity-provider redirect removes the query string, writes it onto the PostHog person when the account is identified, and then drops the cookie so a later account on the same browser does not inherit the campaign.
-
-In PostHog, filter `sign_up` by the person properties `signup_flow` = `mobile_email` and `utm_source` (or `$initial_utm_source`). Those properties are set when the desktop session identifies, which is after the server emits `sign_up`.
+Identify the normalized mobile capture before recording the submission and preserve allowlisted attribution through the welcome link. Read those parameters during desktop signup to associate the later flow.
 
 ## How it was found
 
@@ -69,18 +60,8 @@ _not recorded_
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `apps/marketing/src/app/utils/utilBaseUrl.test.ts`
-- `apps/marketing/src/app/utils/utilDeferredPosthog.test.ts`
-- `apps/marketing/src/app/utils/utilMobileCaptureIdentity.test.ts`
-- `apps/marketing/src/app/utils/utilMobileSignup.test.ts`
-- `apps/web/src/features/auth/tests/fake-auth-context.ts`
-- `apps/web/src/features/auth/views/mobile-web-signup-view.test.tsx`
-- `apps/web/src/lib/analytics/analytics.test.ts`
-- `apps/web/src/lib/analytics/mobileCaptureIdentity.test.ts`
-- `apps/web/src/lib/analytics/signupAttribution.test.ts`
+`utilMobileCaptureIdentity.test.ts`, `utilMobileSignup.test.ts`, and the web `mobileCaptureIdentity.test.ts` and `signupAttribution.test.ts` cover capture identity and attribution transfer.
 
 ## Prior art
 
-_not recorded_
+None found.

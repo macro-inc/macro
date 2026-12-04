@@ -7,7 +7,7 @@ crates: []
 paths:
   - "js/app/packages/block-email/util/name.ts"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(email): show full sender name when it starts with "The"
@@ -16,16 +16,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Email sender names beginning with “The ” were shortened to “The.”
 
 ## Root cause
 
-_not recorded_
+`getFirstName` in `block-email/util/name.ts` applied the usual first-word extraction to those names.
 
 ## Fix
 
-- Fixes `getFirstName` in `block-email/util/name.ts` to return the full sender name when it starts with "The " (e.g. "The Vanta Team") instead of truncating to just "The"
-- Other sender names continue to show first name only as before
+The function checks for the prefix case-insensitively and returns the full name without trailing commas. Other names continue through first-name extraction.
 
 ## How it was found
 
@@ -33,8 +32,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

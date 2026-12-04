@@ -17,7 +17,7 @@ paths:
   - "docs/AGENT_GUIDE/channels.md"
   - "docs/AGENT_GUIDE/tasks.md"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(web): quiet offline refresh errors for cached sidebars
@@ -26,39 +26,24 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Chat and My projects could show refresh warnings while usable cached rows remained visible offline.
 
 ## Root cause
 
-_not recorded_
+The GraphQL list waited for local reconciliation before counting its cached data as usable. The project source and sidebar surfaced response-free refresh failures despite cache hits.
 
 ## Fix
 
-Follow-up to #7499: keep cached Chat and My projects lists usable without misleading refresh-error messages.
-
-- Treat a current-query, current-generation cached Soup response as usable before local reconciliation finishes, preventing a failed refresh from warning alongside cached channel/DM rows.
-- Suppress response-free network refresh errors for cached project collections, including cached empty results.
-- Preserve the caught error type and action in My projects so a manual refresh rejection does not reintroduce an already-suppressed warning.
-- Add a narrow response-free network-error classifier; preserve HTTP/GraphQL failures, unknown application errors, cache misses, changed-filter/cache-generation failures, and failed continuation loads.
-- Keep refresh promises rejecting and background retries running. Update the Chat/Tasks agent guides.
+Recognize cached results for the active query and generation in `lib/queries/soup/graphql/items.ts`. Classify response-free errors in `request-error.ts` and suppress them for cached project refreshes while preserving HTTP, GraphQL, and pagination errors.
 
 ## How it was found
 
-_not recorded_
+Browser offline checks reproduced the incorrect cached-sidebar warning and regression cases failed before the fix.
 
 ## Prevention
 
-- Added regression cases that failed before the fixes.
-- **362 tests passed across 43 affected files**, rerun after rebasing onto current `main`.
-- **`just check` passed** (existing warn-only findings remain).
-- Browser verification against the local frontend and hosted dev backend:
-  - cached Chat rows remain visible without warnings alongside populated sections after refresh transport failures;
-  - My projects retains its cached links quietly in actual browser Offline mode;
-  - an injected HTTP 503 still shows a warning with cached project links;
-  - a manual retry that then fails at the transport layer clears that warning without removing the cached links;
-  - GraphQL forbidden errors still appear.
-- Full TypeScript checking with an 8 GiB heap remains blocked by 10 unrelated missing exports/model members in `@ironcalc/wasm` used by `packages/spreadsheet`; no errors reported in changed files.
+Add tests in `items.test.ts`, `request-error.test.ts`, `project-soup.test.ts`, and `projects-sidebar.test.tsx`.
 
 ## Prior art
 
-_not recorded_
+- [#7499](https://github.com/macro-inc/macro/pull/7499): Earlier change to retain usable cached data on refresh failures.

@@ -12,7 +12,7 @@ paths:
   - "apps/web/src/lib/core/component/LexicalMarkdown/plugins/comments/commentPlugin.ts"
   - "docs/agent-guide/documents.md"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(comments): deselect a markdown comment on a click outside
@@ -21,50 +21,24 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+A selected Markdown comment could stay highlighted after clicking another split, the sidebar, or blank space. Escape could also leave the visual highlight active.
 
 ## Root cause
 
-A selected markdown comment (its margin card shifted toward the text, its
-Resolve button shown, its text highlighted) stayed selected after clicking
-another split, the sidebar, the document header or empty page. Only moving
-the caret in the document text released it. On dev the card, its Resolve
-button and its highlighted text all stayed after a click in the sidebar or
-in a channel split, and the narrow-layout badge stayed selected after its
-popover closed.
-
-Escape did not fully deselect the card either: clicking a card selects its
-mark (`MARK_SELECTED_COMMENT_COMMAND`), and a selected mark keeps its thread
-active through `highlightedCommentThreads`, so clearing
-`activeCommentThread` alone left the card looking selected.
+Selection sync relied on the editor, and clearing `activeCommentThread` did not clear the selected Lexical mark.
 
 ## Fix
 
-While the margin shows an open, saved thread, `CommentMargin` listens for
-`pointerdown` on the document in the capture phase. A press releases the
-thread unless it lands:
-
-- in the margin (cards, badges, the minimized popover),
-- in the editor root, where the editor's selection sync already decides
-  which threads are active,
-- outside the app's root under `<body>`, i.e. in a layer portaled beside the
-  app, such as a card's reaction picker or delete confirmation.
-
-Releasing a markdown thread now also dispatches
-`MARK_SELECTED_COMMENT_COMMAND` with no ids, which clears the mark highlight
-and, through the provider's existing sync, the thread's highlight.
+In `CommentMargin.tsx`, a document pointer listener releases saved selections on outside app presses. Release also clears the selected mark through `commentPlugin.ts`, while margin, editor, and nested portal interactions keep their normal handling.
 
 ## How it was found
 
-_not recorded_
+The behavior was observed in the development app in both regular and narrow layouts.
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `apps/web/src/features/block-md/comments/CommentMargin.test.tsx`
-- `apps/web/src/lib/core/component/LexicalMarkdown/plugins/comments/commentPlugin.test.ts`
+`CommentMargin.test.tsx` covers outside deselection and portal interactions.
 
 ## Prior art
 
-_not recorded_
+- [#6945](https://github.com/macro-inc/macro/pull/6945): Addressed a retained highlight on the linked-comment path.

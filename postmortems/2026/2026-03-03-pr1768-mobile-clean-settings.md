@@ -8,7 +8,7 @@ paths:
   - "js/app/packages/app/component/settings/Inbox.tsx"
   - "js/app/packages/app/component/settings/Settings.tsx"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix[mobile]: clean settings
@@ -17,15 +17,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Mobile Settings displayed the Shortcuts tab.
 
 ## Root cause
 
-_not recorded_
+`SettingsPanel` added Shortcuts to the tab list unconditionally.
 
 ## Fix
 
-_not recorded_
+Only add Shortcuts when `isMobile()` is false. Remove the developer-only Inbox tab and its `Inbox.tsx` settings component.
 
 ## How it was found
 
@@ -33,8 +33,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+- [#660](https://github.com/macro-inc/macro/pull/660): It previously restored the Inbox settings tab removed here.

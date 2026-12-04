@@ -9,7 +9,7 @@ paths:
   - "packages/starter-agent/ENGINEERING.md"
   - "packages/starter-agent/index.ts"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(starter-agent): trace the script checker's build and say where it is made
@@ -18,34 +18,24 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+A failed routine script checker build had no dedicated trace. A broken TypeScript config could fail scripts after startup without triggering rollback.
 
 ## Root cause
 
-Follow-ups from the review of #11295:
-- The comment on the lazy checker said the first script makes it. In fact scripts are checked in their own `cli.ts exec` process, and the agent's process makes its checker on its first `describe`.
-- The build (loading TypeScript and reading the agent's code) had no span.
-- A broken `tsconfig.json` no longer fails a boot, so it is never rolled back, and the engineering notes didn't say so.
+The checker builds lazily on first use and its build was uninstrumented.
 
 ## Fix
 
-- `index.ts`: the build runs in an `agent.script_checker.build` span with `agent.script_checker.outcome` (`built` or `failed`). A failed build is still retried by the next call. The comment names both places the checker is made.
-- `ENGINEERING.md`: a broken tsconfig fails each script and `describe` until it is fixed, isn't rolled back, and `bun run check` catches it before a land.
-
-
-Task: https://macro.com/app/task/01a1f652-614e-7443-893b-910826de5ab4
-
-
-Macro: MACRO-6209
+Wrap the checker construction in an `agent.script_checker.build` span and record its outcome. Update `packages/starter-agent/ENGINEERING.md` to explain the first-use failure and when it is retried.
 
 ## How it was found
 
-_not recorded_
+The follow-up came from review of the lazy checker change.
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+- [#11295](https://github.com/macro-inc/macro/pull/11295): introduced the lazy checker behavior examined in review.

@@ -17,7 +17,7 @@ paths:
   - "js/app/packages/service-clients/service-storage/client.ts"
   - "js/app/packages/service-clients/service-storage/util/filename.ts"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix: downloading works now for block unknown/code
@@ -26,15 +26,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Downloads from unknown-file and code blocks failed or produced an incorrect filename.
 
 ## Root cause
 
-_not recorded_
+The code and unknown-file blocks passed the display name directly to `downloadFile`. Naming logic varied between block types.
 
 ## Fix
 
-_not recorded_
+Add `useBlockDocumentDownloadName` in `currentBlockDocumentName.ts` and use it from the code and unknown-file download handlers. Apply the same naming helper to handlers such as the canvas, image, and video top bars.
 
 ## How it was found
 
@@ -42,8 +42,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

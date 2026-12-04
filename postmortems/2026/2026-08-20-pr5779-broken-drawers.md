@@ -10,7 +10,7 @@ paths:
   - "apps/web/src/features/block-calendar/components/SelectedEventDetails.tsx"
   - "apps/web/src/features/next-soup/soup-view/SoupEntityActionDrawer.tsx"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(mobile): broken drawers
@@ -19,15 +19,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Scrollable mobile drawers collapsed to minimum height.
 
 ## Root cause
 
-_not recorded_
+The drawer scroll wrappers had received `flex-1`, which used a zero basis for their sizing.
 
 ## Fix
 
-In #5751 we made the mobile drawers scrollable, with their sizing set by `flex-1`. This caused them to collapse to their minimum height. They instead needed `flex-auto`. This is a quick fix, we will be making this less fragile in a separate PR.
+The wrappers in `SplitFileMenu.tsx`, `SelectedEventDetails.tsx`, and `SoupEntityActionDrawer.tsx` use `flex-auto`. They retain content-based sizing while remaining scrollable.
 
 ## How it was found
 
@@ -35,8 +35,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+- [#5751](https://github.com/macro-inc/macro/pull/5751): Introduced the mobile drawer scroll wrappers with the problematic sizing.

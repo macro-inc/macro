@@ -7,7 +7,7 @@ crates: []
 paths:
   - "js/app/packages/queries/soup/transform-utils.ts"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(search): format document names in server search results
@@ -16,15 +16,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+The same file could appear with its extension in local results and without it in server search results.
 
 ## Root cause
 
-_not recorded_
+`useSearchResponseItemMapper` used raw indexed document names and name highlights while local entries used `formatDocumentName`.
 
 ## Fix
 
-Server search result rows mapped `result.name` raw while local/history rows format names through `formatDocumentName`, so the same file rendered as "pdf copy" from the server and "pdf copy.zip" locally depending on which instance won the featured slot. Applies the same `fullyQualifiedBlockName` formatting in the search response mapper, so only unknown/code-style block types gain the extension suffix.
+`js/app/packages/queries/soup/transform-utils.ts` applies fully qualified document name formatting to both the server result name and its highlight. Unknown and code-style block types get the same extension suffix as in local results.
 
 ## How it was found
 
@@ -32,8 +32,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

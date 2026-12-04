@@ -7,7 +7,7 @@ crates: []
 paths:
   - "rust/cloud-storage/email_db_client/src/threads/update.rs"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(email-service): Inbox thread filtering
@@ -16,15 +16,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+A thread could appear in the inbox when every message carrying the inbox label was sent mail.
 
 ## Root cause
 
-_not recorded_
+`update_thread_metadata` in `email_db_client/src/threads/update.rs` accepted any `INBOX` label without checking for `SENT` on that message.
 
 ## Fix
 
-We shouldn't consider an email thread to be `inbox_visible` if the only messages in it with the `INBOX` label have the `SENT` label.
+The visibility predicate requires `INBOX` without `SENT` on the same message. Drafts created in the app still qualify.
 
 ## How it was found
 
@@ -32,8 +32,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

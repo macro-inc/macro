@@ -11,7 +11,7 @@ paths:
   - "js/app/packages/core/directive/touchHandler.ts"
   - "js/app/packages/core/mobile/haptics.ts"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix: wrap haptics
@@ -20,15 +20,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Mobile UI interactions attempted native haptics outside the iOS app.
 
 ## Root cause
 
-_not recorded_
+`EntityRow.tsx`, `MobileDock.tsx`, the soup tabs, and the touch handler called the native `impactFeedback` plugin directly.
 
 ## Fix
 
-so that haptics are no-op when not in iOS app
+Route calls through `hapticImpact` in `core/mobile/haptics.ts`. The wrapper calls the plugin only in the iOS app.
 
 ## How it was found
 
@@ -36,8 +36,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

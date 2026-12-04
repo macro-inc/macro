@@ -11,7 +11,7 @@ paths:
   - "apps/web/src/lib/core/util/waitForSignal.test.ts"
   - "apps/web/src/lib/core/util/waitForSignal.ts"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(pdf): stop unhandled "timed out" rejections
@@ -20,37 +20,24 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Opening a PDF without a saved location, or waiting on a slow viewer or search controller, could log an unhandled `Error: timed out`.
 
 ## Root cause
 
-The top unhandled promise rejection in production is `Error: timed out` from the PDF viewer, which hits about 32 users a day (Datadog `service:web-app @error.source:unhandledrejection`). It comes from `waitForSignal`, which rejected whenever its condition was not met in time, and no caller handled the rejection:
-
-- `useGoToPreviousLocation` waited 300 ms for a saved view location. A PDF opened for the first time has none, so every first open, and every nested preview, rejected.
-- The 3 s viewer-ready and find-controller waits rejected on slow devices and large documents.
-
-None of these timeouts means the PDF failed to load. Load failures go through the block loader's error UI. The viewer just stayed at the top of the document, or at the page it had reached, while the rejection surfaced as an error.
+`waitForSignal` rejected on timeout, while some PDF location and readiness paths did not handle the rejection.
 
 ## Fix
 
-```
-before: waitForSignal ──timeout──▶ reject ──(nobody awaits)──▶ unhandledrejection
-after:  waitForSignal ──timeout──▶ resolve(err({ kind: 'timeout' })) ──▶ caller returns early
-```
-
-`waitForSignal` now returns `Promise<Result<T, WaitForSignalTimeout>>`, following FE-36. Each caller decides what a timeout means. For location restore, a timeout means the viewer is left where it is, which is already a usable state.
+`waitForSignal.ts` resolves with a typed timeout result and disposes its reactive wait. `block-pdf/signal/location.ts` handles the result at its call sites and leaves the viewer at its current location when restore times out.
 
 ## How it was found
 
-_not recorded_
+Production error monitoring showed the rejection and identified the PDF viewer call sites.
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `apps/web/src/features/block-pdf/signal/location.test.ts`
-- `apps/web/src/lib/core/util/waitForSignal.test.ts`
+`apps/web/src/lib/core/util/waitForSignal.test.ts` covers the helper's timeout behavior. `apps/web/src/features/block-pdf/signal/location.test.ts` covers the PDF caller.
 
 ## Prior art
 
-_not recorded_
+None found.

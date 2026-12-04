@@ -15,7 +15,7 @@ paths:
   - "apps/web/src/features/agents-view/primitives/conversation-list-view.ts"
   - "docs/agent-guide/ai-chat.md"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(agents): drop the Type grouping and the load-dependent Recent count
@@ -24,24 +24,24 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+The Agents sidebar could show a Recent count based only on loaded rows, and its Type grouping duplicated the Type filter.
 
 ## Root cause
 
-https://macro.com/app/task/01a1e843-a598-79a5-a3bc-45cf38b254dd
+`groupConversations` emitted counts for each loaded group and supported both status and type grouping.
 
 ## Fix
 
-The Agents sidebar's Group menu now offers Status and None (Type stays a filter, and a saved Type grouping falls back to Status). Status keeps counts on Needs you and Working, drops the load-dependent counts on Recent and Archived, and shows no heading when everything loaded is Recent.
+`conversation-filters.ts` keeps counts for Needs you and Working and omits the heading when Recent is the only group. `ConversationListControls.tsx` removes Type grouping, and `conversation-list-view.ts` maps a saved Type choice to Status.
 
 ## How it was found
 
-_not recorded_
+A report showed an all-Recent list with a Recent 500 heading.
 
 ## Prevention
 
-Unit tests cover the uncounted Recent, an all-Recent list without headings, a lone Needs you heading, the uncounted Archived header, and the saved-Type fallback; screenshots below are from a local preview of this branch against the dev backend.
+`conversation-filters.test.ts`, `conversation-list-view.test.ts`, and `AgentsSidebar.test.tsx` cover headings and saved grouping fallback.
 
 ## Prior art
 
-_not recorded_
+None found.

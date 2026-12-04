@@ -67,7 +67,7 @@ paths:
   - "services/document_storage_service/src/main.rs"
   - "static_assets/schema.graphql"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(email): stabilize GraphQL read and archive flows
@@ -76,37 +76,24 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Marking email read could move the row or lose focus in unread views and search. A refresh could overwrite optimistic archive state while the archive write was queued.
 
 ## Root cause
 
-_not recorded_
+Filtered refetches dropped newly read rows, and some archive callers refreshed without distinguishing queued and committed writes.
 
 ## Fix
 
-- Add GraphQL archive/Done, Mark Not Done, Undo and Redo with normalized-cache optimism and ordered durable replay; keep the GraphQL-disabled REST path.
-- Retain replica-backed Soup reads alongside the primary-backed email writer. Ordinary GraphQL/REST Soup queries and realtime Soup hydration use the replica; email mutations and their uncached reply reloads use the primary.
-- Preserve row position and focus after Mark Read while keeping read filtering **server-side before pagination**, for both mailbox lists and search. Bounded, balanced ID-scoped retention lookups omit only read status and preserve all other filters and search text.
-- Propagate queued archive disposition through callers so REST/TanStack refreshes cannot overwrite pending intent.
+Add GraphQL archive and undo with normalized-cache optimism and ordered replay. Keep read filtering on the server and retain admitted rows via bounded ID lookups that omit only read status. Skip refreshes that could overwrite queued archive intent.
 
 ## How it was found
 
-_not recorded_
+Browser checks exercised Mark Read in the unread list and in search.
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `apps/web/src/features/email-view/queries/email-query.test.ts`
-- `apps/web/src/features/email-view/queries/read-admission.test.ts`
-- `apps/web/src/features/email-view/queries/use-email-query.test.ts`
-- `apps/web/src/features/next-soup/actions/make-mark-not-done-action.test.ts`
-- `apps/web/src/features/next-soup/utils.test.ts`
-- `apps/web/src/lib/queries/email/integration.test.ts`
-- `apps/web/src/lib/queries/email/read-state-graphql.test.tsx`
-- `crates/client/cache-core/tests/email_archive_optimistic.rs`
-- `crates/soup/src/inbound/axum_router/tests.rs`
+Added retention cases in `email-view/queries/use-email-query.test.ts` and archive cases in `lib/queries/email/integration.test.ts`, `cache-core/tests/email_archive_optimistic.rs`, and `complete_graph/src/schema/test/email_archive.rs`.
 
 ## Prior art
 
-_not recorded_
+None found.

@@ -23,7 +23,7 @@ paths:
   - "crates/databases/src/domain/service/storage/query.rs"
   - "docs/agent-guide/databases.md"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(database-sql): prefer the selected database for table names
@@ -32,18 +32,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+An unqualified table name shared across databases could remain ambiguous or resolve to a different database after one was selected.
 
 ## Root cause
 
-Selecting a database did not disambiguate an unqualified table name shared by differently named databases. Queries could fail as ambiguous or choose another database's table based on capitalization.
+The SQL catalog did not carry the selected database ID into name resolution.
 
 ## Fix
 
-- Retain the selected database ID in the SQL catalog and prefer its tables when resolving unqualified names in native and browser execution.
-- Preserve explicit database-qualified joins, unscoped ambiguity, and unique names outside the selected database.
-- Regenerate the optional TypeScript catalog scope field and update the host-owned storage catalog constructor.
-- Add scope-resolution regressions and document database selection semantics.
+Carry the selected scope through the catalog, wire schema, and browser client. In `database_sql/src/resolve/names.rs`, prefer the selected database for unqualified names while preserving explicit qualifiers.
 
 ## How it was found
 
@@ -51,10 +48,8 @@ _not recorded_
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `crates/database_sql/src/test_support.rs`
+Add resolution and scoped catalog coverage in `crates/database_sql/src/resolve/test.rs`, `catalog/schema/test/scopes.rs`, and `engine/test/transcripts.rs`.
 
 ## Prior art
 
-_not recorded_
+None found.

@@ -7,7 +7,7 @@ crates: []
 paths:
   - "js/app/packages/core/component/Lightbox.tsx"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix[lightbox]: exit with esc
@@ -16,15 +16,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Escape did not reliably close the image lightbox.
 
 ## Root cause
 
-_not recorded_
+`Lightbox.tsx` handled arrow keys only and registered the keyboard listener only when image navigation callbacks existed.
 
 ## Fix
 
-_not recorded_
+`js/app/packages/core/component/Lightbox.tsx` registers the key handler for every open lightbox and closes through the dialog context on Escape. It removes the listener on cleanup.
 
 ## How it was found
 
@@ -32,8 +32,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

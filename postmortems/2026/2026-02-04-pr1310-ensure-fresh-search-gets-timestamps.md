@@ -18,7 +18,7 @@ paths:
   - "js/app/packages/core/util/freshSort.test.ts"
   - "js/app/packages/core/util/freshSort.ts"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix: ensure fresh search gets timestamps
@@ -27,15 +27,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Fresh search ranking did not use the recency timestamps carried by some entity types.
 
 ## Root cause
 
-_not recorded_
+The shared `createFreshSearch` mapping lacked type information for timestamps wrapped in entity data fields.
 
 ## Fix
 
-timestamps were wrapped in data fields and while the old code let us avoid duplicating a bunch of mapper types, it came at the cost of no type safety so we didn't get the timestamp data for sorting anyways. i made a design decision to be explicit about passing in mappers to fresh search to prevent any failed type checks. there's definitely a more elegant solution here, and i think it's mostly a problem of different entities/combined items/recipient items all defining similar types with similar helpers without sharing code between them. that's a separate beast to tackle though.
+Pass explicit timestamp mappers into `createFreshSearch` from the command, mention, recipient, and property pickers. Reuse shared entity timestamp and direct-message activity helpers where applicable.
 
 ## How it was found
 
@@ -43,10 +43,8 @@ _not recorded_
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `js/app/packages/core/util/freshSort.test.ts`
+Update the ranking tests in `core/util/freshSort.test.ts` alongside the mapper changes.
 
 ## Prior art
 
-_not recorded_
+None found.

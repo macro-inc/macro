@@ -7,7 +7,7 @@ crates: []
 paths:
   - "rust/cloud-storage/ai_tools/src/prompts/base.md"
 severity: internal
-source: backfilled
+source: enriched
 ---
 
 # fix(ai): disambiguate inboxes
@@ -16,15 +16,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+An agent could interpret a bare “inbox” request as email.
 
 ## Root cause
 
-_not recorded_
+The base tool prompt did not distinguish the unified inbox from an email inbox.
 
 ## Fix
 
-_not recorded_
+`ai_tools/src/prompts/base.md` maps a bare inbox request to the unified inbox via `ListEntities`. It reserves the email interpretation for requests that explicitly mention email.
 
 ## How it was found
 
@@ -32,8 +32,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

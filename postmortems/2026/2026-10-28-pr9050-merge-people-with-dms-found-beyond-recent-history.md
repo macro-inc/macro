@@ -13,7 +13,7 @@ paths:
   - "docs/agent-guide/media/command/deduplicated-person-mobile.png"
   - "docs/agent-guide/navigation.md"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(command): merge people with DMs found beyond recent history
@@ -22,19 +22,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Command-K could show the same person twice when their DM was found by name search outside recent history.
 
 ## Root cause
 
-Typed name search can find a direct message outside the recent channel list. The person-to-conversation merge only consulted that recent list, so the same person appeared twice: once as a DM and once with their email address.
+In `contact-items.ts`, people-to-conversation merging indexed only recent DMs.
 
 ## Fix
 
-- Include DMs from the current search results when resolving people to existing conversations.
-- Cover All/People results, late CRM aliases, and subsequent recent-list hydration.
-- Update search guidance and include controlled browser captures from the real desktop and mobile views.
-
-[Desktop capture](https://github.com/macro-inc/macro/blob/gab/fix/cmdk-duplicate-people/docs/agent-guide/media/command/deduplicated-person-desktop.png) · [Phone capture](https://github.com/macro-inc/macro/blob/gab/fix/cmdk-duplicate-people/docs/agent-guide/media/command/deduplicated-person-mobile.png)
+Include DMs returned by the current query when resolving people to conversations. Retain the matching and deduplication when more recent data or aliases arrive.
 
 ## How it was found
 
@@ -42,10 +38,8 @@ _not recorded_
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `apps/web/src/features/command/useCommandItems.contacts.test.ts`
+`apps/web/src/features/command/useCommandItems.contacts.test.ts` covers typed People and All results, late CRM aliases, and recents hydration.
 
 ## Prior art
 
-_not recorded_
+- [#8435](https://github.com/macro-inc/macro/pull/8435): It added teammates to typed search even before a DM exists.

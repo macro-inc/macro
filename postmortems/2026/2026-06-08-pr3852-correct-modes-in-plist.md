@@ -9,7 +9,7 @@ paths:
   - "js/app/tauri/src-tauri/gen/apple/app_iOS/Info.plist"
   - "js/app/tauri/src-tauri/gen/apple/project.yml"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(ios): correct modes in plist
@@ -26,7 +26,7 @@ _not recorded_
 
 ## Fix
 
-_not recorded_
+Remove `picture-in-picture` from the iOS background modes in `js/app/tauri/src-tauri/Info.ios.plist`. The app no longer declares that mode.
 
 ## How it was found
 
@@ -34,8 +34,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

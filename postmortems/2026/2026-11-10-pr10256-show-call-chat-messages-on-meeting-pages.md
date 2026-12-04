@@ -14,7 +14,7 @@ paths:
   - "apps/web/src/features/notifications/components/MarkMessageNotifications.tsx"
   - "apps/web/src/features/notifications/tests/mark-message-notifications.test.tsx"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(calls): show call chat messages on meeting pages
@@ -23,16 +23,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+A guest's first message could crash call chat for a signed-in viewer on a quick or scheduled meeting page.
 
 ## Root cause
 
-Call chat on quick and scheduled meeting pages crashed when a signed-in viewer saw the first message. These pages do not mount the app's notification state.
+`MarkMessageNotifications` assumed the app-wide notification provider existed even on standalone meeting pages.
 
 ## Fix
 
-- Skip message notification read-marking when the notification source is absent.
-- Add a desktop and phone browser regression for a guest message in call chat.
+Make the notification source optional on this path and skip read-marking when it is unavailable. Message rendering can proceed without the provider.
 
 ## How it was found
 
@@ -40,13 +39,8 @@ _not recorded_
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `apps/web/src/features/channel/Call/chat/browser-test/call-chat.browser.e2e.ts`
-- `apps/web/src/features/channel/Call/chat/browser-test/call-chat.tsx`
-- `apps/web/src/features/channel/Channel/tests/create-channel-unread-navigation.test.tsx`
-- `apps/web/src/features/notifications/tests/mark-message-notifications.test.tsx`
+`apps/web/src/features/channel/Call/chat/browser-test/call-chat.browser.e2e.ts` checks guest message rendering on phone and desktop. The read-marker tests cover the absent source.
 
 ## Prior art
 
-_not recorded_
+None found.

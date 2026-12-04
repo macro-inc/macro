@@ -8,7 +8,7 @@ paths:
   - "js/app/packages/app/component/SoupChatInput.tsx"
   - "js/app/packages/core/util/create.ts"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(ai): paywall free users
@@ -17,15 +17,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Sending an AI message from the entity-list composer could have no visible effect for a free user.
 
 ## Root cause
 
-_not recorded_
+`SoupChatInputInner` did not gate sends on paid access, and `createChat` did not check the cached license status before calling the service.
 
 ## Fix
 
-Fix nothing happens on send message to AI if free
+`SoupChatInput.tsx` opens the chat-limit paywall for users without paid access. `create.ts` also checks for an active or trialing license before creating a chat outside native mobile.
 
 ## How it was found
 
@@ -33,8 +33,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

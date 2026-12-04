@@ -10,7 +10,7 @@ paths:
   - "crates/scheduled_action/src/outbound/pg_code_upgrades.rs"
   - "crates/scheduled_action/src/outbound/pg_code_upgrades/test.rs"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(routines): leave no rewrite record when the owner's edit wins
@@ -19,16 +19,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Routine history could report a code rewrite that never applied after the owner saved a concurrent edit.
 
 ## Root cause
 
-A code upgrade claims a routine's rewrite for an SDK, rewrites the code with a model, and saves it only if the routine is still at the revision the run started from. When the owner saved an edit in between, the rewrite was rightly dropped, but its upgrade row was still marked `rewritten` with the model's task. The routine's history then showed a rewrite that never applied.
+`PgCodeUpgrades::save_rewrite` marked the claim rewritten even if the revision-checked save updated zero rows.
 
 ## Fix
 
-- `PgCodeUpgrades::save_rewrite`: when saving the task changes no row, the run's `running` claim for that SDK is deleted, in the same transaction, instead of being marked `rewritten`. The owner's edit was checked against the current SDK when it was saved, so no record is needed.
-- The query is index-backed: `(action_id, to_sdk)` is the table's unique key.
+Check the affected row count in `pg_code_upgrades.rs`. If the owner's edit won, delete the running claim within the same transaction.
 
 ## How it was found
 
@@ -36,8 +35,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+Added the stale-save case in `scheduled_action/src/outbound/pg_code_upgrades/test.rs`.
 
 ## Prior art
 
-_not recorded_
+None found.

@@ -7,7 +7,7 @@ crates: []
 paths:
   - ".mcp.json"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(mcp): load the Macro MCP server in Claude Code sessions
@@ -16,24 +16,24 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+The repository's MCP server did not load in coding-agent sessions.
 
 ## Root cause
 
-Claude Code skips an `.mcp.json` entry that has a `url` but no `type` (`claude mcp list` reports: *Skipped — MCP server "macro" has a "url" but no "type"*). The repo's `macro` server therefore never loaded in Claude Code sessions, which fell back to a hosted connector that has no token.
+The server entry in `.mcp.json` had a URL but omitted its transport type, so the client skipped it.
 
 ## Fix
 
-Declare the `macro` entry as an `http` server, matching the `posthog` entry and the JSON snippet in the public MCP setup docs. With the change `claude mcp list` shows `macro` as a configured HTTP server awaiting sign-in and the config warning is gone.
+The entry declares `type` as `http`. The client now lists it as a configured server awaiting sign-in.
 
 ## How it was found
 
-_not recorded_
+The client listing command reported the URL entry was skipped for missing a type.
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

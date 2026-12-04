@@ -17,7 +17,7 @@ paths:
   - "services/agent_harness_service/src/lib.rs"
   - "services/agent_harness_service/src/scheduling.rs"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(agent-harness): reach TypeSafe through its typed URL
@@ -26,19 +26,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+A local harness could not direct Jev-based checks and session decisions to a stand-in service.
 
 ## Root cause
 
-The agent harness built every Jev client at `jev`'s hardcoded TypeSafe host, so a local stack could not point condition checks, decisions, input classification, session retitling or the memory privacy judge at a stand-in. A run on a local stack then either needed a live TypeSafe key or skipped every condition check.
+Harness client setup used the hard-coded default service host instead of the environment-aware URL type.
 
 ## Fix
 
-- The harness builds its Jev clients through one helper at `macro_service_urls::TypesafeApiUrl`, TypeSafe's host in every environment unless `OVERRIDE_TYPESAFE_API_URL` is set, as `email_focus_worker` already does.
-- The memory privacy judge in `ai_tools` uses the same typed URL.
-- `SystemOneJev` rejects an API base that is not an absolute http(s) URL with a host when it is built, so a malformed override fails startup instead of the first request, and the harness's error names the override.
-
-No behaviour changes where the override is unset.
+Build the harness clients through one helper using `TypesafeApiUrl`. Use that type for the memory privacy judge in `ai_tools/src/memory.rs` too.
 
 ## How it was found
 
@@ -46,8 +42,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+Updated client base URL coverage in `jev/src/outbound/system_one/test.rs`.
 
 ## Prior art
 
-_not recorded_
+None found.

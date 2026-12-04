@@ -15,7 +15,7 @@ paths:
   - "rust/cloud-storage/gmail_client/src/threads.rs"
   - "rust/cloud-storage/gmail_client/src/watch.rs"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(email): include status code and error body in Gmail API error messages
@@ -24,17 +24,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Client errors from the Gmail API omitted the response-body detail needed to investigate upstream failures.
 
 ## Root cause
 
-_not recorded_
+The Gmail client used `error_for_status()` with contextual messages but did not read the error response body.
 
 ## Fix
 
-- Replaced all `response.error_for_status().context("Gmail API returned an error status...")` patterns in `gmail_client` with explicit status + body extraction
-- Error messages now include the HTTP status code (e.g. 403, 429, 500) and the full error body returned by the Gmail API
-- Affected files: messages.rs, labels.rs, threads.rs, history.rs, profile.rs, watch.rs
+The Gmail client reads the HTTP status and body on unsuccessful responses across message, label, thread, history, profile, and watch calls. Its shared helper redacts email addresses and caps the body before including it in an error.
 
 ## How it was found
 
@@ -42,11 +40,8 @@ _not recorded_
 
 ## Prevention
 
-- [ ] Deploy to staging and trigger Gmail API errors (e.g. expired token, rate limit) to verify error logs now contain status codes and error bodies
-- [ ] Verify normal happy-path email operations still work correctly
-
-🤖 Generated with [Claude Code](https://claude.com/claude-code)
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

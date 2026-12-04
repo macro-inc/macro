@@ -11,7 +11,7 @@ paths:
   - "crates/agent/src/model/gemini_replay/test.rs"
   - "crates/agent/src/model/metering_http/test/gemini_usage.rs"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(agent): restore a Gemini response's signature after Rig rolls it back
@@ -20,24 +20,24 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+A Gemini turn could stop mid-response with a 400 for an unsigned tool call.
 
 ## Root cause
 
-Gemini 4 Hydrogen turns die mid-turn with a 400 because a tool call goes back without its thought signature.
+Rig could replay a truncated assistant response after rolling back to a tool call it could not run. The truncated response did not match the digest indexed for the full signed response.
 
 ## Fix
 
-When Rig rolls a response back to a call the turn can't run (an unknown or unloaded tool) and asks again, it sends the response cut after that call, which never matched the recorded response, so the call went unsigned. Replay now also records, in memory for the current turn only, the digest of each response cut after each of its calls, and restores a message that matches a cut; this replaces the earlier validator-skip fallback.
+`gemini_replay.rs` records response prefixes ending at each tool call for the current turn. It restores the original signed parts when a request matches one of those prefixes.
 
 ## How it was found
 
-_not recorded_
+Production tracing showed Gemini rejecting an unsigned replayed tool call.
 
 ## Prevention
 
-Added `a_response_rolled_back_at_an_unknown_tool_keeps_its_signature`, which runs the agent loop against that Hydrogen stream shape with the unknown call first and second; it fails before the change (the retry's call has no signature). Unit tests cover restoring a cut within the turn and never persisting one. `cargo nextest run -p agent` (297 passed), clippy `-D warnings` and `just check` pass.
+`crates/agent/src/model/gemini_replay/test.rs` and `crates/agent/src/model/metering_http/test/gemini_usage.rs` cover rollback and signed replay.
 
 ## Prior art
 
-_not recorded_
+None found.

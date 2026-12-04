@@ -8,7 +8,7 @@ crates:
 paths:
   - "crates/github/src/outbound/github_oauth_client/test.rs"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(github): keep the unreachable-GitHub test's port held
@@ -17,15 +17,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Two integration tests could fail in parallel. The unreachable remote returned a normal result, and the branch listing skipped the first page.
 
 ## Root cause
 
-`token_check_treats_an_unreachable_github_as_unavailable` bound an ephemeral port, freed it, then dialed it. Under parallel tests another test's mock server could bind that port first. The token check then got that server's answer (`Ok(false)`), and the other test lost its first response: `lists_repository_branches_across_pages_and_stops_on_a_short_page` saw only its second page (1 branch, not 101).
+In `github_oauth_client/test.rs`, the unreachable test released its ephemeral port before using it, allowing another test's mock server to bind it.
 
 ## Fix
 
-The unreachable test keeps the port with a listener that hangs up on every connection, so the request still fails as unreachable and no other test can take the port. This fixes both flakes.
+Keep the listener alive during the test and close each accepted connection. This forces the intended request failure without exposing the port to another test.
 
 ## How it was found
 
@@ -33,8 +33,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+Update the unreachable case in `crates/github/src/outbound/github_oauth_client/test.rs`.
 
 ## Prior art
 
-_not recorded_
+None found.

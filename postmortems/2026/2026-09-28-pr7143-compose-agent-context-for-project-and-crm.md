@@ -14,7 +14,7 @@ paths:
   - "services/lexical-service/src/endpoints/agent-context.test.ts"
   - "services/lexical-service/src/endpoints/agent-context.ts"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(agents): compose agent context for project and CRM discussions
@@ -23,30 +23,24 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Mentioning an agent in a project or CRM discussion could start a session that never replied. The Lexical context endpoint returned HTTP 500 before the first turn was dispatched.
 
 ## Root cause
 
-_not recorded_
+The shared reply target type and the endpoint schema only accepted channel and document parents.
 
 ## Fix
 
-Mentioning an agent in a CRM company or contact discussion started a session that never answered: the harness sends the message parent to the lexical service's `/agent-context` endpoint, whose schema only accepted `channel` and `document`, so it returned a 500 and the first turn was never dispatched. Project (initiative) discussions hit the same rejection. The endpoint and `composeAgentContextPrompt` now accept `initiative`, `crm_company` and `crm_contact`, each with its own origin line, and an endpoint test covers every parent type. The five `lexical-core` failures in `agent-session-mention` and `mediaWrapperImport` also fail on main and are unrelated.
-
-Also included, because it failed deterministically on main and blocked the required web check: `NewChatPage.test.tsx`'s "focuses model search when hovering an agent submenu" (#6638) was written against the single search box that #6971 replaced with two (the page's and the submenu's), so its unscoped `getByRole` threw on the duplicate; it now queries within the submenu that `hoverAgent` returns. The hover-focus behavior itself passes unchanged.
+Add initiative, CRM company and CRM contact targets to the Lexical endpoint and `agent-context.ts`. Describe those origins in the composed context prompt. Scope the separate model-search test to the submenu it opens.
 
 ## How it was found
 
-_not recorded_
+The PR body reports the context endpoint failure during agent mentions and a separate deterministic web test failure from duplicate search inputs.
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `apps/web/src/features/agents-view/views/NewChatPage.test.tsx`
-- `packages/lexical-core/tests/agent-context.test.ts`
-- `services/lexical-service/src/endpoints/agent-context.test.ts`
+Add project and CRM origin cases to `packages/lexical-core/tests/agent-context.test.ts` and scope the existing model search assertion in `NewChatPage.test.tsx`.
 
 ## Prior art
 
-_not recorded_
+- [#7009](https://github.com/macro-inc/macro/pull/7009): Earlier work supplying the discussion thread and reply target to the agent.

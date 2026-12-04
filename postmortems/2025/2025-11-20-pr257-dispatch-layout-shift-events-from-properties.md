@@ -9,7 +9,7 @@ paths:
   - "js/app/packages/block-md/component/FrontMatterProperties.tsx"
   - "js/app/packages/core/component/LexicalMarkdown/plugins/shared/utils.ts"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(md): dispatch layout shift events from properties front matter
@@ -18,15 +18,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+The markdown comment layout missed changes in height from the front matter properties.
 
 ## Root cause
 
-_not recorded_
+`FrontMatterProperties` did not dispatch an internal layout shift when its content changed height, so the layout listener had no signal from those changes.
 
 ## Fix
 
-_not recorded_
+`FrontMatterProperties.tsx` dispatches the layout shift and observes the container height. The shared editor utilities send the notification through a Lexical command. `commentLayout.ts` registers the layout and width listeners with cleanup.
 
 ## How it was found
 
@@ -34,8 +34,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

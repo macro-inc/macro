@@ -8,7 +8,7 @@ crates:
 paths:
   - "apps/web/src/components/app/mobile/browser-test/row-press.tsx"
 severity: internal
-source: backfilled
+source: enriched
 ---
 
 # fix(mobile): mount the row press fixture on the current providers
@@ -17,30 +17,25 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Main's web type-check failed with a missing export, and tablet row-press browser cases timed out.
 
 ## Root cause
 
-Main's `Web App / Typecheck` fails with TS2305. The cause is `apps/web/src/components/app/mobile/browser-test/row-press.tsx`, added by #11493: it still imports `ChannelsContextProvider`, which #11829 removed. Every PR that runs web CI fails its CI gate as a result.
-
-The same fixture had a second break: it never mounted `ProjectsProvider`. The project rows have read that context since #11713, so every tablet case in `row-press.browser.e2e.ts` timed out on `ProjectsProvider is required`.
+The fixture in `mobile/browser-test/row-press.tsx` still imported the removed `ChannelsContextProvider` and omitted the required project context.
 
 ## Fix
 
-- Mount the fixture on `ChannelDirectoryProvider` with an empty `staticChannelDirectory`, as #11893 did for `agents-view/browser-test/new-conversation.tsx`. Only `InboxListEntity` reads the directory, and only for channel threads, which the fixture doesn't render.
-- Mount it on a `ProjectsProvider` stub, shaped like the tasks-header fixture's stub. The rows read only `startDatesEnabled`. It is left unset, so they show the due date alone.
-- No other file imports `ChannelsContextProvider`.
+Mount the fixture under `ChannelDirectoryProvider` with an empty static directory. Supply `ProjectsProvider` data for the project rows.
 
 ## How it was found
 
-_not recorded_
+Main CI reported TS2305, and the browser fixture reported that the projects provider was required.
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `apps/web/src/components/app/mobile/browser-test/row-press.tsx`
+`mobile/browser-test/row-press.tsx` now mounts the providers used by the existing row-press regression.
 
 ## Prior art
 
-_not recorded_
+- [#11829](https://github.com/macro-inc/macro/pull/11829): Removed the old channel context provider.
+- [#11713](https://github.com/macro-inc/macro/pull/11713): Made the project row depend on project context.

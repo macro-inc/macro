@@ -9,7 +9,7 @@ paths:
   - "apps/web/src/features/home/components/HomeEntityDetailRouteView.tsx"
   - "docs/agent-guide/home.md"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(home): offer Cmd+K copy commands in Home's task and doc previews
@@ -18,15 +18,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+When focus was in a Home task or Markdown preview, Command K did not offer that item's copy commands.
 
 ## Root cause
 
-_not recorded_
+The preview registered no entity commands, and the surrounding Home list already owned the same command tokens on the split scope.
 
 ## Fix
 
-A task or Markdown document opened in Home's preview registered no entity commands, so with the cursor in it Cmd+K found no Copy link, Copy ID or Copy branch name (the same item opened on its own page lists them). The preview now registers the same commands the Tasks, Drive and CRM detail headers do, in a hotkey scope of its own under the split's, as Mail's reading pane does: the Home list registers the same command tokens on the split's scope, and a second registration there would replace the list's keys while the preview is open. While the preview has focus, the item's own actions (Mark done, Move, Delete, which closes the preview) apply to the previewed item, as they already do in Home's block previews; with focus on the feed, the list's actions apply to its row as before.
+Register the detail actions with `useBlockEntityCommands` in `HomeEntityDetailRouteView.tsx`. Give the preview its own nested hotkey scope so focusing it selects the item's actions.
 
 ## How it was found
 
@@ -34,8 +34,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

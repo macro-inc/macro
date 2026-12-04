@@ -9,7 +9,7 @@ paths:
   - "apps/web/src/features/database/views/database-records-view.test.tsx"
   - "apps/web/src/features/database/views/database-records-view.tsx"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(database): add a column while a column name is being edited
@@ -18,30 +18,24 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Clicking Add column while editing an existing column name could save the rename but fail to add a column.
 
 ## Root cause
 
-With a column's name field focused, a click on **Add column** did nothing: the header flashed and no column appeared.
-
-Mousedown on the button blurs the name field, and that blur saves the name. The save changes the table's columns, and the records view built the Add column button again from those columns (`props.addColumn?.(columns().length ? … )` re-ran on every column change). The press started on the old button and ended on its replacement, so the browser sent no click. In the browser trace on dev the button is the same node at `pointerdown` and `mousedown`, a new node at `focusout` and `mouseup`, and no `click` follows.
+The name field's blur updated the column list. `DatabaseRecordsView` rebuilt the add button before mouse-up, so the original press never became a click.
 
 ## Fix
 
-- `DatabaseRecordsView` builds the Add column button in a memo keyed on its label ("Add column", or "Add first column" for an empty table), so renaming a column no longer replaces it. No timers.
-- The name is still saved on blur, then the click adds the column.
-- A new test in `database-records-view.test.tsx` changes a column's name and checks that the same button node stays mounted. It fails on main and passes here.
+`database-records-view.tsx` builds the button from a memo keyed on its label. Renaming a column leaves the button mounted while the click completes.
 
 ## How it was found
 
-_not recorded_
+A development browser trace showed the button node replaced between mouse-down and mouse-up, with no ensuing click.
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `apps/web/src/features/database/views/database-records-view.test.tsx`
+`apps/web/src/features/database/views/database-records-view.test.tsx` verifies the button survives a column rename.
 
 ## Prior art
 
-_not recorded_
+None found.

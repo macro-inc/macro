@@ -11,7 +11,7 @@ paths:
   - "js/app/packages/entity/src/types/entity.ts"
   - "js/app/packages/queries/soup/transform-utils.ts"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(soup): use sortTs for email thread ordering and display
@@ -20,20 +20,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Email threads in the entity list displayed incorrect timestamps and could appear in the wrong order.
 
 ## Root cause
 
-_not recorded_
+The frontend used update, creation, or view times while the backend ordered emails by its effective sort timestamp.
 
 ## Fix
 
-Email threads in soup were displaying updatedAt as the timestamp and being client-side sorted by updatedAt/createdAt/viewedAt, which does not match the backend actual sort order (effective_ts / sortTs). This caused emails to appear in the wrong order and show incorrect timestamps.
-
-- Add sortTs to EntityBase and map it from the soup API response for email threads
-- Use sortTs as the preferred timestamp in EntityTimestamp and SoupViewList for emails
-- Update client-side sort comparators (sortByUpdatedAt, sortByCreatedAt, sortByViewedAt) to prefer sortTs when present
-- Non-email entities are unaffected — they do not have sortTs and retain existing behavior
+`transform-utils.ts` populates optional `EntityBase.sortTs` from the email response. The list sort comparators, `SoupViewList`, and `EntityTimestamp` prefer it when present.
 
 ## How it was found
 
@@ -41,8 +36,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

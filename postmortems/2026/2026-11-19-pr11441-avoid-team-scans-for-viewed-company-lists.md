@@ -10,7 +10,7 @@ paths:
   - "crates/crm/AGENTS.md"
   - "crates/crm/src/outbound/companies_repo/list_companies_for_soup.sql"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(crm): avoid team scans for viewed company lists
@@ -19,26 +19,24 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+CRM company list queries could time out on a large team when database statistics were stale.
 
 ## Root cause
 
-Company lists can time out under stale statistics because every viewed-history row scans the team's companies. A private fixture with a 100,000-company team reproduces this with ordinary view histories: 1,000 views take about 390 ms for the visible list and 6.7 seconds for the hidden list; 10,000 and 50,000 views hit a 15-second measurement limit. [MACRO-6067](https://macro.com/app/task/01a1f175-73a4-7fab-aa70-c1c064b547f0).
+The viewed-company branch in `list_companies_for_soup.sql` could scan the team's companies for each history row.
 
 ## Fix
 
-Keep only the history item's ID inside the existing per-company `LIMIT 1`, then apply team and visibility filters outside it. The existing `crm_companies_id_text_idx` serves one lookup per history row. Text comparison preserves malformed-history and foreign-team semantics. Explicit-ID branches, unviewed branches, hydration, sorting and keyset cursors stay byte-identical to main.
-
-Update the CRM query guidance and regenerate the SQLx cache with unchanged result metadata. No index or migration is needed.
+The inner bounded lookup tests only the history item's ID, so it uses the existing text ID index. The outer query applies team and visibility filters to the resulting row.
 
 ## How it was found
 
-_not recorded_
+A 100,000-company fixture reproduced the slowdown and hit a 15-second measurement limit for larger histories.
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

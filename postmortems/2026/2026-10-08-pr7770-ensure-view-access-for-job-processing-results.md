@@ -9,7 +9,7 @@ paths:
   - "services/document_storage_service/src/api/documents.rs"
   - "services/document_storage_service/src/api/documents/job_processing_result.rs"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(documents): ensure view access for job processing results
@@ -22,11 +22,11 @@ _not recorded_
 
 ## Root cause
 
-_not recorded_
+The job-processing result route in `documents.rs` registered its handler without document existence middleware, and the handler did not extract a view-access receipt.
 
 ## Fix
 
-_not recorded_
+The route loads the document via `ensure_document_exists_middleware`. `job_processing_result_handler` now requires `DocumentAccessExtractor<ViewAccessLevel, ...>` before returning results.
 
 ## How it was found
 
@@ -34,8 +34,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

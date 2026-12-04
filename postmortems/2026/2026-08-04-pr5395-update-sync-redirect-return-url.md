@@ -9,7 +9,7 @@ paths:
   - "crates/github/src/inbound/github_sync_router/mod.rs"
   - "crates/github/src/inbound/github_sync_router/test.rs"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(github): update sync redirect return url
@@ -18,15 +18,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Successful GitHub sync callbacks sent users to the team settings path instead of Connections.
 
 ## Root cause
 
-_not recorded_
+`app_redirect` in `github_sync_router/mod.rs` hard-coded the old settings destination.
 
 ## Fix
 
-_not recorded_
+Build the redirect with `/app/settings/connections`. Keep trimming a trailing slash from the configured app URL.
 
 ## How it was found
 
@@ -34,8 +34,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+`successful_callbacks_redirect_to_the_matching_destination` in `github_sync_router/test.rs` now checks the Connections location.
 
 ## Prior art
 
-_not recorded_
+None found.

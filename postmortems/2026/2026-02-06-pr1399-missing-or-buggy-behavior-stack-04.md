@@ -12,7 +12,7 @@ paths:
   - "js/app/packages/app/component/next-soup/soup-view/use-soup-navigation-hotkeys.ts"
   - "js/app/packages/app/component/split-layout/registerSplitHotkeys.ts"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(soup): Missing or buggy behavior [stack/04]
@@ -37,8 +37,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

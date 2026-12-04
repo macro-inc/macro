@@ -7,7 +7,7 @@ crates: []
 paths:
   - "js/app/packages/app/component/next-soup/soup-view/soup-view.tsx"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(soup-view): save group-by as history entry state
@@ -16,15 +16,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Using Back or Forward in a split could restore the wrong Soup grouping, including after explicitly choosing no grouping.
 
 ## Root cause
 
-_not recorded_
+`SoupViewList` stored grouping as a local preference keyed to the view, so multiple entries shared the setting.
 
 ## Fix
 
-Group-by now propagates through split history entry state (same mechanism as search state and collapsed groups), so back/forward restores each entry's grouping — including an explicit "none". Removes the localStorage group-by preference; fresh navigations use the view default.
+`soup-view.tsx` captures grouping in each split history entry and records explicit no grouping as null. Fresh entries use the view default.
 
 ## How it was found
 
@@ -32,8 +32,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+- [#1415](https://github.com/macro-inc/macro/pull/1415): introduced Soup state restoration across navigation.

@@ -16,7 +16,7 @@ paths:
   - "apps/web/src/features/next-soup/soup-view/soup-view-context.tsx"
   - "docs/agent-guide/search.md"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(search): feature name matches under a type filter, with properties
@@ -25,32 +25,24 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Featured Results could disappear when a type filter was set, and featured tasks lacked properties.
 
 ## Root cause
 
-Two problems with Featured Results in the Search view, both reproduced on dev:
-
-- With any Type filter applied, the Featured Results section disappeared and the list stayed empty until the search service answered. A type-narrowed query excludes every other type with placeholder ids, including a placeholder channel id, and the view read any channel id as "this search is scoped to a channel" and hid all name matches.
-- A featured task showed no status, priority or assignee until the search service returned the same task, and never when it did not (a query the service does not run, or a match outside its first page). Name matches come from Quick Access, which carries no properties.
+The search view mistook an exclusion placeholder for an explicit channel scope. Quick Access entries lacked task properties until the main search happened to return the same item.
 
 ## Fix
 
-Featured rows are still the local name matches. The documents and tasks among them (at most three) are now also read as Soup rows through the existing Soup items query with a literal id filter, cache first, so they render with the same row data as the results below them. The match keeps its own name highlight.
+The search state distinguishes real channel scopes from exclusion placeholders. `featured-documents.ts` hydrates featured document and task IDs with Soup rows while preserving name-match membership.
 
 ## How it was found
 
-_not recorded_
+Dev testing reproduced missing Featured Results and incomplete task rows.
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `apps/web/src/features/next-soup/queries/featured-documents.test.ts`
-- `apps/web/src/features/next-soup/soup-view/create-search-state.test.ts`
-- `apps/web/src/features/next-soup/soup-view/featured-search-results.test.ts`
-- `apps/web/src/features/next-soup/soup-view/soup-view-context.mount.test.tsx`
+`apps/web/src/features/next-soup/soup-view/create-search-state.test.ts`, `featured-search-results.test.ts`, and `queries/featured-documents.test.ts` cover scoping and hydration.
 
 ## Prior art
 
-_not recorded_
+None found.

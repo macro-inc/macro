@@ -8,7 +8,7 @@ paths:
   - "js/app/packages/channel/Thread/ThreadTypingIndicator.tsx"
   - "js/app/packages/channel/docs/sticky-scrolling.md"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(new-channels): static spacing
@@ -17,15 +17,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+The space below a channel thread changed when the typing indicator appeared or disappeared.
 
 ## Root cause
 
-_not recorded_
+`ThreadTypingIndicator` mounted the minimum-height wrapper only when someone was typing.
 
 ## Fix
 
-_not recorded_
+`ThreadTypingIndicator.tsx` keeps the wrapper mounted and toggles only the indicator content. The reserved height stays constant.
 
 ## How it was found
 
@@ -33,8 +33,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

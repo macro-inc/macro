@@ -11,7 +11,7 @@ paths:
   - "apps/web/src/components/app/mobile/PillTabs.tsx"
   - "apps/web/src/features/command/mobile/MobileSearch.tsx"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(ios): mobile touch menus
@@ -20,15 +20,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Tapping mobile tabs or opening their overflow menu could move focus away from the active input.
 
 ## Root cause
 
-_not recorded_
+`PillTabs` prevented pointer focus only when a caller set `preserveFocus`. Its overflow trigger also maintained separate pointer and click behavior.
 
 ## Fix
 
-_not recorded_
+`apps/web/src/components/app/mobile/PillTabs.tsx` prevents pointer focus on all tabs and uses the shared trigger. `MobileTouchMenu.tsx` prevents default pointer-down behavior and opens from that event.
 
 ## How it was found
 
@@ -36,8 +36,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

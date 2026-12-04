@@ -7,7 +7,7 @@ crates: []
 paths:
   - "js/app/packages/app/vite.base.ts"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix: loro null pointer local dev
@@ -16,15 +16,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Local frontend development could hit CRDT container-handle panics when binding a document to its mirror.
 
 ## Root cause
 
-_not recorded_
+Vite pre-bundled one copy of the CRDT WASM package while its plugin loaded a second copy from linked workspace code, so handles crossed WASM memories.
 
 ## Fix
 
-_not recorded_
+`createAppViteConfig` in `vite.base.ts` excludes the CRDT package from dependency pre-bundling. The app and the linked code use the same plugin-loaded instance.
 
 ## How it was found
 
@@ -32,8 +32,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

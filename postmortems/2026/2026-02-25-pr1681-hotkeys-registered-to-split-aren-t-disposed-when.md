@@ -13,7 +13,7 @@ paths:
   - "js/app/packages/core/hotkey/hotkeys.ts"
   - "js/app/packages/core/hotkey/types.ts"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(soup): hotkeys registered to split aren't disposed when closing soup
@@ -22,17 +22,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Soup shortcuts could remain active after navigating a split away from Soup. Its Escape handler could prevent another Escape action.
 
 ## Root cause
 
-_not recorded_
+Soup's split-scoped bindings outlived the view, and the Escape handler could clear selection without verifying that the split still showed Soup.
 
 ## Fix
 
-- Adds a `createHotkeyGroup` util to group up hotkey registrations and handle disposing them all at once
-- Updates hotkey registrations in `soup-view` to use groups and dispose all hotkeys when soup is cleaned up
-- Leaves the `escape` hotkey undisposed but fixes the condition that may have been capturing the hotkey event and preventing other escape handlers from triggering. Adds a check to only handle the clear selection state when the split is soup
+`use-entity-action-hotkeys.ts` and the Soup view register bindings in groups that can be disposed at cleanup. The Escape handler also checks that the split shows Soup before clearing selection.
 
 ## How it was found
 
@@ -40,8 +38,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

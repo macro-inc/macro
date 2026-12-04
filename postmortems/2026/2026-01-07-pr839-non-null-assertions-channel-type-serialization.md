@@ -14,7 +14,7 @@ paths:
   - "js/app/packages/service-clients/service-notification/openapi.json"
   - "js/app/packages/websocket/tests/websocket-builder.test.ts"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix: non-null assertions + channel type serialization
@@ -23,15 +23,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Direct-message notifications rendered previews that the channel-type check was supposed to hide.
 
 ## Root cause
 
-_not recorded_
+In `notifications/notification-preview.ts`, the preview visibility checks compared `channelType` with `direct_message` instead of the serialized `directMessage`.
 
 ## Fix
 
-_not recorded_
+The three preview branches now check the camel-case value. The diff also adds non-null assertions at existing accesses in `WhichKey.tsx`, `layoutManager.ts`, `InternalPDFViewer.ts`, and `NotificationRenderer.tsx`.
 
 ## How it was found
 
@@ -39,10 +39,8 @@ _not recorded_
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `js/app/packages/websocket/tests/websocket-builder.test.ts`
+`websocket/tests/websocket-builder.test.ts` adds type assertions around the existing options and listener checks.
 
 ## Prior art
 
-_not recorded_
+None found.

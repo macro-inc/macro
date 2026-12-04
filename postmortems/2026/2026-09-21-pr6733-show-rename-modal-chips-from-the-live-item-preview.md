@@ -9,7 +9,7 @@ paths:
   - "apps/web/src/features/entity/bulk-edit/components/EntityActionSelection.tsx"
   - "apps/web/src/lib/core/component/ItemPreview.tsx"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(web): show rename-modal chips from the live item preview
@@ -18,15 +18,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+The rename modal's selected item chip could show the old name after a rename.
 
 ## Root cause
 
-_not recorded_
+`EntityActionSelection.tsx` rendered the name from the entity snapshot captured when the modal opened.
 
 ## Fix
 
-The selection badge kept the name captured when the modal opened, so a rename left a stale chip.
+The chip uses `ItemPreview` with a stable entity ID and type, so it can display the current title. Reminders retain the selection badge path.
 
 ## How it was found
 
@@ -34,8 +34,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

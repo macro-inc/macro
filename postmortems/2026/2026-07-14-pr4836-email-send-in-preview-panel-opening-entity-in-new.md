@@ -11,7 +11,7 @@ paths:
   - "apps/web/src/features/next-soup/actions/make-mark-done-action.ts"
   - "apps/web/src/lib/queries/email/draft.ts"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(soup): email send in preview panel opening entity in new split
@@ -20,15 +20,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Sending an email from a Soup preview could open the next item in a new split. Archive and mark-done could also move to the wrong item.
 
 ## Root cause
 
-_not recorded_
+The mark-done flow could choose a navigation target after draft saving had already changed the Soup data, and it did not consistently preserve preview navigation.
 
 ## Fix
 
-It should just update the preview panel to show the next item instead. This also updates the logic for moving to the next entity after archive/mark done because sometimes it wouldn't go to the correct item
+Capture the next entity ID before saving in `BaseInput.tsx` and pass it through `EmailContext.tsx` to the mark-done action. Suppress the intermediate Soup refetch and advance the preview itself when the flow started there.
 
 ## How it was found
 
@@ -36,8 +36,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+- [#4805](https://github.com/macro-inc/macro/pull/4805): Earlier fix to the post-mark-done focus target.

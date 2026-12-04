@@ -22,7 +22,7 @@ paths:
   - "apps/web/src/lib/split-router/tests/layout.test.ts"
   - "docs/agent-guide/navigation.md"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(tabs): keep background desktop tabs mounted so switching is instant
@@ -31,26 +31,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Switching desktop tabs showed a loading flash and lost scroll, selection, or editor state.
 
 ## Root cause
 
-Desktop tabs kept only the active tab mounted. Every switch restored the target layout through the router, so each pane remounted. That meant a loading flash and lost scroll, selection, and editor state each time. Opening a new tab tore down the current layout before the new one appeared.
+The tab manager restored the incoming router layout on each switch and only kept the active layout mounted.
 
 ## Fix
 
-Switching no longer replaces the open panes; it **parks** them. The router takes parked panes out of the URL but keeps their histories. The split manager keeps their splits, and the split layout keeps their views mounted in a hidden layer.
-
-```
-before:  tab B → restoreLayout(B)  → A's panes removed, B's panes remount
-after:   tab B → showLayout(B.panes) → A's panes parked (mounted, hidden), B's layer shown as-is
-
-SplitLayout
- ├─ layer A  (absolute, invisible, content-visibility:hidden, inert)
- └─ layer B  (live: router.panes())
-```
-
-Background layers skip style, layout and paint, can't take focus or input, and don't show up for assistive tech. A tab that has never been opened (a Cmd+click background tab or one restored from storage) mounts the first time it is activated. Past five parked tabs, the least recently used unmounts and comes back from a capture.
+The split router parks hidden panes with their histories, and `SplitLayout.tsx` keeps their views mounted in inert layers. The tab manager evicts the least recently used layer after five parked tabs.
 
 ## How it was found
 
@@ -58,12 +47,8 @@ _not recorded_
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `apps/web/src/components/app/tab-layout/tests/tab-layers.test.tsx`
-- `apps/web/src/components/app/tab-layout/tests/tab-manager.test.ts`
-- `apps/web/src/lib/split-router/tests/layout.test.ts`
+`apps/web/src/components/app/tab-layout/tests/tab-layers.test.tsx`, `tab-manager.test.ts`, and `apps/web/src/lib/split-router/tests/layout.test.ts` cover retained layers and layout changes.
 
 ## Prior art
 
-_not recorded_
+None found.

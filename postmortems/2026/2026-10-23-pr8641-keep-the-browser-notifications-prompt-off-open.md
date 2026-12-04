@@ -12,7 +12,7 @@ paths:
   - "apps/web/src/lib/core/component/Toast/ToastRegion.tsx"
   - "docs/agent-guide/settings.md"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(notifications): keep the browser notifications prompt off open drawers on phones
@@ -21,17 +21,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+On phones, the browser notification prompt covered controls inside calendar drawers and other bottom sheets.
 
 ## Root cause
 
-On a phone, the Enable Browser Notifications prompt covered the lower controls of the calendar event drawer (attendee actions, Going?), the shared-event sheet and other bottom sheets until it was answered. It was a persistent toast placed in the transient toast region, which sits above every layer.
+`BrowserNotificationModal.tsx` created a persistent toast in the transient region, which sits above modal layers.
 
 ## Fix
 
-- The prompt goes to the prompt region, like the other persistent prompts (`useKeyedPersistentToasts`), so only one prompt card shows at a time.
-- On phones the prompt region hides while a modal layer is open (`body:has([aria-modal=true])`, which covers corvu drawers, sheets and Kobalte dialogs) and comes back when it closes. Transient toasts keep showing above sheets, since they report what was just done in them.
-- The settings agent guide and the mobile rule describe it.
+The toast is sent to the prompt region for its platform. `ToastRegion.tsx` hides the mobile prompt region while an ARIA modal is open and shows it again after closure.
 
 ## How it was found
 
@@ -39,10 +37,8 @@ _not recorded_
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `apps/web/src/features/notifications/components/BrowserNotificationModal.test.tsx`
+`apps/web/src/features/notifications/components/BrowserNotificationModal.test.tsx` covers prompt toast behavior.
 
 ## Prior art
 
-_not recorded_
+None found.

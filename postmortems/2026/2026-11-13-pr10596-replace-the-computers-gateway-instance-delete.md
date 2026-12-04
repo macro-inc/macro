@@ -7,7 +7,7 @@ crates: []
 paths:
   - "infra/stacks/computers-dev-gateway/index.ts"
 severity: internal
-source: backfilled
+source: enriched
 ---
 
 # fix(infra): replace the computers gateway instance delete-first
@@ -16,38 +16,24 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Replacing the computers gateway instance required manual deletion before a new instance could attach the existing interface.
 
 ## Root cause
 
-The computers gateway's primary network interface is its own resource, so the
-Elastic IP and routes survive an instance replacement. But Pulumi's default
-create-before-delete can't attach that interface to a new instance while the
-old one holds it. Replacing the instance for #10591 needed a manual
-`pulumi destroy --target` before `pulumi up`, and any future user-data change
-(such as a new `hostEndpointAddress`) would too.
-
-Previews also showed a spurious `- sourceDestCheck: false` on the instance.
-The check belongs to the interface (setting it on the instance conflicts with
-`primaryNetworkInterface`), and the instance only reads it back from there.
+Pulumi tried to create the replacement before deleting the instance that still owned the primary network interface. Preview also reported changes for read-back fields.
 
 ## Fix
 
-- `deleteBeforeReplace: true` on the gateway instance.
-- `ignoreChanges` adds `sourceDestCheck` and `rootBlockDevice.tags`, the two
-  read-back fields that kept showing as diffs.
-- The dev `pulumi preview` shows no changes (15 unchanged).
-
-🤖 Generated with [Claude Code](https://claude.com/claude-code)
+`infra/stacks/computers-dev-gateway/index.ts` sets `deleteBeforeReplace` for the instance. It also ignores `sourceDestCheck` and `rootBlockDevice.tags` drift.
 
 ## How it was found
 
-_not recorded_
+The gateway replacement for #10591 required a manual targeted delete.
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

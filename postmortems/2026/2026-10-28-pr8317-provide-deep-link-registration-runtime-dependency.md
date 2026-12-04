@@ -7,7 +7,7 @@ crates: []
 paths:
   - "nix/tauri-desktop.nix"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(desktop): provide deep-link registration runtime dependency
@@ -16,15 +16,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+The Linux Nix desktop app could fail to register deep links.
 
 ## Root cause
 
-The Nix desktop app can fail to register deep links because `update-desktop-database` is missing from its runtime `PATH`.
+The wrapped app's runtime path did not include `update-desktop-database`.
 
 ## Fix
 
-Add `desktop-file-utils` to the wrapped Linux desktop app’s `PATH`.
+`nix/tauri-desktop.nix` adds `desktop-file-utils` to the runtime path. Deep-link registration can find the installed utility.
 
 ## How it was found
 
@@ -32,8 +32,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

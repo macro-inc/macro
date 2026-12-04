@@ -8,7 +8,7 @@ crates:
 paths:
   - "apps/web/src/features/calendar/calendar.css"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(calendar): rsvp styling with no gradient
@@ -17,15 +17,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Calendar RSVP styling blended into the surface through a gradient.
 
 ## Root cause
 
-_not recorded_
+`calendar.css` used a gradient with a transparent stop for the affected RSVP event style.
 
 ## Fix
 
-_not recorded_
+The new style uses a flat mix of event calendar color and transparency. The event background token changes to `--color-surface`.
 
 ## How it was found
 
@@ -33,8 +33,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+- [#5937](https://github.com/macro-inc/macro/pull/5937): Adjusted RSVP styling for accepted calendar events.

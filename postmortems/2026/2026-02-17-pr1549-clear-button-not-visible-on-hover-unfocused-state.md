@@ -7,7 +7,7 @@ crates: []
 paths:
   - "js/app/packages/app/component/next-soup/soup-view/soup-toolbar.tsx"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix: clear button not visible on hover unfocused state
@@ -16,15 +16,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+The Soup search clear button was hard to see while hovering an unfocused search field.
 
 ## Root cause
 
-_not recorded_
+The clear icon in `soup-toolbar.tsx` changed to the accent text color on hover.
 
 ## Fix
 
-_not recorded_
+Replace the hover color with an opacity modifier in `SearchBar`. The icon retains its base color on hover.
 
 ## How it was found
 
@@ -32,8 +32,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+- [#1495](https://github.com/macro-inc/macro/pull/1495): Earlier fix to the Soup search clear behavior.

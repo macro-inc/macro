@@ -7,7 +7,7 @@ crates: []
 paths:
   - "infra/stacks/search-processing-service/service.ts"
 severity: internal
-source: backfilled
+source: enriched
 ---
 
 # fix(search): let production search processing scale back down to three tasks
@@ -16,15 +16,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Search processing still kept six production tasks as its minimum after the email backlog cleared.
 
 ## Root cause
 
-_not recorded_
+`MIN_TASKS` in `infra/stacks/search-processing-service/service.ts` retained the temporary backlog-drain value.
 
 ## Fix
 
-The production floor for search processing went from three to six tasks while the email backlog drained. The backlog has been clear since 20 Nov, so this restores the minimum and the deploy's desired count to three; autoscaling still adds tasks on CPU and on backlog age, up to ten.
+Return the production minimum and deploy desired count to three. Retain the CPU and backlog autoscaling rules.
 
 ## How it was found
 
@@ -32,8 +32,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

@@ -7,7 +7,7 @@ crates: []
 paths:
   - "js/app/packages/app/component/EntityNavigationIndicator.tsx"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(split-header): entity navigation buttons incorrectly updating wrong view
@@ -16,7 +16,7 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+The entity navigation buttons triggered a hotkey command that updated the wrong view.
 
 ## Root cause
 
@@ -24,7 +24,7 @@ _not recorded_
 
 ## Fix
 
-entity navigation buttons triggering hotkey command incorrectly updates wrong view
+_not recorded_
 
 ## How it was found
 
@@ -32,8 +32,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

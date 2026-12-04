@@ -35,7 +35,7 @@ paths:
   - "tooling/xtask/crates/xtask_local/src/local/local_env.rs"
   - "tooling/xtask/crates/xtask_local/src/local/local_env/test.rs"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(ai): AI document edits are presented under the initiating agent's name
@@ -44,15 +44,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+An AI editing cursor could show a name unrelated to the agent that initiated the edit.
 
 ## Root cause
 
-_not recorded_
+The editing worker borrowed peers from a fixed name pool, and its edit request did not carry the actor name.
 
 ## Fix
 
-When an AI edits a document, the live cursor readers see was labelled with a name from a fixed pool (`Wolf (AI)`, `Teo (AI)`, ...) that had nothing to do with who asked for the edit. Edits now inherit the name of the agent / persona that initiated them: `Macro (AI)` for Macro's own edits (chat, channel bot, MCP, inline "Edit with AI"), and `<agent> (AI)` for an in-process agent session's bot (e.g. `Grunk (AI)` for a custom agent).
+`EditDocument` forwards the actor from `DocumentToolContext` and the worker accepts `editor.name`. `PeerPool.forEditor` gives parallel editors the same display label with distinct peers, and inline edits pass the first-party agent name.
 
 ## How it was found
 
@@ -60,14 +60,8 @@ _not recorded_
 
 ## Prevention
 
-- `services/ai-editing-worker`: `vitest run` — 403 tests pass, incl. new `PeerPool.forEditor` / `aiLabel` tests and one that decodes the broadcast awareness bytes and asserts two concurrent writers both read `Macro (AI)`.
-- `cargo test -p documents --lib inbound::toolset` — 44 pass, incl. new tests: default actor presents as `Macro`, `with_actor(TEST_A).with_actor_name("Grunk")` presents as `Grunk` with the token actor `TEST_A`, an unnamed custom bot presents no editor, blank names are no name.
-- `cargo test -p agent_inmem --lib` — 70 pass. `cargo test -p xtask_local --features local-stack local_env` — 19 pass. `cargo check --tests` for `agent_harness_service`, `ai_tools`, `documents` clean. `tsc` for the worker and `apps/web` clean. `just check` passes.
-- Browser (local Cursor Cloud stack, Nix-built binaries from this branch): inline **Edit with AI** streams text under a `Macro (AI)` cursor tag; a custom chat agent **Grunk** (in-memory harness) asked to `EditDocument` streams its paragraph under a `Grunk (AI)` tag.
-
-[Inline AI edit: cursor tag reads Macro (AI)](https://cursor.com/agents/bc-ed1c870b-68f9-4ff7-a6c4-effda0f01c0d/artifacts?path=%2Fopt%2Fcursor%2Fartifacts%2Fscreenshot_ai_edit_cursor_tag_macro_ai.webp)
-[Custom agent Grunk editing: cursor tag reads Grunk (AI)](https://cursor.com/agents/bc-ed1c870b-68f9-4ff7-a6c4-effda0f01c0d/artifacts?path=%2Fopt%2Fcursor%2Fartifacts%2Fscreenshot_grunk_agent_edit_cursor_tag_grunk_ai.png)
+`crates/documents/src/inbound/toolset/edit_document/test.rs` tests actor propagation. `services/ai-editing-worker/src/ai-editing/awareness/awareness-source.test.ts` and `peer-pool.test.ts` cover named peers.
 
 ## Prior art
 
-_not recorded_
+None found.

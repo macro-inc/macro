@@ -8,7 +8,7 @@ paths:
   - "js/app/packages/app/component/next-soup/soup-view/soup-view-context.tsx"
   - "js/app/packages/app/component/next-soup/soup-view/soup-view.tsx"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(soup): can't preview entity in collapsed group
@@ -17,15 +17,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+A Soup entity in a collapsed group could not be previewed.
 
 ## Root cause
 
-_not recorded_
+The row builder in `soup-view-context.tsx` skipped entities in collapsed groups, removing them from the row model.
 
 ## Fix
 
-_not recorded_
+Build rows for collapsed groups so the entities remain available to preview logic. In `soup-view.tsx`, gate the rendered entity and load-more rows on group expansion.
 
 ## How it was found
 
@@ -33,8 +33,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

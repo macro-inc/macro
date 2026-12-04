@@ -10,7 +10,7 @@ paths:
   - "apps/web/src/features/settings/Agents.tsx"
   - "docs/agent-guide/settings.md"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(agents): show the agent API key as optional
@@ -19,18 +19,19 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Selecting an Anthropic or OpenAI model in the agent editor made an optional API key look
+required.
 
 ## Root cause
 
-In the agent editor, picking an Anthropic or OpenAI model under **In Macro** put an API key box straight under Model, styled like the required fields, with no sign it could be skipped. Agents run on Macro usage without a key, so it read as a required step that isn't one.
+ `AgentEditorPage` rendered the input directly below the model picker without
+identifying it as optional.
 
 ## Fix
 
-- The key collapses to a one-line `Anthropic API key · Optional` row with **Add key** and "Runs on Macro usage unless you add one."
-- **Add key** reveals the write-only field, still labelled Optional, with copy saying the key bills this agent's usage to the provider account and can be left empty; **Cancel** clears and hides it.
-- A saved key starts expanded with **Remove**, as before. On plans without agent keys the row only explains they're part of Premium and Max, with no field.
-- Same behaviour on phones; the settings agent guide describes the row.
+`apps/web/src/features/settings/Agents.tsx` labels the API key optional and starts with
+an Add key action. It explains the billing choice, handles cancellation, and keeps
+saved-key and plan-gated states.
 
 ## How it was found
 
@@ -38,10 +39,9 @@ _not recorded_
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `apps/web/src/features/settings/Agents.test.tsx`
+`apps/web/src/features/settings/Agents.test.tsx` checks that the form offers a key
+without requiring one.
 
 ## Prior art
 
-_not recorded_
+None found.

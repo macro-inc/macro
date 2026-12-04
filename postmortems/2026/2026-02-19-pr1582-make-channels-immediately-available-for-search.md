@@ -13,7 +13,7 @@ paths:
   - "js/app/packages/core/util/delayedQueue.ts"
   - "js/app/packages/core/vitest.config.ts"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix: make channels immediately available for search with delayed queue util
@@ -22,15 +22,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Channels were absent from search for about five seconds after the query data became available.
 
 ## Root cause
 
-_not recorded_
+In `next-soup/search-context.tsx`, the throttled signal treated the initial empty array as its first emission and throttled the first real result.
 
 ## Fix
 
-the throttled dependent signal was throttling after the first default empty array so the channels didn't become available until 5 seconds later. Adds a delayed queue util for this purpose
+The search context uses `delayedQueue` from `core/util/delayedQueue.ts`. The queue waits for activation, publishes the first qualifying value immediately, and spaces later updates by the interval.
 
 ## How it was found
 
@@ -38,10 +38,8 @@ _not recorded_
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `js/app/packages/core/util/delayedQueue.test.ts`
+`core/util/delayedQueue.test.ts` checks the pre-activation null state, immediate first delivery, and pacing of subsequent values.
 
 ## Prior art
 
-_not recorded_
+None found.

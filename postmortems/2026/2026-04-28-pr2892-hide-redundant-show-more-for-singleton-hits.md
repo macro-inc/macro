@@ -19,7 +19,7 @@ paths:
   - "js/app/packages/entity/src/extractors-search/snippet-entity.ts"
   - "js/app/packages/macro-entity/src/queries/rename.ts"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(search): hide redundant show-more for singleton hits
@@ -28,15 +28,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Email and call search rows could show a Show more control when their only hit already fit in the snippet.
 
 ## Root cause
 
-_not recorded_
+The row renderer showed a hit section without checking whether the singleton snippet had discarded any text.
 
 ## Fix
 
-Hide the search "show more" expander when the snippet already renders the full hit content. For singleton hits on email/call entities, compare `windowSearchMatch(content, chars)` to the original — if nothing was trimmed, drop the section. Calls now use the same `HighlightRender + windowSearchMatch` rendering as emails.
+The entity row code compares `windowSearchMatch` output with the original hit and suppresses the expander when they match. Call rows use the same `HighlightRender` and snippet windowing as email rows.
 
 ## How it was found
 
@@ -44,8 +44,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

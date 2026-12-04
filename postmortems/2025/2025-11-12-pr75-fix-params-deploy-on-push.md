@@ -7,7 +7,7 @@ crates: []
 paths:
   - ".github/workflows/deploy-web-app-dev-push.yml"
 severity: ci
-source: backfilled
+source: enriched
 ---
 
 # fix(ci): fix params deploy on push
@@ -24,7 +24,7 @@ _not recorded_
 
 ## Fix
 
-_not recorded_
+`.github/workflows/deploy-web-app-dev-push.yml` replaces `secrets: inherit` with explicit secret mappings. The push-triggered job passes AWS deployment, infrastructure, and monitoring credentials to the reusable workflow by name.
 
 ## How it was found
 
@@ -32,8 +32,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

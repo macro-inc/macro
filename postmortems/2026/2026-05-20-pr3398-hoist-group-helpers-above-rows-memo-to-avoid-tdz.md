@@ -7,7 +7,7 @@ crates: []
 paths:
   - "js/app/packages/app/component/next-soup/soup-view/soup-view-context.tsx"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(soup): hoist group helpers above rows memo to avoid TDZ
@@ -16,24 +16,24 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Opening a Soup view with cached groups and a restored group selection could crash the view with a before-initialization error.
 
 ## Root cause
 
-_not recorded_
+`rows` in `soup-view-context.tsx` ran synchronously on creation and could call `buildGroupMeta` and `groupQueries` before either was initialized.
 
 ## Fix
 
-`rows = createMemo(...)` was declared before `buildGroupMeta` and `groupQueries` but called both in its body. `createMemo` runs synchronously on creation — when TanStack Query had cached `itemsQuery.data.groups` and `activeGroupId` was restored, the initial run took the grouped branch and threw `Cannot access 'v' before initialization`, tearing down the `SoupViewContextProvider` subtree. Hoisted the group helpers above the `rows` memo.
+Move the group helpers above the `rows` memo. Cached grouped data can now take the grouped branch on the first run.
 
 ## How it was found
 
-_not recorded_
+The PR body records the exception and the cached-data conditions that triggered it.
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

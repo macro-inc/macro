@@ -25,7 +25,7 @@ paths:
   - "crates/properties/README.md"
   - "services/document_storage_service/src/api/context.rs"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(github): publish task status changes from PRs and credit the merger
@@ -34,30 +34,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Task status changes from linked pull requests did not appear in activity or trigger status-change routines, and live consumers missed them.
 
 ## Root cause
 
-When a linked pull request is opened, edited, commented on, merged, or closed, the GitHub integration sets the task's Status with a direct SQL update in `system_properties`. That write publishes nothing to `macro.properties`, so every consumer of `entity_property.updated` misses it: a routine watching `task.status_changed` never runs when a merge completes a task, the activity timeline has no entry, and search indexing and Soup's live updates don't see the change.
-
-Publishing alone isn't enough for routines. The sync writes with an internal receipt, so the event would carry no actor, and routine triggers drop unattributed changes: they only accept direct human actions, so agents and automations can't trigger routines in a loop.
+The sync path wrote `system_properties` directly without a property event. Its internal receipt also lacked the human actor required by routine triggers.
 
 ## Fix
 
-```
-before  webhook ─► GithubSyncService ─► DocumentService::update_task_status
-                   ─► TaskPropertiesPort ─► system_properties (SQL UPDATE, no event)
-
-after   webhook ─► GithubSyncService ── webhook sender's linked Macro user
-                   ─► DocumentService::update_task_status(receipt, credited_user)
-                   ─► TaskPropertiesPort
-                        status unchanged? ─► stop
-                        credited_task_edit_receipt: can the user edit the task?
-                          yes ─► user's receipt      no ─► internal receipt
-                   ─► PropertiesService::set_entity_property ─► macro.properties
-```
-
-The webhook sender is the person whose GitHub action caused the change; for a merge, the person who merged. The sync already resolves senders to Macro users for PR notifications, and the status write reuses that resolution (the first linked user).
+`DocumentService::update_task_status` carries the credited linked user, and the task property adapter publishes through the property service when the value changes. It credits a user via an edit receipt when that user can edit the task.
 
 ## How it was found
 
@@ -65,11 +50,8 @@ _not recorded_
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `crates/documents/src/domain/service/tests.rs`
-- `crates/documents/src/inbound/axum_router/tests.rs`
+`crates/documents/src/domain/ports/test.rs`, `crates/documents/src/domain/service/tests.rs`, and `crates/github/src/domain/service/sync/test.rs` add or update credited status-change coverage.
 
 ## Prior art
 
-_not recorded_
+None found.

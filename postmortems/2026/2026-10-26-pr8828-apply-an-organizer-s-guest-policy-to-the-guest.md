@@ -25,7 +25,7 @@ paths:
   - "docs/agent-guide/calendar.md"
   - "services/calendar_service/src/calendar_backfill.rs"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(calendar): apply an organizer's guest policy to the guest copies Macro holds
@@ -34,34 +34,24 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+After a calendar organizer turned off Invite Others, a guest could appear to add someone during the sync delay. The organizer's event did not gain the invitee and no invitation went out.
 
 ## Root cause
 
-When an organizer turns off "Invite others", Google takes 4 to 12 seconds to carry the change to its guests' copies (measured on dev: 3.7, 6.5, 7.1, 8.0, 8.2 s; 11-12 s for the first copy of a new event), and Macro's push sync adds up to about 10 s more. A guest who invites someone in that window gets a 200 from Google, yet Google never adds the guest to the organizer's event and mails nobody. The invited person stays listed on the inviting guest's copy for good. Macro kept offering the invite throughout, because the guest's copy still said inviting was allowed.
+The guest's copy retained stale permissions until provider propagation and local sync caught up. Its stored policy still allowed the UI to offer the action.
 
 ## Fix
 
-When Macro holds the organizer's own copy of a Google meeting, that copy now decides the guest policy of every copy of the meeting Macro holds, in any user's inbox:
-
-- **The organizer's copy** is the Google source on the calendar Google names as the organizer, which its inbox can write: the address for a primary calendar, the calendar id for a secondary one. This is the copy `organizer_copy_calendar_id` (#8830) routes organizer writes through, and the same rule as `OwnedInbox::organizes`.
-- **Every event upsert** (provider sync and Macro's own writes) ends by aligning the meeting (`outbound/pg/guest_policy.rs`). It reads the organizer source's policy and writes it to:
-  - every entity of the meeting with that organizer, including the organizer's own entity when its canonical copy is the primary-calendar invitation #8830 describes;
-  - every other Google source's projection.
-
-  A guest-side write, or #8830's read-back of the invitation after a routed write, that echoes Google's stale policy therefore can't reopen inviting. Projections drop the key for Google's default, as a fresh sync does, so Google's own later copy of the change compares equal and is skipped.
-- The aligned copies get change-log entries on their own inbox. `CalendarEventWriteOutcome::aligned_copies` carries them out, so the mutation path (`CalendarRefreshNotifier`) and the Google backfill (`cg_refresh_calendar`) nudge their owners' clients to refetch.
-- The invite route already checks the stored policy before calling Google. Inside the window, a guest's invite is now refused with `guests_cannot_invite` instead of being silently dropped, and the UI and the agent stop offering it as soon as the guest's client refreshes.
-- The alignment runs in its own span, `calendar.align_guest_policy` (event, aligned count, error status).
+Event upserts use `pg/guest_policy.rs` to align held guest copies with the separately identified organizer copy when available. Calendar services schedule refreshes for the affected copies.
 
 ## How it was found
 
-_not recorded_
+Dev measurements showed provider propagation taking several seconds, before the additional push-sync delay.
 
 ## Prevention
 
-_not recorded_
+`crates/calendar_events/src/outbound/pg/test/guest_policy.rs` adds policy alignment coverage. Domain mutation and service tests also change for aligned copies.
 
 ## Prior art
 
-_not recorded_
+- [#8830](https://github.com/macro-inc/macro/pull/8830): Uses the same organizer-copy selection rule for organizer writes.

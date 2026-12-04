@@ -23,7 +23,7 @@ paths:
   - "docs/agent-guide/calls.md"
   - "docs/agent-guide/channels.md"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(calls): restore mobile call navigation and playback controls
@@ -32,21 +32,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Mobile calls could show duplicate Call icons, a floating player over the active channel, or a minimized native drawer when returning to the call.
 
 ## Root cause
 
-Phone calls duplicated the live Call icon, showed the floating player over its own channel, and hid supported playback settings. Returning to a native call could leave its call drawer minimized. The translucent composer banner let scrolling messages show through.
+Channel and floating controls did not consistently use the active call and channel state, and the control menu hid supported settings on mobile.
 
 ## Fix
 
-- Keep one channel-aware waveform in the channel view drawer.
-- Show the joined-call banner above the phone composer and hide the floating player on its foreground channel.
-- Back the composer's call banner with the opaque app `surface` token while retaining its tint, rounded corners, and existing 8px composer gap.
-- Expand the native call drawer when returning; preserve web call-tab navigation without rejoining. Add native and web navigation regression coverage.
-- Align the floating player's return action with its inner padding.
-- Preserve channel images and icons in the phone list, retaining the trailing live-call badge.
-- Expose phone audio settings and supported per-person playback volume through shared controls, with system-output guidance when routing is unavailable.
+The channel view uses a single call indicator and joined-call banner, and hides the floating player on its own channel. Native return expands the drawer, and mobile call controls expose supported playback settings.
 
 ## How it was found
 
@@ -54,10 +48,8 @@ _not recorded_
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `apps/web/src/features/channel/Call/tests/open-channel-call-tab.test.ts`
+`channel/Call/tests/open-channel-call-tab.test.ts` covers native and web return navigation.
 
 ## Prior art
 
-_not recorded_
+None found.

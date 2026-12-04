@@ -11,7 +11,7 @@ paths:
   - "crates/calendar_events/src/outbound/pg/test/outlook.rs"
   - "crates/macro_db_client/migrations/20261201001618_log_subscription_calendars_after_release.sql"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(calendar): log subscription calendars again after the release
@@ -20,17 +20,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Cached calendars added by URL or subscribed from the web could remain without their subscription icon after release.
 
 ## Root cause
 
-#12107 started marking Google calendars added by URL and Outlook calendars subscribed from the web as subscriptions, and its migration `20261124224228` logged an `UpsertCalendar` for every visible Google calendar added by URL so calendar caches refetch them. Migrations run before services roll: a browser that synced the log while an older instance still answered the refetch got `isSubscription: false`, moved past the entry, and keeps showing the calendar without the subscription icon until something else changes it. Outlook web subscriptions had the same window whenever discovery on a newer instance logged the mark and an older instance answered. Every production instance now reads both marks, so logging them once more closes the gap.
+Sync entries could be consumed before every deployed instance understood the new subscription flags. A refetch through an older instance returned the old value and advanced the cache checkpoint.
 
 ## Fix
 
-- `20261201001618_log_subscription_calendars_after_release.sql` logs an `UpsertCalendar` for every visible (not deleted, account not disabled) Google calendar under `@import.calendar.google.com` and every visible Outlook calendar with `web_subscription`, in link order as `20261124224228` and `20261105002046` do.
-- `the_release_backfill_logs_each_visible_subscription_calendar` runs the migration over an Outlook mailbox and a Google inbox and checks that only the visible subscription calendars log, not removed ones, system calendars or a colleague's calendar.
-- `crates/calendar_events/AGENTS.md`: the rule for shipping a read change with a log migration now says to merge that migration only after the release carrying the read is live, or log again then.
+`20261201001618_log_subscription_calendars_after_release.sql` logs each visible Google URL subscription and Outlook web subscription again. Caches can refetch them after all instances serve the new metadata.
 
 ## How it was found
 
@@ -38,8 +36,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+`crates/calendar_events/src/outbound/pg/test/outlook.rs` adds `the_release_backfill_logs_each_visible_subscription_calendar`.
 
 ## Prior art
 
-_not recorded_
+- [#12107](https://github.com/macro-inc/macro/pull/12107): Introduced subscription marking and the initial Google cache refresh entries.

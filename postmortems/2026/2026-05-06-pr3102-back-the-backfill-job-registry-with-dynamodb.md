@@ -19,7 +19,7 @@ paths:
   - "rust/cloud-storage/search_processing_service/src/domain/service/test.rs"
   - "rust/cloud-storage/search_processing_service/src/main.rs"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(sps): back the backfill job registry with dynamodb
@@ -28,15 +28,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Search backfill status polls could get a 404 when they reached a different service instance from the one that started the job.
 
 ## Root cause
 
-_not recorded_
+The search processing service stored the job registry in process, while requests could be distributed across tasks.
 
 ## Fix
 
-The SPS backfill registry was in-memory, which fell apart with prod's 1–10 ECS task autoscaling and no ALB stickiness — a status poll could land on a different pod than the one that handled the POST and 404. Move the registry to the connection-gateway Redis (already in the stack for DCS), one hash per job at `sps:backfill:job:{id}` with `HINCRBY` for live progress and a 24h TTL as the cleanup mechanism. Per-instance `CancellationToken`s stay in process for SIGTERM. Stale `running` entries from killed pods sweep themselves out via TTL.
+The stack provisions a DynamoDB table with an `expires_at` TTL. The status route in `search_processing_service/src/api/internal/backfill.rs` reads the shared registry, while shutdown cancels locally owned jobs.
 
 ## How it was found
 
@@ -44,8 +44,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+`search_processing_service/src/domain/jobs/test.rs` adds job-registry tests, and `src/domain/service/test.rs` updates the service fixtures.
 
 ## Prior art
 
-_not recorded_
+ [#3096](https://github.com/macro-inc/macro/pull/3096): Introduced background backfills and the separate job-status poll.

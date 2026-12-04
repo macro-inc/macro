@@ -12,7 +12,7 @@ paths:
   - "apps/web/src/features/email-view/email-view.tsx"
   - "docs/agent-guide/email.md"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(email): keep Tab switching tabs after leaving a search
@@ -21,19 +21,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Tab after leaving Email search could focus controls in the first row instead of switching Inbox tabs.
 
 ## Root cause
 
-After Escape in the Email list's search field, Tab moved browser focus through the first row's controls (opening the sender's contact card) instead of switching the Inbox tabs. ArrowDown, Enter and picking a recent search left the keyboard in the same place.
-
-The shared search keys hand the keyboard to whatever the view passes as `focusResults`. Email passed the list element. Email's Tab rule (from the Reminders work) leaves Tab to the browser while the list itself has focus, so the row controls stay reachable. When the search used to close on Escape, landing on the list rarely mattered. Now that the search stays open, every exit from the field landed there.
+The search focused the grid element, and Email intentionally lets browser Tab navigate row controls when the grid itself has focus.
 
 ## Fix
 
-- Email's search hands the keyboard to the split panel instead of the list element. Drive, Reviews, Calls and the Soup views already do this. It is also where focus sits on a fresh Email page, so j/k, Escape (which clears the search) and Tab behave as they do before anyone searches. This covers Escape, ArrowDown and Enter from the field, plus a recent search picked with the keyboard or the pointer.
-- While no list is on screen (a saved view that is loading or unavailable), the handoff does nothing. ArrowDown and Enter then stay in the field, as they do for an empty result.
-- Email's Tab rule moves unchanged from `EmailSidebar` into `email-search-focus.ts`, so the test can use it.
+`email-search-focus.ts` sends search focus to the split panel and shares the tab-switch predicate with `EmailSidebar.tsx`. `email-view.tsx` uses this path when leaving the search field or choosing a recent query.
 
 ## How it was found
 
@@ -41,10 +37,8 @@ _not recorded_
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `apps/web/src/features/email-view/email-search-focus.test.tsx`
+`apps/web/src/features/email-view/email-search-focus.test.tsx` covers the search focus and tab-switch rules.
 
 ## Prior art
 
-_not recorded_
+None found.

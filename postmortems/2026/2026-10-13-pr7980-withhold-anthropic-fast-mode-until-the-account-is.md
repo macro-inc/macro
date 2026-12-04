@@ -18,7 +18,7 @@ paths:
   - "crates/agent_inmem/src/domain/model_options/test.rs"
   - "docs/AGENT_GUIDE/ai-chat.md"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(ai): withhold Anthropic fast mode until the account is approved
@@ -27,20 +27,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+The composer offered a fast speed for a model whose provider rejected it for the configured account.
 
 ## Root cause
 
-_not recorded_
+`acceleratedSpeed` and `ModelSpeed::supported` treated model support as sufficient to advertise the speed, without accounting for approval.
 
 ## Fix
 
-Anthropic has not approved this account for Claude fast mode yet, so the product was offering a speed that the provider will reject.
-
-- Composers no longer show the lightning control for Opus 5.5, and they send standard speed even when the saved preference is on.
-- Session config and the agent loop reject `fast` for Anthropic models. OpenAI ultrafast is unchanged.
-- Delivered `:fast` usage can still be priced, so billing stays correct if a provider reports that tier.
-- Flip `ANTHROPIC_FAST_MODE_ENABLED` in `crates/agent/src/model/speed.rs` and restore the Opus branch in `acceleratedSpeed` once the application is approved.
+The browser removes the affected model from the accelerated speed control, and `agent/src/model/speed.rs` withholds the tier for requests. Metering uses a separate `billable` predicate so reported fast usage can still be priced.
 
 ## How it was found
 
@@ -48,18 +43,8 @@ _not recorded_
 
 ## Prevention
 
-- [x] `cargo test -p agent --lib speed`
-- [x] `cargo test -p agent --lib fast_claude`
-- [x] `cargo test -p agent_inmem --lib changing_speed`
-- [x] `cargo test -p agent_inmem --lib speed_is_advertised`
-- [x] `bun run test src/lib/core/component/AI/component/input/SpeedToggle.test.tsx`
-- [x] `just check`
-- [x] UI gallery: Opus 5.5 has no bolt; GPT-6 Astra / GPT-6.1 Sol still toggle Ultrafast (6×)
-
-
-
-<div><a href="https://cursor.com/agents/bc-cab2c511-e651-40a2-9699-27b87983dfd0?cursor_ref=pr_footer&cursor_cta=open_in_web"><picture><source media="(prefers-color-scheme: dark)" srcset="https://cursor.com/assets/images/open-in-web-dark.png"><source media="(prefers-color-scheme: light)" srcset="https://cursor.com/assets/images/open-in-web-light.png"></picture></a>&nbsp;<a href="https://cursor.com/background-agent?bcId=bc-cab2c511-e651-40a2-9699-27b87983dfd0&cursor_ref=pr_footer&cursor_cta=open_in_cursor"><picture><source media="(prefers-color-scheme: dark)" srcset="https://cursor.com/assets/images/open-in-cursor-dark.png"><source media="(prefers-color-scheme: light)" srcset="https://cursor.com/assets/images/open-in-cursor-light.png"></picture></a>&nbsp;</div>
+`crates/agent/src/model/speed/test.rs`, the agent-memory speed and model-option tests, and `apps/web/src/lib/core/component/AI/component/input/SpeedToggle.test.tsx` check the advertised, requested, and metered speed behavior.
 
 ## Prior art
 
-_not recorded_
+None found.

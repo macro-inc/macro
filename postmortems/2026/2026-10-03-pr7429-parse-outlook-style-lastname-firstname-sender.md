@@ -9,7 +9,7 @@ paths:
   - "apps/web/src/features/email-message/core/name.test.ts"
   - "apps/web/src/features/email-message/core/name.ts"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(email): parse Outlook-style 'LastName, FirstName' sender names
@@ -18,15 +18,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Some email thread rows displayed the sender's surname where a first name was expected.
 
 ## Root cause
 
-_not recorded_
+`getFirstName` returned the first space-delimited token even for names formatted as surname, given name.
 
 ## Fix
 
-Outlook typically formats sender names as "LastName, FirstName" instead of "FirstName LastName", which caused confusion when displaying sender names in email threads (e.g., someone named "Firstname Sexton" would appear as "Sexton").
+In `email-message/core/name.ts`, use the first token after a comma when present. Otherwise use the first token of the trimmed input.
 
 ## How it was found
 
@@ -34,17 +34,8 @@ _not recorded_
 
 ## Prevention
 
-Added unit tests to verify behavior for:
-- Standard "FirstName LastName" format
-- Outlook-style "LastName, FirstName" format
-- "LastName, FirstName MiddleInitial" format
-- Edge cases (empty input, "the" prefix, trailing commas)
-
-All 7 tests pass.
-
-
-<div><a href="https://cursor.com/agents/bc-c3940beb-c4c5-4c93-9ba5-b82eb8164cf7?cursor_ref=pr_footer&cursor_cta=open_in_web"><picture><source media="(prefers-color-scheme: dark)" srcset="https://cursor.com/assets/images/open-in-web-dark.png"><source media="(prefers-color-scheme: light)" srcset="https://cursor.com/assets/images/open-in-web-light.png"></picture></a>&nbsp;<a href="https://cursor.com/background-agent?bcId=bc-c3940beb-c4c5-4c93-9ba5-b82eb8164cf7&cursor_ref=pr_footer&cursor_cta=open_in_cursor"><picture><source media="(prefers-color-scheme: dark)" srcset="https://cursor.com/assets/images/open-in-cursor-dark.png"><source media="(prefers-color-scheme: light)" srcset="https://cursor.com/assets/images/open-in-cursor-light.png"></picture></a>&nbsp;</div>
+Added standard-name, comma-format, and edge-case coverage in `email-message/core/name.test.ts`.
 
 ## Prior art
 
-_not recorded_
+None found.

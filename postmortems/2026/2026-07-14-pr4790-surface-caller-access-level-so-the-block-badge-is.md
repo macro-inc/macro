@@ -21,7 +21,7 @@ paths:
   - "crates/call/src/outbound/pg_call_repo.rs"
   - "crates/models_soup/src/call_record/test.rs"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(call): surface caller access level so the block badge is correct
@@ -30,19 +30,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+The call header showed VIEWER even for callers who could edit the call.
 
 ## Root cause
 
-_not recorded_
+Call `load()` did not return `userAccessLevel`, so `BlockLoader` used its view fallback.
 
 ## Fix
 
-The call block never returned `userAccessLevel` from `load()`, so `BlockLoader` fell back to `'view'` and the header permission badge always rendered "VIEWER" — even for channel members with edit access (the real edit gate is enforced server-side, so editing worked; only the badge was wrong).
-
-Backend: add `user_access_level` to the `CallRecord` read response, resolved from the access receipt the view extractor already mints (no extra query).
-
-Frontend: bring the call block in line with every other block instead of the earlier component-side workaround — `load()` fetches the record, primes its query (no duplicate fetch), and returns `userAccessLevel`, so `BlockLoader` wires the badge. The component wraps `DocumentBlockContainer`, so loading / unauthorized / not-found now render through the framework, dropping the bespoke `Switch` and the ad-hoc permission effect.
+The call service sets `user_access_level` from the existing access receipt when reading a record. `block-call/definition.ts` fetches and primes the call record query, then returns the access level to the block loader. `CallBlockAdapter.tsx` uses `DocumentBlockContainer` for load and error states.
 
 ## How it was found
 
@@ -50,8 +46,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

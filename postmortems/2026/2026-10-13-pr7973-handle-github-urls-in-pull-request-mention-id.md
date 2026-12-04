@@ -14,7 +14,7 @@ paths:
   - "packages/lexical-core/nodes/PullRequestMentionNode.ts"
   - "packages/lexical-core/tests/pr-mention.test.ts"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix: handle GitHub URLs in pull request mention id field
@@ -23,15 +23,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Pull request mentions could fail to resolve when an agent placed the GitHub URL in the ID field.
 
 ## Root cause
 
-_not recorded_
+`PullRequestMentionNode` treated the field as an entity ID, and `github_ref()` in `mention_utils` only read the separate URL field.
 
 ## Fix
 
-Agents sometimes write GitHub pull request URLs directly in the `id` field of pull request mentions instead of the `url` field. This change adds support for reading the GitHub URL from `id` when `url` is empty or missing, ensuring mentions are correctly parsed regardless of which field contains the URL.
+The Lexical node recognizes a GitHub pull request URL in the ID slot, and the Rust parser uses it as a fallback. The storage client URL-encodes the foreign entity path segment.
 
 ## How it was found
 
@@ -39,11 +39,8 @@ _not recorded_
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `crates/mention_utils/src/tests.rs`
-- `packages/lexical-core/tests/pr-mention.test.ts`
+`crates/mention_utils/src/tests.rs` and `packages/lexical-core/tests/pr-mention.test.ts` cover pull request URLs provided as IDs.
 
 ## Prior art
 
-_not recorded_
+None found.

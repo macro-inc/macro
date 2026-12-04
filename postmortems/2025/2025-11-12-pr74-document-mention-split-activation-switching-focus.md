@@ -40,7 +40,7 @@ paths:
   - "js/app/packages/macro-entity/src/components/Entity.tsx"
   - "js/app/packages/macro-entity/src/components/EntityWithEverything.tsx"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix: document mention split activation switching focus
@@ -49,7 +49,7 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Clicking a reference in one split to a document in the focused split could move focus away from that split.
 
 ## Root cause
 
@@ -57,7 +57,7 @@ _not recorded_
 
 ## Fix
 
-if we have splits A | B and B is in focus, I don't want clicking a reference to B in split A to cause the focus to to shift. I added this mouse down handler in soup but there are other mention nodes in the app that should replicate this behavior. however this is kind of brittle and doesn't really repro well on other nodes. this is a quick fix but Im happy to think of a better solution here.
+Added a mouse-down handler for references in Soup to preserve focus in the already active target split.
 
 ## How it was found
 
@@ -65,10 +65,8 @@ _not recorded_
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `js/app/packages/core/tests/date.test.ts`
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

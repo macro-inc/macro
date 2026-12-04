@@ -14,7 +14,7 @@ paths:
   - "apps/web/src/features/email-compose/views/compose-recipients.tsx"
   - "docs/AGENT_GUIDE/surfaces.md"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(email): fix edge case
@@ -23,15 +23,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+A draft whose sending inbox was unavailable could block sending without leaving a usable sender picker.
 
 ## Root cause
 
-_not recorded_
+The From selector fell back to the first link for display, and the compose layout could hide the picker when the selected address was absent.
 
 ## Fix
 
-_not recorded_
+Show a Select sending inbox control while the ID is unresolved and surface the `no_link` error near the composer. Clear that error after the user explicitly chooses an available inbox.
 
 ## How it was found
 
@@ -39,11 +39,8 @@ _not recorded_
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `apps/web/src/features/email-compose/primitives/email-composer.test.ts`
-- `apps/web/src/features/email-compose/views/compose-layout.test.tsx`
+`email-compose/primitives/email-composer.test.ts` covers recovery from missing initial and draft senders. `email-compose/views/compose-layout.test.tsx` covers the unresolved picker and validation message.
 
 ## Prior art
 
-_not recorded_
+- [#6939](https://github.com/macro-inc/macro/pull/6939): Changed the email inbox selector used by this flow.

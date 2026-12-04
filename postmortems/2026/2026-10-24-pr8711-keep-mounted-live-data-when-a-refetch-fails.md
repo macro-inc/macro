@@ -11,7 +11,7 @@ paths:
   - "apps/web/src/lib/graphql-cache/exchange/normalized-cache-exchange.ts"
   - "apps/web/src/lib/queries/soup/graphql/create-soup-live-query.ts"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(cache): keep mounted live data when a refetch fails
@@ -20,41 +20,24 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+A failed notification refresh could send the app to its fatal error screen with an undefined `items` read.
 
 ## Root cause
 
-A failed notification refresh crashed the whole app into the fatal error screen with `Cannot read properties of undefined (reading 'items')`. On dev it hit twice in one session (21:03:02 in the phone Add guests sheet, 21:07:00 on desktop) and once in a second session (21:04:23), each beside `Failed to reconcile notification state … pool timed out while waiting for an open connection` while dev's storage service was out of database connections. The session replay console logs show the same stack in production:
-
-| Day | Entries | Sessions |
-| --- | --- | --- |
-| October 12 | 12 | 3 |
-| October 13 | 37 | 10 |
-| October 19 | 8 | 4 |
-
-The crash didn't reach Datadog. Its browser error tracking only receives the legacy desktop app.
+A failed network result with partial null data was reconciled into the mounted Soup page, removing the live `soup` field its readers held.
 
 ## Fix
 
-After a notification write, `revalidateNotificationReaders` re-runs every mounted Soup page's operation network-only. urql delivers that result to the mounted page too, and `normalizedCacheExchange` reconciled every result for an active operation into its live view, errors included. The server answered with a GraphQL error and partial data (`user.soup: null`). The reconcile (`merge: false`) removed `soup` from the page objects the list already held. `createSoupLiveQuery`'s `records`/`baseline` accessors had filtered those pages at selection time, then read `.items` of the cleared field from a reactive effect, outside the selection's error handling, and the error reached the root boundary.
-
-```
-mounted Soup page ─┐
-                   ├─ same operation key ─► exchange live view ◄─ refresh result {soup: null, errors}
-refresh (network-only)                           before: reconcile in place → soup gone → crash
-                                                 after:  keep the view, deliver the error
-```
+In `normalized-cache-exchange.ts`, preserve the mounted view on an errored live network response and surface the error with that data. Continue accepting later valid updates.
 
 ## How it was found
 
-_not recorded_
+Development browser errors coincided with notification reconciliation failures while the storage service's database pool timed out.
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `apps/web/src/lib/graphql-cache/exchange/normalized-cache-exchange.test.ts`
+Add failed-refetch live-view coverage in `apps/web/src/lib/graphql-cache/exchange/normalized-cache-exchange.test.ts`.
 
 ## Prior art
 
-_not recorded_
+None found.

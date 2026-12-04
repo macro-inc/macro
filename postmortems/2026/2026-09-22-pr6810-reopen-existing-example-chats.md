@@ -15,7 +15,7 @@ paths:
   - "apps/web/src/features/getting-started/getting-started.tsx"
   - "docs/AGENT_GUIDE/surfaces.md"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(getting-started): reopen existing example chats
@@ -24,22 +24,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Each click on the same Getting Started example created another chat and sent its starter prompt again.
 
 ## Root cause
 
-_not recorded_
+`getting-started.tsx` passed only the prompt into the create flow, and the saved progress contained no mapping from example buttons to chats.
 
 ## Fix
 
-Repeated clicks on a Getting Started AI example created a new chat every time. Save each button’s chat ID in the existing user-scoped localStorage progress and reopen it on subsequent clicks, including after refresh, without resending the starter prompt. Ignore duplicate clicks while creation is pending and allow retries after failure.
-
-Chat mappings are local to the account and browser; existing chats created before this change are not linked automatically. Updated the app agent guide to describe the behavior.
-
-Validation:
-- All 22 Getting Started tests pass, covering persistence, account/button isolation, duplicate clicks, and failed creation retries.
-- TypeScript and `just check` pass.
-- Browser verification reached the login screen and was blocked by missing authentication.
+`getting-started-chat.ts` reopens the stored chat when present and suppresses duplicate clicks during creation. `getting-started-state.ts` and `getting-started-store.ts` persist the mapping per account in the browser. A failed creation clears its pending guard.
 
 ## How it was found
 
@@ -47,12 +40,8 @@ _not recorded_
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `apps/web/src/features/getting-started/getting-started-chat.test.ts`
-- `apps/web/src/features/getting-started/getting-started-state.test.ts`
-- `apps/web/src/features/getting-started/getting-started-store.test.ts`
+The chat, state, and store tests in `apps/web/src/features/getting-started/` cover persistence, account and button isolation, duplicate clicks, and retry after failure.
 
 ## Prior art
 
-_not recorded_
+None found.

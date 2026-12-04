@@ -15,7 +15,7 @@ paths:
   - "crates/agent_harness/src/outbound/cursor/repository_chooser/test.rs"
   - "docs/AGENT_GUIDE/ai-chat.md"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(agents): require a repository for automatic selection
@@ -24,15 +24,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+A hosted coding session could enter automatic setup without an accessible repository.
 
 ## Root cause
 
-_not recorded_
+Repository selection did not uniformly require an accessible candidate or validate the final choice against the owner's listing.
 
 ## Fix
 
-_not recorded_
+`repository_selection.rs` validates model choices, prefers the newest reachable repository already used, and falls back to the first reachable candidate. It returns a connect-repository error when there are no candidates.
 
 ## How it was found
 
@@ -40,8 +40,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+`crates/agent_harness/src/domain/repository_selection/test.rs` covers fallback and validation. The Cursor manager and repository chooser tests update selection coverage.
 
 ## Prior art
 
-_not recorded_
+None found.

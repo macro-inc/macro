@@ -7,7 +7,7 @@ crates: []
 paths:
   - "rust/cloud-storage/email_formatting/templates/digest.html"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix: adjust plural in email digest
@@ -16,15 +16,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+The email digest said “1 unread messages” when there was exactly one unread notification.
 
 ## Root cause
 
-_not recorded_
+The count label in `rust/cloud-storage/email_formatting/templates/digest.html` always used the plural noun.
 
 ## Fix
 
-_not recorded_
+Use “message” when `notifs.len()` is one. Use “messages” for other counts.
 
 ## How it was found
 
@@ -32,8 +32,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+- [#2059](https://github.com/macro-inc/macro/pull/2059): previously changed the same email digest template.

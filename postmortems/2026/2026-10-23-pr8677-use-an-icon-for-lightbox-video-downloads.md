@@ -9,7 +9,7 @@ paths:
   - "apps/web/AGENTS.md"
   - "apps/web/src/features/channel/Media/MediaViewerDialog.tsx"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(channels): use an icon for lightbox video downloads
@@ -18,18 +18,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+The video lightbox showed a text Download button while the image lightbox used an icon.
 
 ## Root cause
 
-The video lightbox shows a text Download button while the image lightbox uses an icon.
+`VideoViewerContent` rendered `FileDownloadButton` without its icon-only option.
 
 ## Fix
 
-- Use the existing icon-only Download button in the video lightbox, preserving its tooltip, accessible label, and mobile menu.
-- Record the lightbox convention in the web agent guide.
-
-[Browser screenshot — video lightbox icon and tooltip (tailnet)](http://100.118.55.19:8724/implementation/video-lightbox-icon.png)
+Set `iconOnly` in `features/channel/Media/MediaViewerDialog.tsx`. The shared button retains its accessible label and tooltip.
 
 ## How it was found
 
@@ -37,8 +34,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+Document the icon-only lightbox download convention in `apps/web/AGENTS.md`.
 
 ## Prior art
 
-_not recorded_
+None found.

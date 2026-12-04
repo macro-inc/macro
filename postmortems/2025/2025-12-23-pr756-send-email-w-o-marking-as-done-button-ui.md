@@ -7,7 +7,7 @@ crates: []
 paths:
   - "js/app/packages/block-email/component/BaseInput.tsx"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(email): Send email w/o marking as done & button UI
@@ -16,18 +16,19 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Sending a reply from the email thread's primary button or standard send shortcut marked
+the thread done.
 
 ## Root cause
 
-_not recorded_
+`BaseInput` wired the primary send button to `sendEmail(true)` and registered the
+standard shortcut for send-and-mark-done.
 
 ## Fix
 
-- Updates the UI of the send button for email threads to match that of channels
-- Removes marking email thread as done after sending reply as default
-- Swaps keybinds for sending email and marking as done and just sending the email
-- Removes dropdown
+`js/app/packages/block-email/component/BaseInput.tsx` replaces the split button with a
+single arrow button that calls `sendEmail()`. Command+Enter now sends the reply, and
+Shift+Command+Enter sends and marks the thread done.
 
 ## How it was found
 
@@ -35,8 +36,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

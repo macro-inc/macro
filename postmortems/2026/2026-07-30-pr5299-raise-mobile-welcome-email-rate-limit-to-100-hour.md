@@ -8,7 +8,7 @@ crates:
 paths:
   - "services/authentication_service/src/rate_limit_config.rs"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(auth): raise mobile welcome email rate limit to 100/hour per IP
@@ -17,15 +17,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Legitimate mobile welcome email requests could be rate-limited when people shared a carrier IP address.
 
 ## Root cause
 
-_not recorded_
+The `mobile_welcome_email` endpoint shared a low per-IP request budget across devices behind carrier NAT.
 
 ## Fix
 
-Increased the rate limit for the `mobile_welcome_email` endpoint from 5 attempts per hour to 100 attempts per hour per IP address.
+Raise the hourly per-IP budget in `services/authentication_service/src/rate_limit_config.rs`. The existing one-send-per-address claim still applies.
 
 ## How it was found
 
@@ -33,8 +33,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

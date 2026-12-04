@@ -7,7 +7,7 @@ crates: []
 paths:
   - "infra/stacks/fusionauth-instance/index.ts"
 severity: internal
-source: backfilled
+source: enriched
 ---
 
 # fix: local fusionauth idp
@@ -20,11 +20,11 @@ _not recorded_
 
 ## Root cause
 
-_not recorded_
+The local identity provider registrations in `infra/stacks/fusionauth-instance/index.ts` used a fixed application client ID.
 
 ## Fix
 
-_not recorded_
+Both registrations now read the OAuth client ID from `macroApplication`. They explicitly depend on that application so registration follows its provisioning.
 
 ## How it was found
 
@@ -32,8 +32,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

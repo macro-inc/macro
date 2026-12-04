@@ -7,7 +7,7 @@ crates: []
 paths:
   - "js/app/packages/ui/components/Tooltip.tsx"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(ui): add extra lifescyle logic to clear 1 frame lingering tooltips
@@ -16,15 +16,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+A tooltip could remain visible after its trigger disappeared.
 
 ## Root cause
 
-_not recorded_
+`Tooltip.tsx` did not track trigger attachment or visibility while open.
 
 ## Fix
 
-_not recorded_
+Track the tooltip's open state and trigger element. Check that the trigger remains mounted and has a rendered box, close it when those checks fail, and clear open state on cleanup.
 
 ## How it was found
 
@@ -32,8 +32,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+- [#3299](https://github.com/macro-inc/macro/pull/3299): Addressed tooltip portal behavior when hover targets mount and unmount.

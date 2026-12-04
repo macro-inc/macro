@@ -9,7 +9,7 @@ paths:
   - "apps/web/tauri/desktop-cef/AGENTS.md"
   - "apps/web/tauri/desktop-cef/src/main.rs"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(desktop): stop asking for keychain access on launch
@@ -18,19 +18,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+The macOS desktop app could prompt for keychain access on launch.
 
 ## Root cause
 
-The macOS app asks for keychain access at startup. Chromium's `os_crypt` keeps its cookie key in a "Chromium Safe Storage" keychain item whose ACL macOS checks against the code signature, and release CEF builds used the system store (the CEF runtime only mocks it in dev builds).
+Release CEF builds used the system secret store for Chromium's cookie encryption, so macOS checked the keychain item's ACL against the app signature.
 
 ## Fix
 
-- Use the CEF runtime's mock keychain (`SecretStorage::Mock`) in every build, so the app never reads the keychain.
-- Sign-in is unaffected: API requests go through the native HTTP client, whose cookie jar lives in Application Support. Only Chromium's own cookies (the login hint, attribution and identity-provider cookies, embeds) change key, and they are dropped once.
-- Document the choice in `desktop-cef/AGENTS.md`.
-
-Requires a native macOS release.
+`desktop-cef/src/main.rs` selects `SecretStorage::Mock` in release as well as development. API authentication continues to use the app's native HTTP cookie jar.
 
 ## How it was found
 
@@ -38,8 +34,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

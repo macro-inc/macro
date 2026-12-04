@@ -10,7 +10,7 @@ paths:
   - "apps/web/src/features/settings/components/clone-brain-item.tsx"
   - "apps/web/src/features/settings/primitives/clone-brain.ts"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(team-agents): keep the agent menu's width when Clone brain copies
@@ -19,17 +19,20 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+The agent action menu widened when Clone brain reported a completed copy and narrowed
+when it expired.
 
 ## Root cause
 
-The agent's ⋯ menu (Change voice / Clone brain / Remove agent) widened when Clone brain turned into "Copied · expires in 10 min", and narrowed again when the copy expired.
+The visible label alone set the menu item's width, and the copied state used a longer
+label.
 
 ## Fix
 
-- `CloneBrainLabel` stacks the shown label in one grid cell with every label the item can show (`createCloneBrain().labels()`: idle, copying, copied at two-digit minutes, failed), the others `invisible` and `aria-hidden`. The item is always as wide as its widest state, so the menu keeps its width.
-- Used by all three variants: the settings dropdown, the DM's context menu, and the phone sheet.
-- The accessible name and the `aria-live` announcement are only the shown label.
+`apps/web/src/features/settings/components/clone-brain-item.tsx` stacks hidden width
+samples behind the visible label. `primitives/clone-brain.ts` supplies every state,
+including a two-digit countdown sample, while accessible text follows only the active
+label.
 
 ## How it was found
 
@@ -37,10 +40,9 @@ _not recorded_
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `apps/web/src/features/settings/components/clone-brain-item.test.tsx`
+`apps/web/src/features/settings/components/clone-brain-item.test.tsx` checks that the
+widest label determines the width across copy state changes.
 
 ## Prior art
 
-_not recorded_
+None found.

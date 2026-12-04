@@ -40,7 +40,7 @@ paths:
   - "docs/agent-guide/documents.md"
   - "docs/agent-guide/navigation.md"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(command): search projects from the GraphQL cache instead of per query
@@ -49,57 +49,24 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Task project rows disappeared and reappeared while typing in Command-K, moving the highlighted item.
 
 ## Root cause
 
-Typing in Cmd+K made task projects blink out and back on every query change.
-Cmd+K's project rows came from their own server Soup search per committed query
-(`useProjectCommandItems`), and the shared project source runs with
-`keepPreviousData: false`, so the rows were empty until each response arrived.
-The rows below jumped up and the highlighted row moved. A recording showed 5
-drops in 5 seconds, one to three frames each.
-
-Projects were the one Cmd+K row type that bypassed the GraphQL cache. The cache's
-Quick Access search index covered documents, chats, Drive folders, emails,
-channels, CRM records and users, but not `GraphqlSoupInitiative`. Soup also
-returns initiatives only when a filter opts in, and no backfill lane did, so
-project records reached the cache only after the Projects view loaded them. The
-@ menu got projects from a third source, a REST feed of up to 500.
+The project source issued a new server request per committed query and disabled previous data, so it emptied on each pending response.
 
 ## Fix
 
-Projects become an ordinary cached Quick Access entity:
-
-```
-Soup backfill "initiatives" lane --> normalized GraphQL cache --> Quick Access projection (bucket "initiative")
-initiative mutations ---------------^                                   |
-                                         Cmd+K, mobile name search, @ menu, entity pickers
-```
-
-The cache indexes `GraphqlSoupInitiative` by display name, with viewed-first
-recency read from its embedded `metadata`. Quick Access sends the `initiative`
-bucket to the cache search and reads hits by key, and Cmd+K takes its projects
-from that bucket. Typing never waits on a request, so rows stay in place.
+Index task projects in the GraphQL Quick Access projection and backfill that entity type. Use the cached project bucket for Command-K, mobile name search, and mentions.
 
 ## How it was found
 
-_not recorded_
+A recording showed repeated row drops as typed queries changed.
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `apps/web/src/features/command/mobile/MobileSearchResults.test.tsx`
-- `apps/web/src/features/command/project-items.test.tsx`
-- `apps/web/src/features/command/rank-command-search-items.test.ts`
-- `apps/web/src/features/command/useCommandItems.contacts.test.ts`
-- `apps/web/src/features/command/useCommandItems.test.ts`
-- `apps/web/src/features/command/useCommandItems.test.tsx`
-- `apps/web/src/lib/core/context/quickAccess/QuickAccessSource.test.ts`
-- `apps/web/src/lib/queries/soup/backfill.test.tsx`
-- `crates/client/cache-core/tests/initiative.rs`
+`apps/web/src/features/command/mobile/MobileSearchResults.test.tsx` and the cache projection tests cover projects in cached search.
 
 ## Prior art
 
-_not recorded_
+- [#9029](https://github.com/macro-inc/macro/pull/9029): It addressed matching entity rows disappearing in the command menu.

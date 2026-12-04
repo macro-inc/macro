@@ -13,7 +13,7 @@ paths:
   - "crates/email/src/outbound/email_pg_repo/db_types.rs"
   - "crates/email/src/outbound/email_pg_repo/message.rs"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(email): keep a draft's reply target when a save omits it
@@ -22,21 +22,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Updating only a reply draft's content could remove it and its attachments from the thread composer.
 
 ## Root cause
 
-Saving a stored draft without `replying_to_id` wrote the reply target as null. The SDK's `EmailDraft.update()` and other REST clients that edit only a draft's content omit it, and the web thread view finds a reply draft by that target. So after an update the draft dropped out of its thread, the reply composer opened empty, and its attachments were not shown. The provider draft also lost its In-Reply-To.
+The draft upsert treated an omitted `replying_to_id` as null, overwriting the association used by the thread and provider.
 
 ## Fix
 
-```
-before: update(body) ──▶ upsert_draft(replying_to_id = NULL) ──✕ thread view finds no reply draft
-after:  update(body) ──▶ keep_stored_reply_target ──▶ authorized_reply_target ──▶ upsert
-                         (stored draft's target)       ├─ ok: same check as a sent one
-                                                       └─ not found: a draft save in its own inbox drops it
-                                                          and saves the content; a send or inbox move is refused
-```
+`service/draft.rs` reuses the stored reply target when an update omits it. The email repository selects and maps the existing target so the update can preserve it.
 
 ## How it was found
 
@@ -44,8 +38,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

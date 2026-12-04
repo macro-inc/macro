@@ -22,7 +22,7 @@ paths:
   - "services/document_storage_service/src/outbound/mod.rs"
   - "services/document_storage_service/src/server.rs"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(calendar): show a new join request in an open request list
@@ -31,28 +31,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+An open Requests to join list could stay stale after a new request, especially for delegates who receive no notification.
 
 ## Root cause
 
-Asking to join a shared event sent no refresh, so an open Requests to join list changed only when something else refetched it. A sharer's list caught up once their notification landed, but that delivery is queued, a muted category never sends it, and a delegate of the inbox holds no notification at all. A delegate's open list stayed stale until a reload.
+The join-request mutation queued a notification but did not publish the calendar refresh that open lists consume.
 
 ## Fix
 
-The ask now sends the signal answers already send, `calendar_changed`, once the request is stored and only when this ask created it.
-
-```
-POST /calendar-events/{id}/join-requests            (document_storage_service)
-  open_join_request                                 row stored, opened = true
-  calendar_changed(owner, inbox, team_ooo = false)  tracked task, the response does not wait
-    owner + macro_user_links by link_id
-      -> connection gateway: refresh_calendar { synced, link_id }
-  notify_join_request                               queued, as before
-
-open clients: refresh_calendar -> invalidate joinRequests -> refetch from the primary
-```
-
-The list's readers are the owner and delegates of the inbox holding the shared copy. Each inbox holds its own entity, so however many of its calendars hold the event there is one list and one nudge, and another inbox's copy has its own list. The signal names the sharer's inbox, so it goes only to those readers. The requester is never one: a reader's own view of the event is `OwnCopy`, which refuses the ask. A repeat ask and a refused ask return before the nudge. The client needs no change, since `refresh_calendar` already invalidates the list and the query stays enabled while the list is empty.
+`request_to_join` emits `calendar_changed` for the shared copy's inbox after inserting a new request. The refresh reaches the owner and delegates and causes their open lists to refetch.
 
 ## How it was found
 
@@ -60,8 +47,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+`crates/calendar_events/src/domain/mutations/test/join.rs`, `crates/calendar_events/src/outbound/pg/test/join_requests.rs`, and `services/document_storage_service/src/outbound/calendar_refresh/test.rs` cover request creation and reader refresh.
 
 ## Prior art
 
-_not recorded_
+- [#9263](https://github.com/macro-inc/macro/pull/9263): Added the refresh behavior for requests answered elsewhere.

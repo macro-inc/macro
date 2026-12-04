@@ -9,7 +9,7 @@ paths:
   - "js/app/packages/websocket/core/websocket-heartbeat-options.ts"
   - "js/app/packages/websocket/core/websocket.ts"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(sync): change heartbeat config to be more lenient
@@ -18,21 +18,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Markdown editing showed reconnecting states.
 
 ## Root cause
 
-_not recorded_
+The sync socket started its heartbeat as soon as it opened, before initial document sync completed. It allowed one missed heartbeat with a one-second response timeout.
 
 ## Fix
 
-I'm hopefull this will fix some of the "recconecting" issues seen in markdown editing.
-
-The heartbeat config was too aggressive, and it didn't play well with the recconection logic.
-
-This pr does two things:
-1. Bumps the hearbeat thresdholds to be more lenient
-2. Config option to not auto start heartbeat. allows sync-service ws to manage starting / stopping its own heartbeat
+`service-sync/source.ts` uses a three-second interval, a two-second timeout, and a two-miss limit. It disables automatic startup and calls `startHeartbeat()` after initial sync, using the new option in the reusable WebSocket.
 
 ## How it was found
 
@@ -40,8 +34,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

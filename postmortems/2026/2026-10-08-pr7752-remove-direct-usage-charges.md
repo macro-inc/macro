@@ -35,7 +35,7 @@ paths:
   - "packages/sdk/generated/auth/types.gen.ts"
   - "packages/sdk/specs/auth.json"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(ai-billing): remove direct usage charges
@@ -44,22 +44,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+A payer who exhausted prepaid credit or automatic reload budget could receive a separate direct usage invoice.
 
 ## Root cause
 
-_not recorded_
+Billing settlement could fall back to a postpaid charge, and the quota ledger counted legacy overage room as usage headroom.
 
 ## Fix
 
-When a payer exhausted prepaid credits or the automatic reload budget, settlement could fall back to a separate direct usage invoice. Extra usage now uses prepaid credits exclusively: failed, declined, or budget-limited reloads leave usage uncovered, and quota enforcement blocks further unfunded requests. Legacy overage caps no longer provide allowance headroom, and new V1 funding authorizations disable postpaid funding.
-
-Reject the retired direct-billing opt-in and Stripe invoice creation/payment path, and stop settlement from reserving or retrying direct charges. Preserve existing automatic reload opt-ins, reload payment/retry behavior, and historical invoice webhook accounting. Billing policy and payer authorization remain in the domain service; hexagonal boundaries were checked.
-
-Validation:
-- `cargo test -p ai_billing -- --test-threads=4`: 233 tests passed inside Nix against an isolated migrated local PostgreSQL database, with `SQLX_OFFLINE` unset.
-- `just check` and `git diff --check` passed.
-- Browser smoke testing was not run.
+`ai_billing` removes direct charge creation and retry from settlement and disables postpaid funding in new authorizations. `ledger.rs` excludes legacy overage room from quota headroom, leaving additional usage funded through credits and automatic reloads.
 
 ## How it was found
 
@@ -67,8 +60,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+`crates/ai_billing/src/domain/ledger/test.rs` verifies legacy overage room is excluded. The domain, PostgreSQL funding, and Stripe gateway tests update coverage for prepaid settlement and refusal of direct charges.
 
 ## Prior art
 
-_not recorded_
+None found.

@@ -13,7 +13,7 @@ paths:
   - "js/app/packages/core/component/LexicalMarkdown/plugins/shared/utils.ts"
   - "js/app/packages/core/component/LexicalMarkdown/styles.css"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(md): improve accessory glue to responsiveness
@@ -26,11 +26,11 @@ _not recorded_
 
 ## Root cause
 
-_not recorded_
+`glueToElement.ts` positioned the floating accessory relative to the editor root, which could differ from its CSS offset parent. It did not schedule updates on editor mutations.
 
 ## Fix
 
-seamus/macro-1887-bugmd-what-the-chud-is-going-on-with-code-box-accessory-in-markdown-shell
+`glueToElement` measures offsets relative to the accessory's mount element and batches repositioning on editor mutations. `plugins/shared/utils.ts` shares the mutation observer per editor, and `StaticMarkdown.tsx` adds placeholders for blank code lines.
 
 ## How it was found
 
@@ -38,8 +38,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+- [#1428](https://github.com/macro-inc/macro/pull/1428): Earlier fix for positioning nested Markdown node accessories.

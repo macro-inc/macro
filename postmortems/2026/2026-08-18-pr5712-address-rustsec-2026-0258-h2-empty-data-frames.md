@@ -8,7 +8,7 @@ paths:
   - "Cargo.lock"
   - "deny.toml"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(deps): address RUSTSEC-2026-0258 (h2 empty DATA frames)
@@ -17,29 +17,24 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+The advisory check began failing CI because the lockfile included two flagged h2 versions.
 
 ## Root cause
 
-_not recorded_
+The locked h2 versions were covered by `RUSTSEC-2026-0258`, and the legacy dependency line had no patched release recorded in the PR.
 
 ## Fix
 
-cargo-deny started failing on every branch today when RUSTSEC-2026-0258 (h2 accepts/queues empty DATA frames without limit, low severity) was published. Two lockfile instances are flagged:
-
-- **h2 0.4.14** (hyper 1.x — all our axum servers): bumped to the patched **0.4.16** via `cargo update`.
-- **h2 0.3.27** (aws-smithy's legacy hyper-0.14 client): the 0.3 line has no patched release, so the advisory is added to the deny.toml ignore list with that rationale, following the list's existing AWS-pinned precedents.
-
-`cargo deny check advisories` passes locally. Unblocks CI repo-wide.
+The lockfile updates h2 0.4 to 0.4.16. `deny.toml` records an exception with the reason for retaining the AWS client's legacy h2 0.3 dependency.
 
 ## How it was found
 
-_not recorded_
+CI's cargo-deny advisory check reported the dependency versions.
 
 ## Prevention
 
-_not recorded_
+`cargo deny check advisories` passed in the PR's local validation.
 
 ## Prior art
 
-_not recorded_
+None found.

@@ -25,7 +25,7 @@ paths:
   - "apps/web/src/features/drive-view/views/VideoDetail.tsx"
   - "docs/AGENT_GUIDE/surfaces.md"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(drive): missing file operations from entity detail file menu
@@ -34,7 +34,7 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+The Drive file detail surface lacked file operations available in file blocks.
 
 ## Root cause
 
@@ -42,7 +42,7 @@ _not recorded_
 
 ## Fix
 
-_not recorded_
+The detail surface gains access to shared file actions. PDF export and print logic moves out of `TopBar.tsx` into shared operation code, with DOCX export backed by `fetchExportedDocx`.
 
 ## How it was found
 
@@ -50,8 +50,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

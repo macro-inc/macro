@@ -10,7 +10,7 @@ paths:
   - "js/app/packages/app/component/command/Konsole.tsx"
   - "js/app/packages/app/component/command/KonsoleItem.tsx"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix: command k tab cycle hard crash
@@ -19,15 +19,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Cycling categories with Tab in the command menu could crash it.
 
 ## Root cause
 
-_not recorded_
+In `KonsoleItem.tsx`, `findNextCategoryIndex` used the length of the full category list while cycling visible categories.
 
 ## Fix
 
-_not recorded_
+Use `listVisible().length` when computing the next category. Rename `getCategoryIndex` at both selection-mode call sites and simplify result filtering in `Konsole.tsx`.
 
 ## How it was found
 
@@ -35,8 +35,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

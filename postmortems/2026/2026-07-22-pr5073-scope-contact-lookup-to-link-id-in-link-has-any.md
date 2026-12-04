@@ -10,7 +10,7 @@ paths:
   - ".sqlx/query-896b6aa18d1cbdf28df4b24758813d0327649d0b807a60928142de0d6a2ce5e8.json"
   - "crates/email_db_client/src/contacts/get.rs"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(email): scope contact lookup to link_id in link_has_any_message_with
@@ -19,26 +19,24 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Email relationship checks performed slow, repeated scans of the contacts table.
 
 ## Root cause
 
-_not recorded_
+In `contacts/get.rs`, `link_has_any_message_with` filtered by lowercased address without constraining the leading `link_id` column of the matching index.
 
 ## Fix
 
-`link_has_any_message_with` filtered `email_contacts` by `LOWER(email_address)` alone, without constraining `link_id`. Since `idx_email_contacts_link_id_lower_email` leads with `link_id`, the planner couldn't use it and fell back to a full seq scan over `email_contacts` (~236k rows filtered to find ~3) on every call.
-
-This showed up in RDS Performance Insights as heavy `IPC:BufferIO` / `LWLock:BufferMapping` waits — the scan drags the whole contacts table through the buffer pool while concurrent sessions pile up on the same pages.
+Add the link predicate to both `EXISTS` branches. The contact lookups can use the compound index and remain scoped to the current inbox.
 
 ## How it was found
 
-_not recorded_
+Database Performance Insights showed buffer I/O and mapping waits. An execution plan showed the contacts scan.
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

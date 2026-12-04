@@ -7,7 +7,7 @@ crates: []
 paths:
   - "js/app/packages/entity/src/extractors-notification/notification-description.tsx"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(soup): fix display name reactivity in notificaiton stacks
@@ -16,15 +16,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Sender names in a notification stack could stay stale when the senders changed.
 
 ## Root cause
 
-_not recorded_
+In `js/app/packages/entity/src/extractors-notification/notification-description.tsx`, `NotificationDescription` evaluated the primary and secondary sender IDs when setting up the name lookups.
 
 ## Fix
 
-_not recorded_
+Read the sender IDs through functions when resolving the display names. That makes both names follow changes to the stack's sender IDs.
 
 ## How it was found
 
@@ -32,8 +32,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

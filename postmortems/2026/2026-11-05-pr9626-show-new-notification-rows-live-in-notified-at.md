@@ -11,7 +11,7 @@ paths:
   - "apps/web/src/lib/queries/soup/normalized-cache/operations.test.ts"
   - "apps/web/src/lib/queries/soup/normalized-cache/operations.ts"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(home): show new notification rows live in notified_at lists
@@ -20,24 +20,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+On phones, a newly notified conversation was missing from Home's Signal list until another read occurred.
 
 ## Root cause
 
-The phone's Notifications screen (Home's Signal list on touch devices) never showed a new notification's row until its next read, such as switching tabs and back. Rows already in the list updated in about 0.3s, so only conversations new to the list were affected.
-
-Home's desktop Signal reads the server work feed and was not affected.
+With GraphQL Soup active, `refetchSoupEntity` skipped uncached entities. The phone's `notified_at` list still used REST and needed a new read for those items.
 
 ## Fix
 
-`refetchSoupEntity` returns early on a cache miss when GraphQL Soup is on, on the reasoning that GraphQL lists never read this cache, so a miss means no REST list shows the entity. That guard stopped list refresh storms, but `notified_at` lists are served by REST, so a notification for a row they don't have yet was dropped.
-
-```
-new notification, entity not cached
-  a notified_at list is on screen -> fetch the row and insert it
-  otherwise                       -> fetch nothing, as before
-any other change, entity not cached -> fetch nothing, as before
-```
+Pass a notification marker from `notification-soup.ts` and selectively invalidate mounted notification-ordered lists for new rows. Preserve the ordinary cache-miss behavior.
 
 ## How it was found
 
@@ -45,11 +36,8 @@ _not recorded_
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `apps/web/src/lib/queries/notification/tests/user-notifications.test.tsx`
-- `apps/web/src/lib/queries/soup/normalized-cache/operations.test.ts`
+`normalized-cache/operations.test.ts` and `notification/tests/user-notifications.test.tsx` cover the targeted refresh and notification call sites.
 
 ## Prior art
 
-_not recorded_
+- [#6891](https://github.com/macro-inc/macro/pull/6891): Added the guard that prevented broad list-refresh storms.

@@ -9,7 +9,7 @@ paths:
   - "apps/web/src/features/block-email/component/EmailThreadLoadGate.test.tsx"
   - "apps/web/src/features/block-email/component/EmailThreadLoadGate.tsx"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(email): mark each thread read when cached navigation keeps the view mounted
@@ -18,32 +18,24 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Moving between cached email threads could leave the next thread unread.
 
 ## Root cause
 
-_not recorded_
+`EmailDebouncedReadMarker` marked on mount, but `EmailThreadLoadGate` stayed mounted across cached navigation and reused the marker.
 
 ## Fix
 
-The debounced read marker fires once, on mount. When the next thread's data is already cached, `EmailThreadLoadGate` never passes through a loading state, so the marker stays mounted with the new thread id and never fires for it. Threads opened from cached data, for example with j/k in the inline detail view, stay unread.
-
-Key the marker by thread id so each thread gets its own debounce. The body is not remounted.
-
-Split out of #7042, where prewarming makes cached navigation the common case.
-
-Testing: the new `EmailThreadLoadGate` test fails on main (`expected [ 'a' ] to deeply equal [ 'a', 'b' ]`) and passes here; Biome passes. Not reproduced in the running app.
+Key the marker by thread ID in `EmailThreadLoadGate.tsx`. Each thread gets its own debounce while the body remains mounted.
 
 ## How it was found
 
-_not recorded_
+The new load gate test observed only the first thread being marked read.
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `apps/web/src/features/block-email/component/EmailThreadLoadGate.test.tsx`
+Added cached navigation coverage in `EmailThreadLoadGate.test.tsx`.
 
 ## Prior art
 
-_not recorded_
+- [#7042](https://github.com/macro-inc/macro/pull/7042): Prewarming made cached navigation more common and prompted this fix.

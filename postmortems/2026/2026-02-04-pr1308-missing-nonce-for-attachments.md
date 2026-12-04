@@ -7,7 +7,7 @@ crates: []
 paths:
   - "js/app/packages/queries/channel/message.ts"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(channels): missing nonce for attachments
@@ -16,15 +16,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Attachments added optimistically could appear again when the channel WebSocket event arrived.
 
 ## Root cause
 
-_not recorded_
+`useSendMessageMutation` registered the optimistic ID only under `ChannelNonceKeys.MESSAGE`, while the server echoed it for both message and attachment events.
 
 ## Fix
 
-_not recorded_
+`registerMessageNonces` in `queries/channel/message.ts` registers the message nonce and also the attachment nonce when the message has attachments. This lets the attachment event deduplicate the optimistic entry.
 
 ## How it was found
 
@@ -32,8 +32,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+- [#1302](https://github.com/macro-inc/macro/pull/1302): fixed optimistic insertion of channel attachments.

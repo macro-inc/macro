@@ -23,7 +23,7 @@ paths:
   - "apps/web/src/lib/service-clients/service-auth/computers.ts"
   - "docs/agent-guide/settings.md"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(computers): even out Machines cards and explain failed sizes
@@ -32,15 +32,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Machines settings used uneven card padding, and guided setup could open an empty dialog while machine sizes loaded or failed.
 
 ## Root cause
 
-_not recorded_
+The cards used separate row layouts, and guided setup did not display explicit loading or failure states for sizes.
 
 ## Fix
 
-_not recorded_
+`Harness.tsx` and the machine components share row and section spacing. Guided setup exposes loading and failure states, and the Get a computer row matches other machine rows.
 
 ## How it was found
 
@@ -48,11 +48,8 @@ _not recorded_
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `apps/web/src/features/settings/computers/views/MacroComputers.test.tsx`
-- `apps/web/src/lib/service-clients/service-auth/computers.test.ts`
+`apps/web/src/features/settings/computers/views/MacroComputers.test.tsx` and `apps/web/src/lib/service-clients/service-auth/computers.test.ts` cover setup and size lookup behavior.
 
 ## Prior art
 
-_not recorded_
+None found.

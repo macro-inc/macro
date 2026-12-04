@@ -7,7 +7,7 @@ crates: []
 paths:
   - "nix/cloud-storage.nix"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(nix): keep .proto files in service build sources
@@ -16,27 +16,27 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+The first development deployment of the WhatsApp session service failed to build because
+protobuf inputs were missing.
 
 ## Root cause
 
-The first dev deploy of whatsapp-session-service failed: the Nix source
-filter drops `.proto` files, so the `whatsmeow_signal` (and
-`whatsmeow_proto`) build scripts can't find the protobuf files they
-compile.
+The Nix source filter excluded `.proto` files required by the `whatsmeow_signal` and
+`whatsmeow_proto` build scripts.
 
 ## Fix
 
-Add `proto` to the asset filter in `nix/cloud-storage.nix`.
+`nix/cloud-storage.nix` adds protobuf files to the asset filter. The service build
+receives the files its build scripts compile.
 
 ## How it was found
 
-_not recorded_
+The development deploy failed in the service's first build.
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

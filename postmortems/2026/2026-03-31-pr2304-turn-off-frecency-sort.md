@@ -8,7 +8,7 @@ paths:
   - "js/app/packages/app/component/next-soup/soup-view/sort-options.tsx"
   - "js/app/packages/app/component/next-soup/soup-view/soup-view-context.tsx"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix: turn off frecency sort
@@ -17,15 +17,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Soup offered Frecency in its sort menu.
 
 ## Root cause
 
-_not recorded_
+`sort-options.tsx` registered Frecency in the menu and client sort config, and `soup-view-context.tsx` accepted it as an API sort method.
 
 ## Fix
 
-_not recorded_
+The change removes the option, its client comparator, and its API sort method registration.
 
 ## How it was found
 
@@ -33,8 +33,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

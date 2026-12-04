@@ -12,7 +12,7 @@ paths:
   - "docs/architecture/sync-router.md"
   - "packages/collaboration/src/sync-service/router.ts"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(sync): stop reopened markdown docs from silently dropping edits
@@ -21,30 +21,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Reopening a Markdown document in Drive or Tasks could stop local edits from reaching collaborators until a page reload.
 
 ## Root cause
 
-People editing the same markdown document at once could silently drift apart. If one of them navigated away from a Drive or Task markdown document and back in the same page, their edits stopped reaching anyone else, while everyone else's edits kept arriving. Their edits were kept locally and only went out after a page reload, sometimes minutes later, and peers that then received the backlog failed to import it and reset.
-
-Two problems combine:
-
-- The Drive/Task markdown view never closed the sync source it opened, so every open (and every access reload) leaked a live sync connection.
-- On the `sync-via-gateway` transport, `SyncRouterTransport.attach()` gave a reopened document that leaked socket. The Durable Object sends `RemoteInitialSync` once per downstream connection, so the new source never received one, timed out after 10 s, and `pushUpdate` refused every edit from then on.
-
-Since the gateway rollout, "Failed to receive initial sync" in browser logs rose from 1–28 a day to 84–319 a day, and most of those follow a second open of the same document in the same page. Write-ahead-log backlogs of 200 to 2,000 undelivered edits appeared; one was delivered only after a 26-minute outage.
+The view leaked its sync source. A reopen reused the leaked gateway socket, and the new source did not receive the initial sync packet sent once per downstream connection.
 
 ## Fix
 
-```
-before                                  after
-attach(doc) ─► route                    attach(doc) ─► owner socket ─┐
-attach(doc) ─► same route,              attach(doc) ─► owner socket ─┴─► route
-               no initial sync,           joining an open route re-subscribes it:
-               edits never sent           a fresh initial sync for the new owner;
-                                          current owners see a close, then a reconnect
-                                        last owner closes ─► RouterUnsubscribe
-```
+`FileDetailLoadGate` disposes loaded resources that can no longer render, and `MarkdownDetail.tsx` supplies sync cleanup. `SyncRouterTransport` gives each caller an owned socket that can receive initial state.
 
 ## How it was found
 
@@ -52,8 +37,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

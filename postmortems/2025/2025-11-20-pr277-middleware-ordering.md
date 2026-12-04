@@ -7,7 +7,7 @@ crates: []
 paths:
   - "rust/cloud-storage/email_service/src/api/email/threads/previews/mod.rs"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(email): middleware ordering
@@ -20,11 +20,11 @@ _not recorded_
 
 ## Root cause
 
-_not recorded_
+The preview router in `rust/cloud-storage/email_service/src/api/email/threads/previews/mod.rs` registered `link_to_link_uuid_extension` ahead of `attach_link_context` in its `ServiceBuilder`.
 
 ## Fix
 
-_not recorded_
+Move `attach_link_context` to the first layer in the preview router. The UUID extension middleware now runs after link context has been attached.
 
 ## How it was found
 
@@ -32,8 +32,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

@@ -20,7 +20,7 @@ paths:
   - "rust/cloud-storage/ai_toolset/src/schema/validate/strict.rs"
   - "rust/cloud-storage/ai_toolset/src/toolset/types.rs"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix: remove unused strict transformers in tool schema generation
@@ -37,7 +37,7 @@ _not recorded_
 
 ## Fix
 
-_not recorded_
+Remove the unused strict schema transformations and validator from `ai_toolset/src/schema/`. Keep the remaining transforms in `generate_validated_input_schema` and consolidate toolset coverage under `ai_tools/src/test.rs`.
 
 ## How it was found
 
@@ -45,8 +45,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+Build each exposed toolset and the frontend schemas in `ai_tools/src/test.rs` so invalid tool inputs fail during tests.
 
 ## Prior art
 
-_not recorded_
+None found.

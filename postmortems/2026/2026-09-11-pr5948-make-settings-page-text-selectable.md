@@ -8,7 +8,7 @@ crates:
 paths:
   - "apps/web/src/features/settings/primitives.tsx"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(settings): make settings page text selectable
@@ -17,15 +17,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Text on the Settings page could not be selected.
 
 ## Root cause
 
-_not recorded_
+The shared `SettingsPage` wrapper did not opt its children into text selection.
 
 ## Fix
 
-Makes the text in the settings page selectable
+Add `select-children` to that wrapper in `settings/primitives.tsx`. Text within the scrollable page becomes selectable.
 
 ## How it was found
 
@@ -33,8 +33,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

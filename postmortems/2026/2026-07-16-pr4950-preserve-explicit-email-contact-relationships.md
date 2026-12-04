@@ -22,7 +22,7 @@ paths:
   - "services/email_service/src/pubsub/backfill/increment_counters.rs"
   - "services/email_service/src/pubsub/inbox_sync/operations/upsert_message.rs"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(contacts): preserve explicit email contact relationships
@@ -31,17 +31,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Email sync and backfill connected recipients to each other in the contacts graph.
 
 ## Root cause
 
-_not recorded_
+The contacts queue message specified a set of users and the consumer created all pairwise relationships.
 
 ## Fix
 
-- add a distinct explicit-connections contacts queue message while preserving the existing complete-graph message
-- publish owner-to-recipient edges from email sync and backfill paths so recipients are not connected to one another
-- canonicalize and deduplicate undirected contact edges, ignore self-edges, and reject ambiguous queue payloads
+Add an explicit-connections queue message and publish owner-to-recipient edges from email sync and backfill. Canonicalize and deduplicate edges, drop self-edges, and reject ambiguous message shapes.
 
 ## How it was found
 
@@ -49,8 +47,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+Changed tests in `crates/contacts/src/domain/models/messages/test.rs`, `domain/service/test.rs`, and `outbound/repository/test.rs`.
 
 ## Prior art
 
-_not recorded_
+None found.

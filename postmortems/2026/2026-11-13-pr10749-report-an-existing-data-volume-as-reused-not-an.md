@@ -21,7 +21,7 @@ paths:
   - "crates/incus_client/src/model.rs"
   - "docs/architecture/macro-computers.md"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(computers): report an existing data volume as reused, not an error
@@ -30,33 +30,31 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Retrying computer creation could log an Incus volume error even though the volume was
+reused and the actual failure occurred later.
 
 ## Root cause
 
-When a computer's Create effect fails after the data volume was made (for example, enrollment issuance failed), the effect is retried. Every retry logged Incus's `409 Volume by that name already exists` for `mc-<id>-data` as an error, so the retries looked as if they were failing at Incus.
-
-They were not. incusd 7.0.1 answers a duplicate name in `storagePoolVolumesPost` with a synchronous HTTP 409 envelope, incus_client maps that to `IncusError::Rejected { status: 409 }` (there was already a wiremock test for this), and the fleet's `volume_exists` check matched it and moved on. The error came from `#[tracing::instrument(err)]` on `incus.create_block_volume`: that span records any `Err` the method returns, including the 409 the caller then tolerates. The real failure was further down the same attempt (enrollment issuance), and the 409 error hid it.
+ `IncusClient::create_block_volume` instrumented its result as an error before
+`IncusFleet` recognized the duplicate-volume HTTP 409 and continued.
 
 ## Fix
 
-- `IncusClient::create_block_volume` returns `VolumeCreation::Created` or `VolumeCreation::AlreadyExists`, and maps incusd's 409 for a taken name to `AlreadyExists`. The span stays clean on an expected retry, and real failures are still errors.
-- `IncusFleet::create` drops its own 409 check (`volume_exists`).
-- A new incus_client `test-support` feature adds `IncusClient::over_plain_http`, so hosted_runtimes can run `IncusFleet` against wiremock without mTLS. Two new fleet tests:
-  - a retried create where the volume already exists goes on to create the instance;
-  - destroying a computer whose instance was never created still deletes its data volume. A terminal Create failure gives up as `Crashed { retry: None }` (shown as Failed) and keeps the volume for a team Retry. Release or retention runs `Destroy`, which deletes the volume even when no instance exists.
-- Docs: incus_client `AGENTS.md` gotchas, and the data-disk paragraph in `docs/architecture/macro-computers.md`.
-
-🤖 Generated with [Claude Code](https://claude.com/claude-code)
+`crates/incus_client/src/client.rs` maps the expected duplicate-name response to
+`VolumeCreation::AlreadyExists`. `crates/hosted_runtimes/src/outbound/incus_fleet.rs`
+consumes the typed outcome and can proceed with creation.
 
 ## How it was found
 
-_not recorded_
+A retried creation logged the expected volume conflict ahead of the actual enrollment
+issuance failure.
 
 ## Prevention
 
-_not recorded_
+`crates/incus_client/src/client/test/volumes.rs` tests the conflict result.
+`crates/hosted_runtimes/src/outbound/incus_fleet/test/wire.rs` tests reuse during
+creation and destruction handling.
 
 ## Prior art
 
-_not recorded_
+None found.

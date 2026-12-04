@@ -11,7 +11,7 @@ paths:
   - "apps/web/src/features/email-message/components/email-message-top-bar.tsx"
   - "apps/web/src/features/email-message/views/email-message-body.tsx"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(email): keep text selected in a message when the thread refreshes
@@ -20,15 +20,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Selecting email text could be undone by a thread refresh or read-state change.
 
 ## Root cause
 
-_not recorded_
+The refresh replaced message objects even when body and recipient values were equal. Direct reads caused the static renderer and header rows to rebuild.
 
 ## Fix
 
-A thread refresh (new mail, a read-state change) replaces every message object with an equal copy. Plain-text and Macro-markdown bodies passed the new object's text straight to the static markdown renderer, which re-parsed it and rebuilt the body, clearing any text the reader had selected. Those bodies, and the recipient lists in the message header, now read their values through memos that compare by value, as the HTML body already did. A browser test selects text in a plain-text body and an HTML body, refreshes the thread with and without a read-state change, and checks that the selection survives.
+Message body and recipient reads use value-comparing memos. `email-message-top-bar.tsx` preserves header rows across equal recipient lists.
 
 ## How it was found
 
@@ -36,11 +36,8 @@ _not recorded_
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `apps/web/src/features/block-email/browser-test/new-mail.browser.e2e.ts`
-- `apps/web/src/features/block-email/browser-test/new-mail.tsx`
+`apps/web/src/features/block-email/browser-test/new-mail.browser.e2e.ts` checks that selection survives plain-text and HTML refreshes.
 
 ## Prior art
 
-_not recorded_
+None found.

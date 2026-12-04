@@ -106,7 +106,7 @@ paths:
   - "apps/web/src/features/onboarding/views/onboarding-flow-view.tsx"
   - "docs/AGENT_GUIDE/login.md"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(theme): complete cream website and onboarding
@@ -115,36 +115,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Several public site pages stayed dark under a light system preference, and some demo text was unreadable on cream surfaces.
 
 ## Root cause
 
-_not recorded_
+The public site did not apply the palette consistently across entry points and navigation. Some demos and the app onboarding used colors fixed to a theme.
 
 ## Fix
 
-Visitors using a light system theme now get a consistent cream palette across the public website, product pages, blog, signup introduction, and sample workspace. Previously, several subpages stayed dark and some demo text inherited dark-mode colors, leaving content unreadable on cream surfaces.
-
-Raised panels are brighter than the page, sent and received messages have distinct warm fills, and enabled send actions retain readable icons. The homepage constellation uses translucent glass over a diffuse, textured color field with softer rims and no clipped gradient. The original missing Cursor reply is restored, and audit-log text has the correct hierarchy.
-
-Scroll transitions hold the constellation for an additional 50–100 pixels and fade the bubbles smoothly while preserving the existing travel distance. The embedded homepage sidebar no longer captures page scrolling. Explicit `?theme=cream` and `?theme=dark` overrides remain supported, and shared route handling applies the palette on navigation and first paint.
-
-The real app onboarding now follows the app's light/dark setting: cream backgrounds, black headings, brighter ivory forms and integration tiles, and theme-aware workspace and feature previews. The local real-view fixture supports cream/dark overrides that survive simulated redirects. Plan comparison prices use compact `/usr/mo` units, and the Free branding label omits “footer” to reduce wrapping. No account, connection, team, or billing behavior changes.
-
-Validation:
-- 312 tests passed across 48 test files using the bundled native arm64 Node runtime. Bun's test workers consumed excessive memory; the native Node run passed.
-- Marketing TypeScript check and `just check` passed.
-- Full production build, prerendering, homepage hydration checks, standalone boundary checks, and SEO validation passed.
-- Browser review covered the homepage and 34 subpages at desktop and mobile widths in cream mode; checked bubbles, text colors, raised surfaces, send icons, and mobile wrapping.
-- Light/dark browser checks confirmed the restored Cursor reply; scroll checks confirmed smooth reversible handoff and page scrolling over the embedded sidebar.
-- Onboarding: all 18 browser tests passed, including all eight steps in cream/dark at 1440px and 390px, simulated OAuth palette persistence, and system-theme changes without resetting the step or accent.
-- Web TypeScript check and repository `just check` passed. Real onboarding screens were visually reviewed on desktop and mobile using the fake-backend fixture.
-
-Latest refinements add 15 to cream slab font weights across the website and onboarding, hide the Pearl accent in cream onboarding, strengthen its grain, and remove the outer onboarding frame. Product walkthroughs use brighter ivory panels and a soft border; the shared dark-page background strip and clipped document shadow are fixed. The partners hero uses a responsive text/video layout, simpler calls to action, aligned steps, and a spaced closing section.
-
-Th
-
-_Truncated; see [the PR](https://github.com/macro-inc/macro/pull/7907)._
+The public HTML entries and shared routing apply the selected palette at first paint and navigation. Demo surfaces and app onboarding use theme-aware colors, with light and dark fixture overrides.
 
 ## How it was found
 
@@ -152,14 +131,8 @@ _not recorded_
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `apps/marketing/src/features/marketing/components/animateOpenSource.test.ts`
-- `apps/web/src/features/onboarding/browser-test/README.md`
-- `apps/web/src/features/onboarding/browser-test/fixture-keys.ts`
-- `apps/web/src/features/onboarding/browser-test/fixture.tsx`
-- `apps/web/src/features/onboarding/browser-test/onboarding.browser.e2e.ts`
+`apps/marketing/scripts/verifyHomepage.ts` exercises dark and light schemes. `apps/web/src/features/onboarding/browser-test/onboarding.browser.e2e.ts` covers the real onboarding fixture.
 
 ## Prior art
 
-_not recorded_
+None found.

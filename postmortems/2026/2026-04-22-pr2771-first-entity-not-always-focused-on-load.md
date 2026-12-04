@@ -7,7 +7,7 @@ crates: []
 paths:
   - "js/app/packages/app/component/next-soup/soup-view/soup-view.tsx"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(soup): first entity not always focused on load
@@ -16,15 +16,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+The first item in a Soup view sometimes did not receive focus on initial load.
 
 ## Root cause
 
-_not recorded_
+`SoupViewList` in `soup-view.tsx` reran the initial focus effect on `rows` only. The rows could arrive before focus was enabled.
 
 ## Fix
 
-_not recorded_
+`SoupViewList` adds `focusEffectsEnabled` and `moveInitialFocus` to the effect's dependencies. The existing initial-load guard still limits when focus is moved.
 
 ## How it was found
 
@@ -32,8 +32,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

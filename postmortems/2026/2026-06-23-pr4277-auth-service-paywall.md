@@ -7,7 +7,7 @@ crates: []
 paths:
   - "rust/cloud-storage/authentication_service/src/api/link/gmail.rs"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(gmail): auth service paywall
@@ -16,15 +16,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Free users could not start linking their email inbox.
 
 ## Root cause
 
-_not recorded_
+`init_gmail_link_handler` in `rust/cloud-storage/authentication_service/src/api/link/gmail.rs` required `ReadProfessionalFeatures` before starting the link flow.
 
 ## Fix
 
-_not recorded_
+The handler removes the professional permission rejection. A free account can proceed through inbox linking.
 
 ## How it was found
 
@@ -32,8 +32,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+- [#4105](https://github.com/macro-inc/macro/pull/4105): Made the permission check effective in this handler.

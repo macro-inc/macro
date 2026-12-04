@@ -9,7 +9,7 @@ paths:
   - "apps/web/src/features/agents-view/agents-view.css"
   - "docs/AGENT_GUIDE/ai-chat.md"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix: refine composer repo bar
@@ -18,17 +18,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+The repository bar was inset on Home and Agents.
 
 ## Root cause
 
-_not recorded_
+The composer styling in `agents-view.css` applied inline margins to the bar.
 
 ## Fix
 
-Make the repo bar full width on Home and Agents, with a subtle border along the sides and bottom.
-
-Verified in the browser and with `just check`.
+The CSS makes the repository bar span the drawer width and adds side and bottom borders. The docs describe the updated layout.
 
 ## How it was found
 
@@ -36,8 +34,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

@@ -14,7 +14,7 @@ paths:
   - "apps/web/src/lib/core/internal/browser-test/task-filters.browser.e2e.ts"
   - "docs/agent-guide/tasks.md"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(tasks): drop the search order label from task controls
@@ -23,15 +23,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Searching Tasks showed a clipped Search order label, an empty mobile heading, and misleading board drag text.
 
 ## Root cause
 
-_not recorded_
+The controls replaced the hidden sort picker with explanatory text, and the drag overlay described search as an applied sort.
 
 ## Fix
 
-While a search is active, the Tasks header hides its sort control but put a clipped "Search order" label in its place, the mobile drawer showed a bare "Search ordering" heading, and the board's drag overlay said the board was sorted by "search order", even though the chosen sort does not apply to search results in the main Tasks and project lists. This removes the label and the drawer heading, leaving Group on its own in the view-options group, and has the board's drag overlay say "Move here" during a search.
+Remove the placeholder label and mobile heading in `TasksControls.tsx`. Use “Move here” in the board overlay while searching.
 
 ## How it was found
 
@@ -39,12 +39,8 @@ _not recorded_
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `apps/web/src/features/tasks-view/components/TasksControls.test.tsx`
-- `apps/web/src/lib/core/internal/browser-test/task-filter-fixture.tsx`
-- `apps/web/src/lib/core/internal/browser-test/task-filters.browser.e2e.ts`
+Update `TasksControls.test.tsx` and `task-filters.browser.e2e.ts`.
 
 ## Prior art
 
-_not recorded_
+None found.

@@ -7,7 +7,7 @@ crates: []
 paths:
   - "js/app/packages/queries/email/thread.ts"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(email): Scrolling issue
@@ -16,15 +16,15 @@ source: backfilled
 
 ## Symptom
 
-When marking an email thread as seen, the email view would unexpectedly reset its scroll position back to the top. This made for a frustrating user experience when reading through longer email threads.
+Marking an email thread as seen reset its scroll position to the top.
 
 ## Root cause
 
-The `threadSeenOnMutate` function was updating the thread messages cache and invalidating it on success. This triggered React Suspense boundaries, causing the email view component to unmount and remount, which reset the scroll position.
+`threadSeenOnMutate` in `queries/email/thread.ts` updated the thread-message cache, and the success callback invalidated it. This triggered Suspense and remounted the email view.
 
 ## Fix
 
-Removed the thread messages cache updates and invalidation since the `is_read` property isn't actually used in the email view—it's only needed for the soup/list view. Now we only update the soup queries optimistically, avoiding the Suspense trigger entirely.
+The seen mutation keeps the optimistic list update and removes the thread-message cache update and success invalidation. The email view does not need the cached read flag, so it can remain mounted when the flag changes.
 
 ## How it was found
 
@@ -32,8 +32,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+- [#770](https://github.com/macro-inc/macro/pull/770): Earlier email scroll resets involving Suspense.

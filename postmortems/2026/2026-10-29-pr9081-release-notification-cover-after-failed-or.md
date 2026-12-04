@@ -21,7 +21,7 @@ paths:
   - "apps/web/src/routes/Root.tsx"
   - "docs/agent-guide/notifications.md"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(ios): release notification cover after failed or stalled opens
@@ -30,19 +30,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+An iOS notification tap could leave the native cover visible indefinitely after a failed lookup or stalled route acknowledgment.
 
 ## Root cause
 
-An uncached notification lookup can reject while an iOS push tap is opening. The lookup was wrapped in `ResultAsync.fromSafePromise`, so the rejection bypassed navigation's error handler and native acknowledgment. The opaque native cover could then remain indefinitely on a warm resume: the existing eight-second fallback only ran at app mount. A handler that settles without applying a route can also leave the cover waiting.
+`ResultAsync.fromSafePromise` let lookup rejections bypass the navigation failure path. The eight-second fallback ran only at initial mount, leaving warm resumes without a deadline.
 
 ## Fix
 
-- Return typed errors for failed notification lookups and destination navigation so the existing failure cleanup acknowledges the tap and shows the error toast.
-- Give each received durable iOS tap an eight-second cover deadline, including stalled route acknowledgments. Timeout reveals the app without consuming its destination; duplicate deliveries keep their original deadline, and newer taps replace it.
-- Record cover timeout on the notification-open trace, add regression coverage for failure recovery and receipt lifetimes, and update the notification guidance.
-
-Browser bridge simulation: [cover while acknowledgment waits](https://gab-dev.tail90e751.ts.net/notification-cover-recovery/covered.png) → [usable controls after the deadline](https://gab-dev.tail90e751.ts.net/notification-cover-recovery/recovered.png). These labelled fixtures exercise the frontend with simulated IPC; they are not iOS screenshots.
+The notification flow converts lookup and navigation failures to typed results so cleanup can acknowledge them. Each durable tap gets its own eight-second cover deadline, and timeout reveals the app while preserving the pending destination.
 
 ## How it was found
 
@@ -50,17 +46,8 @@ _not recorded_
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `apps/web/src/features/notifications/PendingNotificationNavigationEffect.test.tsx`
-- `apps/web/src/features/notifications/tests/channel-notification-navigation.test.ts`
-- `apps/web/src/lib/tauri/browser-test/cover.browser.e2e.ts`
-- `apps/web/src/lib/tauri/browser-test/index.html`
-- `apps/web/src/lib/tauri/browser-test/main.ts`
-- `apps/web/src/lib/tauri/browser-test/playwright.config.ts`
-- `apps/web/src/lib/tauri/browser-test/vite.config.ts`
-- `apps/web/src/lib/tauri/notification-launch.test.ts`
+`apps/web/src/features/notifications/PendingNotificationNavigationEffect.test.tsx`, `tests/channel-notification-navigation.test.ts`, `apps/web/src/lib/tauri/notification-launch.test.ts`, and `browser-test/cover.browser.e2e.ts` cover failures and cover recovery.
 
 ## Prior art
 
-_not recorded_
+- [#8337](https://github.com/macro-inc/macro/pull/8337): Added direct channel-notification navigation on iOS.

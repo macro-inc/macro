@@ -11,7 +11,7 @@ paths:
   - "apps/web/src/features/channel/Call/ParticipantAvatarBackground.tsx"
   - "docs/agent-guide/channels.md"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(calls): improve controls layout and camera-off styling
@@ -20,17 +20,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+The call controls did not stay centered beneath the participant area when discussion opened.
 
 ## Root cause
 
-_not recorded_
+The call overlay layout did not center its control group in the participant region.
 
 ## Fix
 
-Center call controls beneath participants with discussion open, join icon/caret buttons with dividers while preserving behavior, and add subtle avatar-color gradients to camera-off tiles.
-
-Validation: Biome and diff checks passed. Tests/browser verification blocked by missing frontend dependencies; full `just check` blocked by NixOS tool compatibility.
+`CallOverlay.tsx` centers controls under the tiles. `CallControlBar.tsx` joins action and caret buttons with dividers, and `ParticipantAvatarBackground.tsx` adds a profile-image color gradient to camera-off tiles.
 
 ## How it was found
 
@@ -38,8 +36,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

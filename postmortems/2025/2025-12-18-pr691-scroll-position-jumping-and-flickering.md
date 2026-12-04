@@ -11,7 +11,7 @@ paths:
   - "js/app/packages/core/component/CustomScrollbar.tsx"
   - "js/app/patches/virtua%400.48.1.patch"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(channel): scroll position jumping and flickering
@@ -20,22 +20,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+The channel message list flickered and jumped during scrolling.
 
 ## Root cause
 
-_not recorded_
+In `block-channel/component/MessageList/MessageList.tsx`, the forward-rendered virtual list used reactive effects to adjust scroll position.
 
 ## Fix
 
-This PR:
-- Updates channel `MessageList` to render messages in reverse order to solve issues with scroll position jumping and flickering
-- Removes some `createEffect` usage that was used to update scroll position
-- Adds a `reverse` prop to `CustomScrollbar` and updates calculations to handle the reverse direction
-- Updates `CustomScrollbar` to handle label visibility rather than being provided it by the user
-- Adds `MessageListContentContext` for managing thread state and handling scroll calls
-- Updates `MessageList` and `ReplyInputsPortaler` to no longer take in `threadViewStore` and `virtualHandle` props
-- Cleans up some unused props as well
+Render messages in reverse order and remove scroll-correction effects in `MessageList.tsx`. Update `CustomScrollbar.tsx` for reverse scroll calculations and centralize thread state and scroll calls in `MessageListContentContext`.
 
 ## How it was found
 
@@ -43,8 +36,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+- [#156](https://github.com/macro-inc/macro/pull/156): Earlier fix for channel scrolling in the same message list.

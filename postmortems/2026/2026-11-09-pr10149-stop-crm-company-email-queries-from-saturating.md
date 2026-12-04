@@ -9,7 +9,7 @@ paths:
   - ".sqlx/query-f01332ffd2953142862fca68f095b2265b0586c95c965588322fb6b45b2ddf6a.json"
   - "crates/email/src/outbound/email_pg_repo/dynamic/query.rs"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(email): stop CRM company email queries from saturating the database
@@ -18,24 +18,24 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+CRM company Emails requests could time out and saturate the production database, slowing other requests including mailbox sync.
 
 ## Root cause
 
-_not recorded_
+The team-domain candidate query could run its email visibility predicate before cheap filters. Browser timeouts left the server scans running, so retries accumulated and contended on the same shared buffers.
 
 ## Fix
 
-_not recorded_
+`email_pg_repo/dynamic/query.rs` applies the visibility check around the filtered candidate set. The check still runs before deduplication and the result limit.
 
 ## How it was found
 
-_not recorded_
+Database activity showed hundreds of copies of the same query and widespread `BufferMapping` waits. Canceling the copies reduced CPU until new ones accumulated.
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

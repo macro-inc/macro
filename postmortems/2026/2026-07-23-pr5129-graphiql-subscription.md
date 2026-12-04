@@ -8,7 +8,7 @@ crates:
 paths:
   - "services/document_storage_service/src/api/graphql_soup.rs"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix graphiql subscription
@@ -17,15 +17,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Subscriptions from the GraphiQL playground attempted to connect to the wrong websocket URL.
 
 ## Root cause
 
-_not recorded_
+The playground handler used a fixed subscription path instead of the request path that served the page.
 
 ## Fix
 
-Fixes an issue where the playground had the incorrect websocket url
+In `services/document_storage_service/src/api/graphql_soup.rs`, `graphiql` reads `OriginalUri` and passes the endpoint into `graphiql_source`. The subscription endpoint derives from that path by adding `/ws`.
 
 ## How it was found
 
@@ -33,8 +33,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

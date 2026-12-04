@@ -16,7 +16,7 @@ paths:
   - "services/authentication_service/src/api/internal/google_access_token.rs"
   - "services/authentication_service/src/api/internal/google_access_token/test.rs"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(auth): answer 403 for Google policy-blocked grants
@@ -25,32 +25,24 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+A policy-blocked Google token refresh returned 500 and kept being retried by calendar and email callers.
 
 ## Root cause
 
-Alert 721 (authentication-service HTTP 5xx regression) fired with no recent deploy. Nearly all of the token errors came from a Google Workspace account whose admin has not approved Macro. For that account, Google's token endpoint answers `400 {"error": "access_not_configured", ...}`. The refresh client only recognized `invalid_grant`, so this response fell through to `FusionAuthClientError::Generic`, and `GET /internal/google_access_token` answered 500. The email and calendar callers treat a 500 as transient and keep retrying, which kept the server-errors monitor tripped.
-
-This follows the same principle as the MCP `invalid_grant` change: an expected OAuth refusal is not a server error. It covers a different code path and is shipped separately.
+The refresh client recognized `invalid_grant` but mapped `access_not_configured` to a generic failure. The internal token endpoint treated it as a server error.
 
 ## Fix
 
-```
-Google 400 error=access_not_configured | admin_policy_enforced | access_denied
-  -> FusionAuthClientError::GrantBlocked { reason }    (was Generic)
-  -> /internal/google_access_token 403                  (was 500)
-  -> AuthServiceClientError::Forbidden
-  -> email: MarkReauth / ReauthRequired; calendar: AuthRequired (no hot retry)
-```
+Add a blocked-grant error in `fusionauth/src/error.rs` and classify provider policy refusals in `oauth.rs`. Return 403 from `google_access_token.rs` for that category.
 
 ## How it was found
 
-_not recorded_
+The authentication 5xx regression alert and token response logs identified repeated policy denials.
 
 ## Prevention
 
-_not recorded_
+Add policy classification coverage in the FusionAuth OAuth tests and response mapping coverage in the authentication token handler tests.
 
 ## Prior art
 
-_not recorded_
+None found.

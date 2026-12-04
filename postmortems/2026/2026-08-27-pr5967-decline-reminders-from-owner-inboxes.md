@@ -22,7 +22,7 @@ paths:
   - "packages/sdk/specs/email.json"
   - "packages/sdk/specs/storage.json"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(calendar): decline reminders from owner inboxes
@@ -31,15 +31,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+On shared calendars, a coworker's declined RSVP could suppress a reminder for the event owner.
 
 ## Root cause
 
-On a Workspace-shared calendar, Jacob's entity can store `is_self` on jackson@. Jacob's reminder then follows Jackson's RSVP.
+`find_due_reminder` used the stored attendee `is_self` flag, which can identify a coworker on a shared event.
 
 ## Fix
 
-_not recorded_
+Join attendees to inboxes owned by the event owner in `calendar_events/src/outbound/pg.rs`. Apply the check to series and override attendees while retaining the stored provider flag.
 
 ## How it was found
 
@@ -47,18 +47,8 @@ _not recorded_
 
 ## Prevention
 
-Failing repro first, then the fix.
-
-Before, `cargo test -p calendar_events --features postgres --lib reminder_decline_follows_owner_inbox_not_calendar_self` panicked:
-
-`a coworker's declined self row must not suppress the owner's reminder`
-
-After the join, that test passes. Nearby reminder tests pass. Full `cargo test -p calendar_events --features postgres --lib` is 107 passed. `SQLX_OFFLINE=true RUSTFLAGS='-Dwarnings' cargo clippy -p calendar_events --features 'google,schema,inbound,postgres'` is clean.
-
-
-
-<div><a href="https://cursor.com/agents/bc-2891aa86-4fe5-45bb-a92f-6e5a08588b74?cursor_ref=pr_footer&cursor_cta=open_in_web"><picture><source media="(prefers-color-scheme: dark)" srcset="https://cursor.com/assets/images/open-in-web-dark.png"><source media="(prefers-color-scheme: light)" srcset="https://cursor.com/assets/images/open-in-web-light.png"></picture></a>&nbsp;<a href="https://cursor.com/background-agent?bcId=bc-2891aa86-4fe5-45bb-a92f-6e5a08588b74&cursor_ref=pr_footer&cursor_cta=open_in_cursor"><picture><source media="(prefers-color-scheme: dark)" srcset="https://cursor.com/assets/images/open-in-cursor-dark.png"><source media="(prefers-color-scheme: light)" srcset="https://cursor.com/assets/images/open-in-cursor-light.png"></picture></a>&nbsp;</div>
+Add `reminder_decline_follows_owner_inbox_not_calendar_self` and update `stale_and_declined_firings_resolve_safely` in the calendar repository tests.
 
 ## Prior art
 
-_not recorded_
+- [#5892](https://github.com/macro-inc/macro/pull/5892): separated the acting user's RSVP identity from the calendar owner's identity.

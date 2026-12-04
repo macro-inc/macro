@@ -7,7 +7,7 @@ crates: []
 paths:
   - "infra/stacks/web-app/index.ts"
 severity: internal
-source: backfilled
+source: enriched
 ---
 
 # fix web app archive deploy
@@ -16,17 +16,17 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+The production web deploy deleted the app archive used by automatic updates.
 
 ## Root cause
 
-_not recorded_
+The asset sync in `infra/stacks/web-app/index.ts` used S3 `--delete` without excluding
+the separately uploaded archive.
 
 ## Fix
 
-Currently the dev app deploy and the prod app deploy differ in the way the artifacts are uploaded. The prod deployment destroys the archive.zip file used for auto update, but the dev deploy does not.
-
-This PR fixes the prod deploy so it doesn't destroy this file
+`syncAssetsCommand` excludes `app/app-archive.zip` from its sync. Deployments can still
+remove obsolete web assets while preserving the update archive.
 
 ## How it was found
 
@@ -34,8 +34,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+- [#2940](https://github.com/macro-inc/macro/pull/2940): Also fixes handling of the same archive's S3 path.

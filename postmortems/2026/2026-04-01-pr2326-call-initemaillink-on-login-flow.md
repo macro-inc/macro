@@ -8,7 +8,7 @@ paths:
   - "js/app/packages/app/component/auth/Login.tsx"
   - "js/app/packages/app/component/auth/LoginOptions.tsx"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix: call initEmailLink on login flow
@@ -17,21 +17,19 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Users who logged in could reach the app without the email service being initialized.
 
 ## Root cause
 
-_not recorded_
+Signup invoked the email service's `/init` endpoint, but the login callbacks and
+redirects omitted `initEmailLink`.
 
 ## Fix
 
-The email-service `/init` endpoint was called during the signup flow (`PostSignupRedirect` and `EmailSignupCallback`) but was missing from all login paths. This meant users logging in via the standard login flow would not have their email service initialized.
-
-**Changes:**
-- **Login.tsx**: Added `PostLoginRedirect` component (mirrors signup's `PostSignupRedirect`) that calls `initEmailLink()` before navigating to `/`. Also added the call to the email/passwordless `onComplete` handler and the session token login path.
-- **LoginOptions.tsx**: Added `initEmailLink()` to the iOS native SSO login path after `invalidateAllAfterLogin()`.
-
-All paths silently ignore `AlreadyInitialized` errors, matching the existing signup behavior.
+`js/app/packages/app/component/auth/Login.tsx` initializes email on the redirect,
+session-token, and passwordless paths. `LoginOptions.tsx` does the same after
+invalidating cached state on native iOS SSO. All paths suppress the already-initialized
+error.
 
 ## How it was found
 
@@ -39,8 +37,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+- [#2107](https://github.com/macro-inc/macro/pull/2107): Also changes the post-login invalidation sequence used by these paths.

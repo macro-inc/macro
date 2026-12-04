@@ -10,7 +10,7 @@ paths:
   - "crates/channels/src/domain/service.rs"
   - "crates/channels/src/domain/service/test.rs"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(channels): broadcast message edits to channel participants
@@ -19,17 +19,15 @@ source: backfilled
 
 ## Symptom
 
-Top-level and threaded message edits now use the same active channel audience for realtime updates. Notification behavior, persistence, and authorization are unchanged.
+Passive channel members could continue seeing stale thread content after a message edit.
 
 ## Root cause
 
-Threaded message patches used the recorded thread participant list for realtime recipients. Channel members who were viewing a thread but had not posted or been mentioned could retain stale message content until refreshing.
+The patch flow in `channels/src/domain/service.rs` used thread participants as the realtime audience for threaded edits.
 
 ## Fix
 
-- broadcast message-content edits to every active channel participant
-- keep thread participation scoped to notification targeting rather than realtime cache consistency
-- update domain tests to cover passive channel members receiving threaded edits
+Broadcast top-level and threaded edits to active channel members. Keep thread participation scoped to notification targeting.
 
 ## How it was found
 
@@ -37,12 +35,8 @@ _not recorded_
 
 ## Prevention
 
-- `cargo test -p channels --features ports` (118 passed)
-- `cargo test -p channel_bots handle_patches_thinking_message_with_reply`
-- `cargo clippy -p channels --features ports --tests -- -A clippy::unnecessary-to-owned -D warnings`
-- `cargo fmt --all -- --check`
-- `git diff --check`
+Updated the passive-member coverage in `channels/src/domain/service/test.rs`.
 
 ## Prior art
 
-_not recorded_
+- [#5453](https://github.com/macro-inc/macro/pull/5453): Changed channel bot response targeting in the related message path.

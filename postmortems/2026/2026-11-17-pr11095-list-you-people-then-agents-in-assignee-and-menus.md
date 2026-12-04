@@ -24,7 +24,7 @@ paths:
   - "docs/agent-guide/search.md"
   - "docs/agent-guide/tasks.md"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(assignees): list you, people, then agents in assignee and @ menus
@@ -33,29 +33,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Assignee menus could put agents ahead of the signed-in user and teammates. The channel mention menu could put unrelated agents ahead of exact name matches.
 
 ## Root cause
 
-Assignee menus listed every agent above the signed-in user and their teammates, and the @ menu in channel composers listed agents that don't match the query above people who do. Typing a teammate's first name could show two agents and a second person, none of them containing the name, above the teammate with that exact first name.
-
-Two causes:
-
-- The assignee roster was built agents first. The filter picker added agents, then you, then Unassigned, then team members; both property pickers passed `[...agents, ...team]`. The order came over from the earlier pickers, where agents were extra rows listed ahead of contacts; nothing chose it.
-- The channel @ menu searched with `baseUserSearch`, which has no gap or start penalty, so any row holding the query's letters in order scored a fuzzy match of 1.0, the same as an exact name. `BOT_MENTION_BOOST` then multiplied bots' scores by 11. In the reported case the two agents scored about 6.1 and the best person at most about 1.4, and between people recency alone decided.
+Pickers built agent-first rosters, and the mentions fuzzy search gave scattered-letter matches the same score as stronger name matches.
 
 ## Fix
 
-One rule in `@core/user/people-before-agents`, shared by assignee menus and the @ menu's People rows:
-
-```
-unsearched:  you → other people (in the order the menu already had) → Macro → other agents and bots
-searched:    people in search order; an agent is listed only if its name or handle holds
-             every typed word, and goes after the last person whose name-match rank is
-             as high or higher, so it leads only people it matches better
-```
-
-`@macro` still puts Macro above people who merely have "macro" in their email, and a person named Macro still comes first.
+`people-before-agents` orders rosters with the signed-in user first, then people and agents. Name ranking favors genuine word matches and requires agents to match the typed words.
 
 ## How it was found
 
@@ -63,13 +49,8 @@ _not recorded_
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `apps/web/src/features/next-soup/soup-view/filters-bar/unified-filter-dropdown.test.ts`
-- `apps/web/src/features/property/editors/popover/EntityEditor.test.tsx`
-- `apps/web/src/lib/core/component/LexicalMarkdown/component/menu/MentionsMenu/hooks/useUsersMention.test.ts`
-- `apps/web/src/lib/core/component/LexicalMarkdown/component/menu/MentionsMenu/utils/mobileSort.test.ts`
+`apps/web/src/features/property/editors/popover/EntityEditor.test.tsx` and `apps/web/src/lib/core/component/LexicalMarkdown/component/menu/MentionsMenu/hooks/useUsersMention.test.ts` cover ordering and search relevance.
 
 ## Prior art
 
-_not recorded_
+None found.

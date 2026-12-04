@@ -51,7 +51,7 @@ paths:
   - "rust/cloud-storage/model_notifications/src/metadata.rs"
   - "rust/cloud-storage/model_notifications/src/metadata/test.rs"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(notifications): normalize call_started notification type from kebab-case to snake_case
@@ -60,15 +60,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+The call-started notification used a different tag format from the rest of the notification system.
 
 ## Root cause
 
-_not recorded_
+The call producer emitted `call-started`, and the shared `NotifEvent` model did not have a matching first-class variant.
 
 ## Fix
 
-Normalize the `call-started` notification type to `call_started` (snake_case) to match the naming convention used by all other notification types and the `define_notif_event!` macro invariant.
+Emit `call_started`, add `CallStartedMetadata` to the shared read model and update the frontend to use the same tag. Add a legacy deserialization alias and migrate stored notifications and preferences in `20260618152324_rename_call_started_notification_type.sql`.
 
 ## How it was found
 
@@ -76,8 +76,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

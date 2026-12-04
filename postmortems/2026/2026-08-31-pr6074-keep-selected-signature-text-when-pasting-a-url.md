@@ -10,7 +10,7 @@ paths:
   - "apps/web/src/features/settings/pastedHyperlinkHref.test.ts"
   - "apps/web/src/features/settings/pastedHyperlinkHref.ts"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(email): keep selected signature text when pasting a URL
@@ -19,17 +19,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Pasting a URL over selected signature text replaced the words with the URL.
 
 ## Root cause
 
-_not recorded_
+The signature editor let Quill's normal paste replace the selected range.
 
 ## Fix
 
-If you type a name or a call-to-action in your signature, select it, and paste a URL, those words stay. They become the hyperlink. Before, paste deleted the words and left only the URL.
-
-That is the Gmail / WordPress paste. It is only for the Signature Editor, and only when the clipboard is exactly one `http://` or `https://` URL. A normal paste, a collapsed cursor, or a bare host like `Faith.tools` is unchanged.
+Capture the paste in `SignatureEditor.tsx` and apply the link format to the existing text when `pastedHyperlinkHref` accepts one HTTP or HTTPS URL. Other pastes use the existing path.
 
 ## How it was found
 
@@ -37,16 +35,8 @@ _not recorded_
 
 ## Prevention
 
-- [x] Settings → Email → expand a signature
-- [x] Type a word, select it, paste `https://example.com` — the word stays and is a hyperlink
-- [x] Select an existing hyperlink, paste a different URL — the words stay, the destination updates
-- [x] Click with no selection, paste a URL — the URL is inserted as text
-- [x] Select text, paste `example.com` or a sentence — paste still replaces
-- [x] Save, then check compose or a sent draft: the original words are the clickable link
-
-
-Made with [Cursor](https://cursor.com)
+Added URL and selection cases in `settings/pastedHyperlinkHref.test.ts`.
 
 ## Prior art
 
-_not recorded_
+- [#5934](https://github.com/macro-inc/macro/pull/5934): Earlier PR with the same signature paste change.

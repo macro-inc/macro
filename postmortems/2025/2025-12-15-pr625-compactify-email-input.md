@@ -7,7 +7,7 @@ crates: []
 paths:
   - "js/app/packages/block-email/component/BaseInput.tsx"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix: compactify email input
@@ -16,15 +16,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+The email composer reserved vertical space even when the message body was short.
 
 ## Root cause
 
-_not recorded_
+`BaseInput.tsx` gave the body editor a fixed minimum height and separate vertical padding.
 
 ## Fix
 
-_not recorded_
+Remove the minimum height and vertical padding from the editor while keeping its maximum height and scrolling. Let the recipient row wrap and adjust spacing around the reply selector, text input, and attachments.
 
 ## How it was found
 
@@ -32,8 +32,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

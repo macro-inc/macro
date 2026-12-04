@@ -63,7 +63,7 @@ paths:
   - "services/sync-service/tests/document_sync.test.ts"
   - "services/sync-service/tests/utils.ts"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(activity): batch sync editors and debounce in DSS
@@ -72,28 +72,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Human edits to document bodies were missing from Activity.
 
 ## Root cause
 
-_not recorded_
+The document sync event carried an actor for agent-attributed sessions, while human-only collaborative sessions had no editor attribution.
 
 ## Fix
 
-Human document body edits were missing from Activity. Sync now collects the actual authenticated editors and sends their identities with its existing snapshot/search notification. DSS records one Edited activity when an editor starts editing, then suppresses further events until that editor has been inactive for five minutes.
-
-The Durable Object only deduplicates and drains an in-memory editor list: no Activity storage, per-edit background tasks, extra timers, or additional normal-path network calls. Human HTTP edits do not add oplog attribution writes. Agent attribution is preserved; anonymous edits, duplicate updates, viewers, and idle peers add no editors.
-
-One content event still triggers one search extraction. DSS's separate Activity consumer owns the shared Redis inactivity window, with atomic expiry refresh, a bounded timeout, and best-effort failure handling. Search and document persistence never wait for Activity. An uncertain Redis timeout may lose the Activity row for that continuous editing session; this is an intentional best-effort limit. Old payloads remain supported, and an older DSS rejecting the new field gets one retry without Activity hints.
-
-Validation:
-- 251 documents, 50 Activity, and 28 Sync Rust tests passed; strict Clippy, rustfmt, Biome, ast-grep, and explicit oxlint checks passed. `just check` passed before schema generation; its all-generated TypeScript inputs were linted explicitly with the same rules because the wrapper treats ignored files as an error.
-- 91 compiled-Worker tests cover editor batches, duplicate/read-only filtering, stalled and failing DSS, and legacy request fallback.
-- All five local review categories passed. Redis tests cover concurrent starts, sliding expiry, independent identities, and replay decisions.
-- 84,000 local benchmark ACKs, zero failures; no observed latency regression, including a sustained run through periodic snapshot saves. Local Miniflare measurement, not a production latency guarantee.
-- Uncut Chrome proof: first edit 52 → 53 actions; continued editing and five real idle minutes remain 53; resumed editing 53 → 54. Videos and benchmark artifacts stay outside the PR.
-
-Reconciled with main. No database migrations or generated proof artifacts are included.
+The sync durable object collects authenticated editors and includes them in its snapshot notification. Document storage emits activity for the start of editing and suppresses repeats until five minutes of inactivity for that editor.
 
 ## How it was found
 
@@ -101,16 +88,8 @@ _not recorded_
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `crates/documents/src/domain/service/tests/sync_content.rs`
-- `crates/documents/src/inbound/axum_router/tests.rs`
-- `crates/documents/src/inbound/axum_router/tests/sync_content.rs`
-- `services/sync-service/tests/activity.test.ts`
-- `services/sync-service/tests/awareness.test.ts`
-- `services/sync-service/tests/document_sync.test.ts`
-- `services/sync-service/tests/utils.ts`
+`crates/documents/src/domain/activity/test.rs` covers human edit attribution, `crates/documents/src/outbound/editing_activity/test.rs` covers debouncing, and `services/sync-service/tests/activity.test.ts` covers sync activity behavior.
 
 ## Prior art
 
-_not recorded_
+None found.

@@ -8,7 +8,7 @@ paths:
   - "infra/stacks/cloud-storage-service/index.ts"
   - "infra/stacks/cloud-storage-service/slack-import-worker.ts"
 severity: internal
-source: backfilled
+source: enriched
 ---
 
 # fix(slack): use doppler for env vars
@@ -25,7 +25,7 @@ _not recorded_
 
 ## Fix
 
-uses doppler for everything and does some cleanup
+`infra/stacks/cloud-storage-service/slack-import-worker.ts` uses `DopplerEcsEnvironment` for the worker's container secrets and execution role. `index.ts` removes the individually wired service arguments and the unused stack reference.
 
 ## How it was found
 
@@ -33,8 +33,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

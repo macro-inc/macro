@@ -11,7 +11,7 @@ paths:
   - "services/search_processing_service/src/process/document/raw_document.rs"
   - "services/search_processing_service/src/process/document/raw_document/test.rs"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(search): stop indexing canvas content
@@ -20,15 +20,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Search indexed text chunks from Canvas documents.
 
 ## Root cause
 
-_not recorded_
+Canvas used the raw-document content parser rather than a parent-only indexing path.
 
 ## Fix
 
-Canvas documents now index via the existing parent-only path, so names remain searchable without emitting canvas content chunks. Removed the unused canvas parser and kept canvas delete-before-upsert behavior for reindex cleanup.
+`raw_document.rs` routes Canvas through `should_index_parent_only` so names remain searchable without content chunks. The patch removes the Canvas parser and retains the existing delete-before-upsert cleanup.
 
 ## How it was found
 
@@ -36,8 +36,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+`services/search_processing_service/src/process/document/raw_document/test.rs` adds coverage for the document upsert shape.
 
 ## Prior art
 
-_not recorded_
+None found.

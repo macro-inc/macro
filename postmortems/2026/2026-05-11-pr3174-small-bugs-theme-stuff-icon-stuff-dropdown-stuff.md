@@ -20,7 +20,7 @@ paths:
   - "js/app/packages/theme/utils/themeUtils.ts"
   - "js/bun.lock"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(ui):  small bugs, theme stuff, icon stuff, dropdown stuff
@@ -37,7 +37,7 @@ _not recorded_
 
 ## Fix
 
-_not recorded_
+Update the search filter combobox layout in `searchable-multi-select.tsx` and the account panel sizing in `settings/Account.tsx`. Adjust the channel input actions and send icons, and update the shared `DropdownMenu.tsx`.
 
 ## How it was found
 
@@ -45,10 +45,8 @@ _not recorded_
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `js/app/packages/channel/Input/tests/input-slots.test.tsx`
+Update the channel input slot tests in `channel/Input/tests/input-slots.test.tsx`.
 
 ## Prior art
 
-_not recorded_
+None found.

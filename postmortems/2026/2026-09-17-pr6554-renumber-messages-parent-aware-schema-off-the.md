@@ -8,7 +8,7 @@ crates:
 paths:
   - "crates/macro_db_client/migrations/20260917175816_messages_parent_aware_schema.sql"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(db): renumber messages_parent_aware_schema off the duplicated migration version
@@ -17,26 +17,30 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Fresh SQLx migrations failed with a duplicate migration key, and development had skipped
+the messages schema migration.
 
 ## Root cause
 
-_not recorded_
+The messages-parent schema and OAuth grants migrations shared integer version
+`20260910144348`, which SQLx uses as the migration key. The OAuth filename sorted first.
 
 ## Fix
 
-`20260910144348` was used by two migrations that both merged to `main`: `add_claude_oauth_grants` (#6465) and `messages_parent_aware_schema` (#6423). sqlx keys migrations by that integer version, so a fresh `sqlx migrate run` dies with a duplicate `_sqlx_migrations_pkey`, and on dev the oauth one won (it sorts first alphabetically) while the messages migration was silently skipped and never applied.
-
-This renames the messages migration forward to `20260917175816`, leaving the oauth migration on `20260910144348` where dev already recorded it. The messages schema has not been applied to any environment, so re-versioning it is safe and it simply applies fresh on the next migrate. Verified a clean end-to-end `sqlx migrate run` on a scratch database. The rest of the channel/comment messages stack (nullable columns, mapping FKs) is renumbered to follow it in its own PRs.
+`crates/macro_db_client/migrations/20260917175816_messages_parent_aware_schema.sql`
+moves the messages migration to an unused later version. The OAuth grants migration
+keeps the version already recorded in development.
 
 ## How it was found
 
-_not recorded_
+A fresh migration failed with a duplicate `_sqlx_migrations_pkey`, and the development
+migration history showed that only the OAuth migration applied.
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+- [#6423](https://github.com/macro-inc/macro/pull/6423): Adds the colliding messages schema migration.
+- [#6465](https://github.com/macro-inc/macro/pull/6465): Adds the OAuth grants migration with the same version.

@@ -16,7 +16,7 @@ paths:
   - "apps/web/src/lib/core/component/LexicalMarkdown/context/LexicalWrapperContext.tsx"
   - "docs/STYLE_GUIDE.md"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(web): block and context access outside of provider scope causing errors
@@ -25,15 +25,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Markdown features could encounter missing context when rendered outside the legacy block system.
 
 ## Root cause
 
-_not recorded_
+The Markdown comments path depended on block-scoped state for its query and context reads.
 
 ## Fix
 
-Fixes issues with reading contexts outside of the block system for markdown block things
+Query message roots from the document parent in `MessageCommentsProvider.tsx`. Thread document-specific state through the Markdown feature boundary and document the block-adapter rule.
 
 ## How it was found
 
@@ -41,10 +41,8 @@ _not recorded_
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `apps/web/src/features/block-md/component/MessageDocumentDiscussion.test.tsx`
+Update `apps/web/src/features/block-md/component/MessageDocumentDiscussion.test.tsx` for the revised context boundary.
 
 ## Prior art
 
-_not recorded_
+None found.

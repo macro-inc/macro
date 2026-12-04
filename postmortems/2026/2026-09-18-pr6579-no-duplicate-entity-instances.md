@@ -38,7 +38,7 @@ paths:
   - "docs/AGENT_GUIDE/channels.md"
   - "docs/AGENT_GUIDE/navigation.md"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(splits): no duplicate entity instances
@@ -47,15 +47,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+The same entity could open in more than one surface after Entity Detail was introduced. Mobile splits also used a detail surface intended for the desktop layout.
 
 ## Root cause
 
-_not recorded_
+Duplicate detection did not cover the new Entity Detail path, and mobile still selected that path.
 
 ## Fix
 
-Moves our duplicate entity check into new Entity Detail world. Also fixes mobile splits by never using Entity Detail on mobile.
+Extend instance tracking and preview selection guards to Entity Detail through `contentInstanceRegistry.ts`, `orchestrator.tsx`, and `createPreviewSelectionGuard.ts`. Keep mobile on split navigation.
 
 ## How it was found
 
@@ -63,16 +63,8 @@ _not recorded_
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `apps/web/src/components/app/createPreviewSelectionGuard.test.tsx`
-- `apps/web/src/components/app/split-layout/tests/layoutManager.test.ts`
-- `apps/web/src/components/app/split-layout/tests/layoutUrlSync.test.ts`
-- `apps/web/src/components/app/split-layout/tests/splitFocusTracker.test.ts`
-- `apps/web/src/components/entity-detail/EntityDetailNavigationStack.test.tsx`
-- `apps/web/src/features/channels-view/channels-view-context.test.tsx`
-- `apps/web/src/lib/core/orchestrator.test.tsx`
+Add coverage in `createPreviewSelectionGuard.test.tsx` and `lib/core/orchestrator.test.tsx`.
 
 ## Prior art
 
-_not recorded_
+- [#6428](https://github.com/macro-inc/macro/pull/6428): Earlier fix to prevent the same block from appearing in a preview and a split.

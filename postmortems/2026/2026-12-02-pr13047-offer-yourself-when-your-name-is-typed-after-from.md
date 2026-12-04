@@ -11,7 +11,7 @@ paths:
   - "apps/web/src/features/channel/Channel/channel-find-query.test.ts"
   - "apps/web/src/features/channel/Channel/channel-find-query.ts"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(channels): offer yourself when your name is typed after from:
@@ -20,15 +20,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Typing the viewer's own name after `from:` in channel Find did not offer them as a sender.
 
 ## Root cause
 
-_not recorded_
+`channel-find-query.ts` always removed the viewer before filtering members. Its special `me` option was only available for matching input.
 
 ## Fix
 
-Find in a channel left you out of the people it offers after `from:`, because the `me` row offers you. That row shows only while the typed text starts "me", so typing your own name offered nobody, though the search finds your messages. You're now offered by name or address like any other member, as the Search view's people rows do, and left out only while `me` is on offer; the channels doc says so.
+The viewer is included in regular name or address matching. When `me` is offered, the normal viewer row is omitted to avoid duplicates.
 
 ## How it was found
 
@@ -36,10 +36,8 @@ _not recorded_
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `apps/web/src/features/channel/Channel/channel-find-query.test.ts`
+`apps/web/src/features/channel/Channel/channel-find-query.test.ts` checks viewer matching and the `me` case.
 
 ## Prior art
 
-_not recorded_
+None found.

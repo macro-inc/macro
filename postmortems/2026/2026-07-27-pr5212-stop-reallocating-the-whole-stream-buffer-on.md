@@ -9,7 +9,7 @@ paths:
   - "apps/web/src/lib/core/component/AI/util/stream/bufferedStream.test.ts"
   - "apps/web/src/lib/core/component/AI/util/stream/bufferedStream.ts"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(ai): stop reallocating the whole stream buffer on every emitted character
@@ -18,15 +18,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Long AI responses rendered progressively more slowly as they streamed.
 
 ## Root cause
 
-_not recorded_
+`bufferedStream.ts` copied the entire accumulated output array for every character, making total allocation work quadratic.
 
 ## Fix
 
-Fixes bufferedStream's O(n^2) output buffering (an O(n) array copy on every emitted character) that made long AI responses render progressively slower, most noticeably near the end of a long chat (macro-2039).
+The stream appends to a shared buffer in place and updates readers without allocating a new array per character. This keeps append work proportional to the emitted text.
 
 ## How it was found
 
@@ -34,10 +34,8 @@ _not recorded_
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `apps/web/src/lib/core/component/AI/util/stream/bufferedStream.test.ts`
+`apps/web/src/lib/core/component/AI/util/stream/bufferedStream.test.ts` verifies that emitted characters reuse the same output array.
 
 ## Prior art
 
-_not recorded_
+None found.

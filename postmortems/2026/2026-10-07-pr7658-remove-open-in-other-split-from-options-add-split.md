@@ -21,7 +21,7 @@ paths:
   - "apps/web/src/features/soup/SoupEntityActionsMenu.test.tsx"
   - "apps/web/src/features/soup/createSoupEntityActions.ts"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(channels): remove open in other split from options, add split ctx menu
@@ -38,7 +38,7 @@ _not recorded_
 
 ## Fix
 
-_not recorded_
+`SplitHeaderContextMenu.tsx` extracts split actions for both legacy and composable headers. It adds adjacent split creation actions, and the entity menu removes Open in other split.
 
 ## How it was found
 
@@ -46,10 +46,8 @@ _not recorded_
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `apps/web/src/features/soup/SoupEntityActionsMenu.test.tsx`
+`apps/web/src/features/soup/SoupEntityActionsMenu.test.tsx` is updated alongside the menu change.
 
 ## Prior art
 
-_not recorded_
+None found.

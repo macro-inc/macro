@@ -7,7 +7,7 @@ crates: []
 paths:
   - "js/app/packages/app/component/next-soup/soup-view/soup-view-context.tsx"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix: search not returning filtered responses
@@ -16,15 +16,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Soup search returned results that did not reflect the selected filters.
 
 ## Root cause
 
-_not recorded_
+The filter dispatch in `soup-view-context.tsx` omitted active filter IDs and built the include list without an exhaustive match.
 
 ## Fix
 
-fixes search request to correctly use filters/include in the request + cleans up code (e.g. make the include array match statement exhaustive to catch cases that weren't being caught).
+`SoupViewContextProvider` builds a typed `UnifiedSearchRequest` with the filters and include indexes. The active `FilterID` match handles document, file, task, and channel options and is exhaustive.
 
 ## How it was found
 
@@ -32,8 +32,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+- [#1494](https://github.com/macro-inc/macro/pull/1494): Addressed persistence of Soup query filters across navigation.

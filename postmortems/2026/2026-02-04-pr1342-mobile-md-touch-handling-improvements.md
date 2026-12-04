@@ -13,7 +13,7 @@ paths:
   - "js/app/packages/core/mobile/isTouchDevice.ts"
   - "js/app/packages/core/mobile/mobileWidth.ts"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix[mobile]: md touch handling improvements
@@ -30,7 +30,7 @@ _not recorded_
 
 ## Fix
 
-_not recorded_
+Remove touch handlers that canceled default events and manually opened items in `EntityMention.tsx`, `DocumentMention.tsx`, and `Snapshot.tsx`. Skip hover previews on touch devices in `LinkWithPreview.tsx` and `linksPlugin.ts`, and cache the result of `isTouchDevice`.
 
 ## How it was found
 
@@ -38,8 +38,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

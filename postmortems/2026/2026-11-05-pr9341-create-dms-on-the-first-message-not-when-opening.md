@@ -56,7 +56,7 @@ paths:
   - "docs/agent-guide/navigation.md"
   - "docs/agent-guide/search.md"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(channels): create DMs on the first message, not when opening a person
@@ -65,24 +65,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Opening an empty DM from a participant or search result made it appear in both users' lists before anyone sent a message.
 
 ## Root cause
 
-Clicking a person in a shared channel (their avatar, the user card's DM action, a channel or call participant, or a person in Cmd+K or mobile search) took you to your DM with them by calling `get_or_create_dm`. The DM was created on click and showed up in both people's DM lists even if nobody ever sent a message.
+The open action called `get_or_create_dm` immediately for people without an existing conversation.
 
 ## Fix
 
-Clicking a person still takes you to your DM with them. If one exists, it opens. If not, the DM opens as it looks when empty (their name and avatar, "Say hello", the composer) under a temporary `pending-dm-` id that only the open tab maps to the person. Nothing exists on the server, so neither person's list shows it. The first message creates the DM, posts it, and the view becomes the real conversation.
-
-- Desktop opens it in Chat; touch opens it as a front pane.
-- Reloading a pending URL opens the Chat list on desktop and closes the pane on touch.
-- The Draft message page's composer moves into a shared `DraftComposer` that both use.
-- Starting a call with one person, sharing to a person, and a form's Message owner button still create the DM right away. Empty DMs that already exist stay in lists.
-
-MACRO-4513
-
-Created with Claude Opus 5.5 in Claude Code.
+Use `useOpenDirectMessage` for open actions and show a local pending conversation for an unmatched recipient. Create the server DM and replace the local target on the first send.
 
 ## How it was found
 
@@ -90,17 +81,8 @@ _not recorded_
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `apps/web/src/features/block-channel/component/NewChannelBlockAdapter.test.tsx`
-- `apps/web/src/features/channels-view/channels-view.test.tsx`
-- `apps/web/src/features/command/mobile/MobileSearchResults.test.tsx`
-- `apps/web/src/features/command/open-command-result.test.ts`
-- `apps/web/src/features/entity/owner/owner-display.test.tsx`
-- `apps/web/src/lib/core/component/UserCardDrawer.test.tsx`
-- `apps/web/src/lib/core/component/UserTooltip.test.tsx`
-- `apps/web/src/lib/core/component/firstPartyBotMark.test.tsx`
+`NewChannelBlockAdapter.test.tsx`, `UserTooltip.test.tsx`, and `open-command-result.test.ts` cover the pending DM surface and entry points.
 
 ## Prior art
 
-_not recorded_
+None found.

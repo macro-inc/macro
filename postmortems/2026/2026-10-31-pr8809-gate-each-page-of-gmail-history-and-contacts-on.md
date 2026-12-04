@@ -31,7 +31,7 @@ paths:
   - "crates/gmail_client/src/history/test.rs"
   - "crates/gmail_client/src/lib.rs"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(email): gate each page of Gmail history and contacts on its own
@@ -40,41 +40,24 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Paginated Gmail history and contacts reads could continue through a mailbox cooldown and undercount requests against quota.
 
 ## Root cause
 
-Follow-up to #8772, which gates every Gmail request per mailbox. Its review (finding 2) found that history and the two People contact lists looped over pages inside `gmail_client`, so one request-gate permit covered every page of a read. In-flight concurrency stayed capped, because the pages run one after another, but:
-
-- pages after the first weren't charged to the mailbox's quota window;
-- they didn't check the mailbox's cooldown, so a read kept calling Gmail through a pause another caller had set after a 429;
-- a loop longer than the 90 s permit lease could let one extra request in.
-
-A sync that falls behind a bulk action reads several history pages in a row (500 records per page), which is exactly when the mailbox is under pressure.
+The adapter looped over every page under a single permit from the mailbox request gate.
 
 ## Fix
 
-```
-before:  service ── one permit ──► adapter ──► gmail_client: page 1, page 2, … page n
-
-after:   service ─┬─ permit ──► adapter ──► gmail_client: page 1
-                  ├─ permit ──► adapter ──► gmail_client: page 2   (each: window charge,
-                  └─ permit ──► adapter ──► gmail_client: page n    cooldown check)
-          merge pages ──► same ChangeBatch / ContactList as before
-```
-
-This mirrors Outlook's page-based `FolderChangeReader`: the adapter returns one page and the domain service drives the loop.
+Expose page-level ports and move the loops to the email API client service. Each page obtains a permit and checks cooldown, and a refused page fails the read.
 
 ## How it was found
 
-_not recorded_
+Review of the earlier quota gate identified the adapter-internal loops.
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `crates/email_api_client/src/domain/service/test_support.rs`
+Added or updated service pagination cases in `email_api_client/src/domain/service/contacts/test.rs` and `sync/test.rs`, along with Gmail adapter paging tests.
 
 ## Prior art
 
-_not recorded_
+- [#8772](https://github.com/macro-inc/macro/pull/8772): Added the mailbox gate that this change applies to each page.

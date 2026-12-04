@@ -42,7 +42,7 @@ paths:
   - "services/document_storage_service/src/service/cloudfront.rs"
   - "services/document_storage_service/src/service/mod.rs"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(docx): wait for upload extraction before opening documents
@@ -51,37 +51,24 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Opening a DOCX while its upload was processing could make later attempts fail after extraction finished.
 
 ## Root cause
 
-Clicking a DOCX while its upload is still processing can fail every later open. The first editor open correctly sees that no collaboration state exists, then asks DSS for the original file. DSS previously zipped an empty parts list and cached that empty archive under the document ID.
-
-The [failing dev trace](https://us5.datadoghq.com/apm/trace/97cebbc7fcba4431d82589e9a579ac52) shows a 22-byte empty ZIP published before extraction finished. A later open reused that cached export.
+The DSS export path zipped an empty extraction parts list and cached it under the document ID, allowing later opens to reuse the empty archive.
 
 ## Fix
 
-- Check extraction readiness in the documents domain using the primary database and the existing view-access receipt. Return 409 with `Retry-After: 1` while parts are absent, without creating an archive.
-- Key exported archives by their part paths and content hashes. This bypasses poisoned legacy S3/CDN entries and keeps exports tied to the source version.
-- Keep an early editor open loading and retry processing responses for up to 30 seconds. Preserve other error codes, trace the wait and retry outcome, and show a processing message if the wait expires.
-- Cover the race, legacy cache bypass, incomplete downloads, retry deadline, and same-tab recovery with regression tests. Update the Word editor walkthrough and module guides.
-
-The browser fixture renders the sample DOCX after a processing response, without reopening:
+`documents/src/domain/docx_export` checks readiness and returns HTTP 409 while parts are absent. The export cache incorporates part paths and hashes. `docx-original.ts` and the editor query retry processing responses for a bounded time.
 
 ## How it was found
 
-_not recorded_
+A trace showed a 22-byte empty ZIP published before extraction finished and reused later.
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `apps/web/src/features/block-write/browser-test/README.md`
-- `apps/web/src/features/block-write/browser-test/fixture.tsx`
-- `apps/web/src/features/block-write/browser-test/upload.browser.e2e.ts`
-- `apps/web/src/features/block-write/queries/docx-document.test.ts`
-- `apps/web/src/lib/service-clients/service-storage/util/downloadExportedDocument.test.ts`
+`crates/documents/src/domain/docx_export/test.rs`, `services/document_storage_service/src/outbound/docx_export/test.rs`, and `apps/web/src/features/block-write/browser-test/upload.browser.e2e.ts` cover readiness, cache bypass, and same-tab recovery.
 
 ## Prior art
 
-_not recorded_
+None found.

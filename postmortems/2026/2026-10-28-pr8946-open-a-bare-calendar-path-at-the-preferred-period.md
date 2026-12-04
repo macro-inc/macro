@@ -10,7 +10,7 @@ paths:
   - "apps/web/src/components/app/split-layout/split-router/legacy-route.ts"
   - "docs/agent-guide/navigation.md"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(calendar): open a bare calendar path at the preferred period
@@ -19,18 +19,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Opening a bare Calendar URL sent a signed-in user to Home.
 
 ## Root cause
 
-Opening `/app/calendar` lands on Home. Every Calendar route carries a period, so the bare path matches only the not-found route. The router then falls back to the base route, which sends a signed-in user to Home.
+The split route required a period, so the bare path reached the not-found route and then the app fallback.
 
 ## Fix
 
-- `handleLegacySplitPath` turns a bare `calendar` path into the Calendar pane at `getPreferredCalendarPeriodView()`, as it already does for `documents`, `files`, and `getting-started`. The router writes the period URL back and keeps an `eventId`. Phones and the desktop app's hash URLs go through the same path upgrade.
-- Rejected an optional period in the `calendar/:period` route, which would put a local storage read inside route matching.
-- Add a router test that opens app URLs through the real path upgrade and app middleware over the Calendar, Home, and base routes.
-- List the bare path in the navigation agent guide.
+Handle the bare `calendar` segment in `handleLegacySplitPath` and use `getPreferredCalendarPeriodView()` to build the pane route. Preserve the event query target.
 
 ## How it was found
 
@@ -38,10 +35,8 @@ _not recorded_
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `apps/web/src/components/app/split-layout/split-router/legacy-route.test.ts`
+`legacy-route.test.ts` covers the preferred period and event target through the route upgrade.
 
 ## Prior art
 
-_not recorded_
+None found.

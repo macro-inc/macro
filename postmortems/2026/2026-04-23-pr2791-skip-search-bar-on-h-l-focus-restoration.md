@@ -8,7 +8,7 @@ paths:
   - "js/app/packages/app/component/next-soup/soup-view/filters-bar/soup-view-search-bar.tsx"
   - "js/app/packages/app/component/split-layout/SplitLayout.tsx"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(split-layout): skip search bar on H/L focus restoration
@@ -17,16 +17,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Returning to a search split with Shift+H or Shift+L moved focus into its search input.
 
 ## Root cause
 
-_not recorded_
+The focus tracker in `SplitLayout.tsx` recorded the autofocus from the search bar as the split's last focused child.
 
 ## Fix
 
-- The split focus tracker records the last-focused child per split and refocuses it when the split is re-activated via Shift+H/L. The search bar auto-focuses on mount, so it got recorded as the split's last-focused child — every H/L back into the search split yanked focus into the search input.
-- Add a generic `data-no-focus-restore` opt-out on the split tracker and apply it to the search bar wrapper. Explicit focus paths (click, Cmd+F, `/` hotkey, mount-time `autoFocus`) still work; H/L split navigation no longer restores focus to the search bar.
+Skip elements inside a `data-no-focus-restore` subtree in `createSplitFocusTracker`. Add the marker to the wrapper in `soup-view-search-bar.tsx` so explicit search focus still works.
 
 ## How it was found
 
@@ -34,8 +33,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

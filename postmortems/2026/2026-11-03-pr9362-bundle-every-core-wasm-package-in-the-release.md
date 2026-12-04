@@ -9,7 +9,7 @@ paths:
   - "apps/web/AGENTS.md"
   - "nix/tauri-desktop.nix"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(desktop): bundle every core wasm package in the release build
@@ -18,17 +18,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Desktop release builds could fail to open databases and several document types because a loader received HTML instead of its Wasm module.
 
 ## Root cause
 
-The desktop release derivation built only the cache and agent-fold wasm packages. Vite left the other loaders' `new URL()` imports unrewritten, so the app served HTML for them and databases, PPTX, DOCX, Figma, PSD, and AI files failed to open on desktop.
+The Nix frontend build prepared only cache and agent-fold Wasm assets before Vite resolved loader URLs.
 
 ## Fix
 
-- `nix/tauri-desktop.nix` builds each core wasm package with the same crate, profile, and SIMD flags as its `just build-*-wasm` recipe, and copies them all in before Vite runs.
-- The frontend check fails the build when any package's JS glue or wasm binary is missing from the output.
-- `apps/web/AGENTS.md` says new core wasm packages go in `coreWasmPackages`.
+In `nix/tauri-desktop.nix`, `coreWasmPackages` builds and copies the full package list before Vite runs. The frontend build rejects output missing the corresponding glue or binary.
 
 ## How it was found
 
@@ -36,8 +34,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+The desktop Nix frontend output check requires JS glue and Wasm for each listed package.
 
 ## Prior art
 
-_not recorded_
+- [#8374](https://github.com/macro-inc/macro/pull/8374): Added the agent-fold artifacts that were previously handled individually.

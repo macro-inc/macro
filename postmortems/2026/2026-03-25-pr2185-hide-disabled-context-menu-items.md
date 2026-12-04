@@ -7,7 +7,7 @@ crates: []
 paths:
   - "js/app/packages/app/component/next-soup/soup-view/soup-entity-actions-menu.tsx"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(soup): hide disabled context menu items
@@ -16,16 +16,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+The unified-list right-click menu displayed unavailable actions as disabled rows.
 
 ## Root cause
 
-_not recorded_
+`SoupEntityActionsMenu` always rendered those items and used the action predicates only for their `disabled` props.
 
 ## Fix
 
-- Disabled context menu actions (right-click menu on soup entities) are now hidden instead of shown greyed out
-- Each `MenuItem` is wrapped in a SolidJS `<Show>` conditional so only actionable options appear
+Wrap items in `Show` conditions based on action availability. In `soup-entity-actions-menu.tsx`, also gate separators and groups so the menu presents only the relevant actions.
 
 ## How it was found
 
@@ -33,13 +32,8 @@ _not recorded_
 
 ## Prevention
 
-- [ ] Right-click an email entity in soup view — verify sender-specific actions (Block Sender, etc.) only appear for emails
-- [ ] Right-click a document — verify Rename, Copy Branch Name, Share only appear when applicable
-- [ ] Multi-select entities — verify menu shows only actions valid for the selection
-- [ ] Verify no regressions in action execution
-
-🤖 Generated with [Claude Code](https://claude.com/claude-code)
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

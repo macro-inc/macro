@@ -7,7 +7,7 @@ crates: []
 paths:
   - "js/app/packages/channel/Channel/ThreadList.tsx"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(channel): keep scroll-to-bottom pinned until content settles
@@ -16,15 +16,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Scroll to Bottom could leave the latest channel message partly below the viewport if it grew after scrolling.
 
 ## Root cause
 
-_not recorded_
+The virtual list stopped adjusting after its measurement settle window, and the scroller disabled browser anchoring. Later media or reply UI could extend the scroll range.
 
 ## Fix
 
-Channel scroll-to-bottom landed short when the last message grew after virtua's ~150ms settle window (loading media, a new reaction, an opening reply input), since the scroller runs with `overflow-anchor: none` and nothing re-pins. Adds a bounded re-pin loop after the imperative scroll that holds the true bottom until content settles and releases on user scroll-up, covering the button, go-to-latest hotkey, sticky-scroll on new messages, and the iOS keyboard scroll.
+`ThreadList.tsx` starts a bounded one-second re-pin after imperative bottom scrolling. It follows the true bottom during that interval and yields to user scrolling.
 
 ## How it was found
 
@@ -32,8 +32,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+- [#2452](https://github.com/macro-inc/macro/pull/2452): Earlier channel scrolling fix for the iOS input focus path also covered by this change.

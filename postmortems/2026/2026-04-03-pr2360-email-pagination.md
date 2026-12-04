@@ -9,7 +9,7 @@ paths:
   - "rust/cloud-storage/models_soup/src/item.rs"
   - "rust/cloud-storage/soup/src/domain/service.rs"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(soup): Email pagination
@@ -18,19 +18,20 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Paging through email threads in Soup could repeat or skip results, or stop with threads
+still available.
 
 ## Root cause
 
-_not recorded_
+The cursor used per-sort thread timestamps while SQL used `effective_ts` as `sort_ts`.
+The paginator also treated a short page as the final page, even when lateral filtering
+removed threads after the SQL limit.
 
 ## Fix
 
-Fixes email thread pagination in soup by addressing two issues:
-
-- **Cursor timestamp mismatch**: Email threads were using `updated_at`/`created_at`/`viewed_at` (depending on sort method) for cursor construction, but the email SQL query sorts and paginates by `effective_ts` (aliased as `sort_ts`). This mismatch caused the cursor to point to the wrong position, leading to repeated or skipped results. Now email threads always use `sort_ts` for cursor values.
-
-- **Premature end-of-pagination**: The soup paginator uses `len < limit` to determine the last page. But email queries use `CROSS JOIN LATERAL` which can filter out threads after the inner `LIMIT` is applied (e.g. when message-level filters like importance classification eliminate threads). This made the paginator think there were no more results when there were. Added `ensure_cursor()` on `PaginatedCursor` that forces a cursor when the response contains email threads, preventing premature pagination termination.
+`rust/cloud-storage/models_soup/src/item.rs` uses `sort_ts` in email cursors.
+`models_pagination/src/cursor.rs` adds `ensure_cursor` and `soup/src/domain/service.rs`
+uses it on pages containing email threads.
 
 ## How it was found
 
@@ -38,8 +39,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+- [#368](https://github.com/macro-inc/macro/pull/368): Also corrects an ordering and limiting assumption in pagination.

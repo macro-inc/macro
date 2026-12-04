@@ -13,7 +13,7 @@ paths:
   - "js/app/packages/entity/src/extractors-notification/notification-stacks.tsx"
   - "js/bun.lock"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(core): fix text overflow and display name for sidepanel notifs + refs
@@ -22,15 +22,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Long labels could overflow the side panel, and notification names could fall back to a full address.
 
 ## Root cause
 
-_not recorded_
+`ItemPreview.tsx` did not constrain its inline label, and notification renderers used the default name fallback.
 
 ## Fix
 
-_not recorded_
+`ItemPreview.tsx` bounds and truncates the label, while `References.tsx` lets the text containers grow and shrink within the row. Notification rendering requests the address local part as its display-name fallback.
 
 ## How it was found
 
@@ -38,8 +38,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

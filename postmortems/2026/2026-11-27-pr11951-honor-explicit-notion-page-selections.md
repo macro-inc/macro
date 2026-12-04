@@ -40,7 +40,7 @@ paths:
   - "packages/sdk/generated/agent-reviews/index.ts"
   - "services/agent_harness_service/src/code_mode/reviews.rs"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(import): honor explicit Notion page selections
@@ -49,38 +49,24 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+An explicitly selected Notion page could remain skipped, and the review did not let the owner restore it.
 
 ## Root cause
 
-A readable Notion page could stay skipped even when selected as an exact
-import root. The review checkbox was disabled for skipped pages, so the
-owner could approve the import but could not add the page back. See the
-[sanitized skip trace](#skip-trace).
+Planning preserved the Skip verdict for exact roots, and the review disabled controls on skipped rows.
 
 ## Fix
 
-- Convert Skip to Copy for exact page roots. Keep Hand verdicts and
-  reasons, and triage descendants independently.
-- Let the owner select a skipped Notion page in the review and persist
-  that Copy choice before claiming writes. Retain the latest draft when
-  the owner changes a choice and immediately approves.
-- Route repeat requests for discarded pages through a fresh scoped
-  review. Approval is still required before writing.
-- Record counts and outcomes for explicit roots and review overrides.
+The import planner changes eligible explicit roots from Skip to Copy while keeping descendant reviews independent. The review allows an explicit override and persists the latest choice before approval takes effect.
 
 ## How it was found
 
-_not recorded_
+The PR records a sanitized planning trace with the selected page skipped.
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `apps/web/src/features/agent-reviews/primitives/import-review.test.ts`
-- `apps/web/src/features/agent-reviews/views/import-review.test.tsx`
-- `apps/web/src/features/agent-reviews/views/persisted-review.test.tsx`
+`crates/import/src/domain/service/notion_workspace/plan/test.rs` and the agent-review import tests cover explicit roots and saved overrides.
 
 ## Prior art
 
-_not recorded_
+None found.

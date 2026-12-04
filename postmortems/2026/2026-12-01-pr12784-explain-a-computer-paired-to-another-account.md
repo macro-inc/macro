@@ -19,7 +19,7 @@ paths:
   - "apps/web/src/lib/queries/harnesses/harnesses.ts"
   - "docs/agent-guide/settings.md"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(local-runtime): explain a computer paired to another account instead of Forbidden
@@ -28,30 +28,24 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Desktop local runtime setup could spin and report Forbidden when the computer was already paired to another account.
 
 ## Root cause
 
-https://macro.com/app/task/01a23229-6ae0-75bc-ad6e-234625f7aae5
-
-Macro agent session: https://macro.com/app/agent/3c2b64b9-efc5-58e2-b5dc-c0a8ae7063fb
+The bundled daemon reused its existing pairing, and setup attempted model loading without checking whether the runtime belonged to the signed-in user's accessible runtimes.
 
 ## Fix
 
-Desktop local runtime setup now checks that the running daemon's runtime is among the signed-in user's runtimes before touching it, and if not stops at once with a translated explanation; a refused (403) model load is no longer retried.
+`local-runtime-setup.ts` checks runtime access before setup and stops retrying a forbidden model read. `setup-capabilities.ts` supplies the authorized runtime lookup, and the setup view explains the other-account state.
 
 ## How it was found
 
-_not recorded_
+A setup screenshot showed a long pending state ending in Forbidden, and runtime logs showed the earlier pairing reconnecting.
 
 ## Prevention
 
-- New unit tests: a runtime the user can't use ends in the new state with no permission change, model load or agent create; a 403 model load is tried once.
-- Not in scope: re-pairing this computer to the signed-in account from the app (one computer serving several accounts needs per-account macrod profiles).
-- New browser regression (`?scenario=other-account` in the local-runtime suite): the explanation shows under "Create your agent" with no Try again; the whole suite passes (6/6).
-- `bun run type-check`, `just check`, `vitest src/features/local-runtime` pass.
-- Screenshots of the new state from the browser fixture:
+`local-runtime-setup.test.ts`, `local-runtime-setup-panel.test.tsx`, and `browser-test/setup.browser.e2e.ts` cover the other-account setup outcome.
 
 ## Prior art
 
-_not recorded_
+None found.

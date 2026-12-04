@@ -30,7 +30,7 @@ paths:
   - "crates/folds/agent_fold/src/domain/test/macro_tools.rs"
   - "docs/agent-guide/ai-chat.md"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(agents): show sdk operations in inline activity
@@ -39,18 +39,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Inline agent conversations showed a generic code execution row even when the execution journal contained SDK operation names.
 
 ## Root cause
 
-Inline agent conversations showed a generic code-execution step even when the SDK activity journal already identified the operations being performed.
+Inline activity did not reuse the full session's code execution query, and harness classification could lose the internal tool result JSON.
 
 ## Fix
 
-- Show observed SDK operations in live inline steps and retain their names and outcomes in saved conversation snapshots.
-- Reuse the full session view’s execution query, preserving cached activity through refresh failures and rejecting mismatched execution records.
-- Preserve internal code-tool JSON across agent harness classifications, including native JSON and MCP text results.
-- Update the chat walkthrough and area guides for the shared behavior.
+Build inline execution rows from the shared query and preserve operation names and outcomes in snapshots. Retain code-tool JSON across the harness tool result classifications.
 
 ## How it was found
 
@@ -58,10 +55,8 @@ _not recorded_
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `apps/web/src/features/agent-activity/agent-activity.test.tsx`
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

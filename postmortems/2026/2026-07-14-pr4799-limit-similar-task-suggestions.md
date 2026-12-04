@@ -8,7 +8,7 @@ crates:
 paths:
   - "apps/web/src/features/block-md/component/TaskDuplicateList.tsx"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(tasks): limit similar task suggestions
@@ -17,15 +17,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+The task creation modal could display more than two similar tasks.
 
 ## Root cause
 
-_not recorded_
+`SimilarTasksInner` passed the full similarity result list through.
 
 ## Fix
 
-Limits the task creation modal to the top two similar task suggestions for task cC26nhLULXNaULMaaCff7.
+`TaskDuplicateList.tsx` takes the first two suggestions when input is present.
 
 ## How it was found
 
@@ -33,8 +33,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

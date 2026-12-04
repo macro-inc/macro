@@ -53,7 +53,7 @@ paths:
   - "packages/sdk/generated/calendar/types.gen.ts"
   - "packages/sdk/specs/calendar.json"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(calendar): stop guests without modify rights from changing event details
@@ -62,39 +62,24 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Guests without modify access could edit calendar event details or drag and resize the event. Those edits could only affect their own copy.
 
 ## Root cause
 
-On dev, a guest whose organizer doesn't let guests modify the event (`viewerCan.editDetails` false, for example Gab on Jacob's Macro All Hands) could still edit the title, time, description, location and recurrence in the composer, press Save, and drag or resize the event on the grid. `update_event` only checked the read-only role and guest removals, so the guest's patch went to Google as is. Google documents that an attendee's edits to shared properties land only on their own copy and are lost when the organizer next changes the event, so Macro would show a change nobody else sees.
+The calendar update path checked read-only access and guest removals but did not enforce `viewerCan.editDetails` on changed shared fields.
 
 ## Fix
 
-```
-guest saves ──► update_event
-                 ├─ capabilities of the addressed copy (stored guest list + policy)
-                 ├─ guest without modify? and the patch touches a detail?
-                 │     ├─ read stored details (series, or the addressed occurrence)
-                 │     ├─ drop details repeated at their stored value
-                 │     └─ anything left changes ─► 403 guests_cannot_modify (nothing written)
-                 ├─ guest-list additions ─► invite path (unchanged)
-                 └─ the rest (reminders, availability) ─► Google
-```
-
-Details are the fields Google shares from the organizer's copy: title, description, location, time, recurrence, visibility, conferencing and out-of-office properties. Reminders and availability (`transparency`) stay allowed for every guest because Google keeps them on each attendee's own copy ("private properties" in Google's attendee docs); the guest list keeps its own add-only rule.
+Compare submitted shared details to stored values and reject actual changes for restricted guests. Disable those controls in the composer and grid, while keeping allowed per-attendee changes.
 
 ## How it was found
 
-_not recorded_
+The behavior was observed in development using an attendee account without modify rights.
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `apps/web/src/features/calendar/components/composer/EventForm.test.tsx`
-- `apps/web/src/features/calendar/hooks/use-event-editor.test.ts`
-- `apps/web/src/features/calendar/types.test.ts`
+Add mutation and repository regressions in `calendar_events/src/domain/mutations/test/details.rs` and `outbound/pg/test/details.rs`, and update form and editor tests.
 
 ## Prior art
 
-_not recorded_
+- [#8512](https://github.com/macro-inc/macro/pull/8512): Earlier change to enforce guest invitation capabilities in calendar mutations.

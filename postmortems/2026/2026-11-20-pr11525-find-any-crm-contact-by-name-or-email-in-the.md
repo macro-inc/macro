@@ -12,7 +12,7 @@ paths:
   - "apps/web/src/features/property/editors/selectors/PropertyEntitySelector.test.tsx"
   - "apps/web/src/features/property/editors/selectors/PropertyEntitySelector.tsx"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(property): find any CRM contact by name or email in the Contacts picker
@@ -21,33 +21,24 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+The task Contacts picker could say “No contacts found” for an older contact visible in Customers.
 
 ## Root cause
 
-A task's Contacts property picker (side panel, Contacts > Add) answered "No contacts found" for contacts that Customers > People lists, typed by name or by email. The picker read only Quick Access, which holds the 500 most recently updated contacts plus whatever the local cache has backfilled; contacts reach the cache in the last of the serial backfill lanes, so in a busy account an older contact is in neither. On dev, a team with about 7.5k visible contacts showed the empty state for a contact that was the ~1,500th most recently updated, while Customers > People found it.
+In `PropertyEntitySelector.tsx`, searches used only the bounded Quick Access list and locally backfilled contacts.
 
 ## Fix
 
-A typed search in a picker that allows contacts also reads the server's CRM contact search, the same `useCrmContactsQuery` source @ mentions and Cmd+K use. Its rows join the Quick Access rows, one row per email, and the picker's existing ranking and paging apply to both.
-
-```
-typed text ──┬─ Quick Access (recent + cached contacts)  ─┐
-             └─ 250 ms ─ server CRM contact search ───────┴─ one row per email ─ picker ranking
-empty text ──── Quick Access recents only (unchanged)
-```
+Fetch debounced server contact results when the picker allows contacts and has a query. Merge them with Quick Access results, deduplicate by address, and preserve the existing ranking.
 
 ## How it was found
 
-_not recorded_
+A development team with thousands of contacts reproduced the empty picker for an older listed contact.
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `apps/web/src/features/property/editors/popover/EntityEditor.test.tsx`
-- `apps/web/src/features/property/editors/selectors/PropertyEntitySelector.test.tsx`
+Add picker and editor coverage in `PropertyEntitySelector.test.tsx` and `EntityEditor.test.tsx`.
 
 ## Prior art
 
-_not recorded_
+None found.

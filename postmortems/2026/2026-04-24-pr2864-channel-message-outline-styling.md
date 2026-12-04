@@ -8,7 +8,7 @@ paths:
   - "js/app/packages/app/index.css"
   - "js/bun.lock"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix[channel]: message outline styling
@@ -21,11 +21,11 @@ _not recorded_
 
 ## Root cause
 
-_not recorded_
+The highlighted channel-message style in `app/index.css` positioned its outline outside the element.
 
 ## Fix
 
-_not recorded_
+The stylesheet switches the outline offset to an inward offset. This keeps the highlight outline inside the message bounds.
 
 ## How it was found
 
@@ -33,8 +33,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

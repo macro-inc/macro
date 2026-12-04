@@ -13,7 +13,7 @@ paths:
   - "crates/graphql_notification/src/loaders.rs"
   - "crates/graphql_notification/src/loaders/test.rs"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(soup): handle null GraphQL notification responses
@@ -22,15 +22,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Soup could fail to display when GraphQL returned null data with notification errors.
 
 ## Root cause
 
-_not recorded_
+The query signal replaced valid data with a null payload, and the notification loader treated unrecognized entity types as hard errors.
 
 ## Fix
 
-This PR adds better error handling the the frontend if there are gql errors in the response, and updates the notification loader edge to discard entity types its not aware of, instead of being a hard error
+Retain the last non-null query result in `create-query-signal.ts`, expose and log Soup query errors, and skip unrecognized types in `graphql_notification/src/loaders.rs`.
 
 ## How it was found
 
@@ -38,10 +38,8 @@ _not recorded_
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `apps/web/src/lib/graphql-cache/solid/create-query-signal.test.ts`
+Add a null-data retention test in `create-query-signal.test.ts` and loader coverage in `graphql_notification/src/loaders/test.rs`.
 
 ## Prior art
 
-_not recorded_
+None found.

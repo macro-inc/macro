@@ -7,7 +7,7 @@ crates: []
 paths:
   - ".github/actions/migrate-cloud-storage-db/action.yml"
 severity: ci
-source: backfilled
+source: enriched
 ---
 
 # fix: migrator ci add rustls
@@ -20,11 +20,11 @@ _not recorded_
 
 ## Root cause
 
-_not recorded_
+The SQLx CLI install in `.github/actions/migrate-cloud-storage-db/action.yml` disabled default features and enabled only `postgres`.
 
 ## Fix
 
-_not recorded_
+The action adds `rustls` to the SQLx CLI feature list. The PostgreSQL migrator build therefore includes TLS support.
 
 ## How it was found
 
@@ -32,8 +32,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

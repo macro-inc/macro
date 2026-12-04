@@ -24,7 +24,7 @@ paths:
   - "rust/cloud-storage/favorites/src/outbound/pg_favorites_repo.rs"
   - "rust/cloud-storage/favorites/src/outbound/pg_favorites_repo/tests.rs"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(favorites): use preview for favorites name resolution
@@ -37,11 +37,15 @@ _not recorded_
 
 ## Root cause
 
-_not recorded_
+Favorites used stored display names without resolving them through the entity preview
+query.
 
 ## Fix
 
-use preview for favorites name resolution
+`js/app/packages/app/util/favorites.ts` uses item previews to name favorites, including
+the owning channel for message favorites. `FavoriteIcon.tsx` renders the other
+participant's avatar for DM favorites, and the sidebar, command menu, and drag overlay
+use the updated presentation.
 
 ## How it was found
 
@@ -49,10 +53,8 @@ _not recorded_
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `rust/cloud-storage/favorites/src/outbound/pg_favorites_repo/tests.rs`
+The diff updates `rust/cloud-storage/favorites/src/outbound/pg_favorites_repo/tests.rs`.
 
 ## Prior art
 
-_not recorded_
+None found.

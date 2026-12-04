@@ -17,7 +17,7 @@ paths:
   - "packages/teammate/behavior/capabilities/browser/test/search.test.ts"
   - "packages/teammate/behavior/prompt/test/__snapshots__/prompts.test.ts.snap"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(teammate): search the web through Macro, not a search engine's page
@@ -26,31 +26,24 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Search-engine pages could interrupt teammate browser searches with a human-verification challenge.
 
 ## Root cause
 
-A teammate searching Google in its own browser met Google's "unusual traffic" reCAPTCHA within 20 seconds of its first search, even on a residential proxy. Search engines check every automated browser on IP reputation alone, and the CAPTCHA solver can't reliably clear them. The teammate should never search on a search engine's page.
-
-From the teammate CAPTCHA report (t5jt), fix F6, search half.
+The browser capability opened search-engine result pages directly for web queries.
 
 ## Fix
 
-- `searchWeb` in the browser capability calls `macro.web.search` (cognition's `POST /web/search`, Tavily) as the agent's own account. It returns title, URL and snippet per result, at most 10. Its `browser.search_web` span records the result count, never the query.
-- Opening Google's (`google.<tld>` at `/`, `/search` or `/webhp`), Bing's or DuckDuckGo's own search pages is refused before the browser acts, with a pointer to `searchWeb`. Google's other hosts (accounts, mail, docs, maps) still open.
-- The browser prompt, guidance and DESIGN.md say to search with `searchWeb` and start subgoals from the site or a found URL.
+Add `searchWeb` using the app's search service and update the browser guidance to use it. Refuse direct navigation to search-engine search pages before opening them.
 
 ## How it was found
 
-_not recorded_
+A teammate browser run reported a human-verification challenge shortly after its first search.
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `packages/teammate/behavior/capabilities/browser/test/browse.test.ts`
-- `packages/teammate/behavior/capabilities/browser/test/search.test.ts`
+Add capability tests in `packages/teammate/behavior/capabilities/browser/test/search.test.ts` and `browse.test.ts`.
 
 ## Prior art
 
-_not recorded_
+None found.

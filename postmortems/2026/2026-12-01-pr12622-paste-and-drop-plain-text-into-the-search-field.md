@@ -11,7 +11,7 @@ paths:
   - "apps/web/src/features/universal-input/browser-test/global-search.browser.e2e.ts"
   - "docs/agent-guide/search.md"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(search): paste and drop plain text into the Search field
@@ -20,15 +20,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Formatted text pasted or dropped into Search could reach the backend as Markdown. Formatting shortcuts could also leave styles on subsequent input.
 
 ## Root cause
 
-_not recorded_
+The shared Lexical search field accepted rich paste, drop, and formatting commands.
 
 ## Fix
 
-Text pasted or dropped with formatting kept its heading and bold in the Search field, and Cmd/Ctrl+B bolded it too, so the query reached the search as Markdown (`## **frogs**`), found nothing, and the formatting stuck to what was typed next. The field now inserts only the plain text a paste or drop carries (or its link when there is no plain text), with line breaks and other whitespace runs as single spaces, and ignores formatting commands. Find in a channel and the command menu's Search for use the same field, so they get the fix too.
+Insert plain text or a link fallback on paste and drop in `soup-view-search-bar.tsx`. Normalize whitespace to one line and consume formatting commands so Find and Search for use the same plain input.
 
 ## How it was found
 
@@ -36,11 +36,8 @@ _not recorded_
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `apps/web/src/features/next-soup/soup-view/filters-bar/searchbar-input-paste.test.tsx`
-- `apps/web/src/features/universal-input/browser-test/global-search.browser.e2e.ts`
+`searchbar-input-paste.test.tsx` and `universal-input/browser-test/global-search.browser.e2e.ts` cover formatted paste and the query text.
 
 ## Prior art
 
-_not recorded_
+None found.

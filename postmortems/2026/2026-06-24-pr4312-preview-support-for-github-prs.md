@@ -7,7 +7,7 @@ crates: []
 paths:
   - "js/app/packages/app/component/PreviewPanel.tsx"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(soup): preview support for github prs
@@ -16,15 +16,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+A GitHub pull request selected in the preview pane appeared as an unknown item.
 
 ## Root cause
 
-_not recorded_
+`PreviewPanelContent` assigned the generic `unknown` block to all foreign entities.
 
 ## Fix
 
-_not recorded_
+Select the dedicated `pr` block for GitHub pull request entities when `USE_MACRO_PR_SUMMARY_BLOCK` is enabled. Other foreign entities use the generic block.
 
 ## How it was found
 
@@ -32,8 +32,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

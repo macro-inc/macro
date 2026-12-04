@@ -26,7 +26,7 @@ paths:
   - "docs/AGENT_GUIDE/ai-chat.md"
   - "docs/AGENT_GUIDE/channels.md"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(web): group collapsed replies and hide tool server labels
@@ -43,7 +43,7 @@ _not recorded_
 
 ## Fix
 
-_not recorded_
+`thread-reply-indicator-helpers.ts` limits collapsed reply previews to three groups and is used by the channel and standalone thread views. Agent tool rows drop the server name subtitle.
 
 ## How it was found
 
@@ -51,14 +51,8 @@ _not recorded_
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `apps/web/src/features/block-agent/component/parts/DisplayResultsToolCall.test.tsx`
-- `apps/web/src/features/block-agent/component/parts/ToolCallPart.test.tsx`
-- `apps/web/src/features/channel/Thread/tests/create-thread-replies-fetch-gate.test.ts`
-- `apps/web/src/features/channel/Thread/tests/thread-reply-indicator-helpers.test.ts`
-- `apps/web/src/features/channel/Thread/tests/visible-reply-count.test.ts`
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

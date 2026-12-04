@@ -12,7 +12,7 @@ paths:
   - "apps/web/tests/e2e/local-channel-send-scroll.spec.ts"
   - "docs/AGENT_GUIDE/channels.md"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(channels): fix pin to bottom
@@ -21,15 +21,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+The channel view could bounce away from the bottom between sends or while the composer resized.
 
 ## Root cause
 
-_not recorded_
+`ThreadList.tsx` deferred geometry updates to an animation frame, and the end-tolerance checks used a wider near-bottom threshold.
 
 ## Fix
 
-_not recorded_
+The thread list measures rows and composer changes before paint and uses a one-pixel end tolerance. Sticky scrolling preserves the bottom position while the acknowledged message replaces the optimistic row.
 
 ## How it was found
 
@@ -37,10 +37,8 @@ _not recorded_
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `apps/web/tests/e2e/local-channel-send-scroll.spec.ts`
+`apps/web/tests/e2e/local-channel-send-scroll.spec.ts` covers scrolling during consecutive sends.
 
 ## Prior art
 
-_not recorded_
+None found.

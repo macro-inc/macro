@@ -7,7 +7,7 @@ crates: []
 paths:
   - "js/app/packages/app/component/next-soup/soup-view/filters-bar/sort-dropdown.tsx"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(search): make sort dropdown opaque
@@ -16,15 +16,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+The Soup sort dropdown had a translucent background.
 
 ## Root cause
 
-_not recorded_
+`SortDropdown` used `bg-surface-0` on its menu content.
 
 ## Fix
 
-Sort dropdown was still using `bg-surface-0` (translucent) — switched to `bg-menu` to match the filter chip dropdowns updated in #2932.
+`js/app/packages/app/component/next-soup/soup-view/filters-bar/sort-dropdown.tsx` uses `bg-menu` on the dropdown content. The background now matches the opaque filter-chip menus.
 
 ## How it was found
 
@@ -32,8 +32,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+- [#2932](https://github.com/macro-inc/macro/pull/2932): Applied the same opaque background to the filter-chip menus.

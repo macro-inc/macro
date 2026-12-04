@@ -9,7 +9,7 @@ paths:
   - "js/app/packages/app/component/TeamInviteAcceptance.tsx"
   - "js/app/packages/core/component/RoundPanel.tsx"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(ui): kill roundpanel
@@ -26,7 +26,7 @@ _not recorded_
 
 ## Fix
 
-_not recorded_
+`TeamInviteAcceptance.tsx` switches its invitation card to `Panel` and the change removes `RoundPanel.tsx`. `HotkeyDebugger.tsx` also updates the table header styling.
 
 ## How it was found
 
@@ -34,8 +34,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

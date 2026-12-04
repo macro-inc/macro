@@ -52,7 +52,7 @@ paths:
   - "docs/agent-guide/ai-chat.md"
   - "docs/agent-guide/channels.md"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(agents): stop showing generic tool failures in agent transcripts
@@ -61,29 +61,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Agent transcripts and channel replies showed red generic failure labels or counts on tool rows even when the agent could recover.
 
 ## Root cause
 
-Agent transcripts decorated every failed tool call: a red **Failed** beside
-the row (for example a review tool call), and a red ` · 2 failed` on the
-`Used N tools` summary. A tool failing is usually something the agent
-recovers from, or explains in its reply when it can't. The generic labels
-alarm people without telling them anything they can act on.
+Tool groups, activity summaries, and individual tool rows rendered generic failure decoration directly from tool status.
 
 ## Fix
 
-Only presentation changes. The fold, `ToolUsePart.status`, and the
-`data-tool-status` / `data-status` attributes still carry every failure, and
-existing spans and logs are untouched, so failures stay visible to us.
-
-```
-before                                  after
-Used 74 tools · 2 failed  (red)         Used 74 tools
-  Update draft  Failed    (red)           Update draft      data-tool-status="failed"
-  Workspace activity  Timed out (red)     Workspace activity data-tool-status="failed"
-live line: "A step failed"              live line stays on the previous step
-```
+The agent activity and transcript components suppress generic outcome labels, failure styling, and failed counts. Tool status remains available in the rendered data attributes, and unnamed outcomes do not replace the current activity line.
 
 ## How it was found
 
@@ -91,25 +77,8 @@ _not recorded_
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `apps/web/src/features/agent-activity/agent-activity.test.tsx`
-- `apps/web/src/features/agent-activity/agent-typing.test.tsx`
-- `apps/web/src/features/agent-activity/core/unnamed-outcomes.test.ts`
-- `apps/web/src/features/block-agent/browser-test/README.md`
-- `apps/web/src/features/block-agent/browser-test/activity.browser.e2e.ts`
-- `apps/web/src/features/block-agent/browser-test/channel-reply.browser.e2e.ts`
-- `apps/web/src/features/block-agent/browser-test/channel-reply.html`
-- `apps/web/src/features/block-agent/browser-test/channel-reply.tsx`
-- `apps/web/src/features/block-agent/browser-test/subagent.browser.e2e.ts`
-- `apps/web/src/features/block-agent/component/AgentMessage.test.tsx`
-- `apps/web/src/features/block-agent/component/parts/CodeExecutionToolCall.test.tsx`
-- `apps/web/src/features/block-agent/component/parts/DisplayResultsToolCall.test.tsx`
-- `apps/web/src/features/block-agent/component/parts/MacroToolCall.test.tsx`
-- `apps/web/src/features/block-agent/component/parts/ToolCallPart.test.tsx`
-- `apps/web/src/features/block-agent/state/section-steps.test.ts`
-- `apps/web/src/features/block-agent/ui/ToolCard.test.tsx`
+`apps/web/src/features/block-agent/component/parts/ToolCallPart.test.tsx`, `ui/ToolCard.test.tsx`, and `apps/web/src/features/agent-activity/core/unnamed-outcomes.test.ts` cover the presentation.
 
 ## Prior art
 
-_not recorded_
+None found.

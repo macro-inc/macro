@@ -8,7 +8,7 @@ paths:
   - "infra/stacks/whatsapp-session-service/index.ts"
   - "infra/stacks/whatsapp-session-service/service.ts"
 severity: internal
-source: backfilled
+source: enriched
 ---
 
 # fix(whatsapp-session): depend on the datadog_agent sidecar by its real name
@@ -17,29 +17,24 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+The first development deployment of the session service failed to register its ECS task definition.
 
 ## Root cause
 
-The first dev deploy of whatsapp-session-service failed to register its
-task definition: the service container depended on `datadog-agent`, but
-`withTelemetry` names the sidecar `datadog_agent` (as in every deployed
-task definition).
+`service.ts` depended on `datadog-agent`, while `withTelemetry` named the sidecar `datadog_agent`.
 
 ## Fix
 
-- Depend on `datadog_agent`.
-- Update the stack's config comment: Doppler carries only `DATABASE_URL`,
-  and the service derives the KMS alias from `ENVIRONMENT`.
+Use the actual sidecar name in `infra/stacks/whatsapp-session-service/service.ts`. Update the stack configuration comment to describe the environment-derived KMS alias.
 
 ## How it was found
 
-_not recorded_
+The development task registration failed on the missing dependency container.
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

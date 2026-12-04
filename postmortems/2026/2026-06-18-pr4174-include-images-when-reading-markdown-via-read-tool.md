@@ -9,7 +9,7 @@ paths:
   - "js/app/packages/service-clients/service-cognition/generated/tools/types.ts"
   - "rust/cloud-storage/documents/src/inbound/toolset/read_content.rs"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(ai): include images when reading markdown via Read tool
@@ -18,15 +18,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Images embedded in Markdown were missing from the AI read tool's response.
 
 ## Root cause
 
-_not recorded_
+`MarkdownNode` represented text nodes without variants for embedded images.
 
 ## Fix
 
-_not recorded_
+`read_content.rs` makes `MarkdownNode` a tagged enum and converts `NewMdNode` variants into generic nodes, image URLs, or stored-image IDs. The tool response can now describe images alongside text.
 
 ## How it was found
 
@@ -34,8 +34,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+- [#2796](https://github.com/macro-inc/macro/pull/2796): Added missing document comments to the same read-content tool.

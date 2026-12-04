@@ -24,7 +24,7 @@ paths:
   - "packages/sdk/generated/storage/types.gen.ts"
   - "packages/sdk/specs/storage.json"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(calendar): show busy-only teammates' out-of-office without titles
@@ -33,15 +33,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+The team calendar's out-of-office overlay was empty in production.
 
 ## Root cause
 
-_not recorded_
+In `calendar_events/src/outbound/pg_team/ooo.rs`, the query required an explicit all-details sharing row. Users with no row defaulted to busy-only and were excluded.
 
 ## Fix
 
-The repository query now `LEFT JOIN`s the sharing row, treats a missing row as `busy_only` (the same rule the team projection queries in `pg_team.rs` use), drops only `none`, and selects the title only for `all`. The web overlay already fell back to "Out of office" when the title is missing. It now also marks those items as a `busy` projection instead of `details`.
+Left-join sharing settings and include busy-only out-of-office blocks with a generic label. Return titles only for all-details sharing and represent title-free blocks as busy in `use-team-ooo.ts`.
 
 ## How it was found
 
@@ -49,8 +49,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+Update repository coverage in `crates/calendar_events/src/outbound/pg/test.rs`.
 
 ## Prior art
 
-_not recorded_
+- [#7741](https://github.com/macro-inc/macro/pull/7741): Introduced the explicit all-details requirement that emptied the overlay under default settings.

@@ -16,7 +16,7 @@ paths:
   - "rust/cloud-storage/search_processing_service/src/domain/service/test.rs"
   - "rust/cloud-storage/search_processing_service/src/main.rs"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(sps): background backfill so it doesn't time out at the ALB
@@ -25,15 +25,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Full-corpus search backfills could disconnect and stop partway through the corpus.
 
 ## Root cause
 
-_not recorded_
+The search processing service ran the drain inline in the POST handler. It outlasted the load balancer's 60-second idle timeout, and dropping the request also dropped the drain future.
 
 ## Fix
 
-Full-corpus SPS backfills run inline in the request handler and take minutes — well past the 60s ALB idle timeout — so the connection drops, axum drops the future, and the orchestrator dies mid-corpus. Each POST `/internal/backfill/*` now spawns the drain onto a tokio task and returns `202 Accepted` with a job id; clients poll `GET /internal/backfill/{job_id}` for progress, and a graceful shutdown signal fires every tracked `CancellationToken` so drains stop between pages instead of being killed mid-publish.
+`api/internal/backfill.rs` starts a background Tokio task and returns HTTP 202 with a job ID. The new status route reports progress, and shutdown uses cancellation tokens to stop drains between pages.
 
 ## How it was found
 
@@ -41,8 +41,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

@@ -9,7 +9,7 @@ paths:
   - "js/app/packages/core/component/AI/component/tool/Search.tsx"
   - "js/app/packages/queries/channel/channel-messages.ts"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(channel): prevent empty-list flash when navigating to a message
@@ -18,15 +18,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Jumping to an unloaded channel message could flash an empty list and clear the pending highlight.
 
 ## Root cause
 
-_not recorded_
+Changing the channel message query to a centered page dropped the previous data before the new page loaded.
 
 ## Fix
 
-Adds `keepPreviousData` to the channel messages query so navigating to an unloaded message keeps the prior page visible while the centered page loads, instead of flashing the list empty and clearing the pending message selection (the placeholder is scoped to the same channel so switching channels never shows another channel's pages). This makes the highlight re-assert `createEffect` redundant, so it's removed, and search channel-message hits now route through `navigateToChannelMessage` to match the reference-click path.
+The messages query uses previous data as a placeholder only for the same channel. `Channel.tsx` removes the highlight reassertion effect, and search hits use `navigateToChannelMessage`.
 
 ## How it was found
 
@@ -34,8 +34,9 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+- [#3897](https://github.com/macro-inc/macro/pull/3897): Added the highlight reassertion this change removes.
+- [#3093](https://github.com/macro-inc/macro/pull/3093): Addressed empty channel lists in the load-around path.

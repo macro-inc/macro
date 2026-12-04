@@ -9,7 +9,7 @@ paths:
   - "rust/cloud-storage/ai/src/tool/tool_loop/chat/test.rs"
   - "rust/cloud-storage/ai/src/types/providers/openai/message.rs"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(ai): tool error handling
@@ -22,11 +22,11 @@ _not recorded_
 
 ## Root cause
 
-_not recorded_
+`chat/agent.rs` and the OpenAI message converter used separate paths to represent tool failures.
 
 ## Fix
 
-_not recorded_
+The agent records tool execution failures while assembling tool responses and conversation messages. `openai/message.rs` uses the error description in the converted tool message.
 
 ## How it was found
 
@@ -34,8 +34,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+`rust/cloud-storage/ai/src/tool/tool_loop/chat/test.rs` updates the tool failure expectation.
 
 ## Prior art
 
-_not recorded_
+None found.

@@ -11,7 +11,7 @@ paths:
   - "crates/email_db_client/src/user_history.rs"
   - "crates/email_db_client/src/user_history/test.rs"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(email-search): drop discarded drafts from email search results
@@ -20,18 +20,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Discarded Outlook drafts appeared in email search, where opening the hit could show a missing-file page.
 
 ## Root cause
 
-After a user discarded an Outlook draft, the draft still came up in email search, and clicking the result opened the "Whoops! It doesn't look like a file exists at this link" page.
-
-Discarding an Outlook draft keeps its message row as a `provider_missing` tombstone. The thread view and the thread lookup behind it already hide those rows, so a thread whose only message is the discarded draft opens as not found. Search keeps an email hit only when `get_thread_summary_info` returns its thread, and that query still counted the tombstone. So the hit stayed in results and led to a 404. The same tombstone also kept a thread with a discarded reply draft marked as a draft in search. Gmail deletes discarded drafts outright, so it was not affected.
+Thread summary queries still used provider-missing draft rows retained as tombstones, even though thread reads excluded them.
 
 ## Fix
 
-- `email_db_client::user_history::get_thread_summary_info` skips tombstoned drafts (`is_draft AND provider_missing`) in its latest-message, earliest-message and `is_draft` reads. This is the predicate the thread view already uses (`email_pg_repo/thread.rs`, `messages/get_parsed.rs`). A thread holding only a discarded draft is now dropped from search results. A thread with a discarded reply stays listed and no longer reads as a draft.
-- Adds one regression test to the existing `user_history` tests, and regenerates the `.sqlx` entry for the changed query.
+In `email_db_client/src/user_history.rs`, `get_thread_summary_info` excludes tombstoned drafts from its latest, earliest, and draft-state reads. Search summary data now matches thread visibility.
 
 ## How it was found
 
@@ -39,8 +36,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+`email_db_client/src/user_history/test.rs` covers discarded drafts in thread summaries.
 
 ## Prior art
 
-_not recorded_
+None found.

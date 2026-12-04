@@ -13,7 +13,7 @@ paths:
   - "packages/teammate/behavior/capabilities/calls/test/pi-brain.test.ts"
   - "packages/teammate/behavior/prompt/test/__snapshots__/prompts.test.ts.snap"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(teammate): a call's brain reads its jobs, and hand-offs start at once
@@ -22,29 +22,24 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+An agent on a call could not reliably answer questions about an in-flight job and could tell its caller that a handoff must wait until the call ended.
 
 ## Root cause
 
-Asked mid-call how a job was going, a teammate had no way to look and improvised a shell command that timed out. The call rules also said handed-off work runs "after the call", which stopped being true once jobs got their own pool: the teammate told its owner the wrong thing, wrote it into the task, and the job then held itself until the call ended.
+`brain.ts` had no tool to read `work.inFlight`, and the handoff instructions still described the older after-call behavior.
 
 ## Fix
 
-- `job_status`, a new tool on the call's brain, reads the jobs in flight (`work.inFlight`, the same text `listLater` gives a wake).
-- The `hand_off` tool and `calls/rules.md` say the job starts now, outside the call, and never waits for it; the tool's answer names the job id and says it started.
-- Every tool the call's brain runs, its shell included, is a `call.brain.tool` span with the tool name and outcome.
-- `DESIGN.md` and the prompt snapshot follow.
+`brain.ts` adds `job_status` and reports that `hand_off` starts the job immediately. `calls/rules.md` matches that behavior, and `context/voice.ts` traces tool outcomes.
 
 ## How it was found
 
-_not recorded_
+The PR body describes a mid-call status question that led to a timed-out shell command.
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `packages/teammate/behavior/capabilities/calls/test/pi-brain.test.ts`
+`calls/test/pi-brain.test.ts` covers job status and handoff behavior, and the prompt snapshot reflects the instructions.
 
 ## Prior art
 
-_not recorded_
+- [#13450](https://github.com/macro-inc/macro/pull/13450): Adjusted the same call handoff workflow.

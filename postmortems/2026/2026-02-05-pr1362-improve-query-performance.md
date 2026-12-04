@@ -59,7 +59,7 @@ paths:
   - "rust/cloud-storage/soup/src/outbound/pg_soup_repo/unexpanded/by_cursor.rs"
   - "rust/cloud-storage/soup/src/outbound/pg_soup_repo/unexpanded/by_ids.rs"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(soup): Improve query performance
@@ -68,28 +68,24 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+The expanded Soup cursor query took about 1.2 seconds for a large account, and equal timestamps could produce inconsistent pagination.
 
 ## Root cause
 
-_not recorded_
+`expanded_generic_cursor_soup` joined full item details before limiting its results. Cursor queries used `updated_at` as the secondary sort key, which could tie again.
 
 ## Fix
 
-This PR optimizes the `expanded_generic_cursor_soup` query for better performance and fixes the sort tiebreaker to use item ID instead of `updated_at` for deterministic pagination.
-
-**Performance Impact:** Reduces query time for large accounts (e.g., Jacob's) from ~1200ms to ~300ms.
+The expanded query uses a `TopItems` CTE to filter and limit rows before joining the full details. It also changes the access grant lookup to `ANY(ARRAY(...))`. Expanded, unexpanded, and dynamic queries order equal sort timestamps by item ID.
 
 ## How it was found
 
-_not recorded_
+The PR records a query measurement of about 1.2 seconds before the change and 300 ms afterward.
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `rust/cloud-storage/soup/src/outbound/pg_soup_repo/expanded/tests.rs`
+`rust/cloud-storage/macro_db_client/fixtures/expanded_cursor_soup_exhaustive.sql` adds cases for access isolation, deleted items, nested projects, task status, sort methods, and pagination. `sorting_expanded_items.sql` updates the expected equal-timestamp ordering.
 
 ## Prior art
 
-_not recorded_
+None found.

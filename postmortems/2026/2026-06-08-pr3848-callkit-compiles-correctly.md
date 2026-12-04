@@ -7,7 +7,7 @@ crates: []
 paths:
   - "js/app/tauri/callkit_plugin/ios/Sources/CallKitPlugin.swift"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(ios): callkit compiles correctly
@@ -16,15 +16,17 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+The iOS CallKit plugin failed to compile with its initializer at the previous
+visibility.
 
 ## Root cause
 
-_not recorded_
+`initPlugin` in `CallKitPlugin.swift` had default Swift visibility.
 
 ## Fix
 
-_not recorded_
+`js/app/tauri/callkit_plugin/ios/Sources/CallKitPlugin.swift` declares `initPlugin()`
+public. That exposes the plugin entry point to its caller.
 
 ## How it was found
 
@@ -32,8 +34,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

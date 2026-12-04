@@ -11,7 +11,7 @@ paths:
   - ".github/workflows/code-check-cloud-storage.yml"
   - ".github/workflows/reusable-deploy-service.yml"
 severity: ci
-source: backfilled
+source: enriched
 ---
 
 # fix: deploy generic service
@@ -24,11 +24,11 @@ _not recorded_
 
 ## Root cause
 
-_not recorded_
+The cloud-storage deployment and preview workflows still invoked the previous Lambda build script, and affected-service detection did not match the Nix script path.
 
 ## Fix
 
-_not recorded_
+The deployment and preview actions build Lambda artifacts with `build-cloud-storage-lambdas-nix.sh` and extract the archive into the cloud-storage workspace. `reusable-deploy-service.yml` uses the same build script, and affected-service and CI path filters include it.
 
 ## How it was found
 
@@ -36,8 +36,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+`.github/workflows/code-check-cloud-storage.yml` includes changes to the Nix Lambda build script in its path filter.
 
 ## Prior art
 
-_not recorded_
+None found.

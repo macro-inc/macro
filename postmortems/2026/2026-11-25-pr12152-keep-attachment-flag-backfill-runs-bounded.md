@@ -13,7 +13,7 @@ paths:
   - "services/email_service/src/bin/backfill_attachment_flags/config.rs"
   - "services/email_service/src/bin/backfill_attachment_flags/process.rs"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(email): keep attachment flag backfill runs bounded
@@ -22,19 +22,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+A per-mailbox attachment flag backfill could scan the full attachment table. A heap-block run could continue beyond its intended slice.
 
 ## Root cause
 
-`backfill_attachment_flags` has two paths. The block pass walks `email_attachments` in heap order. The per-mailbox path (`MACRO_IDS`) flags one mailbox per statement. Two problems:
-
-- **The per-mailbox path read the whole table.** It joined a mailbox's messages to `email_attachments` directly. The planner sizes a mailbox at the table's average messages per link, so on a large table it planned a hash join over a sequential scan of `email_attachments`. One small mailbox cost a full pass over the table, which the block pass exists to avoid.
-- **A block pass could not stop on its own.** A run limited to its first slice relied on the operator stopping the process by signal. A background process can ignore that signal, and the run then goes on past the slice.
+The mailbox join could plan a full hash scan, and block runs relied on an external stop signal.
 
 ## Fix
 
-- **Per-mailbox UPDATE.** It now drives from the mailbox's messages, behind an `OFFSET 0` fence so the planner can't flatten them into a join. A `LATERAL` subquery aggregates each message's attachments through `idx_email_attachments_message_id`. The plan is a lookup per message whatever the row estimate. The thread-count cap and the timeouts are unchanged.
-- **`END_BLOCK`.** It bounds the block pass. The walk stops before that block, then prints the `START_BLOCK` to continue from. The util refuses `END_BLOCK` when it is not after `START_BLOCK`, and together with `MACRO_IDS`.
+Drive indexed attachment aggregation from the selected mailbox's messages in `email_db_client/src/threads/update.rs`. Add an `END_BLOCK` boundary and report the next block for resumption.
 
 ## How it was found
 
@@ -42,8 +38,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+- [#12050](https://github.com/macro-inc/macro/pull/12050): Introduced the block-batched attachment flag backfill.

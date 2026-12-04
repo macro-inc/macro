@@ -11,7 +11,7 @@ paths:
   - "services/authentication_service/src/api/login/sso/tests.rs"
   - "services/authentication_service/src/api/oauth2/test.rs"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(auth): allow OAuth callbacks to www.macro.com
@@ -20,24 +20,18 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Connecting Gmail or Calendar from the www production host could fail with an error that
+the original URL was disallowed.
 
 ## Root cause
 
-_not recorded_
+`is_allowed_original_url` matched the apex production host but omitted the exact www
+host used in the callback.
 
 ## Fix
 
-Connecting Gmail/calendar from `https://www.macro.com` returns to `/app/inbox-link-callback` on that host, but the OAuth callback rejected it with `provided original_url is not allowed`.
-
-Add the exact HTTPS `www.macro.com` host to the existing redirect allowlist. Regression coverage checks raw and encoded callback URLs, while continuing to reject HTTP and lookalike domains. This also covers the shared SSO validator.
-
-Task: https://macro.com/app/task/01a13b63-ac2d-7afd-82ce-ab3f52b11b10
-
-Validation:
-- `cargo test -p authentication_service`, with `SQLX_OFFLINE` unset.
-- `just check`.
-- Real Google consent was not exercised; the callback URL validation is covered directly by service tests.
+`services/authentication_service/src/api/login/sso.rs` adds the HTTPS www host to the
+shared redirect allowlist. The OAuth callback and SSO paths use that validator.
 
 ## How it was found
 
@@ -45,10 +39,11 @@ _not recorded_
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `services/authentication_service/src/api/login/sso/tests.rs`
+`services/authentication_service/src/api/oauth2/test.rs` and
+`src/api/login/sso/tests.rs` cover accepted callback destinations, raw and encoded
+input, and rejected HTTP or lookalike hosts.
 
 ## Prior art
 
-_not recorded_
+- [#5108](https://github.com/macro-inc/macro/pull/5108): Adds the original URL allowlist.
+- [#5568](https://github.com/macro-inc/macro/pull/5568): Also validates the original URL before redirecting.

@@ -12,7 +12,7 @@ paths:
   - "apps/web/src/features/email-message/views/email-message.tsx"
   - "docs/agent-guide/calendar.md"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(email): return focus to the attachment chip when the calendar file dialog closes
@@ -21,15 +21,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Closing an email's calendar attachment dialog left keyboard focus on the page body.
 
 ## Root cause
 
-_not recorded_
+The dialog opened without a trigger element for its default focus restoration to target.
 
 ## Fix
 
-Closing the calendar file dialog (Close, Escape, or dismissing the phone drawer) left focus on the page body, because the dialog opens without a trigger and Kobalte returns focus to the trigger. The attachment chip now passes itself to its click handler and the dialog focuses it on close, as `MediaViewerDialog` does with its opener; `Open in calendar` keeps closing the dialog without pulling focus back to the email.
+The attachment pill passes its element to the open handler. `calendar-file-preview.tsx` returns focus to that chip on dismissal and skips restoration when opening Calendar.
 
 ## How it was found
 
@@ -37,10 +37,8 @@ _not recorded_
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `apps/web/src/features/email-message/views/email-message.test.tsx`
+`apps/web/src/features/email-message/views/email-message.test.tsx` covers the calendar attachment interaction.
 
 ## Prior art
 
-_not recorded_
+- [#8650](https://github.com/macro-inc/macro/pull/8650): introduced the calendar attachment preview being dismissed.

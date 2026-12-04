@@ -10,7 +10,7 @@ paths:
   - "tooling/xtask/crates/xtask_local/src/local/stage.rs"
   - "tooling/xtask/crates/xtask_local/src/local/stage/test.rs"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(local): fix screen tearing on terminal resize
@@ -19,15 +19,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Resizing the terminal while a local startup spinner was active could tear the screen.
 
 ## Root cause
 
-_not recorded_
+The old spinner path depended on in-place completion and on progress-row clearing that miscounted wrapped width during resize.
 
 ## Fix
 
-_not recorded_
+`xtask_local/Cargo.toml` requires the progress library version with the clearing fix, and `local/stage.rs` caps the spinner draw width. Completion clears the spinner and prints a regular scrollback line.
 
 ## How it was found
 
@@ -35,8 +35,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+`tooling/xtask/crates/xtask_local/src/local/stage/test.rs` checks capped width on wide terminals and width tracking on narrow terminals.
 
 ## Prior art
 
-_not recorded_
+None found.

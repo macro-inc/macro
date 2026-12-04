@@ -7,7 +7,7 @@ crates: []
 paths:
   - "js/app/packages/core/component/LexicalMarkdown/component/menu/EmojiMenu.tsx"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(md): add space escaping to inline md emoji picker
@@ -20,11 +20,14 @@ _not recorded_
 
 ## Root cause
 
-_not recorded_
+The inline markdown emoji menu had no state for distinguishing a space in a query from
+spaces used to leave the menu.
 
 ## Fix
 
-_not recorded_
+`js/app/packages/core/component/LexicalMarkdown/component/menu/EmojiMenu.tsx` tracks
+consecutive spaces and resets the state when text changes. The space handler closes at
+the start or on a third consecutive space, and otherwise lets the key through.
 
 ## How it was found
 
@@ -32,8 +35,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

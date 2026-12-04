@@ -9,7 +9,7 @@ paths:
   - "js/app/packages/block-email/component/FromInboxSelector.tsx"
   - "js/app/packages/core/component/RecipientSelector.tsx"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(email): polish the mobile reply input
@@ -18,15 +18,23 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+In the mobile email reply composer, expanded recipient fields and CC/BCC controls
+overflowed and collided with the reply button. The collapsed recipient editor was also
+hard to use.
 
 ## Root cause
 
-_not recorded_
+The expanded recipient block kept a full-width layout, and its flex rows could not
+shrink. The recipient selector also hid its extra-recipient affordance when recipients
+were already present.
 
 ## Fix
 
-Polishes the mobile email reply input: the expanded recipients block was fixed at full width and couldn't shrink, so the from/to fields and cc/bcc buttons overflowed off-screen and collided with the reply button. Let the rows shrink and truncate, align the from/to/cc labels to one column, surface the "select more recipients" affordance on mobile (the input was otherwise an invisible target), and reduce the cramped collapsed summary to a single edit button on mobile.
+`js/app/packages/block-email/component/BaseInput.tsx` lets recipient rows shrink and
+truncate, aligns their labels, and uses one collapsed edit button on mobile.
+`FromInboxSelector.tsx` constrains the sender trigger, and
+`js/app/packages/core/component/RecipientSelector.tsx` makes the extra-recipient
+affordance visible on mobile.
 
 ## How it was found
 
@@ -34,8 +42,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

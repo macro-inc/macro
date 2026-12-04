@@ -17,7 +17,7 @@ paths:
   - "docs/agent-guide/navigation.md"
   - "docs/agent-guide/tasks.md"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(projects): open a database row from Referenced by at the row
@@ -26,17 +26,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Opening a database row from a project's Referenced By list opened the database without locating the row.
 
 ## Root cause
 
-Opening a database row from a project's **Referenced by** opened its database but not the row. `openWithSplit` drops a content's `params`. An in-place open can't reach the database through its block handle either, because the orchestrator deregisters a block opened in place over the project pane right after it mounts, while the block stays on screen.
+`openWithSplit` dropped content parameters, and the in-place open could lose its registered block handle before targeting the row.
 
 ## Fix
 
-- The database route search (`database-detail`) and a database link's query keys (`DATABASE_LINK_PARAMS`) take `rowId` beside `tableId` and `viewId`. When the route names a row, the database selects its table and shows the row through the path a related-record link takes (`openRelated`). The row is highlighted where the table shows it, or opened as a record when the view doesn't show it. The route then clears, so a reload doesn't reopen it. A row that no longer exists leaves the table open. A shared `/app/database/<id>?tableId=…&rowId=…` link opens at the row as well.
-- Referenced by opens a database row through that route search, so it lands on the row in place (a click on desktop, every tap on a phone), in a new split, and in a split already showing the database.
-- The agent guides (databases, navigation, tasks) describe the row link.
+`database-route.ts` carries the row ID in validated route search. The database consumes it through the related-record path, and `open-project-reference.ts` uses the route for both in-place and split opens.
 
 ## How it was found
 
@@ -44,12 +42,8 @@ _not recorded_
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `apps/web/src/components/app/split-layout/split-router/legacy-route.test.ts`
-- `apps/web/src/features/block-database/primitives/view-selection.test.ts`
-- `apps/web/src/features/projects/open-project-reference.test.ts`
+`apps/web/src/features/projects/open-project-reference.test.ts`, `apps/web/src/features/block-database/primitives/view-selection.test.ts`, and `apps/web/src/components/app/split-layout/split-router/legacy-route.test.ts` cover row routing and selection.
 
 ## Prior art
 
-_not recorded_
+- [#10767](https://github.com/macro-inc/macro/pull/10767): Added route support for opening a specific database table or view.

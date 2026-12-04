@@ -17,7 +17,7 @@ paths:
   - "crates/channels/src/outbound/pg_channels_repo/tests.rs"
   - "crates/teams/src/outbound/team_repo/test.rs"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(channels): create team channel with auto join adds team members
@@ -26,15 +26,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+The event for a newly created auto-join team channel could omit current team members.
 
 ## Root cause
 
-_not recorded_
+The create flow built the event's participant list separately from the repository operation that added channel participants.
 
 ## Fix
 
-_not recorded_
+Return a `CreatedChannel` containing the channel ID and complete active participant list from the repository. Use those returned participant IDs when emitting the creation event.
 
 ## How it was found
 
@@ -42,10 +42,8 @@ _not recorded_
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `crates/channels/src/outbound/pg_channels_repo/tests.rs`
+Add `create_auto_join_team_channel_event_includes_current_team_members` in `crates/channels/src/domain/service/test.rs` and update the channel repository tests.
 
 ## Prior art
 
-_not recorded_
+None found.

@@ -7,7 +7,7 @@ crates: []
 paths:
   - "js/app/packages/queries/soup/recently-viewed.ts"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(soup): exclude foreign entities from recently-viewed Cmd-K menu
@@ -16,15 +16,17 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Command-K's recently viewed menu listed foreign entities it could not open.
 
 ## Root cause
 
-_not recorded_
+The global recently viewed Soup arguments excluded calls and companies but had no
+foreign-entity exclusion.
 
 ## Fix
 
-Foreign entities (today only GitHub PRs) leak into the Cmd-K recently-viewed menu, which can't navigate to them yet, so they're just noise. This adds a foreign-entity filter matching the nil UUID to the global recently-viewed-at soup call, excluding them all. Temporary, mirroring #3876 — remove once Cmd-K supports foreign entities.
+`js/app/packages/queries/soup/recently-viewed.ts` adds a foreign-entity ID filter with
+`NIL_UUID`. It also uses that constant for the existing exclusions.
 
 ## How it was found
 
@@ -32,8 +34,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+- [#3876](https://github.com/macro-inc/macro/pull/3876): Uses the same temporary foreign-entity exclusion.

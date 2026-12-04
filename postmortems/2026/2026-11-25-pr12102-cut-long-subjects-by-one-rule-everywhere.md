@@ -17,7 +17,7 @@ paths:
   - "apps/web/tests/email-e2e/states-organise-title.spec.ts"
   - "docs/agent-guide/email.md"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(email): cut long subjects by one rule everywhere
@@ -26,25 +26,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Long email subjects could occupy much of the open thread and wrap across many lines in a mention. Single-line compose fields could clip without an ellipsis.
 
 ## Root cause
 
-A long email subject was cut differently in each place, or not at all. The open
-thread's title had no line limit, so a 400-character subject held 6 lines above
-the messages on a desktop (8 in a reading pane) and 11 on a phone. An email
-mentioned in a message or a task wrapped over 4 to 10 lines. The one-line
-subject fields cut the subject with no sign that there was more.
+Thread, chip, and compose components used different overflow rules, and the thread title had no line limit.
 
 ## Fix
 
-One rule, by what the subject is in that place:
-
-| Place | Rule |
-| --- | --- |
-| Title of an open thread | At most three lines, then an ellipsis and a Show full subject button |
-| Row, label, chip, notification | One line with an ellipsis (already so, except the email mention) |
-| Subject field | The value is never cut; a one-line field ends in an ellipsis |
+`email-thread-title.tsx` clamps the thread title to three lines and offers Show full subject when needed. Mention and compose surfaces apply the appropriate single-line ellipsis treatment.
 
 ## How it was found
 
@@ -52,12 +42,8 @@ _not recorded_
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `apps/web/tests/email-e2e/ledger/manifest/organise.ts`
-- `apps/web/tests/email-e2e/ledger/proofs.tsv`
-- `apps/web/tests/email-e2e/states-organise-title.spec.ts`
+`apps/web/tests/email-e2e/states-organise-title.spec.ts` covers the thread title.
 
 ## Prior art
 
-_not recorded_
+None found.

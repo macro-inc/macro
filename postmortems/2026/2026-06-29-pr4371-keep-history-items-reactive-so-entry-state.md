@@ -7,7 +7,7 @@ crates: []
 paths:
   - "js/app/packages/app/component/split-layout/history.ts"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(split-layout): keep history items reactive so entry-state capture isn't skipped
@@ -16,15 +16,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Going back in split history could restore an empty search or lose other saved entry state after several navigations.
 
 ## Root cause
 
-_not recorded_
+In `split-layout/history.ts`, `createHistory` mutated its items array in place while the index was reactive. A store reader could see a live index against stale length, causing `captureCurrentEntryState` to exit early.
 
 ## Fix
 
-`createHistory` kept `index` in a signal but `items` as an in-place-mutated array. Since `SplitState.history` lives in the splits store, in-place mutations were invisible to store readers — `split.history.items.length` read stale (stuck at the seed length) while the `index` signal tracked live, so after enough navigations `index` exceeded the stale length and `captureCurrentEntryState`'s `idx >= items.length` guard started bailing, dropping per-entry state (e.g. search text) so it restored empty on back navigation. Store `items` in a signal with immutable updates so `index` and `items` stay consistent for store readers.
+History items now live in a signal with immutable updates. The implementation batches related item and index writes so readers can capture the current entry state.
 
 ## How it was found
 
@@ -32,8 +32,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+- [#4353](https://github.com/macro-inc/macro/pull/4353): Addressed split navigation synchronization using the same history state.

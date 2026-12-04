@@ -7,7 +7,7 @@ crates: []
 paths:
   - "rust/cloud-storage/macro_db_client/migrations/20251202193438_email_message_names.sql"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(macrodb): Remove backfill operation from db migration
@@ -16,32 +16,24 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+The email name migration caused locks while updating messages in production, and the run was canceled.
 
 ## Root cause
 
-_not recorded_
+The migration `20251202193438_email_message_names.sql` ran two bulk updates copying names from `email_contacts` into message and recipient rows with empty name columns.
 
 ## Fix
 
-Updating the db migration for the changes I just merged to not perform the backfill as a sql update operation.
-
-While this works fine in dev and locally, the scale of prod results in a bunch of locks while the large amount of messages are updating.
-
-We don't even _need_ to backfill this stuff, as all the logic for fetching contact names is a coalesce on the email_contacts table anyway. The backfill was just putting what was already in email_contacts into the email_message / email_recipients table.
-
-I ran the old migration in dev already so i'll manually revert the changes it made, update the `_sqlx_migrations` table accordingly, and rerun this new migration.
-
-The prod one I cancelled midway through so it effectively didn't run, so no changes are needed there.
+Remove both backfill updates and keep the column additions. Contact-name reads already fall back to `email_contacts`, so existing names can still be resolved.
 
 ## How it was found
 
-_not recorded_
+Locks were observed during the production migration run.
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

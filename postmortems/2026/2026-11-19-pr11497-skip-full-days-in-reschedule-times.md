@@ -13,7 +13,7 @@ paths:
   - "crates/calendar_scheduling/src/outbound/postgres.rs"
   - "crates/calendar_scheduling/src/outbound/postgres/test.rs"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(calendar): skip full days in reschedule times
@@ -22,20 +22,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Reschedule could offer times on a day already at its daily booking limit, and selecting one returned a conflict.
 
 ## Root cause
 
-The replacement times offered for a reschedule ignored the booking link's daily limit. A day that was already full still offered times, and the move then refused them with a conflict.
+The `replacement_slots` path checked time availability without using the daily count that `move_booking` enforced.
 
 ## Fix
 
-- `domain/service.rs`: `replacement_slots`, which backs the booker's reschedule page, the host's reschedule slots and the AI tool, skips a schedule-local day the shared daily count says is full. It uses the same count as the booking page and `move_booking`, on the same day bounds (`day_bounds(&record.schedule, date)`) and the booking's snapshot limit (`record.event.daily_limit`), as the move does. The booking being moved never takes a place from itself, so its own day stays open to it.
-- `domain/ports.rs` and `outbound/postgres.rs`: `daily_bookings` gains `exclude` (the booking being moved), which goes to the existing `count_daily_bookings`. Booking-page slot listing passes `None` as before.
-- Tests:
-  - Service: a full day offers no replacement times, though it did before it filled, and refuses the move. The booking's own day still offers times. This fails without the check.
-  - Storage: a move excluded from the count takes no place on either of its days.
-- README: one sentence on reschedule times.
+Skip full schedule-local days in replacement slot generation using the existing daily count and booking limit. Add an exclusion to the count port for the booking being moved.
 
 ## How it was found
 
@@ -43,8 +38,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+Add full-day and self-exclusion tests in `crates/calendar_scheduling/src/domain/service/test.rs` and `outbound/postgres/test.rs`.
 
 ## Prior art
 
-_not recorded_
+- [#11483](https://github.com/macro-inc/macro/pull/11483): Earlier change to daily count semantics for pending reschedules.

@@ -10,7 +10,7 @@ paths:
   - "apps/web/src/lib/core/util/imageProxy.test.ts"
   - "apps/web/src/lib/core/util/imageProxy.ts"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(markdown): load static-file images directly, not through the proxy
@@ -19,15 +19,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Images uploaded in the task composer could show as missing when the saved task was reopened.
 
 ## Root cause
 
-_not recorded_
+The restored Markdown image loaded through a proxy that requires a session cookie, but its anonymous cross-origin request omitted credentials.
 
 ## Fix
 
-Images added in the task composer reach the server as Markdown and come back as URL images, and since #8927 those load through the image proxy, which needs a session cookie that the markdown `` (`crossorigin="anonymous"`) never sends, so the task shows "This image could not be found" even after a reload. Static files are public and send their own CORS headers, so they now load directly, which also repairs existing tasks without rewriting their content. External markdown images fail the same way; fixing those needs credentialed loads checked on native and signed-out pages, so that is left for a follow-up.
+Identify the app's static-file URLs in `imageProxy.ts` and load them directly using the file service's CORS support. Stored Markdown can remain unchanged.
 
 ## How it was found
 
@@ -35,10 +35,8 @@ _not recorded_
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `apps/web/src/lib/core/util/imageProxy.test.ts`
+Added coverage in `lib/core/util/imageProxy.test.ts`.
 
 ## Prior art
 
-_not recorded_
+- [#8927](https://github.com/macro-inc/macro/pull/8927): Routed remote Markdown images through the proxy that the static-file path now bypasses.

@@ -15,7 +15,7 @@ paths:
   - "js/app/packages/queries/channel/channel-attachments.ts"
   - "js/app/packages/queries/channel/tests/channel-attachments.test.ts"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(channels): virtualize media gallery and refactor attachment entity resolution
@@ -24,15 +24,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Large channel media galleries loaded too many tiles at once. Document attachment lookup could also reach unrelated entity types.
 
 ## Root cause
 
-_not recorded_
+`MediaGallery` rendered a non-virtualized grid, and the attachment Soup query did not restrict unreferenced entity types.
 
 ## Fix
 
-This PR improves performance and UX for channels with large numbers of attachments by virtualizing the media gallery grid and refactoring how document attachments are resolved and displayed.
+Use a row-based virtual gallery with width-dependent columns and prefetch near the end. `ChannelAttachmentEntitySection.tsx` compiles a query from attached entity IDs and excludes entity types absent from the list.
 
 ## How it was found
 
@@ -40,10 +40,8 @@ _not recorded_
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `js/app/packages/queries/channel/tests/channel-attachments.test.ts`
+Updated the attachment query test in `queries/channel/tests/channel-attachments.test.ts` for the changed paging defaults.
 
 ## Prior art
 
-_not recorded_
+None found.

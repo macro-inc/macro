@@ -26,7 +26,7 @@ paths:
   - "rust/cloud-storage/notification_service/src/main.rs"
   - "rust/cloud-storage/properties_service/src/api/context.rs"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(notif): empty digest and comms data race
@@ -35,22 +35,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Digest processing could send an empty notification when all entries failed to deserialize. Channel invite notifications also used an incorrect message count.
 
 ## Root cause
 
-_not recorded_
+The digest did not guard against losing every entry at deserialization. The channel message lookup used existence-style logic capped at one where the invite path needed the real count.
 
 ## Fix
 
-This PR fixes a bug where if all deserializations fail for a digest it could send an empty digest.
-
-Then we also fix a data race bug in the comms service which was incorrectly checking for the wrong number of messages when sending an invite notif
-
-- **dont send empty digest**
-- **fix race with invite**
-- **add tests**
-- **rename function**
+Skip sending when the decoded digest is empty. Rename the comms lookup to `get_channel_message_count` and remove the cap so invite logic can use the actual total. The changes also share the `SqsQueue` adapter.
 
 ## How it was found
 
@@ -58,8 +51,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+Tests in `comms_db_client/src/messages/get_count/test.rs` check empty and one-message channels, counts above one, and inclusion of deleted messages. The diff also adds invite notification tests in `comms_service/src/notification/test.rs`.
 
 ## Prior art
 
-_not recorded_
+None found.

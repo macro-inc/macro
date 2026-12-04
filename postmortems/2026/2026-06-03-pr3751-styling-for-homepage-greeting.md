@@ -7,7 +7,7 @@ crates: []
 paths:
   - "js/app/packages/app/component/home/home.tsx"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(style): styling for homepage greeting
@@ -24,7 +24,7 @@ _not recorded_
 
 ## Fix
 
-_not recorded_
+`HomeContent` in `home.tsx` uses sentence case for the time-dependent greeting. Its heading switches from medium-weight serif styling to the default font at normal weight.
 
 ## How it was found
 
@@ -32,8 +32,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

@@ -15,7 +15,7 @@ paths:
   - "rust/cloud-storage/search_processing_service/src/domain/service/test.rs"
   - "rust/cloud-storage/search_processing_service/src/outbound/source.rs"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(search): convert documents backfill to keyset pagination
@@ -24,24 +24,24 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+The document search backfill was canceled twice around 250,000 rows into the scan on the streaming replica.
 
 ## Root cause
 
-_not recorded_
+Offset pagination in `get_documents_for_search` became slower as the scan progressed and ultimately exceeded the replica's standby delay.
 
 ## Fix
 
-Offset-based pagination scaled query duration linearly with scan depth, eventually exceeding the streaming-replica's `max_standby_streaming_delay` and cancelling the backfill (~250k rows in, twice in prod). This switches the documents source to a `(createdAt, id)` keyset cursor backed by a new index so page fetches stay O(log n) regardless of depth. Other entities are still on offset and can be migrated separately.
+Switch document pages to an `(updatedAt, id)` cursor and use update timestamps for incremental cutoff filters. Carry the cursor through the backfill service and add the matching concurrent index in `20260520180000_document_updated_at_id_keyset_index.sql`.
 
 ## How it was found
 
-_not recorded_
+The PR body records both replica cancellations and the approximate scan depth.
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

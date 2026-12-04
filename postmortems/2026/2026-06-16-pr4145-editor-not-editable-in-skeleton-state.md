@@ -7,7 +7,7 @@ crates: []
 paths:
   - "js/app/packages/block-md/component/MarkdownEditor.tsx"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(md): editor not editable in skeleton state
@@ -16,15 +16,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+The Markdown editor could accept changes before it finished loading and was still showing its skeleton.
 
 ## Root cause
 
-_not recorded_
+The editability effects in `MarkdownEditor.tsx` used edit or comment permissions without requiring `editorReady()`.
 
 ## Fix
 
-_not recorded_
+Gate both editability assignments on `editorReady()`. Apply the same readiness check to the related editor setup path.
 
 ## How it was found
 
@@ -32,8 +32,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

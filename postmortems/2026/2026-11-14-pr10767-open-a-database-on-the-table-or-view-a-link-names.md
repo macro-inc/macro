@@ -24,7 +24,7 @@ paths:
   - "packages/sdk/src/entities/databases/view.ts"
   - "packages/sdk/tests/databases.test.ts"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(databases): open a database on the table or view a link names
@@ -33,18 +33,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+A link to a database opened its default or remembered tab even when the intended destination was a particular table or view.
 
 ## Root cause
 
-An agent that built a table and views could only link the database, and the database opened on its first tab (often an empty "Table 1") rather than what the agent pointed at.
+SDK table and view URLs lacked location parameters, and web selection did not prioritize them.
 
 ## Fix
 
-- SDK: `DatabaseTable.webUrl()` and `DatabaseView.webUrl()` return the database URL with `tableId` and `viewId`; their JSON carries the link. The databases guide tells agents to link the table or view they built.
-- Web: the database page follows `?tableId=…&viewId=…` over the remembered selection (`followLinkedLocation`); a link without a view keeps the table's remembered view.
-
-The present guidance in #10765 points agents at these links.
+Add table and view IDs to SDK `webUrl()` output. In the web database view, use `followLinkedLocation` to prefer a linked table and view over remembered state.
 
 ## How it was found
 
@@ -52,12 +49,8 @@ _not recorded_
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `apps/web/src/components/app/split-layout/split-router/legacy-route.test.ts`
-- `apps/web/src/features/block-database/primitives/view-selection.test.ts`
-- `packages/sdk/tests/databases.test.ts`
+Cover URLs, route migration, and view selection in `packages/sdk/tests/databases.test.ts`, `legacy-route.test.ts`, and `view-selection.test.ts`.
 
 ## Prior art
 
-_not recorded_
+None found.

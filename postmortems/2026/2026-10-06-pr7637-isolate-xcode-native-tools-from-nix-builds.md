@@ -17,7 +17,7 @@ paths:
   - "nix-support/node_modules-hashes.json"
   - "rust-toolchain.toml"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(ios): isolate Xcode native tools from Nix builds
@@ -26,24 +26,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+iOS builds launched from Nix could select a macOS compiler wrapper, fail to link `libiconv`, or leave Xcode attached to stale Tauri options.
 
 ## Root cause
 
-_not recorded_
+Native builds inherited the Nix compiler and linker context. The CLI and Xcode phase could also resolve Tauri options under different temporary directories.
 
 ## Fix
 
-iOS builds launched from Nix could select the macOS compiler wrapper for iOS dependencies, fail host links with `library not found for -liconv`, or leave Xcode connecting to a stale Tauri options server.
-
-Share Xcode compiler/linker setup between `just ios-dev` and `just ios-build`, keeping frontend/WASM preparation in the original shell and preserving the selected, pinned Rust toolchain. Declare the device Rust target, validate target availability before building, and use a consistent macOS temporary directory for the CLI and Xcode phase. Add `just ios-build --no-update`, retaining the old recipe as a compatibility alias. Preserve all current main-branch WASM preparation steps.
-
-Validation:
-- `just check`, shell syntax checks, Xcode project plist validation, and matching XcodeGen/generated build scripts passed.
-- Checked dev/build/default-feature argument routing, custom ports, and separation of frontend and native environments.
-- Device native libraries and the live Xcode simulator Rust phase previously completed successfully; the native Tauri source and Nix configuration are unchanged by the move to main. Full signed app packaging was not rerun.
-
-These remain local Xcode workflows: fully reproducible release builds also require a pinned Xcode/SDK environment.
+`ios-dev.sh` and `ios-build.sh` share `ios-native-env.sh` to select Xcode tools after frontend and WASM preparation. The helper validates the pinned Rust target and uses a shared macOS temporary directory.
 
 ## How it was found
 
@@ -51,8 +42,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+The helper in `apps/web/scripts/ios-native-env.sh` validates target availability before native compilation.
 
 ## Prior art
 
-_not recorded_
+None found.

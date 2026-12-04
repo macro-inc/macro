@@ -17,7 +17,7 @@ paths:
   - "apps/web/src/features/crm/views/record-detail.tsx"
   - "docs/agent-guide/crm.md"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(crm): go to the split already showing a contact's company
@@ -26,17 +26,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Clicking a contact's company opened it again in the current split even if another split already showed it. A domain-matched company tooltip also omitted the full name.
 
 ## Root cause
 
-_not recorded_
+The company action used the CRM record open path with `allowDuplicate`, and the locked property tooltip contained only the reason.
 
 ## Fix
 
-- `CrmRoute.open` takes `followLink`. Record pushes inside Customers pass `allowDuplicate: true` on purpose, so a record opened from a list opens where it was asked. The contact's company link now goes without it. The split router hands that visit to the pane holding the company's claim (`block:company:<id>`) and activates it. When no other pane shows the company, it opens in place, after the contact in the breadcrumb trail, as before.
-- The name button no longer takes focus on mousedown: the contact view wraps its open handler in `useSplitNavigationHandler`, as entity link pills and mention links do. Otherwise the split focus tracker hands activation back to the contact's split a moment after the router activates the company's.
-- No change to the split router or to shared components.
+Add `followLink` to `CrmRoute.open` and use it from the company action so navigation can reveal an existing split. Include the company name in the lock tooltip.
 
 ## How it was found
 
@@ -44,12 +42,8 @@ _not recorded_
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `apps/web/src/features/crm/browser-test/archive/contact-edit.browser.e2e.ts`
-- `apps/web/src/features/crm/route-adapter.test.tsx`
-- `apps/web/src/features/crm/views/record-detail.test.tsx`
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

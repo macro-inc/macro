@@ -17,7 +17,7 @@ paths:
   - "apps/marketing/src/features/marketing/primitives/createEmailDemoGeneration.ts"
   - "apps/marketing/src/features/setup/components/WelcomeSteps.tsx"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(marketing): smooth mobile transitions and refine homepage demos
@@ -26,7 +26,7 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Homepage transitions on mobile interrupted the constellation early and repeatedly updated inactive animations.
 
 ## Root cause
 
@@ -34,21 +34,7 @@ _not recorded_
 
 ## Fix
 
-The homepage bubbles now prepare their animation layers before scrolling, batch scroll updates, and avoid repeatedly seeking inactive effects. The constellation stays readable for about 100px longer before transitioning to the workspace or open-source section.
-
-- Use blue link colors for agent/person mentions on the homepage, sample workspace, and shared feature-page demos.
-- Keep “The unified workspace / for your company.” on two lines on mobile with responsive heading sizing.
-- Remove the Julia/setup and Thursday follow-up paragraph from the sample email, reduce the compose base height from 560px to 500px, and reduce its body minimum height. Mobile still grows to fit wrapped text.
-- Add regression coverage for animation preparation, scroll batching, delayed departure, cleanup, and reduced motion.
-
-Validation:
-- Six targeted tests pass (`animateOpenSource.test.ts` and `HomepageStandaloneDemos.test.tsx`).
-- Marketing TypeScript check passes.
-- Biome passes for all six changed TS/TSX files using the repository web configuration; `git diff --check` passes.
-- Verified the scroll transitions and desktop/mobile layouts in the browser; rechecked mobile heading, blue mentions, and shortened compose against current main.
-- `just check` was attempted but is blocked locally by Biome’s cross-directory root panic and missing oxlint/ast-grep native binaries.
-
-Based on current main after the marketing app moved to `apps/marketing`; preserves the newer custom hero title/description support.
+Prepare animation layers ahead of scrolling and batch active animation updates in the homepage animation code. Extend the constellation's visible range and adjust the responsive heading, mention colors, and sample compose sizing.
 
 ## How it was found
 
@@ -56,10 +42,8 @@ _not recorded_
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `apps/marketing/src/features/marketing/components/animateOpenSource.test.ts`
+Add animation regression coverage in `apps/marketing/src/features/marketing/components/animateOpenSource.test.ts`.
 
 ## Prior art
 
-_not recorded_
+None found.

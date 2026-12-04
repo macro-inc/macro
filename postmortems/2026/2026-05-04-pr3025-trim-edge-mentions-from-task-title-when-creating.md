@@ -9,7 +9,7 @@ paths:
   - "js/app/packages/core/util/taskExtraction.test.ts"
   - "js/app/packages/core/util/taskExtraction.ts"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(channel): trim edge @mentions from task title when creating from message
@@ -18,15 +18,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Tasks created from channel messages included mentions at the beginning or end of the generated title.
 
 ## Root cause
 
-_not recorded_
+`Channel.tsx` converted the entire message to plain text before deriving the title.
 
 ## Fix
 
-When creating a task from a channel message, strip leading/trailing `@mention` tags from the generated title so it reads cleanly. Mentions in the middle remain as text and all mentioned users are still added as assignees.
+`Channel.tsx` strips leading and trailing user mention tags with `trimEdgeUserMentions` before converting to plain text. Interior mentions remain in the title, and assignment still reads mentions from the original message.
 
 ## How it was found
 
@@ -34,10 +34,8 @@ _not recorded_
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `js/app/packages/core/util/taskExtraction.test.ts`
+`js/app/packages/core/util/taskExtraction.test.ts` covers repeated edge mentions, interior mentions, and text without edge mentions.
 
 ## Prior art
 
-_not recorded_
+None found.

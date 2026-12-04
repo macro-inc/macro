@@ -7,7 +7,7 @@ crates: []
 paths:
   - "rust/cloud-storage/macro_env/src/lib.rs"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(environment): add aliases to environment for config loading
@@ -16,15 +16,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Configuration loading failed when environment names came from the secret sync or local setup in their existing forms.
 
 ## Root cause
 
-_not recorded_
+The environment enum in `macro_env/src/lib.rs` lacked Serde aliases for those spellings.
 
 ## Fix
 
-The new macro_config was failing to serialize the env var due to serde. So adding these aliases makes things work for both doppler and local setup
+The enum accepts additional production, development, and local spellings via Serde aliases. Existing configuration sources can deserialize to the same environment variants.
 
 ## How it was found
 
@@ -32,8 +32,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

@@ -9,7 +9,7 @@ paths:
   - "apps/web/src/features/command/CommandMenu.tsx"
   - "docs/AGENT_GUIDE/navigation.md"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(ui): update command k for glass world
@@ -26,7 +26,7 @@ _not recorded_
 
 ## Fix
 
-_not recorded_
+`CommandMenu.tsx` switches the category strip from inset tabs to the shared bubble-style tabs. It gives the category strip and footer transparent backgrounds and updates the navigation guide to match.
 
 ## How it was found
 
@@ -34,8 +34,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

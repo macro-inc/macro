@@ -7,7 +7,7 @@ crates: []
 paths:
   - "rust/cloud-storage/macro_auth/src/middleware/decode_jwt.rs"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(auth): clockskew on jwt validation:
@@ -16,20 +16,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+GraphQL requests and WebSocket connections could reject expired tokens that the Rust middleware still accepted.
 
 ## Root cause
 
-_not recorded_
+The Rust validation default in `decode_jwt.rs` allowed 60 seconds of leeway after expiry. The Node validators used zero leeway, and the Rust path did not refresh tokens it still accepted.
 
 ## Fix
 
-The rust `jsonwebtoken` crate sets a default leeway(clockskew) of 60 seconds.
-Menawhile the nodejs `jsonwebtoken` crate sets a default leeway(clockskew) of 0 seconds.
-
-This means that there is 60 seconds where rust thinks the token is valid, thus doesn't refresh it, but graphql rejects it.
-
-This also explains why gab's websocket server is failing to connect because it's in node and has 0 clockskew.
+Set `Validation::leeway` to zero in `decode_jwt.rs`. Set `reject_tokens_expiring_in_less_than` to 60 seconds so the Rust path can refresh a token ahead of expiry.
 
 ## How it was found
 
@@ -37,8 +32,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

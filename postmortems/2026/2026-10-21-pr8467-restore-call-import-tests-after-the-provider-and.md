@@ -9,7 +9,7 @@ paths:
   - "crates/call/src/domain/imports/test.rs"
   - "crates/call/src/outbound/pg_imported_call_repo/test.rs"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(call): restore call import tests after the provider and event merges
@@ -18,25 +18,24 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+The call crate's tests failed to compile and blocked the CI test job.
 
 ## Root cause
 
-`main` doesn't compile the `call` crate's tests, so the `test` job fails on every open PR (e.g. #8463). #8431 made `ExternalCallId` a plain newtype without `TryFrom<String>`, and #8458 gave `CallImportServiceImpl` a second field, the event broker. Each passed CI before the other merged.
+The fixtures still converted strings into `ExternalCallId` after its conversion API changed and constructed `CallImportServiceImpl` without its new broker argument.
 
 ## Fix
 
-- `crates/call/src/domain/imports/test.rs`: build the id as `ExternalCallId(..)`.
-- `crates/call/src/outbound/pg_imported_call_repo/test.rs`: pass `NoopMacroEventBroker`, as the neighbouring test already does.
+In `call/src/domain/imports/test.rs`, fixtures construct the newtype directly. In `call/src/outbound/pg_imported_call_repo/test.rs`, the fixture supplies `NoopMacroEventBroker`.
 
 ## How it was found
 
-_not recorded_
+The shared CI test job failed on open pull requests.
 
 ## Prevention
 
-_not recorded_
+`call/src/domain/imports/test.rs` and `call/src/outbound/pg_imported_call_repo/test.rs` update the existing fixtures.
 
 ## Prior art
 
-_not recorded_
+- [#8458](https://github.com/macro-inc/macro/pull/8458): Added the event broker argument the import test needed.

@@ -11,7 +11,7 @@ paths:
   - "rust/cloud-storage/soup/src/inbound/axum_router.rs"
   - "rust/cloud-storage/soup/src/inbound/axum_router/tests.rs"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(soup): soup without email link
@@ -20,19 +20,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Soup requests failed for users without a linked email account.
 
 ## Root cause
 
-_not recorded_
+ `get_soup_handler` and `post_soup_handler` in `soup/src/inbound/axum_router.rs` required the email link extractor to succeed, and `SoupRequest` required a link ID.
 
 ## Fix
 
-This PR fixes an issue where soup would fail if the user does not have an email link.
-There is unit tests for the changed behaviour
-
-- **support soup when email link not found**
-- **add tests**
+The handlers accept `EmailLinkErr::NotFound` as a missing link and still propagate other extractor errors. `SoupRequest` stores an optional link ID so it can omit the email preview input when no account is linked.
 
 ## How it was found
 
@@ -40,11 +36,8 @@ _not recorded_
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `rust/cloud-storage/soup/src/domain/service/tests.rs`
-- `rust/cloud-storage/soup/src/inbound/axum_router/tests.rs`
+Router tests in `rust/cloud-storage/soup/src/inbound/axum_router/tests.rs` exercise the email link handling with a mock extractor result.
 
 ## Prior art
 
-_not recorded_
+None found.

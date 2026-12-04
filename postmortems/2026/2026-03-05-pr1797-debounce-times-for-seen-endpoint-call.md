@@ -7,7 +7,7 @@ crates: []
 paths:
   - "js/app/packages/block-email/component/Block.tsx"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(email): Debounce times for /seen endpoint call
@@ -20,11 +20,11 @@ _not recorded_
 
 ## Root cause
 
-_not recorded_
+`block-email/component/Block.tsx` did not distinguish a preview from an open thread when configuring the seen debounce.
 
 ## Fix
 
-100ms for viewing a thread, 2000ms for seeing it in preview mode.
+The email block checks whether it is inside a preview panel. It passes a 1,500 ms delay for the preview and a 100 ms delay for an open thread.
 
 ## How it was found
 
@@ -32,8 +32,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

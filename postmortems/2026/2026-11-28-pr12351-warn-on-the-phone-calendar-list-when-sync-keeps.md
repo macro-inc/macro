@@ -12,7 +12,7 @@ paths:
   - "apps/web/src/lib/i18n/locales/en/calendar.ts"
   - "docs/agent-guide/calendar.md"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(calendar): warn on the phone calendar list when sync keeps failing
@@ -21,15 +21,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+A mobile calendar drawer made a repeatedly failing calendar look healthy.
 
 ## Root cause
 
-_not recorded_
+`MobileCalendarSidebar` rendered its own calendar label and did not use the shared sync-warning component.
 
 ## Fix
 
-The phone calendar drawer drew its calendar rows by hand, so it never showed the sync-failure warning that the old phone sheet showed through `CalendarSourceLabel`: a calendar whose sync kept failing looked healthy on phones and tablets. The drawer's rows now render `CalendarSourceLabel`, as the desktop sidebar does. Touch has no hover for the warning's tooltip, so a failing calendar shows the warning icon with "Sync failed: <error>" under its name, and the row grows to fit. That text is now the `calendar.syncFailed` message, with the same English, because the drawer is translated; the desktop sidebar uses the same component. The calendar agent guide again says what phones show.
+Render `CalendarSourceLabel` in `calendar-sidebar.tsx`. Show the translated sync failure beneath the source name on touch devices.
 
 ## How it was found
 
@@ -37,10 +37,8 @@ _not recorded_
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `apps/web/src/features/calendar-view/views/mobile/calendar-sidebar.test.tsx`
+`calendar-sidebar.test.tsx` checks failure text and that the affected calendar remains toggleable.
 
 ## Prior art
 
-_not recorded_
+- [#12346](https://github.com/macro-inc/macro/pull/12346): updated the phone calendar source rows to mark subscriptions.

@@ -12,7 +12,7 @@ paths:
   - "rust/cloud-storage/email_service/src/api/middleware/gmail_token.rs"
   - "rust/cloud-storage/email_service/src/util/gmail/auth.rs"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(email): bypass Redis cache for Gmail token on init endpoint
@@ -21,18 +21,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Email initialization could reuse a cached Gmail access token.
 
 ## Root cause
 
-_not recorded_
+`/email/init` used the standard Gmail token middleware, which allowed the token provider to read from Redis.
 
 ## Fix
 
-- Adds a `fetch_gmail_access_token_no_cache` path that always fetches a fresh Gmail token from the auth service, skipping the Redis cache read but still writing the token back to the cache after fetching.
-- Introduces a dedicated `attach_gmail_token_no_cache` middleware used only by the `/email/init` endpoint. All other endpoints continue using the existing cached middleware.
-- Refactors `gmail_token_provider.rs` to extract shared helpers (`fetch_token_from_auth_service`, `cache_token_in_redis`) used by both the cached and no-cache flows.
-- Adds `fetch_gmail_access_token_no_cache` to the `GmailTokenProvider` trait and its implementation.
+Attach `attach_gmail_token_no_cache` to `/email/init`. Add `fetch_gmail_access_token_no_cache` in `gmail_token_provider.rs` to fetch from the auth service and write the fresh token back to Redis.
 
 ## How it was found
 
@@ -40,8 +37,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

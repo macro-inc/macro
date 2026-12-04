@@ -17,7 +17,7 @@ paths:
   - "services/calendar_service/src/config/test.rs"
   - "services/calendar_service/src/main.rs"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(calendar): let the projection relay alone refresh an Outlook copy's viewers
@@ -26,24 +26,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+One Outlook event edit caused open calendar views to reload twice.
 
 ## Root cause
 
-An edit made in Macro to an Outlook event refreshed the inbox's open viewers, the owner and their teammates, twice. The mutation path sent a `refresh_calendar` right after the write. The projection relay sent another a relay round later (one to two seconds on dev), when it published the `calendar_projection_outbox` row that the same write queued. Each refresh makes every open view of that calendar refetch.
-
-By `calendar_events`' contract, the relay is how an Outlook change reaches viewers, whatever wrote it. The Outlook sync already relies on it alone; the mutation path was the exception.
+The mutation sent its own refresh after saving, and the same write queued a second refresh through the projection outbox.
 
 ## Fix
 
-```
-before   edit ──► persist ──► refresh (mutation)
-                     └──► outbox row ──► relay ──► refresh (relay)
-
-after    edit ──► persist ──► outbox row ──► relay ──► refresh
-```
-
-Event rows are keyed by owner, inbox and iCalendar UID, and their sources all come through that inbox. So an Outlook echo always lands on an Outlook-canonical row, and the row's trigger queues an outbox row on every insert, update and delete. A retirement either deletes the row or rewrites it from the next-best source, so it queues one too.
+The calendar mutation paths leave Outlook refreshes to the projection relay. `mutations.rs` and its copy and replacement paths carry the provider through notification handling.
 
 ## How it was found
 
@@ -51,8 +42,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+`crates/calendar_events/src/domain/mutations/test.rs` covers the provider-specific notification path.
 
 ## Prior art
 
-_not recorded_
+None found.

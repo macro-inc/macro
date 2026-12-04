@@ -10,7 +10,7 @@ paths:
   - "js/app/tauri/src-tauri/build.rs"
   - "js/app/tauri/src-tauri/src/lib.rs"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(tauri): decouple debug assertions from environment
@@ -19,26 +19,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+A local iOS production build could point at the development servers.
 
 ## Root cause
 
-_not recorded_
+The native environment choice depended on debug assertions, which did not represent the intended server environment.
 
 ## Fix
 
-Running `cargo tauri ios build` should point at prod servers, but, because we were gating on debug assertions instead of environment variable, it was pointing at dev when testing locally. Introduced actual prod vs dev environment variable for tauri ios builds.
-
-Also introduced new `just` recipes for building/running ios tauri.
-
-local dev:
-`just ios-dev`
-
-prod-facing, no auto-update:
-`just ios-build-no-update`
-
-release:
-`just ios-build`
+Write an explicit development or production marker from the Tauri build hooks and load it in `tauri/src-tauri/build.rs`, defaulting to production for a missing marker. Add separate iOS development, production testing, and release recipes in `js/app/justfile`.
 
 ## How it was found
 
@@ -46,8 +35,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

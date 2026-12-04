@@ -16,7 +16,7 @@ paths:
   - "apps/web/src/features/soup/createSoupEntityActions.test.ts"
   - "apps/web/src/features/soup/createSoupEntityActions.ts"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(row-menu): give the list the keyboard back after Remind me and Custom mute
@@ -25,18 +25,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+After closing Remind me or custom Mute from a row menu in Mail or Home, list navigation keys stopped working until another click.
 
 ## Root cause
 
-In Mail and on Home, Remind me and Mute's Custom choice open a dialog from a row's menu. A dialog returns focus to whatever had it when it opened. Here that is the menu item, which is gone once the menu closes, so focus fell to the page. The arrows, j/k and E then did nothing until a click on the list, whether the dialog was saved or cancelled. The `h` hotkey opens the same reminder dialog from the list itself, so it already returned focus to the list.
+The dialog tried to restore focus to the menu item that opened it, but the menu had already unmounted.
 
 ## Fix
 
-- `openReminderComposer` and `openSnoozeNotifications` return their dialog handle (`makeMuteAction().snooze` passes it on). Callers that ignore it are unchanged.
-- The row menu (`createSoupEntityActions`) waits for that dialog to close. When the close reason is `dismissed` (a save or a cancel), it gives the list the keyboard back two frames later, after the dialog's own focus restore has run. Other close reasons leave focus alone.
-- `EntityActionListState` gains an optional `restoreFocus`, which `toEntityActionListState` passes through. Mail and Home set it to the function their list hotkeys already use (Mail's grid, Home's list root). Lists without one are Soup views, which `restoreSoupFocus` finds by their split, as before.
-- The row menu's property editors now restore focus the same way. Before this change they always called `restoreSoupFocus`, which finds nothing in Mail or Home.
+The reminder and snooze actions return dialog handles so the row action can restore focus after closing. `EmailList.tsx` and `HomeList.tsx` provide their list focus callbacks.
 
 ## How it was found
 
@@ -44,10 +41,8 @@ _not recorded_
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `apps/web/src/features/soup/createSoupEntityActions.test.ts`
+`apps/web/src/features/soup/createSoupEntityActions.test.ts` covers focus restoration after a row action.
 
 ## Prior art
 
-_not recorded_
+None found.

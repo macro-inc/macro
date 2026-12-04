@@ -10,7 +10,7 @@ paths:
   - "js/app/packages/notifications/components/PlatformNotificationProvider.tsx"
   - "js/app/packages/tauri/src/TauriProvider.tsx"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(platform): move out notification provider, to disable modal when not authed
@@ -19,16 +19,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+The browser notification permission prompt could show before the user signed in.
 
 ## Root cause
 
-_not recorded_
+`BrowserNotificationModal` checked whether it should prompt without checking authentication. Its notification provider was mounted in `MaybeTauriProvider`.
 
 ## Fix
 
-- **fix(platform): move out notification provider to have access to user authentication check**
-- **remove**
+Mount `PlatformNotificationProvider` inside the app's user context in `Root.tsx` and render the modal from that provider. Require `isAuthenticated()` in the prompt condition.
 
 ## How it was found
 
@@ -36,8 +35,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

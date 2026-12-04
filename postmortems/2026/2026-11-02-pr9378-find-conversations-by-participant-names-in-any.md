@@ -21,7 +21,7 @@ paths:
   - "crates/client/cache-core/src/search/test.rs"
   - "docs/agent-guide/search.md"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(search): find conversations by participant names in any order
@@ -30,34 +30,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Typing group participants in a different order could hide the conversation from Command-K and mobile name search.
 
 ## Root cause
 
-Channel and DM names are generated from participants, but name search depended on the order they were typed. For a conversation named `Avery Morgan, Blair Chen`, `Avery, Blair` ranked it first while `Blair, Avery` left it out of Cmd+K and mobile name results, even though a larger group with the same people still appeared. Two layers caused that:
-
-- The cache search split queries on whitespace only, so `blair,` kept its comma and had to match a comma somewhere after "blair". A larger group has one; the two-person conversation does not.
-- uFuzzy, behind the local Quick Access list and the Cmd+K ranker, matches terms in order. Even with the row found, it would only have been appended after the ranked results.
-
-Separately, since Cmd+K grouped exact names first, a DM someone uses all the time under a full name could never pass an unused row whose whole name is the query. Recency only orders rows inside a group, and the full name only starts with the query.
+The cache tokenizer treated commas as term text, and the Quick Access and command fuzzy matcher required the typed term order.
 
 ## Fix
 
-```
-query "Blair, ave"
-
-cache search     tokens [blair] [ave], each matched on its own, so any order works
-Quick Access     uFuzzy in-order matches + channels/DMs holding every term in any order
-Chat search      same matching (Soup search), and exact participant sets rank first
-Cmd+K ranker     same matching, then name groups:
-                   exact          name equals the query
-                                  or the query equals the name's first word  (DM, person)
-                   participants   the query names every participant          (channels, DMs)
-                   prefix         name starts with the query
-                   other          everything else
-```
-
-A query names every participant when each term starts a word of some participant and every participant has a term of their own. That keeps a larger group below the exact conversation and stops one word from naming two people whose names start with it, while allowing first names, last names, and partial names. Participant sets sit below exact names because `avery morgan` can also name two namesakes, and a DM called exactly that should still win.
+Use `commaSeparatedChannelMatch` to allow unordered participant terms and rank matching groups near exact results. Treat a person's first word as exact for a matching DM or person name in command and mobile search.
 
 ## How it was found
 
@@ -65,12 +46,8 @@ _not recorded_
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `apps/web/src/features/command/rank-command-search-items.test.ts`
-- `apps/web/src/lib/core/context/quickAccess/entity-search.test.ts`
-- `apps/web/src/lib/core/util/freshSort.test.ts`
+Update `apps/web/src/lib/core/context/quickAccess/entity-search.test.ts`, `util/freshSort.test.ts`, and `features/command/rank-command-search-items.test.ts` for unordered matches and ranking.
 
 ## Prior art
 
-_not recorded_
+- [#9111](https://github.com/macro-inc/macro/pull/9111): It introduced the exact and prefix ranking groups extended here.

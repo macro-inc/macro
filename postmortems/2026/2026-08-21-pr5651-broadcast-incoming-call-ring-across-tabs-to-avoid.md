@@ -31,7 +31,7 @@ paths:
   - "bun.lock"
   - "nix-support/node_modules-hashes.json"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(calls): broadcast incoming-call ring across tabs to avoid duplicate ringers
@@ -40,15 +40,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+An incoming call rang audibly in each open browser tab.
 
 ## Root cause
 
-_not recorded_
+Each tab started its own audio from the call-start websocket event. Cross-tab notification leadership covered the toast but did not coordinate audio.
 
 ## Fix
 
-_not recorded_
+`ring-coordination.ts` elects one audible tab per call and lets another tab take over when the winner's heartbeat expires. The app uses a shared cross-tab bus for messaging.
 
 ## How it was found
 
@@ -56,11 +56,8 @@ _not recorded_
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `apps/web/src/features/channel/Call/tests/ring-coordination.test.ts`
-- `apps/web/src/lib/core/cross-tab/tests/cross-tab-bus.test.ts`
+`apps/web/src/features/channel/Call/tests/ring-coordination.test.ts` and `apps/web/src/lib/core/cross-tab/tests/cross-tab-bus.test.ts` add coverage for election and shared transport.
 
 ## Prior art
 
-_not recorded_
+- [#5541](https://github.com/macro-inc/macro/pull/5541): Coordinated dismissal of answered calls across tabs.

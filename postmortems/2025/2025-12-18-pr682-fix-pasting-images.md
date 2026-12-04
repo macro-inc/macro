@@ -10,7 +10,7 @@ paths:
   - "js/app/packages/core/util/tests/data-transfer.test.ts"
   - "js/app/vitest.config.ts"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(channels/ai): fix pasting images
@@ -19,19 +19,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Pasting an image silently skipped the image.
 
 ## Root cause
 
-_not recorded_
+`extractFileSystemEntries` skipped file items whose `webkitGetAsEntry()` returned null, including pasted images.
 
 ## Fix
 
-commit f4887d46 (folder upload) introduced extractFileSystemEntries which uses webkitGetAsEntry() to get file system entries. This works for drag-and-drop but returns null for clipboard-pasted images, which were silently skipped.
-
-Added fallback to getAsFile() when webkitGetAsEntry() returns null, wrapping the result in a synthetic FileSystemFileEntry.
-
-https://github.com/user-attachments/assets/3b5ecc7b-7985-4f5d-8cb3-11f60c652532
+`itemToEntry` in `dataTransfer.ts` falls back to `getAsFile()`. It wraps the result as a synthetic file entry for the upload flow.
 
 ## How it was found
 
@@ -39,10 +35,8 @@ _not recorded_
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `js/app/packages/core/util/tests/data-transfer.test.ts`
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

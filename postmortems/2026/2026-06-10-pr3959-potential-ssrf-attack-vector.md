@@ -11,7 +11,7 @@ paths:
   - "rust/cloud-storage/image_proxy_service/src/api/proxy/test.rs"
   - "rust/cloud-storage/image_proxy_service/src/main.rs"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(image_proxy_service): potential ssrf attack vector
@@ -20,15 +20,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+The image proxy had a potential server-side request forgery exposure.
 
 ## Root cause
 
-_not recorded_
+The image fetch client relied on automatic redirects without enforcing destination checks at each hop.
 
 ## Fix
 
-_not recorded_
+`image_proxy_service/src/api/proxy/mod.rs` disables automatic redirects, validates upstream destinations and redirects, and uses `PrivateIpFilteringResolver` for DNS resolution. The proxy keeps a bounded redirect limit and request timeouts.
 
 ## How it was found
 
@@ -36,8 +36,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+`rust/cloud-storage/image_proxy_service/src/api/proxy/test.rs` adds coverage for the proxy destination-validation rules.
 
 ## Prior art
 
-_not recorded_
+- [#1858](https://github.com/macro-inc/macro/pull/1858): Earlier hardening of the same image fetch path.

@@ -14,7 +14,7 @@ paths:
   - "js/app/packages/core/component/LexicalMarkdown/component/core/BlockLink.tsx"
   - "js/app/packages/core/component/UserTooltip.tsx"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(channel): open channel to newest messages instead of parked scroll position
@@ -23,24 +23,30 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Opening a channel from Soup or Command-K could activate an existing split still parked
+on old messages.
 
 ## Root cause
 
-_not recorded_
+The split manager reused an already mounted channel without asking the block to change
+its message position.
 
 ## Fix
 
-Opening a channel that was already mounted (e.g. in another split, parked at an old thread from a notification click) only activated the existing split, leaving old messages on screen — reported from both soup-view and cmd-k. Adds a `reopen: 'latest'` option to `openWithSplit` that invokes a shared `goToLatest` block method; the channel block implements it by resetting any mid-history query slice and scrolling to the newest messages. Target-message opens (thread notifications, search hits) don't pass the option, and history back/forward scroll restore is untouched.
+`js/app/packages/app/component/split-layout/layoutManager.ts` adds a latest-content
+reopen option and invokes `goToLatest` on the block. The channel adapter and
+`js/app/packages/channel/Channel/Channel.tsx` reset mid-history data and scroll to the
+newest messages. Ordinary channel opens opt in, while message-targeted navigation keeps
+its target.
 
 ## How it was found
 
-_not recorded_
+Users reported old messages on reopen from both Soup and Command-K.
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

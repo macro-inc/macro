@@ -8,7 +8,7 @@ paths:
   - "infra/stacks/fusionauth-instance/README.md"
   - "infra/stacks/fusionauth-instance/update-theme-message.ts"
 severity: internal
-source: backfilled
+source: enriched
 ---
 
 # fix(auth): fill missing theme keys and templates when setting the sign-in message
@@ -17,15 +17,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+The sign-in theme-message update failed on themes copied before an identity-provider upgrade.
 
 ## Root cause
 
-_not recorded_
+The provider rejected a theme save when the old theme lacked newly required message keys or templates.
 
 ## Fix
 
-The sign-in message updater failed on a theme copied before a FusionAuth upgrade: FusionAuth rejects any save of a theme that lacks a message key or page template its version requires, even a save that changes nothing. The updater now adds whatever the theme lacks, unchanged from FusionAuth's built-in theme, in the same patch as the message, and its preview lists each key and template it would add. Existing entries and templates are never modified, and a complete theme gets the same one-line patch as before.
+`update-theme-message.ts` copies missing required keys and templates from the built-in theme in the same patch as the message. The preview lists what would be added, and existing entries are preserved.
 
 ## How it was found
 
@@ -33,8 +33,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+- [#9299](https://github.com/macro-inc/macro/pull/9299): Added the sign-in recovery message updater.

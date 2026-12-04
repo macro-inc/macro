@@ -49,7 +49,7 @@ paths:
   - "services/email_focus_worker/src/main.rs"
   - "static_assets/schema.graphql"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(email): keep follow-ups, calendar changes and key mail in Focus
@@ -58,32 +58,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Email Focus mislabeled some threads as Follow Up and omitted overdue responses, calendar changes, and important mail with a low signal score.
 
 ## Root cause
 
-Focus left out threads it should show, and mislabeled others:
-
-- "Follow up" appeared on threads where someone else wrote last.
-- Threads the owner answered last dropped out, because Focus filters on signal and nothing reclassifies a thread as it ages.
-- A rescheduled meeting never appeared.
-- Mail waiting on the owner's reply, and mail from people they had just written to, could fall out on a low score, and those threads read as very low importance when they did stay.
-
-**Why the reschedule was missing.** `decide` vetoed calendar mail by design: any thread whose first subject carried a calendar prefix, or that Jev scored at least 0.7 on its one calendar question, was forced out whatever else it read as. That question covers invites, updates and RSVPs alike, so an update could not be told from noise. Separately, `is_signal` gated classification and the list, so a notice Gmail filed under Updates was never classified at all. The subject check also read only the first message and had no reschedule form.
+Classification gated on signal and broadly excluded calendar notices. It did not distinguish the latest sender or reevaluate elapsed wait time when reading the list.
 
 ## Fix
 
-```
-  mail ─▶ worker: signals + Jev answers ─▶ decide ─▶ email_thread_focus
-                                                     is_focus, pinned, awaiting_reply,
-                                                     calendar_hold_until, labels,
-                                                     importance, rule_version
-                                                              │
-  user.emailFocus ◀─ applied at read: the 3-day wait, the     │
-                     event's end, and who wrote last ◀────────┘
-```
-
-`decide` stays pure and time-free. Everything that depends on the clock lives in the query, so a thread joins Focus when it has waited long enough, and leaves when its event is over, without being reclassified.
+The Focus rules and query derive reply or follow-up labels from the latest real message and include eligible waiting threads after three days. Calendar classification distinguishes changes from new invitations and applies a bounded event hold. Key mail can enter Focus outside the signal inbox.
 
 ## How it was found
 
@@ -91,8 +74,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+The diff adds or updates calendar, label, and timing coverage in the Focus domain tests and `crates/email/src/outbound/focus_pg/test.rs`, with `crates/email/fixtures/email_focus_waiting.sql`.
 
 ## Prior art
 
-_not recorded_
+None found.

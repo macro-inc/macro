@@ -10,7 +10,7 @@ paths:
   - "docs/AGENT_GUIDE/channels.md"
   - "docs/AGENT_GUIDE/documents.md"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(editor): move Database below Markdown slash actions
@@ -19,23 +19,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Database appeared before the basic markdown options in the slash menu for documents and channel composers.
 
 ## Root cause
 
-_not recorded_
+The `database-query` entry was at the beginning of the shared actions array in `LexicalMarkdown/plugins/actions/actions.ts`.
 
 ## Fix
 
-Move Database from the first entry to the end of the shared slash-menu actions, so Normal Text, headings, and the other Markdown options appear first in docs, channel messages, and thread replies. Database remains searchable with `/database`.
-
-Update the document and channel agent guides to describe the ordering.
-
-Validation:
-- `just check` passed.
-- Existing `available-actions.test.ts` suite passed (3 tests).
-- `git diff --check` passed.
-- Browser verification attempted, but local app startup failed to load the dynamically imported `src/routes/pages.tsx` module, so the menu could not be exercised in the browser.
+Move the Database entry to the end of the shared actions array. Keep it available through slash-menu search.
 
 ## How it was found
 
@@ -43,8 +35,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

@@ -7,7 +7,7 @@ crates: []
 paths:
   - "js/app/packages/app/component/SoupChatInput.tsx"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix: remove console log
@@ -16,15 +16,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Browser console output included focus-change debug logs while using the app.
 
 ## Root cause
 
-_not recorded_
+`js/app/packages/app/component/SoupChatInput.tsx` added three document-level listeners that logged focus events.
 
 ## Fix
 
-_not recorded_
+The module removes its `focusin`, `focusout`, and `focus` debug listeners. Import ordering is also cleaned up.
 
 ## How it was found
 
@@ -32,8 +32,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

@@ -15,7 +15,7 @@ paths:
   - "apps/web/src/features/property/editor/saved-value-status.tsx"
   - "docs/agent-guide/navigation.md"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(properties): keep Enter from clearing values as a picker opens
@@ -24,24 +24,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Pressing Enter immediately after opening a populated property picker could clear every value.
 
 ## Root cause
 
-The property editor lists **Clear all** first when nothing is typed and the items hold values, and it opened with that row highlighted. Enter right after opening, for example the `t` shortcut followed by Enter, cleared every value. With several list rows selected, it cleared the tags on all of them, with no undo.
-
-| Before: Clear all is highlighted on open | After: nothing is highlighted until a row is chosen |
-| --- | --- |
-|  |  |
+The select, entity, and tag pickers highlighted the first row by default, and that row was Clear all when the search was empty.
 
 ## Fix
 
-The Link editor in the same dialog already avoided this. With nothing typed, it highlights no row until the arrow keys or the pointer move to one, so Enter on an empty field deletes nothing. The select, entity and tag editors now follow the same rule whenever their first row is **Clear all**, and all four share it (`editor/guarded-highlight.ts`):
-
-- Enter right after opening does nothing.
-- ArrowDown highlights the first row (Clear all), so clearing on purpose takes one more key. ArrowUp goes to the last row, and hovering highlights as before.
-- Typing starts over: the first match is highlighted, so typing a value and pressing Enter still adds it.
-- On touch, rows are tapped as before.
+The property editors use `guarded-highlight.ts` to start without a highlighted option on an empty query. Arrow or pointer navigation can select Clear all, and typing still selects a match.
 
 ## How it was found
 
@@ -49,10 +40,8 @@ _not recorded_
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `apps/web/src/features/property/editor/saved-value-guard.test.tsx`
+`property/editor/saved-value-guard.test.tsx` adds coverage for picker value protection.
 
 ## Prior art
 
-_not recorded_
+None found.

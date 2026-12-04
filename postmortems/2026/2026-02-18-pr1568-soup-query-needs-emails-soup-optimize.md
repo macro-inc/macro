@@ -18,7 +18,7 @@ paths:
   - "js/app/packages/core/util/fuzzy.ts"
   - "js/app/packages/queries/soup/items.ts"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix: soup query needs emails + soup optimize
@@ -35,7 +35,7 @@ _not recorded_
 
 ## Fix
 
-_not recorded_
+Wrap the app in `SearchProvider` and add shared Soup search logic in `search-context.tsx` and `search-utils.ts`. The shared utilities cover pool intersection, fresh ranking, and fuzzy name highlights.
 
 ## How it was found
 
@@ -43,10 +43,8 @@ _not recorded_
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `js/app/packages/app/component/next-soup/search-utils.test.ts`
+Added `next-soup/search-utils.test.ts` for the shared search utilities.
 
 ## Prior art
 
-_not recorded_
+None found.

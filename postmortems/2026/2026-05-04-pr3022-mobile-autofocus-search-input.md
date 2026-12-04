@@ -9,7 +9,7 @@ paths:
   - "js/app/packages/core/component/Tabs.tsx"
   - "js/app/packages/core/directive/focusInput.ts"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix[mobile]: autofocus search input
@@ -18,15 +18,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+The mobile search input did not reliably receive focus when opened.
 
 ## Root cause
 
-_not recorded_
+The `focusInput` click handler could return before `triggerFocusInput` when the input target was absent.
 
 ## Fix
 
-_not recorded_
+`focusInput.ts` delegates directly to `triggerFocusInput`, and `MobileSearch.tsx` prevents touch interactions with the category controls from pulling focus away. The category controls now use the shared `Tabs` component.
 
 ## How it was found
 
@@ -34,8 +34,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

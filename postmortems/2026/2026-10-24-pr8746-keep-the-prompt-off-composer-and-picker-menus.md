@@ -18,7 +18,7 @@ paths:
   - "apps/web/src/lib/core/component/Toast/ToastRegion.tsx"
   - "docs/agent-guide/settings.md"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(notifications): keep the prompt off composer @ and picker menus
@@ -27,19 +27,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+The browser notification prompt could cover the upper rows of composer menus, especially on phones.
 
 ## Root cause
 
-_not recorded_
+The prompt deferred to dialog layers and roots marked `data-holds-prompts`, but plain portaled composer menus provided neither signal.
 
 ## Fix
 
-The Enable Browser Notifications prompt covered the top rows of a composer's @ menu on phones: the menu opens upward from the composer, over the spot where the prompt floats. The prompt only steps aside for dialog layers and surfaces marked `data-holds-prompts` (#8707, #8718, #8735, #8736), and composer typeahead menus are neither, since they render a plain portaled panel with no role.
-
-Following those PRs, the composer's typeahead and picker menus now mark their roots `data-holds-prompts`: `@` mentions, `:` emoji, `/` actions, skills and agent commands, snippets, tags, the inline follow-up menu and the GIF picker. While one is open the prompt waits, on phones and desktop (where it otherwise sits in the bottom-right corner, under a document comment composer's @ menu for example), and it comes back when the menu closes. A marked menu is never inside an inert pane, so the existing `:not([inert])` guard is unaffected.
-
-Left as they are: dropdown menus such as the composer's Add menu (their own role; on phones they open as sheets, which already hide the prompt) and the selection toolbars (format, link, table, equation), which float next to selected text rather than opening upward from a composer.
+The roots in `ActionsMenu.tsx`, the mention and emoji menus, and other composer pickers now carry `data-holds-prompts`. The prompt waits while one of these menus is open.
 
 ## How it was found
 
@@ -47,8 +43,11 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+- [#8707](https://github.com/macro-inc/macro/pull/8707): Added prompt suppression for popovers and the touch composer.
+- [#8718](https://github.com/macro-inc/macro/pull/8718): Extended prompt suppression to email threads and search.
+- [#8735](https://github.com/macro-inc/macro/pull/8735): Extended prompt suppression to desktop composers.
+- [#8736](https://github.com/macro-inc/macro/pull/8736): Extended prompt suppression to chat and call controls.

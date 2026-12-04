@@ -12,7 +12,7 @@ paths:
   - "apps/web/src/features/block-automation/component/AutomationComposer.test.tsx"
   - "apps/web/src/features/block-automation/views/routine-execution-picker.test.tsx"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(web): keep the agent mention menu open while models load
@@ -21,19 +21,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+The Agents composer mention menu closed when model discovery finished if the user had already started typing a mention.
 
 ## Root cause
 
-_not recorded_
+`composer-models.ts` read a resource from `useQueries`. Its update suspended the composer boundary, detaching the editor and losing the trigger.
 
 ## Fix
 
-Pressing `g a` and typing an `@mention` opened the mention menu, then closed it when model discovery settled.
-
-The agents composer sits under a `<Suspense>` boundary. Its model catalog was loaded with `useQueries`, whose `data` field is a Solid resource. Reading that field suspends on every update, including the update that marks discovery successful. Suspense detaches the editor, which destroys the inline `@` trigger and closes the menu. This only shows up if you start typing before discovery finishes.
-
-The catalog now uses `useQuery`. That hook does not suspend once `data` is present, and the composer still skips the read until `isSuccess`.
+The composer switches to a single `useAgentModelsQuery` and reads its data after success. Disabled discovery uses a placeholder query target.
 
 ## How it was found
 
@@ -41,14 +37,8 @@ _not recorded_
 
 ## Prevention
 
-- [x] `vitest` for composer model discovery, the new-chat page, the routine execution picker, and the automation composer (54 tests)
-- [x] Biome on the changed files
-- [ ] In the app: `g a`, immediately type `@` into the composer, and confirm the mention menu stays open while the model label finishes loading
-
-
-
-<div><a href="https://cursor.com/agents/bc-2f2040f7-b0be-46c8-98fa-eba3aa072717?cursor_ref=pr_footer&cursor_cta=open_in_web"><picture><source media="(prefers-color-scheme: dark)" srcset="https://cursor.com/assets/images/open-in-web-dark.png"><source media="(prefers-color-scheme: light)" srcset="https://cursor.com/assets/images/open-in-web-light.png"></picture></a>&nbsp;<a href="https://cursor.com/background-agent?bcId=bc-2f2040f7-b0be-46c8-98fa-eba3aa072717&cursor_ref=pr_footer&cursor_cta=open_in_cursor"><picture><source media="(prefers-color-scheme: dark)" srcset="https://cursor.com/assets/images/open-in-cursor-dark.png"><source media="(prefers-color-scheme: light)" srcset="https://cursor.com/assets/images/open-in-cursor-light.png"></picture></a>&nbsp;</div>
+`composer-models.test.ts` and `NewChatPage.test.tsx` update coverage and mocks for the single discovery query.
 
 ## Prior art
 
-_not recorded_
+None found.

@@ -9,7 +9,7 @@ paths:
   - "crates/import/src/domain/service.rs"
   - "crates/import/src/domain/service/test.rs"
 severity: ci
-source: backfilled
+source: enriched
 ---
 
 # fix(ci): fix non-deterministic test failure in import crate
@@ -18,24 +18,24 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+The import crate's document property parsing test failed nondeterministically between builds.
 
 ## Root cause
 
-_not recorded_
+The property order from `serde_json::Map` in `imported_notion_properties` depended on whether the ambient `preserve_order` feature was enabled.
 
 ## Fix
 
-Sort imported Notion document properties by name explicitly instead of relying on serde_json::Map's iteration order, which depends on the ambient preserve_order Cargo feature and can differ between build invocations.
+Sort imported properties by name in `crates/import/src/domain/service.rs`. Update the expected order in the document fetch parsing test.
 
 ## How it was found
 
-_not recorded_
+A nondeterministic import test failure was observed in CI.
 
 ## Prevention
 
-_not recorded_
+Update `notion_fetch_text_parses_the_fetch_document_shape` in `crates/import/src/domain/service/test.rs` to assert sorted output.
 
 ## Prior art
 
-_not recorded_
+None found.

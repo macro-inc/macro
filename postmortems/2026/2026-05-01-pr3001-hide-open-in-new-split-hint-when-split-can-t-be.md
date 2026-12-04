@@ -7,7 +7,7 @@ crates: []
 paths:
   - "js/app/packages/app/component/command/CommandMenu.tsx"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(command-menu): hide open-in-new-split hint when split can't be appended
@@ -16,15 +16,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+The command palette offered a new-split shortcut even when the current layout could not append a split.
 
 ## Root cause
 
-_not recorded_
+`CommandMenuFooter` rendered both Shift+Enter hints without checking the split manager.
 
 ## Fix
 
-Hide the "Open in new split" / "Search in new split" hints in the Cmd+K menu footer when no new split can be appended
+`CommandMenuInner` passes the result of `canAppendSplit()` to the footer. The footer hides both new-split hints when that result is false.
 
 ## How it was found
 
@@ -32,8 +32,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

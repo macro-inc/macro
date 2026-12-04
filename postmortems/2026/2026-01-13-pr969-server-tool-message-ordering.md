@@ -8,7 +8,7 @@ paths:
   - "js/app/packages/core/component/Link.tsx"
   - "rust/cloud-storage/ai/src/tool/tool_loop/chat.rs"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(ai): server-tool message ordering
@@ -17,16 +17,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Server-side tool messages could appear out of order in the chat history passed to the model.
 
 ## Root cause
 
-_not recorded_
+In `ai/src/tool/tool_loop/chat.rs`, assistant text, tool calls, and tool responses were accumulated separately across the stream.
 
 ## Fix
 
-- fix ordering
-- default web search results to collapsed
+Build an ordered message vector in `chat.rs` using assistant segments and their pending tool messages. Default web search result links to collapsed in `Link.tsx`.
 
 ## How it was found
 
@@ -34,8 +33,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

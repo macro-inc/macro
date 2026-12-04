@@ -11,7 +11,7 @@ paths:
   - "crates/call/src/inbound/axum_router/test.rs"
   - "docs/agent-guide/calls.md"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(calls): accept bodyless meeting joins
@@ -20,19 +20,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Signed-in users opening instant or scheduled call links got HTTP 400 when joining.
 
 ## Root cause
 
-Signed-in joins through instant and scheduled call links return HTTP 400 because the app sends an empty POST with `Content-Type: application/json`. The optional JSON extractor rejects that request before the handler or its feature-flag check runs.
+The optional JSON extractor in `crates/call/src/inbound/axum_router/meetings.rs` tried to parse an empty body because the browser declared JSON.
 
 ## Fix
 
-- Treat an empty meeting-join body as the existing app request, preserving switch/reconnect behavior regardless of the programmatic-calls flag.
-- Keep JSON validation and configured body limits for nonempty SDK requests.
-- Cover the browser's headers, both flag states and credential types, SDK settings, malformed bodies, and size limits; document the compatibility contract.
-
-The fix ships in `document_storage_service` through the `cloud-storage-service` deployment. It requires no frontend release or database migration.
+Use `MeetingJoinBody` to accept an empty body before parsing. Keep validation and limits for nonempty SDK requests and preserve the existing browser join behavior.
 
 ## How it was found
 
@@ -40,8 +36,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+`call/src/inbound/axum_router/test.rs` covers empty browser requests, flag and credential variations, SDK settings, malformed bodies, size limits, and the optional-body schema.
 
 ## Prior art
 
-_not recorded_
+None found.

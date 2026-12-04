@@ -7,7 +7,7 @@ crates: []
 paths:
   - "js/app/packages/app/component/next-soup/actions/make-mark-done-action.ts"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(soup): selection not updated optimistically after mark as done
@@ -16,15 +16,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Soup selection changed only after the mark-done operation completed.
 
 ## Root cause
 
-_not recorded_
+`makeMarkDoneAction` awaited `execute` before updating selection.
 
 ## Fix
 
-_not recorded_
+`make-mark-done-action.ts` moves the await after the selection update. The visible selection can advance while the mutation is pending.
 
 ## How it was found
 
@@ -32,8 +32,9 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+- [#1774](https://github.com/macro-inc/macro/pull/1774): Updated how mark-done chooses the next selected row.
+- [#2038](https://github.com/macro-inc/macro/pull/2038): Added an await for email archiving in the same mark-done action.

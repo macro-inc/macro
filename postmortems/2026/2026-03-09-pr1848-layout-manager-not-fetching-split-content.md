@@ -7,7 +7,7 @@ crates: []
 paths:
   - "js/app/packages/app/component/split-layout/layoutManager.ts"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(splits): layout manager not fetching split content
@@ -16,15 +16,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Split content could fail to update when the split state changed.
 
 ## Root cause
 
-_not recorded_
+The `content` accessor in `layoutManager.ts` closed over `currentSplit` instead of reading the reactive split accessor.
 
 ## Fix
 
-_not recorded_
+`createSplitLayout` reads `s()!.content` whenever the accessor is evaluated. It now follows the current split content.
 
 ## How it was found
 
@@ -32,8 +32,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

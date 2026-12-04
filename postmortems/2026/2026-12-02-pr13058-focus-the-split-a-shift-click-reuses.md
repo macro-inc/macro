@@ -12,7 +12,7 @@ paths:
   - "apps/web/src/components/app/split-layout/tests/reuse-focus.test.tsx"
   - "docs/agent-guide/navigation.md"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(split-layout): focus the split a shift-click reuses
@@ -21,17 +21,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Shift-clicking an entity already open in another split could activate that split while leaving keyboard focus in the source list.
 
 ## Root cause
 
-Shift-clicking a row whose item another split already shows opens no duplicate and makes that split active, but keyboard focus stays in the list that was clicked. The active split then has no focus, and the clicked list ignores its keys because its split is no longer active. Nothing responds until the person clicks into a split.
+The reuse branches in `layoutManager.ts` activated the existing view without restoring focus. For mousedown opens, browser focus could also land on the clicked row after the handler returned.
 
 ## Fix
 
-The split layer reuses a view that `findOpenView` finds in two places: `openWithSplit`'s reuse branch and `createNewSplit`'s existing-view branch. Every list's shift-click and new-split open goes through the first, by way of `openEntityInSplitFromUnifiedList` (Notifications, Home, Search, Drive and the other lists). Both now bring the view forward with focus: activate it, then, once the event that asked for the open is over, send `ReturnFocus`, which the split focus tracker answers by focusing the active split's last focused element, or its panel. The wait matters for rows that open on mousedown, such as the Agents sidebar, because the browser focuses the pressed row after the handler returns. A view that can't be activated, such as one in a popover, is left as it was.
-
-This matches what a new split does, since it takes focus when it is inserted, and what the preview guard's explicit open (`{ focus: true }`) does. Touch devices only activate, as the guard does, so restoring focus to an editor can't raise the on-screen keyboard. An open that asks not to activate is unchanged.
+`layoutManager.ts` uses `bringForward` to activate the existing view and dispatch `ReturnFocus` after the initiating event. The split focus tracker can then focus the destination's last element or its panel.
 
 ## How it was found
 
@@ -39,11 +37,8 @@ _not recorded_
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `apps/web/src/components/app/split-layout/focus-browser-test/split-focus.browser.e2e.ts`
-- `apps/web/src/components/app/split-layout/tests/reuse-focus.test.tsx`
+`apps/web/src/components/app/split-layout/tests/reuse-focus.test.tsx` and `focus-browser-test/split-focus.browser.e2e.ts` cover reuse focus for click and press opens.
 
 ## Prior art
 
-_not recorded_
+- [#11991](https://github.com/macro-inc/macro/pull/11991): Earlier fix for focusing an existing Shift-click target split.

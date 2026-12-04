@@ -8,7 +8,7 @@ paths:
   - "js/app/packages/core/component/Resize/solver.test.ts"
   - "js/app/packages/core/component/Resize/solver.ts"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(spltis): resizer breaking split ordering integrity on history navigation
@@ -17,26 +17,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Closing the left split and using browser Back restored the URL but displayed the two panels in the wrong order.
 
 ## Root cause
 
-_not recorded_
+`createResizeSolver.addPanel` used a truthiness check for `ndx`, so an insertion at index zero went to the end.
 
 ## Fix
 
-Fix split panels rendering in wrong order on browser back navigation
-
-When two splits are open (e.g. /component/channels + /channel/<id>), closing the left split and then using browser back navigation restores the correct URL but renders the panels on the wrong sides.
-
-Root cause: Resize.Panel passes its index prop to solver.addPanel(panel, index), which uses a falsy guard to check the index:
-
-```typescript
-let index = ndx && ndx < order().length ? ndx : order().length;
-```
-When index === 0, 0 is falsy in JS, so the panel is appended at the end instead of inserted at position 0.
-
-Fix: Replace the truthiness check with a null check: ndx != null && ndx < order().length.
+`Resize/solver.ts` accepts any non-null index within the current order. A restored panel can be inserted at index zero.
 
 ## How it was found
 
@@ -44,10 +33,8 @@ _not recorded_
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `js/app/packages/core/component/Resize/solver.test.ts`
+`Resize/solver.test.ts` covers insertion at zero and at a specific index, appending without an index, and avoiding duplicate panels.
 
 ## Prior art
 
-_not recorded_
+None found.

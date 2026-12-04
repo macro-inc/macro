@@ -8,7 +8,7 @@ paths:
   - "js/app/packages/app/component/split-layout/layoutManager.ts"
   - "js/app/packages/app/component/split-layout/mobile/createMobileSwipeLayout.ts"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix[mobile]: task bug
@@ -21,11 +21,11 @@ _not recorded_
 
 ## Root cause
 
-_not recorded_
+In `split-layout/layoutManager.ts`, URL reconciliation compared all splits with URL state, including background mobile splits absent from the URL.
 
 ## Fix
 
-we were not filtering the background mobile splits out when we attempted to reconcile the splits against url state
+Match URL entries only against visible splits and retain excluded splits in the result. In `createMobileSwipeLayout.ts`, confirm that the saved background ID still refers to a registered split.
 
 ## How it was found
 
@@ -33,8 +33,9 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+- [#171](https://github.com/macro-inc/macro/pull/171): Earlier fix to split creation during URL reconciliation.
+- [#478](https://github.com/macro-inc/macro/pull/478): Earlier fix to split registration timing during reconciliation.

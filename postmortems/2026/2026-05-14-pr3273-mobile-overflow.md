@@ -8,7 +8,7 @@ paths:
   - "js/app/packages/core/component/AI/component/input/Attachment.tsx"
   - "js/app/packages/core/component/AI/component/message/UserMessage.tsx"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(ai): mobile overflow
@@ -17,16 +17,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+AI attachment previews could overflow on mobile.
 
 ## Root cause
 
-_not recorded_
+The `ChatAttachment` wrapper lacked width constraints, and the `UserMessage` attachment column allowed previews to exceed their available space.
 
 ## Fix
 
-- unchud mobile ai
-- chud `ItemPreview`
+Allow `ChatAttachment` to shrink and cap its maximum width. In `UserMessage.tsx`, constrain the attachment column and clip individual `ItemPreview` wrappers.
 
 ## How it was found
 
@@ -34,8 +33,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

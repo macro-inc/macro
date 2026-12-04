@@ -7,7 +7,7 @@ crates: []
 paths:
   - "js/app/packages/core/component/LexicalMarkdown/component/menu/FloatingLinkMenu.tsx"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(md): update floatWith handlers in link menu to match mentions menu
@@ -20,11 +20,11 @@ _not recorded_
 
 ## Root cause
 
-_not recorded_
+`FloatingLinkMenu` duplicated its popup across distinct branches for an existing link element and a text selection.
 
 ## Fix
 
-_not recorded_
+Derive the element and selection positioning options separately in `FloatingLinkMenu.tsx`. Render a single popup that chooses its anchor from `linkInfo`.
 
 ## How it was found
 
@@ -32,8 +32,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

@@ -21,7 +21,7 @@ paths:
   - "services/email_service/src/outbound/message_labels.rs"
   - "services/email_service/src/outbound/message_labels/test.rs"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(email): write a message label on Outlook through a category command
@@ -30,49 +30,24 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Adding a label to an Outlook message could initially report success, then remove the label without updating Outlook.
 
 ## Root cause
 
-`PATCH /email/messages/labels` (the SDK's `Message.addLabel` and
-`removeLabel`) queued every inbox's change for the Gmail label worker. On
-an Outlook inbox that worker refuses the write because the inbox is not a
-Gmail inbox, and reverts it. The route answered the label as added, the
-category never reached Outlook, and Macro then took the label off again.
-
-The e2e scenario `state_labels outlook_a_label_on_one_message_reaches_outlook`
-was kept ignored for this bug. It now runs and passes. With the old code it
-fails waiting for the category on the message at Outlook.
+The message label endpoint queued Outlook changes for the Gmail worker, which refused and reverted them.
 
 ## Fix
 
-A thread's labels already reach Outlook as a category mailbox command.
-Message labels now go the same way:
-
-```
-PATCH /email/messages/labels
-  └─ MessageLabelService::change
-       ├─ inbox, label, messages  (unchanged lookups)
-       ├─ Gmail   → stage → thread events → gmail-ops write   (unchanged)
-       └─ Outlook → organization facts of each thread
-                  → one MailboxAction::Category command for the
-                    requested messages the inbox still holds
-                  → mailbox command worker → Graph messages.update
-```
-
-The command's projection publishes the threads' changes, as it does for
-thread labels, so the Outlook branch publishes no events itself.
+Route an Outlook message batch to the category mailbox command path in `email/src/domain/message_labels.rs`. Keep Gmail label writes on the existing worker.
 
 ## How it was found
 
-_not recorded_
+The Outlook label end-to-end scenario previously timed out waiting for the category.
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `crates/email_e2e/tests/state_labels.rs`
+Reenabled the Outlook scenario in `email_e2e/tests/state_labels.rs` and added domain coverage in `email/src/domain/message_labels/test.rs`.
 
 ## Prior art
 
-_not recorded_
+None found.

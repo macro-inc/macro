@@ -38,7 +38,7 @@ paths:
   - "services/document_storage_service/src/api/context.rs"
   - "services/document_storage_service/src/main.rs"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(collab-surface): reserve document ids and require ready surfaces for tokens
@@ -47,20 +47,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Collaborative surfaces and documents could conflict in the shared sync namespace, and a pending surface could receive a token.
 
 ## Root cause
 
-_not recorded_
+Surface reservation did not consistently check document IDs or existing sync sessions, and issuance did not require the surface to finish initialization.
 
 ## Fix
 
-- Ensuring a new collab surface id refuses (409) an id that already names a document (live or soft-deleted) or already has a sync-service session; both are checked before any row is written. An id held by a deleted surface is still reported as gone (410).
-- Retrying a pending surface re-checks the document id and keeps treating an existing session as its own earlier initialization.
-- The public ensure accepts only random (v4/v7) surface ids (400 otherwise).
-- Token minting requires a ready surface (409 while pending) and refuses a surface whose id names a document. Parent comment access mints a read-only token.
-- Creating a document with a caller-chosen id refuses (409) an id that already has a sync-service session (public/internal `POST /documents`, starter documents, email-attachment imports).
-- The document-id lookup is a `DocumentIds` port in collab_surface, implemented at the composition roots over `macro_db_client`'s `does_document_exist`; collab_surface's dependency closure is unchanged.
+Check for reserved IDs before creating a surface and deny token issuance until the surface is ready. Keep parent comment access read-only and guard caller-chosen document IDs against existing sync sessions.
 
 ## How it was found
 
@@ -68,10 +63,8 @@ _not recorded_
 
 ## Prevention
 
-- `cargo test -p collab_surface --all-features` (28), `cargo test -p documents` lib (316), DSS tests (39 + 3 + 39), `macro_db_client` helper test.
-- clippy `-D warnings` on collab_surface, documents and DSS; `cargo check` DSS + ai_tools; `just check`.
-- OpenAPI and SDK specs regenerated for the new 409 responses.
+Add coverage in `crates/collab_surface/src/domain/service/test.rs`, its PostgreSQL repository tests, `crates/documents/src/domain/service/tests.rs` and `macro_db_client/src/dcs/does_document_exist/test.rs`.
 
 ## Prior art
 
-_not recorded_
+None found.

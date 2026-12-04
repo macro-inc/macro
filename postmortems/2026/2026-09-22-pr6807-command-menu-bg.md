@@ -8,7 +8,7 @@ crates:
 paths:
   - "apps/web/src/features/onboarding/lessons/command-k.tsx"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(tutorial): command menu bg
@@ -17,15 +17,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+The command menu in the onboarding lesson lacked its dialog background.
 
 ## Root cause
 
-_not recorded_
+The wrapper in `onboarding/lessons/command-k.tsx` had size and clipping classes without a dialog background.
 
 ## Fix
 
-_not recorded_
+The wrapper adds `bg-dialog` and rounded corners. The command menu uses the dialog surface in the lesson.
 
 ## How it was found
 
@@ -33,8 +33,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

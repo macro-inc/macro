@@ -8,7 +8,7 @@ crates:
 paths:
   - "apps/web/src/features/next-soup/soup-view/views/companies/CompanyKanban.tsx"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(crm): show empty states on the Customers board view
@@ -17,24 +17,19 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+The Customers board showed empty stage columns when there were no companies or no
+matches for the current search or filters.
 
 ## Root cause
 
-_not recorded_
+`CompanyKanban` selected its `EmptyState` only when CRM was unavailable.
 
 ## Fix
 
-The Customers kanban board only mirrored the list view's no-team / CRM-disabled empty states. With CRM enabled and no companies, it rendered a row of bare stage columns instead of the `No customers yet` panel the list shows.
-
-The board now routes through the same `EmptyState` component as the list whenever the source resolves with zero companies, so it also picks up the list's other empty states:
-
-- **No customers yet** — CRM enabled, no companies
-- **No results** — an active search matched nothing
-- **No items matching the filters** — active refinements (stage/owner filters) excluded everything, with the clear-filters banner
-- The existing no-team / CRM-disabled states, unchanged
-
-The empty-state gate waits for `source.isFetching()` to settle so the panel doesn't flash during refetches, and honors the `FORCE_EMPTY_STATES` debug setting like the list view does.
+`apps/web/src/features/next-soup/soup-view/views/companies/CompanyKanban.tsx` uses the
+list's empty-state component once a fetch settles with zero companies. It passes search
+and filter state, enables clearing refinements, and honors the forced-empty debug
+setting.
 
 ## How it was found
 
@@ -42,8 +37,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

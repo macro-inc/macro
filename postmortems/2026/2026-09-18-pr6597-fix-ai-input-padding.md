@@ -8,7 +8,7 @@ crates:
 paths:
   - "apps/web/src/features/agents-view/components/ChatComposer.tsx"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(home): fix ai input padding
@@ -25,7 +25,7 @@ _not recorded_
 
 ## Fix
 
-_not recorded_
+Update the outer composer and inner editor padding in `ChatComposer.tsx`. The outer frame uses uniform padding and the scrolling editor has its own horizontal inset.
 
 ## How it was found
 
@@ -33,8 +33,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

@@ -13,7 +13,7 @@ paths:
   - "infra/stacks/openbao/jwt-signing-key.test.ts"
   - "infra/stacks/openbao/jwt-signing-key.ts"
 severity: internal
-source: backfilled
+source: enriched
 ---
 
 # fix(openbao): reach the OpenBao account only through its own OIDC session
@@ -22,43 +22,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+The OpenBao stack's deployment boundary allowed changes outside the intended deployment role.
 
 ## Root cause
 
-The `openbao` stack moves to CI-only deploys through GitHub OIDC (#12606).
-Two parts of it didn't fit that:
-- **The DSS inline policy.** It wrote an inline policy (`aws.iam.RolePolicy`)
-  on the document storage task role in the main account. CI must not be able
-  to change what that role may do, and IAM can't limit the content of an
-  inline policy.
-- **The provider's role hop.** Its OpenBao-account provider assumed
-  `openbao:deployRoleArn` from main-account credentials. So the deploy roles
-  had to trust a main-account role, which any main-account administrator
-  could rewrite to enter the OpenBao account without the environment
-  approval.
+The account provider assumed its deployment role from the main account, and the stack managed an inline policy on the document storage task role.
 
 ## Fix
 
-- **Provider** (`account.ts`): it reads the `openbao` AWS profile, which
-  `deploy-openbao.yml` writes from its own GitHub OIDC session in the OpenBao
-  account. That is the deploy role for `up`, the read-only preview role for a
-  preview. No main-account principal can assume into that account.
-  `openbao:deployRoleArn` now only names the key policies' administrator,
-  and previews no longer override it.
-- **Signing key** (`jwt-signing-key.ts`): the stack creates no IAM resource
-  for the key.
-  - The key policy keeps granting the DSS role `kms:Sign` (ES256),
-    `kms:GetPublicKey` and `kms:DescribeKey`, naming it by its fixed ARN.
-  - The identity half is `openbao-passwords-jwt-sign`, a static policy that
-    `openbao-ci` (#12606) applies by hand.
-- **Tests and docs:** tests assert the profile and that no IAM resource is
-  created. README and AGENTS.md describe both.
-
-Nothing is deleted in AWS: the removed `RolePolicy` was never deployed (both
-DSS roles have no inline policies today).
-
-**Merge before the first `deploy-openbao` run, with #12606.**
+`account.ts` reads the OpenBao account credentials directly from the workflow's dedicated profile. `jwt-signing-key.ts` stops managing the task role's inline policy.
 
 ## How it was found
 
@@ -66,10 +38,8 @@ _not recorded_
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `infra/stacks/openbao/jwt-signing-key.test.ts`
+`openbao/jwt-signing-key.test.ts` updates expectations for signing-key permissions and deployment ownership.
 
 ## Prior art
 
-_not recorded_
+- [#12606](https://github.com/macro-inc/macro/pull/12606): Moved deployment to the CI approval and OIDC flow.

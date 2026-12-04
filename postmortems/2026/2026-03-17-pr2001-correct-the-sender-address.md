@@ -8,7 +8,7 @@ paths:
   - "rust/cloud-storage/notification_service/src/api/user_notification.rs"
   - "rust/cloud-storage/notification_service/src/main.rs"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(notif): correct the sender address
@@ -17,15 +17,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Notification email used the wrong sender address.
 
 ## Root cause
 
-_not recorded_
+`rust/cloud-storage/notification_service/src/main.rs` passed `config.sender_base_address` to `EmailAdapter::new`.
 
 ## Fix
 
-- **fix sender address**
+The adapter is initialized with `crate::env::SENDER_ADDRESS`. Separately, `api/user_notification.rs` includes deserialization errors for missing `toEmail` when collecting affected notification IDs.
 
 ## How it was found
 
@@ -33,8 +33,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

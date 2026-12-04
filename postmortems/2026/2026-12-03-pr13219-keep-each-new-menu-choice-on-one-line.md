@@ -12,7 +12,7 @@ paths:
   - "apps/web/src/features/drive-view/drive-create-menu.tsx"
   - "docs/agent-guide/files.md"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(drive): keep each New menu choice on one line
@@ -21,15 +21,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+The Drive New menu used tall rows with descriptions that wrapped under each name.
 
 ## Root cause
 
-The Drive New menu stacked a wrapping description under every title, so the menu was taller than the file list next to it. This redoes #8894, which was closed without merging; its diff applies to current `main` unchanged.
+The Drive menu used `CreateMenuItem`'s stacked description layout at its existing width.
 
 ## Fix
 
-Each Drive choice is one row: a sidebar-sized icon, the title, then the description. The menu is 32rem wide, which fits the current descriptions at 12px. On a narrower window the description truncates instead of wrapping. The description uses placeholder ink so it sits behind the title. Other New menus still stack an extra-muted description under a 20px icon.
+Add a `singleLine` option and use it in Drive's New menus. Widen the menu and truncate descriptions when the available width is smaller.
 
 ## How it was found
 
@@ -37,8 +37,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+- [#8894](https://github.com/macro-inc/macro/pull/8894): proposed the same one-line menu change and closed before merging.

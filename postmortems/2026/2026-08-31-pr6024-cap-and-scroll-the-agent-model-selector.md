@@ -8,7 +8,7 @@ crates:
 paths:
   - "apps/web/src/features/block-agent/ui/AgentModelSelector.tsx"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(block-agent): cap and scroll the agent model selector
@@ -17,15 +17,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+An agent model dropdown could grow past its available space when the harness advertised many models.
 
 ## Root cause
 
-_not recorded_
+The option group in `AgentModelSelector.tsx` lacked a scrollable height cap.
 
 ## Fix
 
-Caps the agent session model list at 10 rows (or the room the popper has) and scrolls the rest, with the next row half-shown under a gradient so the overflow is visible.
+Cap the list at ten complete rows plus part of the next row, clamped to the popper's available height. Add scrolling and a gradient to indicate more options.
 
 ## How it was found
 
@@ -33,8 +33,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

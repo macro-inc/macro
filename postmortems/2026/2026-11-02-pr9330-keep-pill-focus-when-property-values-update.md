@@ -15,7 +15,7 @@ paths:
   - "apps/web/src/lib/core/component/TaskPreviewProperties.test.tsx"
   - "apps/web/src/lib/core/component/TaskPropertiesPreview.tsx"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(properties): keep pill focus when property values update
@@ -24,15 +24,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Picking a property on Project Overview could drop keyboard focus to the page body after saving.
 
 ## Root cause
 
-_not recorded_
+The pills rendered through `For` using object identity. Source emissions recreated those objects and remounted the control just after it regained focus.
 
 ## Fix
 
-Picking a value on a project's Overview pill left keyboard focus on the page body: the pills rendered with `For` over property objects that every source emission rebuilds, so the save's emissions replaced the pill focus had just returned to. This keys them by `propertyDefinitionId`, as the task title row and side panel do, and does the same for the narrow task row pills, task preview controls and inbox task cards, which had the same bug. The task composers also rebuild their pills but are left alone: their store write remounts them before focus is restored, so the existing trigger lookup lands on the new pill.
+`project-workspace.tsx` keys pills by `propertyDefinitionId`. The same stable key is used in task row, preview, and inbox card controls.
 
 ## How it was found
 
@@ -40,13 +40,8 @@ _not recorded_
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `apps/web/src/features/entity/extractors-property/entity-key-properties.test.tsx`
-- `apps/web/src/features/next-soup/soup-view/views/inbox/inbox-card-layouts.test.tsx`
-- `apps/web/src/features/projects/views/project-workspace.test.tsx`
-- `apps/web/src/lib/core/component/TaskPreviewProperties.test.tsx`
+`apps/web/src/features/projects/views/project-workspace.test.tsx` and the task preview, inbox card, and entity property tests cover preservation across property updates.
 
 ## Prior art
 
-_not recorded_
+None found.

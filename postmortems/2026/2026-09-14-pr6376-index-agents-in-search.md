@@ -46,7 +46,7 @@ paths:
   - "services/search_processing_service/src/outbound/agent_session_search.rs"
   - "services/search_processing_service/src/outbound/mod.rs"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(agent): index agents in search
@@ -55,7 +55,7 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Agent session transcript content was absent from search.
 
 ## Root cause
 
@@ -63,7 +63,7 @@ _not recorded_
 
 ## Fix
 
-_not recorded_
+`agent_fold/src/domain/model/search.rs` derives searchable text from the same folded messages used by the transcript. The agent session search modules wire that representation into indexing.
 
 ## How it was found
 
@@ -71,8 +71,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+`crates/agent_fold/src/domain/model/search/test.rs` checks render order and nested parts in the extracted text.
 
 ## Prior art
 
-_not recorded_
+None found.

@@ -27,7 +27,7 @@ paths:
   - "rust/cloud-storage/search_service/Cargo.toml"
   - "rust/cloud-storage/search_service/src/api/search/call_record.rs"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(search): use call record name instead of channel name
@@ -36,15 +36,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Call search results could show the channel name in place of a renamed call and display incorrect names for direct or unnamed private channels.
 
 ## Root cause
 
-_not recorded_
+Search enrichment did not prioritize the call record's `custom_name` and used a separate channel-name lookup path from the call repository.
 
 ## Fix
 
-Search now uses the call record's `custom_name` for the call name and the resolved channel name (via the canonical resolver in `comms::outbound::postgres::channel_name`) for the channel-name fallback, so renamed calls and DM/unnamed-private channels render correctly. Lifts `batch_resolve_channel_names` out of `call`'s repo into `comms` so the call repo and search enrichment share one source of truth.
+Search now uses `custom_name` first and resolves the fallback through the shared `batch_resolve_channel_names` in `comms::outbound::postgres::channel_name`. The list renders the resolved record name in `CallRecordName.tsx`.
 
 ## How it was found
 
@@ -52,8 +52,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

@@ -33,7 +33,7 @@ paths:
   - "packages/sdk/generated/storage/types.gen.ts"
   - "packages/sdk/specs/storage.json"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(calendar): sort reminder-surfaced inbox rows by delivery time
@@ -42,15 +42,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+A calendar reminder could surface a Signal row far down the inbox at the event's old modification time.
 
 ## Root cause
 
-_not recorded_
+The calendar list's recency queries and `SoupItem` merge key used the provider's event update timestamp even after a reminder delivered.
 
 ## Fix
 
-A calendar reminder notification surfaced its event in the Signal inbox sorted by `calendar_events.updated_at` (Google's last-modified time), so the row landed in the past at the event's creation time. Dispatch now records `last_reminder_fired_at` when the alarm delivers, recency sorts use `GREATEST(updated_at, last_reminder_fired_at)` (per-type cursor query, grouped top clause, and the in-memory merge key), and already-delivered reminders are backfilled from their notification rows.
+Reminder dispatch records the latest successful delivery in `last_reminder_fired_at`. A migration backfills it from existing notifications, and the calendar query, grouped list, and merge key sort by the later of delivery and update.
 
 ## How it was found
 
@@ -58,8 +58,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+`crates/calendar_events/src/domain/reminder_dispatch/test.rs` checks recording on delivery success and failure. The list tests in `crates/soup/src/outbound/pg_soup_repo/calendar_event/test.rs` and `crates/soup/src/outbound/pg_soup_repo/grouping/test.rs` add recency coverage.
 
 ## Prior art
 
-_not recorded_
+None found.

@@ -30,7 +30,7 @@ paths:
   - "apps/web/src/features/entity/composed/list-entity/wide-layout.tsx"
   - "docs/AGENT_GUIDE/surfaces.md"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(crm): unify associated record list styling
@@ -39,15 +39,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Company and contact associated tabs showed inconsistent controls, spacing, and create buttons.
 
 ## Root cause
 
-_not recorded_
+The associated views defined separate toolbars and row layouts.
 
 ## Fix
 
-Company and contact associated tabs had inconsistent toolbars, list spacing, and creation buttons. Use a shared compact toolbar and Soup row layout so the tabs line up with one another and with the project task view.
+`record-section.tsx` provides shared toolbar structure with a compact `SearchBar`. The associated views use compact Soup rows and align their creation buttons with the project task view.
 
 ## How it was found
 
@@ -55,13 +55,8 @@ _not recorded_
 
 ## Prevention
 
-- 139 tests passed across CRM and Soup list components.
-- `bun run type-check` passed.
-- `CHECK_BASE=HEAD just check` passed.
-- Browser-checked company/contact tabs, button sizing, search-field heights, and live CRM data.
-
-The temporary sample-data fixtures and preview controls are excluded from this PR. No backend data or migrations are changed.
+`apps/web/src/features/crm/views/company-contacts-section.test.tsx` and `record-item-list.test.tsx` cover associated lists.
 
 ## Prior art
 
-_not recorded_
+None found.

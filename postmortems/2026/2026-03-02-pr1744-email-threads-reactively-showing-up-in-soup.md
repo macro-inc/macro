@@ -10,7 +10,7 @@ paths:
   - "rust/cloud-storage/email_service/src/pubsub/inbox_sync/operations/upsert_message.rs"
   - "rust/rust-toolchain.toml"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(emails): email threads reactively showing up in soup
@@ -19,18 +19,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+New email threads did not appear reactively in Soup.
 
 ## Root cause
 
-_not recorded_
+The notification handler in `soup-view.tsx` invalidated the list without refetching the item, and `upsert_message.rs` emitted an email entity with a message ID.
 
 ## Fix
 
-Two issues that were preventing new emails from showing up in soup:
-
-1. We were invalidating soup on a new email notification but not optimistically refetching / inserting
-2. The new_email notification was being sent for entity_type = 'email' not entity_type = 'emailThread'
+The inbox sync publisher now emits an `EmailThread` entity with its thread ID. The Soup handler consumes that notification and calls `refetchSoupEntity` to fetch the new row.
 
 ## How it was found
 
@@ -38,8 +35,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

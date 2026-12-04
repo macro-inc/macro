@@ -11,7 +11,7 @@ paths:
   - "docs/agent-guide/calls.md"
   - "docs/development/android.md"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(calls): hide the Android lock-screen prompt once access is granted
@@ -20,35 +20,24 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+On Android 14 and later, the lock-screen calls prompt stayed visible after the user granted full-screen notification access.
 
 ## Root cause
 
-On Android 14+, the **Show Calls on Your Lock Screen** prompt stays up after the user taps **Allow** and grants full-screen notifications in Settings. It goes away only on the next cold start, so users tap **Allow** again and again.
-
-The prompt checks access once on mount, then again on window `focus`, expecting focus to fire when the user comes back from Settings. The Android WebView never fires it there. In production traces from the last two weeks, every Android session ran `call.full_screen_intent.check` exactly once (the mount check). Sessions that opened Settings two or three times never got a second check.
-
-On an Android 16 emulator, a WebView running the same flow (Allow → Settings → toggle → Back) gets `visibilitychange` hidden and then visible. It gets no window `blur` or `focus`, and `document.hasFocus()` stays true the whole time. `NotificationManager.canUseFullScreenIntent()` already reports the new value when the page becomes visible again.
+`FullScreenCallPrompt.tsx` rechecked access on window focus, which the Android WebView did not emit on returning from system settings.
 
 ## Fix
 
-- `FullScreenCallPrompt.tsx`: re-check access when `document` turns visible instead of on window `focus`. A grant unmounts the toast. Coming back without granting keeps it, with **Allow** and **Dismiss**, and nothing reopens Settings by itself.
-- The check span records `call.full_screen_intent.trigger` (`mount` / `resume`), so traces show the check on return.
-- Tests drive leaving for Settings and coming back through `visibilitychange`, for both a grant and a refusal. They also cover a later launch with access granted.
-- Docs: the return check, and the button is **Dismiss**, not **Hide**.
-
-This is frontend-only and ships in the web bundle. There's no native change and no new Tauri command, so no Play release is needed.
+The prompt rechecks on a visible `visibilitychange` event and disappears if access is granted. Its trace distinguishes mount and resume checks.
 
 ## How it was found
 
-_not recorded_
+Production traces showed one check per session. An emulator recorded visibility events without a corresponding window focus event.
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `apps/web/src/features/channel/Call/tests/full-screen-call-prompt.test.tsx`
+`apps/web/src/features/channel/Call/tests/full-screen-call-prompt.test.tsx` tests returning from settings with and without a grant.
 
 ## Prior art
 
-_not recorded_
+None found.

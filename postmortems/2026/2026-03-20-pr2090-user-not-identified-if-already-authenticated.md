@@ -8,7 +8,7 @@ paths:
   - "js/app/packages/app/component/Root.tsx"
   - "js/app/packages/app/component/auth/Login.tsx"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(analytics): user not identified if already authenticated
@@ -17,15 +17,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Analytics missed identification when the app opened with an existing authenticated session.
 
 ## Root cause
 
-_not recorded_
+`UserInfoSideEffects` in `Root.tsx` used the user-info query directly and called a module-level analytics helper.
 
 ## Fix
 
-_not recorded_
+Watch authenticated user context and invoke the analytics provider's `identify`. Guard the call with the provider's identification state and a local flag so it runs once.
 
 ## How it was found
 
@@ -33,8 +33,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

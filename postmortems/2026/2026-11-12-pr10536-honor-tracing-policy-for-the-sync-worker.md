@@ -17,7 +17,7 @@ paths:
   - "tooling/xtask/crates/xtask_local/src/local/gen_compose.rs"
   - "tooling/xtask/crates/xtask_local/src/local/gen_compose/test.rs"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(local): honor tracing policy for the sync worker
@@ -26,18 +26,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+The local sync worker could attempt trace exports with tracing disabled and delay unrelated requests.
 
 ## Root cause
 
-The local sync worker configured its exporter independently of the run's tracing setting. With tracing disabled, it could still attempt exports to an unavailable collector and delay unrelated requests.
+The worker configured its exporter independently, and an inherited environment value could override the generated Compose setting.
 
 ## Fix
 
-- Resolve the worker HTTP endpoint after environment overlays and clear it when tracing is disabled.
-- Prevent an inherited shell value from overriding the generated Compose setting.
-- Pass the endpoint explicitly to Wrangler and default direct local runs to an empty endpoint.
-- Cover off/on configuration precedence and document the local tracing policy.
+The local environment and Compose generators resolve the worker endpoint after overlays and clear it when tracing is off. The Compose and Wrangler configuration pass it explicitly, with an empty default for direct runs.
 
 ## How it was found
 
@@ -45,8 +42,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+The PR body records off/on environment precedence coverage in the local tooling changes.
 
 ## Prior art
 
-_not recorded_
+None found.

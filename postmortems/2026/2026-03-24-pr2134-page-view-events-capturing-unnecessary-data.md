@@ -14,7 +14,7 @@ paths:
   - "js/app/packages/app/lib/analytics/providers.ts"
   - "js/app/packages/core/internal/BlockLoader.tsx"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(analytics): page view events capturing unnecessary data
@@ -23,19 +23,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Analytics page views included user-generated document, channel, and email titles.
 
 ## Root cause
 
-_not recorded_
+The analytics providers automatically recorded page views using the DOM document title, which could contain the open item's name.
 
 ## Fix
 
-This PR changes the way page view events are captured. 
-
-Currently, the page view event is auto captured by the analytics providers but this causes each event to capture the DOM document title which contains data like document, channel, email, etc. names/titles. Besides this data being largely irrelevant because there can be an infinite amount of dynamic pages due to user generated content, this data can also be sensitive and should not be captured.
-
-In this PR, the automatic page view event tracking is replaced with manual page view tracking for component and blocks
+`providers.ts` disables automatic page-view behavior, and `analytics.ts` adds `pageView` with an explicit title parameter. Login, signup, and the registered split views send fixed titles when they mount.
 
 ## How it was found
 
@@ -43,8 +39,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

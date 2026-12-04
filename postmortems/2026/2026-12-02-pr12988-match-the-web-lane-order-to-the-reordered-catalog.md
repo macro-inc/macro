@@ -9,7 +9,7 @@ paths:
   - "apps/web/src/lib/queries/soup/sync/lane-order.ts"
   - "apps/web/src/lib/queries/soup/sync/lane-status.test.ts"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(sync): match the web lane order to the reordered catalog
@@ -18,27 +18,25 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+The web sync lane order test failed on main.
 
 ## Root cause
 
-#12584 reordered the server catalog's passes and its expected-lanes fixture: the first pass now streams the inbox, the near calendar and recent documents before tasks, and the second pass moves CRM contacts after the older email. #12589 added the web's mirror of that order (`SYNC_LANE_ORDER`, used by the sync debug view) with the old order, so `lane-order.test.ts` fails on `main`.
+`SYNC_LANE_ORDER` still mirrored the previous server catalog order.
 
 ## Fix
 
-- `SYNC_LANE_ORDER` in `apps/web/src/lib/queries/soup/sync/lane-order.ts` now matches `crates/soup_sync_stream/src/catalog/test/expected_lanes.json`.
-- The lane-status test that pinned the debug view's old first-pass row order follows.
+`apps/web/src/lib/queries/soup/sync/lane-order.ts` aligns its passes with the catalog fixture. The debug view now lists the same sequence.
 
 ## How it was found
 
-_not recorded_
+`lane-order.test.ts` exposed the server and web order mismatch.
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `apps/web/src/lib/queries/soup/sync/lane-status.test.ts`
+`apps/web/src/lib/queries/soup/sync/lane-status.test.ts` updates the expected debug row order.
 
 ## Prior art
 
-_not recorded_
+- [#12584](https://github.com/macro-inc/macro/pull/12584): Reordered the server catalog passes.
+- [#12589](https://github.com/macro-inc/macro/pull/12589): Added the web mirror with the old lane order.

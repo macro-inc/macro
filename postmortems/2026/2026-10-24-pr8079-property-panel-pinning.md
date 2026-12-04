@@ -21,7 +21,7 @@ paths:
   - "docs/agent-guide/documents.md"
   - "docs/agent-guide/tasks.md"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(web): property panel pinning
@@ -38,7 +38,7 @@ _not recorded_
 
 ## Fix
 
-_not recorded_
+`create-pinned-properties.ts` reads stored pin IDs and exposes pin actions from the Markdown side panel. `InlineTaskProperties.tsx` uses the pin configuration and can render a remove control on inline properties.
 
 ## How it was found
 
@@ -46,12 +46,8 @@ _not recorded_
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `apps/web/src/features/block-md/component/InlinePropertyValue.test.tsx`
-- `apps/web/src/features/block-md/component/InlineTaskProperties.test.tsx`
-- `apps/web/src/features/property/side-panel/properties/EntityPropertiesSection.test.tsx`
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

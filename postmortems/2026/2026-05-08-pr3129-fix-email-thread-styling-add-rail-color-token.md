@@ -17,7 +17,7 @@ paths:
   - "js/app/packages/channel/Thread/ThreadTypingIndicator.tsx"
   - "js/app/packages/core/component/Message.tsx"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(style): fix email thread styling, add rail color token, tweak channel flag styles to be more legible
@@ -34,8 +34,7 @@ _not recorded_
 
 ## Fix
 
-- **fix(style): fix email thread styling**
-- **update rail colors for channels**
+`app/index.css` defines a shared rail color, and channel rail components use it for thread connectors. The email thread updates its focus styling and the conditions for drawing connectors around replies and drafts.
 
 ## How it was found
 
@@ -43,8 +42,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

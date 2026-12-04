@@ -10,7 +10,7 @@ paths:
   - "rust/cloud-storage/model/src/document/mod.rs"
   - "rust/cloud-storage/model/src/document/test.rs"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(dcs): attachments breaking due to serialization issue
@@ -19,17 +19,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Chat attachments with document metadata could fail to deserialize when the document had no deletion timestamp.
 
 ## Root cause
 
-_not recorded_
+`DocumentBasic.deleted_at` omitted `None` in serialization despite using a custom timestamp deserializer that expected the field.
 
 ## Fix
 
-- Add tests for round trip serializing on `BasicDocument`
-- Remove `skip_serializing_if=Option::is_none` from `BasicDocument`
-- Improve logging
+`model/src/document/basic.rs` now emits the field even when it is null. AI request tracing also excludes the static system prompt and JWT.
 
 ## How it was found
 
@@ -37,8 +35,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+`rust/cloud-storage/model/src/document/test.rs` adds `test_document_basic_serde_roundtrip`, `test_document_basic_serde_minimal`, and `test_document_basic_serde_with_deleted_at`.
 
 ## Prior art
 
-_not recorded_
+None found.

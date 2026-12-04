@@ -13,7 +13,7 @@ paths:
   - "js/app/packages/lexical-core/transformers/classedBlock.ts"
   - "js/app/packages/lexical-core/transformers/index.ts"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix[email]: sending emails with appended replies
@@ -22,17 +22,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Appended thread replies appeared inline when reading a sent email instead of staying behind the ellipsis.
 
 ## Root cause
 
-_not recorded_
+`BaseInput.tsx` sent the composer's Markdown directly as `body_macro`. `EmailMessageBody.tsx` preferred that field, including its appended reply, when rendering the message.
 
 ## Fix
 
-If the user appended thread replies in the email input, these appended replies would get included in `macro_body`, and then would be preferentially displayed in the email message body. This is incorrect: we want appended replies to be hidden behind ellipsis button.
-
-To accomplish this I created a Lexical transformer for the `macro-quote` nodes that we use for appended replies. This allows us to serialize the `macro-quote` nodes to markdown, allowing us to remove them from `macro-body`.
+`classedBlock.ts` adds a transformer that serializes appended quotes as `<macro-quote>` blocks. `BaseInput.tsx` now sends `prepareMacroBody` output, which strips those blocks from the Markdown. `prepareEmailBody.ts` preserves the quoted HTML and avoids appending a duplicate when `.macro_quote` already exists.
 
 ## How it was found
 
@@ -40,10 +38,8 @@ _not recorded_
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `js/app/packages/lexical-core/tests/classedBlock.test.ts`
+`js/app/packages/lexical-core/tests/classedBlock.test.ts` covers the classed block transformer, including serialization of an appended quote.
 
 ## Prior art
 
-_not recorded_
+None found.

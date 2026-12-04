@@ -13,7 +13,7 @@ paths:
   - "apps/web/src/features/calendar/components/TurnOffCalendarDialog.tsx"
   - "docs/agent-guide/calendar.md"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(calendar): drop unreachable Calendars group, show touch sync errors
@@ -22,28 +22,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Calendar sync warnings on touch devices showed an icon without the error text. The turn-off confirmation repeated a word and the desktop settings dropdown contained an unreachable Calendars group.
 
 ## Root cause
 
-Three follow-ups to the calendar settings on touch devices:
-
-- The Turn off calendar confirmation read "Your Your calendar at the provider…".
-- A calendar whose sync keeps failing carried its error only in the warning mark's `title`/`aria-label`. Touch has no hover, so phones and tablets showed the mark but never the error.
-- The calendar gear's dropdown form had a `Calendars` group that listed accounts only. It turns out to be unreachable, so this removes it instead of extending it.
+The warning relied on hover text and the desktop visibility group was gated on a narrow state that did not render that dropdown.
 
 ## Fix
 
-- **Turn off dialog** (`TurnOffCalendarDialog.tsx`): drops the repeated word.
-- **Sync errors on touch** (`CalendarSourceLabel` in `SourceControls.tsx`, used by the sidebar and the phone settings sheet):
-  - With a pointer, the warning mark shows `Sync failed: <error>` in the shared `Tooltip` instead of a native `title`.
-  - On touch, the same line is written under the calendar name. The sidebar's calendar rows grow on touch to fit it.
-  - The line is `sr-only` without touch, so it is the accessible text on every device, and the mark itself is no longer labelled twice.
-  - The subscription (RSS) mark beside it also moves from a native `title` to the shared `Tooltip`, so the two marks behave alike.
-- **Removing the unreachable Calendars group** (`CalendarSettingsDropdown.tsx`, `Header.tsx`):
-  - Deletes the group from the dropdown form, plus the `isNarrow` prop that gated it.
-  - The phone sheet keeps its Calendars section, now gated on having more than one calendar alone. Phones never show the sidebar, and the header was the only reachable caller, always with `isNarrow` true there.
-- `docs/agent-guide/calendar.md` describes both.
+Show sync errors inline on touch and use the shared tooltip with a pointer in `SourceControls.tsx`. Remove the unreachable group in `CalendarSettingsDropdown.tsx` and fix the confirmation wording.
 
 ## How it was found
 
@@ -51,10 +38,8 @@ _not recorded_
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `apps/web/src/features/calendar/components/SourceControls.test.tsx`
+Add touch and warning display coverage in `features/calendar/components/SourceControls.test.tsx`.
 
 ## Prior art
 
-_not recorded_
+None found.

@@ -9,7 +9,7 @@ paths:
   - "apps/web/src/components/app/use-navigation-unread.test.ts"
   - "apps/web/src/components/app/use-navigation-unread.ts"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(notifications): hide email sidebar badge when email notifications disabled
@@ -18,30 +18,24 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+The Mail sidebar badge could remain visible after a user disabled New email notifications.
 
 ## Root cause
 
-Users who disable email notifications (`new_email` type) in Settings → Notifications expect the email sidebar badge to also disappear. Previously, the sidebar badge was based on unread email count independent of notification preferences, which was confusing — it looked like a notification even after the user disabled email notifications.
-
-Reported by a user: "I turned it off and I still get an email icon notification, which I'd prefer off."
+`useNavigationUnread` computed the email badge from unread counts without reading notification type preferences.
 
 ## Fix
 
-- Read user's notification type preferences in `useNavigationUnread`
-- When `new_email` is in the disabled types list, return `false` for the email badge
-- Added test case to verify the new behavior
+`use-navigation-unread.ts` checks `disabled_types` from the preferences query. When `new_email` is disabled, it suppresses the mail badge even with unread mail.
 
 ## How it was found
 
-_not recorded_
+A user reported still seeing the email indicator after disabling notifications.
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `apps/web/src/components/app/use-navigation-unread.test.ts`
+`apps/web/src/components/app/use-navigation-unread.test.ts` verifies the badge clears when `new_email` is disabled.
 
 ## Prior art
 
-_not recorded_
+None found.

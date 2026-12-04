@@ -13,7 +13,7 @@ paths:
   - "crates/agent/src/model/metering_http/test.rs"
   - "crates/agent/src/model/metering_http/test/gemini_usage.rs"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(agent): record Gemini cache reads and output on the chat span
@@ -22,39 +22,24 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Gemini chat spans showed zero cache reads and often zero output tokens even when usage was recorded.
 
 ## Root cause
 
-Datadog showed 0 prompt-cache reads for every Gemini agent call: 0 of 574M input tokens over two days of `chat` spans. A cost analysis concluded from that that Gemini sessions cost 2.9x Claude ones. The cache works. The span was wrong:
-
-- Gemini streams `usageMetadata` on every chunk, and only the final chunk (the one with `finishReason`) has `cachedContentTokenCount` and the final output count.
-- Rig's Gemini provider records each chunk's usage onto the same `chat` span. OpenTelemetry keeps every write of an attribute, and Datadog shows the first. So the span always showed the first chunk's counts: `cache_read` 0, and output usually 0 too (median 0 output tokens on Gemini chat spans, 391 on Anthropic).
-- Billing reads the final chunk itself (`Facts` in `metering_http`) and was always right.
-
-Measured:
-- A local stack running a real Gemini 3.8 Flash session: its `ai_usage` row reads 122,540 of 171,185 input tokens from cache.
-- Prod, Nov 12-16: billed `cost_usd` on 1,712 Gemini agent turns came to $103, against $376 if nothing were cached. That is at least 81% of input read from the cache.
+Rig recorded interim chunk usage to the same span before the final counts arrived, and Datadog displayed the first attribute value.
 
 ## Fix
 
-```
-provider bytes ──► Facts / SseDecoder        (billing, unchanged)
-              └──► interim_usage filter ──► rig ──► chat span
-                   usageMetadata removed from chunks that have
-                   candidates but no candidates[0].finishReason
-```
-
-Rig then records usage once, from the final chunk, and that first write is the right one.
+Filter interim Gemini usage from the stream forwarded by `MeteredHttpClient`. Keep final usage available for the span and existing billing metering.
 
 ## How it was found
 
-_not recorded_
+The team compared span counts with recorded usage from a local session and billed production turns.
 
 ## Prevention
 
-_not recorded_
+Cover chunk filtering in `crates/agent/src/model/metering_http/interim_usage/test.rs` and end usage in `test/gemini_usage.rs`.
 
 ## Prior art
 
-_not recorded_
+None found.

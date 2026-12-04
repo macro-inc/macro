@@ -15,7 +15,7 @@ paths:
   - "crates/scheduled_action/src/inbound/axum_router.rs"
   - "crates/scheduled_action/src/inbound/axum_router/test.rs"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(routines): read a routine only with owner access
@@ -24,32 +24,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+A signed-in caller could read a routine's configuration without owner access.
 
 ## Root cause
 
-`GET /scheduled-actions/{id}` took any signed-in caller and returned the
-routine's configuration, while the routine's other ID routes (run history,
-code upgrades, update, enable, delete) already require an access receipt and
-the routine's owner. Reading a routine now follows the same rule.
+The GET route in `scheduled_action/src/inbound/axum_router.rs` extracted generic authentication instead of a routine access receipt.
 
 ## Fix
 
-- `get_action` in `inbound/axum_router.rs` takes a
-  `ScheduledActionAccessExtractor<ViewAccessLevel>` receipt instead of a bare
-  `MacroAuthorizationExtractor`.
-- `ScheduledActionService::get_action` takes that receipt and reads through
-  `granted_action`, the owner check run history uses. It answers like history:
-  no grant gives 401, a grant without ownership gives 404, and internal callers
-  acting for the owner still read the routine.
-- `RoutineTemplateServiceImpl::owned_action` reuses this read instead of
-  repeating the owner check.
-- Tests that expected a non-owner to read a routine now expect 401 or 404, and
-  a new router test checks that the detail read and history answer alike.
-- `crates/scheduled_action/AGENTS.md` says reads are owner-scoped.
-
-The routes, parameters, and documented statuses are unchanged, so the OpenAPI
-spec and SDK need no regeneration.
+Extract a scheduled action receipt and read through `granted_action`, the owner check used by run history. Reuse that read from the template service.
 
 ## How it was found
 
@@ -57,8 +40,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+`crates/scheduled_action/src/domain/service/test.rs` and `src/inbound/axum_router/test.rs` cover owner, non-owner, and internal reads.
 
 ## Prior art
 
-_not recorded_
+None found.

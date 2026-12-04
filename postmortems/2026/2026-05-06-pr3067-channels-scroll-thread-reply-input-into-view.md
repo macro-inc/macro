@@ -9,7 +9,7 @@ paths:
   - "js/app/packages/channel/Channel/thread-manager.ts"
   - "js/app/packages/channel/scroll-utils.ts"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix[channels]: scroll thread reply input into view
@@ -18,17 +18,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Opening a reply input from the thread reply button did not scroll it into view.
 
 ## Root cause
 
-_not recorded_
+The animation-frame scroll was in the channel hover action callback, so the thread button did not run it.
 
 ## Fix
 
-We weren't scrolling the reply input into view if it was created via the thread reply button, only if it was created via the hover action button. This centralizes the scrolling into view so that it occurs whenever a thread reply input is created.
-
-Also removes unneeded code paths checking if an element was in view before running `el.scrollIntoView()`.
+Schedule `scrollIntoView` in `createThreadManager` whenever the reply input is opened. Remove the redundant viewport checks from `scroll-utils.ts`.
 
 ## How it was found
 
@@ -36,8 +34,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+- [#2100](https://github.com/macro-inc/macro/pull/2100): It addressed scrolling to mounted replies in the same channel thread UI.

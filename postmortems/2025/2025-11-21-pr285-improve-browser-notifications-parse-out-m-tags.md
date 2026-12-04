@@ -10,7 +10,7 @@ paths:
   - "js/app/packages/notifications/components/Playground.tsx"
   - "js/app/packages/notifications/notification-preview.ts"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(notifications): improve browser notifications + parse out m tags
@@ -19,21 +19,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Browser notification previews could show raw mention tags instead of readable text.
 
 ## Root cause
 
-_not recorded_
+Notification content was carried as message markdown containing serialized mention nodes. The channel notification extractors also produced a visible channel target for direct messages.
 
 ## Fix
 
-- Better browser notification formatting
-
-
-
-
-
-- Proper formatting of m-tags? a teammate this was kind of hacky idk if this is right
+The lexical utility `markdownToPlainText` in `utils/mentions.ts` extracts readable text from serialized mention nodes. `notification-preview.ts` carries the event type and hides the channel target for direct-message mentions, messages, and replies.
 
 ## How it was found
 
@@ -41,8 +35,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

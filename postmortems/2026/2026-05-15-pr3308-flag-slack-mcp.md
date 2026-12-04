@@ -7,7 +7,7 @@ crates: []
 paths:
   - "js/app/packages/core/component/AI/constant/mcpServers.ts"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix: flag slack mcp
@@ -24,7 +24,7 @@ _not recorded_
 
 ## Fix
 
-_not recorded_
+`mcpServers.ts` comments out the messaging integration entry in `QUICK_CONNECT_SERVERS`. This removes its preset from the AI quick-connect list.
 
 ## How it was found
 
@@ -32,8 +32,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

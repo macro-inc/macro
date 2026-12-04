@@ -8,7 +8,7 @@ paths:
   - "js/app/packages/core/component/LexicalMarkdown/component/core/StaticMarkdown.tsx"
   - "js/app/packages/core/component/LexicalMarkdown/theme.ts"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(soup): hide tables in soup message snippets
@@ -17,15 +17,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Markdown tables appeared in unified-list message snippets.
 
 ## Root cause
 
-_not recorded_
+The `Table` renderer in `StaticMarkdown.tsx` applied hardcoded container classes, so the snippet theme could not hide the wrapper.
 
 ## Fix
 
-_not recorded_
+Read the table wrapper class from the static Markdown theme and hide the wrapper while content is generating. In `LexicalMarkdown/theme.ts`, hide the wrapper and table for unified-list snippets.
 
 ## How it was found
 
@@ -33,8 +33,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

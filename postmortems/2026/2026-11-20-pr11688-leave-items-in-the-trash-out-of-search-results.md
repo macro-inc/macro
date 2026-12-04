@@ -18,7 +18,7 @@ paths:
   - "services/search_freshness_probe/src/domain/ports.rs"
   - "services/search_freshness_probe/src/outbound/entities.rs"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(search): leave items in the Trash out of search results
@@ -27,15 +27,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+API, SDK, and agent search results could include an owner's items still in Trash.
 
 ## Root cause
 
-_not recorded_
+Search enrichment attached a deletion timestamp but relied on the web client to hide the result.
 
 ## Fix
 
-Enrichment now drops a document, chat or project hit whose row has `deletedAt`, in the same `construct_search_result` step that already drops a hit whose row no longer exists (a purged document still in the index). That is the precedent followed: the server already hides non-live items at enrichment, and the Postgres chat name search already leaves out trashed chats. Every `/search` client reads enrichment, so the SDK, the API, the AI tools, skill search and routine drafting now get the results the web app already showed, from one place.
+The chat, document, and project search constructors discard entries whose database metadata has `deleted_at`. Enriched search results now enforce the Trash rule at the service.
 
 ## How it was found
 
@@ -43,8 +43,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+`search_service/src/api/search/chat/test.rs`, `document/test.rs`, and `project/test.rs` cover excluding deleted records.
 
 ## Prior art
 
-_not recorded_
+None found.

@@ -15,7 +15,7 @@ paths:
   - "tooling/xtask/crates/xtask_workflows/src/workflows/reusable_deploy_service.rs"
   - "tooling/xtask/crates/xtask_workflows/src/workflows/steps.rs"
 severity: ci
-source: backfilled
+source: enriched
 ---
 
 # fix(ci): retry bounded artifact finalization timeouts
@@ -24,15 +24,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+A transient artifact finalization timeout could block deployment after a successful build.
 
 ## Root cause
 
-A transient Namespace artifact-finalization timeout fails the build handoff and blocks otherwise successful deployment builds. Track this delivery dependency in [the infrastructure task](https://macro.com/app/task/01a1b2f6-3459-7905-8ac9-f984c2165ace).
+The Namespace upload was a single attempt, so the finalization error failed the handoff immediately.
 
 ## Fix
 
-Retry the same immutable archive at the same run-attempt destination only for the observed finalization `DeadlineExceeded` diagnostic. Namespace versions repeated uploads, so an ambiguous finalization can leave duplicate identical expiring versions; success still requires a zero CLI exit and matching local SHA-256/size.
+Use a shared bounded retry helper for the observed finalization timeout. Retry the same immutable archive at the same attempt destination and verify its checksum and size.
 
 ## How it was found
 
@@ -40,10 +40,8 @@ _not recorded_
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `.github/scripts/upload-handoff-artifact.test.ts`
+Add retry policy coverage in `.github/scripts/upload-handoff-artifact.test.ts`.
 
 ## Prior art
 
-_not recorded_
+None found.

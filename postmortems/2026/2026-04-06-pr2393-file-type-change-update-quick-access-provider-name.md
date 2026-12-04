@@ -7,7 +7,7 @@ crates: []
 paths:
   - "js/app/packages/core/context/quickAccess/QuickAccessProvider.tsx"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix: file type change update quick access provider name
@@ -16,15 +16,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Changing a file type could leave a duplicate extension in Quick Access.
 
 ## Root cause
 
-_not recorded_
+`historyItemToEntity` formatted `item.name`, which could already include an extension.
 
 ## Fix
 
-we need to use raw name instead of item.name since item.name might already contain the extension which would cause doubling
+`QuickAccessProvider.tsx` prefers `rawName` for formatting and falls back to `name` if the raw value is absent.
 
 ## How it was found
 
@@ -32,8 +32,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

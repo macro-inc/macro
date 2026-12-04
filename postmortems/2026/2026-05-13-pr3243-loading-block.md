@@ -7,7 +7,7 @@ crates: []
 paths:
   - "js/app/packages/app/component/Launcher.tsx"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(mobile): loading block
@@ -16,15 +16,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Creating a block on mobile could leave the loading spinner visible indefinitely.
 
 ## Root cause
 
-_not recorded_
+The mobile navigation interceptor consumed `openWithSplit` and returned no handle for `createBlock` to replace once creation completed.
 
 ## Fix
 
-This PR fixes an issue on mobile where navigating to a block with `loading: true` would fail to replace the block once the content is ready, resulting in an infinite loading spinner. This PR skips over that code path by awaiting the content upfront, which doesn't look as cool but it works
+`Launcher.tsx` uses the loading-first flow only outside mobile. On mobile, `createBlock` waits for the new ID and opens the completed block directly.
 
 ## How it was found
 
@@ -32,8 +32,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

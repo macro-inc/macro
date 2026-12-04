@@ -7,7 +7,7 @@ crates: []
 paths:
   - "tooling/just/check.just"
 severity: internal
-source: backfilled
+source: enriched
 ---
 
 # fix(just): failing check
@@ -16,15 +16,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+A repository check failed after it ran from the wrong directory.
 
 ## Root cause
 
-_not recorded_
+The recipe in `tooling/just/check.just` moved two levels above `justfile_directory()` before running the check.
 
 ## Fix
 
-_not recorded_
+`check.just` uses `justfile_directory()` directly. The check runs from the configured justfile directory.
 
 ## How it was found
 
@@ -32,8 +32,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

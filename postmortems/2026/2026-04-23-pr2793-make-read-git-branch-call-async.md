@@ -7,7 +7,7 @@ crates: []
 paths:
   - "js/app/packages/app/vite.base.ts"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(vite): make read git branch call async
@@ -16,15 +16,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+The Vite development server could hang if reading the git branch stalled during a file change.
 
 ## Root cause
 
-_not recorded_
+`gitBranchHmrPlugin` read the branch synchronously before sending the HMR update.
 
 ## Fix
 
-So server doesn't hang if git branch read hangs
+`vite.base.ts` adds `readGitBranchAsync` using `exec` and sends the websocket update after the callback resolves. The external command no longer blocks the server's event loop.
 
 ## How it was found
 
@@ -32,8 +32,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

@@ -13,7 +13,7 @@ paths:
   - "apps/web/src/features/calendar/components/CalendarPagerContext.tsx"
   - "apps/web/src/features/calendar/utils/time-grid-scroller.ts"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(calendar): re-aim the calendar when a mention repeats its target
@@ -22,26 +22,24 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Clicking a calendar mention a second time could activate the calendar split without selecting the event.
 
 ## Root cause
 
-_not recorded_
+`CalendarBlockAdapter` discarded an aim request when it matched the already targeted occurrence. The focused chip could also be outside the visible hours.
 
 ## Fix
 
-Clicking a calendar mention while the calendar was already aimed at that occurrence dropped the request, so the click only swapped the active split and left the event unselected — the reported flash and the dead click are the same bug, and the first click on a mention always worked which is why it read as intermittent. Every aim now mints a fresh request id (the `requestId < latestRequestId` check already covered the staleness the removed guard was written for), and the focused chip is scrolled into the hour grid so a target outside the scrolled hours is actually visible. The fix sits in the block adapter, so it covers the mention, soup-row and sidebar paths that all retarget the singleton calendar.
+`calendar-target-request.ts` creates a fresh request ID for repeated aims while retaining stale-request checks. `Page.tsx` uses the shared `time-grid-scroller.ts` helper to bring the focused event chip into view.
 
 ## How it was found
 
-_not recorded_
+A report described an intermittent calendar flash and a click that left the event unselected.
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `apps/web/src/features/block-calendar/calendar-target-request.test.ts`
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+- [#5736](https://github.com/macro-inc/macro/pull/5736): Earlier fix for aiming calendar deep links at their target event.

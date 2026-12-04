@@ -13,7 +13,7 @@ paths:
   - "apps/web/src/lib/queries/external-chats/sync.ts"
   - "apps/web/tests/functional/whatsapp-linked.spec.ts"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(external-chat): keep an older page when the timeline refreshes
@@ -22,34 +22,24 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Load earlier messages in an external chat could finish without showing older messages, and a second click could work.
 
 ## Root cause
 
-Clicking `Load earlier messages` in an external chat can do nothing: the button comes back and no older messages appear, and a second click works. A refetch cancels the fetch in flight, and three things refetch a chat's timeline: a send settling, a live `external_chat_changed` push, and the fallback poll. Whenever one lands during the page load, the page is dropped with no error.
-
-It's likeliest just after sending or reacting, or in a busy chat, where pushes arrive often.
-
-This surfaced as a CI flake in `whatsapp-linked.spec.ts:1060`, which clicks the button straight after a reaction. That failure's trace wasn't kept and it didn't reproduce in 60 local runs, so this race is the likely cause rather than a confirmed one. The race itself is confirmed by the new tests below.
+A send, live update, or fallback poll could refetch the infinite query while its older-page request was in progress and cancel it.
 
 ## Fix
 
-- `invalidateExternalChatMessages`: waits for an older page that's loading, then refetches. It looks again after each wait, because loading history can replace the fetch (a quote click does), and it waits at most 10 s in total, because that request has no timeout of its own. Past the limit it refetches and the page is cancelled, as it was before this change.
-- `refreshExternalChatTimeline`, `refreshChat` in `sync.ts`, and the conversation's `timeline.refetch` all go through it.
-- Tests, each failing without the wait: a query test (`expected ['newest'] to include 'older'`), and a functional test that holds the older page, settles a send, then releases it.
-- Query tests for a hung older page and for a replaced fetch. Without the limit the first never finishes; without the second look the second loses the page.
+Use `invalidateExternalChatMessages` for timeline refreshes in `queries/external-chats/`. Wait up to ten seconds for the older page before refreshing, then allow a stuck fetch to be cancelled.
 
 ## How it was found
 
-_not recorded_
+The issue surfaced as a CI flake after a reaction in `whatsapp-linked.spec.ts`.
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `apps/web/src/lib/queries/external-chats/index.test.ts`
-- `apps/web/tests/functional/whatsapp-linked.spec.ts`
+`queries/external-chats/index.test.ts` covers preserving the older page and the bounded wait. The functional spec exercises pagination after a reaction.
 
 ## Prior art
 
-_not recorded_
+None found.

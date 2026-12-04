@@ -10,7 +10,7 @@ paths:
   - "rust/cloud-storage/notification/src/domain/service/egress.rs"
   - "rust/cloud-storage/notification/src/domain/service/test.rs"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(ios) deliver all endpoints
@@ -19,19 +19,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+An iOS push could miss devices listed after an endpoint that failed delivery.
 
 ## Root cause
 
-_not recorded_
+`deliver_ios` in `notification/src/domain/service/egress.rs` applied `?` to each awaited send inside the device loop, so the first error ended delivery.
 
 ## Fix
 
-There was a bug which was short circuiting ios notification delivery if any of the endpoints were failing.
-
-Now we attempt to deliver ALL device endpoints without short circuiting.
-
-There is a unit test for this behaviour
+`deliver_ios` collects a result for every endpoint. The egress service falls back only when all results fail and uses any successful delivery when deciding whether to remove the queue message.
 
 ## How it was found
 
@@ -39,8 +35,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+`rust/cloud-storage/notification/src/domain/service/test.rs` adds `test_egress_ios_attempts_all_endpoints_even_if_some_fail` with a mock sender that records each attempted endpoint.
 
 ## Prior art
 
-_not recorded_
+None found.

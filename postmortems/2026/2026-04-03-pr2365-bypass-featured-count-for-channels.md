@@ -7,7 +7,7 @@ crates: []
 paths:
   - "js/app/packages/app/component/next-soup/soup-view/create-search-state.ts"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(search): bypass featured count for channels
@@ -16,15 +16,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Channel name matches beyond the featured results limit were absent from search.
 
 ## Root cause
 
-_not recorded_
+The featured-results calculation in `create-search-state.ts` sliced the entire local result set. Channel name search relied on those local results.
 
 ## Fix
 
-because channel name search is local only, we bypass the featured count limit so that the results are otherwise findable
+Separate channel matches from other results. Return every matching channel and apply `FEATURED_COUNT` only to the remaining entities.
 
 ## How it was found
 
@@ -32,8 +32,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

@@ -16,7 +16,7 @@ paths:
   - "infra/stacks/notification-service/retention.ts"
   - "services/notification_retention_handler/AGENTS.md"
 severity: internal
-source: backfilled
+source: enriched
 ---
 
 # fix(notifications): enable hourly retention in dev and prod
@@ -25,27 +25,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Expired notifications were not automatically removed after the retention worker was introduced.
 
 ## Root cause
 
-Notification retention was introduced in #8083 with both schedules disabled
-and dry-run enabled, so deploying it did not automatically remove expired
-history. Enable bounded cleanup while keeping its maintenance cadence hourly.
+The stack configs disabled the schedule and enabled dry run.
 
 ## Fix
 
-- Enable deletion mode in both dev and prod stack configurations.
-- Run the existing 30-day retention worker hourly instead of every five
-  minutes, retaining its batching, timeout, and concurrency limits.
-- Detect three consecutive missed hourly invocations, filling absent
-  metric samples with zero so older invocations cannot mask a stopped schedule.
-- Exercise both checked-in stack configurations in resource-graph tests,
-  covering the hourly schedule, deletion payload, and inactivity alarm.
-  Use a YAML parser compatible with the declared Bun toolchain.
-- Update the runbook and owning directory guides with activation behavior,
-  rollout prerequisites, and the maximum scheduled capacity of 240,000
-  parent deletions per day.
+Enable deletion mode in development and production and schedule the worker hourly. Set the alarm to detect three missed invocations using zero for absent samples.
 
 ## How it was found
 
@@ -53,10 +41,8 @@ _not recorded_
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `infra/stacks/notification-service/retention.test.ts`
+Added stack configuration and alarm coverage in `infra/stacks/notification-service/retention.test.ts`.
 
 ## Prior art
 
-_not recorded_
+- [#8083](https://github.com/macro-inc/macro/pull/8083): Introduced the disabled, dry-run retention configuration.

@@ -7,7 +7,7 @@ crates: []
 paths:
   - "js/app/packages/channel/Message/ChannelMessage.tsx"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix[channels]: grouped message timestamp alignment
@@ -16,15 +16,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+The timestamp on grouped channel messages was misaligned.
 
 ## Root cause
 
-_not recorded_
+The timestamp and grouped message content in `GroupedMessageLayout` used separate layout containers.
 
 ## Fix
 
-_not recorded_
+`ChannelMessage.tsx` puts the grouped timestamp and content in a shared, top-aligned flex row. The row retains the spacing between the timestamp and message.
 
 ## How it was found
 
@@ -32,8 +32,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+- [#1955](https://github.com/macro-inc/macro/pull/1955): Earlier channel message alignment fix in the same component.

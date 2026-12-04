@@ -7,7 +7,7 @@ crates: []
 paths:
   - "js/app/packages/app/component/UnifiedListView.tsx"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix: focus split on preview entity click
@@ -16,15 +16,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Clicking an already previewed entity could leave browser focus outside its list row.
 
 ## Root cause
 
-_not recorded_
+`UnifiedListView` handled the click without moving DOM focus to the entity row.
 
 ## Fix
 
-_not recorded_
+`js/app/packages/app/component/UnifiedListView.tsx` finds the clicked target's closest entity row. If it is an `HTMLElement`, the click handler focuses it.
 
 ## How it was found
 
@@ -32,8 +32,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

@@ -8,7 +8,7 @@ paths:
   - "js/app/packages/app/component/next-soup/soup-view/filters-bar/active-filter-chips.tsx"
   - "js/app/packages/app/component/next-soup/soup-view/filters-bar/searchable-multi-select.tsx"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(search): make filter chip dropdowns opaque again
@@ -17,15 +17,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Filter chips and searchable multi-select dropdowns became transparent, letting row outlines show through.
 
 ## Root cause
 
-_not recorded_
+The dropdowns used `bg-surface-0`, which stopped resolving to a color after the layers utility change.
 
 ## Fix
 
-`bg-surface-0` stopped resolving to a color after the layers utility refactor (#2923), so chip + searchable-multi-select dropdowns went transparent — the highlighted row's accent outline bled through and made the menu look mis-z-indexed. Switching to `bg-menu` matches the other dropdowns and restores opacity.
+In `active-filter-chips.tsx` and `searchable-multi-select.tsx`, the class changes to `bg-menu`. That applies the opaque background shared by other menus.
 
 ## How it was found
 
@@ -33,8 +33,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+- [#2923](https://github.com/macro-inc/macro/pull/2923): The layers utility refactor changed the background class these dropdowns were using.

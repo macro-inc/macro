@@ -11,7 +11,7 @@ paths:
   - "apps/web/src/features/channel/Thread/ThreadReplyList.tsx"
   - "docs/AGENT_GUIDE/channels.md"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(channels): clean up visual bugs with channel thead rails
@@ -20,15 +20,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Channel thread rails could continue past the last reply or appear at a parent message when starting a first reply in the unified composer.
 
 ## Root cause
 
-_not recorded_
+The rail logic counted reply mode as an inline composer and did not consistently recognize the terminal reply avatar.
 
 ## Fix
 
-_not recorded_
+`ChannelThread.tsx` distinguishes an inline reply input from the unified composer. `ThreadReplyList.tsx` ends the rail at the last reply avatar when no composer or footer continues it.
 
 ## How it was found
 
@@ -36,8 +36,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

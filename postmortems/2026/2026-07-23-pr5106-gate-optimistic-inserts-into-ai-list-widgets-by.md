@@ -11,7 +11,7 @@ paths:
   - "apps/web/src/features/next-soup/filters/query-filters.ts"
   - "apps/web/src/lib/queries/soup/normalized-cache/operations.test.ts"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(dynamic-ui): gate optimistic inserts into AI list widgets by query
@@ -20,15 +20,20 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+A new task or another out-of-scope item could appear in an AI list filtered to emails
+after a live or optimistic insert.
 
 ## Root cause
 
-_not recorded_
+The widget's query compiled server filters but did not attach an `itemFilter` to its
+normalized cache query.
 
 ## Fix
 
-The dynamic-UI List widget drove its soup query with no client `itemFilter`, so the normalized cache prepended any optimistically/WS-inserted entity into it (e.g. a new task showing up in an email-scoped list). It now attaches an `itemFilter` derived from the same `Query` that produced the AST, reusing `filterSoupItemByRequestBody` and `defineQueryFilters`' nil-fills to reject out-of-scope items while still admitting matching ones optimistically.
+`apps/web/src/features/dynamic-ui/widgets/List.tsx` applies a client matcher derived
+from the same query as the server AST.
+`apps/web/src/features/next-soup/filters/query-filters.ts` maps the query to the filters
+used for cache insertion.
 
 ## How it was found
 
@@ -36,11 +41,10 @@ _not recorded_
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `apps/web/src/features/next-soup/filters/query-filters.test.ts`
-- `apps/web/src/lib/queries/soup/normalized-cache/operations.test.ts`
+`apps/web/src/features/next-soup/filters/query-filters.test.ts` tests query matching,
+and `apps/web/src/lib/queries/soup/normalized-cache/operations.test.ts` covers inserts
+into a filtered AI list cache.
 
 ## Prior art
 
-_not recorded_
+- [#5065](https://github.com/macro-inc/macro/pull/5065): Also fixes filter construction for the same AI list widget.

@@ -16,7 +16,7 @@ paths:
   - "services/mcp_service/src/tool_service.rs"
   - "services/mcp_service/src/tool_service/test.rs"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(mcp): honor paid subscription roles
@@ -25,15 +25,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Legacy paid subscribers lost access to MCP tools after AI permissions were consolidated.
 
 ## Root cause
 
-_not recorded_
+MCP authorization did not account for legacy paid subscription roles.
 
 ## Fix
 
-Fixes MACRO-2441 by authorizing MCP access from paid subscription roles so legacy paid tiers continue to expose tools after the AI permission collapse.
+Add `RoleId::is_paid_subscription` in `roles_and_permissions/src/domain/model.rs` and authorize MCP tools using paid subscription roles in `mcp_service/src/tool_service.rs`.
 
 ## How it was found
 
@@ -41,8 +41,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+Add paid-role classification coverage in `roles_and_permissions/src/domain/model/test.rs` and update tool-service tests in `mcp_service/src/tool_service/test.rs`.
 
 ## Prior art
 
-_not recorded_
+None found.

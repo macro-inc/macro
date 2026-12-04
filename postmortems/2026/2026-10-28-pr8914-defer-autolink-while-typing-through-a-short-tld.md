@@ -10,7 +10,7 @@ paths:
   - "apps/web/src/lib/core/component/LexicalMarkdown/plugins/links/linksPlugin.test.ts"
   - "apps/web/src/lib/core/component/LexicalMarkdown/plugins/links/linksPlugin.ts"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(md): defer autolink while typing through a short TLD
@@ -19,31 +19,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Typing through a short top-level domain could swallow a character and prevent finishing a longer email address.
 
 ## Root cause
 
-Typing the letter that completes a short curated TLD (for example turning a partial `.c` host into `.co` while more text follows) used to create a mailto autolink in the same Lexical update as the keystroke. That could swallow the typed character and block continuing into a longer TLD such as `.com`.
-
-Task: https://macro.com/app/task/01a17dd8-0962-788e-824d-4e3e2643ab03
+`linksPlugin` wrapped a live autolink while the caret was still within its candidate. A shorter rematch could also shrink an existing label.
 
 ## Fix
 
-Live autolink wrapping waits until the caret is no longer inside the match, then wraps and restores the caret in any trailing text. Append-to-existing-autolink only grows the label; a shorter rematch is ignored so a negative shift cannot shrink it via `substring(n<0)`.
-
-```
-type the completing letter inside a partial address
-        │
-        ▼
-findNextAutoLinkMatch → mailto candidate
-        │
-        ▼
-caret still in match? ──yes──▶ leave plain text (keep typing)
-        │
-       no
-        ▼
-wrap AutoLink + restore caret past the match
-```
+`linksPlugin.ts` waits for the caret to leave the match before wrapping and preserves the caret in trailing text. The append path only grows existing autolinks.
 
 ## How it was found
 
@@ -51,11 +35,8 @@ _not recorded_
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `apps/web/src/lib/core/component/LexicalMarkdown/component/core/browser-test/links.browser.e2e.ts`
-- `apps/web/src/lib/core/component/LexicalMarkdown/plugins/links/linksPlugin.test.ts`
+`linksPlugin.test.ts` and `links.browser.e2e.ts` cover continuing to type through a short domain.
 
 ## Prior art
 
-_not recorded_
+- [#8601](https://github.com/macro-inc/macro/pull/8601): Expanded bare URL matching in Markdown.

@@ -14,7 +14,7 @@ paths:
   - "crates/calendar_events/src/outbound/pg/test/outlook.rs"
   - "services/calendar_service/AGENTS.md"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(calendar): refresh each inbox once per Outlook relay batch
@@ -23,32 +23,30 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+An Outlook calendar import or bulk change could send a refresh for every event revision,
+repeatedly refetching clients' calendars.
 
 ## Root cause
 
-The Outlook projection relay publishes each committed event revision on its own, and after each one it sends a connection-gateway refresh to every open client of the event's owner, and to their teammates. Every refresh makes those clients refetch their calendars. A first import or a bulk change writes one revision per event, so on the dev environment, turning one Outlook calendar off and on sent 126 refreshes in about 50 seconds. Google's sync sends one refresh per account sync run.
+The projection relay claimed one due row, published it, and refreshed clients before
+claiming the next one.
 
 ## Fix
 
-```
-before: claim 1 revision ─ publish ─ refresh inbox ─ complete ─ claim the next at once
-after:  claim up to 100 ─┬ publish each (concurrently, own span)
-                         ├ refresh each inbox the published ones changed, once
-                         └ complete each published one, one row per transaction
-        fewer than 100 claimed → everything due was taken → wait for the next 2 s poll
-```
-
-The relay always drained faster than the sync writes, so a batch alone would still hold one revision. The round therefore reports more work only when its batch was full. Otherwise the loop's existing two-second idle poll applies, and whatever arrives meanwhile shares one refresh per inbox.
+`crates/calendar_events/src/domain/outlook.rs` claims up to 100 revisions and publishes
+them before refreshing each affected inbox once. `outbound/pg/outlook.rs` supports the
+batch claim, and a partial round waits for the existing poll interval.
 
 ## How it was found
 
-_not recorded_
+Turning one Outlook calendar off and on in development produced 126 refreshes in about
+50 seconds.
 
 ## Prevention
 
-_not recorded_
+`crates/calendar_events/src/domain/outlook/test.rs` covers the batch relay, and
+`outbound/pg/test/outlook.rs` updates claim coverage.
 
 ## Prior art
 
-_not recorded_
+None found.

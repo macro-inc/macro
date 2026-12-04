@@ -30,7 +30,7 @@ paths:
   - "js/app/packages/service-clients/service-email/generated/schemas/index.ts"
   - "js/app/packages/service-clients/service-email/openapi.json"
 severity: ci
-source: backfilled
+source: enriched
 ---
 
 # fix(ci): update frontend types
@@ -47,7 +47,7 @@ _not recorded_
 
 ## Fix
 
-_not recorded_
+Removed legacy Macro prompt calls from `service-cognition/client.ts` and removed their generated client methods and schemas. The email draft schemas and OpenAPI definition now include a send time field.
 
 ## How it was found
 
@@ -55,8 +55,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

@@ -8,7 +8,7 @@ paths:
   - "js/app/packages/notifications/notification-platform.ts"
   - "js/app/packages/notifications/notification-stacking.ts"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(notifs): ignore document_mention type notifs
@@ -17,15 +17,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Document mentions could show up as browser notifications and appear within notification stacks.
 
 ## Root cause
 
-_not recorded_
+`maybeHandlePlatformNotification` and `stackNotifications` included notifications tagged `document_mention` in their processing.
 
 ## Fix
 
-_not recorded_
+`notification-platform.ts` returns early for `document_mention`. `notification-stacking.ts` removes those notifications before grouping the remaining entries.
 
 ## How it was found
 
@@ -33,8 +33,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

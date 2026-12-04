@@ -7,7 +7,7 @@ crates: []
 paths:
   - "js/app/packages/core/component/Message.tsx"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(channels): reactive message context
@@ -16,15 +16,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Message controls and layout could retain old values when a message's focus, position, or deletion state changed.
 
 ## Root cause
 
-_not recorded_
+`core/component/Message.tsx` copied reactive props into context as values at initialization.
 
 ## Fix
 
-_not recorded_
+Pass accessors for the message state in the context. Invoke them in consumers such as `TopBar` so they react to prop updates.
 
 ## How it was found
 
@@ -32,8 +32,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

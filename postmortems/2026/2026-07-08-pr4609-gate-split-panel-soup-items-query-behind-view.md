@@ -7,7 +7,7 @@ crates: []
 paths:
   - "js/app/packages/app/component/next-soup/soup-view/soup-view-context.tsx"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(soup): gate split-panel soup items query behind view initialization
@@ -16,36 +16,24 @@ source: backfilled
 
 ## Symptom
 
-Opening **any** non-soup content in a new split fires a wasted `POST /items/soup/ast`. Easiest repro: `c` → `shift+e` (compose email in new split) with the network tab filtered to `soup`.
+Opening a non-Soup view in a new split sent an unused `POST /items/soup/ast` request.
 
 ## Root cause
 
-Every `SplitPanel` wraps its content in a `SoupViewContextProvider` (so soup state survives content swaps within a split), and the provider's base items query was enabled unconditionally on mount:
-
-```ts
-enabled: !search.isSearching(),
-```
-
-For splits whose content is not a soup list (compose, settings, documents, home), `initialize()` never runs, so the query fetched the default unconfigured body — no filters, `limit: 100`, `sort_method: 'updated_at'` — and nothing ever rendered the result.
+Every split mounted the Soup provider, whose base items query was enabled whenever search was idle, even before view initialization.
 
 ## Fix
 
-Gate the items query on the provider's `enabled()` signal, which is set by `SoupView.initialize()` (all list routes) or the `initialEnabled` prop (project blocks in `block-project/Block.tsx`). The grouped soup queries a few lines below already use exactly this gate:
-
-```ts
-enabled: enabled() && !search.isSearching(),
-```
-
-Real soup views are unaffected: `SoupView` calls `initialize()` in a `createRenderEffect` before mount, so the query is enabled before first render.
+The query in `soup-view-context.tsx` now also requires the provider's `enabled()` signal. Actual list initialization or the project view's initial setting enables the query.
 
 ## How it was found
 
-_not recorded_
+The PR body records a browser network observation when opening compose in a new split.
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

@@ -11,7 +11,7 @@ paths:
   - "services/document_storage_service/AGENTS.md"
   - "services/document_storage_service/src/server.rs"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(macrodb): bound dev replica connections and add memory
@@ -20,30 +20,24 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+The development read replica repeatedly ran out of memory and terminated backends, interrupting channel list and other reads.
 
 ## Root cause
 
-The dev read replica repeatedly ran out of memory and killed PostgreSQL backends, disconnecting channel-list and other reads. It has 4 GiB of RAM, while each DSS task can open 100 replica connections and dev autoscaling permits three tasks.
+The replica had 4 GiB of RAM, while up to three DSS tasks could each open 100 read-only connections.
 
 ## Fix
 
-- Increase only the dev replica to `db.t4g.large` (8 GiB), matching the dev primary.
-- Give the dev DSS readonly pool its own 2–20 connection limits. Excess reads wait for a pool connection instead of adding more active database work. Primary, local, and production limits retain their current values.
-- Log the selected readonly limits and document the aggregate connection budget and manual resize requirement.
-
-The steady maximum becomes 60 DSS replica connections. After every task adopts the cap, a full rolling overlap allows 120. During the first rollout, three old tasks can retain 300 connections while three new tasks add 60. Apply the replica resize before the service rollout and verify that old tasks drain.
-
-The `macrodb` stack is deployed manually; merging this PR alone does not resize RDS. Its dev `applyImmediately` setting means the resize interrupts replica connections. No deployment has been performed. The [dev preview](https://app.pulumi.com/macro-inc/macrodb/dev/previews/dfbf5717-25ef-460f-b7ef-c068575c71d1) changes only the replica instance class.
+`infra/stacks/macrodb/Pulumi.dev.yaml` configures an 8 GiB replica. DSS uses a separate 2–20 connection read-only pool in development and records its limits, bounding the steady maximum to 60 connections across three tasks.
 
 ## How it was found
 
-_not recorded_
+The PR records repeated database backend terminations during replica out-of-memory events.
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

@@ -8,7 +8,7 @@ paths:
   - "js/app/packages/app/component/split-layout/components/PopoverSplitRenderer.tsx"
   - "js/app/packages/core/component/DialogWrapper.tsx"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix[dialogs]: portal-scope and clickoutside behavior on dialogs
@@ -21,11 +21,16 @@ _not recorded_
 
 ## Root cause
 
-_not recorded_
+`DialogWrapper` placed the dialog content inside a clipping wrapper and left the outer
+element without portal scope. `PopoverSplitModal` also attached its own outside-click
+handler.
 
 ## Fix
 
-_not recorded_
+`js/app/packages/core/component/DialogWrapper.tsx` makes the outer element
+`Dialog.Content` and applies `portal-scope` there.
+`js/app/packages/app/component/split-layout/components/PopoverSplitRenderer.tsx` removes
+the extra overlay and outside-click handler so the dialog handles dismissal.
 
 ## How it was found
 
@@ -33,8 +38,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+- [#728](https://github.com/macro-inc/macro/pull/728): Also restores portal scope for popovers opened inside dialogs.

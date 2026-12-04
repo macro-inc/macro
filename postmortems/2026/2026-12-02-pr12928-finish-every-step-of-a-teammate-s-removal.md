@@ -43,7 +43,7 @@ paths:
   - "services/authentication_service/src/outbound/internal_cleanup.rs"
   - "services/authentication_service/src/server.rs"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(team-agents): finish every step of a teammate's removal
@@ -52,56 +52,24 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Removed agent teammates could retain repositories or membership, and operators could not finish removal through a route that required the already-deleted seat.
 
 ## Root cause
 
-On dev, removed agent teammates were left half done (mac-goz5.46):
-- One was still on its team.
-- Every one still had its workspace repository.
-- Their computers sit in `destroying`.
-
-Nothing could finish them, because the admin route finds a teammate by its seat, and the seat was already gone.
-
-**Diagnosis (read-only, dev):**
-- **Computers:** not stuck. None of the five has a pending `hosted_runtime_effect`, so Destroy and RevokeHarness completed. `Phase::Destroying` is the terminal phase of a released computer, and the row keeps that name.
-- **Keys and connections:** none left.
-- **Repositories:** every one kept its repository. That is what removal did before this PR: it re-issued the token and kept the repository.
-- **Membership:** one teammate lost its seat without losing its membership. That happened outside the removal path, which always takes membership before the seat.
+The removal flow retained workspace repositories and was addressed by seat. A missing seat blocked recovery of incomplete cleanup.
 
 ## Fix
 
-- **Removal finishes every step except the account.** In order: computer, keys, connections, mailbox, repository (now deleted rather than re-tokened), membership, then the seat last. Each step is idempotent, so a removal that failed part way finishes when run again.
-- **The account stays deactivated**, so docs and messages it shared survive.
-- **New internal route `DELETE /internal/team_agent_removal/{team_id}/{agent_user_id}`** on authentication_service (`InternalOnly`) runs the same steps for operators, with or without a seat.
-  - It refuses an account that isn't an agent's, and an agent seated on another team.
-  - Without a seat, it also refuses a team the agent has no computer on, so a mistyped team id releases nothing.
-  - With no seat left, the agent's own account is named as the remover.
-- **Enrollment skips a released computer.** A computer that redials while it's being removed gets no fresh key or repository token that would outlive the removal.
-- **Code layout:** the removal code moved to `domain/service/removal.rs`.
-- **Taking back a failed invite** shares the same steps.
-
-Stacked on #12898 (revoke connections on removal).
+`team_agents/src/domain/service/removal.rs` runs idempotent cleanup through repository and membership removal before taking the seat. An internal route can finish eligible seatless removals, and enrollment avoids issuing new credentials for a released computer.
 
 ## How it was found
 
-_not recorded_
+Read-only dev inspection found retained repositories and a membership without its seat.
 
 ## Prevention
 
-- **team_agents:**
-  - removal order, now with `repo.delete`;
-  - a half-done removal (seat gone) finishes, and a repeat is safe;
-  - a seated agent is finished and taken off the team;
-  - a person, or an agent of another team, is refused with nothing touched;
-  - a seatless agent on a team it has no computer on is refused;
-  - a released computer enrolls without its agent.
-- **Router:** an owner's credential never reaches the service; the internal key does.
-
-Held for Wolf's review. Do not merge.
-
-🤖 Generated with [Claude Code](https://claude.com/claude-code)
+`crates/team_agents/src/domain/service/test/finish_removal.rs` checks ordering, retries, and rejected targets. The router and connector tests cover supporting paths.
 
 ## Prior art
 
-_not recorded_
+- [#12898](https://github.com/macro-inc/macro/pull/12898): Added connection revocation during teammate removal.

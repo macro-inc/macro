@@ -7,7 +7,7 @@ crates: []
 paths:
   - "js/app/packages/channel/Message/Content.tsx"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(channel): link wrapping for long links
@@ -16,15 +16,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Long links could exceed the width available for a channel message.
 
 ## Root cause
 
-_not recorded_
+The text container in `channel/Message/Content.tsx` enabled word breaking without capping its width.
 
 ## Fix
 
-_not recorded_
+`Content` adds `max-w-full` alongside the existing wrap rules. This keeps text within the message width.
 
 ## How it was found
 
@@ -32,8 +32,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

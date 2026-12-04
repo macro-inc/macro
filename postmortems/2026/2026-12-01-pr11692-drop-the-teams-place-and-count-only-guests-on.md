@@ -11,7 +11,7 @@ paths:
   - "crates/email_api_client/src/outbound/outlook/calendar/replacement.rs"
   - "crates/email_api_client/src/outbound/outlook/calendar/replacement/test.rs"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(calendar): drop the Teams place and count only guests on replace
@@ -20,19 +20,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Removing Teams from an Outlook meeting could leave a stale Teams location. The confirmation could also count the organizer as a guest.
 
 ## Root cause
 
-_not recorded_
+The replacement only removed a location matching the join URL, and the guest count included the organizer attendee row.
 
 ## Fix
 
-Replacing an Outlook event to drop Teams kept the location Outlook gives a Teams meeting ("Microsoft Teams Meeting"), so the new event named a meeting place that no longer exists; a replacement that removes Teams now clears a `location` (and `locations` entry) whose `displayName` or `uniqueId` is exactly Outlook's "Microsoft Teams Meeting", as it already cleared one equal to the join link. A place the person typed that merely mentions Teams ("Room 4A / Microsoft Teams") stays, and so does a replacement that keeps Teams. Outlook localizes that label in other mailbox languages; those labels are left in place rather than guessed, the same as any typed place. The confirmation also said "sent to 2 guest(s)" for one guest, because the count included the organizer's own attendee row that Macro writes on Outlook events; the preview now counts the attendees but the organizer, and the line uses the app's `plural` copy ("1 guest", "2 guests").
-
-| One guest | Three guests |
-| --- | --- |
-|  |  |
+`replacement.rs` removes the exact Outlook-generated Teams location when dropping Teams. `EventReplacementDialog.tsx` uses the guest-only count and pluralizes the confirmation.
 
 ## How it was found
 
@@ -40,8 +36,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+`outlook/calendar/replacement/test.rs` covers generated Teams locations and retained custom locations.
 
 ## Prior art
 
-_not recorded_
+None found.

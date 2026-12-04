@@ -10,7 +10,7 @@ paths:
   - "js/app/packages/notifications/notification-helpers.ts"
   - "js/app/packages/notifications/notification-source.ts"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(emails/soup): fix live updating in email block and in soup
@@ -19,24 +19,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+New email did not reliably appear live in the open email block or Soup.
 
 ## Root cause
 
-_not recorded_
+ `createEffectOnEntityTypeNotification` observed fetched notification history as well as incoming events. The email block also read `thread_id` from metadata where the mapped new-email notification exposes `threadId`.
 
 ## Fix
 
-This pr's fixes live updating for emails in both the unified list and in email-block.
-
-Two issues where causing this:
-- The notification source effect was wrong, it runs on old notifications that get fetched, not just just new ones.
-- The email notification type mapping was incorrect.
-
-I'm not quite happy with the current invalidation pattern, as we continue to build out our own sync-engine we can establish some better patterns.
-
-Ideally we define an interface that represents incoming invalidations, and we pass it to the query client provider. The query client provider mounts a single effects that handles
-incoming invalidation messages and maps them to the correct resource and does some smarter reconciliation.
+The notification source exposes a subscription for incoming notifications and the helper subscribes with cleanup. `Email.tsx` checks `isNewEmail` and refetches the matching thread. `Soup.tsx` invalidates the shared entity query on incoming email notifications.
 
 ## How it was found
 
@@ -44,8 +35,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

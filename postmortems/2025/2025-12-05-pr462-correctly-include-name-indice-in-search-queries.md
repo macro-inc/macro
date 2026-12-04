@@ -11,7 +11,7 @@ paths:
   - "rust/cloud-storage/opensearch_client/src/search/emails.rs"
   - "rust/cloud-storage/opensearch_client/src/search/unified.rs"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(search_service): correctly include name indice in search queries
@@ -20,15 +20,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Name search could omit matching channel, chat, document, and email names because the search request skipped the names index.
 
 ## Root cause
 
-_not recorded_
+The entity-specific functions under `rust/cloud-storage/opensearch_client/src/search/` hardcoded their content indices. `search_unified` used the supplied indices without adding the names index for name-search modes.
 
 ## Fix
 
-This PR correctly updates the indices we should use depending on the search_on argument.
+The channel, chat, document, and email searches choose the content index, the names index, or both from `args.search_on`. The unified search appends `SearchIndex::Names` when the mode includes names.
 
 ## How it was found
 
@@ -36,8 +36,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

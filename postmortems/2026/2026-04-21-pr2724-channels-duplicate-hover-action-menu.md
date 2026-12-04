@@ -7,7 +7,7 @@ crates: []
 paths:
   - "js/app/packages/channel/Message/ActionMenu.tsx"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix[channels]: duplicate hover action menu
@@ -16,15 +16,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+A selected channel message could retain its action menu while another message's hover menu was open.
 
 ## Root cause
 
-_not recorded_
+`ActionMenu` in `channel/Message/ActionMenu.tsx` treated selection as a reason to keep `HoverActions` visible.
 
 ## Fix
 
-_not recorded_
+Remove the message-selection dependency from `ActionMenu`. Only an open emoji menu now requests persistent visibility.
 
 ## How it was found
 
@@ -32,8 +32,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

@@ -13,7 +13,7 @@ paths:
   - "docs/agent-guide/calls.md"
   - "docs/agent-guide/channels.md"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(channels): restore live calls above sidebar sections
@@ -22,33 +22,24 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Live calls stopped appearing above the desktop Chat sidebar.
 
 ## Root cause
 
-Live calls stopped appearing above the Chat sidebar after
-8e445145709b6043fae998f9d9b7b0b2ee6e72ad (#10177). `git log -S
-'ChannelsLiveCallsSidebar'` identifies the removal of the import and mount
-from both desktop renderers. The section redesign (#10180) was not the
-removal.
+Both desktop rail renderers stopped mounting `ChannelsLiveCallsSidebar`.
 
 ## Fix
 
-Mount the existing `ChannelsLiveCallsSidebar` below each desktop header,
-outside the conversation tree. Reuse its active-call queries, websocket
-cache updates, shared rows, and join/dismiss actions without new state or
-backend changes.
+The rail mounts the existing component beneath both desktop headers, including while searching. It reuses the current live-call list and its join and dismiss actions.
 
 ## How it was found
 
-_not recorded_
+History search identified #10177 as the change that removed both mounts.
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `apps/web/src/features/channels-view/components/rail/ChannelsRail.test.tsx`
+`apps/web/src/features/channels-view/components/rail/ChannelsRail.test.tsx` checks both desktop variants.
 
 ## Prior art
 
-_not recorded_
+- [#10177](https://github.com/macro-inc/macro/pull/10177): Removed the live-call sidebar mounts restored here.

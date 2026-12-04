@@ -13,7 +13,7 @@ paths:
   - "rust/cloud-storage/email_service/src/pubsub/webhook/operations/upsert_message.rs"
   - "rust/cloud-storage/email_service/src/util/upload_attachment.rs"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(email-service): email upload attachment endpoint issues
@@ -22,19 +22,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Opening a previously uploaded email attachment could reuse a soft-deleted document. Newly created attachment documents could appear at the email's old position in Soup.
 
 ## Root cause
 
-_not recorded_
+The attachment lookup in `email_db_client/src/attachments/provider/mod.rs` ignored document deletion status, and `create_dss_document_record` always passed the email timestamp as `created_at`.
 
 ## Fix
 
-Updating logic for uploading of email attachments to DSS. 
-
-If a previously-uploaded attachment has been soft-deleted by the user, we should not serve that ID for the attachment anymore and should re-upload the attachment to DSS as if it never existed.
-
-When uploading an attachment on-demand for a user (not during the backfill or inbox syncing process, but when they click on the attachment in the email block), we should set the `created_at`/`updated_at`/`viewed_at` for the document to `now()` so it shows up at the top of soup, instead of the timestamp of when the email was sent.
+The lookup joins `Document` and requires a null `deletedAt`, so a deleted attachment document can be uploaded again. In `email_service/src/util/upload_attachment.rs`, only backfill supplies the email timestamp, letting ordinary uploads use the current time.
 
 ## How it was found
 
@@ -42,8 +38,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

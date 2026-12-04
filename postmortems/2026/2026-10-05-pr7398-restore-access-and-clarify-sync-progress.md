@@ -36,7 +36,7 @@ paths:
   - "crates/macro_db_client/migrations/20261002191555_calendar_event_schedule_source_index.sql"
   - "docs/AGENT_GUIDE/surfaces.md"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(calendar): restore access and clarify sync progress
@@ -45,31 +45,24 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Reconnecting an inbox could restore email without calendar access. Disable could expose re-enable while deletion still held a lock, and AI event drafts could choose a different inbox.
 
 ## Root cause
 
-_not recorded_
+Reconnect omitted calendar consent for previously enabled accounts, the disable UI did not wait for deletion, and two event-source foreign keys were missing indexes.
 
 ## Fix
 
-_not recorded_
+Restore calendar consent on applicable reconnects while respecting opt-outs. Keep disable pending and index the event-source foreign keys. Show consent and backfill progress, and require a primary calendar or an explicit alternate for AI event drafts.
 
 ## How it was found
 
-_not recorded_
+A trace showed calendar disable taking about 90 seconds.
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `apps/web/src/features/auth/EmailAuth.test.tsx`
-- `apps/web/src/features/calendar/components/composer/create-calendar-event-form-controller.test.ts`
-- `apps/web/src/features/calendar/hooks/use-calendar-accounts.test.ts`
-- `apps/web/src/lib/core/component/AI/component/tool/calendar/DraftComposer.test.tsx`
-- `apps/web/src/lib/core/email-link/consent.test.ts`
-- `apps/web/src/lib/queries/email/link.test.tsx`
+Updated calendar consent, callback, account hooks, and draft composer tests, including `consent.test.ts`, `EmailAuth.test.tsx`, and `DraftComposer.test.tsx`.
 
 ## Prior art
 
-_not recorded_
+- [#5638](https://github.com/macro-inc/macro/pull/5638): Scoped consent for calendar upgrades on an already connected inbox.

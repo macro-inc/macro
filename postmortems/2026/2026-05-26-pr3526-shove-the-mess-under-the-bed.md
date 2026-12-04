@@ -21,7 +21,7 @@ paths:
   - "js/app/packages/ui/components/Surface.tsx"
   - "js/app/packages/ui/index.ts"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(ui): shove the mess under the bed
@@ -38,7 +38,7 @@ _not recorded_
 
 ## Fix
 
-_not recorded_
+Add `scrollbar-width: none` to the app stylesheet in `js/app/packages/app/index.css`. The rule hides the scrollbar for the styled element.
 
 ## How it was found
 
@@ -46,8 +46,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

@@ -23,7 +23,7 @@ paths:
   - "crates/prompt/src/agent_session.rs"
   - "docs/design/agent-session-notifications.md"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(agent): drop a trailing <noop/> after prose in notification-only turns
@@ -32,29 +32,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+A notification-only agent turn could display a trailing noop tag after prose, including after reload.
 
 ## Root cause
 
-A notification-only turn (a background wake from a system event, no user
-message, no tool call) can be answered with prose followed by the noop
-signal, e.g. `"Let me prepare the full import."` then a chunk
-`"\n\n<noop/>"`. The fold only suppressed a reply that was exactly
-`<noop/>` and stopped watching at the first chunk that could not start the
-tag, so the tag streamed into the transcript, was persisted, and came back
-on every reload. Tracked in bead mac-stor.
+In `agent_fold/src/domain/fold/content.rs`, the fold watched only for a whole-reply noop and stopped checking once normal prose appeared.
 
 ## Fix
 
-```
-notification turn, no tool activity (can_noop)
-  chunk "Let me ... import."  -> shown
-  chunk "\n\n<no"             -> held (could still be a trailing tag)
-  chunk "op/>"                -> held
-  end of turn (close_turn)    -> held == <noop/> after prose: dropped
-                                 whole reply == <noop/>: silent turn (noop_turn)
-                                 anything else held: shown
-```
+Buffer a possible trailing noop while the turn still qualifies for suppression. Resolve held text in `close_turn` so live and replayed output agree, and preserve tags followed by more text.
 
 ## How it was found
 
@@ -62,8 +48,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+Add trailing-tag and stop-less response coverage in `crates/folds/agent_fold/src/domain/test/notifications.rs` and `replay.rs`.
 
 ## Prior art
 
-_not recorded_
+None found.

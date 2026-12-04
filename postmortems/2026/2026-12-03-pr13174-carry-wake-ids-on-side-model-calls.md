@@ -17,7 +17,7 @@ paths:
   - "packages/teammate/behavior/events/handlers/people.ts"
   - "packages/teammate/index.ts"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(teammate): carry wake IDs on side model calls
@@ -26,17 +26,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Side model calls made within an existing wake could miss that wake's spending-cap finish window.
 
 ## Root cause
 
-A side model call made for an existing wake needs that wake's ID at the model gateway so the spending cap in #12870 can apply its finish window.
+Side requests omitted the current wake ID, including requests launched by capability subprocesses and later appraisal.
 
 ## Fix
 
-- Attach the existing wake ID to side requests made in a Pi wake or its capability subprocess.
-- Carry the reply wake ID into the asynchronous appraisal.
-- Keep standalone call-watcher judgments as new work for the spending cap.
+`agent/wakes.ts` tracks the current wake, and `context/side.ts` attaches its ID to side calls. Appraisal carries the original reply wake ID, while standalone calls begin separate work.
 
 ## How it was found
 
@@ -44,12 +42,8 @@ _not recorded_
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `packages/teammate/behavior/agent/pi/test/pi.test.ts`
-- `packages/teammate/behavior/capabilities/people/test/wiring.test.ts`
-- `packages/teammate/behavior/context/test/side-google.test.ts`
+`agent/pi/test/pi.test.ts`, `capabilities/people/test/wiring.test.ts`, and `context/test/side-google.test.ts` cover wake propagation.
 
 ## Prior art
 
-_not recorded_
+- [#12870](https://github.com/macro-inc/macro/pull/12870): Added the spending cap and finish-window policy.

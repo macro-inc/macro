@@ -11,7 +11,7 @@ paths:
   - "crates/projects/src/inbound/axum_router/delete_project.rs"
   - "crates/projects/src/inbound/axum_router/tests.rs"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(drive): keep agent attribution on folder trash, restore and purge
@@ -20,15 +20,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Folder trash, restore and purge events could lose agent attribution, preventing routines from recognizing their own writes.
 
 ## Root cause
 
-_not recorded_
+The REST handlers spawned work without carrying the attribution task-local, which project events use for agent and routine metadata.
 
 ## Fix
 
-#10646 moved folder trash, restore and purge in the REST handlers onto their own task, but spawned it without `agent_correlation::context::capture`. That context is a task-local, and project events read it to stamp `agent_correlation_id`, `routine_id` and `agent_verb`, so folder operations made through the API by agents or routines lost that attribution, which routines rely on to ignore their own writes. This wraps the spawn in `capture`, as the GraphQL entity mutations already do, with a test that fails without it.
+Wrap the spawned future in `agent_correlation::context::capture` in `delete_project.rs`. Keep the existing detached task and tracing context.
 
 ## How it was found
 
@@ -36,10 +36,8 @@ _not recorded_
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `crates/projects/src/inbound/axum_router/tests.rs`
+Add `run_on_own_task_keeps_the_agent_attribution` in `crates/projects/src/inbound/axum_router/tests.rs`.
 
 ## Prior art
 
-_not recorded_
+- [#10646](https://github.com/macro-inc/macro/pull/10646): Moved folder operations onto their own task.

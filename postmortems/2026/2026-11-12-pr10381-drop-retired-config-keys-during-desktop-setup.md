@@ -11,7 +11,7 @@ paths:
   - "crates/coding_agent_worker/src/service/test.rs"
   - "crates/coding_agent_worker/src/tui/config_form.rs"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(macrod): drop retired config keys during desktop setup
@@ -20,21 +20,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Desktop agent setup could refuse to save a configuration written by an older release.
 
 ## Root cause
 
-Desktop setup ("Run agents on this computer") edits an existing `~/.macrod/macrod.toml` in place. A file written by an older macrod can still contain `[identity]`, `scope` in `[credentials]`, or `[server]`, which the config no longer accepts. Every save then failed at "Connect this computer" with *the edited config would not load; the value was rejected before writing*, and nothing in the desktop app could fix it.
+The in-place edit retained retired `identity`, `server`, and `credentials.scope` settings, which the current config parser rejected.
 
 ## Fix
 
-- `ConfigForm::drop_retired_settings` removes those keys; `macrod service` setup calls it before saving, keeping the credential and the rest of the file.
-- Regression test for reconfiguring an old config.
-- Crate `AGENTS.md` updated.
-
-MACRO-01a1cd21-1de0-7be6-942a-11719ccf4452
-
-Macro agent session: https://macro.com/app/agent/b470cdfa-1c09-5fed-aaf1-74dc5c194c43
+Call `ConfigForm::drop_retired_settings` in the desktop setup path in `coding_agent_worker/src/service.rs`. Remove the retired settings before validation while preserving credential and workspace settings.
 
 ## How it was found
 
@@ -42,8 +36,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+`coding_agent_worker/src/service/test.rs` checks reconfiguration of an older file.
 
 ## Prior art
 
-_not recorded_
+None found.

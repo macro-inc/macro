@@ -35,7 +35,7 @@ paths:
   - "packages/sdk/specs/email.json"
   - "services/email_service/src/api/email/settings/patch.rs"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(email): sanitize locally-authored html bodies before storage
@@ -44,15 +44,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Locally authored email HTML could expose recipients to active content when they viewed a thread.
 
 ## Root cause
 
-_not recorded_
+The draft pipeline stored decoded HTML in `body_html_sanitized` without applying sanitization. The browser rendered that stored HTML in a shadow root, which provides styling isolation.
 
 ## Fix
 
-_not recorded_
+The email draft service sanitizes locally authored HTML before persisting it, using the shared email sanitizer. The frontend also removes active content while parsing inert email HTML for display or quoting.
 
 ## How it was found
 
@@ -60,10 +60,8 @@ _not recorded_
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `apps/web/src/lib/core/email/tests/parse-email-html.test.ts`
+`crates/email/src/domain/service/draft/test.rs`, `crates/email_utils/src/sanitizer/test.rs`, and `apps/web/src/lib/core/email/tests/parse-email-html.test.ts` cover sanitization in the draft pipeline, shared sanitizer, and frontend parser.
 
 ## Prior art
 
-_not recorded_
+None found.

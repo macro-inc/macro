@@ -9,7 +9,7 @@ paths:
   - "apps/web/src/features/calendar-view/components/EventRsvpSection.tsx"
   - "docs/agent-guide/calendar.md"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(calendar): keep RSVP saving feedback inside the footer
@@ -18,23 +18,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Saving a calendar RSVP added a strip below the card footer and shifted the controls.
 
 ## Root cause
 
-Saving an event RSVP adds an unpadded “Saving response…” strip below the footer, changing the card's height.
+`EventRsvpSection` rendered pending feedback outside the padded footer.
 
 ## Fix
 
-- Show a small spinner beside “Going?” with an accessible saving status and reserved space so the controls stay in place.
-- Keep errors inside the padded footer, with the existing response buttons available for retry.
-- Document the feedback in the calendar guide.
-
-Desktop and phone component previews with synthetic data:
-
-| Desktop | Phone |
-| --- | --- |
-|  |  |
+`EventRsvpSection.tsx` reserves space for a spinner beside the question and exposes the saving text to assistive technology. Errors stay in the footer with the response buttons.
 
 ## How it was found
 
@@ -42,8 +34,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

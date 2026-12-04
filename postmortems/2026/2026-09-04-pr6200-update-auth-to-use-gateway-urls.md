@@ -11,7 +11,7 @@ paths:
   - "apps/web/tauri/src-tauri/src/lib.rs"
   - "services/ai-editing-worker/wrangler.toml"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(auth): update auth to use gateway urls
@@ -24,11 +24,14 @@ _not recorded_
 
 ## Root cause
 
-_not recorded_
+The schema generator, desktop auth configuration, and AI editing worker used direct
+service URLs.
 
 ## Fix
 
-_not recorded_
+`apps/web/scripts/services.ts` and `apps/web/tauri/src-tauri/src/lib.rs` use gateway
+auth URLs for development and production. `services/ai-editing-worker/wrangler.toml`
+routes auth and contacts through the gateway.
 
 ## How it was found
 
@@ -36,8 +39,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

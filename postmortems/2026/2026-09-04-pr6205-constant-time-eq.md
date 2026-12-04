@@ -19,7 +19,7 @@ paths:
   - "services/sync-service/Cargo.toml"
   - "services/sync-service/src/auth.rs"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix: constant time eq
@@ -32,11 +32,11 @@ _not recorded_
 
 ## Root cause
 
-_not recorded_
+Several internal token checks used ordinary equality in the call, calendar webhook, and sync services.
 
 ## Fix
 
-Use constant time eq for internal auth key header checks
+Compare token bytes with `ConstantTimeEq` in the three services. Hoist the `subtle` version into the workspace and remove the expected secret from the sync mismatch log.
 
 ## How it was found
 
@@ -44,8 +44,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

@@ -8,7 +8,7 @@ paths:
   - "js/app/packages/app/component/command/CommandItem.tsx"
   - "js/app/packages/app/component/command/CommandMenu.tsx"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(cmd+k): menu scroll on hover
@@ -17,15 +17,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Hovering over an item could scroll the command menu as selection changed.
 
 ## Root cause
 
-_not recorded_
+The command menu tied scroll-to-selected behavior to selection changes without distinguishing hover from keyboard navigation.
 
 ## Fix
 
-_not recorded_
+Track whether to scroll in `js/app/packages/app/component/command/CommandMenu.tsx`. Pass that state into the list so keyboard navigation can request scrolling and hover can suppress it.
 
 ## How it was found
 
@@ -33,8 +33,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

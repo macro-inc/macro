@@ -7,7 +7,7 @@ crates: []
 paths:
   - "js/app/packages/theme/constants.ts"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(themes): make default themes more subtle
@@ -24,7 +24,7 @@ _not recorded_
 
 ## Fix
 
-_not recorded_
+`theme/constants.ts` adjusts depth, lightness, and chroma in `DEFAULT_THEMES`. The revised palettes use more neutral surfaces and subtler accents.
 
 ## How it was found
 
@@ -32,8 +32,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+- [#2992](https://github.com/macro-inc/macro/pull/2992): Earlier adjustment to the same default theme palette values.

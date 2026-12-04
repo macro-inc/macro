@@ -9,7 +9,7 @@ paths:
   - "rust/cloud-storage/comms_db_client/fixtures/mentions.sql"
   - "rust/cloud-storage/comms_db_client/fixtures/mentions_extended.sql"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(comms): update attachments fixture for removed organization channel type
@@ -22,11 +22,11 @@ _not recorded_
 
 ## Root cause
 
-_not recorded_
+Channel fixtures still seeded the removed organization type with an organization ID.
 
 ## Fix
 
-_not recorded_
+Change the seeded rows to private channels with null organization IDs. Apply the change to the attachments and both mentions fixture sets.
 
 ## How it was found
 
@@ -34,8 +34,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+Update `comms_db_client/fixtures/attachments.sql`, `mentions.sql`, and `mentions_extended.sql` to use a supported channel type.
 
 ## Prior art
 
-_not recorded_
+None found.

@@ -11,7 +11,7 @@ paths:
   - "apps/web/src/features/agent-reviews/primitives/review-controller.ts"
   - "docs/agent-guide/ai-chat.md"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(reviews): save restored selections before approval
@@ -20,17 +20,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Restoring original import-review selections and approving quickly could import an older excluded set.
 
 ## Root cause
 
-Restoring a review's original selections before an older edit finishes saving can leave that older edit queued. The card shows the restored selections, but approving imports the earlier excluded set.
+The review compared the restored selections with the saved value and could leave an older queued or in-flight edit as the latest draft.
 
 ## Fix
 
-- Compare edits with the latest queued draft so restoring the saved value replaces an older queued or in-flight edit.
-- Keep approval's existing save flush and acknowledged revision check. Add regressions for immediate approval and approval during an exclusion save.
-- Document the immediate restore-and-approve check for desktop and mobile reviews.
+The review compares against the latest queued draft, so restoring the original choices supersedes the older edit. Approval still flushes the save and checks its acknowledged revision.
 
 ## How it was found
 
@@ -38,10 +36,8 @@ _not recorded_
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `apps/web/src/features/agent-reviews/primitives/import-review.test.ts`
+`apps/web/src/features/agent-reviews/primitives/import-review.test.ts` covers immediate approval and approval during an exclusion save.
 
 ## Prior art
 
-_not recorded_
+None found.

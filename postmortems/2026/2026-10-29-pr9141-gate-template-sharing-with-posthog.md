@@ -39,7 +39,7 @@ paths:
   - "services/agent_harness_service/AGENTS.md"
   - "services/agent_harness_service/src/scheduling.rs"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(routines): gate template sharing with PostHog
@@ -48,20 +48,20 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Routine template links and API calls could expose the feature outside a controlled
+rollout.
 
 ## Root cause
 
-Routine templates need a controlled rollout before general availability. Existing links and API callers must obey the same rollout as the UI.
+The frontend entry points and template domain operations had no shared per-user flag
+gate.
 
 ## Fix
 
-- Gate sharing actions, template pages, activation dialogs, message cards, and source-template links behind `enable-routine-sharing`.
-- Enforce the same per-user flag in the template domain service for publishing, reading, and activation. Missing configuration, disabled flags, and evaluation failures return 404.
-- Preserve ordinary routines, already activated copies, and the owner-only unshare API.
-- Add regression coverage and document rollout behavior. Enable the PostHog flag for both client and server evaluation when allowing selected users access.
-
-The feature defaults off when deployed. No live PostHog configuration or production data is changed by this PR.
+`apps/web/src/lib/core/constant/featureFlags.ts` defines `enable-routine-sharing` and
+the routine screens and message cards honor it. The scheduled-action template service
+requires the same flag for publishing, reading, and activation. An unavailable
+evaluation returns HTTP 404.
 
 ## How it was found
 
@@ -69,10 +69,10 @@ _not recorded_
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `apps/web/src/features/routines/routine-detail.test.tsx`
+`apps/web/src/features/routines/routine-detail.test.tsx` and
+`crates/scheduled_action/src/domain/templates/test.rs` add coverage for the sharing
+gate.
 
 ## Prior art
 
-_not recorded_
+None found.

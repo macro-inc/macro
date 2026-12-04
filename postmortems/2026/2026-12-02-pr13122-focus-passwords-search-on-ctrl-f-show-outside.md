@@ -12,7 +12,7 @@ paths:
   - "apps/web/src/features/passwords/views/vault-search.tsx"
   - "apps/web/src/features/passwords/views/vault-view.tsx"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(search): focus Passwords search on Ctrl+F, show outside queries
@@ -21,20 +21,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Ctrl or Cmd+F did not focus search in Passwords. A list search set externally could also stay collapsed while filtering.
 
 ## Root cause
 
-- **Passwords:** Ctrl/Cmd+F did nothing. The vault's header search registered no focus (`registerFocus={() => {}}`) and no shortcut, so only the pointer could reach the field. The other list views focus their header field on that key.
-- **Every list header:** the shared `ListHeaderSearch` opens only for a query it has when it mounts. A query the view sets later from outside the field left it collapsed to its icon while the search was on, with the query out of sight.
+The vault had no registered focus shortcut, and `ListHeaderSearch` only expanded for an initial query.
 
 ## Fix
 
-- `VaultSearch` (`features/passwords/views/vault-search.tsx`) holds the vault's header search. As `TasksHeader` and Reviews do, it registers `useViewControlHotkeys` on the split's hotkey scope (desktop, active pane), with `search.run` calling the field's registered focus. Like Reviews, which gates the shortcut on its list being visible, it stays off while a narrow pane draws the open item over the list (`detail.placement() === 'replace'`), where the header stays mounted out of sight. `VaultView` renders it in place of the inline field.
-- `ListHeaderSearch` opens when the view sets a non-empty query from outside. This extends the existing rule that a view restored with a search starts with its field open. A view that keeps the open state itself (Email) is asked through `onOpenChange`.
-- Tests:
-  - `vault-search.test.tsx` presses the platform's Ctrl/Cmd+F through the real hotkey engine. It checks that the field takes focus, and that nothing opens while the item covers the list. Each case fails without its part of the change.
-  - Two `ListHeader` tests cover an outside query opening the field and the controlled case. They fail on main.
+Register focus and the shortcut in `vault-search.tsx`. Expand `ListHeaderSearch` when the external value becomes nonblank.
 
 ## How it was found
 
@@ -42,11 +37,8 @@ _not recorded_
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `apps/web/src/components/view-shell/ListHeader.test.tsx`
-- `apps/web/src/features/passwords/views/vault-search.test.tsx`
+Added shortcut and external-query cases in `vault-search.test.tsx` and `ListHeader.test.tsx`.
 
 ## Prior art
 
-_not recorded_
+None found.

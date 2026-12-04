@@ -14,7 +14,7 @@ paths:
   - "packages/sdk-mcp/src/__snapshots__/tools.entity.json"
   - "packages/sdk-mcp/src/__snapshots__/tools.method.json"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(calls): keep desktop tabs on the call page
@@ -23,21 +23,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Entering a call could empty the desktop title bar's tab strip.
 
 ## Root cause
 
-The call page (`/app/meet/...`) renders in its own shell, outside the app shell that owns the desktop tab manager. Entering a call unmounted the manager, so the title bar's tab strip went empty.
+The meeting shell was outside the app shell that owned the global desktop tab manager.
 
 ## Fix
 
-- The meeting shell mounts `DesktopTabsController` over the router with a no-splits host, so tabs stay visible and usable during a call. Switching tabs leaves the call running in the background, the same as Back to Macro.
-- A tab owner clears the global manager only if it is still the current one, so a shell switch cannot unset the next owner's tabs.
-- Adds a tab-manager test for the shell swap and updates the navigation agent guide.
-
-MACRO-01a1a1eb-fd46-7328-97e4-52d55e630d1c
-
-Macro agent session: https://macro.com/app/agent/0eb7c0a4-54f4-52cc-91ec-969988452ac3
+`shells.tsx` mounts `DesktopTabsController` around the meeting router with a no-splits host. `DesktopTabsController.tsx` only clears the global manager if it still owns it.
 
 ## How it was found
 
@@ -45,10 +39,8 @@ _not recorded_
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `apps/web/src/components/app/tab-layout/tests/tab-manager.test.ts`
+`tab-layout/tests/tab-manager.test.ts` covers desktop tab ownership during a shell swap.
 
 ## Prior art
 
-_not recorded_
+None found.

@@ -21,7 +21,7 @@ paths:
   - "packages/teammate/behavior/prompt/test/prompts.test.ts"
   - "packages/teammate/eval/fixtures/work.ts"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(teammate): every new agent says hello on its first start, described or not
@@ -30,39 +30,24 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+A new agent invited with a role or personality could fail to send its first greeting.
 
 ## Root cause
 
-A new agent invited with a role or personality never said hello. The hello wake was scheduled only when the agent had no identity, and the invite's description (`config/persona.json`) counts as one. The `introduced` marker was written anyway, so nothing ever retried. Found on a preview with #13153 in the image: the schedules held no `introduce`, and the setup trace showed `agent.start.introduction` taking 1 ms and no wake.
+The presence of a configured identity skipped the introduction wake, while the introduced marker was written anyway.
 
 ## Fix
 
-- A new agent's first start always schedules the hello wake (`ensureIntroduction`).
-  - With a description, it introduces itself by it (`introduce-known.md`). Without one, it says it doesn't know yet what it is for (`introduce.md`). Both ask what to take on first.
-  - The fixed fallback hello has matching variants.
-- The `introduced` marker is written only once the owner has the hello: the wake's DM seen in its receipts, or the fallback sent. The schedule's `owesOwnerDm.deliveredFile` carries the path, and the scheduled-wake handler writes it.
-- A restart before then keeps the `introduce` schedule it already has. A firing whose delivered file already exists runs nothing and removes the schedule, so the owner never gets a second hello.
-- Agents that already have the marker are left alone.
-- Tests:
-  - a described agent still gets the hello, by its description;
-  - a restart keeps the pending hello;
-  - the marker is written only after delivery (the posted and fallback paths);
-  - no second hello once delivered.
-- Docs: `PROMPTS.md` first-wake row and `docs/design/agent-teammates.md`.
+`ensureIntroduction` schedules the wake for both described and undescribed new agents and selects the appropriate prompt. The heartbeat handler writes the marker after delivery and reuses any pending schedule across restarts.
 
 ## How it was found
 
-_not recorded_
+A preview setup trace and schedule inspection showed that introduction completed without scheduling a wake.
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `packages/teammate/behavior/capabilities/heartbeat/test/handlers.test.ts`
-- `packages/teammate/behavior/capabilities/identity/test/identity.test.ts`
-- `packages/teammate/behavior/prompt/test/prompts.test.ts`
+The identity and heartbeat tests cover both first-start paths and delivery handling in `packages/teammate/behavior/capabilities/identity/test/identity.test.ts` and `packages/teammate/behavior/capabilities/heartbeat/test/handlers.test.ts`.
 
 ## Prior art
 
-_not recorded_
+- [#13153](https://github.com/macro-inc/macro/pull/13153): Added the first-start greeting that skipped described agents.

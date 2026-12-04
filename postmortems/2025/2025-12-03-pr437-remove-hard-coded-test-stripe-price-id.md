@@ -14,7 +14,7 @@ paths:
   - "rust/cloud-storage/teams/src/domain/team_service.rs"
   - "rust/cloud-storage/teams/src/outbound/customer_repo.rs"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix: remove hard coded test stripe price id
@@ -23,15 +23,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Team subscription creation used a test Stripe price ID across environments.
 
 ## Root cause
 
-_not recorded_
+The team customer repository hard-coded the price in `rust/cloud-storage/teams/src/outbound/customer_repo.rs` when constructing the subscription.
 
 ## Fix
 
-_not recorded_
+Add `STRIPE_PRICE_ID` to the authentication service configuration and wire the environment-specific secret through `infra/stacks/authentication-service/index.ts`. In `rust/cloud-storage/authentication_service/src/main.rs`, resolve the secret outside local development and pass the resulting price ID to `CustomerRepositoryImpl`.
 
 ## How it was found
 
@@ -39,8 +39,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

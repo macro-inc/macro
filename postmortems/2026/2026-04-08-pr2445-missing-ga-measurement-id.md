@@ -7,7 +7,7 @@ crates: []
 paths:
   - "js/app/packages/service-clients/service-stripe/client.ts"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(analytics): missing GA measurement id
@@ -16,15 +16,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+The checkout client lacked the analytics measurement ID used to look up the browser client ID.
 
 ## Root cause
 
-_not recorded_
+`getGaClientId` in `service-stripe/client.ts` depended on `VITE_GA_MEASUREMENT_ID` being set.
 
 ## Fix
 
-Replaces env usage with hardcoded id
+Use the configured measurement ID directly in the `gtag` call. Preserve the callback that resolves the client ID and clears its timeout.
 
 ## How it was found
 
@@ -32,8 +32,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

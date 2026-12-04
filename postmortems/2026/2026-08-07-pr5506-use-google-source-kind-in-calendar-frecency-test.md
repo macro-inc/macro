@@ -8,7 +8,7 @@ crates:
 paths:
   - "crates/soup/src/outbound/pg_soup_repo/calendar_event/test.rs"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(soup): use google source kind in calendar frecency test
@@ -17,43 +17,24 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Cloud Storage CI failed when the calendar frecency fallback test inserted a prohibited source kind.
 
 ## Root cause
 
-#5483 added `20260806202039_drop_email_ics_calendar_sources.up.sql`, which
-tightened the constraint to:
-
-```sql
-ADD CONSTRAINT calendar_events_canonical_source_kind_check
-    CHECK (canonical_source_kind = 'google');
-```
-
-but left this test inserting `'email_ics'`. Because CI builds the PR *merge*
-commit, **every PR targeting main now fails**:
-
-```
-FAIL soup::outbound::pg_soup_repo::calendar_event::test::frecency_fallback_keeps_calendar_events_with_aggregates
-Error: new row for relation "calendar_events" violates check constraint
-       "calendar_events_canonical_source_kind_check"
-```
-
-That fails `test` → `Cloud Storage Status Check`, a required check, so main is
-currently unmergeable for everyone.
+The fixture in `pg_soup_repo/calendar_event/test.rs` still inserted `email_ics` after the database constraint allowed only `google`.
 
 ## Fix
 
-One-word test fix: `'email_ics'` → `'google'` in
-`crates/soup/src/outbound/pg_soup_repo/calendar_event/test.rs`.
+Use `google` in `frecency_fallback_keeps_calendar_events_with_aggregates`. The fixture satisfies the constraint while preserving the aggregate fallback scenario.
 
 ## How it was found
 
-_not recorded_
+CI reported a violation of `calendar_events_canonical_source_kind_check` in the frecency test.
 
 ## Prevention
 
-_not recorded_
+Update the fixture inside `crates/soup/src/outbound/pg_soup_repo/calendar_event/test.rs`.
 
 ## Prior art
 
-_not recorded_
+- [#5483](https://github.com/macro-inc/macro/pull/5483): Dropped email calendar sources and tightened the source-kind constraint.

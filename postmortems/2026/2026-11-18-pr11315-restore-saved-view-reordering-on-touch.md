@@ -16,7 +16,7 @@ paths:
   - "docs/agent-guide/email.md"
   - "docs/design/saved-views.md"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(email): restore saved-view reordering on touch
@@ -25,50 +25,27 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Phone and tablet users could no longer reorder saved mail views after the views moved
+into the sidebar sheet.
 
 ## Root cause
 
-After Mail's touch layout moved saved views into the sidebar sheet, the
-sheet enabled the mouse drag used by the desktop sidebar. Drag mode
-suppresses the row menu's Move items, leaving phones and tablets without
-a way to reorder saved views.
-
-Six Chromium touch cases ran 16 times each with no retries, using the
-same test files, services, and fleet database. With the bundle from main
-(`616f3d087b1`), all 96 runs failed at the expected assertion. Move up
-was missing in 64 runs and Move down was missing in 32. With the PR bundle
-(`84e6958a209`), 91 passed. Three Chromium failures and two Redis lease
-errors interrupted the initial batch. Each affected case passed on a
-one-worker replay, for 96 completed passes. The action cases checked
-both menu moves and order persistence after reload.
+The sheet activated desktop drag mode, which hid the Move up and Move down row actions.
 
 ## Fix
 
-- Use the shell's navigation sheet layout to select the existing Move up
-  and Move down actions. Desktop sidebar rows still reorder by dragging.
-- Enable the phone regression tests and exercise both moves at tablet
-  width. Verify the visible and stored order and reopen the sheet after
-  a reload to check persistence.
-- Replace the known-bug waiver with proof entries for the reorder action
-  and row menus. Update the Mail walkthrough and saved-view design guide.
-
-Created with GPT-6.2 Sol in Codex.
+`apps/web/src/features/email-view/views/email-saved-views.tsx` selects the existing menu
+moves inside the navigation sheet. Desktop sidebar rows still use drag ordering.
 
 ## How it was found
 
-_not recorded_
+Chromium touch regression runs reproduced the missing move actions in the sheet.
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `apps/web/tests/email-e2e/ledger/manifest/saved-views.ts`
-- `apps/web/tests/email-e2e/ledger/proofs.tsv`
-- `apps/web/tests/email-e2e/ledger/waivers.tsv`
-- `apps/web/tests/email-e2e/states-saved-views-phone.spec.ts`
-- `apps/web/tests/email-e2e/ways-saved-views-phone.spec.ts`
+`apps/web/tests/email-e2e/ways-saved-views-phone.spec.ts` re-enables phone coverage, and
+the touch saved-view tests check the menu bounds on tablet and persisted ordering.
 
 ## Prior art
 
-_not recorded_
+None found.

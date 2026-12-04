@@ -50,7 +50,7 @@ paths:
   - "docs/agent-guide/crm.md"
   - "services/document_storage_service/src/api/graphql_soup.rs"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(crm): scope, batch and narrow the backend CRM email reads
@@ -59,21 +59,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+CRM previews could match threads outside the requested scope. Team listings could include threads the reader could not open, and GraphQL pages ran repeated per-thread access checks.
 
 ## Root cause
 
-Three backend changes to CRM email reads, previously separate PRs on `main`, collapsed into one so they can be reviewed, deployed and merged together. They are the server prerequisites for moving the web client's CRM email tabs to GraphQL (collapsed PR 8), so this PR deploys first.
-
-Each original PR's commits are merged in unchanged (ordinary merge commits, no squash or rebase), so their history and review threads stay reachable. The originals stay open until the collapse is approved.
+Scope metadata did not always constrain preview SQL, listing eligibility differed from the opening check, and the GraphQL loaders checked permissions separately per row.
 
 ## Fix
 
-- **#12415: a CRM-scoped preview read matches only the scope's records.** `item_filters::ast::email::require_crm_scope` ANDs the scope's any-direction tree into the query unless it is already a top-level conjunct. `get_email_thread_previews_impl` applies it to initial and continuation requests whenever a CRM scope is present. Typed REST requests keep the same `Arc`, so their SQL is unchanged. The GraphQL `crmScope` input now validates and lowercases like REST.
-- **#12429: one batched access check per page of email threads.** `entity_access::get_threads_access` runs the per-thread owned, share and CRM SQL over a list of ids, and the GraphQL metadata, Mail projection and content loaders share one request-scoped access DataLoader. A 100-row CRM page goes from 567 statements to 18 with identical per-thread decisions. A failed statement refuses only the threads it covered.
-- **#12430: a CRM Team email list shows a reader only threads the opening check lets them open.** `email_pg_repo/dynamic/query/hidden_veto.rs` leaves out, for a plain member, teammate threads that copy a hidden contact or a contact of a hidden company, and for every reader, contacts of sync-off companies, drafts included. Owners, admins and every reader's own inboxes are unaffected. This only narrows what is listed.
-
-Each original PR's body has the full design, the database review tables and the measurements; they apply here unchanged (see Verification).
+CRM previews enforce the scope expression on initial and continuation pages. A request-scoped loader batches thread access, and the CRM Team listing applies the corresponding hidden and sync-off filters.
 
 ## How it was found
 
@@ -81,14 +75,8 @@ _not recorded_
 
 ## Prevention
 
-Carried from the originals, measured on their own heads:
-
-- #12415: the sqlx `scope_tree` cases (every case in Inbox and All Mail) failed 4 of 5 on `main` and pass with the change; `item_filters` and `graphql_soup_filter_input` unit tests.
-- #12429: a differential test against the single-thread check over 240 viewer × thread pairs, chunk counts 1–8 over 1,300 batched answers, six deliberate breaks each caught, and partial-failure tests on a real database. Statement counts and timings are in its database review table.
-- #12430: sqlx `crm_team_read/hidden.rs` (red on `main`, 7 of 8 failed) and the competing-copies tests; email e2e `a_member_lists_no_teammate_thread_with_a_hidden_contact` on Gmail and Outlook, all 12 CRM scenarios green and 20/20 under `--stress-count 20`. Timings and the cost plan for the slow member shape are in its body.
-
-On this branch (`ffeaf59f027`), with database tests on a scratch Postgres migrated from this tree: `item_filters` 88 passed, `graphql_soup_filter_input` 23, `entity_access` 674, `graphql_email` 72, `email` 1,976. The first `entity_access` and `email` runs lost 9 and 35 tests to `PoolTimedOut` while creating test databases; those tests passed when rerun with 4 threads. `cargo check -p document_storage_service --tests`, clippy with `-Dwarnings` on the changed crates and `document_storage_service`, `cargo fmt --check`, `just check` and `just pr-privacy` pass. No hot-path code changed in a conflict resolution, so timings were not rerun.
+The CRM scope and hidden-contact SQL tests, `entity_access/src/outbound/pg_access_repo/queries/thread_access/test.rs`, and `graphql_email/src/loaders/test.rs` cover scoped matches, batched access, and hidden records.
 
 ## Prior art
 
-_not recorded_
+- [#12415](https://github.com/macro-inc/macro/pull/12415): Supplies the scoped preview fix incorporated here.

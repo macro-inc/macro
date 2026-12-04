@@ -8,7 +8,7 @@ paths:
   - "js/app/packages/app/component/settings/Account.tsx"
   - "js/app/packages/core/auth/license.ts"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(ios): add payment back to settings
@@ -17,15 +17,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+The payment section was missing or misplaced in Account settings.
 
 ## Root cause
 
-_not recorded_
+`Account` placed the permission-gated payment content in `Panel.Toolbar`, and the license hook treated native mobile as having paid access unconditionally.
 
 ## Fix
 
-_not recorded_
+`Account.tsx` moves payment into the scrollable settings body. `license.ts` removes the native-mobile shortcut so paid access follows license state.
 
 ## How it was found
 
@@ -33,8 +33,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

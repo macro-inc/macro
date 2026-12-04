@@ -8,7 +8,7 @@ crates:
 paths:
   - "apps/web/src/features/calendar/calendar-view.tsx"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(calendar): missing css file import
@@ -17,15 +17,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+The calendar view rendered without its local styles.
 
 ## Root cause
 
-_not recorded_
+`calendar-view.tsx` did not import `calendar.css`.
 
 ## Fix
 
-_not recorded_
+The calendar view imports `./calendar.css`. The calendar module now loads its stylesheet when it is included.
 
 ## How it was found
 
@@ -33,8 +33,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

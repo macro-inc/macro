@@ -15,7 +15,7 @@ paths:
   - "crates/email_db_client/src/user_history.rs"
   - "crates/email_db_client/src/user_history/test.rs"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(email-search): stop 500s on threads with no sender (alerts 642/644)
@@ -24,32 +24,24 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Some `POST /dss/search` requests returned HTTP 500 when a thread's latest message had no sender contact.
 
 ## Root cause
 
-Alerts 642 and 644 (`[PROD] GraphQL soup: cloud-storage-service target group 5xx`): since 20:25 UTC some `POST /dss/search` requests return 500. Every failure logs `Failed to fetch thread summary info: error occurred while decoding column 8: unexpected null; try decoding as an Option` in `email_db_client::user_history`, followed by `internal error` from `enrich_emails` and `enrich_search_response`.
-
-Column 8 of `get_thread_summary_info` is `latest_msg.sender`, which is `c.email_address` read through `LEFT JOIN email_contacts` inside the `LATERAL` subquery for the thread's latest message. `email_messages.from_contact_id` is nullable and `ON DELETE SET NULL`, so a latest message with no sender contact yields NULL. SQLx infers nullability from the source table (`email_address` is `NOT NULL`) and can't see the join inside the lateral subquery, so the cached metadata typed `sender` as non-null. `pretty_sender` was forced with `!`. The first such row fails the whole `fetch_all`, so one bad thread 500s every search that matches it. The bug has been latent since the query was written. The sibling `get_message_sender_and_pretty_sender`, which runs in the same enrichment for message hits, forces `"sender!"` on the same `LEFT JOIN` and fails the same way.
-
-Nothing deployed near 20:25 UTC. The last production release finished at 03:36 UTC and the last service deploy at 05:35 UTC. No PostHog flag or experiment changed between 18:00 and 20:50 UTC. The error spans begin at 20:25:48 with none in the previous 48 hours, all from a single account. Three thread ids appear in every failing call and never in a successful one, so the trigger is that account's searches matching threads whose latest message has no sender contact.
+The latest-message lateral query left joins email contacts but forced the nullable sender into a non-null SQLx field.
 
 ## Fix
 
-```
-before: row with NULL sender ──▶ decode error ──▶ whole batch Err ──▶ enrich_emails Err ──▶ 500
-after:  row with NULL sender ──▶ Option::None ──▶ thread kept, sender "" + warn(thread_id)
-        message with no contact ─▶ left out of sender map ──▶ search uses the sender on the index hit
-```
+The summary query decodes sender fields as optional and supplies empty display values when the contact is absent. The sender lookup in `messages/get.rs` also handles absent sender data.
 
 ## How it was found
 
-_not recorded_
+Production 5xx alerts and a column decoding error pointed to `latest_msg.sender`.
 
 ## Prevention
 
-_not recorded_
+`email_db_client/src/user_history/test.rs` and `messages/test.rs` cover missing contacts.
 
 ## Prior art
 
-_not recorded_
+- [#9283](https://github.com/macro-inc/macro/pull/9283): Updated the same email search summary query's message selection.

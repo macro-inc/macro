@@ -7,7 +7,7 @@ crates: []
 paths:
   - "js/app/packages/core/component/LexicalMarkdown/utils.ts"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix[email]: stop email draft autofocus
@@ -16,15 +16,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Loading an email draft could move focus into its editor.
 
 ## Root cause
 
-_not recorded_
+`setEditorStateFromHtml` in `LexicalMarkdown/utils.ts` selected the root before inserting the parsed nodes in both branches.
 
 ## Fix
 
-_not recorded_
+Both branches now append the parsed nodes directly to the root. Loading the draft no longer has to create an editor selection.
 
 ## How it was found
 
@@ -32,8 +32,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

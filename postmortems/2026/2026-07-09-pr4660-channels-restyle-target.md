@@ -7,7 +7,7 @@ crates: []
 paths:
   - "js/app/packages/app/index.css"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(channels) restyle target
@@ -24,7 +24,7 @@ _not recorded_
 
 ## Fix
 
-_not recorded_
+`app/index.css` styles targeted channel messages with a full-row accent background and stronger hover and selection states. It replaces the old targeted accent-bar treatment.
 
 ## How it was found
 
@@ -32,8 +32,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

@@ -24,7 +24,7 @@ paths:
   - "packages/sdk/src/entities/calendar/namespace.test.ts"
   - "packages/sdk/src/entities/calendar/namespace.ts"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(calendar): stop a read-only calendar claiming the user organizes it
@@ -33,15 +33,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Calendar tools could tell an agent that a user organized a read-only event such as a public holiday.
 
 ## Root cause
 
-_not recorded_
+The provider could mark a mailbox owner as organizer on a read-only source. `ToolEventRole` treated that matching attendee as authoritative without checking the copy's access.
 
 ## Fix
 
-Microsoft Graph names the mailbox owner as organizer on every event of a read-only calendar such as Outlook's holidays, so `role` and `myRole` said the user organizes those events and an agent could claim a public holiday. An own attendee row marked organizer now counts only on a copy the user can change; on a read-only copy the role is absent rather than `guest`. The check reads `isReadOnly`, not availability, because the copy rules read the role of the copy the user organizes, which can be off availability, and that copy keeps its role when a read-only calendar shows the meeting too, since a writable copy outranks a read-only one as the event's canonical copy.
+`toolset.rs` reports an organizer only on a writable copy and omits the role for the read-only organizer case. A writable copy can still represent the meeting when it also appears on a read-only calendar.
 
 ## How it was found
 
@@ -49,10 +49,8 @@ _not recorded_
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `packages/sdk/src/entities/calendar/namespace.test.ts`
+The diff updates `crates/calendar_events/src/inbound/toolset/test.rs` and `packages/sdk/src/entities/calendar/namespace.test.ts` for calendar role handling.
 
 ## Prior art
 
-_not recorded_
+- [#9254](https://github.com/macro-inc/macro/pull/9254): Earlier fix distinguishing calendar access from ownership in agent reads.

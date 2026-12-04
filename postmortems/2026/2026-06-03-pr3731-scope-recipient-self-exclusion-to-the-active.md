@@ -9,7 +9,7 @@ paths:
   - "js/app/packages/block-email/component/compose/ComposeRecipients.tsx"
   - "js/app/packages/core/component/RecipientSelector.tsx"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(email): scope recipient self-exclusion to the active sending inbox
@@ -18,15 +18,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+When sending from a secondary inbox, the signed-in account was unavailable as a recipient. An already selected self-address could also disappear from the recipient chips.
 
 ## Root cause
 
-_not recorded_
+`RecipientSelector` used the signed-in address for its exclusion and removed it from the options used to render chips.
 
 ## Fix
 
-Treats the active sending inbox (not the signed-in account) as "self" in the recipient selector, so the user's own account is a selectable, resolvable recipient when sending from another inbox. Keeps an already-selected self-address in the options collection so its chip still renders (the combobox only renders chips for addresses present in options), and drops the grab cursor from recipient chips.
+Pass the active sending address from `BaseInput.tsx` and `ComposeRecipients.tsx`. `RecipientSelector.tsx` uses it for exclusion and retains options for already selected addresses.
 
 ## How it was found
 
@@ -34,8 +34,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

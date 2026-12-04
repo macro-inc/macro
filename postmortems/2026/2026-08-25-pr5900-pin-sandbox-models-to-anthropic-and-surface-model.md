@@ -26,7 +26,7 @@ paths:
   - "services/agent_harness_service/src/config.rs"
   - "services/agent_harness_service/src/main.rs"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(agent): pin sandbox models to Anthropic and surface model-change failures
@@ -35,15 +35,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+A rejected agent model change could leave the composer waiting indefinitely.
 
 ## Root cause
 
-_not recorded_
+`createComposerController` waited for the session model to change, but rejection only appeared in the control outcome associated with the request ID.
 
 ## Fix
 
-Pins the sandbox's opencode to the anthropic provider, injects ANTHROPIC_API_KEY into sandboxes at creation, unsticks the composer when a model change is rejected, and treats Daytona 404s on stop/delete as success. Requires adding ANTHROPIC_API_KEY to the agent-harness-service Doppler configs and rebuilding the macro-agent-harness Daytona snapshot after merge.
+`AgentSessionContext.tsx` passes control outcomes to the controller so a rejection resolves the pending state. The sandbox provisioning path also pins its model provider, supplies its API credential, and treats stop or delete responses of 404 as success.
 
 ## How it was found
 
@@ -51,10 +51,8 @@ _not recorded_
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `apps/web/src/features/block-agent/context/create-composer-controller.test.ts`
+`apps/web/src/features/block-agent/context/create-composer-controller.test.ts` adds rejected-model-change coverage. `crates/agent_harness/src/outbound/local/manager/test.rs` updates local manager coverage.
 
 ## Prior art
 
-_not recorded_
+None found.

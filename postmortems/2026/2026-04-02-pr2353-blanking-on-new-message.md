@@ -8,7 +8,7 @@ paths:
   - "js/app/packages/channel/Channel/Channel.tsx"
   - "js/app/packages/queries/channel/channel-messages.ts"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(new-channels): blanking on new message
@@ -17,15 +17,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+The channel message list could go blank when a new message arrived.
 
 ## Root cause
 
-_not recorded_
+`Channel.tsx` rebuilt the index as a fresh object with a fresh key array whenever query data changed.
 
 ## Fix
 
-_not recorded_
+`createMessageIndex` in `queries/channel/channel-messages.ts` reconciles message keys into a persistent store. It exposes separate accessors for keys, ordered items, and ID lookup.
 
 ## How it was found
 
@@ -33,8 +33,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

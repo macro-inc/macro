@@ -7,7 +7,7 @@ crates: []
 paths:
   - "infra/stacks/fusionauth-instance/origins.ts"
 severity: internal
-source: backfilled
+source: enriched
 ---
 
 # fix(auth): allow OpenAI and Anthropic console OAuth origins
@@ -16,25 +16,24 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Connector scans from developer consoles could fail with an invalid OAuth origin error.
 
 ## Root cause
 
-OpenAI connector scans fail with `invalid_request - Invalid origin uri https://platform.openai.com` because FusionAuth does not allow the developer console origin.
+The identity provider's shared origin allowlist omitted the developer console origins.
 
 ## Fix
 
-- Add `https://platform.openai.com`, `https://platform.claude.com`, and `https://console.anthropic.com` to the shared FusionAuth origin allowlist for local, dev, and prod. ChatGPT and Claude chat origins are already allowed.
-- Deployment uses the manual Deploy FusionAuth Instance workflow; this stack is not included in deployments on merge.
+Add the connector console origins to `infra/stacks/fusionauth-instance/origins.ts`. The shared list applies across environments.
 
 ## How it was found
 
-_not recorded_
+A connector scan returned an invalid origin error.
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+- [#5823](https://github.com/macro-inc/macro/pull/5823): Added another connector's OAuth origin to the same allowlist.

@@ -41,7 +41,7 @@ paths:
   - "services/email_scheduled_service/src/test.rs"
   - "services/email_service/src/outbound/scheduled_delivery.rs"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(email): finish an interrupted Gmail send with the ids Gmail returned
@@ -50,20 +50,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+A Gmail send could remain delivery-unconfirmed indefinitely after its worker stopped following provider acceptance.
 
 ## Root cause
 
-A Gmail send whose worker stopped after Gmail accepted it, but before the worker marked it sent, stayed "Delivery unconfirmed. Your email may already have been sent." for good, and the next worker looked it up again every few minutes. Reconciliation looks a send up in Gmail by the `Message-ID` we wrote, and Gmail replaces that id on every API send, so the lookup never matches. The ids Gmail returned were held only in the stopped worker's memory, until the completion transaction that never committed.
+Gmail replaced the submitted Message-ID, so reconciliation by that ID found nothing. The provider's returned IDs existed only in worker memory before completion.
 
 ## Fix
 
-- **Gmail's answer is recorded as soon as it arrives.** Once `messages.send` answers, one single-row update writes Gmail's message and thread ids onto the schedule row (`delivery_provider_id`, `delivery_provider_thread_id`) before the completion transaction. The update is fenced by the submission, not the claim: it matches only the row whose `delivery_message_id` is the header this attempt sent, and only while the send is submitted and not yet sent. A worker whose lease passed while Gmail was answering can still record what Gmail said about its own submission. A record that fails or is fenced never stops completion; it is logged.
-- **Reconciliation adopts recorded ids.** A claim now carries the recorded answer and the submission time. When ids were recorded, the reconciling worker completes the send with them as it would after a normal send, with no Gmail call. When none were recorded, it searches Gmail as before.
-- **The lookup ends a day after submission.** A send with no recorded answer is looked up for `RECONCILIATION_WINDOW_SECONDS` (24 h) after `delivery_started_at`. Past that, a claim resolves to the new `DeliveryMode::Unresolved`: the worker pauses it as unconfirmed without calling Gmail. The recovery sweep also stops selecting unconfirmed sends past the window that have no recorded ids. The send's status stays unconfirmed.
-- **Test support: the Gmail emulator can hold an answer.** A fault with `held` takes effect at once and keeps its answer until `release_held_answers` (`POST /_emulator/faults/release`). The e2e scenario uses it to lock the message before Gmail answers, instead of counting on a fixed delay.
-
-What the person sees: a Gmail send interrupted after Gmail accepted it shows Sent once the next worker takes it over (after the lease and the next sweep), and its recipients have it once. Macro's copy carries Gmail's ids, so sync matches Gmail's copy to it as after a normal send. A send interrupted before Gmail's answer reached the worker still shows the unconfirmed panel, as today. A day after its submission it is no longer looked up, and Check status, which re-reads the send's state, keeps showing it unconfirmed.
+Write accepted provider message and thread IDs to the schedule row before final completion. Adopt recorded acceptance on retry and bound provider lookups for submissions whose answer was never recorded.
 
 ## How it was found
 
@@ -71,10 +66,8 @@ _not recorded_
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `crates/email_e2e/tests/send_delivery.rs`
+`email/src/domain/scheduled_delivery/state/test.rs`, `scheduled_delivery_pg/test/claims.rs`, and `email_e2e/tests/send_delivery.rs` cover durable acceptance and interrupted sends.
 
 ## Prior art
 
-_not recorded_
+None found.

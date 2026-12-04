@@ -13,7 +13,7 @@ paths:
   - "js/app/packages/entity/src/extractors-property/entity-key-properties.tsx"
   - "js/app/packages/queries/properties/entity.ts"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(soup): optimistic batch updating of properties
@@ -22,17 +22,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Batch property edits did not immediately update the properties shown on the affected entities.
 
 ## Root cause
 
-_not recorded_
+The bulk save path in `queries/properties/entity.ts` lacked the optimistic entity update used for property changes.
 
 ## Fix
 
-- fix batch property update to optimistically update property on entity
-- remove unused set task status completed logic
-- chg all prev update references to just use bulk update
+Apply optimistic transactions in `useBulkSaveEntityPropertiesMutation` and roll them back in reverse order on failure. Route the properties panel, Markdown front matter, and entity property editors through the same bulk mutation.
 
 ## How it was found
 
@@ -40,8 +38,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

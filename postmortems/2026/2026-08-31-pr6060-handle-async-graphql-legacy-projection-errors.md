@@ -9,7 +9,7 @@ paths:
   - "apps/web/src/lib/service-clients/service-storage/graphql-soup.test.ts"
   - "apps/web/src/lib/service-clients/service-storage/graphql-soup.ts"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(web): handle async-graphql legacy projection errors
@@ -18,15 +18,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+GraphQL requests could miss the legacy projection retry, and subscriptions could send the client-only `cacheOnly` directive.
 
 ## Root cause
 
-_not recorded_
+`graphql-soup.ts` recognized too few forms of the missing-projection error and printed subscription documents with their local directives intact.
 
 ## Fix
 
-This PR improves the error handling for gql errors so they are identified correctly, we also make sure to strip the client only a teammate directive for the subscription transport as well.
+Recognize the legacy projection errors and remove client-only directives from documents for both HTTP and subscriptions. Retry compatible requests with the legacy projection when needed.
 
 ## How it was found
 
@@ -34,10 +34,8 @@ _not recorded_
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `apps/web/src/lib/service-clients/service-storage/graphql-soup.test.ts`
+`service-storage/graphql-soup.test.ts` exercises alternate unknown-field messages and network document handling.
 
 ## Prior art
 
-_not recorded_
+None found.

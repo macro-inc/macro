@@ -11,7 +11,7 @@ paths:
   - "js/app/packages/channel/Call/TrackView.tsx"
   - "js/app/packages/channel/Call/index.ts"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(call): do not drop audio when moving to messages/attachments
@@ -20,15 +20,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Remote call audio stopped when a user switched from Call to Messages, Attachments, or Participants.
 
 ## Root cause
 
-_not recorded_
+The channel tab switch unmounted `CallOverlay` and removed the audio elements it owned.
 
 ## Fix
 
-_not recorded_
+Mount `CallAudioSink` above the tab switch in `NewChannelBlockAdapter.tsx`. It keeps remote microphone playback mounted across tab changes.
 
 ## How it was found
 
@@ -36,8 +36,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

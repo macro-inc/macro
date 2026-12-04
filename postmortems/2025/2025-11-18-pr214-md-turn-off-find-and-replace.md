@@ -7,7 +7,7 @@ crates: []
 paths:
   - "js/app/packages/block-md/component/Block.tsx"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix [md] - turn off find and replace
@@ -16,15 +16,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Using find in a Markdown block could cause the block to unload.
 
 ## Root cause
 
-_not recorded_
+The find and replace controls in `Block.tsx` were rendered whenever the block was outside the instructions view. The cause of the unload is _not recorded_.
 
 ## Fix
 
-fix [md] - turn off find and replace
+Make the find and replace render condition false in `Block.tsx`. This disables the affected controls pending a fix for the unload.
 
 ## How it was found
 
@@ -32,8 +32,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

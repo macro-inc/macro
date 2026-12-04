@@ -13,7 +13,7 @@ paths:
   - "apps/web/src/lib/queries/call/meetings.ts"
   - "docs/AGENT_GUIDE/surfaces.md"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(calls): unify share links and glassify call settings
@@ -26,11 +26,11 @@ _not recorded_
 
 ## Root cause
 
-_not recorded_
+`ActiveCallLink` managed its own requested, copied and error states alongside the meeting share UI.
 
 ## Fix
 
-_not recorded_
+Reuse `MeetingCopyButton` in `ActiveCallLink.tsx`. Keep the call-link query disabled until an explicit copy action and refresh the call settings styling.
 
 ## How it was found
 
@@ -38,10 +38,8 @@ _not recorded_
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `apps/web/src/features/channel/Call/tests/active-call-link.test.tsx`
+Add `features/channel/Call/tests/active-call-link.test.tsx` for the new share control.
 
 ## Prior art
 
-_not recorded_
+None found.

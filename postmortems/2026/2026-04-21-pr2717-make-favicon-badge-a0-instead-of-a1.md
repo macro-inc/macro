@@ -7,7 +7,7 @@ crates: []
 paths:
   - "js/app/packages/app/component/ReactiveFavicon.tsx"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(favicon): make favicon badge a0 instead of a1
@@ -24,7 +24,7 @@ _not recorded_
 
 ## Fix
 
-_not recorded_
+`ReactiveFavicon.tsx` now reads the unread badge color from theme token `a0`. Previously it read `a1`.
 
 ## How it was found
 
@@ -32,8 +32,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

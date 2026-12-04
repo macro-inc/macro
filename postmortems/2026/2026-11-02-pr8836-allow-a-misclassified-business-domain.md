@@ -11,7 +11,7 @@ paths:
   - "crates/crm/src/domain/generic_email_domains/test.rs"
   - "docs/agent-guide/crm.md"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(crm): allow a misclassified business domain
@@ -20,15 +20,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Creating a company failed for a valid business domain.
 
 ## Root cause
 
-_not recorded_
+The shared generic-email domain list incorrectly classified the business domain as a personal email provider.
 
 ## Fix
 
-Company creation failed for a business domain that was incorrectly classified as generic email. Remove the incorrect blocklist entry from the shared CRM filter, with regression coverage for normalized domain variants.
+`generic_email_domains.rs` removes the incorrect entry. The shared classifier allows the domain for company creation and email-driven contact population.
 
 ## How it was found
 
@@ -36,8 +36,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+`crates/crm/src/domain/generic_email_domains/test.rs` checks case, whitespace, and hostname variations for the corrected entry.
 
 ## Prior art
 
-_not recorded_
+None found.

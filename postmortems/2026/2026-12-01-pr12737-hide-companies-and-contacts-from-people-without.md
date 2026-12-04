@@ -29,7 +29,7 @@ paths:
   - "docs/agent-guide/crm.md"
   - "docs/agent-guide/tasks.md"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(crm): hide Companies and Contacts from people without CRM access
@@ -38,18 +38,20 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+People without CRM access could still see populated Companies or Contacts properties on
+tasks or projects. On phones, clearing the final value could leave a delete control on
+the empty default row.
 
 ## Root cause
 
-Companies and Contacts rows on a task or project were gated only while empty: the panel added its empty rows for people who can use CRM, but a row that already held a value, or had held one, showed to everyone, the company as "Unknown company" for someone without CRM access. And on a phone, removing a row's last value left the empty row with a red trash icon, where desktop shows the plain empty row.
+The CRM access check only gated adding empty defaults. Persisted rows and inline pins
+took separate rendering paths, and emptied defaults kept their populated-row actions.
 
 ## Fix
 
-- **One gate for set and empty rows.** `useCrmRecordRows` (`crm/crm-record-properties.ts`, replacing `useCrmRecordDefaultProperties`) returns the empty rows for people who can use CRM and, for everyone else, the two definitions to leave out, from the same `useCanUseCrm` check. The task panel (`useTaskPanelRows`) and the project panel (through `ProjectsContext.crmRecordRows`) pass those to `EntityPropertiesSection`'s existing `hidePropertyDefinitionIds`, which drops fetched rows before the defaults merge. A projects host that supplies no CRM leaves them out too.
-- **Add property** offers neither definition to someone who can't use CRM, since a row added there would stay hidden.
-- **Title pills.** A task's pins live in the document, so someone who can use CRM can pin Companies below the title for everyone. `InlineTaskProperties` leaves those pills out by the same check. The pins stay stored: pinning or unpinning another property keeps ids it doesn't list.
-- **Emptied rows.** `EntityPropertiesSection` already treated a default placeholder as having nothing to remove. A default row whose value is now empty (removed with its chip's X, saved as no value) counts as that placeholder too, so it shows no trash on touch and none on hover on desktop. It applies to every default row (Project, Start Date, Companies, Contacts); rows added through Add property can still be removed while empty. A Companies or Contacts placeholder can't be pinned, so an emptied one offers no pin either, unless it is pinned, so it can still be unpinned (`unpinnablePlaceholder` on `PropertyRowActions`). Project and Start Date placeholders can be pinned and keep their pin.
+`apps/web/src/features/crm/crm-record-properties.ts` supplies both visible defaults and
+definitions to hide. Task and project property panels and inline task pills use that
+result, and the property section hides the remove action on emptied default rows.
 
 ## How it was found
 
@@ -57,14 +59,10 @@ _not recorded_
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `apps/web/src/features/block-md/component/InlineTaskProperties.test.tsx`
-- `apps/web/src/features/block-md/component/sidepanel/task-default-properties.test.tsx`
-- `apps/web/src/features/crm/record-projects-adapter.test.tsx`
-- `apps/web/src/features/projects/projects.test.tsx`
-- `apps/web/src/features/projects/views/shared/project-workspace-layout.test.tsx`
+`apps/web/src/features/block-md/component/InlineTaskProperties.test.tsx` and
+`sidepanel/task-default-properties.test.tsx` cover the title and task panel. The project
+workspace layout tests cover project properties.
 
 ## Prior art
 
-_not recorded_
+None found.

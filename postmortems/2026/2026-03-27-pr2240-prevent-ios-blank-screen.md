@@ -9,7 +9,7 @@ paths:
   - "js/app/packages/notifications/components/PlatformNotificationProvider.tsx"
   - "js/app/packages/tauri/src/TauriProvider.tsx"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(tauri): prevent ios blank screen
@@ -18,37 +18,24 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+The iOS app could open to a blank screen.
 
 ## Root cause
 
-_not recorded_
+`PlatformNotificationProvider` mounted `BrowserNotificationModal` outside `UserContextProvider` in the Tauri tree. A duplicate provider in `Root.tsx` could shadow the native push provider and initialize a browser path that required Web Locks.
 
 ## Fix
 
-Fixes issue introduced in https://github.com/macro-inc/macro/pull/2228
-
-  1. BrowserNotificationModal was embedded inside PlatformNotificationProvider. On
-  Tauri/iOS, MaybePushNotificationRegistration renders PlatformNotificationProvider
-  outside UserContextProvider (it wraps the entire app tree). When that provider
-  rendered BrowserNotificationModal, the modal called useIsAuthenticated()
-  unconditionally — which throws "UserContext must be used within <UserContextProvider
-  />" since UserContextProvider hadn't been entered yet. This uncaught error caused the
-   blank screen.
-  2. A second PlatformNotificationProvider (no overrideDefault) was added in Root.tsx.
-  On iOS, createDefaultBrowserInterface checks Notification in window — if it's present
-   (iOS 16.4+), it calls createTabLeaderSignal → new Tab() →
-  navigator.locks.request(...), which may not exist on older iOS WKWebView. This also
-  silently shadowed the correct Tauri push notification provider.
+`PlatformNotificationProvider.tsx` stops rendering the modal. `Root.tsx` mounts it inside user context and removes the duplicate provider. `TauriProvider.tsx` supplies the default browser provider on the non-Tauri branch.
 
 ## How it was found
 
-_not recorded_
+The PR records the uncaught `UserContext must be used within <UserContextProvider />` startup error.
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+- [#2228](https://github.com/macro-inc/macro/pull/2228): Introduced the notification provider and modal arrangement that caused the regression.

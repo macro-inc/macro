@@ -10,7 +10,7 @@ paths:
   - "js/app/tauri/navigation_plugin/src/tests.rs"
   - "js/app/tauri/src-tauri/src/lib.rs"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(mobile): fix url link sharing + deep linking
@@ -19,15 +19,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Links shared from the desktop app could use the wrong origin, and native deep-link handling could reject web URLs.
 
 ## Root cause
 
-_not recorded_
+`core/util/url.ts` used the current origin for share URLs. The native deep-link handler passed every URL to the custom-scheme constructor, while mobile routes expected paths without the web app prefix.
 
 ## Fix
 
-_not recorded_
+The URL helper selects the appropriate web origin in Tauri. The native handler distinguishes custom-scheme from HTTP and HTTPS URLs, and `MacroScheme::from_url` normalizes the web path while preserving its query.
 
 ## How it was found
 
@@ -35,10 +35,8 @@ _not recorded_
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `js/app/tauri/navigation_plugin/src/tests.rs`
+`js/app/tauri/navigation_plugin/src/tests.rs` checks universal-link path extraction, query preservation, and nested paths.
 
 ## Prior art
 
-_not recorded_
+None found.

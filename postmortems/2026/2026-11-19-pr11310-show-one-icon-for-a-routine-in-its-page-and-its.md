@@ -17,7 +17,7 @@ paths:
   - "apps/web/src/features/routines/views/routine-detail.tsx"
   - "docs/agent-guide/navigation.md"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(routines): show one icon for a routine in its page and its top bar
@@ -26,36 +26,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+A routine's header tile and top bar could show different icons and colors.
 
 ## Root cause
 
-A routine's page drew two different icons for the same routine: the header
-tile always showed a clock, and the top bar showed the routine type icon or
-the chosen emoji. A chosen icon or colour showed in one place and not the
-other.
+The tile used a fixed clock, while the top bar resolved the routine type or saved appearance separately.
 
 ## Fix
 
-Both places now draw one `RoutineIcon`: the icon chosen for the routine,
-tinted by its chosen colour, else the routine's first trigger's icon (the
-same fallback the routines list uses).
-
-```
-appearance.icon ── set ──► chosen glyph ─┐
-       │                                 ├─► tinted by appearance.color
-       └─ unset ─► first trigger's icon ─┘
-                  (clock with no trigger)
-```
-
-When the owner can change the icon, the top bar icon is the Change icon
-button, as on documents and projects.
-
-On touch the top bar floats over the page and ignores taps outside
-islands, so on a phone none of the routine toolbar's controls could be
-tapped (also true on main). The breadcrumbs now sit in the bar's title
-island, and the tab pills and the split Run button take taps themselves;
-the bar's empty space still passes taps through to the page.
+Use `RoutineIcon` in both places. In `routines/components/routine-icon.tsx`, resolve the saved appearance or fall back to the first trigger's icon, then a clock if there is no trigger.
 
 ## How it was found
 
@@ -63,11 +42,8 @@ _not recorded_
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `apps/web/src/features/routines/routine-creator.test.tsx`
-- `apps/web/src/features/routines/routine-detail.test.tsx`
+`routines/routine-creator.test.tsx` and `routine-detail.test.tsx` cover the shared routine appearance.
 
 ## Prior art
 
-_not recorded_
+None found.

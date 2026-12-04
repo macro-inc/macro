@@ -9,7 +9,7 @@ paths:
   - "apps/web/src/components/app/sidebar-next/footer-actions.tsx"
   - "docs/agent-guide/navigation.md"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(sidebar): hide the update prompt on mobile
@@ -18,20 +18,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+The desktop sidebar's automatic refresh prompt could open on phones and tablets.
 
 ## Root cause
 
-The sidebar update button can appear on mobile and automatically open a
-refresh prompt intended for the desktop rail.
+In `sidebar-next/footer-actions.tsx`, the update button was mounted whenever an update existed, without a touch-device check.
 
 ## Fix
 
-- Mount the sidebar update button only on non-touch layouts, hiding both
-  the button and its popover on phones and tablets.
-- Preserve desktop updates, existing touch reload toasts, and native
-  update behavior.
-- Document the desktop-only sidebar prompt in the navigation guide.
+Gate the sidebar control on a non-touch layout. Its popover no longer mounts on touch devices, which retain their existing reload mechanisms.
 
 ## How it was found
 
@@ -39,8 +34,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

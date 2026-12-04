@@ -11,7 +11,7 @@ paths:
   - "crates/code_execution/src/outbound/deno.rs"
   - "crates/code_execution/src/outbound/deno/test.rs"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(code-execution): say when a program runs out of memory
@@ -20,30 +20,24 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+A program that exhausted the Deno heap could report only that it exited without a result.
 
 ## Root cause
 
-When a program fills its heap, V8 aborts the Deno child with SIGTRAP before the child can write a terminal frame. The run then says only `Deno exited without a result`. The model can't tell a memory cap from a crash, so it retries blind.
-
-Production evidence (Datadog, last 7 days, all users): 16 `Deno child ended abnormally` warnings with `process.signal = 5`, every one with `answered = false`. One sampled case paged `workspace.page({ limit: 500 })` three times over GitHub pull-request items, then died at 304 MB peak RSS before it reached its next call.
+The child could terminate before writing its final frame, and the parent did not classify that exit as a capacity failure.
 
 ## Fix
 
-- `outbound/deno.rs`: a child that exits by SIGTRAP without a terminal frame now fails with `FailureCode::Limit`. The message names the heap cap and how to stay under it: smaller pages, fewer fields, one page at a time. The SIGXCPU check still runs first. A child that answered and then exited badly still reports `Deno exited unsuccessfully`.
-- Test `a_program_that_fills_its_heap_is_told_it_ran_out_of_memory` runs a real Deno child.
-- The README limits table and the `Limit` doc comment now cover this case.
-
-V8 also uses SIGTRAP for its other fatal errors (failed `CHECK`s, invalid sizes). Those are rare and mostly memory-shaped, so they would get this message too.
+Classify the unanswered heap-limit termination in `code_execution/src/outbound/deno.rs` as a `Limit` failure. Return a message that says the program ran out of memory.
 
 ## How it was found
 
-_not recorded_
+Production logs showed repeated signal-5 child exits without a terminal answer.
 
 ## Prevention
 
-_not recorded_
+Added child termination coverage in `code_execution/src/outbound/deno/test.rs`.
 
 ## Prior art
 
-_not recorded_
+None found.

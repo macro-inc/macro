@@ -18,7 +18,7 @@ paths:
   - "services/email_service/src/bin/backfill_attachment_flags/config.rs"
   - "services/email_service/src/bin/backfill_attachment_flags/process.rs"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(email): backfill attachment flags in short batches over the table
@@ -27,23 +27,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Backfilling attachment flags could rescan the entire attachments table for each large mailbox and hold thread locks for the duration of the mailbox update.
 
 ## Root cause
 
-`backfill_attachment_flags` sets the PDF, image and document flags on email threads stored before the flags existed. It ran one `UPDATE … FROM (messages JOIN attachments GROUP BY thread)` per mailbox. For a large mailbox the planner hash-joins the mailbox's messages against a sequential scan of the whole `email_attachments` table, so a run reads that table once per large mailbox, and each statement holds row locks on every thread it flags until the mailbox is done. That is fine for a small database and not for a large one: thousands of mailboxes, the biggest with over a million threads.
+`backfill_attachment_flags` ran one grouped update per mailbox. Large mailboxes led the planner to join against a sequential attachment-table scan.
 
 ## Fix
 
-**A pass in heap order.** Without `MACRO_IDS`, the tool walks `email_attachments` by heap block (`ctid` ranges, a TID Range Scan, Postgres 14+). A batch of blocks (50 by default) reads its rows with an attachment of one of the three kinds, looks each message's thread up by primary key, and sets the flags the thread is missing. The table is read once, in order, whatever the number of mailboxes.
-
-**Short transactions.** Each batch is its own transaction with `statement_timeout = 30s` and `lock_timeout = 2s`, and it locks the threads it flags with `FOR NO KEY UPDATE SKIP LOCKED`: a thread mail sync is writing is skipped and counted instead of waited on, and a second run picks it up. A batch that hits the statement timeout runs again as two halves, down to one block; other failures (lock timeout, a dropped connection) are retried a few times with a wait. A short pause separates batches (`PAUSE_MS`, 200 by default).
-
-**Resume.** Progress lines every 20 batches name the block to resume at, and a stop prints it too. They count thread updates and threads skipped as locked per block range, so a thread with attachments in two ranges counts twice; a nonzero skip count means run again. `START_BLOCK` resumes there. Since the tool only ever sets flags, running a range twice is harmless.
-
-**Canary.** `MACRO_IDS` keeps the per-mailbox path, for trying a run on a small mailbox first. It counts up to 20,000 of the mailbox's threads first and refuses a larger mailbox, pointing at the block pass, and its statement runs under the same lock timeout and a five-minute statement timeout, so it never holds a large mailbox's thread locks for minutes.
-
-**Settings.** The optional settings are read with `maybe_env_vars!`, so an unset one no longer logs an error.
+The default tool in `backfill_attachment_flags.rs` makes one heap-order pass with short transactions, statement and lock timeouts, and skipped locked threads. The explicit mailbox mode stays bounded for canary use.
 
 ## How it was found
 
@@ -51,8 +43,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+`crates/email_db_client/src/threads/update/test.rs` updates coverage for setting attachment flags.
 
 ## Prior art
 
-_not recorded_
+None found.

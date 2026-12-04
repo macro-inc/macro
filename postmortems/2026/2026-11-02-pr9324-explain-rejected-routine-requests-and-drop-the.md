@@ -63,7 +63,7 @@ paths:
   - "packages/sdk/src/utils/unwrap.ts"
   - "packages/sdk/tests/routines.test.ts"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(routines)!: explain rejected routine requests and drop the cron-only body
@@ -72,32 +72,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+A rejected routine creation in code mode showed only the HTTP 400 status.
 
 ## Root cause
 
-`macro.routines.create(...)` failed in code mode with only `MacroApiError: Macro API error 400`, so agents could not tell what the server rejected.
-
-There were two separate causes, and the error path hid both:
-
-- **Five-field cron.** The scheduler takes 6- or 7-field cron (`sec min hour dom mon dow [year]`). Because the create body was an untagged serde enum of the current shape and an old cron-only shape, every bad field came back as "did not match any variant", and the router then replaced that text with `invalid scheduled action request`.
-- **No `model` or `agent`.** Both are optional in `RoutineOptions`, but the server needs at least one. The server already returned a clear message (`invalid routine task; select a model or agent and provide instructions`), but `MacroApiError` kept the body in `data` and left it out of `message`. Code mode prints only `String(error)`, so the agent never saw it.
-
-MACRO-4521
+The untagged legacy/current body decoder hid which field failed, and `MacroApiError` omitted server validation details from its message.
 
 ## Fix
 
-- **scheduled_action (breaking):** removes the cron-only request body (a top-level `schedule` and `timezone` with no `trigger`). Create and update now take `ActionConfiguration` and `ActionConfigurationUpdate` directly, both deriving `Deserialize` with `deny_unknown_fields`, so serde names the failing field. The router returns that rejection text instead of `invalid scheduled action request`. Every sender (web, SDK, the `routines` tool client) already sends `trigger`; only test fixtures used the old body. A schedule with the wrong number of fields gets an explanation and a working example:
-  ```
-  cron schedule `*/10 * * * *` has 5 fields; use 6 or 7 (second minute hour day-of-month month day-of-week [year]), e.g. `0 */10 * * * *` for every ten minutes
-  ```
-- **Generated clients:** the OpenAPI request schemas are now `ActionConfiguration` and `ActionConfigurationUpdate`, replacing `CreateScheduledAction`, `UpdateScheduledAction` and `LegacyActionConfiguration`. The web client, SDK types and SDK reference are regenerated, and web imports are renamed.
-- **SDK:** `MacroApiError.message` now includes the server's text, `message` or `error` (up to 500 characters), e.g. `Macro API error 400: invalid routine task; …`. `data` still holds the parsed body.
-- **Docs:** `routines.create` documents that `model` or `agent` is required and describes the cron format. It has recurring and one-off examples, both created and deleted against the live API. The code-mode bundle, agent docs and SDK reference are regenerated.
-
-The run-once trigger is being built separately and is out of scope here.
-
-🤖 Generated with [Claude Code](https://claude.com/claude-code)
+Scheduled action handlers use `ActionConfiguration` and `ActionConfigurationUpdate` and remove the legacy cron-only body. The SDK includes the server's validation text and documents the cron and model-or-agent requirements.
 
 ## How it was found
 
@@ -105,12 +88,8 @@ _not recorded_
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `apps/web/src/features/routines/routine-creator.test.tsx`
-- `crates/scheduled_action/tests/event_routines.rs`
-- `packages/sdk/tests/routines.test.ts`
+`crates/scheduled_action/src/inbound/axum_router/test.rs` covers request validation. `packages/sdk/tests/routines.test.ts` covers the SDK error and request shape.
 
 ## Prior art
 
-_not recorded_
+None found.

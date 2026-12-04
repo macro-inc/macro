@@ -106,7 +106,7 @@ paths:
   - "services/document_storage_service/src/outbound/agent_dm_authorizer.rs"
   - "services/document_storage_service/src/server.rs"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(agents): keep agent teammates out of agent pickers
@@ -115,50 +115,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Agent teammate computers showed up as general runtimes for saving agents and starting sessions.
 
 ## Root cause
 
-An agent teammate (Invite → Agent) is a member people reach by DM or in
-channels. Its computer enrolls a macrod harness owned by the team's owner and
-admins, and that harness showed up in every runtime list: anyone could save an
-agent on it or start a session there, from the Agents page, the composer,
-"Where it runs", or the MCP/code-mode agent tools.
+The harness lists and session creation paths did not distinguish a teammate's assigned computer from a general runnable harness.
 
 ## Fix
 
-Server:
-
-- `hosted_runtimes`: `PgComputerAgents` is `ComputerAgents` on its own (the
-  computer → agent link team_agents already reads, without
-  `PgComputerRepo`'s guard pool and billing policy). It implements harnesses'
-  new `ComputerTeamAgents` port.
-- `harnesses`: `HarnessServiceImpl` takes that port. The usable list, the
-  directory and a patch's answer carry `team_agent_user_id` on an agent
-  computer's harness. It stays in `GET /harnesses`, where Bring your AI finds
-  it by `computer_id`. `HarnessTeamAgents::harness_team_agent` (trusted)
-  answers for one harness.
-- `bots`: agent create, update and patch refuse such a harness with
-  `BotError::AgentTeammateComputer`, a 409: "This computer belongs to an agent
-  teammate. Message them instead." The service takes `HarnessTeamAgents` as a
-  required parameter, wired at every composition root.
-- `agent_session`: `BotFacts::on_team_agent_computer`, filled by
-  agent_harness_service's `PgBotDirectory` through the harness service.
-  `persona_for_owner` (composer create, routines, and the MCP/code-mode
-  `CreateAgentSession` and dispatch tools) and a runtime's external create
-  (macrod's `coding_agent_worker`) refuse it with `TeamAgentComputer` (409).
-
-Web:
-
-- `lib/queries/harnesses/runnable.ts`: `isTeamAgentComputer` and
-  `runnableHarnesses`, behind `useRunnableHarnessesQuery` and
-  `useRunnableHarnessDirectoryQuery` (a `select` over the same cache). The
-  Agents roster and composer, settings Agents and Where it runs, the setup
-  strips, teammates' machines, the runtime-sharing views and offline runtimes
-  read them. Bring your AI and the Macro computers rows keep the full list; the
-  settings runtime list already shows computers only under Macro computers.
-- Computer setup offers no Try it or Create agent here on an agent computer.
-- Regenerated the storage client and SDK.
+Expose the teammate assignment from the harness service and exclude assigned computers from runnable pickers. Reject ordinary agent and session creation on those computers while retaining their management visibility.
 
 ## How it was found
 
@@ -166,16 +131,8 @@ _not recorded_
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `apps/web/src/features/settings/Agents.test.tsx`
-- `apps/web/src/features/settings/Harness.test.tsx`
-- `apps/web/src/features/settings/components/teammate-runtimes-section.test.tsx`
-- `apps/web/src/features/settings/computers/browser-test/stubs/harnesses.ts`
-- `apps/web/src/lib/queries/harnesses/runnable.test.ts`
-- `crates/bots/src/inbound/axum_router/tests.rs`
-- `crates/bots/src/outbound/pg_bots_repo/tests.rs`
+Cover runnable filtering in `apps/web/src/lib/queries/harnesses/runnable.test.ts` and backend enforcement in the bots, harnesses and agent session service tests.
 
 ## Prior art
 
-_not recorded_
+None found.

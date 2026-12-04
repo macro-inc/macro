@@ -9,7 +9,7 @@ paths:
   - "js/app/packages/app/component/next-soup/soup-view/soup-view-create-button.tsx"
   - "js/app/packages/app/component/split-layout/componentRegistry.tsx"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix[soup]: import folder button
@@ -18,15 +18,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Soup's create menu had no folder import entry.
 
 ## Root cause
 
-_not recorded_
+The create options in `soup-view-create-button.tsx` defined only a generic import entry that invoked the file picker in Documents.
 
 ## Fix
 
-_not recorded_
+Add separate file and folder import entries in Documents and add folder import in Folders. Run the selected folder through `openFolderPicker`, `handleFolderSelect` and the existing upload handler.
 
 ## How it was found
 
@@ -34,8 +34,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

@@ -8,7 +8,7 @@ crates:
 paths:
   - "apps/web/src/lib/core/component/LexicalMarkdown/component/decorator/TagMention.tsx"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(tags): no_op tag mention click when not authed
@@ -17,15 +17,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+An unauthenticated reader could trigger a tag mention's click action.
 
 ## Root cause
 
-_not recorded_
+The handler in `TagMention.tsx` did not check whether the reader was signed in.
 
 ## Fix
 
-_not recorded_
+The click handler exits unless `useIsAuthenticated()` reports true. The tag remains inert when authentication is missing or unresolved.
 
 ## How it was found
 
@@ -33,8 +33,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

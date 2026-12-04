@@ -7,7 +7,7 @@ crates: []
 paths:
   - "js/app/packages/block-channel/component/Message/MessageContainer.tsx"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix[channel]: highlighting date flags
@@ -16,15 +16,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Channel date flags for new messages left the line above the date unhighlighted.
 
 ## Root cause
 
-_not recorded_
+`MessageFlag` in `MessageContainer.tsx` hardcoded the upper line to the muted border style and only used `highlight` on the lower segments and label.
 
 ## Fix
 
-_not recorded_
+Split the flag into `highlightAbove` and `highlightBelow` controls. A new message's date flag enables both controls and the `New` marker enables only the lower one.
 
 ## How it was found
 
@@ -32,8 +32,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

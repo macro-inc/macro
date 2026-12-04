@@ -14,7 +14,7 @@ paths:
   - "apps/web/src/lib/service-clients/service-connection/websocket.ts"
   - "apps/web/src/lib/service-clients/service-storage/websocket.ts"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(web): own module-scope Solid computations created at startup
@@ -23,25 +23,24 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+App startup and reload emitted Solid ownership warnings.
 
 ## Root cause
 
-Fixes https://github.com/macro-inc/macro/issues/11054
+Startup modules created memos, effects, cleanup hooks, and JSX at module scope without an owner.
 
 ## Fix
 
-Six startup modules created Solid memos, an effect, websocket state cleanups and components at module scope, with no owner. The app-lifetime memos and websocket state signals now get a `createRoot`, the tab focus listeners are added directly instead of in an effect, and the onboarding answers and format-menu list icons are thunks rendered under their component's owner.
+App-lifetime reactive state in modules including `themeSignals.ts` and `tabFocus.ts` gets a root, and window listeners are registered directly. `FormatTools.tsx` and `trust-details.tsx` defer JSX creation until the component renders.
 
 ## How it was found
 
-_not recorded_
+A native end-to-end run reproduced ten startup warnings and twelve after reload.
 
 ## Prevention
 
-- **Run after the fix (passes):** `/home/eric/state/factories/desktop-factory/log/fixes/solid-root-warnings/evidence/after/`: the same native run logs 0 ownership warnings at startup and 0 after a reload. `after/unit-test.log`: the regression test passes for all 6 modules.
-- **Checks:** `just check`, `bun run type-check`, `bunx vitest run --project core --project theme --project service-clients --project block-md` (839 tests), new `src/lib/core/signal/module-ownership.test.ts`. The format menu and onboarding answers were not checked in a browser. Their JSX is unchanged and now renders when the component mounts.
+`apps/web/src/lib/core/signal/module-ownership.test.ts` adds a module ownership check.
 
 ## Prior art
 
-_not recorded_
+None found.

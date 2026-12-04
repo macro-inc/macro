@@ -109,7 +109,7 @@ paths:
   - "vendor/sqlx-postgres/src/types/json.rs"
 paths_total: 122
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(db): roll back a transaction whose begin is dropped mid-flight
@@ -118,47 +118,24 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Channels end-to-end runs could leave a pooled storage connection in an aborted transaction, causing later requests to fail until a restart.
 
 ## Root cause
 
-Since 22 November the channels end-to-end suite on `main` has often ended with a document storage service connection stuck in an aborted transaction. Every request that gets that connection fails until the service restarts ("Conversation unavailable", "Couldn't load conversations").
-
-The cause is in `sqlx-postgres` 0.8.6. `begin` counts a transaction only once the server answers its `BEGIN`. When a begin future is dropped before that answer (a request or a live subscription ends while it waits), the server is left inside a transaction and nothing rolls it back, because the rollback a dropped transaction queues is skipped while the count is zero. The pool then gives that connection to the next borrower:
-
-- An ordinary statement runs inside the stale transaction. Postgres logs `there is already a transaction in progress`.
-- Soup's snapshot `BEGIN ISOLATION LEVEL REPEATABLE READ, READ ONLY` fails on it with `SET TRANSACTION ISOLATION LEVEL must be called before any query`. The connection is then aborted for good.
-
-This affects every begin in the workspace (about 660 outside tests), not one call site. Upstream fixed it in launchbadge/sqlx#4394, released in 0.9.1. There is no 0.8 release with the fix.
-
-Measured on the channels suite, six runs of each build dispatched together on the same base (`eee616fdea2`); the counts are the document storage service's `there is already a transaction in progress` notices, one per BEGIN that landed on a stranded connection:
-
-| Build | Runs | Stranded connections | Runs with an aborted connection |
-| --- | --- | --- | --- |
-| `main` | 6 | 10 (1, 0, 3, 1, 2, 3) | 1 |
-| This branch, plus a log line in the begin guard | 6 | 0 | 0 |
-
-Both builds also carried a CI-only change that drops `mold` from the flags of the suite's wasm build, which `rust-lld` rejects on a wasm cache miss. With the same rate in both builds, the chance that all ten strands fall on `main`'s runs is 2^-10, about 0.001.
-
-A diagnostic build of this branch logged every begin dropped before the server answered: 13 in those six runs, none of which stranded its connection. Nine were the channel list's read (`channels::domain::list_service::get_channels`, under the `ChannelListSoup`, `ChannelDetailSoup`, `ItemPreviews` and directory backfill queries), two Soup's snapshot read, one the contacts directory and one a notification batch. None was the work feed's read of known items.
+SQLx PostgreSQL 0.8.6 only counted an open transaction after BEGIN returned. Cancellation while waiting could leave a server transaction open without triggering rollback before pool reuse.
 
 ## Fix
 
-```
-before:  queue BEGIN ── await answer ──▶ depth += 1
-                         ▲ dropped here: depth 0, rollback skipped, server in a transaction
-after:   queue BEGIN ── depth += 1 ── await answer ──▶ (not in a transaction? depth -= 1)
-                                       ▲ dropped here: depth 1, ROLLBACK queued, pool drains it
-```
+Patch the workspace to use vendored `sqlx-postgres` with the cancellation fix. Ensure an interrupted begin schedules cleanup before the same connection is reused.
 
 ## How it was found
 
-_not recorded_
+Channel end-to-end failures and PostgreSQL transaction warnings showed later requests borrowing a connection with a stranded transaction.
 
 ## Prevention
 
-_not recorded_
+Add cancellation cases in `crates/soup/src/outbound/pg_soup_repo/attention/test.rs` and `expanded/dynamic/test.rs`.
 
 ## Prior art
 
-_not recorded_
+None found.

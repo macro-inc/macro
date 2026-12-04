@@ -13,7 +13,7 @@ paths:
   - "infra/stacks/search-upload/index.ts"
   - "infra/stacks/search-upload/search-upload-lambda.ts"
 severity: internal
-source: backfilled
+source: enriched
 ---
 
 # fix: extensionsless key upload problems
@@ -22,19 +22,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Extensionless PDF uploads did not trigger document text extraction. The search upload Lambda also lacked its document-storage service credential.
 
 ## Root cause
 
-_not recorded_
+`infra/stacks/document-storage-bucket-integrations/index.ts` filtered text-extraction events by the object key's `.pdf` suffix even though new keys omitted extensions. The search upload stack did not inject the service credential.
 
 ## Fix
 
-- fixes missing dss auth env key
-- removes .pdf extension match requirement for document text extractor lambda since we no longer have the extension in the key. this means that the lambda will be triggered more often but it's not really a problem at current scale imo. the lambda already has code for doing db read to get file type so this is a sufficient fix. in a future pr we can get the file type separately as a single upload handler and then provide that info the search lambda/bypass text process lambda for non-pdf files
-- also adds a dlq for search upload and text extractor lambdas
-
-deployed this to dev stack already
+The bucket integration removes the suffix filter and lets the extractor determine file type from the database. `infra/stacks/search-upload/index.ts` supplies the credential from Secrets Manager, and the bucket integration attaches dead-letter queues to both event targets.
 
 ## How it was found
 
@@ -42,8 +38,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+The EventBridge targets in `infra/stacks/document-storage-bucket-integrations/index.ts` send undeliverable search-upload and text-extraction events to dead-letter queues.
 
 ## Prior art
 
-_not recorded_
+- [#2157](https://github.com/macro-inc/macro/pull/2157): Earlier fix providing the document-storage service URL to the same upload Lambda.

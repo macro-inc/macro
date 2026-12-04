@@ -16,7 +16,7 @@ paths:
   - "crates/email_api_client/src/outbound/outlook/test.rs"
   - "crates/email_api_client/src/outbound/outlook/transport.rs"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(email): import every message in Outlook folders, not the newest 100
@@ -25,32 +25,24 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Outlook initial import could report completion after importing only the newest 100 messages in a folder.
 
 ## Root cause
 
-An Outlook mailbox's initial import reported complete while every folder with more than 100 messages held only its newest 100. Graph reads `$top` on `me/mailFolders/{id}/messages/delta` as a cap on the whole delta round, not a page size: with `$top=100` it pages 10 ids at a time, stops after 100 and returns the deltaLink. The stream commits that deltaLink as its checkpoint and marks the folder `initial_complete`, and later rounds from it return only new changes, so the 2-minute polls never recover the older mail. Inbox-backed views reach back only a few days and All mail has gaps.
-
-Measured directly against Graph on a test mailbox, one folder seeded with 250 messages, counting ids until the deltaLink:
-
-| Request | Pages | Ids | Rounds after the deltaLink |
-| --- | --- | --- | --- |
-| `$top=100` (before) | 11 | 100 | empty |
-| No `$top`, `Prefer: odata.maxpagesize=100` (after) | 3 | 250 | empty |
-| No `$top`, no page size | 26 | 250 | empty |
+The Graph folder delta call passed `$top=100`, which capped the whole round. The sync stream committed the resulting delta link, so subsequent polls did not retrieve older mail.
 
 ## Fix
 
-The folder delta request drops `$top` and asks for 100-item pages with `Prefer: odata.maxpagesize=100`. Graph does not carry that preference in the nextLink, so every page of the round sends it, through a new `get_delta_page` read in `transport.rs`. It is sent as its own `Prefer` line after the existing `IdType="ImmutableId"` line, which stays byte for byte as before; if Graph ever ignored the second line the round would still be complete, at Graph's default 10 per page.
+The Outlook transport uses `Prefer: odata.maxpagesize=100` on every delta page instead of `$top`. Checkpoints follow the complete folder listing, and mailbox sync logs the stream ID.
 
 ## How it was found
 
-_not recorded_
+A Graph comparison on a test folder returned 100 of 250 messages with `$top` and all 250 with the page-size preference.
 
 ## Prevention
 
-_not recorded_
+`crates/email_api_client/src/outbound/outlook/sync/test.rs` and `outbound/outlook/test.rs` cover the delta transport. `crates/email/src/outbound/mailbox_pg/progress/test.rs` checks the stream trace field.
 
 ## Prior art
 
-_not recorded_
+None found.

@@ -11,7 +11,7 @@ paths:
   - "js/app/packages/block-channel/component/MessageList/MessageList.tsx"
   - "js/app/packages/block-channel/component/ReplyInputsPortaler.tsx"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix[channels]: new thread reply updates gated by typing
@@ -20,17 +20,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+A new reply could interrupt typing and cause a draft reply to lose input.
 
 ## Root cause
 
-_not recorded_
+The reply editor is portaled into the message list. `MessageList.tsx` read live thread data when building the list, and the shared typing flag could clear when another user's reply arrived.
 
 ## Fix
 
-We portal the thread reply input into the correct location, so that it can stay in the correct position as thread replies come in. However, if a user is typing as this re-portaling happens, the user can lose input. To correct this, we do not update new message in threads until the user momentarily stops typing. 
-
-This logic had been in place before, but now it is actually working correctly, and on a per-thread basis.
+The list builds rows from a separate `viewThreads` store and defers updates for the thread with the active draft until typing pauses. `ReplyInputsPortaler.tsx` reports which thread is being edited, so other threads can keep updating.
 
 ## How it was found
 
@@ -38,8 +36,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

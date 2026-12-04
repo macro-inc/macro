@@ -7,7 +7,7 @@ crates: []
 paths:
   - "js/app/packages/macro-entity/src/components/UnifiedInfiniteList.tsx"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix: sorted entities reactivity
@@ -16,15 +16,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+The unified list could miss sorted entity changes when deciding whether to show the empty state or fetch another page.
 
 ## Root cause
 
-_not recorded_
+`createUnifiedInfiniteList` in `UnifiedInfiniteList.tsx` subscribed to the backing store in effects that depend on the derived `sortedEntities` list.
 
 ## Fix
 
-_not recorded_
+Subscribe the empty-state and viewport-fill effects to `sortedEntities`, using its length for the empty-state dependency. Compute the 90 percent pagination trigger from the same accessor under `untrack`.
 
 ## How it was found
 
@@ -32,8 +32,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

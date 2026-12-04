@@ -17,7 +17,7 @@ paths:
   - "apps/web/src/features/external-view/external-view-skeleton.tsx"
   - "docs/agent-guide/navigation.md"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(view-shell): remember every sidebar's resized width
@@ -26,28 +26,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Most workspace sidebars reset to their default width after switching views or reloading.
 
 ## Root cause
 
-Only the Chat sidebar kept a width the user dragged it to. Every other
-workspace sidebar (Home, Email, Tasks, Calendar, Drive, Agents, Settings, …)
-reset to its default after a reload or a switch to another view, because the
-dragged width lived in `ViewShell.Aside`'s local state and was lost on unmount.
+`ViewShell.Aside` kept the resized width in state local to the mounted aside. Chat had its own separate persistence.
 
 ## Fix
 
-`ViewShell.Root` already saves sidebar visibility per `asidePreferenceKey`.
-It now saves the dragged width beside it, and the saved width replaces the
-configured default in the aside layout:
-
-```
-drag ends ─▶ Aside.onWidthChangeEnd ─▶ Root.chooseAsideWidth(width)
-                                         │
-                       macro:pref:view-sidebar:width:<asidePreferenceKey>
-                                         │
-mount / skeleton ─▶ aside.layout().width = clamp(saved ?? configured)
-```
+`ViewShell.tsx` saves the width under each view's existing aside preference key. The Channels view removes its separate width state.
 
 ## How it was found
 
@@ -55,11 +42,8 @@ _not recorded_
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `apps/web/src/components/view-shell/ViewShell.test.tsx`
-- `apps/web/src/features/channels-view/channels-view.test.tsx`
+`apps/web/src/components/view-shell/ViewShell.test.tsx` covers per-view restoration after remount and fitting saved widths.
 
 ## Prior art
 
-_not recorded_
+None found.

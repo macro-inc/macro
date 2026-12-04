@@ -9,7 +9,7 @@ paths:
   - "infra/k8s/observability/cluster/manifests/prod/alloy-sampler/ConfigMap-alloy-sampler.yaml"
   - "infra/k8s/observability/cluster/modules/sampler/policies.nix"
 severity: internal
-source: backfilled
+source: enriched
 ---
 
 # fix(observability): keep a trace with two roots, and budget rootless ones apart
@@ -18,18 +18,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+The trace sampler could drop traces with roots from two services and fragments whose root had not arrived, even if they contained errors.
 
 ## Root cause
 
-A policy charges a trace to its root's service by requiring that no span carries another service's root marker. A trace with two parentless spans from two named services satisfied no policy, so it was dropped even with an error in it. A rootless trace that names its service only on a span was dropped the same way. Three local services had no budget of their own.
+The policy required a service marker and excluded any other service's root marker, leaving multi-root traces with no match. Rootless spans had no separate budget.
 
 ## Fix
 
-- `policies.nix`: a rooted trace matches its root's service directly; with two roots it can be kept by either. A rootless one is charged to each named service in it, in a separate policy with half the budget, so a service's fragments can't spend what its whole traces need.
-- The span's own `service.name` counts for rootless traces, as it already did for excluding them.
-- `document_upload_finalizer_local_worker`, `image_proxy_service` and `unfurl_service` get a local budget.
-- The README says the caps are sustained rates with a burst, and gives the new load figures (policies cost the samplers 1.5 cores instead of 1.0 at 38,000 spans a second).
+Match rooted traces directly by their root service in `modules/sampler/policies.nix`. Budget rootless fragments independently at half the named service's budget and regenerate the sampler configuration.
 
 ## How it was found
 
@@ -37,8 +34,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+- [#12228](https://github.com/macro-inc/macro/pull/12228): Added per-service budgets to the sampling policy this change adjusts.

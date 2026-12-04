@@ -17,7 +17,7 @@ paths:
   - "apps/web/src/features/time-tracking/views/mobile/tasks-time.test.tsx"
   - "docs/agent-guide/tasks.md"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(time-tracking): tablet task opens and rows for people with no time
@@ -26,16 +26,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+On phones, people with no time had expandable team rows that opened to nothing. On tablets, opening a task from Time or a project could take over the screen.
 
 ## Root cause
 
-_not recorded_
+The mobile team row always offered expansion, and the affected task open handlers did not consult inline-preview layout.
 
 ## Fix
 
-- **Team on a phone:** a teammate with no time that week was an expandable row reading "0 tasks 0m" that opened to nothing. It is now a plain row with a dash, with no caret and nothing to tap, as the desktop grid shows it.
-- **Task opens on a tablet:** a task tapped in My week took over the whole screen, and so did one opened from a project's Time or Tasks tab. Opens now follow the Tasks list's own rule (`useInlinePreviewLayout`, where the pane shows details in place).
+The mobile Time view renders a plain dash row for zero time. `open-project-task.ts` and `tasks-view.tsx` use `useInlinePreviewLayout` to choose an in-place task preview when supported.
 
 ## How it was found
 
@@ -43,12 +42,8 @@ _not recorded_
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `apps/web/src/features/projects/open-project-task.test.ts`
-- `apps/web/src/features/tasks-view/time-view.test.ts`
-- `apps/web/src/features/time-tracking/views/mobile/tasks-time.test.tsx`
+`open-project-task.test.ts`, `time-view.test.ts`, and `time-tracking/views/mobile/tasks-time.test.tsx` cover task placement and zero-time rows.
 
 ## Prior art
 
-_not recorded_
+None found.

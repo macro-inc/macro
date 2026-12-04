@@ -13,7 +13,7 @@ paths:
   - "js/app/packages/block-pdf/signal/location.ts"
   - "js/app/packages/core/component/AI/component/message/ChatMessages.tsx"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(command+k): update go to search snippet location
@@ -22,15 +22,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Command+K search snippets needed to jump to the match inside the target block, including a specific message in an AI chat.
 
 ## Root cause
 
-_not recorded_
+`buildSnippetUrl` in `KonsoleItem.tsx` encoded the snippet location in URL query parameters. The chat block client had no `goToLocationFromParams` method to pass a message ID to the rendered messages.
 
 ## Fix
 
-_not recorded_
+`KonsoleItem.tsx` resolves the target block through the orchestrator and sends snippet location parameters to its handle. `Chat.tsx` registers the location method and stores its parameters in `pendingLocationParamsSignal`. `ChatMessages.tsx` uses the message ID to center the matching element in the chat and highlight it briefly.
 
 ## How it was found
 
@@ -38,8 +38,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

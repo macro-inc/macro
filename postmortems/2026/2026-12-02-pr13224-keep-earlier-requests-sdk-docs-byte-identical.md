@@ -15,7 +15,7 @@ paths:
   - "crates/agent_inmem/src/outbound/rig_engine/measure_prompt_cache.rs"
   - "crates/agent_inmem/src/rig_engine.rs"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(agent): keep earlier requests' SDK docs byte-identical across turns
@@ -24,36 +24,25 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Agent sessions could rewrite hundreds of thousands of cached prompt tokens between turns inside the provider's cache lifetime.
 
 ## Root cause
 
-Agent sessions re-wrote their whole cached context between turns that were well inside the provider's cache lifetime. The main cause was `SessionDocs` in `agent_inmem`. Each turn's SDK documentation is appended to the user message that asked for it. Once a session held more than 64 KiB of it, `SessionDocs` cleared the documentation from **every earlier user message**. That changed the request ahead of the whole history, so the cache read back only the tools and the shared system block, and everything after them was written to the cache again.
-
-A code-mode turn picks 20–60 KiB, so a busy session hit the budget every one or two turns, not "every few turns" as the comment expected. In a sampled session, 6 of the 10 large rewrites (265k–420k tokens each) happened on the turn where the budget cleared. The drop fired 26–72 times a day across sessions. The estimated saving is about $10–14/day in Anthropic cache writes.
-
-This applies to **every provider**. The docs are injected in `rig_engine` before any provider request is built, so Anthropic, OpenAI and Gemini all lost their cached prefix on the same turns.
+`SessionDocs` cleared documentation from earlier user messages when its budget was exceeded, changing the cached prefix before the history.
 
 ## Fix
 
-```
-before (turn N+1 after the budget fills)        after
-user 1 + <macro_sdk>A</macro_sdk>  -> user 1    user 1 + <macro_sdk>catalog, A</macro_sdk>   (unchanged forever)
-user 2 + <macro_sdk>B</macro_sdk>  -> user 2    user 2 + <macro_sdk>B</macro_sdk>            (unchanged forever)
-user 3 + <macro_sdk>C</macro_sdk>               user 3 + <macro_sdk>C</macro_sdk>            (only what no earlier request holds)
-        ^ prefix changes at user 1                      ^ prefix only grows
-```
-
-Documentation attached to a request is fixed once sent. A new request carries only the catalog and entity sections that no earlier request holds, which bounds growth without editing history. A summary that replaces earlier requests forgets their documentation, so a later request that needs it receives it again.
+Keep each request's rendered SDK documentation immutable and add only catalog or entity sections absent from earlier requests. Restore needed documentation after history is summarized.
 
 ## How it was found
 
-_not recorded_
+Sampled session cache usage showed large rewrites coinciding with the documentation budget clearing.
 
 ## Prevention
 
-_not recorded_
+`crates/agent_inmem/src/domain/turn_docs/test.rs` adds `each_turn_extends_the_previous_turns_request_byte_for_byte` and checks section deduplication.
 
 ## Prior art
 
-_not recorded_
+- [#10439](https://github.com/macro-inc/macro/pull/10439): It changed which request carries SDK documentation.
+- [#7646](https://github.com/macro-inc/macro/pull/7646): It preserved prompt bytes across tool loading and sessions.

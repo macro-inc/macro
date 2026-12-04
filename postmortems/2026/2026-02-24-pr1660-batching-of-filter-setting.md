@@ -7,7 +7,7 @@ crates: []
 paths:
   - "js/app/packages/app/component/next-soup/soup-view/soup-toolbar.tsx"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(soup): batching of filter setting
@@ -20,11 +20,11 @@ _not recorded_
 
 ## Root cause
 
-_not recorded_
+`SoupFilters` in `js/app/packages/app/component/next-soup/soup-view/soup-toolbar.tsx` batched local focus-filter changes separately from query-filter changes.
 
 ## Fix
 
-_not recorded_
+The handler wraps the entire filter transition in one batch. Local focus state and query filters update together.
 
 ## How it was found
 
@@ -32,8 +32,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

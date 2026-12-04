@@ -10,7 +10,7 @@ paths:
   - "js/app/scripts/preview/preview.test.ts"
   - "js/app/vitest.config.ts"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(infra): append /app to posted feature url
@@ -19,15 +19,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+The preview link posted on a pull request omitted the `/app` route.
 
 ## Root cause
 
-_not recorded_
+`post-comment.ts` assembled the URL from only the preview host.
 
 ## Fix
 
-_not recorded_
+`buildPreviewUrl` in `post-comment.ts` appends `/app`, and `buildCommentBody` posts that URL. `get-or-create-id.ts` extracts IDs from the host so both existing host-only links and new `/app` links can be reused.
 
 ## How it was found
 
@@ -35,10 +35,8 @@ _not recorded_
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `js/app/scripts/preview/preview.test.ts`
+`js/app/scripts/preview/preview.test.ts` checks the posted URL and comment, ID extraction with and without `/app`, unmatched comments, and branch-name sanitization and truncation.
 
 ## Prior art
 
-_not recorded_
+- [#847](https://github.com/macro-inc/macro/pull/847): Fixed the regular expression for reusing IDs from earlier preview comments.

@@ -10,7 +10,7 @@ paths:
   - "js/app/packages/entity/src/extractors-notification/index.ts"
   - "js/app/packages/entity/src/extractors-notification/mobile-notification-stacks.tsx"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix[ios-soup]: limit max unrolled notifications
@@ -19,7 +19,7 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Expanded notification stacks in iOS Soup could show too many notification rows.
 
 ## Root cause
 
@@ -27,7 +27,7 @@ _not recorded_
 
 ## Fix
 
-_not recorded_
+`ListEntity.tsx` moves the mobile notification row and stack layout into `mobile-notification-stacks.tsx`. The mobile stack rendering limits the number of expanded rows.
 
 ## How it was found
 
@@ -35,8 +35,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

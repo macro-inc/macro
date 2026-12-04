@@ -9,7 +9,7 @@ paths:
   - "apps/web/src/features/channel/Thread/utils/message-actions.ts"
   - "docs/AGENT_GUIDE/channels.md"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(channels): dedupe reply input nodes
@@ -18,15 +18,20 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Clicking Reply again on a message could insert a second reference to the same message
+into the draft.
 
 ## Root cause
 
-_not recorded_
+`buildReplyTargetValue` did not deduplicate existing reply-target nodes by target
+message ID.
 
 ## Fix
 
-_not recorded_
+`apps/web/src/features/channel/Thread/utils/message-actions.ts` parses existing
+reply-target nodes and returns the draft unchanged when it finds the same message ID. A
+new selection from an already referenced message therefore preserves the original
+reference.
 
 ## How it was found
 
@@ -34,8 +39,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

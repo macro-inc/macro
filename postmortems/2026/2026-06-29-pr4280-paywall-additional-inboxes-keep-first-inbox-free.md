@@ -8,7 +8,7 @@ paths:
   - "rust/cloud-storage/authentication_service/src/api/link/gmail.rs"
   - "rust/cloud-storage/authentication_service/src/api/link/gmail/test.rs"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(gmail): paywall additional inboxes, keep first inbox free
@@ -17,17 +17,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Free users could link additional inboxes after the inbox paywall was removed.
 
 ## Root cause
 
-_not recorded_
+`init_gmail_link_handler` had no distinction between linking a first inbox and adding one to an account that already had an inbox.
 
 ## Fix
 
-Restores the professional-subscription gate on `/link/gmail` that #4277 removed, but only paywalls when the user already has an inbox — so free users can still link their first inbox. Supersedes #4277's blanket removal with the proper "first inbox free" gating, and adds a unit test safeguarding the decision.
-
-Macro task: https://macro.com/app/task/019ef4c3-ac39-79b1-83ff-e0b19c520cd8
+`rust/cloud-storage/authentication_service/src/api/link/gmail.rs` restores the professional gate for users with an existing inbox. `enforce_inbox_paywall` allows free users' first inbox and skips the existing-inbox check for professional users.
 
 ## How it was found
 
@@ -35,8 +33,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+`api/link/gmail/test.rs` covers first and additional inboxes for free users and verifies that professional users skip the inbox lookup.
 
 ## Prior art
 
-_not recorded_
+- [#4277](https://github.com/macro-inc/macro/pull/4277): Removed the prior blanket gate to restore free inbox linking.

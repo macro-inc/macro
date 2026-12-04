@@ -11,7 +11,7 @@ paths:
   - "crates/crm/src/outbound/companies_repo/activity_property_edges.sql"
   - "crates/crm/src/outbound/companies_repo/association.rs"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(crm): bound activity record scans to the team scope
@@ -20,24 +20,24 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+CRM activity reads could visit contacts and companies across the whole database when statistics were stale.
 
 ## Root cause
 
-Two CRM activity reads can scan every team's contacts when companies hold many contacts or planner statistics lag behind imports. On a synthetic 1.1-million-contact dataset, the activity scope read visits roughly 1.2 million contact rows including its company-less arm; the property-edge read visits 1.1 million contacts and 110,000 companies with stale statistics.
+The planner could reorder the ordinary joins ahead of the scoped company or contact lookup.
 
 ## Fix
 
-Use the existing `CROSS JOIN LATERAL (... OFFSET 0)` convention to keep the scope outside each record lookup. The activity query probes contacts by company before applying the existing team and visibility predicates. The property-edge query probes both companies and contacts from its scope, then applies its existing visibility and property-index probes.
+`association.rs` and `activity_property_edges.sql` use lateral lookups with `OFFSET 0` to keep the team scope outside each records lookup. The existing visibility and property checks still run on the scoped results.
 
 ## How it was found
 
-_not recorded_
+Synthetic query plans visited over a million contact rows in the affected reads.
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

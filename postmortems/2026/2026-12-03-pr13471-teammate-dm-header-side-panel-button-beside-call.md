@@ -14,7 +14,7 @@ paths:
   - "docs/agent-guide/agent-screen.md"
   - "docs/agent-guide/channels.md"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(channel): teammate DM header: side panel button beside Call, status line after the tabs
@@ -23,19 +23,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+An agent DM's side panel toggle appeared inside the Call group. Its fixed-width status chip could abruptly collapse to a dot in narrow headers.
 
 ## Root cause
 
-In a teammate DM's header the side panel toggle sat inside the Call button group, and the agent's status line sat on the right among the actions, as a fixed-width chip that jumped to a dot when space ran short.
+`ChannelDetail.tsx` placed status among the actions and grouped the toggle with Call. The status renderer reserved a fixed label width.
 
 ## Fix
 
-- The side panel toggle is its own header button (a one-button group, framed like Call) to the right of Call: desktop, touch (its own island after Call) and the channel split.
-- The status line follows the Messages / Attachments / Calls tabs on the left and gives up width with an ellipsis as the header narrows, before the title or the tabs (a high flex-shrink); its full text is the tooltip. The not-running state chips (Offline, Setting up) keep dropping to a dot.
-- The DM header fixture (`features/agent-screen/browser-test/dm-header`) gains `?teammate` (the teammate sidebar's state, so the toggle shows); its tests check the status line sits right after the tabs, truncates before the name, and the toggle is right of Call outside Call's group, on desktop and phone.
-
-Docs: `docs/agent-guide/channels.md`, `docs/agent-guide/agent-screen.md`.
+`ChannelDetail.tsx` and `NewChannelBlockAdapter.tsx` move the side panel toggle into its own group beside Call. The status sits after the view tabs and truncates as space runs out, with the full text available in its tooltip.
 
 ## How it was found
 
@@ -43,11 +39,8 @@ _not recorded_
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `apps/web/src/features/agent-screen/browser-test/dm-header.tsx`
-- `apps/web/src/features/agent-screen/browser-test/viewer.browser.e2e.ts`
+`apps/web/src/features/agent-screen/browser-test/viewer.browser.e2e.ts` covers the DM header using the updated `dm-header.tsx` fixture.
 
 ## Prior art
 
-_not recorded_
+None found.

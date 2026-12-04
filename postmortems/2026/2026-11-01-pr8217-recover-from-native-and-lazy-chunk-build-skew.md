@@ -24,7 +24,7 @@ paths:
   - "docs/agent-guide/email.md"
   - "docs/agent-guide/navigation.md"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(web): recover from native and lazy-chunk build skew
@@ -33,39 +33,24 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Deployments could break lazy route loads or trigger repeated reloads in hidden tabs. Older native shells could also show a generic cache failure when an over-the-air bundle used a newer command.
 
 ## Root cause
 
-Artifacts from different client builds run together and break each other. This is separate from stale clients calling a newer server, which #8212 covers.
-
-- **Lazy chunks vs deploy.** After a deploy prunes a build's files, opening a lazy route fails with `vite:preloadError` and the app drops to the root "Something went terribly wrong · Failed to fetch dynamically imported module" screen. Main only records a reload offer, which that screen hides. A hidden tab whose stale build keeps failing reloads itself in a loop: 60 reloads in 20 seconds in a browser harness on main.
-- **Native shell vs over-the-air bundle.** A native app older than `graphql_cache_init_with_schema` shows a generic "Local cache unavailable" toast on every launch. One older than `graphql_cache_inspect_mutations` shows a "Macro update required" toast. Neither offers the update that fixes it.
-- **Unchecked native dependencies.** Nothing checked which native commands the web bundle calls, so a bundle could start calling a command older apps lack without anyone noticing in review.
-
-The cache engine vs bundle skew this branch first addressed is fixed on main by #8252, which names each build's coordinator SharedWorker by its build time; this branch adopts it.
+The preload handler only offered reload and did not reliably bound repeated attempts. The web bundle could invoke native commands absent from older shells without a checked inventory or a specific upgrade path.
 
 ## Fix
 
-- **Recover from chunk failures** (`reloadForNewerBuild.ts`, `index.tsx`). `vite:preloadError` calls `recoverFromFailedLoad`. It reloads into the deployed build right away when that loses nothing: the device is online, no call or upload holds the tab, and no text is being typed. Otherwise it falls back to main's reload offer. Either automatic reload, the immediate one or the offer's reload of a hidden tab, happens at most once per build per tab session. `sessionStorage` records every build the tab reloaded for, so neither one stale build nor two served in turn can loop, and without storage it never reloads by itself.
-- **Ask for a native update** (`tauri-host.ts`, `graphql-soup.ts`, `nativeUpdateRequired.ts`, `TauriProvider.tsx`). A missing `graphql_cache_init_with_schema` raises `NativeCacheUpgradeRequiredError` with a cache-specific message. It still never falls back to `graphql_cache_init`, whose compiled-in schema can lack fields the bundle reads; main already behaves that way. `NativeCacheUpgradeRequiredError` opens the existing update-required dialog once per launch with its reason, instead of a toast, and the bundle runs uncached. The dialog opens for the reason even after the user dismissed the bundle updater's request, and the reason replaces the desktop updater's status text. The cache notice says drafts saved on the device don't sync until the update. Other initialization failures keep main's toast.
-- **Guard native skew** (`apps/web/native-commands.json`, `src/lib/tauri/native-commands.test.ts`). The list holds the 113 native commands the web bundle calls. The test parses the shipped sources with the TypeScript compiler. It reads string literals, conditionals, scoped `const` strings, parameters typed as literal unions, wrappers such as the cache host's `request`, and `addPluginListener`. It fails when a call is missing from the list, when the command isn't registered, or when it can't read the command name. Registered means listed in `generate_handler!`, in the array an in-repo plugin's `build.rs` passes to `tauri_plugin::Builder::new`, or provided by a published plugin the app installs through its `init` or `Builder`. A new native dependency is therefore a reviewed diff next to `min-native-build.json`.
-- **Docs.** `apps/web/AGENTS.md` (native commands), `crates/client/README.md`, and the navigation and email agent guides. Nothing under `apps/web/tauri/` changes, so no store release is needed.
+`reloadForNewerBuild.ts` attempts recovery once per build per tab when reload is safe. `tauri-host.ts` detects missing cache initialization support and `nativeUpdateRequired.ts` requests a native update while the bundle runs uncached.
 
 ## How it was found
 
-_not recorded_
+A browser harness reproduced repeated reloads after swapping builds, and a native IPC shim reproduced the missing command.
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `apps/web/src/lib/core/mobile/nativeUpdateRequired.test.ts`
-- `apps/web/src/lib/core/util/reloadForNewerBuild.test.ts`
-- `apps/web/src/lib/graphql-cache/host/tauri-host.test.ts`
-- `apps/web/src/lib/service-clients/service-storage/graphql-soup.test.ts`
-- `apps/web/src/lib/tauri/native-commands.test.ts`
+`apps/web/src/lib/core/util/reloadForNewerBuild.test.ts` covers reload recovery. `apps/web/src/lib/tauri/native-commands.test.ts` validates command inventory against shipped calls and native registrations.
 
 ## Prior art
 
-_not recorded_
+- [#8252](https://github.com/macro-inc/macro/pull/8252): Isolated cache coordinators by build to address another native bundle skew path.

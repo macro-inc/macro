@@ -8,7 +8,7 @@ paths:
   - "js/app/packages/app/component/next-soup/soup-view/filters-bar/soup-filters-bar.tsx"
   - "js/app/packages/app/component/next-soup/soup-view/soup-view.tsx"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(search): move search bar into header and drop view title
@@ -17,15 +17,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+The search view used a separate row for the input while the header still contained the Search title, tabs, and create button.
 
 ## Root cause
 
-_not recorded_
+The search-view branch in `soup-filters-bar.tsx` owned the input, and `soup-view.tsx` shared the normal list header.
 
 ## Fix
 
-Moves the search input into the split header and drops the redundant "Search" title and tabs/create button on the search view, freeing up a row of vertical space.
+Move the search input into the split header. Omit the title, tabs, and create button from the search view to recover the extra row.
 
 ## How it was found
 
@@ -33,8 +33,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

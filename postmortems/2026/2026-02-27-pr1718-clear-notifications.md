@@ -8,7 +8,7 @@ paths:
   - "js/app/packages/app/component/next-soup/actions/make-mark-done-action.ts"
   - "js/app/packages/block-chat/component/Block.tsx"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(ai): clear notifications
@@ -17,15 +17,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Chat notifications could stay unread after opening a chat or marking it done.
 
 ## Root cause
 
-_not recorded_
+`makeMarkDoneAction` cleared notifications for email and channel entities only. `ChatBlock` did not mount a read marker.
 
 ## Fix
 
-_not recorded_
+`js/app/packages/app/component/next-soup/actions/make-mark-done-action.ts` adds chats to notification clearing. `js/app/packages/block-chat/component/Block.tsx` mounts `DebouncedNotificationReadMarker` with the current chat ID.
 
 ## How it was found
 
@@ -33,8 +33,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

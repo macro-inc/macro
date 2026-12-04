@@ -10,7 +10,7 @@ paths:
   - "apps/web/src/features/channel/Channel/channel-actions.ts"
   - "docs/agent-guide/channels.md"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(channels): expose open in new split in channel menus
@@ -19,18 +19,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Channel, DM and favorite menus in the Chat rail omitted Open in new split.
 
 ## Root cause
 
-The Chat rail's channel context menu omitted **Open in new split**, leaving split navigation difficult to discover.
+The shared `CHANNEL_ACTION_VIEW_CONTEXT` in `channel-actions.ts` set `supportsOpenInNewSplit` to false.
 
 ## Fix
 
-- Enable the existing shared action for channel, DM, and favorite menus, including the channel title menu. Keep the existing mobile and capacity guards and the behavior that focuses conversations already open.
-- Update the channel guide and frontend guidance.
-
-Screenshots (Tailscale required): [desktop menu](http://gab-dev.tail90e751.ts.net:8721/menu.png) · [phone action drawer](http://gab-dev.tail90e751.ts.net:8721/mobile.png).
+Enable the existing action for rail and title menus. Continue using the shared mobile, capacity and already-open handling.
 
 ## How it was found
 
@@ -38,8 +35,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+Document channel split action behavior in `docs/agent-guide/channels.md`.
 
 ## Prior art
 
-_not recorded_
+None found.

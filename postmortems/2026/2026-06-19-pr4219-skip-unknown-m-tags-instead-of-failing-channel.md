@@ -8,7 +8,7 @@ paths:
   - "rust/cloud-storage/mention_utils/src/parse.rs"
   - "rust/cloud-storage/mention_utils/src/tests.rs"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(search): skip unknown <m-*> tags instead of failing channel message indexing
@@ -17,26 +17,24 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Channel messages containing an unknown tag such as `<m-await>` were retried into the dead-letter queue instead of indexed. The same input could also break push notification body rendering.
 
 ## Root cause
 
-_not recorded_
+`mention_utils/src/parse.rs` only consumed supported tags and plain text. An unknown tag caused parsing to fail and `process_channel_message_update` returned an error.
 
 ## Fix
 
-A channel message containing an `<m-await>` node (or any unknown `<m-*>` tag) failed to parse in `mention_utils`, so `process_channel_message_update` returned `Err` and the SQS message was retried into the DLQ instead of being indexed. This skips unrecognized `<m-*>` tags during parsing while leaving recognized tags, malformed-JSON cases, and stray `<` exactly as before; it also fixes the same failure in push-notification body rendering, which shares the parser.
+`parse.rs` consumes unrecognized `<m-*>` tags and drops them from the resulting segments. The parser still applies the existing validation to known tags.
 
 ## How it was found
 
-_not recorded_
+The PR records queue retries and a dead-lettered message containing `<m-await>`.
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `rust/cloud-storage/mention_utils/src/tests.rs`
+`rust/cloud-storage/mention_utils/src/tests.rs` adds coverage for skipping an await tag and continuing to parse ordinary text and known mentions.
 
 ## Prior art
 
-_not recorded_
+None found.

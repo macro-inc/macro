@@ -7,7 +7,7 @@ crates: []
 paths:
   - "js/app/packages/channel/Call/CallOverlay.tsx"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(style): Make non-video user cards more visually distinct with bg …
@@ -24,7 +24,7 @@ _not recorded_
 
 ## Fix
 
-…and border
+In `CallOverlay.tsx`, give participant and screen-share tiles a message background and muted border. Use the hover background for avatars and drop the accent ring around the remote avatar wrapper.
 
 ## How it was found
 
@@ -32,8 +32,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

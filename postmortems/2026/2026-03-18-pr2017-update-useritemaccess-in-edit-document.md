@@ -20,7 +20,7 @@ paths:
   - "rust/cloud-storage/documents/src/outbound/pg_document_repo/edit.rs"
   - "rust/cloud-storage/documents/src/outbound/pg_document_repo/tests.rs"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix: update UserItemAccess in edit_document
@@ -29,15 +29,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Document edits that added a channel share could leave active participants without access rows.
 
 ## Root cause
 
-_not recorded_
+`update_share_permission` in the document repository called the channel permission updater without the document ID or a corresponding `UserItemAccess` write.
 
 ## Fix
 
-_not recorded_
+`pg_document_repo/edit.rs` passes the document ID to the channel permission updater and upserts access rows for active participants inside the transaction. The upsert also runs for channels whose share permission already exists.
 
 ## How it was found
 
@@ -45,10 +45,8 @@ _not recorded_
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `rust/cloud-storage/documents/src/outbound/pg_document_repo/tests.rs`
+`rust/cloud-storage/documents/src/outbound/pg_document_repo/tests.rs` adds `test_edit_document_channel_share_creates_user_item_access`, backed by channel and membership fixtures.
 
 ## Prior art
 
-_not recorded_
+None found.

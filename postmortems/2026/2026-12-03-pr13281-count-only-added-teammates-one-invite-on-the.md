@@ -16,7 +16,7 @@ paths:
   - "docs/agent-guide/ai-chat.md"
   - "packages/teammate/behavior/index.ts"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(agents): count only added teammates, one invite on the phone list, no internal schedules in the status line
@@ -25,21 +25,20 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+The Agents section counted an unfinished invitation, the phone list showed two invite
+controls, and an idle agent could surface its own maintenance schedule.
 
 ## Root cause
 
-- The Agents section's count included an agent still being invited (the draft row), which isn't one of the team's agents yet.
-- The phone Agents list had two create controls for what reads as the same thing: the **New agent** bubble and the teammates section's **+**.
-- An idle agent's status line read "Next: self reverts, at 08:18", naming its own revert check, which means nothing to the people watching.
+The section counted draft rows, phone creation ignored whether the teammates section
+provided invite, and the idle status filter only excluded one standing schedule.
 
 ## Fix
 
-- The count leaves out agents not added yet. An added one counts while its row waits for its DM to be listed.
-- Where the viewer invites agent teammates (`useInvitesTeammates`: the flag plus invite permission), the phone list drops its New agent bubble, and the bubble row when no custom agents are left in it. The teammates section's **+** is the one invite. Custom agents are still created from the drawer's Agents **+**.
-- Every standing schedule (the heartbeat, the revert check, the weekly reflection) counts as the agent's own, so the idle line skips it.
-
-Docs: `docs/agent-guide/ai-chat.md`.
+`apps/web/src/features/agents-view/views/agents-sidebar/teammate-agents-section.tsx`
+counts added teammates. `phone-list.tsx` and `AgentsView.tsx` use the teammate invite
+capability to show one invite control. `packages/teammate/behavior/index.ts` excludes
+every standing schedule from the idle line.
 
 ## How it was found
 
@@ -47,12 +46,10 @@ _not recorded_
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `apps/web/src/features/agents-view/browser-test/teammate-agents/teammate-agents.browser.e2e.ts`
-- `apps/web/src/features/agents-view/phone-list.test.tsx`
-- `apps/web/src/features/agents-view/views/AgentsView.test.tsx`
+`apps/web/src/features/agents-view/phone-list.test.tsx` covers the single phone invite
+control. `browser-test/teammate-agents/teammate-agents.browser.e2e.ts` checks that an
+invitation draft does not increase the count.
 
 ## Prior art
 
-_not recorded_
+None found.

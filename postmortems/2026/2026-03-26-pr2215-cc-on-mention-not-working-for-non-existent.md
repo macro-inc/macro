@@ -7,7 +7,7 @@ crates: []
 paths:
   - "js/app/packages/block-email/component/BaseInput.tsx"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(email): CC on mention not working for non-existent contacts
@@ -16,17 +16,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Mentioning someone in an email reply could silently fail to add them to CC.
 
 ## Root cause
 
-_not recorded_
+In `block-email/component/BaseInput.tsx`, the CC update ran only when the mention address matched a loaded entry in `recipientOptions()`.
 
 ## Fix
 
-When mentioning a user in an email thread reply, the auto-add-to-CC logic silently failed if the mentioned user was not already in recipientOptions() (contacts, thread participants, or augmented recipients). This could happen due to async data not having loaded yet.
-
-Instead of requiring a match in recipientOptions(), we now fall back to constructing an EmailRecipient directly from the mention email using convertContactInfoToEmailRecipient, ensuring the CC add always succeeds.
+Use `convertContactInfoToEmailRecipient` when there is no matching option. Add the resolved or constructed recipient to CC and show the success toast.
 
 ## How it was found
 
@@ -34,8 +32,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

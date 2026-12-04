@@ -14,7 +14,7 @@ paths:
   - "apps/web/src/features/time-tracking/views/shared/timer-lost-reply.test.ts"
   - "docs/agent-guide/tasks.md"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(time-tracking): say nothing when a lost timer change landed
@@ -23,15 +23,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+After a timer write lost its reply, the app could show the updated timer and still report that the write failed.
 
 ## Root cause
 
-_not recorded_
+The recovery read updated state but did not classify the matching timer as evidence that the original write committed.
 
 ## Fix
 
-After a timer change's reply was lost, the app re-read the timer and showed the change had gone through, but still said it could not change the timer and to try again. Each timer write that gets no answer now re-reads the timer itself and counts as done when the server holds what it asked for (a timer on that task, at the asked start for Undo's restart, or no such timer after a stop or discard), returning committed with no reply, so callers say nothing: no failure, and no saved-entry toast or Undo, since the reply that held them is lost; a failed re-read keeps the failure, and Undo still stops at the first step that did not land.
+The timer write path reconciles the observed timer before announcing the outcome. A confirmed commit with a missing reply is quiet, and reply-dependent notices are omitted.
 
 ## How it was found
 
@@ -39,12 +39,8 @@ _not recorded_
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `apps/web/src/features/time-tracking/primitives/running-timer.test.ts`
-- `apps/web/src/features/time-tracking/views/shared/timer-actions.test.ts`
-- `apps/web/src/features/time-tracking/views/shared/timer-lost-reply.test.ts`
+`running-timer.test.ts`, `timer-actions.test.ts`, and `timer-lost-reply.test.ts` cover reconciliation and toast behavior.
 
 ## Prior art
 
-_not recorded_
+- [#11976](https://github.com/macro-inc/macro/pull/11976): Added a timer reread after a change received no reply.

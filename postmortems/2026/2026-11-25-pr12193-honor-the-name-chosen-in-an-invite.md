@@ -15,7 +15,7 @@ paths:
   - "packages/starter-agent/behavior/capabilities/identity/test/identity.test.ts"
   - "packages/starter-agent/behavior/events/handlers/identity.ts"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(starter-agent): honor the name chosen in an invite
@@ -24,21 +24,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+An agent invited with a chosen name could still ask its owner what to call it on its first wake.
 
 ## Root cause
 
-A name-only invite saves the chosen name in the agent settings. Until
-identity memory exists, the wake prompt still tells the agent it has no
-name and tells it to ask the owner what to call it.
+The wake prompt treated missing identity memory as proof that there was no name, ignoring the name stored by the invite.
 
 ## Fix
 
-- Use the configured name when the agent has no identity memory.
-- Keep identity memory authoritative and keep the onboarding question
-  for an agent whose settings have no usable name.
-- Adapt the name-aware prompt from #11198 independently of its greeting
-  changes.
+The starter agent's identity behavior uses the configured name when there is no saved identity. It keeps existing identity memory authoritative and asks for a name only when no usable name is available.
 
 ## How it was found
 
@@ -46,10 +40,8 @@ _not recorded_
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `packages/starter-agent/behavior/capabilities/identity/test/identity.test.ts`
+`packages/starter-agent/behavior/capabilities/identity/test/identity.test.ts` covers configured and saved identity.
 
 ## Prior art
 
-_not recorded_
+- [#11198](https://github.com/macro-inc/macro/pull/11198): Earlier name-aware prompt adapted by this change.

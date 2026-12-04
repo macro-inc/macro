@@ -7,7 +7,7 @@ crates: []
 paths:
   - "js/app/packages/block-channel/component/NewChannelBlockAdapter.tsx"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(channnels): fix broken padding for narrow channel input
@@ -16,15 +16,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+The message input in a narrow channel lacked horizontal padding.
 
 ## Root cause
 
-_not recorded_
+The flex wrapper in `NewChannelBlockAdapter.tsx` had no horizontal padding utility.
 
 ## Fix
 
-_not recorded_
+Add `px-2` to the wrapper. This adds horizontal inset around the narrow channel content.
 
 ## How it was found
 
@@ -32,8 +32,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

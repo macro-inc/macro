@@ -8,7 +8,7 @@ paths:
   - "infra/stacks/macrodb/Pulumi.dev.yaml"
   - "infra/stacks/macrodb/Pulumi.prod.yaml"
 severity: internal
-source: backfilled
+source: enriched
 ---
 
 # fix(db): Bump readonly replica size
@@ -21,11 +21,11 @@ _not recorded_
 
 ## Root cause
 
-_not recorded_
+The read replicas needed more memory than their configured instance sizes provided.
 
 ## Fix
 
-Needs more memory
+Raised `read_replica_instance_size` from micro to small in `infra/stacks/macrodb/Pulumi.dev.yaml`. Raised it from small to medium in `Pulumi.prod.yaml`.
 
 ## How it was found
 
@@ -33,8 +33,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

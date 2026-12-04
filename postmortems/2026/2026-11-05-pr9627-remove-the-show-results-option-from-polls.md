@@ -22,7 +22,7 @@ paths:
   - "docs/agent-guide/forms.md"
   - "packages/sdk/src/entities/channels/namespace.ts"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(forms): remove the show results option from polls
@@ -31,20 +31,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Turning off Show results caused a posted poll to render as a regular response form in the channel.
 
 ## Root cause
 
-A form is drawn as a poll only while its results show to respondents, so turning **Show results to respondents** off made a posted poll render as a plain fill-in form in the channel. The option did nothing useful for polls and was asked to be removed.
+Poll rendering and tally access depended on `tallyVisible`, which the composer exposed as optional.
 
 ## Fix
 
-- Remove the checkbox from the `/poll` composer; every poll publishes with `tallyVisible: true`.
-- Remove the **Show results to respondents** toggle from the form Share tab. Product call: on non-poll forms it had no visible effect except silently turning a single-choice form into a poll, so it goes for every form.
-- Drop the now-unreachable "Only the poll's editors see the counts" card note, the `tallyVisible` metadata patch field, and the tally query's always-true `enabled` argument.
-- Update the agent guide and the SDK's poll note (agents no longer offer to hide results).
-
-The backend's `tally_visible` stays: it still authorizes respondents to read the tally and marks a form as a poll. Polls already posted with results off keep rendering as forms and still collect responses.
+Remove the checkbox and publish polls with `tallyVisible: true`. Remove the related form share toggle and obsolete poll card handling.
 
 ## How it was found
 
@@ -52,13 +47,8 @@ _not recorded_
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `apps/web/src/features/block-form/components/poll/poll-composer.test.tsx`
-- `apps/web/src/features/block-form/queries/form-sources.test.ts`
-- `apps/web/src/features/block-form/queries/publish-poll.test.ts`
-- `apps/web/src/features/block-form/views/form-card-view.test.tsx`
+Update `poll-composer.test.tsx`, `publish-poll.test.ts`, `form-sources.test.ts`, and `form-card-view.test.tsx`.
 
 ## Prior art
 
-_not recorded_
+None found.

@@ -14,7 +14,7 @@ paths:
   - "crates/agent/src/test/test_rig_invariants.rs"
   - "crates/agent/src/test/test_router.rs"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(agent): keep Gemini thought signatures across tool-call steps
@@ -23,44 +23,31 @@ source: backfilled
 
 ## Symptom
 
-Jacob’s in-app Gemini 3.8 Flash session (`CRM update me pls`) died after two CRM tools with:
-
-```
-Function call is missing a thought_signature in functionCall parts
-… function call default_api:ListCompanies , position 2
-```
-
-Gemini 3 requires the opaque `thought_signature` on the first `functionCall` of each step in the current turn. We were sending `google/*` through Gemini’s OpenAI-compatible Chat Completions endpoint. rig’s Chat Completions serializer has no `extra_content.google.thought_signature` field, so the signature from the first tool step was dropped on the follow-up request.
+A Gemini agent turn with tool calls could fail with an error saying a function call was
+missing its thought signature.
 
 ## Root cause
 
-_not recorded_
+The model router sent Google models through the OpenAI-compatible Chat Completions
+serializer, which omitted the signature from follow-up tool requests.
 
 ## Fix
 
-Route `google/*` through rig’s native GenerateContent client, which already copies `ToolCall.signature` onto `functionCall.thought_signature`. Cerebras and Fireworks stay on Chat Completions.
-
-Canary tests pin:
-
-- native Gemini wire keeps the signature
-- Chat Completions still drops it (so we don’t silently switch back)
+`crates/agent/src/model/router.rs` routes Google models through the native Gemini
+client. `crates/agent/src/model/gemini.rs` and `crates/agent/src/completion.rs` use the
+native completion model, whose serialization preserves tool-call signatures.
 
 ## How it was found
 
-_not recorded_
+An in-app Gemini session failed after two CRM tool calls with a missing thought
+signature error.
 
 ## Prevention
 
-- [x] `SQLX_OFFLINE=true cargo test -p agent --lib` (112 tests)
-- [x] `just check`
-
-Could not reproduce the live Gemini 400 in this environment (no provider keys / product UI for that session). The failing path is the in-process tool loop, not persistence.
-
-Hexagonal boundary: this is agent routing/composition only. No domain authz or persistence policy moved.
-
-
-<div><a href="https://cursor.com/agents/bc-67dc33e5-b7f1-412d-9664-a5f74add10d3?cursor_ref=pr_footer&cursor_cta=open_in_web"><picture><source media="(prefers-color-scheme: dark)" srcset="https://cursor.com/assets/images/open-in-web-dark.png"><source media="(prefers-color-scheme: light)" srcset="https://cursor.com/assets/images/open-in-web-light.png"></picture></a>&nbsp;<a href="https://cursor.com/background-agent?bcId=bc-67dc33e5-b7f1-412d-9664-a5f74add10d3&cursor_ref=pr_footer&cursor_cta=open_in_cursor"><picture><source media="(prefers-color-scheme: dark)" srcset="https://cursor.com/assets/images/open-in-cursor-dark.png"><source media="(prefers-color-scheme: light)" srcset="https://cursor.com/assets/images/open-in-cursor-light.png"></picture></a>&nbsp;</div>
+`crates/agent/src/test/test_rig_invariants.rs` checks native signature preservation and
+the compatible serializer's omission. The diff also updates router tests and adds a
+thinking-parameter test in `crates/agent/src/model/gemini/test.rs`.
 
 ## Prior art
 
-_not recorded_
+None found.

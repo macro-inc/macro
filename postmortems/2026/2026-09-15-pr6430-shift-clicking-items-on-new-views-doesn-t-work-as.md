@@ -17,7 +17,7 @@ paths:
   - "docs/AGENT_GUIDE/channels.md"
   - "docs/AGENT_GUIDE/surfaces.md"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix: shift clicking items on new views doesn't work as expected
@@ -26,15 +26,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Shift-clicking a conversation in the new Agents and Channels views could open it in the current split.
 
 ## Root cause
 
-_not recorded_
+Sidebar and rail callbacks dropped the triggering mouse event before activation, so the open handler could not see the Shift modifier.
 
 ## Fix
 
-_not recorded_
+`AgentsSidebar.tsx` forwards the click to `AgentsView.tsx`, which opens a new split for Shift-click. The channel rail forwards event metadata from `ChannelRailItems.tsx` through `ChannelsRail.tsx` for the same navigation behavior.
 
 ## How it was found
 
@@ -42,8 +42,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

@@ -9,7 +9,7 @@ paths:
   - "crates/agent_session/src/outbound/postgres.rs"
   - "crates/agent_session/src/outbound/postgres/test.rs"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(agents): drop null bytes before storing session logs
@@ -18,17 +18,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+A session could stop and fail to wake again if its log contained a null byte.
 
 ## Root cause
 
-_not recorded_
+The agent session log stored JSON in PostgreSQL `jsonb`, which rejects U+0000 in strings. Replaying the same frame retried the rejected insert.
 
 ## Fix
 
-Postgres `jsonb` rejects U+0000 (`unsupported Unicode escape sequence`). Agent session logs are stored as `jsonb`, and a failed insert stops the session. A frame that contains a null byte then fails again on every `session/load` replay, so the session cannot be woken.
-
-`message_columns` now strips U+0000 from every string, including object keys, before either the single-frame or batched insert.
+In `agent_session/src/outbound/postgres.rs`, `message_columns` strips null bytes from strings and object keys. Both single and batched inserts use that serialization.
 
 ## How it was found
 
@@ -36,8 +34,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+`agent_session/src/outbound/postgres/test.rs` adds `log_json_drops_null_bytes_before_it_reaches_postgres`.
 
 ## Prior art
 
-_not recorded_
+None found.

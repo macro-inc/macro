@@ -12,7 +12,7 @@ paths:
   - "tooling/xtask/crates/xtask_workflows/src/workflows/scripts/cloudkit_tcp.sh"
   - "tooling/xtask/crates/xtask_workflows/src/workflows/scripts/notarize_dmg.sh"
 severity: ci
-source: backfilled
+source: enriched
 ---
 
 # fix(desktop): force CloudKit stapling over TCP
@@ -25,11 +25,11 @@ _not recorded_
 
 ## Root cause
 
-_not recorded_
+The packaging workflows did not enforce a TCP transport fallback for CloudKit ticket requests during stapling.
 
 ## Fix
 
-Use scoped macOS PF rules during DMG and updater app stapling so CloudKit ticket requests fall back to HTTP/2, then verify and remove the rules.
+Run macOS stapling with temporary packet-filter rules confined to CloudKit ticket traffic and verify cleanup. Apply the common helper to the desktop and DMG workflows generated from `build_dmg_on_tag.rs`.
 
 ## How it was found
 
@@ -37,8 +37,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+Add generated workflow checks in `tooling/xtask/crates/xtask_workflows/src/workflows/build_dmg_on_tag/test.rs`.
 
 ## Prior art
 
-_not recorded_
+- [#7524](https://github.com/macro-inc/macro/pull/7524): Earlier addition of release DMG notarization to the same packaging flow.

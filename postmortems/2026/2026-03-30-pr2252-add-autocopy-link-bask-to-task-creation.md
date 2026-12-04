@@ -8,7 +8,7 @@ paths:
   - "js/app/packages/block-md/component/ComposeTask.tsx"
   - "js/app/packages/core/component/Toast/Toast.tsx"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(tasks): add autocopy link bask to task creation
@@ -17,15 +17,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Creating a task did not automatically copy its link to the clipboard.
 
 ## Root cause
 
-_not recorded_
+In `ComposeTask.tsx`, `showTaskCreatedToast` did not write the newly created task URL to the clipboard.
 
 ## Fix
 
-_not recorded_
+Build the task URL and attempt to copy it before displaying the task-created toast. Show copy success in the toast or a failure toast if the clipboard write fails, and let `Toast.tsx` render custom content from a callback.
 
 ## How it was found
 
@@ -33,8 +33,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

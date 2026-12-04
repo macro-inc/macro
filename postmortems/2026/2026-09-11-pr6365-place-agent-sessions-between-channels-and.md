@@ -10,7 +10,7 @@ paths:
   - "docs/AGENT_GUIDE/channels.md"
   - "docs/AGENT_GUIDE/documents.md"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(agents): place agent sessions between channels and companies in @ menu
@@ -19,15 +19,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Recent agent sessions appeared above People in the mentions menu.
 
 ## Root cause
 
-_not recorded_
+`MentionsMenuInner` listed the agent-session bucket before the people and document buckets.
 
 ## Fix
 
-_not recorded_
+`MentionsMenu.tsx` places Recent agent sessions between Channels and Companies. The channel and document agent guides record the same order.
 
 ## How it was found
 
@@ -35,14 +35,8 @@ _not recorded_
 
 ## Prevention
 
-- Open a document or channel composer and type `@`
-- Confirm People (and Documents) appear before Recent agent sessions
-- Confirm Recent agent sessions sits between Channels and Companies
-- Confirm selecting a session still inserts the existing mention chip
-
-
-<div><a href="https://cursor.com/agents/bc-1e8ec5cd-ae34-496e-ae53-94e700f8e7fd?cursor_ref=pr_footer&cursor_cta=open_in_web"><picture><source media="(prefers-color-scheme: dark)" srcset="https://cursor.com/assets/images/open-in-web-dark.png"><source media="(prefers-color-scheme: light)" srcset="https://cursor.com/assets/images/open-in-web-light.png"></picture></a>&nbsp;<a href="https://cursor.com/background-agent?bcId=bc-1e8ec5cd-ae34-496e-ae53-94e700f8e7fd&cursor_ref=pr_footer&cursor_cta=open_in_cursor"><picture><source media="(prefers-color-scheme: dark)" srcset="https://cursor.com/assets/images/open-in-cursor-dark.png"><source media="(prefers-color-scheme: light)" srcset="https://cursor.com/assets/images/open-in-cursor-light.png"></picture></a>&nbsp;</div>
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

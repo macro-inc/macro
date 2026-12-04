@@ -85,7 +85,7 @@ paths:
   - "services/email_service/src/mailbox_sync_worker/test.rs"
   - "services/email_service/src/outbound/email_api/microsoft.rs"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(email): store new Outlook mail while its folder imports
@@ -94,44 +94,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+New Outlook mail could take hours to appear while its folder's initial import or resync ran.
 
 ## Root cause
 
-An Outlook folder's import round is one Graph message-delta round, and a
-round lists only what the folder held when it started: mail that arrives
-while it runs is listed only once the round reaches its end. Imports are
-paced, so a large folder stays in its import round for hours and its new
-mail waits as long. The folder looks frozen after a first connect, a resync
-or a re-import. A backfill should never hold back incoming mail, and it
-should fill newest first so current mail is there to act on at once.
-
-Gmail does not have this gap: its history sync runs beside its backfill.
+The folder's main Graph delta round represented a snapshot from its start, so messages arriving during the paced import waited for the next round.
 
 ## Fix
 
-Behind the backend flag `enable-outlook-import-live-pass`, an import round
-reads newest first, and a second, small delta round beside it lists only
-the folder's new mail:
-
-```
-folder stream (kind mail_folder, initial_complete = false)
-  first page ─► commit_page ─► open_live_pass        (link lock; only while the round runs)
-  later pages, newest first, paced by pace_import    (Import budget)
-  checkpoint ─► commit_page deletes the live pass    (same transaction)
-
-live pass (kind mail_folder_live, initial_complete = true)
-  claimed before any folder stream
-  delta $filter=receivedDateTime ge (round start - 5 min)
-    ─► live reconciliation rows (Live budget, never paced) ─► stored as new mail
-  woken by change notifications, polled every 2 minutes like a synced folder
-```
-
-Because the pass is itself a delta round, later changes to that mail made in
-Outlook (read, moved, deleted) reach Macro during the import too. The five
-minutes of look-back cover mail Exchange dated just before the round started
-but that reached the folder after the round's snapshot; mail the round lists
-as well merges into one reconciliation row.
+`LiveImportPass` starts imports newest first and opens a separate small delta stream for recent arrivals behind a backend flag. The live pass uses the provider lane and queues notifications while the import proceeds.
 
 ## How it was found
 
@@ -139,10 +110,8 @@ _not recorded_
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `crates/email_e2e/tests/sync_backfill.rs`
+`crates/email/src/outbound/mailbox_pg/test/live_pass.rs` covers the parallel live stream.
 
 ## Prior art
 
-_not recorded_
+None found.

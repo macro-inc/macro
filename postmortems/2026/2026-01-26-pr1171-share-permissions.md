@@ -7,7 +7,7 @@ crates: []
 paths:
   - "js/app/packages/core/component/LexicalMarkdown/plugins/mentions/mentionsPlugin.ts"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(ai): share permissions
@@ -20,12 +20,11 @@ _not recorded_
 
 ## Root cause
 
-_not recorded_
+`$mentionItemFromNode` in `mentionsPlugin.ts` had no explicit chat case when assigning the item and file types used by the sharing flow.
 
 ## Fix
 
-- **kill unused endpoint**
-- **fix chat share perms**
+Add a `blockName === 'chat'` branch that assigns `chat` to `fileType` and `itemType`. The mention now supplies the chat type to the permissions flow.
 
 ## How it was found
 
@@ -33,8 +32,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

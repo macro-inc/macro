@@ -13,7 +13,7 @@ paths:
   - "js/app/packages/channel/Thread/ThreadReplyList.tsx"
   - "js/app/packages/channel/Thread/types.ts"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(new-channels): better thread scrolling + fix data-channel-nav highlight-nav highlight issue
@@ -22,16 +22,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Navigating to a channel thread reply could miss its scroll target. Go-to-message highlighting could also be hidden in mouse modality.
 
 ## Root cause
 
-_not recorded_
+Reply scrolling could run before the replies mounted, and `Channel.tsx` forwarded navigation without resetting input modality.
 
 ## Fix
 
-- Better channel thread scroll handling. Waits for replies to mount before attempting to scroll
-- Fixes issue with mouse modality hiding go to message highlight results
+Track a pending reply scroll separately from the highlighted reply in the target message controller. Clear the pending scroll after the thread reports completion, and reset keyboard modality when invoking go-to-message.
 
 ## How it was found
 
@@ -39,8 +38,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

@@ -24,7 +24,7 @@ paths:
   - "docs/agent-guide/home.md"
   - "docs/agent-guide/tasks.md"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(home): preview projects from unread notifications
@@ -33,23 +33,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Clicking a project notification in Home took the user to Tasks without opening the project preview.
 
 ## Root cause
 
-Clicking a project notification in Home opened the Tasks workspace instead of previewing the project.
-
-[Task](https://macro.com/app/task/01a1a291-c092-7f52-b715-57d493e05841)
-
-[Agent session](https://macro.com/app/agent/34379553-4ac9-58c2-a6ee-e48466b3b11f)
+The Home preview target did not represent initiative rows or their discussion notification target.
 
 ## Fix
 
-- Preview the existing project Overview within Home, preserving its controls, tabs, and return breadcrumb.
-- Carry discussion targets through the Home URL and re-aim repeated clicks without discarding an unsent reply.
-- Preserve full project navigation for touch and explicit split activation.
-
-[Before](https://gab-dev.tail90e751.ts.net/schedule/before.png) · [After](https://gab-dev.tail90e751.ts.net/schedule/after.png)
+Add an initiative preview target in `previewTarget.ts` and render the shared project Overview in Home. Preserve the discussion ID and route repeated clicks to the existing preview while retaining full navigation for touch or explicit split activation.
 
 ## How it was found
 
@@ -57,11 +49,8 @@ _not recorded_
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `apps/web/src/features/next-soup/utils.test.ts`
-- `apps/web/src/features/projects/project-collaboration.test.tsx`
+Add project target and discussion coverage in `next-soup/utils.test.ts` and `features/projects/project-collaboration.test.tsx`.
 
 ## Prior art
 
-_not recorded_
+- [#9114](https://github.com/macro-inc/macro/pull/9114): Added projects with live notifications to the Home feed.

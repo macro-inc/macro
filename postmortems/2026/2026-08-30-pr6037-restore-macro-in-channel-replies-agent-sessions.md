@@ -25,7 +25,7 @@ paths:
   - "services/document_storage_service/Cargo.toml"
   - "services/document_storage_service/src/main.rs"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(channel_bots): restore a teammate in-channel replies; agent sessions move to a teammate
@@ -34,15 +34,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Mentions of the classic in-channel assistant stopped getting replies.
 
 ## Root cause
 
-_not recorded_
+The classic mention had been routed to the in-memory harness, which was unarmed in production.
 
 ## Fix
 
-Restores the classic a teammate in-channel reply pipeline that #5834 removed (prod has been silently dropping every a teammate mention since, because the in-memory harness is unarmed there), and moves agent sessions to a new first-party "macro(new)" bot (a teammate) offered in the mention typeahead behind the existing ENABLE_CHAT_V3_AGENTS flag — two bots, two paths, no rollout env var.
+The channel bot path handles the classic mentions again. `bot_id/src/lib.rs` and `macroNew.ts` define a distinct identity for agent sessions, and `ChannelInput.tsx` offers it behind `ENABLE_CHAT_V3_AGENTS`.
 
 ## How it was found
 
@@ -50,8 +50,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+`macro_new_id_is_stable_and_distinct_from_macro` in `bot_id/src/test.rs` checks the new identity.
 
 ## Prior art
 
-_not recorded_
+- [#5834](https://github.com/macro-inc/macro/pull/5834): Removed the classic channel reply pipeline that this fix restores.

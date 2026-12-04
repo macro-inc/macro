@@ -10,7 +10,7 @@ paths:
   - "apps/web/src/features/command/mobile/MobileSearchResults.tsx"
   - "docs/agent-guide/search.md"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(search): name a channel opened from phone Search until it loads
@@ -19,15 +19,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+A channel opened from phone search could temporarily show New Channel instead of its name.
 
 ## Root cause
 
-_not recorded_
+The header waited for the channel list cache, and the mobile search navigation supplied no `channelFallbackName`.
 
 ## Fix
 
-While the local cache is slow to answer, phone Search lists channels from the search service, but opening one showed it as "New Channel": the header reads the name from the channel list, which waits on that cache, and phone Search's opens passed no fallback name. Notification and inbox opens already pass the name they hold (`channelFallbackName`); the name-row and full-text opens in `MobileSearchResults` now pass the row's channel name the same way, so the opened channel shows it until the list answers. Two unit tests tap a channel's name row and its full-text match and expect the name passed to the open; the search agent guide notes it.
+`MobileSearchResults.tsx` passes the channel name from either the name result or full-text match. The channel can use it until the list resolves.
 
 ## How it was found
 
@@ -35,10 +35,8 @@ _not recorded_
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `apps/web/src/features/command/mobile/MobileSearchResults.test.tsx`
+`MobileSearchResults.test.tsx` checks fallback names for both result types.
 
 ## Prior art
 
-_not recorded_
+None found.

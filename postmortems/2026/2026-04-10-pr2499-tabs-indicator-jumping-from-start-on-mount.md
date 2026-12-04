@@ -7,7 +7,7 @@ crates: []
 paths:
   - "js/app/packages/core/component/Tabs.tsx"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(ui): tabs indicator jumping from start on mount
@@ -16,15 +16,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+The tab indicator could animate from the start of the tab strip on mount.
 
 ## Root cause
 
-_not recorded_
+In `Tabs.tsx`, the indicator started at zero position and width and was moved after the selected tab was measured.
 
 ## Fix
 
-_not recorded_
+`Tabs.tsx` uses a custom `Indicator` tied to the selected tab in the segmented-control context. It measures the active tab and observes size changes to keep the indicator aligned.
 
 ## How it was found
 
@@ -32,8 +32,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

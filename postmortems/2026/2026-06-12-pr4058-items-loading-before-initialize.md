@@ -7,7 +7,7 @@ crates: []
 paths:
   - "js/app/packages/app/component/next-soup/soup-view/soup-view.tsx"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(soup): items loading before initialize
@@ -16,15 +16,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Soup items could load before the view was initialized.
 
 ## Root cause
 
-_not recorded_
+Soup initialization in `soup-view.tsx` ran in `onMount`, after the initial render.
 
 ## Fix
 
-_not recorded_
+Initialization now runs in a `createRenderEffect` before items mount. A local guard keeps it one-time.
 
 ## How it was found
 
@@ -32,8 +32,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

@@ -92,7 +92,7 @@ paths:
   - "services/authentication_service/src/service/subscription_status.rs"
   - "services/authentication_service/src/service/subscription_status/test.rs"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(teams): a team is all free or all paid, and nobody on it pays for their own plan
@@ -101,29 +101,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+A team could grant paid plans to members without billing their seats. Joining could also leave a personal subscription running and bill the member twice.
 
 ## Root cause
 
-A team should be entirely free or entirely paid. Upgrading a free team should upgrade every seat, and nobody on a team should pay for a plan of their own. Today:
-
-- A team owner's checkout always bought one seat, but when the subscription started, every member got a paid plan (`team_user.plan` defaults to Premium). Members had paid access with no seat billed. The first visible failure was a plan change: the owner moved their own seat from Pro to Business, which deleted the team's only Pro seat item. Every later move of another member answered 500 `No matching line item`, because their plan had no Stripe item behind it. Removing or downgrading those members fails the same way.
-- Joining a team left the joiner's personal subscription running. On a paid team they were billed twice; on a free team the team had paying members. Members of a team could also still buy or change a personal plan.
-- The invite and direct joins repeated the same billing, roles and undo steps (about 200 lines each), and billed the seat outside the team billing guard, so a join could race the team starting to pay.
+Owner checkout bought one seat, but activation granted the tier across the team. Join paths duplicated billing work outside the billing guard and did not end personal plans.
 
 ## Fix
 
-```
-upgrade:  owner checkout ─ qty N (billable members) ─► subscription.created
-            └─ under the team billing guard: every billable member → the plan,
-               seat item quantity := member count (absolute; a retry is a no-op)
-
-join:     team billing guard ─► membership row ─► admit_member:
-            paying team: bill one seat (plan new members get) ─► add seat roles
-            ─► release guard ─► team channels
-            ─► end personal plan (refund unused time to card; cannot be undone, so last)
-            a failed step undoes the ones before it, under the guard
-```
+Buy the team's billable seat count at checkout and set it during activation. Route joining through `admit_member` under the team billing guard and end the member's personal subscription. Gate personal plan changes for team members with team-funded seats.
 
 ## How it was found
 
@@ -131,18 +117,8 @@ _not recorded_
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `apps/web/src/features/billing-lab/core/billing-simulation.test.ts`
-- `apps/web/src/features/billing-lab/create-billing-lab.test.ts`
-- `apps/web/src/features/billing-lab/views/team-previews.test.tsx`
-- `apps/web/src/features/onboarding/tests/fake-onboarding-context.ts`
-- `apps/web/src/features/onboarding/views/onboarding-flow-view.test.tsx`
-- `apps/web/src/features/settings/components/billing-plan-card.test.tsx`
-- `apps/web/src/features/settings/core/billing-state.test.ts`
-- `apps/web/src/features/settings/views/billing-settings.test.tsx`
-- `apps/web/src/features/team-invitations/TeamInviteLinkAcceptance.test.tsx`
+Cover admission and plan transitions in `crates/teams/src/domain/team_service/test.rs` and `test/personal_plans.rs`, plus checkout and status tests in `services/authentication_service/src/service/`.
 
 ## Prior art
 
-_not recorded_
+None found.

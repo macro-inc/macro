@@ -16,7 +16,7 @@ paths:
   - "apps/web/src/lib/queries/preview/tests/routine-fetcher.test.ts"
   - "docs/agent-guide/navigation.md"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(routines): open a shared routine template when the routine itself is not readable
@@ -25,26 +25,24 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+A non-owner could see a shared routine mention as No Access and get Unable to load routine when opening its template.
 
 ## Root cause
 
-People who aren't a routine's owner see a shared routine's mention as `No Access`, and its template card's View template button opens "Unable to load routine" instead of the template.
+The owner-only routine read failed before the detail page or preview could choose the shared template fallback.
 
 ## Fix
 
-The routine page shows the shared template when the server refuses the routine read (401/403/404), and doesn't retry that refusal. A routine mention's preview falls back to the template's read, and the owner's view and load errors stay as they were.
+The detail page uses the template on a refused owner read and skips retrying that refusal. The routine mention fetcher also tries the template read.
 
 ## How it was found
 
-_not recorded_
+A two-account local reproduction showed both errors for the recipient of a shared routine.
 
 ## Prevention
 
-- Unit tests: `routine-detail.test.tsx` covers a refused read (UNAUTHORIZED, NOT_FOUND) showing the template, the template staying through a refetch, and a routine in the viewer's own list keeping the owner view. `routine-fetcher.test.ts` covers the template fallback for a mention preview.
-- The same local repro on this branch: the member sees the mention as `Weekly digest`, View template and clicking the mention both open the template, and the owner still gets the editor (`after-*` screenshots).
-- Not covered: an owner opening a link to a routine they deleted gets a 404 and lands on the template page's "isn't shared as a template" message, because the client can't tell that 404 from a non-owner's.
+`apps/web/src/features/routines/routine-detail.test.tsx` and `apps/web/src/lib/queries/preview/tests/routine-fetcher.test.ts` cover refused reads, refetches, and owner behavior.
 
 ## Prior art
 
-_not recorded_
+- [#9223](https://github.com/macro-inc/macro/pull/9223): Introduced routine sharing from the Share menu and mentions.

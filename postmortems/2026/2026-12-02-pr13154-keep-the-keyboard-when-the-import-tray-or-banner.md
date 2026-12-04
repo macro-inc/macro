@@ -13,7 +13,7 @@ paths:
   - "apps/web/src/features/system-status/components/StatusBanner.test.tsx"
   - "apps/web/src/features/system-status/components/StatusBanner.tsx"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(import): keep the keyboard when the import tray or banner closes
@@ -22,15 +22,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Dismissing an import tray row or system status banner with the mouse could leave view shortcuts inactive until another click.
 
 ## Root cause
 
-_not recorded_
+The mouse press moved focus to the close button, and dismissing the row or banner unmounted that focused element.
 
 ## Fix
 
-Closing an import tray row or the system status banner with the mouse moved focus onto the close button, which then unmounted, so focus fell to the page and the view's keyboard shortcuts stopped answering until the next click. Both buttons now cancel their mousedown, as a notice's close button already does, so the keyboard stays where it was; Tab then Enter or Space still closes them.
+`import-jobs-tray.tsx` and `StatusBanner.tsx` prevent the default focus move on mousedown. Click and keyboard activation still dismiss the notification.
 
 ## How it was found
 
@@ -38,12 +38,8 @@ _not recorded_
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `apps/web/src/features/import-jobs/browser-test/tray.browser.e2e.ts`
-- `apps/web/src/features/import-jobs/components/import-jobs-tray.test.tsx`
-- `apps/web/src/features/system-status/components/StatusBanner.test.tsx`
+`apps/web/src/features/import-jobs/browser-test/tray.browser.e2e.ts`, `components/import-jobs-tray.test.tsx`, and `apps/web/src/features/system-status/components/StatusBanner.test.tsx` cover dismissal and focus.
 
 ## Prior art
 
-_not recorded_
+None found.

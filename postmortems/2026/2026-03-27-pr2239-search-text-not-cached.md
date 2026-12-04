@@ -7,7 +7,7 @@ crates: []
 paths:
   - "js/app/packages/app/component/next-soup/soup-view/soup-view.tsx"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(soup): search text not cached
@@ -16,15 +16,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Returning to the Soup list could lose the prior search text.
 
 ## Root cause
 
-_not recorded_
+`listStateCache` in `js/app/packages/app/component/next-soup/soup-view/soup-view.tsx` omitted the search text from the saved list state.
 
 ## Fix
 
-_not recorded_
+`SoupViewList` stores `searchText()` with the other state fields. It restores the value with `setSearchText` when rehydrating the cached entry.
 
 ## How it was found
 
@@ -32,8 +32,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+- [#1415](https://github.com/macro-inc/macro/pull/1415): Added scroll and view state restoration to the same Soup list.

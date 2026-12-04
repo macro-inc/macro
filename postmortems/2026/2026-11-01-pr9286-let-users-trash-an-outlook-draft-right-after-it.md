@@ -15,7 +15,7 @@ paths:
   - "crates/email/src/outbound/mailbox_pg/drafts.rs"
   - "crates/email/src/outbound/mailbox_pg/drafts/test.rs"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(email): let users trash an Outlook draft right after it autosaves
@@ -24,22 +24,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Trashing an Outlook draft shortly after autosave could fail and leave the draft waiting for a manual retry.
 
 ## Root cause
 
-Trashing an Outlook draft a few seconds after it autosaved failed. The composer showed "Failed to delete draft", and the draft stayed "Not synced" with "Discard could not be confirmed" until the user clicked Retry discard.
-
-After each autosave, the Outlook draft worker leases the draft for every step that writes the save to Outlook (create, patch, attachments, ready). `delete_draft_message` refused a discard whenever that lease was active, and the service reported it as `MessageDeliveryConflict`, which reaches the client as GraphQL code `INVALID`.
+`delete_draft_message` rejected discard while the Outlook worker held a write lease, returning a delivery conflict.
 
 ## Fix
 
-```
-autosave -> worker claims the draft (lease) -> POST/PATCH to Outlook -> step ends -> next claim
-                         ^                                                              |
-  discard, before: refused with INVALID                                                 |
-  discard, now:    delete_requested is recorded, the worker keeps its lease  ---------->  Outlook draft deleted
-```
+Record an Outlook discard while the save lease is active so the worker can finish that save first. In `mailbox_pg/drafts.rs`, release or reset the relevant checkpoint so the queued discard can proceed.
 
 ## How it was found
 
@@ -47,8 +40,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+`email/src/outbound/mailbox_pg/drafts/test.rs` verifies that a discard requested during an active save runs after the write.
 
 ## Prior art
 
-_not recorded_
+None found.

@@ -10,7 +10,7 @@ paths:
   - "rust/cloud-storage/call/src/outbound/pg_call_repo.rs"
   - "rust/cloud-storage/call/src/outbound/pg_call_repo/test.rs"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(call): return all calls you have access to in soup
@@ -19,15 +19,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Soup omitted active and archived calls from channels the user belonged to if the user had never joined those calls.
 
 ## Root cause
 
-_not recorded_
+The queries in `rust/cloud-storage/call/src/outbound/pg_call_repo.rs` used call participant and call record participant rows to determine visibility.
 
 ## Fix
 
-_not recorded_
+The active and archived call queries now check current channel membership. This includes calls a channel member can access without having attended them.
 
 ## How it was found
 
@@ -35,8 +35,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+`call/src/outbound/pg_call_repo/test.rs` adds `get_call_records_by_user_includes_channel_member_not_in_call` using an expanded `call/fixtures/call_repo.sql`.
 
 ## Prior art
 
-_not recorded_
+None found.

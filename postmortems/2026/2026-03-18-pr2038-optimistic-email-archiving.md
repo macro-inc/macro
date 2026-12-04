@@ -7,7 +7,7 @@ crates: []
 paths:
   - "js/app/packages/app/component/next-soup/actions/make-mark-done-action.ts"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(soup): optimistic email archiving
@@ -20,11 +20,11 @@ _not recorded_
 
 ## Root cause
 
-_not recorded_
+`makeMarkDoneAction` started `archiveEmail` without waiting for its promise.
 
 ## Fix
 
-_not recorded_
+`make-mark-done-action.ts` awaits `archiveEmail`. The mark-done action now waits for the archive operation before proceeding.
 
 ## How it was found
 
@@ -32,8 +32,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+- [#1802](https://github.com/macro-inc/macro/pull/1802): Established that marking an email done should archive it.

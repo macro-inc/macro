@@ -7,7 +7,7 @@ crates: []
 paths:
   - "infra/stacks/insight-service/service.ts"
 severity: internal
-source: backfilled
+source: enriched
 ---
 
 # fix(insight): update insight service iac to use correct base path
@@ -20,11 +20,11 @@ _not recorded_
 
 ## Root cause
 
-_not recorded_
+In `infra/stacks/insight-service/service.ts`, `InsightService` set the image build context to the repository root.
 
 ## Fix
 
-_not recorded_
+The stack now sets `imagePath` to `../../../rust/cloud-storage`. This makes the cloud storage workspace the build context for the existing `Dockerfile`.
 
 ## How it was found
 
@@ -32,8 +32,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

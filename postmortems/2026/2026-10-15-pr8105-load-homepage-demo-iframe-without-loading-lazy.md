@@ -8,7 +8,7 @@ crates:
 paths:
   - "apps/marketing/src/features/marketing/components/HomepageOpenSource.tsx"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(marketing): load homepage demo iframe without loading="lazy"
@@ -17,29 +17,24 @@ source: backfilled
 
 ## Symptom
 
-In Safari, the interactive sample workspace on the homepage ("One inbox for emails, agents, tasks, and messages") rendered completely unstyled: icons at their natural size, raw bullets and checkboxes.
+Safari could show the homepage's interactive demo as raw, unstyled HTML.
 
 ## Root cause
 
-WebKit ignores `history.replaceState` inside `<iframe loading="lazy">`. `@solidjs/router` calls `replaceState({ _depth })` at module load and then reads `history.state._depth`, so in Safari it throws `null is not an object (evaluating 'window.history.state._depth')` and the client app never mounts. The visitor is left with the prerendered `/demo` HTML, whose inlined `site-ui.css` is uncompiled Tailwind source, because the prerender build doesn't run the Tailwind plugin.
-
-Reproduced in Playwright WebKit on a minimal page: in a lazy iframe, `history.replaceState({probe: 1}, '')` leaves `history.state` as `null`. An eager iframe, or Chromium either way, behaves normally.
+WebKit ignored the router's `history.replaceState` in a lazy iframe, so the router read a null state and failed before mounting.
 
 ## Fix
 
-Drop `loading="lazy"` and set the iframe `src` from an `IntersectionObserver` once the section is within 1250px of the viewport. The demo still loads only on approach, but as a normal frame navigation. The observer also folds in the existing cream-palette `src` swap, and `onLoad` ignores the initial `about:blank` load.
+`HomepageOpenSource.tsx` replaces native lazy loading with an `IntersectionObserver` that assigns the frame URL when the demo comes near the viewport. The load handler ignores the initial blank frame.
 
 ## How it was found
 
-_not recorded_
+A minimal Playwright WebKit reproduction showed that `history.state` stayed null in a lazy iframe.
 
 ## Prevention
 
-- Playwright WebKit and Chromium against the local dev server: the homepage iframe boots with no page errors, `history.state` is set, the full scoped stylesheet applies, sidebar icons are 14px, and `/demo` isn't requested before scrolling toward the section.
-- `just check` passes.
-- `bun run test` in apps/marketing: 217 passed. 8 `StoryStage.test.tsx` failures also fail on unchanged `main`.
-- Not yet checked in real Safari 26.6 or on production.
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

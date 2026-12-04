@@ -41,7 +41,7 @@ paths:
   - "services/agent_harness_service/src/model_providers/cursor.rs"
   - "services/agent_harness_service/src/model_providers/cursor/test.rs"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(agent-harness): answer refused Cursor credentials with 409, not 502
@@ -50,38 +50,24 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Model loading and capability discovery returned HTTP 502 for rejected provider credentials, and the composer showed only a generic failure.
 
 ## Root cause
 
-When Cursor refuses the connected API key, for example a team-owned service token that gets `403 ERROR_NOT_HIGH_ENOUGH_PERMISSIONS` with `isRetryable: false` from `GET /v1/models`, `POST /agent-harness/agent-models/load` and `/agent-capabilities/discover` return `502 Bad Gateway`. That counts as a server error and trips the 5xx monitor. The picker also shows a generic failure, so the user can't tell they need a different key.
-
-Root cause: `CursorClient::get_json` turned every non-2xx response into an untyped string report. The inbound handlers then mapped every probe failure to 502.
+In `CursorClient::get_json`, non-success HTTP responses became untyped errors. The harness mapped probe failures uniformly to bad gateway.
 
 ## Fix
 
-- `cursor_cloud_agents`: a 401/403 from Cursor becomes a typed `CursorApiError::CredentialRejected` unless an entry in Cursor's Connect error envelope marks it `isRetryable: true`. Each `details` entry is parsed on its own, so a malformed entry can't hide a retryable one. An unparseable body still counts as a rejection.
-- `agent_harness`: adds a `CredentialRejected` variant to the model-load and capability-discovery probe and use-case errors. Inbound, both routes answer `409` with JSON `{ "code": "provider_credential_rejected", "message": … }`. The message tells the user to reconnect Cursor with a personal or service-account API key. 409 already means "fix the Cursor connection" on these routes. 403 means the harness isn't visible, and the web client handles 401 specially, so neither fits. The OpenAPI 409 lists both bodies: plain text when not connected, JSON when the credential is refused.
-- `agent_harness_service`: the Cursor provider maps a rejection to `CredentialRejected`, logs a warning with the status and detail, and leaves outages as `Failed` (still 502).
-- Regenerates the agent-harness OpenAPI spec, the web client, and the SDK.
-- Web: the harness client parses the 409 body. The AgentPicker model list and the effort submenu show the reconnect message instead of the generic error.
-- Tests: the credential classifier, using Cursor's real 403 body as the fixture; the domain and inbound mapping; the provider probes against a fake Cursor API; and the web client and picker message.
-- Docs: `docs/agent-guide/ai-chat.md`, `docs/architecture/agent-effort.md`.
-- Stops tracking three generated `packages/sdk-docs/reference` pages, which the repo gitignores and never commits.
-
-[Cursor model submenu showing the reconnect message](https://cursor.com/agents/bc-8e88f9f3-8b36-5058-bdce-d7f8fafe5b69/artifacts?path=%2Fopt%2Fcursor%2Fartifacts%2Fcursor-reconnect-message.png)
+Classify non-retryable authentication refusals as `CredentialRejected` in the provider client. Map them to a typed 409 in the harness and show a reconnect message in the composer.
 
 ## How it was found
 
-_not recorded_
+The provider's non-retryable 403 was observed returning 502 and counting against server-error monitoring.
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `apps/web/src/features/agents-view/queries/composer-models.test.ts`
-- `apps/web/src/lib/service-clients/service-agent-harness/client.test.ts`
+Add classifier coverage in `cursor_cloud_agents/src/api/test.rs`, handler tests for model load and discovery, and `composer-models.test.ts`.
 
 ## Prior art
 
-_not recorded_
+- [#7903](https://github.com/macro-inc/macro/pull/7903): Earlier fix to distinguish missing provider credentials from gateway errors on the same routes.

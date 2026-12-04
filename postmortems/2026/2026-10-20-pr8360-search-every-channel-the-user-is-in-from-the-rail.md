@@ -14,7 +14,7 @@ paths:
   - "apps/web/src/features/channels-view/queries/channel-search-source.ts"
   - "docs/agent-guide/channels.md"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(channels): search every channel the user is in from the rail
@@ -23,15 +23,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Searching the Chat rail by name could miss channels the user belonged to when they were outside the newest hundred.
 
 ## Root cause
 
-_not recorded_
+The rail's local search used only the loaded unified-list search page and a separate agent DM pool. The server name search did not fill the missing channel results.
 
 ## Fix
 
-The Chat rail search fuzzy-matched only the Soup `search` list (the newest hundred channels by `updated_at`) plus agent DMs, so a user in many support channels got "No results" for any channel that had fallen out of that window, and the name-mode service search returns no channels today to cover the gap. The rail's local pool is now the complete channel list the app already loads for `ChannelsContext`, mapped to channel entities with the viewer-resolved names the rail renders, and the search source sets loaded Soup rows over those entities explicitly so a matching row keeps its unread and preview metadata.
+Build `useChannelListSearchPool` from the complete channel query with resolved display names. Let loaded unified-list rows replace matching IDs in `channel-search-source.ts` so their unread and preview data is preserved.
 
 ## How it was found
 
@@ -39,11 +39,8 @@ _not recorded_
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `apps/web/src/features/channels-view/channels-view.test.tsx`
-- `apps/web/src/features/channels-view/queries/channel-search-source.test.ts`
+`channels-view/channels-view.test.tsx` and `channels-view/queries/channel-search-source.test.ts` cover the complete pool and loaded-row precedence.
 
 ## Prior art
 
-_not recorded_
+None found.

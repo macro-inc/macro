@@ -17,7 +17,7 @@ paths:
   - "services/unfurl_service/src/main.rs"
   - "services/unfurl_service/src/unfurl/mod.rs"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(unfurl): prevent ssrf
@@ -30,11 +30,11 @@ _not recorded_
 
 ## Root cause
 
-_not recorded_
+The unfurl and proxy handlers used a general-purpose HTTP client without the shared destination controls added by the patch.
 
 ## Fix
 
-_not recorded_
+`SsrfSafeHttpClient` in `http_safety/mod.rs` applies destination restrictions and disables automatic redirects. Unfurl and proxy enforce checks while following redirects, and the proxy limits forwarded headers.
 
 ## How it was found
 
@@ -42,8 +42,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+`services/unfurl_service/src/api/proxy/test.rs` covers header allowlists, valid relative redirects, and rejection of private destinations.
 
 ## Prior art
 
-_not recorded_
+None found.

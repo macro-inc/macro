@@ -9,7 +9,7 @@ paths:
   - "apps/web/src/features/block-email/component/Email.tsx"
   - "apps/web/src/features/next-soup/utils.ts"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(email): open search thread results at latest message expanded
@@ -18,16 +18,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Clicking an email thread row in search could open an older matched message with all message bodies collapsed.
 
 ## Root cause
 
-- `openEntityInSplitFromUnifiedList` promoted the row's best snippet hit into a navigation target for email rows, setting the `email_message_id` param. The email block then scrolled to that (often oldest) matched message.
-- Messages only render expanded when they are the last message, unread, or manually expanded — so the targeted old message also appeared collapsed.
+The row click path in `next-soup/utils.ts` promoted the row's snippet hit to a message target. Email only expanded messages that were last, unread or explicitly expanded.
 
 ## Fix
 
-Clicking an email thread row in search results landed at the oldest matched message with every message collapsed. It now behaves like opening a thread from the soup view (Superhuman-style): land on the newest message (or first unread), which renders expanded.
+Skip the snippet fallback for plain email row clicks so they use the thread's default first-unread or latest-message navigation. In `Email.tsx`, explicitly expand a targeted message before scrolling when a specific hit was clicked.
 
 ## How it was found
 
@@ -35,8 +34,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

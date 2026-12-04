@@ -7,7 +7,7 @@ crates: []
 paths:
   - "js/app/packages/core/component/Toast/Toast.tsx"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(toasts): Overwrite if recent, instead of dismissing
@@ -16,15 +16,15 @@ source: backfilled
 
 ## Symptom
 
-Previously, when a toast with the same message and type was triggered within the throttle window, it was silently suppressed — the duplicate toast was simply not shown. This meant users could miss updated or re-triggered feedback, and stale toasts would linger on screen with no refresh.
+Repeating an action within the toast throttle window could leave the earlier feedback on screen without refreshing it.
 
 ## Root cause
 
-_not recorded_
+`wasRecentlyShown` returned a Boolean that the success, failure, and alert helpers used to suppress matching toasts.
 
 ## Fix
 
-Instead of suppressing duplicate toasts, we now **dismiss the existing toast and immediately show a new one**. This gives the user fresh, up-to-date feedback every time an action occurs, even if the same toast was recently displayed.
+`Toast.tsx` stores the displayed toast ID and uses `dismissIfRecent` to remove the matching toast inside the throttle window. Each helper then creates a fresh toast.
 
 ## How it was found
 
@@ -32,8 +32,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

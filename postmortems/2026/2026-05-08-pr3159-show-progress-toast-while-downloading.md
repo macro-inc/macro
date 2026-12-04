@@ -9,7 +9,7 @@ paths:
   - "js/app/packages/block-video/signal/blockData.ts"
   - "js/app/packages/service-clients/service-storage/util/fetchPresigned.ts"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(video): show progress toast while downloading
@@ -18,15 +18,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Downloading a large video appeared frozen while the browser waited for the file.
 
 ## Root cause
 
-_not recorded_
+The download handler in `block-video/component/TopBar.tsx` awaited `getBlob` without supplying a progress callback.
 
 ## Fix
 
-Streams the presigned-URL response and reports progress to a persistent toast, so clicking Download on a large video gives immediate feedback and a live percentage instead of appearing frozen until the file lands.
+`TopBar.tsx` starts a persistent progress toast before fetching the file, and passes `onProgress` to the streamed download. The toast is dismissed when the download finishes or fails.
 
 ## How it was found
 
@@ -34,8 +34,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

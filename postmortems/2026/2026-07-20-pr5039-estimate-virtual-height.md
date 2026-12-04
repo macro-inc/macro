@@ -11,7 +11,7 @@ paths:
   - "apps/web/tests/e2e/local-channel-scroll.spec.ts"
   - "tooling/seed_cli/seed/local_e2e/channel_messages.sql"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(channels): estimate virtual height
@@ -20,15 +20,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Channel scrolling could mount too many rows before measurement and show blank gaps during fast scrolling.
 
 ## Root cause
 
-_not recorded_
+`ThreadList` lacked an explicit item-height estimate and used a 64-pixel buffer.
 
 ## Fix
 
-itemSize={96} gives Virtua a conservative initial estimate above the ~64px minimum, reducing pre-measurement over-mounting while actual heights are still measured dynamically. bufferSize={500} provides one maximum-size message worth of overscan in the scroll direction, reducing blank gaps during fast scrolling.
+`ThreadList.tsx` gives Virtua a 96-pixel initial estimate and increases overscan to 500 pixels. Measured row heights still take over as they become available.
 
 ## How it was found
 
@@ -36,11 +36,8 @@ _not recorded_
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `apps/web/tests/e2e/helpers/scroll-presentation.ts`
-- `apps/web/tests/e2e/local-channel-scroll.spec.ts`
+`local-channel-scroll.spec.ts` removes the reply-heavy mount-count assertion and keeps the bottom-presentation case. Its helper and channel seed are simplified.
 
 ## Prior art
 
-_not recorded_
+- [#5014](https://github.com/macro-inc/macro/pull/5014): Changed the channel list's item estimate to address over-mounting.

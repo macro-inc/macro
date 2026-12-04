@@ -49,7 +49,7 @@ paths:
   - "docs/agent-guide/forms.md"
   - "packages/sdk/specs/storage.json"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(forms): consistently call answer checks gates
@@ -58,17 +58,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Form builders and tools used both “screener” and “gate” for the same conditional check.
 
 ## Root cause
 
-Forms use both “screener” and “gate” for the same conditional step.
+_not recorded_
 
 ## Fix
 
-- Use “gate” consistently in builder labels, validation messages, booking copy, and AI tool displays and descriptions.
-- Update existing test expectations and the form guides, including generated descriptions.
-- Record the terminology in the documentation guide.
+Use “gate” across form builder labels, validation, booking copy, and AI tool descriptions. Record the terminology in `apps/docs/AGENTS.md` and update generated descriptions.
 
 ## How it was found
 
@@ -76,16 +74,8 @@ _not recorded_
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `apps/web/src/features/block-form/core/form-layout.test.ts`
-- `apps/web/src/features/block-form/core/layout-messages.test.ts`
-- `apps/web/src/features/block-form/primitives/create-builder.test.ts`
-- `apps/web/src/features/block-form/primitives/create-respond.test.ts`
-- `apps/web/src/features/block-form/queries/form-layout-collaboration.test.ts`
-- `apps/web/src/features/block-form/queries/form-publication.test.ts`
-- `apps/web/src/features/block-form/views/builder-view.test.tsx`
+Update the terminology expectations in `apps/web/src/features/block-form/core/form-layout.test.ts`.
 
 ## Prior art
 
-_not recorded_
+None found.

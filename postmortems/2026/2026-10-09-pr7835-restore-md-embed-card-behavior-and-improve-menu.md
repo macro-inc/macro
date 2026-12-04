@@ -24,7 +24,7 @@ paths:
   - "packages/graphics/src/solid/index.tsx"
   - "packages/graphics/tests/read-only-input.test.ts"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(md): restore md embed card behavior and improve menu options
@@ -41,7 +41,7 @@ _not recorded_
 
 ## Fix
 
-_not recorded_
+Restore Markdown canvas embeds as read-only surfaces with Select and Hand tools. The canvas embed passes `isEmbedded` and suppresses editing and transform handles.
 
 ## How it was found
 
@@ -49,12 +49,8 @@ _not recorded_
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `apps/web/src/lib/core/component/LexicalMarkdown/component/decorator/DocumentCard.test.tsx`
-- `apps/web/src/lib/core/component/LexicalMarkdown/plugins/restore-focus/restoreFocusPlugin.test.ts`
-- `packages/graphics/tests/read-only-input.test.ts`
+Updated embed and focus coverage in `DocumentCard.test.tsx` and `restoreFocusPlugin.test.ts`, and read-only input tests in `packages/graphics/tests/read-only-input.test.ts`.
 
 ## Prior art
 
-_not recorded_
+None found.

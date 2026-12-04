@@ -12,7 +12,7 @@ paths:
   - "js/app/packages/block-email/util/markThreadAsSeen.ts"
   - "js/app/packages/core/component/LexicalMarkdown/component/core/MarkdownTextarea.tsx"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix: prevent email from double-sending
@@ -21,15 +21,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Triggering send a second time while the first email was pending could send two copies.
 
 ## Root cause
 
-_not recorded_
+The asynchronous send handler in `js/app/packages/block-email/component/BaseInput.tsx` did not track whether a send was already in progress.
 
 ## Fix
 
-_not recorded_
+Add an `isPendingSend` signal and set it before preparing the message in `BaseInput.tsx`. The send handler returns early while a send or upload is pending or the message body is blank.
 
 ## How it was found
 
@@ -37,8 +37,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

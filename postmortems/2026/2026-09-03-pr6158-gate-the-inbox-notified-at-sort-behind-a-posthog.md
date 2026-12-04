@@ -14,7 +14,7 @@ paths:
   - "apps/web/src/lib/core/constant/featureFlags.ts"
   - "docs/AGENT_GUIDE/surfaces.md"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(web): gate the inbox notified_at sort behind a PostHog flag
@@ -23,15 +23,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Signal and Noise inbox tabs always used notification-based ordering.
 
 ## Root cause
 
-_not recorded_
+The inbox query and grouping code applied notification timestamps by tab alone.
 
 ## Fix
 
-_not recorded_
+Add a notified-sort capability controlled by a feature flag in `use-inbox-query.ts`. Use it for query sort selection and date buckets, and gate the legacy unified-list presets in `soup-view-context.tsx`.
 
 ## How it was found
 
@@ -39,10 +39,8 @@ _not recorded_
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `apps/web/src/features/inbox-view/queries/inbox-results.test.ts`
+`inbox-view/queries/inbox-results.test.ts` verifies that disabling the capability restores recency ordering.
 
 ## Prior art
 
-_not recorded_
+None found.

@@ -8,7 +8,7 @@ crates:
 paths:
   - "services/agent_harness_service/src/external_session_requests.rs"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(agent-harness): warn when a runtime never opens a requested session
@@ -17,26 +17,26 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+A runtime-backed session request could time out without a warning that the agent's
+machine had failed to open it.
 
 ## Root cause
 
-A session created for an agent that runs on its own machine (macrod, including Macro computers) waits up to three minutes for that machine to open it. When the machine never opens it, the request fails with "this agent's machine did not open the session", and the only server-side trace was an INFO line. While debugging #10186's end-to-end run, a broken trigger path to macrod looked like a silent hang for that reason.
+ `BrokerExternalSessionRequests` logged its answer deadline at info level.
 
 ## Fix
 
-`BrokerExternalSessionRequests` logs the timeout at WARN, with the session id, the bot id, the time it waited and the last lookup error.
-
-🤖 Generated with [Claude Code](https://claude.com/claude-code)
+`services/agent_harness_service/src/external_session_requests.rs` logs the timeout at
+warning level. The log includes the wait duration and session, bot, and lookup context.
 
 ## How it was found
 
-_not recorded_
+An end-to-end run with a broken runtime trigger exposed the missing warning.
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

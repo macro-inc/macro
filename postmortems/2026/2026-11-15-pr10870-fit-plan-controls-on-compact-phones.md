@@ -8,7 +8,7 @@ crates:
 paths:
   - "apps/marketing/src/features/marketing/components/pricing/savings-calculator.css"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(marketing): fit plan controls on compact phones
@@ -17,15 +17,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Long plan selectors overflowed a 220 px savings calculator row on compact phones.
 
 ## Root cause
 
-The longest plan selectors extend beyond a 220px calculator row on compact phones.
+The compact layout's margin and horizontal button padding took up too much width.
 
 ## Fix
 
-Reduce the selector indent and horizontal button padding in the existing compact layout.
+Reduce the indent and horizontal padding in the compact rule in `apps/marketing/src/features/marketing/components/pricing/savings-calculator.css`. Long selectors have more room within the row.
 
 ## How it was found
 
@@ -33,8 +33,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

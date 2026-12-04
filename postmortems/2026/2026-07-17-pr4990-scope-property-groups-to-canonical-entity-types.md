@@ -10,7 +10,7 @@ paths:
   - "crates/soup/src/outbound/pg_soup_repo/grouping.rs"
   - "crates/soup/src/outbound/pg_soup_repo/grouping/test.rs"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(soup): scope property groups to canonical entity types
@@ -19,20 +19,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+The same task could appear in multiple Soup property groups with different statuses.
 
 ## Root cause
 
-_not recorded_
+The grouping join matched the entity ID but could accept both `DOCUMENT` and `TASK` property assignments for the same underlying document.
 
 ## Fix
 
-Fixes an issue with properties grouping which can cause the same thing to exist in multiple bins. e.g. 
-
-```
-   same entity ID | DOCUMENT | Status | Not Started
-   same entity ID | TASK     | Status | In Progress
-```
+`expanded/dynamic.rs` derives the canonical property entity type for each row. `grouping.rs` joins property assignments by that type and entity ID.
 
 ## How it was found
 
@@ -40,8 +35,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+`crates/soup/src/outbound/pg_soup_repo/grouping/test.rs` adds `property_grouping_uses_canonical_task_entity_type`.
 
 ## Prior art
 
-_not recorded_
+None found.

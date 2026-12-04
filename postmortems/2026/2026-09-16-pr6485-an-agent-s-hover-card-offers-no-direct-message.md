@@ -9,7 +9,7 @@ paths:
   - "apps/web/src/lib/core/component/UserTooltip.test.tsx"
   - "apps/web/src/lib/core/component/UserTooltip.tsx"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(mentions): an agent's hover card offers no direct message
@@ -18,21 +18,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+A bot mention's hover card offered a DM action that opened a conversation the bot did not read.
 
 ## Root cause
 
-_not recorded_
+`UserTooltip` relied on `canTreatAsUser`, which did not distinguish bot principals.
 
 ## Fix
 
-Hovering `@Cursor`, `@macro(new)`, `@Codex` (or any bot) in a message showed a **DM** button.
-
-Agents are mentioned like people — their ids are `bot|<uuid>` and there is no bot-specific mention decorator, so `UserMention` renders them through the same `UserTooltip` a person gets. `canTreatAsUser()` only excludes missing/deleted ids and connected secondary inboxes, so a bot passed it and got the DM action.
-
-Clicking it creates a DM channel the agent never reads. An agent answers where it was mentioned; a silent DM thread looks like a conversation being ignored.
-
-Other surfaces already handle this — `UserIcon` short-circuits `isBotPrincipalId` to a plain avatar with no tooltip, and `BotIcon`'s doc comment says it "carries no DM-on-click or user tooltip behavior". The mention hover card was the one path that missed it.
+`apps/web/src/lib/core/component/UserTooltip.tsx` checks `isBotPrincipalId` before rendering the DM action. Other hover card actions still use their existing conditions.
 
 ## How it was found
 
@@ -40,10 +34,8 @@ _not recorded_
 
 ## Prevention
 
-- `bun run vitest run src/lib/core/component/UserTooltip.test.tsx` — 8 pass, including two new cases: a person still gets the DM action, an agent does not (and keeps the rest of the card).
-- `bun run type-check`, `biome check` on the changed files.
-- Not exercised in a browser — happy to run the app against dev and hover a `@cursor` mention if you want that before merge.
+`apps/web/src/lib/core/component/UserTooltip.test.tsx` covers showing DM for another person and hiding it for a bot while retaining task assignment.
 
 ## Prior art
 
-_not recorded_
+None found.

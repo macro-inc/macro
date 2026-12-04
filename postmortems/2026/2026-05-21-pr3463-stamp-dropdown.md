@@ -44,7 +44,7 @@ paths:
   - "js/app/packages/entity/src/extractors-notification/notification-stacks.tsx"
   - "js/app/packages/ui/components/Dropdown.tsx"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(ui): stamp dropdown
@@ -61,7 +61,7 @@ _not recorded_
 
 ## Fix
 
-_not recorded_
+Migrate dropdown consumers, including the canvas file selector, to the shared `ui/components/Dropdown.tsx` API. Move the context-menu exports from `core/component/Menu.tsx` to `ContextMenu.tsx` and update callers.
 
 ## How it was found
 
@@ -69,8 +69,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

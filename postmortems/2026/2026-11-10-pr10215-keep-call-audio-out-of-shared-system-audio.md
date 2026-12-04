@@ -8,7 +8,7 @@ crates:
 paths:
   - "apps/web/src/features/channel/Call/CallContext.tsx"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(calls): keep call audio out of shared system audio
@@ -17,15 +17,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Screen sharing with system audio could echo the call back to its participants.
 
 ## Root cause
 
-Sharing a screen with system audio (Chromium on Windows and ChromeOS) also captured the call's own playback, so participants heard themselves echoed back through the share.
+`screenShareCaptureOptions` did not ask the browser to exclude playback from the calling page.
 
 ## Fix
 
-Screen-share audio capture now sets `restrictOwnAudio`, which tells the browser to exclude audio played by the Macro page itself. Other system and tab audio is still shared. Browsers that don't support the constraint ignore it.
+`apps/web/src/features/channel/Call/CallContext.tsx` adds `restrictOwnAudio: true` to screen audio capture. Supporting browsers can exclude the page's own call audio.
 
 ## How it was found
 
@@ -33,8 +33,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

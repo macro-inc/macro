@@ -15,7 +15,7 @@ paths:
   - "crates/graphql_soup/src/objects.rs"
   - "static_assets/schema.graphql"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(soup): wire reminders into the GraphQL soup path
@@ -24,15 +24,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+With the GraphQL list enabled, the Reminders views were empty and Signal omitted reminders.
 
 ## Root cause
 
-_not recorded_
+`makeGraphqlFilters` discarded the reminder filter, the item fragment omitted reminder fields, and `mapGraphqlSoupItem` discarded reminder rows.
 
 ## Fix
 
-_not recorded_
+`graphql/ast.ts` compiles reminder filters and `soup.graphql` requests schedule and reference fields. `graphql-soup.ts` maps the reminder rows, and `graphql_soup/src/objects.rs` exposes referenced file type and subtype for icons.
 
 ## How it was found
 
@@ -40,14 +40,8 @@ _not recorded_
 
 ## Prevention
 
-- `cargo test -p complete_graph sdl` — 5 passed, including the committed-SDL contract test
-- `cargo test -p graphql_soup` — 13 passed
-- 4 new cases in `ast.test.ts` covering the opt-in, `completed`/`fired`, id/entity literals and the unknown-literal throw — 21 passed
-- `soup-filter-presets`, `query-filters`, `next-soup/utils`, `reminders`, `compile`, `make-mark-done-action` all pass
-- `cargo fmt --check`, clippy and biome clean
-
-`static_assets/schema.graphql` and `graphql/generated/graphql.ts` are regenerated, not hand-edited.
+`apps/web/src/lib/queries/soup/graphql/ast.test.ts` adds reminder opt-in and filter mapping coverage.
 
 ## Prior art
 
-_not recorded_
+None found.

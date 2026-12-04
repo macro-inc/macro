@@ -8,7 +8,7 @@ paths:
   - "rust/cloud-storage/macro_user_id/src/user_id.rs"
   - "rust/cloud-storage/macro_user_id/src/user_id/tests.rs"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix: macro user id logging
@@ -17,15 +17,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Logs printed user IDs using verbose debug representations that made the entries hard to read.
 
 ## Root cause
 
-_not recorded_
+`user_id.rs` derived `Debug` for its ID wrappers, exposing the wrapper structure in debug output.
 
 ## Fix
 
-fixes the extremely unreadable/unusable logs that were occurring before
+`user_id.rs` implements `Debug` for the wrappers using their stored string values. Log fields formatted with `Debug` now contain a plain ID string.
 
 ## How it was found
 
@@ -33,10 +33,8 @@ _not recorded_
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `rust/cloud-storage/macro_user_id/src/user_id/tests.rs`
+`rust/cloud-storage/macro_user_id/src/user_id/tests.rs` adds `debug_output_is_simple_string` for `MacroUserId` and `MacroUserIdStr`.
 
 ## Prior art
 
-_not recorded_
+None found.

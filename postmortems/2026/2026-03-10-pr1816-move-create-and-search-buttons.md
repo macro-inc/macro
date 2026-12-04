@@ -8,7 +8,7 @@ paths:
   - "js/app/packages/app/component/app-sidebar/channels-unread-widget.tsx"
   - "js/app/packages/app/component/app-sidebar/sidebar.tsx"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(sidebar): Move create and search buttons
@@ -25,7 +25,7 @@ _not recorded_
 
 ## Fix
 
-_not recorded_
+Move create and search within the sidebar layout in `sidebar.tsx`. Register Search as a sidebar link with a standalone global slash shortcut, and adjust styling for slim sidebar mode.
 
 ## How it was found
 
@@ -33,8 +33,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

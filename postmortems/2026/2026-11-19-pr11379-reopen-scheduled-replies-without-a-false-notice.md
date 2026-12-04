@@ -12,7 +12,7 @@ paths:
   - "apps/web/tests/email-e2e/states-send2-undo.spec.ts"
   - "docs/agent-guide/email.md"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(email): reopen scheduled replies without a false notice
@@ -21,44 +21,31 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Undo reopened a scheduled reply but said a newer reply had been kept even when nothing
+new was typed.
 
 ## Root cause
 
-Undo reopened the original scheduled reply while saying it had kept a newer
-reply. The composer still counted the original edits after scheduling had saved
-them.
-
-| Browser revision | Failed at the notice assertion | Passed | Chromium interruptions | Other |
-| --- | ---: | ---: | ---: | ---: |
-| Main `6e9ec8df4ac` | 93 | 0 | 3 | 0 |
-| Fix `c4a60040ae5` | 0 | 90 | 6 | 0 |
-
-Main fresh attempts after the Chromium interruptions had 3 notice assertion failures, 0 passes, 0 Chromium interruptions, and 0 other failures.
-Fix fresh attempts after the Chromium interruptions had 0 notice assertion failures, 6 passes, 0 Chromium interruptions, and 0 other failures.
+ `createReplyComposer` kept `hasLocalChanges` set after the first schedule saved those
+edits. Undo misclassified the original text as newer.
 
 ## Fix
 
-- Clear the prior edit flag once the initial schedule is confirmed. Edits made
-  during cancellation still protect the current reply.
-- Promote the browser regression that tries typing into the locked reply, then
-  checks the original text is editable and Undo shows the cancellation notice.
-- Record the scheduled-reply case under STC-065.
-
-Created with Codex.
+`apps/web/src/features/email-compose/primitives/reply-composer.ts` clears the edit flag
+when initial scheduling succeeds. Edits made during cancellation can still protect the
+current reply.
 
 ## How it was found
 
-_not recorded_
+Repeated browser runs against the previous revision failed the notice assertion.
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `apps/web/src/features/email-compose/primitives/send-schedule.test.ts`
-- `apps/web/tests/email-e2e/ledger/proofs.tsv`
-- `apps/web/tests/email-e2e/states-send2-undo.spec.ts`
+`apps/web/src/features/email-compose/primitives/send-schedule.test.ts` distinguishes
+original edits from edits made during cancellation.
+`apps/web/tests/email-e2e/states-send2-undo.spec.ts` checks that Undo restores editable
+text and shows the cancellation notice.
 
 ## Prior art
 
-_not recorded_
+- [#8608](https://github.com/macro-inc/macro/pull/8608): Also changes draft identity during schedule Undo.

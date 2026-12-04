@@ -15,7 +15,7 @@ paths:
   - "js/app/packages/queries/channel/keys.ts"
   - "js/app/packages/queries/utils.ts"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(channel): Fix reactive updates to channel query data when renaming
@@ -24,21 +24,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Renaming a channel did not update its name in the open channel's top bar.
 
 ## Root cause
 
-_not recorded_
+The top bar in `block-channel/component/Top.tsx` read `channelStore`, apart from the cache used by the rename mutation.
 
 ## Fix
 
-This fixes the issue with renaming a channel not reactively updating the name in the top bar by changing the channel block to use tanstack query for data fetching.
-
-In addition, this PR:
-- Changes the `queryClient` exported from `@macro-entity/src/queries/client.ts` to use the `queryClient` from `@queries/client`. Just a reexport so that we can have one `queryClient` for all queries. Still need to remove usage of `queryClient` from `@macro-entity`
-- Adds query options, functions, and keys to the `queries` package for channel data fetching
-- Updates the `MutationCallbacks` type to derive the type from `MutationOptions`
-- Updates `withCallbacks` to pass all args forward to respective callbacks
+The channel block and top bar read from `useChannelQuery` on the shared query client. `RenameView.tsx` applies an optimistic channel-name update to that cache.
 
 ## How it was found
 
@@ -46,8 +40,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

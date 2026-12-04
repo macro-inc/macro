@@ -18,7 +18,7 @@ paths:
   - "tooling/xtask/crates/xtask_local/src/local/stack.rs"
   - "tooling/xtask/crates/xtask_local/src/local/supervisor.rs"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(xtask): run_local leaves Macro computers off unless --computers docker
@@ -27,43 +27,24 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Starting the local stack could rebuild two computer fleet images after an unrelated web change, delaying startup by minutes.
 
 ## Root cause
 
-Since Macro computers landed, `just run_local` defaulted to the Docker
-computer fleet. Every start built two Nix images first,
-`.#macro-box-docker` and `.#macro-box-agent-docker`, and each one built
-macrod and harnessd from almost the whole repository with no dependency
-cache. Any change, a web-only one included, rebuilt both from scratch in
-release mode: about 9 and 5.5 minutes on one machine today, before the
-stack started.
+Local commands defaulted to the Docker computer fleet. The two guest images built their daemons from a broad source tree without reusable dependency artifacts.
 
 ## Fix
 
-- `run_local`, `stack up`, `gen-compose` and `validate-local-compose`
-  default to computers off: no image builds and no `COMPUTERS_*` env.
-  `--computers docker` turns them on, and a local stack started without it
-  prints how. `ComputersArgs::fleet()` loses its per-command default.
-- The macro-box images take macrod and harnessd from new packages,
-  `.#macro-box-macrod` and `.#macro-box-harnessd` (`nix/cloud-storage.nix`).
-  These build the way the deploy leaves already do: a pruned source from
-  `.github/workspace-dep-closures.json` over third-party deps built once
-  per `Cargo.lock`. The desktop app's sidecar keeps `.#macrod`. Nothing
-  else used tauri-desktop's `.#harnessd`, so it is removed.
-- `docs/development/running-locally.md` and `nix/macro-box/AGENTS.md`
-  describe the new default and the packages. A stack resumed without
-  `--computers docker` keeps any computer containers it ran before but
-  drives none of them; `--fresh` removes them.
+Local stack generation makes the computers fleet opt-in with `--computers docker`. `nix/cloud-storage.nix` builds the fleet daemons from pruned sources with reusable third-party dependencies.
 
 ## How it was found
 
-_not recorded_
+The PR records image builds taking about nine and five and a half minutes before stack startup.
 
 ## Prevention
 
-_not recorded_
+`tooling/xtask/crates/xtask_local/src/local/cli/test.rs` and `local/computers/test.rs` cover fleet selection and local command defaults.
 
 ## Prior art
 
-_not recorded_
+None found.

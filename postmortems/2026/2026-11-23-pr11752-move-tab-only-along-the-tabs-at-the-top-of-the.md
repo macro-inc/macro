@@ -73,7 +73,7 @@ paths:
   - "docs/agent-guide/home.md"
   - "docs/agent-guide/ui-conventions.md"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(shortcuts): move Tab only along the tabs at the top of the pane
@@ -82,21 +82,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Tab could move into sidebar sections, close an open item, or leave the email composer. In narrow panes the tab-strip shortcuts could disappear.
 
 ## Root cause
 
-Tab meant something different in every view. Mail cycled its header tabs while its number keys picked sidebar folders. Tasks, Drive, Reviews and Calls walked their sidebars, New Home walked two rows of tabs as one list, and the Search page sent the query to Ask AI. Each binding sat on the whole split and fired from any focus that was not a text field, so Tab closed an open email thread, pull request, database or canvas, and left the email composer from its buttons. Mail, Tasks and Reviews registered from their sidebars, so a collapsed sidebar or a window under 720px had no tab keys at all.
+Tab bindings were registered across whole split scopes, often from sidebars. The handlers could fire from detail views and from non-text controls.
 
 ## Fix
 
-`useViewTabHotkeys` takes the top-bar `Tabs` element and decides when the key is pressed:
-
-- The keys act only while that element is on screen.
-- The key's target must be the page, the split, a hotkey-scope container or a list grid inside the view-shell region that holds the tabs.
-- When the split itself has focus, the last element the user pressed or focused decides which pane they are in. A click on plain text in a detail beside the list focuses the split itself.
-
-Every caller registers beside its tabs: Mail's header, Reviews' list header, New Home's tab bar, the standalone inbox's All and Unread, Chat's old rail tabs (sections off), and the soup view's header tabs and collapsed dropdown. The per-view guards this replaces are removed: `switchesEmailTabs`, the Tasks open-item check and the document's Tab override.
+`use-view-tab-hotkeys.ts` limits Tab, Shift+Tab, and number navigation to top-bar tabs from the pane's list or appropriate pane focus. Views register beside the tab strip so a collapsed sidebar no longer removes the shortcuts.
 
 ## How it was found
 
@@ -104,18 +98,8 @@ _not recorded_
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `apps/web/src/components/view-shell/browser-test/view-tabs.browser.e2e.ts`
-- `apps/web/src/components/view-shell/browser-test/view-tabs.html`
-- `apps/web/src/components/view-shell/browser-test/view-tabs.tsx`
-- `apps/web/src/components/view-shell/use-view-tab-hotkeys.test.ts`
-- `apps/web/src/features/email-view/email-search-focus.test.tsx`
-- `apps/web/src/features/next-soup/soup-view/use-soup-view-hotkeys.test.ts`
-- `apps/web/src/features/tasks-view/components/TasksSidebar.test.tsx`
-- `apps/web/tests/email-e2e/ledger/manifest/list.ts`
-- `apps/web/tests/email-e2e/ways-list1-tabs.spec.ts`
+`apps/web/src/components/view-shell/browser-test/view-tabs.browser.e2e.ts` and `use-view-tab-hotkeys.test.ts` check keyboard behavior at wide and narrow sizes. `apps/web/tests/email-e2e/ways-list1-tabs.spec.ts` updates email coverage.
 
 ## Prior art
 
-_not recorded_
+None found.

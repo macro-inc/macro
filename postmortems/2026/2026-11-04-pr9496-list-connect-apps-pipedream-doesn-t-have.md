@@ -11,7 +11,7 @@ paths:
   - "crates/pipedream_mcp/src/outbound/connect.rs"
   - "crates/pipedream_mcp/src/outbound/connect/test.rs"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(pipedream_mcp): list Connect apps Pipedream doesn't have
@@ -20,25 +20,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+A catalog app without a Pipedream slug did not appear for users of the Connect adapter.
 
 ## Root cause
 
-_not recorded_
+Catalog operations looked up apps only by replacement slugs and dropped entries without them.
 
 ## Fix
 
-Connect's catalog has 40 live apps, and a flagged user on Macro dev sees 39. The adapter addresses apps by the Pipedream slugs they replace and drops any app with none, so Mercury can't be seen or connected.
-
-Pipedream has no Mercury app, so a real slug doesn't exist. An app with no Pipedream slugs now goes by its Connect id in `search`, `retrieve`, and `app_for_slug`. Apps with slugs behave as before: `airtable` still doesn't resolve for Airtable, whose slug is `airtable_oauth`.
-
-Only users with the `macro-connect` flag are affected. Meta Ads will need this too once it goes live.
-
-Tested: `cargo test -p pipedream_mcp outbound::connect` (7 pass, with Mercury added to the catalog fixture). Not run against dev.
-
-CodeRabbit's two open threads describe cases that don't exist today, so there's no code for them. Mercury is the only app with no Pipedream slug, and Pipedream has no Mercury app to give it one later. No Connect id equals another app's slug. Both cases start with a change to Connect's registry, so that's where to handle them if they ever come up.
-
-🤖 Generated with [Claude Code](https://claude.com/claude-code)
+In `pipedream_mcp/src/outbound/connect.rs`, use the Connect ID as the addressing key when the slug list is empty. Apply the helper to search, retrieval, and slug lookup.
 
 ## How it was found
 
@@ -46,8 +36,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+`crates/pipedream_mcp/src/outbound/connect/test.rs` adds a slugless app to the catalog fixture.
 
 ## Prior art
 
-_not recorded_
+None found.

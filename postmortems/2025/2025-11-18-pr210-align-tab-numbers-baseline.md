@@ -7,7 +7,7 @@ crates: []
 paths:
   - "js/app/packages/app/component/split-layout/components/SplitTabs.tsx"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(split): align tab-numbers-baseline
@@ -16,15 +16,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+The numbers in the split tabs were vertically centered against the adjacent content.
 
 ## Root cause
 
-_not recorded_
+`SplitTabs` in `SplitTabs.tsx` used `items-center` on the flex row containing the tab number.
 
 ## Fix
 
-_not recorded_
+`SplitTabs.tsx` changes that row to `items-baseline`. This aligns the tab number with the baseline of the adjacent content.
 
 ## How it was found
 
@@ -32,8 +32,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

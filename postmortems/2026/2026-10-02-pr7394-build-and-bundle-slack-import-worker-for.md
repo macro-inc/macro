@@ -7,7 +7,7 @@ crates: []
 paths:
   - "nix/cloud-storage.nix"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(nix): build and bundle Slack import worker for deployment
@@ -16,33 +16,24 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+The document storage deployment failed because Docker could not find the import worker binary in its prebuilt inputs.
 
 ## Root cause
 
-_not recorded_
+The shared Pulumi stack needed two executables, but the document-storage Nix deploy artifact contained only the service binary.
 
 ## Fix
 
-- Fix the document-storage deployment failure: Docker could not find `/prebuilt/slack_import_worker`.
-- Add a separate worker Nix derivation, including its pruned workspace dependency closure and shared dependency warmup.
-- Bundle both binaries into `deploy-service-binaries-document-storage-service`, the artifact CI already builds for the shared Pulumi stack.
-- Validate executable artifacts against `services-config.json` during bundle creation, before Pulumi runs.
-- Preserve the worker’s opt-in status for default local-stack builds. No Pulumi flags or production configuration changes.
+`nix/cloud-storage.nix` builds the worker in its own derivation and bundles both executables into the shared deploy artifact. The standalone worker stays opt-in for local builds.
 
 ## How it was found
 
-_not recorded_
+The deployment reported that the prebuilt worker binary was missing.
 
 ## Prevention
 
-- Nix parse, locked-flake derivation evaluation, and `nixfmt --check` passed using Nix in Docker.
-- Verified worker build/warmup commands and all 101 worker source-closure members in the evaluated derivations.
-- Verified default local-stack inputs exclude the worker and use the unbundled DSS build.
-- Exercised the evaluated bundle script with fixtures: both binaries copied successfully; missing and non-executable workers were rejected.
-- `just check` attempted; Git-based change detection cannot inspect the non-colocated jj workspace, so it ran no checks.
-- Full Rust release build and deployment not run.
+`nix/cloud-storage.nix` checks every binary listed for the bundle in `.github/services-config.json` for executability before deployment.
 
 ## Prior art
 
-_not recorded_
+None found.

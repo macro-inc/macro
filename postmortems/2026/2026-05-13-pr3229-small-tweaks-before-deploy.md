@@ -20,7 +20,7 @@ paths:
   - "js/app/packages/ui/signals/signals.ts"
   - "js/app/packages/ui/utils/monochromeIcons.ts"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(ui): small tweaks before deploy
@@ -37,7 +37,7 @@ _not recorded_
 
 ## Fix
 
-_not recorded_
+In `Layout.tsx`, the desktop sidebar starts slim. `Appearance.tsx` adds a UI settings tab for icon and tooltip toggles, and `GlobalHotkeys.tsx` removes the old monochrome-icon shortcut. `app/index.css` updates entity color tokens.
 
 ## How it was found
 
@@ -45,8 +45,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

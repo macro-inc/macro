@@ -10,7 +10,7 @@ paths:
   - "js/app/packages/queries/soup/normalized-cache/index.ts"
   - "js/app/packages/queries/soup/normalized-cache/operations.ts"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(soup): show moved items in destination folder without hard refresh
@@ -19,17 +19,15 @@ source: backfilled
 
 ## Symptom
 
-Moving an item (e.g. an email) into a project/folder via the CmdK "Move to folder" flow didn't make it appear in the destination folder until a hard refresh.
-
-Separately, typing in the move-to-folder modal's search box could freeze the entire app.
+Moved items could stay missing from the destination folder until a hard refresh. Typing into the bulk move picker could freeze the app.
 
 ## Root cause
 
-_not recorded_
+The move invalidation only reached lists already containing the moved item. In the picker, a missing parent could create a self-referencing placeholder and make `getProjectPath` loop.
 
 ## Fix
 
-_not recorded_
+Invalidate Soup queries that reference the destination project in `queries/dss.ts`. In `BulkMoveToProjectView.tsx`, treat missing or self-referencing parents as roots and track visited IDs while walking paths.
 
 ## How it was found
 
@@ -37,8 +35,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+- [#331](https://github.com/macro-inc/macro/pull/331): Earlier fix for project contents failing to appear after an update without a refresh.

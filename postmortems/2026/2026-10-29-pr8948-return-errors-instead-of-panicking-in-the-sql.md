@@ -32,7 +32,7 @@ paths:
   - "crates/databases_sql/src/toolset.rs"
   - "crates/databases_sql/src/toolset/save_database_query.rs"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(databases): return errors instead of panicking in the SQL engine and tools
@@ -41,46 +41,24 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+A database SQL tool panic could end the agent's turn without a reply.
 
 ## Root cause
 
-A panic inside a database SQL tool call ended the agent turn with no
-message to the user. The engine, its writes, view compilation and the
-database tools reached `expect`, `unwrap`, `unreachable!` and unchecked
-indexing on states that are "impossible" until a mismatched catalog,
-host page or tool input makes them real.
-
-The ORDER BY alias/position panic that first surfaced this was fixed at
-resolve time in #8940, and the scoped table-name tie in #7615; this PR
-does not repeat either.
+The SQL engine and tool paths used assertions and unchecked indexing for catalog, host-result, and input invariants that could fail at runtime.
 
 ## Fix
 
-- **CS-57** (`.agents/rules/rust/libraries.md`): no panics on any path a
-  request, tool call or message reaches; return a typed error, and never
-  recover with `catch_unwind` or a `JoinError`.
-- `database_sql`: `RunError` gains `TableNotInCatalog`,
-  `ColumnNotInTable`, `UnboundColumn`, `MismatchedValue` and `Internal`.
-  The engine, write, view, resolve and fold paths return them instead of
-  panicking. The outstanding request now carries the ops it waits on, so
-  `feed_ops` needs no `expect`. The row sort drops its `unreachable!` and
-  sorts an item key by the column that item selects.
-- The wasm boundary falls back to a plain `Error` if an error fails to
-  serialize; generated TS types pick up the new variants.
-- `databases_sql` reports these to the model as SQL errors;
-  `save_database_query` returns a tool error when its block cannot be
-  written. `databases` drops its `unreachable!`/`expect` sites by
-  construction.
+`crates/database_sql/src/engine.rs` and the SQL fold and resolve code return typed errors for inconsistent state. The library rule documents the same requirement for request, tool, and message paths.
 
 ## How it was found
 
-_not recorded_
+An earlier ORDER BY resolver panic surfaced the failure mode.
 
 ## Prevention
 
-_not recorded_
+`crates/database_sql/src/engine/test.rs` checks that a select resolved against a different catalog returns an error.
 
 ## Prior art
 
-_not recorded_
+- [#8940](https://github.com/macro-inc/macro/pull/8940): Fixed the row sort-key panic that exposed the tool failure mode.

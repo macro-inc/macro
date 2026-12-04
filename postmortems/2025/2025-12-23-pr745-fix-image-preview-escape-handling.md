@@ -8,7 +8,7 @@ paths:
   - "js/app/packages/core/component/ImageGalleryPreview.tsx"
   - "js/app/packages/core/component/ImagePreview.tsx"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(channels): fix image preview escape handling
@@ -17,15 +17,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Escape did not reliably dismiss the channel image preview.
 
 ## Root cause
 
-_not recorded_
+The dialog content in `ImageGalleryPreview.tsx` and `ImagePreview.tsx` canceled autofocus on open.
 
 ## Fix
 
-_not recorded_
+Both dialogs allow their default open autofocus so they can receive keyboard input. The gallery keeps its navigation controls mounted and hides unavailable arrows.
 
 ## How it was found
 
@@ -33,8 +33,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

@@ -24,7 +24,7 @@ paths:
   - "apps/web/src/lib/queries/soup/slash-menu-pull-requests.ts"
   - "docs/AGENT_GUIDE/ai-chat.md"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(ai): support skill management and grouped agent slash menus
@@ -37,11 +37,11 @@ _not recorded_
 
 ## Root cause
 
-_not recorded_
+`MarkdownShell` used a dedicated `AgentCommandsMenu` whose input was limited to advertised commands.
 
 ## Fix
 
-_not recorded_
+`MarkdownShell.tsx` switches agent slash entry to `SkillsMenu`. The builder and composer pass through skills, pull requests, and advertised commands, and the menu supports skill actions.
 
 ## How it was found
 
@@ -49,11 +49,8 @@ _not recorded_
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `apps/web/src/lib/core/component/LexicalMarkdown/component/menu/SkillsMenu/SkillsMenu.test.tsx`
-- `apps/web/src/lib/core/component/LexicalMarkdown/plugins/agent-commands/agentCommandsPlugin.test.ts`
+`SkillsMenu.test.tsx` and `agentCommandsPlugin.test.ts` add coverage for the updated menu and trigger behavior.
 
 ## Prior art
 
-_not recorded_
+None found.

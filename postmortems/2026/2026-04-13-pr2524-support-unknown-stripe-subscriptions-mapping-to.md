@@ -7,7 +7,7 @@ crates: []
 paths:
   - "rust/cloud-storage/authentication_service/src/api/webhooks/user/stripe_webhook.rs"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(stripe): support unknown stripe subscriptions mapping to haiku by default
@@ -16,15 +16,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+The subscription webhook failed on an unrecognized price ID.
 
 ## Root cause
 
-_not recorded_
+`handle_customer_subscription_event` in `stripe_webhook.rs` returned an unsupported-price error from the fallback arm.
 
 ## Fix
 
-_not recorded_
+Log a warning and return `ProductTier::Haiku` for an unknown price ID. The handler can continue with the fallback tier.
 
 ## How it was found
 
@@ -32,8 +32,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

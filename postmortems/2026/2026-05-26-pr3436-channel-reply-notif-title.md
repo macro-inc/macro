@@ -8,7 +8,7 @@ paths:
   - "rust/cloud-storage/model_notifications/src/metadata.rs"
   - "rust/cloud-storage/model_notifications/src/metadata/test.rs"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(notif): channel reply notif title
@@ -17,15 +17,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Channel reply notification titles could show the wrong sender or fail if a sender argument was missing.
 
 ## Root cause
 
-_not recorded_
+`ChannelReplyMetadata::format_title` required the supplied `sender_id` and used its full email string even though reply metadata already held the user ID.
 
 ## Fix
 
-fixes https://macro.com/app/task/019dd502-2c5c-7c71-a8aa-be95e7a4cb25
+`metadata.rs` formats the title from the local part of `self.user_id`. The title no longer depends on an externally supplied sender ID.
 
 ## How it was found
 
@@ -33,8 +33,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+`channel_reply_title_uses_reply_sender_from_metadata` in `model_notifications/src/metadata/test.rs` verifies that reply metadata supplies the title sender.
 
 ## Prior art
 
-_not recorded_
+None found.

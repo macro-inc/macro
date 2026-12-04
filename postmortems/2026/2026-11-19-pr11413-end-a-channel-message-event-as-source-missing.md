@@ -18,7 +18,7 @@ paths:
   - "services/search_processing_service/src/process/channel.rs"
   - "services/search_processing_service/src/process/channel/test.rs"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(search): end a channel message event as source_missing when its channel is gone
@@ -27,15 +27,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Indexing a posted message for a channel deleted before processing repeatedly failed.
 
 ## Root cause
 
-_not recorded_
+The Kafka handler treated the missing channel and message as a retriable indexing failure.
 
 ## Fix
 
-When a channel is deleted with its messages before the indexer reads their `message.posted` events, the indexer now checks the channel, finds it gone, and ends the event as `source_missing` on its first attempt instead of failing it three times and queueing a replay; the channel's delete event already removes the channel's message documents, which carry the channel id as `entity_id`, and a missing message in a channel that still exists is still retried. In production these were 550 dropped events between 9 and 18 Nov, and a read-only lookup of 19 sampled drops found each channel, and every message in it, gone. The `source_missing` outcome comes from #11389, now on main. The new existence check is a primary-key probe that runs only when a message row is missing.
+In `kafka_consumer/message.rs`, the handler checks that the channel still exists and returns `SourceMissing` when it is gone. The attempt wrapper accepts that terminal outcome.
 
 ## How it was found
 
@@ -43,8 +43,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+`kafka_consumer/attempts/test.rs` checks completion on the first attempt for a missing source.
 
 ## Prior art
 
-_not recorded_
+- [#11389](https://github.com/macro-inc/macro/pull/11389): Added the retry and replay policy used by the indexer.

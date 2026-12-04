@@ -7,7 +7,7 @@ crates: []
 paths:
   - "rust/cloud-storage/email_formatting/src/lib.rs"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix[email digest]: truncate long messages
@@ -16,15 +16,17 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+A long notification body could dominate an email digest entry.
 
 ## Root cause
 
-_not recorded_
+`NotifPreview` took the formatted notification body without a length limit.
 
 ## Fix
 
-_not recorded_
+`rust/cloud-storage/email_formatting/src/lib.rs` passes the body through
+`truncate_body`. It limits the preview to 500 characters, backs up to a word boundary
+when available, and adds an ellipsis.
 
 ## How it was found
 
@@ -32,8 +34,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

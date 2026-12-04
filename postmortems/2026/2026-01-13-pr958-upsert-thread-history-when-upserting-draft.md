@@ -9,7 +9,7 @@ paths:
   - "rust/cloud-storage/email_db_client/src/user_history/mod.rs"
   - "rust/cloud-storage/email_service/src/api/email/drafts/create.rs"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(email-service): Upsert thread history when upserting draft
@@ -18,15 +18,19 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Saving an email draft could leave its thread absent from user history.
 
 ## Root cause
 
-_not recorded_
+`insert_draft` persisted the draft message but did not call `upsert_user_history` for
+its thread. The history helper took a pool and could not use the draft transaction.
 
 ## Fix
 
-Title
+`rust/cloud-storage/email_service/src/api/email/drafts/create.rs` upserts the thread's
+history after inserting the draft message.
+`rust/cloud-storage/email_db_client/src/user_history/mod.rs` accepts a PostgreSQL
+executor so the history write uses the same transaction.
 
 ## How it was found
 
@@ -34,8 +38,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

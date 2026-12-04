@@ -25,7 +25,7 @@ paths:
   - "docs/proof/dm-empty-state/desktop.png"
   - "docs/proof/dm-empty-state/narrow.png"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(channels): clarify empty DMs and email nonusers immediately
@@ -34,18 +34,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+An empty address-book DM did not explain how an unregistered contact would receive messages. Later messages could be skipped or suppressed by the invitation limit.
 
 ## Root cause
 
-Address-book DMs open to a blank conversation, leaving new users unsure whether a contact who has not joined Macro will receive their message. Only the first unmentioned message used the immediate invitation email path; later messages were skipped for nonusers, and the invitation rate limit could suppress messages for a week.
+The immediate email path covered only the initial unmentioned message, and the invitation rate limit did not distinguish individual messages.
 
 ## Fix
 
-- Show a centered “Say hello” state using the existing 3D conversations illustration, with clear email-delivery copy above the composer. Loading, populated timelines, and agent DMs retain their existing UI.
-- Route human DM messages to nonusers through the existing immediate email queue, including follow-ups, mentions, and replies. Empty DM creation stays silent; registered-user, bot, and silent-message policies stay intact.
-- Key message-email rate limits by message and recipient so retries deduplicate without suppressing later messages or another recipient. Keep ordinary channel invitation limits unchanged.
-- Document the empty state and delivery behavior in the channel guide and owning directory guides.
+`Channel.tsx` renders `DirectMessageEmptyState` for empty human DMs. Channel delivery queues nonuser DM messages immediately and deduplicates retries by message and recipient.
 
 ## How it was found
 
@@ -53,8 +50,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+`crates/channels/src/domain/side_effects/test.rs`, `crates/channels/src/outbound/notification_sender/test.rs`, and `crates/invite_email/src/test.rs` cover delivery and rate-limit behavior.
 
 ## Prior art
 
-_not recorded_
+- [#7964](https://github.com/macro-inc/macro/pull/7964): Distinguished DM invitation email from channel invites.

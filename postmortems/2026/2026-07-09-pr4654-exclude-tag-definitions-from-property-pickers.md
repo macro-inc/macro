@@ -11,7 +11,7 @@ paths:
   - "js/app/packages/property/src/utils/PropertyDataTypeIcon.tsx"
   - "js/app/packages/property/src/utils/transforms.ts"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(tags): exclude Tag definitions from property pickers
@@ -20,17 +20,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Property pickers showed duplicate Tags rows even though tags had their own controls.
 
 ## Root cause
 
-_not recorded_
+`usePropertySelection.ts` did not exclude `TAG` definitions, and `PropertyDefinitionDomain.valueType` incorrectly narrowed the backend's `DataType`.
 
 ## Fix
 
-The property pickers ("Add a property…" and "Choose a property…") listed Tag-typed definitions, surfacing duplicate "Tags" rows since tags are managed through their own dedicated UI. Filter them out of the shared property selection hook alongside the existing COMPANY exclusion.
-
-Second commit types `PropertyDefinitionDomain.valueType` as the backend `DataType` (which legitimately includes `TAG`) instead of the narrow value discriminator, dropping the casts this required and removing some dead code.
+Filter out `TAG` definitions in `usePropertySelection` and guard the value editor against them. Use `DataType` for property definitions and remove the casts in `property/src/utils/transforms.ts`.
 
 ## How it was found
 
@@ -38,8 +36,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

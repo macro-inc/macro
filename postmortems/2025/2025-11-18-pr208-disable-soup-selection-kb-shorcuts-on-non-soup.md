@@ -7,7 +7,7 @@ crates: []
 paths:
   - "js/app/packages/app/component/SoupContext.tsx"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(soup): disable soup selection kb shorcuts on non soup content
@@ -16,15 +16,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Soup selection shortcuts were active while the split displayed other content.
 
 ## Root cause
 
-_not recorded_
+`createNavigationEntityListShortcut` in `js/app/packages/app/component/SoupContext.tsx` registered selection and entity-action shortcuts without requiring the split to show the unified list.
 
 ## Fix
 
-_not recorded_
+The function derives `isViewingList` from the split content ID. It uses that condition for modifying or clearing selection, toggling an item, marking items done, and deleting items.
 
 ## How it was found
 
@@ -32,8 +32,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

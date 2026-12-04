@@ -13,7 +13,7 @@ paths:
   - "apps/web/tests/email-e2e/organise-sender.spec.ts"
   - "docs/agent-guide/email.md"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(email): refresh Mail lists after sender filter changes
@@ -22,37 +22,24 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Moving a sender to Signal could leave its thread in the open Noise list until reload.
 
 ## Root cause
 
-Sender → Signal saved the rule while the open Noise list could keep showing the thread until reload. The REST write updates thread classification in the same transaction, but the browser only invalidated REST Soup lists. The Mail tabs read through GraphQL.
-
-The repeated browser regression failed at the stale Noise row assertion in **89/96** runs on base bundle `616f3d087b139f342f06111681aaadc4688b93ed` and passed in **96/96** runs on the candidate bundle `7308ff4f1da59433a11380c04bf125c536fb3881`. Both used services built at `616f3d087b139f342f06111681aaadc4688b93ed`. The seven other main attempts encountered six Chromium crashes and one Redis lease stall.
-
-| Provider | Before stale row | Before pass | Before other | After pass | After stale row | After other |
-| --- | ---: | ---: | ---: | ---: | ---: | ---: |
-| Gmail | 45/48 | 0/48 | 3/48 | 48/48 | 0/48 | 0/48 |
-| Outlook | 44/48 | 0/48 | 4/48 | 48/48 | 0/48 | 0/48 |
-
-Run on the email fleet with `tools/e2e 2 <log> EMAIL_E2E_STACK_POOL=0 EMAIL_E2E_DIST=<bundle> -- --config <capture-config> organise-sender.spec.ts --grep 'takes the thread out of the Noise list' --retries 0 --repeat-each 48`. The capture config disables trace and video for the repeat batches.
+The REST mutation reclassified the thread but the browser invalidated only REST list data. Mail tabs were reading GraphQL list queries.
 
 ## Fix
 
-- Refresh enabled GraphQL Soup lists filtered by email importance after a sender rule is saved or removed with Undo.
-- Make the browser regression check both the open Noise list and the next visit to Signal without reloading Mail. The regression runs for Gmail and Outlook.
+Sender-filter writes refresh enabled GraphQL email lists so the existing tab reflects the changed classification. The refresh runs after the successful rule write.
 
 ## How it was found
 
-_not recorded_
+The E2E stale-row assertion failed 89 times in 96 base-bundle runs and passed in all 96 candidate runs.
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `apps/web/tests/email-e2e/ledger/proofs.tsv`
-- `apps/web/tests/email-e2e/organise-sender.spec.ts`
+`apps/web/tests/email-e2e/organise-sender.spec.ts` checks removal from the Noise list.
 
 ## Prior art
 
-_not recorded_
+None found.

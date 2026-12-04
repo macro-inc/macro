@@ -15,7 +15,7 @@ paths:
   - "crates/agent_session/src/outbound/postgres/test.rs"
   - "crates/entity_access/src/outbound/pg_access_repo/queries/agent_session_access.rs"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(agents): a private agent's channel watches its session, not steers it
@@ -24,26 +24,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+The originating channel received edit access when a private agent session was created from a mention.
 
 ## Root cause
 
-_not recorded_
+In `agent_session/src/outbound/postgres.rs`, session creation always issued the same channel grant without checking bot ownership.
 
 ## Fix
 
-A session opened by `@`-mentioning a bot in a channel gave that channel **Edit**, so any member could steer the session through `/control`. That includes a user's private agent, which nobody but its owner can start.
-
-Now the originating channel gets:
-
-| Bot | Channel grant |
-|---|---|
-| Private agent (`bots.owner_user_id` set) | **View**: members can open and follow the session; `/control` and queue edits are refused |
-| Team agent | Edit (unchanged) |
-| System bots (`@cursor`, `@claude`, `@macro`, `@codex`, `@coder`) | Edit (unchanged); they have no `bots` row |
-
-- Policy: `originating_channel_access` in `agent_session::domain::sharing`.
-- Adapter: `PgAgentSessionRepo::create` reads the bot's owner in the create transaction and writes the grant that the policy returns.
+The repository looks up ownership during creation and uses `originating_channel_access` to grant View for privately owned agents and Edit for shared agents.
 
 ## How it was found
 
@@ -51,11 +40,8 @@ _not recorded_
 
 ## Prevention
 
-- New `the_originating_channel_steers_only_shared_agents_sessions` (Postgres): private → view, team → edit, `CURSOR_BOT_ID` → edit.
-- Domain unit tests for `originating_channel_access`.
-- Two existing grant tests updated. They use `create_test_bot`, which is a private agent.
-- `cargo test -p agent_session --all-features`: 321 passed. Offline `cargo check`, `cargo fmt --check`, clippy, `cargo x deps --check` and `kafka-topics --check` are clean.
+`agent_session/src/domain/sharing/test.rs` and the PostgreSQL `the_originating_channel_steers_only_shared_agents_sessions` test cover private, team, and system grants.
 
 ## Prior art
 
-_not recorded_
+- [#6780](https://github.com/macro-inc/macro/pull/6780): Defined the agent session sharing behavior that this grant refines.

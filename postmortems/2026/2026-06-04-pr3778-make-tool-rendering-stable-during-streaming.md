@@ -9,7 +9,7 @@ paths:
   - "js/app/packages/core/component/AI/component/message/AssistantMessageParts.test.tsx"
   - "js/app/packages/core/component/AI/component/message/AssistantMessageParts.tsx"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(ai): make tool rendering stable during streaming
@@ -18,15 +18,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Tool rendering was unstable as assistant responses streamed in.
 
 ## Root cause
 
-_not recorded_
+`AssistantMessage.tsx` handled the changing assistant parts and their tool output in the message component, so updates could recreate part renderers.
 
 ## Fix
 
-_not recorded_
+`AssistantMessage.tsx` delegates parts rendering to `AssistantMessageParts.tsx`. The renderer tracks tool calls and their responses by ID and separates response records from the visible parts list.
 
 ## How it was found
 
@@ -34,10 +34,8 @@ _not recorded_
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `js/app/packages/core/component/AI/component/message/AssistantMessageParts.test.tsx`
+`js/app/packages/core/component/AI/component/message/AssistantMessageParts.test.tsx` adds rendering lifecycle checks for streamed parts.
 
 ## Prior art
 
-_not recorded_
+- [#2352](https://github.com/macro-inc/macro/pull/2352): Earlier fix for assistant message remounting.

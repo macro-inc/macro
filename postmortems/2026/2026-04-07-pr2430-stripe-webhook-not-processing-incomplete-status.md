@@ -9,7 +9,7 @@ paths:
   - "rust/cloud-storage/authentication_service/Cargo.toml"
   - "rust/cloud-storage/authentication_service/src/api/webhooks/user/stripe_webhook.rs"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix: stripe webhook not processing incomplete status transitions
@@ -18,15 +18,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+The Stripe webhook missed subscription activations that transitioned from incomplete.
 
 ## Root cause
 
-_not recorded_
+The webhook in `authentication_service/src/api/webhooks/user/stripe_webhook.rs` did not use the prior status from `previous_attributes` to recognize activation on a subscription update.
 
 ## Fix
 
-_not recorded_
+The handler extracts the previous status from the event JSON. It checks subscription updates for transitions from incomplete to active or trialing so they can follow the activation path.
 
 ## How it was found
 
@@ -34,8 +34,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

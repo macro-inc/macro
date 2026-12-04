@@ -16,7 +16,7 @@ paths:
   - "docs/agent-guide/email.md"
   - "docs/agent-guide/ui-conventions.md"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(desktop): keep Email's header Search on screen in a narrow window
@@ -25,25 +25,24 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+At a 400-pixel desktop window width, the Email header clipped its Search button.
 
 ## Root cause
 
-Fixes Desktop Factory issue df-29: Email list header's Search button is cut off at the window's right edge when the window is 400px wide
+The tabs and view options exceeded the available space, and the shared layout check did not measure children through `display: contents` wrappers.
 
 ## Fix
 
-At 400px the Focus/Signal/Noise tabs, the reading pane toggle and Search did not fit the Email list header, so Search was laid out past its edge. The header now hides its view options (Focus sort, reading pane toggle) with the shared `createLabelCollapse` only when its actions would overflow, and `fitsOnOneLine` and `watchContent` look through `display: contents` wrappers so the options come back when there is room.
+Use `createLabelCollapse` to hide Email view options only when needed. Make its measurement and observation traverse boxless wrappers so the options return when the window widens.
 
 ## How it was found
 
-_not recorded_
+The native smoke run measured the Search button beyond the header edge at 400 pixels.
 
 ## Prevention
 
-- **Run after the fix (passes):** `/home/eric/state/factories/desktop-factory/log/fixes/mail-header-search-narrow/evidence/after-smoke.log`: "PASS: Email header fits a 400px window and restores its view options", with the rest of the smoke suite passing.
-- **Checks:** `just check`, `bun run type-check`, vitest for `src/lib/core/signal`, `src/features/email-view`, `src/features/email-thread`, `src/features/reviews-view`, `src/features/saved-views` (all pass), the Reviews header Playwright suite (shares `createLabelCollapse`; 8/8 in two runs), `native:e2e:smoke` before and after. `native:e2e:fixtures` has one failure (`autoJoinTeam` in the matrix capsules) that also fails on main.
+`apps/web/tests/native/runner.ts` adds a smoke check for the narrow header and restoration on widening.
 
 ## Prior art
 
-_not recorded_
+None found.

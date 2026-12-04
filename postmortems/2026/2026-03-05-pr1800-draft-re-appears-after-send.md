@@ -7,7 +7,7 @@ crates: []
 paths:
   - "js/app/packages/block-email/component/BaseInput.tsx"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(email): Draft re-appears after send
@@ -16,17 +16,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+A sent reply could return as a draft after reopening the thread. Undo could also fail to restore the editor after navigation or if send happened before the draft-save debounce.
 
 ## Root cause
 
-_not recorded_
+In `block-email/component/BaseInput.tsx`, the module-level `undoReplySnapshot` doubled as the pending-send snapshot and a remount restore signal. The undo toast used a closure over the original instance, and sending did not wait for a saved draft.
 
 ## Fix
 
-- **Fix draft re-appearing after send**: After sending a reply, navigating away from the thread, and coming back, the compose box would incorrectly restore the sent message as an active draft. This was caused by the undo-send snapshot (`undoReplySnapshot`) persisting at module level and being auto-restored on remount.
-- **Ensure draft is always saved before send**: Previously, if the user typed a reply and hit send before the 1-second debounce fired, no draft existed on the server, so undo-send had nothing to restore. Now we `await executeSaveDraft()` before sending to guarantee a draft ID always exists.
-- **Fix undo-send after navigating away**: The undo toast's `onClick` held a closure over the old component instance, so clicking undo after navigating away and back would unsend the message but fail to restore the compose box. Introduced a module-level `restoreUndoCallback` that the current component registers, allowing stale closures to reach the live component.
+The input separates the snapshots for undo and remount, registers a restore callback on the live instance, and waits for `executeSaveDraft()` before sending. A regular remount no longer consumes the pending-send snapshot.
 
 ## How it was found
 
@@ -34,8 +32,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

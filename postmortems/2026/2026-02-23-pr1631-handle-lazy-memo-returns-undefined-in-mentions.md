@@ -7,7 +7,7 @@ crates: []
 paths:
   - "js/app/packages/core/component/LexicalMarkdown/component/menu/MentionsMenu/MentionsMenuController.ts"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(mentions-menu): handle lazy memo returns undefined in mentions conroller
@@ -16,15 +16,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+The mentions menu could try to use bins before its lazy memo had produced them.
 
 ## Root cause
 
-_not recorded_
+In `MentionsMenuController.ts`, the results path checked `this.buckets()` before iterating but assumed `this.bins()` was defined.
 
 ## Fix
 
-_not recorded_
+The controller reads both values before continuing. It returns an empty result when either buckets or bins are absent.
 
 ## How it was found
 
@@ -32,8 +32,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

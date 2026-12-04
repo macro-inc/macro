@@ -16,7 +16,7 @@ paths:
   - "apps/marketing/src/features/marketing/components/TutorialVideoEmbed.test.tsx"
   - "apps/marketing/src/features/marketing/components/TutorialVideoEmbed.tsx"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(marketing): clarify guide actions and tighten pricing and video layouts
@@ -33,9 +33,7 @@ _not recorded_
 
 ## Fix
 
-Standardize the watch buttons across all five main benefits, simplify the switching guide and Support footer, and place the open-source note below the plan comparison.
-
-TypeScript, SEO, docs redirects, and generated-page checks passed. The local environment blocked browser verification.
+Standardize video actions and shorten the switching guidance in `switch-to-macro.mdx`. Simplify the documentation footer and move the open-source note below the comparison in `RoutePricing.tsx`.
 
 ## How it was found
 
@@ -43,11 +41,8 @@ _not recorded_
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `apps/marketing/src/features/marketing/components/DemoBookingDialog.test.tsx`
-- `apps/marketing/src/features/marketing/components/TutorialVideoEmbed.test.tsx`
+Update `apps/marketing/src/features/marketing/components/DemoBookingDialog.test.tsx` and `TutorialVideoEmbed.test.tsx` for the changed actions.
 
 ## Prior art
 
-_not recorded_
+None found.

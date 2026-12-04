@@ -11,7 +11,7 @@ paths:
   - "crates/bot_id/src/test.rs"
   - "services/agent_harness_service/src/containers.rs"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(agent): introduce the Macro agent as a teammate, not a teammate
@@ -20,19 +20,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+The in-process agent's system prompt introduced it with its internal handle rather than the handle users type.
 
 ## Root cause
 
-_not recorded_
+The harness built `AgentIdentity` from the agent-session bot's own handle.
 
 ## Fix
 
-The in-process Macro agent's system prompt said `You are Macro (a teammate)`, because the identity section (#6354) used the agent-session bot's own handle. Users reach it through `@macro`; `macro-new` only distinguishes it from the classic bot.
-
-Adds `bot_id::mention_handle`, which maps `MACRO_NEW_BOT_ID` to `@macro`, and uses it when the harness builds the session's `AgentIdentity`.
-
-Tested: `cargo test -p bot_id`, `cargo check -p agent_harness_service`.
+`bot_id::mention_handle` maps the agent-session bot to the public mention handle. The harness uses that value in its identity prompt.
 
 ## How it was found
 
@@ -40,8 +36,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+`crates/bot_id/src/test.rs` checks the mapping.
 
 ## Prior art
 
-_not recorded_
+- [#6354](https://github.com/macro-inc/macro/pull/6354): added the prompt identity section that used the internal handle.

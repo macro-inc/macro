@@ -15,7 +15,7 @@ paths:
   - "apps/web/src/lib/core/component/LexicalMarkdown/plugins/gif/gifPlugin.ts"
   - "docs/agent-guide/channels.md"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(channels): keep the /gif picker visible on mobile
@@ -24,28 +24,24 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+On iOS, tapping GIF in the slash menu could leave the picker hidden or make it disappear when search took focus.
 
 ## Root cause
 
-_not recorded_
+The tap blurred the editor, and the GIF menu depended on the live Lexical selection for opening and positioning.
 
 ## Fix
 
-Slash rows now cancel `pointerdown` as well as `mousedown`, matching mentions, so the editor keeps its caret on iOS. The GIF command no longer requires a live Lexical selection. The picker snapshots the caret range (so `hide()` cannot follow the search field), sizes itself with `fullHeight` above a bottom composer, and skips search autofocus on touch.
+Preserve editor focus on pointer-down in `ActionsMenu.tsx` and let the picker open without a live selection. Snapshot the positioning range, size the grid to available height, and skip touch autofocus.
 
 ## How it was found
 
-_not recorded_
+A user reported the iOS slash command failure.
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `apps/web/src/lib/core/component/LexicalMarkdown/component/menu/FloatingGifMenu.test.tsx`
-- `apps/web/src/lib/core/component/LexicalMarkdown/directive/browser-test/composer-menu.browser.e2e.ts`
-- `apps/web/src/lib/core/component/LexicalMarkdown/directive/browser-test/composer-menu.tsx`
+Add a no-selection case in `FloatingGifMenu.test.tsx` and composer search-focus coverage in `composer-menu.browser.e2e.ts`.
 
 ## Prior art
 
-_not recorded_
+None found.

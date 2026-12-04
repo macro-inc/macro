@@ -23,7 +23,7 @@ paths:
   - "docs/AGENT_GUIDE/surfaces.md"
   - "docs/AGENT_GUIDE/tasks.md"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(new-layout): consistent header height, mobile drive, top bar tweaks
@@ -32,7 +32,7 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+App headers used inconsistent heights.
 
 ## Root cause
 
@@ -40,8 +40,7 @@ _not recorded_
 
 ## Fix
 
-- **[wip]**
-- **fix(new-layout): consistent header height, mobile drive, top bar tweaks**
+Use a fixed-height bordered header in `PreviewPanel.tsx` and update the shared split header and file menu. Adjust the mobile drive layout and its top-bar and filter controls.
 
 ## How it was found
 
@@ -49,8 +48,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

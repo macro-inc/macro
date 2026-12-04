@@ -8,7 +8,7 @@ paths:
   - "js/app/packages/app/component/settings/Account.tsx"
   - "js/app/packages/core/constant/featureFlags.ts"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(email): gate per-inbox sync status label behind feature flag
@@ -17,15 +17,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Multi-inbox settings could show Syncing indefinitely and leave Force sync disabled.
 
 ## Root cause
 
-_not recorded_
+An initial backfill interrupted by `SIGTERM` could leave the API status at `SYNCING`. `InboxRow` used that status for both its label and button condition.
 
 ## Fix
 
-Hides the per-inbox sync status label in multi-inbox settings behind a new `ENABLE_INBOX_SYNC_STATUS` flag (default off) because a SIGTERMed Init-phase backfill leaves inboxes stuck showing 'Syncing…' indefinitely. The Force sync button's 'SYNCING' disabled state is gated on the same flag so it doesn't appear permanently disabled; the `syncStatusLabel` helper and the `SyncStatus` API field are untouched so we can flip it back on once Init crash-recovery lands.
+`Account.tsx` gates the status label and the status-based button disable condition on `ENABLE_INBOX_SYNC_STATUS`. The new flag defaults off.
 
 ## How it was found
 
@@ -33,8 +33,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

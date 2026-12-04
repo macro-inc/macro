@@ -8,7 +8,7 @@ paths:
   - "js/app/packages/core/component/DocumentPreview.tsx"
   - "js/app/packages/service-clients/service-storage/util/upload.ts"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(image preview): ensure image upload and fetch include Content Typ…
@@ -17,15 +17,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+SVG cover previews could show a broken image when served without the correct MIME type.
 
 ## Root cause
 
-_not recorded_
+`ImageCoverStrip` in `DocumentPreview.tsx` relied on the presigned response's content type when handing an SVG to the image element.
 
 ## Fix
 
-…e for SVG previews
+`ImageCoverStrip` fetches SVG bytes and creates a blob URL with `image/svg+xml`. The storage `upload.ts` change also supplies the content type for uploads.
 
 ## How it was found
 
@@ -33,8 +33,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

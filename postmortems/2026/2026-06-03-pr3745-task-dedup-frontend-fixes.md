@@ -11,7 +11,7 @@ paths:
   - "js/app/packages/queries/storage/task-duplicates.ts"
   - "js/bun.lock"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix: task dedup frontend fixes
@@ -20,15 +20,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Task similarity search did not run when a draft had body text but lacked a sufficiently long title.
 
 ## Root cause
 
-_not recorded_
+In `queries/storage/task-duplicates.ts`, the query's enabled condition only checked a minimum title length. `ComposeTask.tsx` also persisted returned matches as draft state.
 
 ## Fix
 
-_not recorded_
+Enable the query for a nonempty title or Markdown body and stop storing search results with the draft. Render matches using the renamed `TaskDuplicateList.tsx` component.
 
 ## How it was found
 
@@ -36,8 +36,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

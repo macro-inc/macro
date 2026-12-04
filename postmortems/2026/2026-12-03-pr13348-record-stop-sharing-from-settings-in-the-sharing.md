@@ -37,7 +37,7 @@ paths:
   - "crates/soup/src/domain/service/tests/crm_association.rs"
   - "services/email_service/src/outbound/backfill_jobs/outbox/crm/test.rs"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(crm): record Stop sharing from Settings in the sharing history
@@ -46,25 +46,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Stopping CRM email sharing from Settings did not appear in the sharing history.
 
 ## Root cause
 
-Stop sharing in Settings → CRM goes through the privacy change's consent setter (`PUT /crm/email-privacy`, `set_consent` with `enabled: false`). That setter only cleared the consent. It wrote nothing to the owner's sharing history, so the history showed sharing as still on, or missed the stop. The sharing policy API's withdrawal writes a `withdrawn` entry, and an admin's stop writes `stopped_by_admin`. The Settings path now records the same `withdrawn` entry as the policy API.
+The consent update disabled sharing without writing the audit event produced by the policy withdrawal path.
 
 ## Fix
 
-```
-PUT /crm/email-privacy {set_consent, enabled: false}
-  actor from the route's authorization     member in their own session, agent, or API
-                                           (same rule as the policy route)
-  team privacy lock                        unchanged
-  SELECT policy_version … FOR NO KEY UPDATE   the consent row, before the stop
-  UPDATE crm_email_consent SET enabled = FALSE … RETURNING …   unchanged predicate
-  version moved?                           the version trigger bumps it only when sharing was on
-    yes → INSERT withdrawn audit entry     actor, agent, session, mode, rule revision
-    no  → nothing (stopping again records nothing)
-```
+In `companies_repo/email_privacy.rs`, write a withdrawal entry when the Settings action advances the consent version. Include the actor metadata and avoid a duplicate entry when sharing was already off.
 
 ## How it was found
 
@@ -72,10 +62,8 @@ _not recorded_
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `crates/soup/src/domain/service/tests/crm_association.rs`
+Add withdrawal history and attribution coverage in `crates/crm/src/outbound/companies_repo/test/email_privacy.rs` and its HTTP tests.
 
 ## Prior art
 
-_not recorded_
+None found.

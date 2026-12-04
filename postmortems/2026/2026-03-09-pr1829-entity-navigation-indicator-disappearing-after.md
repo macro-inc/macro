@@ -9,7 +9,7 @@ paths:
   - "js/app/packages/app/component/next-soup/utils.ts"
   - "js/app/packages/app/component/split-layout/layoutManager.ts"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix: entity navigation indicator disappearing after navigation
@@ -18,15 +18,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+The entity navigation indicator could disappear after opening an item from the unified list.
 
 ## Root cause
 
-_not recorded_
+`openEntityInSplitFromUnifiedList` derived `referredFrom` from the active split's content ID and could leave it undefined. The indicator required a list-view ID.
 
 ## Fix
 
-_not recorded_
+Always mark list-opened entities with the `list-view` referral in `next-soup/utils.ts`. Update `layoutManager.ts` and `EntityNavigationIndicator.tsx` to use that stable value.
 
 ## How it was found
 
@@ -34,8 +34,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+- [#1416](https://github.com/macro-inc/macro/pull/1416): Changed split opening for unified-list entities.

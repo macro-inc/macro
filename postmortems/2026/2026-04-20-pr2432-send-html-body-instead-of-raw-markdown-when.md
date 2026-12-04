@@ -9,7 +9,7 @@ paths:
   - "js/app/packages/service-clients/service-cognition/generated/tools/types.ts"
   - "rust/cloud-storage/email/src/inbound/toolset/send_email.rs"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(ai-email): Send HTML body instead of raw markdown when sending emails
@@ -18,18 +18,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Images pasted into AI email compose could arrive as raw `m-image` markup.
 
 ## Root cause
 
-_not recorded_
+The tool composer passed editor markup as `body`, and `send_email.rs` put that field into the outgoing message's plain-text body.
 
 ## Fix
 
-- Adds `body_html` field to the `SendEmail` AI tool and makes it the sole body used for sending
-- Makes `body` optional (still used by the AI to populate the draft editor with plain text)
-- Frontend now calls `prepareEmailBody(editor())` to convert Lexical editor state to proper HTML before sending, matching how the regular email compose works
-- Fixes images pasted into the AI email compose appearing as raw `<m-image>` tags in the received email
+In `ChatCompose.tsx`, the tool composer exports the editor through `prepareEmailBody` and supplies the HTML for delivery. `email/src/inbound/toolset/send_email.rs` maps the payload to the outgoing HTML body.
 
 ## How it was found
 
@@ -37,13 +34,8 @@ _not recorded_
 
 ## Prevention
 
-- [ ] Open AI chat, have AI draft an email → verify plain text body populates the compose editor
-- [ ] Paste an image into the AI email compose, send → verify image renders correctly in Gmail
-- [ ] Send a plain text email from AI compose → verify it arrives as proper HTML
-- [ ] Edit recipients/subject in AI compose → verify debounced updates still persist
-
-🤖 Generated with [Claude Code](https://claude.com/claude-code)
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

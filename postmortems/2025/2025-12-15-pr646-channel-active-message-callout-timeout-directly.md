@@ -7,7 +7,7 @@ crates: []
 paths:
   - "js/app/packages/block-channel/component/MessageList/MessageList.tsx"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix: channel active message callout timeout directly after scroll
@@ -16,15 +16,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+The highlight for a targeted channel message could stay active when jumping to it did not move the list.
 
 ## Root cause
 
-_not recorded_
+In `block-channel/component/MessageList/MessageList.tsx`, the highlight timeout was scheduled by `onScrollEnd`. A no-op `scrollToIndex` emits no scroll-end event.
 
 ## Fix
 
-since onScrollEnd only gets fired if there's an actual scroll that happens and it's tough to know whether the `virtualHandle()?.scrollToIndex` call is a no-op, im just gonna do the easy fix of setting the timeout immediately after the scroll to index call. this might be a little off timing wise but since we're doing instant scroll it shouldnt be that noticeable anyways
+The target handler schedules the timeout immediately after requesting the scroll. The highlight clears after `TARGET_MESSAGE_ACTIVE_TIME` even when the viewport is already at the target.
 
 ## How it was found
 
@@ -32,8 +32,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+- [#533](https://github.com/macro-inc/macro/pull/533): Updated the same virtualized channel list's target-message scroll.

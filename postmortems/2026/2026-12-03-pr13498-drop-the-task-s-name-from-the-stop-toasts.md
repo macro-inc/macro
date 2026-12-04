@@ -11,7 +11,7 @@ paths:
   - "apps/web/src/lib/i18n/locales/en/time-tracking.ts"
   - "docs/agent-guide/tasks.md"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(time-tracking): drop the task's name from the stop toasts
@@ -20,15 +20,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Stopping a timer showed a toast that repeated the task name already visible on the page, row, or running timer card.
 
 ## Root cause
 
-_not recorded_
+In `timer-actions.ts`, log and short-timer messages used the task name even when the user explicitly stopped that same task.
 
 ## Fix
 
-The toast after a timer stop named the task the person had just stopped, from that task's page, its row, or the running timer's card that already shows the name, so it now reads "Logged 42m" and "Nothing logged: under 30s". Messages where the name tells the person something new keep it: a start that stops a timer on another task (the switch toast, and the "Logged 9h on …" toast after a start settles another task's timer past the limit), the too-long-timer dialog, the running timer's label, and the timesheet's cell labels.
+Use task-free copy for ordinary stop results. Keep the other task's name when starting a new timer also stops or settles the earlier one.
 
 ## How it was found
 
@@ -36,10 +36,8 @@ _not recorded_
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `apps/web/src/features/time-tracking/views/shared/timer-actions.test.ts`
+Add stop, switch, and long-timer toast checks in `features/time-tracking/views/shared/timer-actions.test.ts`.
 
 ## Prior art
 
-_not recorded_
+- [#12885](https://github.com/macro-inc/macro/pull/12885): Introduced the under-30-second timer outcome whose toast is updated.

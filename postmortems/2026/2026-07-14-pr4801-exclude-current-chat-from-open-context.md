@@ -11,7 +11,7 @@ paths:
   - "apps/web/src/lib/core/component/AI/constant/openEntitiesPrompt.ts"
   - "apps/web/src/lib/core/component/AI/constant/prompts.ts"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(ai): exclude current chat from open context
@@ -20,15 +20,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+An AI chat could appear in its own open-entity prompt.
 
 ## Root cause
 
-_not recorded_
+The open-entity prompt builder enumerated splits without knowing the receiving chat's ID.
 
 ## Fix
 
-Fixes Macro task 019f6115-6905-78bb-9fc8-59498a1d2798 by excluding the active chat from its own open-entity context.
+Pass `chatId` from `buildRequest.ts` into the prompt builder. In `openEntitiesPrompt.ts`, skip the matching chat while retaining the other open entities.
 
 ## How it was found
 
@@ -36,10 +36,8 @@ _not recorded_
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `apps/web/src/lib/core/component/AI/constant/openEntitiesPrompt.test.ts`
+Add `openEntitiesPrompt.test.ts` coverage for omitting the active chat and returning no open-entity prompt when it is the only open split.
 
 ## Prior art
 
-_not recorded_
+None found.

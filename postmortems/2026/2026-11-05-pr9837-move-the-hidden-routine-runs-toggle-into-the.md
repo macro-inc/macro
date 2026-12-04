@@ -13,7 +13,7 @@ paths:
   - "docs/agent-guide/ai-chat.md"
   - "docs/agent-guide/navigation.md"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(agents): move the hidden routine runs toggle into the filter menu
@@ -22,19 +22,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+The unlabeled clock control in the Agents conversation list looked like a Routines navigation button on iOS.
 
 ## Root cause
 
-The Conversations header on the Agents list had an unlabeled clock button with the same icon as Routines. Touch has no tooltips, so on iOS it read as a link to Routines, but it only toggled hidden routine runs in the list.
+`ConversationListControls.tsx` exposed a standalone icon toggle with no visible label on touch.
 
 ## Fix
 
-- Move the toggle into the **Filter conversations** menu as a labelled **Show hidden routine runs** checkbox, on desktop and touch.
-- Count it on the filter badge while it is on, and reset it with **Clear filters**.
-- Update the agent guide.
-
-Macro agent session: https://macro.com/app/agent/1c129c44-615c-5735-a6eb-69b546d4db41
+The control becomes a labeled checkbox in the conversation filter menu on desktop and touch. It counts toward the filter badge and resets with Clear filters.
 
 ## How it was found
 
@@ -42,10 +38,8 @@ _not recorded_
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `apps/web/src/features/agents-view/components/AgentsSidebar.test.tsx`
+`apps/web/src/features/agents-view/components/AgentsSidebar.test.tsx` covers the conversation filter control.
 
 ## Prior art
 
-_not recorded_
+None found.

@@ -9,7 +9,7 @@ paths:
   - "tooling/xtask/crates/xtask_local/src/local/gen_compose.rs"
   - "tooling/xtask/crates/xtask_local/src/local/gen_compose/test.rs"
 severity: internal
-source: backfilled
+source: enriched
 ---
 
 # fix(local): relabel FusionAuth kickstart mount for SELinux
@@ -18,36 +18,24 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+The local launcher could wait for an application that the auth container had never provisioned, even though the container reported healthy.
 
 ## Root cause
 
-_not recorded_
+The generated FusionAuth kickstart mount was read-only and had no SELinux relabel option. The auth process could not read the mounted file.
 
 ## Fix
 
-Fix local FusionAuth bootstrap on SELinux-enforcing hosts. The generated kickstart bind mount was read-only but lacked a container label, so FusionAuth could report healthy while skipping an unreadable `kickstart.json`. The local launcher then waited for an application that was never configured.
-
-- Add `:ro,Z` to the per-instance, FusionAuth-only kickstart directory mount; retain read-only access and existing volume override semantics.
-- Add regression coverage for default and named instances.
-- Document non-destructive recovery without disabling SELinux, broad relabeling, or deleting auth data.
-
-This is a standalone commit on `main`, extracted from the Slack-import work. No Slack-import implementation or schema changes are included. Hexagonal boundaries are unchanged: this only affects local Compose generation, not application authorization or business policy.
+The local Compose generator uses `:ro,Z` for the dedicated kickstart bind mount. The local-development guide describes recovery using the existing instance volumes.
 
 ## How it was found
 
-_not recorded_
+An SELinux runtime reproduction returned `Permission denied` for the original mount.
 
 ## Prevention
 
-- `env -u SQLX_OFFLINE cargo test -p xtask_local` — 119 passed.
-- `cargo fmt -p xtask_local --check` — passed.
-- `cargo clippy -p xtask_local --all-targets -- -D warnings` — passed.
-- Scoped ast-grep checks on both changed Rust files — passed.
-- Fedora/SELinux runtime reproduction: the existing mount produced `Permission denied`; after recreating only FusionAuth with `:ro,Z`, the kickstart was readable and the configured application API returned HTTP 200, preserving the database.
-
-`just check` was attempted, but its Git-based change detection is ineffective in the jj-only workspace; the relevant checks above were run directly with the native toolchain.
+`tooling/xtask/crates/xtask_local/src/local/gen_compose/test.rs` checks the mount for default and named instances.
 
 ## Prior art
 
-_not recorded_
+None found.

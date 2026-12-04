@@ -19,7 +19,7 @@ paths:
   - "crates/coding_agent_worker/AGENTS.md"
   - "crates/coding_agent_worker/README.md"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(macrod): forward configured MCP connections to external agents
@@ -28,17 +28,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Native external agent sessions could not use the MCP connections selected for their agent.
 
 ## Root cause
 
-Agents running through macrod and Herdr could not access MCPs connected in Macro, including Datadog. External runtime binding replaced the session's MCP selection with an empty list and advertised only internal and preview servers.
+External session opening and runtime binding replaced the profile's MCP selection with an empty list.
 
 ## Fix
 
-- Preserve the agent profile's MCP selection when creating an external session and use that policy when the runtime binds.
-- Advertise the complete selected MCP list through the existing egress proxy, retaining host-reachable URLs and session-scoped credentials.
-- Add regression coverage for Datadog delivery, explicit agent selections, and custom MCP proxy URLs; update the macrod README and crate guides.
+Carry the selection from session creation into runtime binding in the harness `open.rs` and `deliver.rs` paths. Advertise selected servers through `external_mcp.rs` with host-reachable proxy URLs and session-scoped credentials.
 
 ## How it was found
 
@@ -46,8 +44,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+Harness tests cover explicit agent selections and configured MCP delivery to an external runtime.
 
 ## Prior art
 
-_not recorded_
+None found.

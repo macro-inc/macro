@@ -11,7 +11,7 @@ paths:
   - "apps/web/src/lib/core/util/result.ts"
   - "apps/web/src/routes/Root.tsx"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(mobile): improve flaky service flow
@@ -20,15 +20,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Startup could handle a temporary user-info failure the same way as an expired login.
 
 ## Root cause
 
-_not recorded_
+`apps/web/src/routes/Root.tsx` branched on the user-info query error without distinguishing unauthorized from retryable failures.
 
 ## Fix
 
-_not recorded_
+`Root.tsx` uses `thrownResultErrorHasCode` to redirect unauthorized sessions and adds a dedicated offline fallback route. `apps/web/src/lib/core/auth/logout.ts` shares local session cleanup between logout and the expired-session flow.
 
 ## How it was found
 
@@ -36,8 +36,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

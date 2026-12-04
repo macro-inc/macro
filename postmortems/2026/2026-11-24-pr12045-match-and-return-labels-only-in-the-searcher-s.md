@@ -16,7 +16,7 @@ paths:
   - "crates/search_service/src/api/search/email/test.rs"
   - "crates/search_service/src/api/search/simple/filter.rs"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(search): match and return labels only in the searcher's own inboxes
@@ -25,28 +25,24 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Email search could match or return another mailbox owner's private labels on a shared thread.
 
 ## Root cause
 
-The email index stores each message's label names, and a label condition was a plain match on those names. When a search reaches threads shared with the caller, `label:`, `in:<name>`, `include_labels` and `exclude_labels` were matched against the owner's own labels. A reader could therefore tell which shared threads the owner had labeled, for example by searching `label:hiring`. Separately, every email hit came back with its message's label names, whoever's inbox it was in. New cases in the email operator search tests fail on main for both.
+The search index queried message label names without constraining them to mailboxes whose labels the caller could read. Search enrichment returned the indexed names regardless of mailbox.
 
 ## Fix
 
-**Approach.** The unified email search takes `label_link_ids`: the inboxes whose labels the caller may read, meaning their own and the ones they manage. The search service fills it from the inboxes the search already reaches. A label matches a message only when the message is in one of those inboxes. This covers label conditions, `include_labels` and `exclude_labels`, and goes through one helper (`carrying_labels`). A hit from any other inbox comes back with empty `labels`. The stripping runs on the unified search's results, which every email search path goes through (`/search`, `/search/simple`, the internal route the AI tools and routines use).
-
-**Tags.** The tag half of a label condition is unchanged. It matches the caller's own tag options, which are theirs on any thread.
+The email search query scopes label matching by `label_link_ids`, which contains the caller's own or managed inboxes. Results also withhold labels outside that scope.
 
 ## How it was found
 
-_not recorded_
+New email operator tests reproduced both behaviors on main.
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `crates/opensearch_client/tests/content_search/email_operators.rs`
+`crates/opensearch_client/tests/content_search/email_operators.rs` covers label operators, and `crates/search_service/src/api/search/email/test.rs` checks returned labels.
 
 ## Prior art
 
-_not recorded_
+- [#11050](https://github.com/macro-inc/macro/pull/11050): previously moved email filter application before pagination.

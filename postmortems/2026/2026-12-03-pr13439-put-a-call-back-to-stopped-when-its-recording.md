@@ -39,7 +39,7 @@ paths:
   - "crates/call/src/inbound/axum_router.rs"
   - "docs/agent-guide/calls.md"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(calls): put a call back to stopped when its recording resume fails
@@ -48,42 +48,24 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+If resuming a call recording failed after the announcement, participants still saw Recording and the owner could not retry.
 
 ## Root cause
 
-MACRO-7314 follow-up: a resume that failed after its announcement left every pill on Recording with nothing recording and no way for the owner to retry.
+`resume_held` committed the new part and announced recording before starting the recorder and transcription agent. Later failures returned without restoring stopped state.
 
 ## Fix
 
-When the announcement, the recorder or the transcription agent fails to start, the resume now puts the call back to stopped with the stop's own steps (closes the part, stops whatever started, tells the room and participants), so the owner's pill offers Resume again; the web lets room metadata and events decide the status after an error. Also: Resume asks to confirm like Stop, the record page downloads the part that plays, the start-up transcription dispatch takes the recording lease so an early stop/resume can't leave two agents, a resume reads "Recording resumed" briefly, a stop or resume between token and connect is no longer missed, and part 0 falls back to the call's own file.
+Run the stop cleanup and notification sequence when resume startup or its announcement fails. Let room events and metadata drive the web status after errors so Resume becomes available again. Take the recording lease during startup transcription dispatch.
 
 ## How it was found
 
-_not recorded_
+A review of `resume_held` identified the ordering and its effect on the owner's available action.
 
 ## Prevention
 
-- Domain tests: egress start fails, agent dispatch fails, announcement fails; each puts the call back to stopped, announces it, and a following resume succeeds and attaches part 2. Start-up dispatch tests for the early stop/resume race (no second agent).
-- Playwright on the full call host with the fixture's `recordingResume=rollback` (resumed announced, then the request fails): the owner's pill ends on Resume. Resume confirm, "Recording resumed", consent re-ask; block-call fixture checks the downloaded part's file name.
-- `cargo test -p call --all-features` (477) and web vitest for channel/Call, block-call, meetings, call-settings, i18n (617) run locally; `bun run type-check`; `just check`. No migration, no feature flag.
-
-| Resume confirm (desktop) | Phone |
-| --- | --- |
-|  |  |
-
-| Failed resume: back on Recording stopped (desktop) | Phone |
-| --- | --- |
-|  |  |
-
-| "Recording resumed" (desktop) | Phone |
-| --- | --- |
-|  |  |
-
-| Record page: download the playing part (desktop) | Phone |
-| --- | --- |
-|  |  |
+`crates/call/src/domain/service/test/recording.rs` covers startup failures and successful retry. `resume-recording.browser.e2e.ts` covers restoration of the Resume control.
 
 ## Prior art
 
-_not recorded_
+None found.

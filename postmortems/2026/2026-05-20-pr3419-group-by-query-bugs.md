@@ -10,7 +10,7 @@ paths:
   - "rust/cloud-storage/soup/src/outbound/pg_soup_repo/expanded/dynamic.rs"
   - "rust/cloud-storage/soup/src/outbound/pg_soup_repo/grouping.rs"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(soup): group by query bugs
@@ -19,15 +19,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Grouped Soup results could omit entire groups.
 
 ## Root cause
 
-_not recorded_
+`build_grouped_query` in `dynamic.rs` applied one global limit after it formed the groups. Property grouping in `grouping.rs` also assumed values were arrays of select option IDs.
 
 ## Fix
 
-_not recorded_
+The SQL applies the final limit only when fetching more rows within one group. Property grouping chooses a value expression based on the property type, and the client removes its inflated group-fetch limit workaround.
 
 ## How it was found
 
@@ -35,8 +35,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

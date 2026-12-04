@@ -25,7 +25,7 @@ paths:
   - "infra/stacks/email-service/index.ts"
   - "infra/stacks/email-service/s3-cloudfront-distribution.ts"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(email): download email attachments in the desktop and mobile apps
@@ -34,45 +34,24 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Email attachments failed to download on desktop, iOS, and Android.
 
 ## Root cause
 
-Email attachment downloads failed in every native app (desktop, iOS, Android) and worked on the web. Prod traces for `email.download_attachment` over 29 days: web 232 ok / 0 errors; desktop 0 / 10; iOS 0 / 21; Android 0 / 5.
-
-The chip asks the email service for a signed URL on the attachments CloudFront distribution. Unlike `link-sharing` (`location[-dev].macro.com`), the email attachments distribution had no `*.macro.com` alias and used its raw `*.cloudfront.net` domain. In Tauri, `platformFetch` sends external hosts through `tauri-plugin-http`, whose capability scope allows `https://*.macro.com` and the S3 buckets, not `*.cloudfront.net`, so every native attachment fetch was refused locally before being sent.
-
-In addition, `downloadEmailAttachment` called `downloadFile` directly instead of `createFileDownload`, bypassing iOS native file export / Web Share handling.
-
-Task: https://macro.com/app/task/01a21355-c0eb-7960-9f5f-de9564b862cc
+The attachment CDN returned URLs outside the Tauri HTTP capability scope. `downloadEmailAttachment` also bypassed the shared native file export path.
 
 ## Fix
 
-```
-chip ─▶ GET /email/attachments/{id} ─▶ signed URL on email-attachments[-dev].macro.com
-     ─▶ fetchPresignedBlobWithProgress (platformFetch)
-          ├─ native apps: tauri-plugin-http (allowed by existing https://*.macro.com scope)
-          └─ web: browser fetch (CloudFront ResponseHeadersPolicy answers ACAO: *)
-     ─▶ startFileDownload (createFileDownload) ─▶ browser download / native iOS & Android save
-```
+The attachment CDN gains hostnames covered by the existing native capability. `attachment-action-adapter.ts` passes `emailAttachmentDownloadSource` through `startFileDownload` to use the shared transport and native export handling.
 
 ## How it was found
 
-_not recorded_
+Production traces showed successful web downloads and failures on every native platform sampled.
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `apps/web/src/features/email-message/attachment-action-adapter.test.ts`
-- `apps/web/src/lib/core/component/FileDownload/browser-test/download.browser.e2e.ts`
-- `apps/web/src/lib/core/component/FileDownload/browser-test/main.tsx`
-- `apps/web/src/lib/core/util/createFileDownload.test.ts`
-- `apps/web/src/lib/queries/email/attachment-download.test.ts`
-- `apps/web/tests/email-e2e/ledger/manifest/thread.ts`
-- `apps/web/tests/email-e2e/ledger/proofs.tsv`
-- `apps/web/tests/email-e2e/states-thread-attachments.spec.ts`
+`apps/web/src/lib/queries/email/attachment-download.test.ts`, `src/lib/core/util/createFileDownload.test.ts`, and `apps/web/tests/email-e2e/states-thread-attachments.spec.ts` cover the download path.
 
 ## Prior art
 
-_not recorded_
+None found.

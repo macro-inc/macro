@@ -8,7 +8,7 @@ crates:
 paths:
   - "apps/web/src/features/block-md/component/MarkdownPopup.tsx"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(md): non-block way of mountign floating menu
@@ -21,11 +21,11 @@ _not recorded_
 
 ## Root cause
 
-_not recorded_
+`MarkdownPopup` relied on `blockElementSignal` to locate the floating menu's mounting and measurement context.
 
 ## Fix
 
-_not recorded_
+`MarkdownPopup.tsx` resolves the portal scope from the editor root and observes its bounds. This allows positioning when the editor is mounted outside a block.
 
 ## How it was found
 
@@ -33,8 +33,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

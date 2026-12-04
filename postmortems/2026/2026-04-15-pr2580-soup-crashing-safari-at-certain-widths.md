@@ -7,7 +7,7 @@ crates: []
 paths:
   - "js/app/packages/app/component/split-layout/utils/createHeaderCollapser.ts"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix: soup crashing safari at certain widths
@@ -16,15 +16,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Soup could crash at certain widths in Safari.
 
 ## Root cause
 
-_not recorded_
+`createHeaderCollapser` reevaluated layout in resize-observer microtasks and could switch repeatedly near the collapse threshold.
 
 ## Fix
 
-_not recorded_
+The resize observer schedules one evaluation per animation frame. `createHeaderCollapser.ts` adds a 2 px overflow tolerance and requires 12 px of extra space before expanding an item.
 
 ## How it was found
 
@@ -32,8 +32,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

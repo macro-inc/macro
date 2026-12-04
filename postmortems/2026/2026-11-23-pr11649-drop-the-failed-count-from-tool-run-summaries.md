@@ -22,7 +22,7 @@ paths:
   - "docs/agent-guide/ai-chat.md"
   - "docs/agent-guide/channels.md"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(agents): drop the failed count from tool run summaries
@@ -31,23 +31,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Settled tool runs in channel replies and agent sessions showed a red failure tally even when the agent recovered.
 
 ## Root cause
 
-A settled run of agent tool calls read **Used N tools · N failed**, with the count in the failure color. It showed in channel replies and in the agent session view. Agents routinely retry a failed call and recover, so the red count read as if the reply itself had failed and drew the eye when nothing was wrong.
-
-Task: MACRO-6279
+The summary components counted failed calls separately and rendered the count as a failure suffix.
 
 ## Fix
 
-- `agent-activity/components/activity-summary.tsx` (channel replies) and `block-agent/ui/ToolGroup.tsx` (session view) now show only **Used N tools**. Each failed step keeps its own **Failed** or **Timed out** label once the run is opened.
-- Removed the failure tally that only fed that suffix: the `failed` sum in `AgentMessage.tsx`, `failures` in `views/code-execution-record.ts`, and `programFailures` with its test in `state/code-execution.ts`.
-- Updated unit tests, the `activity.browser.e2e.ts` settled-row assertion (and dropped its narrow-row check, which only guarded the suffix), the debug Gallery and progress playground, `browser-test/README.md`, and the channels and AI chat agent guides.
-
-Proved by running the updated unit and browser tests against main's source (they fail on the red count) and the branch (85/85 unit, 4/4 browser), plus recorded main-vs-branch runs of both summary rows in Chromium: https://claude.ai/artifact/GS9W5xqfewgtg3aEfwSi27
-
-Reviewed took 1 round with gpt-6.2-sol. Verdict: approved
+Remove the suffix from `activity-summary.tsx` and `ToolGroup.tsx` and delete the tally from the execution state. Expanded steps still show their individual failure or timeout status.
 
 ## How it was found
 
@@ -55,15 +47,8 @@ _not recorded_
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `apps/web/src/features/agent-activity/agent-activity.test.tsx`
-- `apps/web/src/features/block-agent/browser-test/README.md`
-- `apps/web/src/features/block-agent/browser-test/activity.browser.e2e.ts`
-- `apps/web/src/features/block-agent/component/AgentMessage.test.tsx`
-- `apps/web/src/features/block-agent/state/code-execution.test.ts`
-- `apps/web/src/features/block-agent/ui/ToolGroup.test.tsx`
+Update `apps/web/src/features/agent-activity/agent-activity.test.tsx`, `features/block-agent/component/AgentMessage.test.tsx`, and `browser-test/activity.browser.e2e.ts` for settled summaries.
 
 ## Prior art
 
-_not recorded_
+- [#10468](https://github.com/macro-inc/macro/pull/10468): It grouped execution steps into the tool summaries.

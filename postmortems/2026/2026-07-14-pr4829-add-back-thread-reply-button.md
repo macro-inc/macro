@@ -8,7 +8,7 @@ crates:
 paths:
   - "apps/web/src/features/channel/Thread/ChannelThread.tsx"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(mobile): add back thread reply button
@@ -17,15 +17,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+The channel thread reply button was hidden in unified input mode.
 
 ## Root cause
 
-_not recorded_
+`ChannelThread` required `!isUnifiedInputMode()` in the reply-button visibility condition.
 
 ## Fix
 
-_not recorded_
+`ChannelThread.tsx` removes the unified-mode check. The reply action can appear in either input mode when the remaining conditions pass.
 
 ## How it was found
 
@@ -33,8 +33,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

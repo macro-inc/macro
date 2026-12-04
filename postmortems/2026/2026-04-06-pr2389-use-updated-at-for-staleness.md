@@ -12,7 +12,7 @@ paths:
   - "rust/cloud-storage/memory/src/outbound/pg_memory_repo.rs"
   - "rust/cloud-storage/memory/src/outbound/pg_memory_repo/test.rs"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(memory): use updated_at for staleness
@@ -21,15 +21,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+AI memory regenerated on every message after the original record aged out.
 
 ## Root cause
 
-_not recorded_
+The memory service calculated staleness from `MemoryRecord.created_at`, which does not reflect later refreshes.
 
 ## Fix
 
-Fix memory regenerating on every message 🤑
+Read and order by `updated_at` in `pg_memory_repo.rs` and return it on `MemoryRecord`. Use that timestamp for the age calculation in `memory/src/domain/service.rs`.
 
 ## How it was found
 
@@ -37,8 +37,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+`memory/src/outbound/pg_memory_repo/test.rs` updates `get_latest_includes_updated_at` and adds `get_latest_uses_refresh_time_for_staleness`.
 
 ## Prior art
 
-_not recorded_
+None found.

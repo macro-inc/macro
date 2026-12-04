@@ -12,7 +12,7 @@ paths:
   - "js/app/tauri/src-tauri/capabilities/mobile.json"
   - "js/app/tauri/src-tauri/src/lib.rs"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix[mobile]: blank screen of death on app re-open
@@ -21,24 +21,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+The iOS app could show a blank screen after returning from the background.
 
 ## Root cause
 
-_not recorded_
+iOS could reclaim the WKWebView content process while leaving the native shell running.
 
 ## Fix
 
-When the iOS app is backgrounded for 5+ minutes, iOS kills the WKWebView content process to reclaim memory. The
-  native shell stays intact, so on resume the app appears to load but renders a blank screen — the web content is gone.
-
-  This adds a heartbeat mechanism to detect and recover from this state:
-
-  1. On app resume, the Rust side emits a heartbeat_ping event to the JS context
-  2. If JS is alive, it responds by invoking heartbeat_response back to Rust
-  3. If no response arrives within 1 second, the content process is assumed dead and the webview is natively reloaded
-
-  Uses tauri-plugin-app-events for the iOS resume lifecycle hook. A generation counter prevents race conditions from rapid resume events (e.g. control center, notification shade).
+On resume, emit a heartbeat from `js/app/tauri/src-tauri/src/lib.rs` and answer from the frontend listener registered by `TauriProvider.tsx`. Reload the webview after one second without a response, using a generation counter to guard against overlapping resume events.
 
 ## How it was found
 
@@ -46,8 +37,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

@@ -23,7 +23,7 @@ paths:
   - "crates/crm/src/outbound/record_merge.rs"
   - "docs/agent-guide/crm.md"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(crm): show a person's merges in Activity, telling namesakes apart
@@ -32,20 +32,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+A CRM person's detail page did not show merge activity. Existing merge entries could also be ambiguous when the merged records had the same name.
 
 ## Root cause
 
-A merge of people writes a `record_merged` Activity entry on the person kept, but a person's page had no Activity section, so nothing on the page showed that the merge happened. Companies show theirs.
-
-The entry also names the records merged in by name alone ("merged Robin Okafor into this"). When the person merged in had the same name as the one kept, which is the usual duplicate, or as another person merged in, the entry couldn't say who was who.
+`ContactContent` did not mount the Activity panel, and the shared entity query lacked the opt-in Soup input for contacts. Merge activity used names alone.
 
 ## Fix
 
-- The person page mounts the CRM Activity section, as the company page does. The section's query looks up one entity through Soup; contacts join Soup only through their opt-in `crmContactFilter`, so the shared lookup by entity type returned no input for them and the section stayed paused. A one-contact Soup input now sits beside that lookup.
-- The merge names the records merged in when it commits. A name that the record kept or another merged record shares gets the first detail none of them shares, in parentheses: a person's primary address, then their company; a company's primary domain. For example "Robin Okafor (r.okafor@example.com)", or "Robin Okafor (Harbor Ltd)" when the two share the address, as people merged with their companies do. A name nothing tells apart stays as it is.
-
-The label is decided on the server and stored in the entry's existing `name`. There is no new GraphQL field, so a web build that deploys before the service still works, and entries written before this change keep their plain names.
+`contact-detail.tsx` mounts the Activity panel, and `entity-query.ts` uses `buildGraphqlCrmContactSoupInput` for the focused contact. The CRM merge code adds distinguishing recipient-record details to its activity text.
 
 ## How it was found
 
@@ -53,11 +48,8 @@ _not recorded_
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `apps/web/src/features/activity/queries/entity-query.test.ts`
-- `apps/web/src/lib/queries/soup/graphql/entity-input.test.ts`
+`entity-query.test.ts` and `entity-input.test.ts` cover the contact lookup. The CRM domain and repository record merge tests cover the activity entry.
 
 ## Prior art
 
-_not recorded_
+None found.

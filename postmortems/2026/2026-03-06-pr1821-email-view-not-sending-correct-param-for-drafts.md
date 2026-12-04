@@ -8,7 +8,7 @@ paths:
   - "js/app/packages/app/component/app-sidebar/soup-filter-presets.ts"
   - "js/app/packages/app/component/next-soup/soup-view/soup-view-context.tsx"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(soup): email view not sending correct param for drafts and sent
@@ -17,15 +17,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Soup's Drafts and Sent tabs could send an incorrect email view to the backend.
 
 ## Root cause
 
-_not recorded_
+The preset and view context split email view selection from the rest of the `SoupItemsQueryFilters` request data.
 
 ## Fix
 
-_not recorded_
+Put explicit `emailView` values into the relevant presets in `soup-filter-presets.ts`. Carry `SoupBody` through `soup-view-context.tsx` so the request includes the selected email view.
 
 ## How it was found
 
@@ -33,8 +33,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+- [#1513](https://github.com/macro-inc/macro/pull/1513): Earlier fix to Soup's email view parameter.

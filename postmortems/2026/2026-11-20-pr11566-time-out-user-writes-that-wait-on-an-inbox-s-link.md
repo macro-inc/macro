@@ -75,7 +75,7 @@ paths:
   - "services/email_service/src/api/email/threads/seen.rs"
   - "services/email_service/src/outbound/message_labels.rs"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(email): time out user writes that wait on an inbox's link lock
@@ -84,18 +84,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+An interactive email write could hang behind mailbox or CRM population locks and occupy a pooled connection.
 
 ## Root cause
 
-#11492 gave every `mailbox_pg` transaction a 5 s `lock_timeout`. The user-facing writes in `email_pg_repo` still lock the inbox's `email_links` row with no limit: draft saves, sends, attachments, discards, conflict resolution, transfers between inboxes, schedules, Undo send, mailbox actions and sender blocks. A CRM contact population share-locks that row for its whole transaction, and a consent backfill runs several back to back. Each of these requests conflicted with that share lock, so it hung while holding a pooled connection. Enough of them would run the email service's pool dry for every user.
+`email_pg_repo` transactions had no lock timeout and took exclusive link locks even for operations that only needed a lifecycle fence.
 
 ## Fix
 
-- **A bounded wait.** `email_pg_repo::begin` opens a transaction and runs `SET LOCAL lock_timeout = '5s'`, as `PgMailboxSync::begin` does. All 11 transactions that lock the link row use it. The limit also covers their advisory locks.
-- **A share lock where exclusion isn't needed.** The link lock in draft save, send admission, attachments, discard, resolution, transfer, scheduling and Undo send only fences the inbox's lifecycle and keeps the workers' link-then-message lock order. These now take `FOR SHARE`, which still waits for the mailbox workers and a disconnect (they lock the row exclusively) but no longer conflicts with a CRM population. User writes on one draft still serialize on its message row and on the draft-client, attempt and transfer advisory locks, which is all Gmail's saves, discards, schedules and Undo sends ever relied on. Per site, below.
-- **Two sites keep the exclusive lock.** A mailbox action's `accepted_order` is allocated under it, and the command claim runs commands with overlapping targets in that order. A share lock would let a later archive or unarchive run first. Sender policy keeps it to match the settings worker. Both now give up after 5 s behind a CRM population instead of waiting it out.
-- **A retryable error.** A lock timeout is `EmailErr::Contended` ("inbox is busy; retry the operation"), the same message as the lifecycle routes' `Contended` from #11492. The transaction rolls back, so the request is safe to repeat. `email_pg_repo` is built without the `mailbox` feature, so it checks the SQLSTATE itself (`is_lock_timeout`). The constant `LOCK_NOT_AVAILABLE` moved to the ungated `domain::models::error`.
+`email_pg_repo::begin` sets a five-second transaction lock timeout. Writes that only need lifecycle fencing use `FOR SHARE`, while lower-level locks continue to serialize conflicting draft work.
 
 ## How it was found
 
@@ -103,11 +100,8 @@ _not recorded_
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `apps/web/src/lib/service-clients/service-storage/graphql-mutation-retry.test.ts`
-- `rules/ast-grep-tests/email-link-lock-transactions-time-out-test.yml`
+`crates/email/src/outbound/email_pg_repo/test/send_attempt/lock_timeouts.rs`, the draft transfer and attachment tests, and `rules/ast-grep-tests/email-link-lock-transactions-time-out-test.yml` cover lock behavior and the transaction invariant.
 
 ## Prior art
 
-_not recorded_
+- [#11492](https://github.com/macro-inc/macro/pull/11492): Added bounded lock waits to the mailbox worker transactions.

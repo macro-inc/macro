@@ -12,7 +12,7 @@ paths:
   - "apps/web/src/lib/service-clients/service-storage/graphql-soup.ts"
   - "apps/web/src/lib/service-clients/service-storage/graphql-ws-recovery.test.ts"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(graphql): reconnect a dead GraphQL socket when the app wakes
@@ -21,26 +21,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+A phone left on an agent session overnight could miss messages after the app returned to the foreground.
 
 ## Root cause
 
-An agent session left open on a phone overnight showed none of the night's messages when the app was opened in the morning.
-
-Macro tasks:
-- MACRO-4328
-
-https://macro.com/app/task/01a1884f-0fbf-7350-abf8-b3b907a5a38d
-
-An open session follows its log over the Soup GraphQL websocket and refetches the log whenever that socket reconnects (`subscribeGraphqlSoupReconnected`). While the phone sleeps, the network can drop the connection without a close frame. On wake the socket still reads as open, and the client had no keepAlive, so graphql-ws never noticed it was dead. The subscription heard nothing, no reconnect happened, and the session never refetched. A session opened fresh was not affected, because its log query goes over HTTP.
+The GraphQL socket could stay marked open after losing its network path, and the session only refetched after reconnect.
 
 ## Fix
 
-```
-foreground / online ──► ping ──► pong within 5 s ──► keep socket
-                                  └─ no pong ──► terminate (4499, retried)
-                                                  └─► reconnect ──► sessions resync their logs
-```
+Ping on foreground or network resume and terminate a socket that fails to pong within five seconds. Make the termination retryable in `graphql-soup-websocket.ts` so reconnect drives session refetch.
 
 ## How it was found
 
@@ -48,11 +37,8 @@ _not recorded_
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `apps/web/src/lib/service-clients/service-storage/graphql-soup.test.ts`
-- `apps/web/src/lib/service-clients/service-storage/graphql-ws-recovery.test.ts`
+`service-storage/graphql-ws-recovery.test.ts` covers liveness and recovery on resume.
 
 ## Prior art
 
-_not recorded_
+- [#8030](https://github.com/macro-inc/macro/pull/8030): Implemented native GraphQL socket recovery.

@@ -8,7 +8,7 @@ paths:
   - "js/app/packages/core/component/ForwardToChannel.tsx"
   - "js/app/packages/core/component/TopBar/ShareButton.tsx"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(sharing): hide access level select for email sharing
@@ -17,15 +17,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+The email share dialog showed an access-level selector whose other levels did not apply to email.
 
 ## Root cause
 
-_not recorded_
+`ForwardToChannel.tsx` used the owner-based selector condition regardless of the entity type being forwarded.
 
 ## Fix
 
-The other access levels aren't relevant for email sharing and can be confusing to have a selector that "does nothing"
+`ShareButton.tsx` hides the selector for email and passes `view` as the initial level. `ForwardToChannel.tsx` accepts both options while retaining its defaults for other callers.
 
 ## How it was found
 
@@ -33,8 +33,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

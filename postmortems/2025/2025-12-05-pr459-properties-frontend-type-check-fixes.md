@@ -27,7 +27,7 @@ paths:
   - "js/app/packages/service-storage/generated/zod.ts"
   - "js/app/packages/service-storage/openapi.json"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix [properties-frontend] - type check fixes
@@ -36,26 +36,24 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+The frontend properties code failed type checking.
 
 ## Root cause
 
-_not recorded_
+The chat block omitted `isTask`, and the properties code duplicated entity types and request schemas locally.
 
 ## Fix
 
-fix [properties-frontend] - type check fixes
-
-will refactor out service.ts in another PR. keeping it so that i can fix the typecheck issues first.
+The chat definition supplies `isTask: false`. `PropertyDefinitionFlat` uses `EntityType`, and `service-properties/service.ts` reuses generated request schemas for the properties endpoints.
 
 ## How it was found
 
-_not recorded_
+The PR body identifies frontend type-check failures.
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

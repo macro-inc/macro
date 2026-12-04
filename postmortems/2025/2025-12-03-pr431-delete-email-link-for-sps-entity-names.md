@@ -9,7 +9,7 @@ paths:
   - "rust/cloud-storage/opensearch_client/src/name.rs"
   - "rust/cloud-storage/search_processing_service/src/process/email/remove.rs"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(sps): delete email link for SPS entity names
@@ -18,15 +18,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Disconnecting email removed non-email entity names from the user's search index.
 
 ## Root cause
 
-_not recorded_
+The email unlink handler in `search_processing_service/src/process/email/remove.rs` called `delete_entities_for_user`, whose scope covered every entity type.
 
 ## Fix
 
-_not recorded_
+The handler now calls `delete_entities_for_user_by_entity_type` with `SearchEntityType::Emails`. The new OpenSearch delete in `opensearch_client/src/delete/name.rs` scopes the operation to the user and the entity type.
 
 ## How it was found
 
@@ -34,8 +34,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

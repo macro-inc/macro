@@ -9,7 +9,7 @@ paths:
   - "js/app/packages/block-email/component/MessageContainer.tsx"
   - "js/app/packages/service-clients/service-email/client.ts"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix: email attachment pills only create a single macro entity
@@ -18,15 +18,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Opening an attachment multiple times could create multiple documents for the same attachment.
 
 ## Root cause
 
-_not recorded_
+`EmailAttachmentPill` downloaded and uploaded the attachment on every click, using the ID of that new upload to open its split.
 
 ## Fix
 
-_not recorded_
+`AttachmentPill.tsx` delegates clicks to `MessageContainer.tsx`. The container requests an attachment document ID through `getOrCreateAttachmentDocumentId` and opens the document returned by that endpoint.
 
 ## How it was found
 
@@ -34,8 +34,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

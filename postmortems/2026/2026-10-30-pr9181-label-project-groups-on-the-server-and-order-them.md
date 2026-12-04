@@ -50,7 +50,7 @@ paths:
   - "docs/agent-guide/tasks.md"
   - "static_assets/schema.graphql"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(tasks): label project groups on the server and order them by name
@@ -59,23 +59,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Task groups organized by Project could show Loading or raw IDs as scrolling remounted list headers, board columns or Gantt groups.
 
 ## Root cause
 
-Grouping tasks by Project labeled each group with its initiative id. Status and priority groups carry option ids the client already knows, but a project's name lives on another entity, so every header, Gantt group, and board column resolved it with its own authorized identity query. A virtualized list remounts those components on every scroll, so each scroll issued the identity requests again and the labels fell back to "Loading…" while they answered: on a large list grouped by Project, 18 s of scrolling issued 31 `InitiativeIdentity` requests and flipped headers to "Loading…" 42 times. Project groups also sorted by id, so their order looked random, and the board spelled its empty column differently from the list.
+Grouped responses carried initiative IDs, so each mounted consumer fetched the authorized project label independently.
 
 ## Fix
 
-The server knows which initiatives the viewer can read, so it names each project group where it builds the group, and the client's local grouping projection carries that name through optimistic moves the same way it already mirrors membership. The identity query stays only as the fallback for a group the server has not named yet.
-
-```
-GroupSoup / grouped REST ─► project keys ─► project_group_labels(viewer, keys)
-                                             (access-checked initiative read)
-        bin.label / group meta label = initiative name, or the key when unreadable
-client ─► normalized cache ─► local grouping projection keeps each bin's label
-       ─► header / Gantt / board: label ≠ key ? show it : identity read
-```
+Resolve readable project names in the grouped backend response and sort by name with No Project last. Preserve labels in the local grouping projection and use identity lookup only for groups still labeled by key.
 
 ## How it was found
 
@@ -83,18 +75,8 @@ _not recorded_
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `apps/web/src/features/tasks-view/browser-test/project-grouping.tsx`
-- `apps/web/src/features/tasks-view/queries/task-board-queries.test.ts`
-- `apps/web/src/lib/queries/database-sql/graphql-source.test.ts`
-- `apps/web/src/lib/queries/soup/graphql/create-grouped-soup-live-query.test.ts`
-- `apps/web/src/lib/queries/soup/graphql/grouped-local-projection.test.ts`
-- `apps/web/src/lib/queries/soup/graphql/grouped-projection.test.ts`
-- `apps/web/src/lib/queries/soup/grouped/api.test.ts`
-- `crates/databases_sql/src/test_support.rs`
-- `crates/soup/src/inbound/axum_router/tests.rs`
+Add project grouping coverage in `crates/soup/src/outbound/pg_soup_repo/grouping/test/project.rs` and `crates/graphql_initiative/src/test/soup.rs`. Update cached grouping tests in `lib/queries/soup/graphql/grouped-local-projection.test.ts` and board tests in `features/tasks-view/queries/task-board-queries.test.ts`.
 
 ## Prior art
 
-_not recorded_
+- [#8983](https://github.com/macro-inc/macro/pull/8983): Added grouping tasks by the Project property.

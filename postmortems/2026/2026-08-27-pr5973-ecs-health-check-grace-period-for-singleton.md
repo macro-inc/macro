@@ -7,7 +7,7 @@ crates: []
 paths:
   - "infra/stacks/agent-harness-service/agent_harness_service.ts"
 severity: internal
-source: backfilled
+source: enriched
 ---
 
 # fix(agent-harness): ECS health-check grace period for singleton deploys
@@ -16,15 +16,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Singleton agent harness replacements could fail ECS health checks before startup completed.
 
 ## Root cause
 
-_not recorded_
+The service had no health-check grace period, and its HTTP listener started after database, AWS configuration and JWT setup. The load balancer could fail the target before it bound.
 
 ## Fix
 
-Huge TODO here, but agent harness service is a singleton that takes 2-3 minutes to deploy and the healthchck isn't long enough. We will make it scale horizontally SOON.
+Set `healthCheckGracePeriodSeconds` to 120 in `agent_harness_service.ts`. This gives the replacement task time to start accepting HTTP checks.
 
 ## How it was found
 
@@ -32,8 +32,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

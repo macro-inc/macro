@@ -19,7 +19,7 @@ paths:
   - "apps/web/src/features/projects/views/project-tasks-list.tsx"
   - "docs/agent-guide/tasks.md"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(projects): keep the Tasks header on screen at phone width
@@ -28,31 +28,24 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+At phone widths, the project Tasks header could cut off New task and push Add existing tasks out of view when search was open.
 
 ## Root cause
 
-_not recorded_
+Both action buttons kept text labels, and `project-task-search.tsx` kept the open input from shrinking.
 
 ## Fix
 
-On a phone the project Tasks header ran past the right edge: at 390px New task was cut off, and with search open Add existing tasks and New task were off screen up to 430px. On phones (touch, under 640px) both actions now collapse to icon buttons named with `aria-label`, the open search field narrows when the row runs out of room, and the loading skeleton draws the two actions as circles; tablets and desktop are unchanged, and a new Playwright fixture renders the real row at 320–430px phone widths, a tablet and desktop. Moving New task into the floating create pill, as CRM record tabs do, would need a desktop/mobile view split under the device-composition rule, which the larger rework of this header in #10534 already does, so this keeps both actions in place until that lands.
+The project Tasks actions switch to accessible icon buttons on phones, and the search field can shrink. `project-skeletons.tsx` matches the compact action sizes.
 
 ## How it was found
 
-_not recorded_
+The PR records overflow at 390 pixels and with search open up to 430 pixels.
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `apps/web/src/features/projects/browser-test/tasks-header/fixture.tsx`
-- `apps/web/src/features/projects/browser-test/tasks-header/index.html`
-- `apps/web/src/features/projects/browser-test/tasks-header/playwright.config.ts`
-- `apps/web/src/features/projects/browser-test/tasks-header/stubs.tsx`
-- `apps/web/src/features/projects/browser-test/tasks-header/tasks-header.browser.e2e.ts`
-- `apps/web/src/features/projects/browser-test/tasks-header/vite.config.ts`
+`apps/web/src/features/projects/browser-test/tasks-header/tasks-header.browser.e2e.ts` exercises the real header at phone, tablet, and desktop widths.
 
 ## Prior art
 
-_not recorded_
+None found.

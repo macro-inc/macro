@@ -7,7 +7,7 @@ crates: []
 paths:
   - "infra/stacks/bulk-upload/upload-extractor-lambda-handler.ts"
 severity: internal
-source: backfilled
+source: enriched
 ---
 
 # fix(iac): bulk upload lambda permissions
@@ -16,15 +16,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Pulumi showed the bulk-upload extractor role's permissions drifting out of sync.
 
 ## Root cause
 
-_not recorded_
+`UploadExtractorLambdaHandler` managed policies through both the role's `managedPolicyArns` and a separate `RolePolicyAttachment` for the upload bucket.
 
 ## Fix
 
-The permissions on the upload_extractor role were becoming out of sync in pulumi due to using both `managedPolicyArns` and manually attaching roles to the permission. `managedPolicyArns` behave much better in pulumi for being in sync.
+In `upload-extractor-lambda-handler.ts`, add the upload bucket policy to the role's managed policy list and declare dependencies on both policies. Remove the separate bucket attachment and the queue-specific Lambda invoke permission.
 
 ## How it was found
 
@@ -32,8 +32,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

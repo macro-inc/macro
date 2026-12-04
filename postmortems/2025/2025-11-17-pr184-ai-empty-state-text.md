@@ -7,7 +7,7 @@ crates: []
 paths:
   - "js/app/packages/core/component/AI/component/AIChatEmptyState.tsx"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix (ai): empty state text
@@ -16,15 +16,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+The AI chat empty state showed a misspelling of “questions” in its helper text.
 
 ## Root cause
 
-_not recorded_
+The helper text in `AiChatEmptyState` in `js/app/packages/core/component/AI/component/AIChatEmptyState.tsx` contained the misspelling in its string literal.
 
 ## Fix
 
-_not recorded_
+`AiChatEmptyState` replaces the helper text. The new copy describes searching files, emails, and channels.
 
 ## How it was found
 
@@ -32,8 +32,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

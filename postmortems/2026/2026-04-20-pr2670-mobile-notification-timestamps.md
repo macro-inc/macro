@@ -9,7 +9,7 @@ paths:
   - "js/app/packages/entity/src/extractors-notification/notification-timestamp.tsx"
   - "js/app/packages/entity/src/utils/timestamp.ts"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix[mobile]: notification timestamps
@@ -22,11 +22,11 @@ _not recorded_
 
 ## Root cause
 
-_not recorded_
+The mobile notification stack rendered the entity timestamp and reserved a fixed-width time column.
 
 ## Fix
 
-_not recorded_
+Render `NotificationTimestamp` for the stack in `mobile-notification-stacks.tsx` and use an automatically sized time column. Add a condensed relative timestamp option and select it on mobile.
 
 ## How it was found
 
@@ -34,8 +34,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

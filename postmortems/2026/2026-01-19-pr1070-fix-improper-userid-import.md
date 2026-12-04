@@ -7,7 +7,7 @@ crates: []
 paths:
   - "js/app/packages/block-channel/component/BaseInput.tsx"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(userId): fix improper userId import
@@ -20,11 +20,11 @@ _not recorded_
 
 ## Root cause
 
-_not recorded_
+`block-channel/component/BaseInput.tsx` imported `useUserId` from the GraphQL client.
 
 ## Fix
 
-_not recorded_
+Switch the `useUserId` import to `queries/auth/user-info`. The channel composer now uses the auth query's user-ID hook.
 
 ## How it was found
 
@@ -32,8 +32,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

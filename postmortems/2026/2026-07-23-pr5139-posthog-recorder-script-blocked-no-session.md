@@ -10,7 +10,7 @@ paths:
   - "apps/web/src/lib/analytics/analytics.ts"
   - "services/analytics-proxy/src/index.ts"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(analytics): posthog recorder script blocked, no session recordings sometimes
@@ -19,15 +19,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+When the analytics recorder script was blocked, session recording did not start.
 
 ## Root cause
 
-_not recorded_
+The analytics SDK requested its default recorder asset name.
 
 ## Fix
 
-_not recorded_
+Rewrite that script request to the `runtime.js` proxy alias in `analytics.ts`. Resolve the alias to the recorder asset in `services/analytics-proxy/src/index.ts`.
 
 ## How it was found
 
@@ -35,8 +35,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

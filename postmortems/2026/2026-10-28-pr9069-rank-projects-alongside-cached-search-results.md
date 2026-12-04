@@ -21,7 +21,7 @@ paths:
   - "docs/agent-guide/media/mentions/project-ranking-phone.png"
   - "docs/agent-guide/navigation.md"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(mentions): rank projects alongside cached search results
@@ -30,19 +30,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Matching project results appeared behind cached documents and tasks in the mention menu even when the project name was a closer match.
 
 ## Root cause
 
-Project mentions were appended behind cached document and task results, leaving relevant projects buried even when their names matched the query closely.
+The menu appended project results after cached document results before choosing preview rows.
 
 ## Fix
 
-- Rank loaded mention sources together before selecting preview rows, using a shared FreshSort configuration for name relevance, viewed recency, brevity, and type/name boosts.
-- Share the configuration across desktop and phone menus while retaining People pinning, pagination, and broader cache/server matches.
-- Cover ranking and project-chip insertion with unit and desktop/phone composer browser regressions, and document where ranking is tuned.
-
-Desktop and phone composer proof uses synthetic search results and the existing static mention renderer:
+Combine the loaded entity sources before ranking with `MENTION_RANKING_CONFIG` in `mention-ranking.ts`. Share the ranking with desktop and phone menus while keeping People pinning.
 
 ## How it was found
 
@@ -50,15 +46,8 @@ _not recorded_
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `apps/web/src/features/channel/Input/browser-test/mention-ranking.browser.e2e.ts`
-- `apps/web/src/features/channel/Input/browser-test/mention-ranking.html`
-- `apps/web/src/features/channel/Input/browser-test/mention-ranking.tsx`
-- `apps/web/src/lib/core/component/LexicalMarkdown/component/menu/MentionsMenu/hooks/useEntityMention.test.ts`
-- `apps/web/src/lib/core/component/LexicalMarkdown/component/menu/MentionsMenu/utils/mention-ranking.test.ts`
-- `apps/web/src/lib/core/component/LexicalMarkdown/component/menu/MentionsMenu/utils/mobileSort.test.ts`
+Add `mention-ranking.test.ts` and extend `useEntityMention.test.ts`. `mention-ranking.browser.e2e.ts` checks desktop and phone ordering and project chip insertion.
 
 ## Prior art
 
-_not recorded_
+None found.

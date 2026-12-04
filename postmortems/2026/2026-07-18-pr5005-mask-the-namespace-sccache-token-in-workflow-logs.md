@@ -8,7 +8,7 @@ paths:
   - ".github/workflows/preview-fly.yml"
   - "tooling/xtask/crates/xtask_workflows/src/workflows/steps.rs"
 severity: ci
-source: backfilled
+source: enriched
 ---
 
 # fix(ci): mask the Namespace sccache token in workflow logs
@@ -17,24 +17,24 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+The preview CI workflow printed an exported cache credential in subsequent step environment dumps.
 
 ## Root cause
 
-_not recorded_
+The generated cache setup exported dynamic credentials before registering them for masking, so the workflow runner did not automatically redact them.
 
 ## Fix
 
-_not recorded_
+`preview-fly.yml` and its generator in `xtask_workflows/src/workflows/steps.rs` mask values for token, secret, and password keys before exporting the environment. Ordinary settings remain visible in logs.
 
 ## How it was found
 
-_not recorded_
+The credential appeared in workflow step environment logs.
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

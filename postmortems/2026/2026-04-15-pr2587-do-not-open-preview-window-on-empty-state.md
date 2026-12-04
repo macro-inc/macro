@@ -7,7 +7,7 @@ crates: []
 paths:
   - "js/app/packages/app/component/next-soup/soup-view/soup-view.tsx"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(preview): do not open preview window on empty state
@@ -16,15 +16,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+The Soup preview pane could open when the list had no focused item.
 
 ## Root cause
 
-_not recorded_
+In `soup-view.tsx`, the preview pane layout and rendering were gated by preview state without requiring an entity to preview.
 
 ## Fix
 
-_not recorded_
+The preview now checks `soup.focus.item()` when setting the split layout and deciding whether to render the pane. An empty view has no active preview.
 
 ## How it was found
 
@@ -32,8 +32,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

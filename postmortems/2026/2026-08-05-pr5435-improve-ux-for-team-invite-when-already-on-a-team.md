@@ -9,7 +9,7 @@ paths:
   - "apps/web/src/features/team-invitations/TeamInviteAcceptance.tsx"
   - "apps/web/src/lib/queries/team/teams.ts"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(teams): improve ux for team invite when already on a team
@@ -18,15 +18,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Opening a team invitation could show “Invite Not Found” even when the signed-in user had already joined a team.
 
 ## Root cause
 
-_not recorded_
+`TeamInviteAcceptance.tsx` used the missing-invite branch without looking up existing membership after invitations had loaded.
 
 ## Fix
 
-- Team invite view shows if you are already on a team when you go to load a team invite
+`useCurrentTeamQuery` accepts an enable condition. The invitation screen runs it for a signed-in user only after a successful invitation lookup finds no match and displays the existing team when found.
 
 ## How it was found
 
@@ -34,8 +34,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

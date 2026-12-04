@@ -10,7 +10,7 @@ paths:
   - "apps/web/src/lib/core/component/TopBar/ShareButton.tsx"
   - "docs/agent-guide/ai-chat.md"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(sharing): separate names in participant tooltips
@@ -19,17 +19,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Participant names in a group conversation's Share tooltip ran together, and its shortened name did not make the full list available from the keyboard.
 
 ## Root cause
 
-Group conversation names in the Share dialog's People with access section ran together in a wide tooltip because HTML collapsed the newline separators.
+`GroupChannelLabel` in `ShareButton.tsx` joined names with newlines that HTML collapsed and used a nonfocusable span.
 
 ## Fix
 
-- Separate participant names with commas and wrap them in a compact tooltip.
-- Make the shortened group name keyboard-focusable so the full names are available without a mouse.
-- Document the tooltip behavior in the web guidance and agent-session guide.
+`GroupChannelLabel` joins names with commas and displays them in a compact wrapping tooltip. The shortened name can receive focus so keyboard users can open the tooltip.
 
 ## How it was found
 
@@ -37,8 +35,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

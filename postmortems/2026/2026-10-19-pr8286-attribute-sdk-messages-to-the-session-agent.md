@@ -94,7 +94,7 @@ paths:
   - "services/authentication_service/src/api/jwt/macro_api_token.rs"
   - "services/scheduled_action/src/inbound/axum_router/test.rs"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(code-mode): attribute SDK messages to the session agent
@@ -103,18 +103,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Code-mode SDK posts appeared in channels under the owner's name instead of the session agent.
 
 ## Root cause
 
-Code mode sends SDK requests with an owner token, so channel messages appear to come directly from the owner. They should carry the same agent sender and requesting-user attribution as the existing AI send tool.
+The owner credential carried the user's authority without the authenticated session agent's sender identity.
 
 ## Fix
 
-- Sign the authenticated session's agent identity into code-mode owner tokens and preserve it through API-token exchange.
-- Retain user authentication for existing SDK endpoints; new message posts use the agent identity with the owner's permissions and organization. Reads, edits, deletions, and reactions keep the caller's existing authority.
-- Reuse the existing bot sender and `triggered_by` presentation without changing the SDK send API or UI.
-- Cover signed claims, custom session agents, user-only policy compatibility, header spoofing, and denied message access. Update existing auth fixtures and code-mode documentation.
+Sign the agent identity into the code-mode credential and retain it through token exchange. Use it for new channel message attribution while preserving the owner's permissions and the requesting-user attribution.
 
 ## How it was found
 
@@ -122,16 +119,8 @@ _not recorded_
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `crates/bots/src/inbound/axum_router/tests.rs`
-- `crates/bots/src/inbound/channel_webhook_router/tests.rs`
-- `crates/crm/tests/pipelines.rs`
-- `crates/documents/src/inbound/axum_router/tests.rs`
-- `crates/entity_access/src/inbound/axum_extractors/test_support.rs`
-- `crates/macro_auth/src/middleware/decode_jwt/agent_test.rs`
-- `crates/projects/src/inbound/axum_router/tests.rs`
+Update `crates/agent_code_mode/src/domain/service/test.rs` and the auth and posting tests for signed claims, custom agents, and denied or spoofed requests.
 
 ## Prior art
 
-_not recorded_
+None found.

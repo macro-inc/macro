@@ -8,7 +8,7 @@ paths:
   - "docs/guides/consolidate-agent-services.md"
   - "infra/stacks/agent-harness-service/Pulumi.prod.yaml"
 severity: internal
-source: backfilled
+source: enriched
 ---
 
 # fix(agent-harness): configure production deployment provider
@@ -17,20 +17,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Routine production agent harness deployments lacked a checked-in provider credential.
 
 ## Root cause
 
-Normal production harness deployments need the Doppler provider credential
-in the checked-in stack configuration. The one-time cutover also exposed
-recovery and deletion-order requirements that must remain documented.
+`Pulumi.prod.yaml` did not specify the Doppler provider credential needed by the harness stack.
 
 ## Fix
 
-- Persist the encrypted production Doppler provider credential.
-- Verify full ECS networking and target attachments after a rollback.
-- Preview and retire the refresh Lambda before removing its cleanup role
-  and security group, waiting for its network interfaces to disappear.
+The stack configuration adds an encrypted Doppler credential. `docs/guides/consolidate-agent-services.md` records rollback networking checks and the order for retiring the refresh Lambda and its dependencies.
 
 ## How it was found
 
@@ -38,8 +33,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

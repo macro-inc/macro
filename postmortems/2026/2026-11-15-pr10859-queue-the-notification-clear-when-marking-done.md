@@ -11,7 +11,7 @@ paths:
   - "apps/web/src/features/next-soup/actions/make-mark-done-action.ts"
   - "apps/web/src/lib/i18n/locales/en/entity-actions.ts"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(desktop): queue the notification clear when marking done offline
@@ -20,30 +20,24 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Marking an email thread done offline queued the archive but left its notifications uncleared after reconnect.
 
 ## Root cause
 
-_not recorded_
+The entity-wide notification operation in `graphql-done-operation.ts` depended on a live server response and had no durable offline path.
 
 ## Fix
 
-When you marked an email thread done while offline, the archive was queued and sent after reconnect, but the entity-wide notification clear (`UpdateNotificationsForEntity`) needs a live server answer, so it failed and was never retried. Now, when the server can't be reached, the notifications the client knows about are marked done through the ID-scoped `UpdateNotifications` write. That write goes through the durable mutation queue and is sent again on reconnect, and Undo reverses the same IDs. When every row was marked done and only the notification clear failed, the toast now says the notifications couldn't be cleared, replacing "1 of 1 … Some changes could not be saved."
-
-Fixes https://github.com/macro-inc/macro/issues/10857
-
-Online behavior doesn't change: the entity write still runs first and still records the exact server IDs for Undo. A server refusal still fails as before. One known limit offline: the IDs written are the ones in the local cache, so a notification already marked done on another device can reopen if you press Undo.
+When the server is unreachable, the operation writes known notification IDs through the durable ID-scoped mutation queue. Undo reverses the same IDs, and the action reports a specific notification-clear failure when appropriate.
 
 ## How it was found
 
-_not recorded_
+A report and unit reproduction showed that the entity write failed without queueing the known IDs.
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `apps/web/src/features/next-soup/actions/graphql-done-operation.test.ts`
+`apps/web/src/features/next-soup/actions/graphql-done-operation.test.ts` covers the offline fallback.
 
 ## Prior art
 
-_not recorded_
+- [#7391](https://github.com/macro-inc/macro/pull/7391): Earlier immediate GraphQL Done and Undo behavior.

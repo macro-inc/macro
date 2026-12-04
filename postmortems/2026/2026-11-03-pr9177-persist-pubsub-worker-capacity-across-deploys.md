@@ -11,7 +11,7 @@ paths:
   - "infra/stacks/email-service/Pulumi.prod.yaml"
   - "infra/stacks/email-service/pubsub_workers.ts"
 severity: internal
-source: backfilled
+source: enriched
 ---
 
 # fix(email): persist pubsub worker capacity across deploys
@@ -20,18 +20,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Deploying the email workers could reset capacity to five tasks during a backfill recovery.
 
 ## Root cause
 
-Email worker deployments can reset capacity to a hardcoded desired count of five, undoing operational scaling during backfill recovery.
+The email-service stack used a hardcoded desired count instead of the intended stack capacity.
 
 ## Fix
 
-- Read the desired ECS task count and autoscaling bounds from required Pulumi stack configuration, rejecting malformed, nonpositive, fractional, or inconsistent values.
-- Pin production to 8 tasks and retain dev's desired count of 1 with autoscaling bounds of 1–2.
-- Document that per-task concurrency comes from Doppler: 24 backfill workers per task gives 192 at steady state across 8 tasks. Rolling deployments can temporarily overlap old and new tasks. These tasks also consume other email queues and own database connection pools.
-- Document that recovery capacity persists until the stack values are lowered; an empty queue does not trigger scale-down.
+The stack reads desired task count and autoscaling bounds from required configuration. It validates that all three values are positive integers and that the desired count is within bounds.
 
 ## How it was found
 
@@ -39,8 +36,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

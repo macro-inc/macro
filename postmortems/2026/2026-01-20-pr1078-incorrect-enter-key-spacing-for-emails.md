@@ -7,7 +7,7 @@ crates: []
 paths:
   - "js/app/packages/block-email/util/prepareEmailBody.ts"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(email): incorrect enter key spacing for emails
@@ -16,17 +16,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+A line started with Enter in the email composer had paragraph spacing in the outgoing email.
 
 ## Root cause
 
-_not recorded_
+`prepareEmailBody.ts` kept consecutive composer paragraphs as separate `p` elements in the exported HTML.
 
 ## Fix
 
-This PR fixes the issue with there being different spacing compared to Gmail and Superhuman when pressing enter in the input to create a new line. 
-
-We introduce a `flattenConsecutiveParagraphs` function and call it within `prepareEmailBody` to remove consecutive paragraphs and replace with line breaks. This mimics the behavior of Gmail where consecutive text is just separated by a line break instead of a new node
+`prepareEmailBody` calls `flattenConsecutiveParagraphs` on the parsed body. The helper groups adjacent paragraphs into a single `div`, moves their contents into it, and adds line breaks between nonempty paragraphs and their successors.
 
 ## How it was found
 
@@ -34,8 +32,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

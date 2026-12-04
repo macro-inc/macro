@@ -30,7 +30,7 @@ paths:
   - "crates/search_service/src/outbound/operator_names/test.rs"
   - "docs/agent-guide/search.md"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(search): find calendar events by organizer with from: and author:
@@ -39,52 +39,24 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Calendar searches with `from:` or `author:` could return no events and present the operators as plain text.
 
 ## Root cause
 
-Beside a calendar type (`type:calendar`, `type:event`, `type:meeting` and their plurals), `from:` and `author:` found nothing, and nothing said why. `from:` applied only to channels, calls and email, and `author:` only to documents and tasks. Next to a calendar type, both stayed plain words matched against event titles, and the Search field drew them as plain text.
-
-On dev, for an account with 498 events in scope, each of these returned 0 events:
-
-- `type:calendar from:me`
-- `type:meeting from:me`
-- `author:me type:event`
-- `type:calendar from:<an organizer's address>`
-
-`from:me` alone returned messages and calls, but no events.
+The operator kind rules excluded calendar events, so those terms did not become organizer filters.
 
 ## Fix
 
-On a calendar event, `from:` and `author:` both name who organized it, by address.
-
-```
-type:meeting from:me
-  read_search_operators   from: reaches CALENDAR -> an organizer group
-  operator names          me -> addresses of the caller's own inboxes (one email_links read)
-  calendar event filter   organizer_email in { those addresses, lowercased }
-  no words                list the organizer's events (no title clause)
-```
-
-What each value means:
-
-- **An address** stays itself.
-- **A person's name** becomes the addresses of the people it resolves to.
-- **`me`** becomes every address of the caller's own connected inboxes, the way Mail reads `from:me`. Inboxes delegated to the caller are not theirs and are left out.
-
-An organizer with no word lists their events, the way a sender alone lists messages. The web mirror reads the same rules, so the Search field marks these operators and sends the search instead of holding it for a word.
+Include calendar in the operator parser and highlighting. Resolve organizers for the backend query and index organizer fields for calendar event matching.
 
 ## How it was found
 
-_not recorded_
+Development queries with calendar type and organizer terms returned no results despite events being in scope.
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `apps/web/src/features/next-soup/core/search-operators.test.ts`
-- `apps/web/src/features/next-soup/soup-view/filters-bar/search-operator-highlight.test.ts`
+Update operator parsing and highlighting tests and calendar query coverage in `opensearch_client/src/search/calendar_events/test.rs` and `search_service/src/api/search/search_operators/test.rs`.
 
 ## Prior art
 
-_not recorded_
+None found.

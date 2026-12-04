@@ -8,7 +8,7 @@ paths:
   - "js/app/packages/app/component/EmailAuth.tsx"
   - "js/app/packages/core/email-link/index.ts"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(email): need to call init always to set link
@@ -17,19 +17,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Connecting email or signing up could leave the email service without a link even after single sign-on succeeded.
 
 ## Root cause
 
-_not recorded_
+The email linking refactor assumed single sign-on created the email service link, but the link is created by `emailClient.init`.
 
 ## Fix
 
-This was my mistake. I made an incorrect assumption when refactoring email linking logic. I was assuming that email links got created during sso login in both fusion auth and email service, but it turns out `emailClient.init` creates the link in email_service.
-This pr changes it so on connect & on signup we try to call `emailClient.init` and properly check the error for a `400` if it already exists to not panic.
-
-
-Unrelated: seems like error codes aren't being properly propogated from email client rn.
+Update `app/component/EmailAuth.tsx` and `core/email-link/index.ts` to attempt initialization on connect and signup. Classify a 400 as `AlreadyInitialized` and continue the callback successfully when that result is returned.
 
 ## How it was found
 
@@ -37,8 +33,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

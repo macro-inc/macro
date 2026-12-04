@@ -13,7 +13,7 @@ paths:
   - "apps/web/tests/calendar-team/browser.ts"
   - "docs/agent-guide/calendar.md"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(calendar): say what each team sharing level shares
@@ -22,15 +22,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Calendar settings said teammates could see events through Event details even though the team overlay had been removed.
 
 ## Root cause
 
-_not recorded_
+The option descriptions in `team-sharing-settings.tsx` still described the old visible calendar surface.
 
 ## Fix
 
-Since the team calendar overlay went away no screen shows a teammate's events, yet the Event details option still said "Teammates see your events". Each Share with teammates option now says what it actually shares (busy time and untitled time off; time off titles plus event details for teammates' agents; nothing), its description moves to an i18n key since the phone settings page is translated, and the calendar docs page gets a Team sharing section.
+Move the descriptions into the calendar translations and describe the actual sharing for each level, including out-of-office titles and agent access. Add the same explanation to the calendar help page.
 
 ## How it was found
 
@@ -38,10 +38,8 @@ _not recorded_
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `apps/web/tests/calendar-team/browser.ts`
+`apps/web/tests/calendar-team/browser.ts` checks the revised Busy blocks and Event details descriptions.
 
 ## Prior art
 
-_not recorded_
+None found.

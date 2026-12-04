@@ -13,7 +13,7 @@ paths:
   - "crates/databases/src/domain/service/test/casts.rs"
   - "docs/AGENT_GUIDE/databases.md"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(databases): mark current column types and hide impossible conversions
@@ -22,17 +22,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+The database column type menu could miss the current-type checkmark and offer conversions that could not convert any populated cell.
 
 ## Root cause
 
-_not recorded_
+The menu compared raw types and the cast policy did not filter out wholly unconvertible targets.
 
 ## Fix
 
-Change type now checks the current column kind, including numeric selects, tags, multi-valued entity references, and relations. Choosing the checked item makes no write. Conversions that cannot convert any nonempty cell are omitted; empty columns remain convertible and partially convertible columns keep their existing preview flow.
-
-Validation: 14 Rust cast tests, 11 frontend menu tests, full frontend TypeScript, `just check`, and five review lenses passed. Chromium confirmed the numeric multi-select checkmark, absent Date option, and no mutation when choosing the current item. Conversion policy remains in the databases domain service; authorization boundaries are unchanged.
+Normalize numeric and tag selects and compare relation targets in `column-type-menu.tsx`. Make selecting the current type a no-op and omit impossible conversions through the database cast policy.
 
 ## How it was found
 
@@ -40,10 +38,8 @@ _not recorded_
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `apps/web/src/features/block-database/components/column-type-menu.test.tsx`
+Add menu and domain tests in `apps/web/src/features/block-database/components/column-type-menu.test.tsx` and `crates/databases/src/domain/service/test/casts.rs`.
 
 ## Prior art
 
-_not recorded_
+None found.

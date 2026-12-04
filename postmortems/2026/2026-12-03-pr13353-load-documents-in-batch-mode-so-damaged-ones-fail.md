@@ -13,7 +13,7 @@ paths:
   - "services/convert_service/src/process/convert.rs"
   - "services/convert_service/src/process/test.rs"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(convert): load documents in batch mode so damaged ones fail fast
@@ -22,26 +22,24 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Some damaged Word files stayed pending as conversion retries hung until their worker deadlines.
 
 ## Root cause
 
-Some Word files never convert because LibreOffice stops to ask a question nobody answers. When it loads a damaged package (a truncated `.docx`, one missing `[Content_Types].xml` or `_rels/.rels`, or a `.doc` that is really a partial zip), it opens its "repair this file?" dialog and waits. The conversion child has no one to answer, so it sits until the timeout kills it (30 s for a PDF export, 120 s for a legacy upgrade), the message comes back five minutes later and hangs again, and the file stays pending. About half of the conversions that hang on both attempts look like this.
+LibreOffice's normal document load could open a repair dialog in an unattended child. No one dismissed it, so the process waited until killed.
 
 ## Fix
 
-LibreOfficeKit's `documentLoadWithOptions` takes load options, and `Batch=true` tells LibreOffice to cancel the dialogs it would open in the child from then on, so a damaged package fails right away with `loadComponentFromURL returned an empty reference`. The bindings only exposed the plain `documentLoad`, so macro-inc/rs-libreoffice-bindings#1 adds `Office::load_document_with_options`, and the conversion child calls it with `Batch=true`.
-
-On the service's runtime image, the five damaged files hang until a 30 s timeout without the change and fail in about 0.6 s with it. Valid files are unaffected: three sample `.docx` and `.doc` files convert to identical output either way, and the existing `.doc`, `.xls` and `.ppt` upgrade and export tests pass.
+`process/convert.rs` uses the new load-with-options binding and sets batch mode. LibreOffice cancels the dialog and the conversion reports the damaged package immediately.
 
 ## How it was found
 
-_not recorded_
+On the service image, five damaged files timed out before the fix and failed in about 0.6 seconds with it.
 
 ## Prevention
 
-_not recorded_
+`services/convert_service/src/process/test.rs` updates conversion coverage.
 
 ## Prior art
 
-_not recorded_
+None found.

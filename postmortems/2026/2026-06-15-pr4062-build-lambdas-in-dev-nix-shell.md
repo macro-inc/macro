@@ -7,7 +7,7 @@ crates: []
 paths:
   - "flake.nix"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(nix): build lambdas in dev nix shell
@@ -16,15 +16,17 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Local Lambda builds in the Nix dev shell could fail while compiling the TLS dependency.
 
 ## Root cause
 
-_not recorded_
+The default `aws-lc-sys` compiler path rejected the Zig compiler wrapper used by the
+Lambda build.
 
 ## Fix
 
-_not recorded_
+`flake.nix` adds Zig, cargo-zigbuild, CMake, and NASM to the dev shell. It selects the
+CMake builder for `aws-lc-sys` to match the Lambda derivations.
 
 ## How it was found
 
@@ -32,8 +34,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

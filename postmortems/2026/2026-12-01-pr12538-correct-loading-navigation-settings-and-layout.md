@@ -97,7 +97,7 @@ paths:
   - "docs/agent-guide/calendar.md"
   - "rules/ast-grep/tsx-no-device-composition.yml"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(calendar): correct loading, navigation, settings and layout
@@ -106,30 +106,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Calendar navigation remounted the live calendar, fast touch scrolling could outrun previews, and loading and loaded Agenda rows differed in size. Drawer focus could also move already visible fields.
 
 ## Root cause
 
-Agenda loading did not match loaded rows, and Month reserved overflow space across entire weeks. Drawer focus moved visible fields, pointer interactions showed focus rings, and calendar settings used inconsistent controls.
-
-Navigation recreated the live calendar and swapped differently sized previews into place. Fast touch momentum could outrun laid-out frames. Desktop header and sidebar controls also lacked consistent hierarchy and pane-width behavior.
+Navigation swapped differently sized frames, and the Agenda skeleton and Month overflow used independent layout measurements. The focus handler scrolled visible fields.
 
 ## Fix
 
-- Use shared Agenda skeleton parts at loaded row geometry and budget Month overflow per day, including host-only resizing.
-- Reveal only covered drawer fields; retain component-owned keyboard focus without pointer/touch rings.
-- Compose inline phone settings from existing sheet and composer parts, removing the three generic inline wrappers. Share event clock controls with every availability time field.
-- Direction-lock horizontal wheel paging while preserving vertical trackpad scrolling and quiet native settlement.
-- Render exactly one real grid per recycled pager slot, retaining each FullCalendar engine for date changes and event loading. Replace engines only at view-type boundaries and remove all projected-grid and geometry-sharing code. Switch commands immediately with a cancellable 140ms slide/fade, honoring reduced motion.
-- Keep all seven real frames laid out and clamp touch overshoot while extending pages and prefetch during motion. Stabilize selection and option identities so navigation does not reset unchanged calendar options.
-- Bound floating composers to the visible calendar pane using library flip/shift and collision padding.
-- Remove mini-calendar event dots and occurrence reads, retaining date and range markers.
-- Restore pinned occurrence identity through split entry-state captors, retaining pending restoration until unpin or authoritative deletion.
-- Compact phone Month and Week events with existing text tokens and shared overflow measurements.
-- Nest calendar accounts and team member calendars with shared sidebar branches. Persist disclosures and bounded member choices; reuse the assignee people picker with stable ordering while open. Omit upcoming content when no teammates are chosen.
-- Honor the selected week start in Week, Month, mini-calendar, and Agenda ranges.
-- Use one navigation-first desktop header with pane-width collapse, the existing Booking links dropdown before view controls, no disabled-search lane, and matching loading geometry. Keep phone header composition unchanged.
-- Extend existing regression suites and update calendar guidance.
+Reuse Agenda geometry and size Month overflow per day. Retain the live calendar through navigation, improve touch frame handling, and scroll only to reveal covered inputs.
 
 ## How it was found
 
@@ -137,23 +122,8 @@ _not recorded_
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `apps/web/src/components/app/split-layout/utils/focusPopoverInput.test.ts`
-- `apps/web/src/components/date-time-range/time-input.test.tsx`
-- `apps/web/src/components/ui/components/SnapPager/SnapPager.test.ts`
-- `apps/web/src/features/calendar-view/calendar-view.test.tsx`
-- `apps/web/src/features/calendar-view/components/CalendarSidebar.test.tsx`
-- `apps/web/src/features/calendar-view/components/Header.test.tsx`
-- `apps/web/src/features/calendar-view/views/mobile/calendar-settings-page.test.tsx`
-- `apps/web/src/features/calendar/availability/CopyAvailabilityDialog.test.tsx`
-- `apps/web/src/features/calendar/components/CalendarPagerContext.test.tsx`
-- `apps/web/src/features/calendar/components/CalendarViewContext.test.tsx`
-- `apps/web/src/features/calendar/components/EventContent.test.tsx`
-- `apps/web/src/features/calendar/hooks/use-calendar-occurrence-data.test.tsx`
-- `apps/web/src/features/calendar/hooks/use-team-ooo.test.tsx`
-- `apps/web/src/lib/fullcalendar-solid/FullCalendar.test.tsx`
+Updated calendar layout, drawer focus, and pager cases in `calendar-view.test.tsx`, `focusPopoverInput.test.ts`, and `SnapPager.test.ts`.
 
 ## Prior art
 
-_not recorded_
+None found.

@@ -34,7 +34,7 @@ paths:
   - "services/email_service/src/outbound/mailbox_init.rs"
   - "services/email_service/src/outbound/mailbox_init/test.rs"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(email): back off Outlook subscriptions Graph keeps refusing
@@ -43,39 +43,24 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Outlook subscription upkeep repeatedly retried provider refusals on a fixed short interval even while polling still synced mail.
 
 ## Root cause
 
-Subscription upkeep (the Graph change-notification subscription each Outlook mailbox gets) retried a failed run after a fixed delay, with no count and no backoff: 5 minutes after a 403, 30 seconds after a 404 or a Graph 5xx. Graph repeats some refusals every time, so in production:
-
-- a mailbox whose `POST /subscriptions` Graph refuses with 403 `ExtensionError`, while every mail, calendar and contacts call for it works, has asked Graph every 5 minutes since it connected;
-- a mailbox whose every call answers 404 (the subscription create answers 404 `ExtensionError`) asks every 30 seconds;
-- renewals and creates that hit Graph 5xx retry every 30 seconds.
-
-Both mailboxes still sync by polling: a subscription only brings notifications, and every folder stream polls about every 2 minutes. Nothing showed that a mailbox was left on polling alone.
-
-Why Graph refuses the first mailbox is not known: our logs keep Graph's error code (`ExtensionError`), never its message, which can quote addresses. Reading the message needs a Graph call on that mailbox.
+`watches.rs` did not persist the failed-run count, so each Graph refusal or transient failure reused the same delay.
 
 ## Fix
 
-```
-upkeep run fails  -> failures += 1, wait 30 s * 2^(failures - 1)
-                     capped at 30 min (Graph 5xx, no answer)
-                     or 12 h (403, 404, any other 4xx: Graph repeats it)
-throttled / token -> own delay, failures unchanged
-run works         -> failures = 0, next renewal in 12 h
-reconnect, rebind, lifecycle event (revision bump) -> failures = 0, due now
-```
+Track failures in `email_mailbox_watch_work` and use them in `upkeep_retry` for bounded backoff. Reset failures on a new revision and report the count in subscription health and tracing.
 
 ## How it was found
 
-_not recorded_
+The PR body records production mailboxes receiving recurring 403 or 404 responses on the fixed retry cadence.
 
 ## Prevention
 
-_not recorded_
+Update mailbox watch and Outlook subscription tests for backoff and reset behavior.
 
 ## Prior art
 
-_not recorded_
+None found.

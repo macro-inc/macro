@@ -7,7 +7,7 @@ crates: []
 paths:
   - "js/app/packages/core/component/Properties/component/panel/PropertyLabel.tsx"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(tasks): remove hard dependency on blockId in PropertyLabel
@@ -16,20 +16,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+`PropertyLabel` required a block context even when rendered in the create-task menu.
 
 ## Root cause
 
-_not recorded_
+`PropertyLabel.tsx` called `useBlockId` unconditionally, although only one action used the ID.
 
 ## Fix
 
-I accidentally added a `useBlockId` in my previous pr not knowing this was used outside of md-block labels.
-
-Switched it to use `useMaybeBlockId` and just return on the one blockId requiring feature, which you can't access from create task menu anyway.
-
-
-Would be nice if this was fully decoupled from the block however.
+Switched to `useMaybeBlockId`. The action that needs a block ID now exits early when the component is rendered outside a block.
 
 ## How it was found
 
@@ -37,8 +32,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

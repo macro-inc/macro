@@ -107,7 +107,7 @@ paths:
   - "js/app/packages/core/comments/Thread.tsx"
 paths_total: 187
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(ui): upgrade tailwind syntax
@@ -124,7 +124,7 @@ _not recorded_
 
 ## Fix
 
-_not recorded_
+`js/app/package.json` upgrades Tailwind and its Vite plugin to 4.2.4. Components including `BetaTooltip.tsx`, `CustomCursorTest.tsx`, and `EntityModal.tsx` migrate utility syntax for z-index, custom properties, and pixel offsets.
 
 ## How it was found
 
@@ -132,8 +132,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+- [#2836](https://github.com/macro-inc/macro/pull/2836): Earlier cleanup of Tailwind warnings in overlapping UI files.

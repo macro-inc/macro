@@ -9,7 +9,7 @@ paths:
   - "apps/web/src/features/agents-view/components/ChatComposer.lexical.test.tsx"
   - "apps/web/src/features/agents-view/components/ChatComposer.tsx"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(desktop): stop the agent composer rewriting itself mid-send on Enter
@@ -18,25 +18,24 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Sending an agent composer message with Enter could log a Lexical read-only property error.
 
 ## Root cause
 
-Fixes Desktop Factory issue df-49: Agent composer throws 'Attempted to assign to readonly property' (Lexical) when sending with Enter
+Clearing the host draft inside the Enter command ran the draft-sync effect. Its editor read committed the in-flight update and froze the selection just before a caret update mutated it.
 
 ## Fix
 
-Sending cleared the host draft inside Lexical's Enter command, so the composer's draft effect replaced the editor contents there: its `editor.read()` committed and froze the in-flight update, and the caret update that followed mutated the frozen selection. The effect now skips the draft the composer clears itself while sending (the editor is cleared right after).
+`ChatComposer.tsx` skips the draft effect for the host clear initiated by that send. The composer clears the editor immediately afterward through its normal path.
 
 ## How it was found
 
-_not recorded_
+The new test reproduced the production stack at `Point.set` and `placeCaretAfterDraft`.
 
 ## Prevention
 
-- **Run after the fix (passes):** `/home/eric/state/factories/desktop-factory/log/fixes/df-49/evidence/after-unit-test.log`: the same test passes: the prompt is sent, the draft and editor are empty, and no Lexical error is reported. `/home/eric/state/factories/desktop-factory/log/fixes/df-49/evidence/after-agents-view-and-builder-suites.log`: 407 tests in `src/features/agents-view` and `LexicalMarkdown/builder` pass.
-- **Checks:** `just check`, `bunx vitest run src/features/agents-view src/lib/core/component/LexicalMarkdown/builder`, apps/web `tsc` (only 3 errors, all in untouched test files: platformFetch.test.ts and backfill-contract.test.ts).
+`apps/web/src/features/agents-view/components/ChatComposer.lexical.test.tsx` covers Enter using the real Lexical editor.
 
 ## Prior art
 
-_not recorded_
+None found.

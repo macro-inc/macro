@@ -29,7 +29,7 @@ paths:
   - "rust/cloud-storage/properties_service/src/api/properties/options/delete.rs"
   - "rust/cloud-storage/properties_service/src/api/swagger.rs"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(properties): tag deletion cascade + atomic option delta endpoints
@@ -38,15 +38,20 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+After someone deleted a tag, saving tags on an affected entity could return HTTP 400.
+Concurrent updates to the same document could also overwrite each other.
 
 ## Root cause
 
-_not recorded_
+Option deletion left the ID in stored entity values, and the tag picker sent a
+replacement array derived from its local snapshot.
 
 ## Fix
 
-Deleting a tag/option now strips its id from every entity value that referenced it (in the same transaction as the delete), fixing the 400 on the next set-value PUT that echoed the dead id. Also adds atomic add/remove-option endpoints for multi-select values so concurrent tag edits to the same doc merge instead of clobbering each other, and switches the tag picker to use them.
+`rust/cloud-storage/properties/` removes references in the option deletion transaction
+and adds row-locked add and remove operations for individual selections.
+`js/app/packages/property/src/tags/useDocTags.ts` uses the new delta mutations so
+concurrent edits can merge.
 
 ## How it was found
 
@@ -54,8 +59,9 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+`rust/cloud-storage/properties/src/domain/test.rs` and `src/outbound/test.rs` add
+service and repository coverage for the changed option operations.
 
 ## Prior art
 
-_not recorded_
+None found.

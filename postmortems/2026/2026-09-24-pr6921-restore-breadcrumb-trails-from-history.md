@@ -16,7 +16,7 @@ paths:
   - "apps/web/src/features/drive-view/route.tsx"
   - "docs/AGENT_GUIDE/surfaces.md"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(drive): restore breadcrumb trails from history
@@ -25,7 +25,7 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Drive detail navigation could show stale or inappropriate breadcrumb trails after using history or opening items from lists and favorites.
 
 ## Root cause
 
@@ -33,7 +33,7 @@ _not recorded_
 
 ## Fix
 
-Start list and favorite selections with fresh trails while preserving nested detail navigation. Use canonical document routes and live names when rendering breadcrumbs.
+Start from a fresh trail for list and favorite selections while preserving nested detail navigation. Use canonical document routes and resolve current breadcrumb labels with `useItemRawName` in `EntityDetailBreadcrumbItem.tsx`.
 
 ## How it was found
 
@@ -41,11 +41,8 @@ _not recorded_
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `apps/web/src/components/app/split-layout/tests/activity-registration.test.tsx`
-- `apps/web/src/components/app/split-layout/tests/layoutManager.test.ts`
+Update split history test fixtures in `components/app/split-layout/tests/activity-registration.test.tsx` and `layoutManager.test.ts`.
 
 ## Prior art
 
-_not recorded_
+None found.

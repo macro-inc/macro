@@ -12,7 +12,7 @@ paths:
   - "apps/web/src/features/agents-view/views/NewChatPage.tsx"
   - "apps/web/src/features/home/home-agent-composer.tsx"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(agents): persist new-conversation drafts on the Agents page
@@ -21,28 +21,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Unsent Agents workspace text and attachments could disappear after entering a session and returning or after reload.
 
 ## Root cause
 
-Unsent Agents new-conversation text and attachments did not come back after
-opening a session and returning, or after a reload. Home already restored
-its prompt. MACRO-4685.
+`AgentsView` held the draft in a local signal, and `NewChatPage` did not persist attachments when its parent owned the text draft.
 
 ## Fix
 
-The Agents workspace now writes the composer through the same localStorage
-store New conversation and the mobile composer already use. NewChatPage
-keeps attachments in that store even when a parent owns the text draft.
-Home files stay on a separate key.
-
-```
-type → persist(text, files)
-leave Agents / open a session → page unmounts
-return / reload → read the same keys
-```
-
-An empty launcher seed no longer overwrites a saved draft.
+`AgentsView.tsx` uses `createPersistedComposerDraft`, and `NewChatPage.tsx` persists attachments for the known account. Home uses its own attachment key, and empty launcher seeds no longer overwrite saved drafts.
 
 ## How it was found
 
@@ -50,10 +37,8 @@ _not recorded_
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `apps/web/src/features/agents-view/views/NewChatPage.test.tsx`
+`NewChatPage.test.tsx` adds composer draft persistence coverage.
 
 ## Prior art
 
-_not recorded_
+- [#6850](https://github.com/macro-inc/macro/pull/6850): Fixed draft persistence in Home and New conversation.

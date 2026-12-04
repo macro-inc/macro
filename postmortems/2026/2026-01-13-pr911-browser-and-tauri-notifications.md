@@ -15,7 +15,7 @@ paths:
   - "js/app/packages/tauri/src/PushNotification.tsx"
   - "js/app/packages/tauri/src/navigation.ts"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix browser and tauri notifications
@@ -24,15 +24,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Browser and native iOS notification clicks did not reliably open and scroll to the targeted channel message or thread.
 
 ## Root cause
 
-_not recorded_
+Notification navigation used the old channel query keys, and the channel message list could handle a missing target before push-opened data finished hydrating.
 
 ## Fix
 
-Fixed notification navigation for browser and native ios notifications so channel message + thread targets reliably open/scroll
+The notification callers now use the channel URL constants. `NotificationRoute.tsx` and `notification-navigation.ts` resolve notification IDs and open their targets, and `MessageList.tsx` briefly retries a missing message lookup during hydration.
 
 ## How it was found
 
@@ -40,8 +40,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+- [#527](https://github.com/macro-inc/macro/pull/527): Fixed target-message navigation into a channel from another surface.

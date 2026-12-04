@@ -13,7 +13,7 @@ paths:
   - "apps/web/src/lib/analytics/posthog.tsx"
   - "docs/AGENT_GUIDE/channels.md"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(channels): hide unavailable tags and apply rollout updates
@@ -22,19 +22,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+The channel rail showed disabled tagging actions while labels were unavailable. Mounted consumers could also miss feature flag rollout changes.
 
 ## Root cause
 
-_not recorded_
+The create menu checked the flag without checking label availability, and rollout updates did not propagate to mounted flag consumers.
 
 ## Fix
 
-Channel tag creation showed disabled actions while label data was loading or unavailable, and mounted feature-flag consumers did not react to later PostHog rollout updates.
-
-Show the ordinary channel creation action until tagging is enabled and its label list is available. Apply subsequent rollout updates immediately and dismiss open label dialogs when the flag turns off. Normal channel and DM navigation remains available.
-
-Validation: 30 channel/navigation tests, 4 PostHog regression tests, 2 label-query tests, TypeScript checking, and `just check`. Chromium checks cover the full rail with mocked external services: flag off/on, pending/failed/successful labels, live rollout changes, normal navigation, and dialog dismissal/reopening.
+Gate the tagging menu on both flag and label readiness in `ChannelLabelRows.tsx`. Make rollout updates reactive and scope label dialogs to an owner disposed when the flag turns off.
 
 ## How it was found
 
@@ -42,11 +38,8 @@ _not recorded_
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `apps/web/src/features/channels-view/components/rail/ChannelLabelRows.test.tsx`
-- `apps/web/src/lib/analytics/posthog.test.tsx`
+Add menu behavior coverage in `ChannelLabelRows.test.tsx` and rollout update coverage in `lib/analytics/posthog.test.tsx`.
 
 ## Prior art
 
-_not recorded_
+None found.

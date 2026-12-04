@@ -11,7 +11,7 @@ paths:
   - "apps/web/src/features/email-thread/primitives/email-thread-state.test.ts"
   - "apps/web/src/features/email-thread/primitives/thread-navigation.test.ts"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(email): keep same-second messages in a thread in stored order
@@ -20,15 +20,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+An open email thread could show messages from the same second in reverse storage order or reorder them as pages arrived.
 
 ## Root cause
 
-_not recorded_
+The comparator returned equality for same-second timestamps and for some mixed received and sent timestamps, retaining descending server page order on ties.
 
 ## Fix
 
-Messages in an open thread are sorted by their provider time, which can have whole-second precision. Messages from the same second compared equal and kept the order of the server's pages, which puts the later-stored message first, and a draft with only a sent time compared inconsistently with received mail, so the order depended on how the messages arrived. The thread now sorts by the same time the server pages by, then by id (storage order), so same-second messages keep one order whatever order they arrive in, and it agrees with the server's pages. Storage order is the order Macro fetched the messages, which is not always conversation order (same-second messages fetched in one batch can still show a reply above its parent); ordering by reply headers is left out. Test fixtures that relied on input order for equal times now give each message its own time.
+Sort in `selectThreadMessages` by the shared message time and break ties by the stored ID. This gives pagination and optimistic messages a consistent chronological order.
 
 ## How it was found
 
@@ -36,12 +36,8 @@ _not recorded_
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `apps/web/src/features/email-thread/core/thread-messages.test.ts`
-- `apps/web/src/features/email-thread/primitives/email-thread-state.test.ts`
-- `apps/web/src/features/email-thread/primitives/thread-navigation.test.ts`
+Add ordering cases in `features/email-thread/core/thread-messages.test.ts` and update thread state and navigation tests.
 
 ## Prior art
 
-_not recorded_
+None found.

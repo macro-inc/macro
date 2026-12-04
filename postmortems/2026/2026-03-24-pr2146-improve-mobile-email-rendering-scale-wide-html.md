@@ -11,7 +11,7 @@ paths:
   - "js/app/packages/block-email/component/MessageList.tsx"
   - "js/app/packages/block-email/component/TopBar.tsx"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(email): improve mobile email rendering — scale wide HTML, tighten spacing
@@ -20,25 +20,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Wide HTML emails overflowed or clipped on mobile.
 
 ## Root cause
 
-_not recorded_
+In `EmailMessageBody.tsx`, the rendered message body used overflow scrolling without scaling to the available width.
 
 ## Fix
 
-- **Scale wide HTML emails on mobile**: Emails with HTML content wider than the viewport now scale down to fit using CSS `zoom`. Prevents horizontal overflow/clipping of rich HTML emails
-- **Tighten subject-to-message spacing**: Reduced the gap between the email subject line and the first message on both desktop and mobile.
-- **Smaller mobile subject font**: Reduced the mobile subject heading from `text-3xl` to `text-2xl` for better proportions on small screens.
-- **Hide subject from mobile top bar**: The email subject no longer populates the top navigation bar on mobile, since it's already shown inline.
-- **Collapse header icon**: Replaced the X icon in the expanded message header with a caret-up icon, matching the caret-down used to expand.
-- **Tighten 'to' spacing in message header**: Reduced padding around the 'to' text between sender and recipients.
-
-Before:
-
-
-After:
+Measure the expanded message body against its host and set CSS `zoom` when the content is wider. Reapply the sizing after host resizing and image loads. Tighten subject and header spacing and omit the redundant mobile top-bar subject.
 
 ## How it was found
 
@@ -46,8 +36,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

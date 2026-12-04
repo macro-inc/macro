@@ -60,7 +60,7 @@ paths:
   - "services/document_storage_service/src/main.rs"
   - "services/document_storage_service/src/outbound/mod.rs"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix: close initiative access and lifecycle gaps
@@ -73,15 +73,11 @@ _not recorded_
 
 ## Root cause
 
-_not recorded_
+Initiative operations applied inconsistent authorization for task assignment and removal and did not share the same description cleanup path as documents.
 
 ## Fix
 
-Make initiatives report effective caller permissions and share with the creator's team by default. Unify task assignment, movement and removal authorization, and route description-document cleanup through the owning document service while preserving associated tasks.
-
-Macro task: `cEiKHzvtajyg6G48GtZXf`.
-
-Part 1 of 6; base: `main`.
+Compute effective caller permissions and default new initiatives to sharing with the creator's team. Unify the task membership authorization paths and route description cleanup through the document purge service while preserving associated tasks.
 
 ## How it was found
 
@@ -89,10 +85,8 @@ _not recorded_
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `crates/harnesses/src/outbound/pg_harness_repo/tests.rs`
+Update access tests under `crates/initiative/src/domain/service/test/access.rs`, `inbound/axum_router/test/access.rs`, and `outbound/pg_initiative_repo/test/access.rs`, plus document purge tests.
 
 ## Prior art
 
-_not recorded_
+None found.

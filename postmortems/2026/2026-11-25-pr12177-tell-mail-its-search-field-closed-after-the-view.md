@@ -10,7 +10,7 @@ paths:
   - "apps/web/src/components/view-shell/ListHeader.tsx"
   - "apps/web/src/features/email-view/email-search-navigation.test.tsx"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(email): tell Mail its search field closed after the view is torn down
@@ -19,28 +19,32 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Leaving Mail with its search field open could fail to commit the split navigation with a
+null-read error.
 
 ## Root cause
 
-Leaving Mail with its search field open still fails the navigation ("Split router could not commit a navigation", `Cannot read properties of null (reading '1')`). When the search field unmounts, it reports closed and unfocused. Since #12040, Mail's search memos read whether the field is open. Writing to them during the teardown makes them stale while their owner is still being cleaned up. A later cleanup that reads one then disposes that owner a second time. #12105 deferred the field's release but missed this write.
+ `ListHeaderSearch` reported closed and unfocused inside its teardown. That invalidated
+Mail search memos while their owner was being cleaned up and allowed a later cleanup to
+dispose it again.
 
 ## Fix
 
-- `ListHeaderSearch` now reports closed and unfocused after the teardown that unmounts it, not during it.
-- A Mail test leaves the view with the search field open. It throws without the fix and passes with it.
+`apps/web/src/components/view-shell/ListHeader.tsx` reports closed and unfocused after
+the unmount teardown has finished. The containing view can complete its navigation
+before receiving the updates.
 
 ## How it was found
 
-_not recorded_
+A Mail regression threw when it left the view with the search field open.
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `apps/web/src/components/view-shell/ListHeader.test.tsx`
-- `apps/web/src/features/email-view/email-search-navigation.test.tsx`
+`apps/web/src/components/view-shell/ListHeader.test.tsx` verifies deferred callbacks.
+`apps/web/src/features/email-view/email-search-navigation.test.tsx` covers leaving Mail
+with search open.
 
 ## Prior art
 
-_not recorded_
+- [#12040](https://github.com/macro-inc/macro/pull/12040): Makes Mail search memos depend on the field's open state.
+- [#12105](https://github.com/macro-inc/macro/pull/12105): Defers a related search field teardown operation.

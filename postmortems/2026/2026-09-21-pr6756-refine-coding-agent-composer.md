@@ -14,7 +14,7 @@ paths:
   - "apps/web/src/features/inbox-view/components/HomeChatStart.tsx"
   - "docs/AGENT_GUIDE/ai-chat.md"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix: refine coding agent composer
@@ -31,9 +31,7 @@ _not recorded_
 
 ## Fix
 
-Make coding model selection expand the Home and Agents composer downward with a repo/branch bar above it. Keep the heading fixed, match input widths, and move attachments to a left-aligned plus button.
-
-Verified both views in the browser, focused composer tests, and `just check`.
+`ChatComposer.tsx` puts the repository and branch controls above the coding composer and uses a left-aligned plus button for attachments. `agents-view.css` and `HomeChatStart.tsx` anchor the heading so the composer expands downward in both views.
 
 ## How it was found
 
@@ -41,10 +39,8 @@ _not recorded_
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `apps/web/src/features/agents-view/components/ChatComposer.test.tsx`
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+- [#6562](https://github.com/macro-inc/macro/pull/6562): Introduced shared Home and Agents composer behavior and repository selection.

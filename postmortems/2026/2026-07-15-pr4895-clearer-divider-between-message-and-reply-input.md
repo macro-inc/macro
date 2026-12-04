@@ -8,7 +8,7 @@ crates:
 paths:
   - "apps/web/src/features/block-email/component/MessageContainer.tsx"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(email): clearer divider between message and reply input
@@ -17,15 +17,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+The email message and inline reply looked like one block, and attachment pills sat flush against the divider.
 
 ## Root cause
 
-_not recorded_
+The divider in `MessageContainer.tsx` used a low-contrast border and had no attachment-dependent top margin.
 
 ## Fix
 
-In the email thread view, the inline reply input bled into the received message above it — the divider between them used `border-edge-muted`, which is nearly invisible against the message card background, making it hard to tell where the received email ends and the reply starts.
+Use `border-ink/20` for the divider in `apps/web/src/features/block-email/component/MessageContainer.tsx`. Add top spacing when visible, draft, or forwarded attachments are present.
 
 ## How it was found
 
@@ -33,8 +33,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

@@ -9,7 +9,7 @@ paths:
   - "js/app/packages/app/component/split-layout/layoutManager.ts"
   - "js/app/packages/core/util/createControlledOpenSignal.ts"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(focus): fix focus lock interaction with launcher and popover splits
@@ -18,16 +18,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Opening a popover split from the Launcher interfered with focus restoration.
 
 ## Root cause
 
-_not recorded_
+The Launcher closed before the new popover could acquire the focus lock. The controlled-open signal also updated state before capturing the focused element.
 
 ## Fix
 
-- **fix(focus): fix focus lock interaction with Launcher and Popover splits**
-- **cleanup console.log**
+Open the popover before closing the Launcher. Acquire its lock before state changes in `layoutManager.ts` and release it through the popover's handle on close. Capture focus before updating the signal in `createControlledOpenSignal.ts`.
 
 ## How it was found
 
@@ -35,8 +34,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

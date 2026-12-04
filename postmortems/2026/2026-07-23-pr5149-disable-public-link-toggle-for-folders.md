@@ -8,7 +8,7 @@ crates:
 paths:
   - "apps/web/src/lib/core/component/TopBar/ShareButton.tsx"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(sharing): disable public link toggle for folders
@@ -17,15 +17,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+The share UI offered to enable a public folder link even though signed-out users could not open it.
 
 ## Root cause
 
-_not recorded_
+The sharing components did not treat `project` as a type where the public-link control was unavailable.
 
 ## Fix
 
-Temporarily hides the "enable public link" control in the share UI for folders (projects), since unauthed viewers can't yet use a public folder link. Gates the shared `ShareModal` (both the in-block TopBar popover and the soup-row share modal). Existing public access is untouched.
+`ShareButton.tsx` adds `project` to `isPublicLinkDisabledForItem`. Both the shared modal and mobile drawer hide the control for folders.
 
 ## How it was found
 
@@ -33,8 +33,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

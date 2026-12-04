@@ -18,7 +18,7 @@ paths:
   - "rust/cloud-storage/macro_aws_config/src/lib.rs"
   - "rust/cloud-storage/macro_aws_config/src/test.rs"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix: make image work
@@ -27,15 +27,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Image attachments could be omitted from agent input.
 
 ## Root cause
 
-_not recorded_
+The agent's user message conversion did not append image attachment parts to the provider message.
 
 ## Fix
 
-_not recorded_
+`agent/src/convert.rs` converts attachment parts into user content, including static image URLs and base64 WebP images. `attachment/src/image/base_64_image.rs` provides downscaled WebP image data.
 
 ## How it was found
 
@@ -43,8 +43,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+`agent/src/convert/test.rs` adds `user_message_with_image_url_attachment_includes_image_content` and `user_message_with_base64_image_is_sent_as_webp`.
 
 ## Prior art
 
-_not recorded_
+None found.

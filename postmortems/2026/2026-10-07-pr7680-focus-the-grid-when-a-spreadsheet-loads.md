@@ -13,7 +13,7 @@ paths:
   - "apps/web/src/features/block-spreadsheet/views/SpreadsheetEditor.tsx"
   - "docs/AGENT_GUIDE/documents.md"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(sheets): focus the grid when a spreadsheet loads
@@ -22,37 +22,30 @@ source: backfilled
 
 ## Symptom
 
-When a spreadsheet opens, A1 is highlighted, but the grid never had keyboard focus. Typing (e.g. "month") or using Sheets-style shortcuts did nothing until the user clicked a cell. `SpreadsheetEditor` already had an `autoFocus` prop, but only the browser test fixture passed it; `SpreadsheetBlock` and the spreadsheet demo did not.
+A newly opened spreadsheet highlighted A1 but did not accept typing or grid shortcuts
+until the user clicked it.
 
 ## Root cause
 
-_not recorded_
+The spreadsheet block and demo did not pass the existing `autoFocus` prop to
+`SpreadsheetEditor`.
 
 ## Fix
 
-- `SpreadsheetBlock` now passes `autoFocus={canAutofocus && !navigatedFromJK()}`. This is the same rule the markdown, database, channel and chat blocks use: no autofocus in inline previews or when the sheet was opened by J/K list navigation.
-- `SpreadsheetDemo` autofocuses unless it is shown as an inline preview.
-- The workbook loads asynchronously, so `SpreadsheetEditor` only takes focus when focus is still on the page body or on a container of the grid. A dialog (e.g. `?share=true`) or a control the user reached while the sheet was loading keeps focus.
-- Updated the spreadsheet section of `docs/AGENT_GUIDE/documents.md` and the browser-test README.
+`apps/web/src/features/block-spreadsheet/SpreadsheetBlock.tsx` and `SpreadsheetDemo.tsx`
+enable autofocus for eligible opens. `views/SpreadsheetEditor.tsx` checks where focus is
+when loading finishes so it preserves focus already moved to a dialog or another
+control.
 
 ## How it was found
 
-_not recorded_
+A delayed-load browser regression reproduced typing into the unfocused grid.
 
 ## Prevention
 
-- Added the Playwright test `browser-test/initial-focus.browser.e2e.ts`:
-  - It types `month` right after a delayed load and expects A1 = `month`, with the selection moving to A2. **This failed before the fix** (the grid was not focused) and passes after it.
-  - It focuses the "Go to cell" box while the sheet is still loading and checks that it keeps focus after load. Passes.
-- Full desktop spreadsheet browser suite, without the collaboration suite, which needs the Rust sync worker build: 49 passed, 1 failed. The failing test, `chart-types` "more chart types…", times out waiting for the "Filled radar" menu item to stop moving. It fails the same way without this change, so it was already broken.
-- `vitest run src/features/block-spreadsheet`: 711 passed.
-- `just check` passes. `tsc` type-check passes.
-
-Macro task: [sheets] Typing into the highlighted cell on load does nothing
-
-
-<div><a href="https://cursor.com/agents/bc-da45fe79-562b-4c94-b5d4-72d7cb3cf588?cursor_ref=pr_footer&cursor_cta=open_in_web"><picture><source media="(prefers-color-scheme: dark)" srcset="https://cursor.com/assets/images/open-in-web-dark.png"><source media="(prefers-color-scheme: light)" srcset="https://cursor.com/assets/images/open-in-web-light.png"></picture></a>&nbsp;<a href="https://cursor.com/background-agent?bcId=bc-da45fe79-562b-4c94-b5d4-72d7cb3cf588&cursor_ref=pr_footer&cursor_cta=open_in_cursor"><picture><source media="(prefers-color-scheme: dark)" srcset="https://cursor.com/assets/images/open-in-cursor-dark.png"><source media="(prefers-color-scheme: light)" srcset="https://cursor.com/assets/images/open-in-cursor-light.png"></picture></a>&nbsp;</div>
+`apps/web/src/features/block-spreadsheet/browser-test/initial-focus.browser.e2e.ts`
+covers immediate entry into A1 and keeping focus on a control reached during loading.
 
 ## Prior art
 
-_not recorded_
+None found.

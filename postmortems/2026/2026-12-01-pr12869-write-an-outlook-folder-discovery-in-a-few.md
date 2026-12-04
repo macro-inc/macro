@@ -17,7 +17,7 @@ paths:
   - "crates/email/src/outbound/mailbox_pg/catalog.rs"
   - "crates/email/src/outbound/mailbox_pg/test.rs"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(email): write an Outlook folder discovery in a few statements
@@ -26,26 +26,24 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Outlook folder discovery could hold the mailbox lock long enough for incoming webhooks to time out.
 
 ## Root cause
 
-Outlook folder discovery (`commit_catalog_lease`) commits under the mailbox's `email_links` row lock, which every change-notification webhook and sync write of the mailbox waits on, the webhook for at most 5 s. It reset `catalog_generation` on every folder row and then wrote two statements per folder. On mailboxes with 1,600 to 3,100 folders, production traces showed the commit holding the row 1-15 s (median about 5 s) after the Graph listing, and discovery runs every few minutes there, so webhooks for those mailboxes kept timing out.
+`commit_catalog_lease` reset folder generation values and then ran two statements per folder under the same `email_links` row lock.
 
 ## Fix
 
-- The listed folders are upserted with one `INSERT ... SELECT FROM unnest(...)` and their streams with one more, instead of two statements per folder. A folder whose parent, name, role, deletion and item count are unchanged is not rewritten (`ON CONFLICT ... DO UPDATE ... WHERE ... IS DISTINCT FROM`); before, each discovery wrote every folder row twice.
-- A folder Graph listed twice keeps its last listing, as the per-folder writes did: one statement cannot upsert a row twice.
-- Folders the discovery did not list are found by reading the mailbox's live folders and comparing them with the listing, then retired by primary key. This replaces the reset of every row's `catalog_generation` before the writes, which only existed so the old `catalog_generation <> fence` test could find them. `catalog_generation` is now written only when a folder is added or changes; nothing else reads it.
+`mailbox_pg/catalog.rs` batches folder and stream writes, skips unchanged rows, and retires folders absent from the listing. The statement count stays bounded as folder count grows.
 
 ## How it was found
 
-_not recorded_
+Production traces showed catalog commits holding the lock one to fifteen seconds on mailboxes with large folder lists.
 
 ## Prevention
 
-_not recorded_
+`crates/email/src/outbound/mailbox_pg/test.rs` adds `rediscovery_rewrites_only_changed_folders_and_retires_unlisted_ones`.
 
 ## Prior art
 
-_not recorded_
+None found.

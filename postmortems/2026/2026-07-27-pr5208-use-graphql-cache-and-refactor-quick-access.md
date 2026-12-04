@@ -20,7 +20,7 @@ paths:
   - "apps/web/src/lib/service-clients/service-storage/graphql/generated/graphql.ts"
   - "apps/web/src/lib/service-clients/service-storage/graphql/history.graphql"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(history): use graphql cache and refactor quick access
@@ -37,7 +37,7 @@ _not recorded_
 
 ## Fix
 
-_not recorded_
+Move History to a GraphQL-backed data path in `lib/queries/history/graphql.ts` and update the history query wiring. Consolidate Quick Access on `QuickAccessSource.tsx` and remove the separate GraphQL Quick Access source and selection helpers.
 
 ## How it was found
 
@@ -45,11 +45,8 @@ _not recorded_
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `apps/web/src/lib/core/context/quickAccess/record-selection-items.test.ts`
-- `apps/web/src/lib/core/context/quickAccess/record-selection-list.test.ts`
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

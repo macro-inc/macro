@@ -14,7 +14,7 @@ paths:
   - "crates/folds/agent_fold/src/domain/test/machine.rs"
   - "docs/agent-guide/ai-chat.md"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(agent-fold): place a mid-turn compaction where it landed in the reply
@@ -23,20 +23,19 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+A context-compaction divider could appear after an entire agent turn even when the
+summary finished between tool calls.
 
 ## Root cause
 
-A context summary that finishes while a tool is running (the in-memory agent starts one in the background at 60% of the window) was folded into a separate message with the next turn id. The transcript sorts by turn, so the "Context compacted" divider ended up below the whole turn: under the call that was still running, and under every step the agent took after the summary. The page and a reload showed the same wrong order, because both use the same fold.
-
-MACRO-01a17930-1576-7c66-91c2-01c6128ca780
+The agent fold put mid-turn compaction in a separate message with the next turn ID, and
+the transcript sorted by turn.
 
 ## Fix
 
-- `agent_fold`: when a turn is open, the compaction now becomes a part of that turn's agent message, placed after whatever the agent had produced when the summary landed. If the agent hasn't produced anything yet (a summary the turn waited for), the compaction starts the reply. A compaction between turns is still a message of its own.
-- The web transcript already splits a tool group at any non-tool part, so the running group now splits around the divider. The frontend didn't need to change. I added a `segmentParts` test to pin that split.
-- Tests: the incremental machine (live) and the batch fold (reload) both put the divider between the interrupted call and the next one, and give identical output. The existing compaction test asserted the old order, so I updated it.
-- Updated the agent guide (`docs/agent-guide/ai-chat.md`) to say where the divider appears.
+`crates/folds/agent_fold/src/domain/fold/control.rs` records compaction as a part at its
+current position in an open turn. An inter-turn compaction remains a separate message,
+and the existing tool grouping splits at the inserted part.
 
 ## How it was found
 
@@ -44,10 +43,11 @@ _not recorded_
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `apps/web/src/features/block-agent/state/tool-groups.test.ts`
+`crates/folds/agent_fold/src/domain/test/fold.rs` and `machine.rs` cover divider
+placement in batch and incremental folds.
+`apps/web/src/features/block-agent/state/tool-groups.test.ts` covers splitting a tool
+group at the divider.
 
 ## Prior art
 
-_not recorded_
+None found.

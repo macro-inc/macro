@@ -9,7 +9,7 @@ paths:
   - "js/app/packages/websocket/platform/tauri-websocket.ts"
   - "js/app/tauri/src-tauri/src/lib.rs"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix[tauri]: tasks and docs not loading
@@ -18,24 +18,24 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Task and Markdown files could fail to load in the Tauri client.
 
 ## Root cause
 
-_not recorded_
+`TauriWebSocketWrapper` attached its listener after the connect call resolved. Initial server messages could arrive before registration and be dropped.
 
 ## Fix
 
-[Known Tauri bug](https://github.com/tauri-apps/plugins-workspace/issues/3152), creates race condition where a websocket connection can miss initial messages, which was leading to failure to load tasks and markdown files.
+`tauri-websocket.ts` registers the IPC message handler before invoking the plugin connection. `service-sync/client.ts` also supplies the sync Origin on the affected Tauri requests.
 
 ## How it was found
 
-_not recorded_
+The PR body identifies a known Tauri WebSocket plugin race.
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+- [#873](https://github.com/macro-inc/macro/pull/873): addressed the Origin header for Tauri sync requests.

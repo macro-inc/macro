@@ -9,7 +9,7 @@ paths:
   - "apps/web/src/features/reviews-view/route.tsx"
   - "docs/AGENT_GUIDE/tasks.md"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(reviews): redirect disabled Reviews list to Tasks
@@ -18,15 +18,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Opening the Reviews list directly could show it with the Reviews feature disabled.
 
 ## Root cause
 
-_not recorded_
+In `features/reviews-view/route.tsx`, the list route did not gate rendering on the feature flag.
 
 ## Fix
 
-_not recorded_
+Wait for the flag in the Reviews route and replace the list with the Tasks route when disabled. Preserve direct review detail links.
 
 ## How it was found
 
@@ -34,8 +34,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

@@ -7,7 +7,7 @@ crates: []
 paths:
   - "rust/cloud-storage/notification_service/src/notification/send/push/generate.rs"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(notifications): use correct name for dm name
@@ -16,20 +16,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Direct-message pushes could show the recipient's own name as the sender.
 
 ## Root cause
 
-_not recorded_
+In `notification_service/src/notification/send/push/generate.rs`, the direct-message title used `channel_name`, which was resolved relative to the sending user.
 
 ## Fix
 
-`resolve_channel_name` returns a dynamic channel name for the SENDER not the RECIPIENT of the notification.
-
-Because of this Direct Message notifications show up as from the person who receives it not he who sent it.
-The name of my DM with Hutch for hutch is Teo. Because for him he is chatting with me. So it sends `channel_name` Teo.
-
-Technically this is also broken for private channels without names (dyanmic name from participants). And is filtering out the name of the `sender` but we can clean that one up later.
+Use the sender's address local part in direct-message titles. Build mention titles by channel type and omit the channel name for direct-message mentions.
 
 ## How it was found
 
@@ -37,8 +32,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

@@ -19,7 +19,7 @@ paths:
   - "js/app/packages/core/constant/PaywallState.tsx"
   - "js/app/packages/macro-entity/src/queries/project.ts"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix: project block uploaded contents appear without refresh
@@ -28,15 +28,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Files uploaded into a folder did not appear in the folder view until refresh.
 
 ## Root cause
 
-_not recorded_
+The upload completion paths in `js/app/packages/block-project/component/Block.tsx` did not invalidate the entity storage query cache.
 
 ## Fix
 
-Additionally, unified UI around "folders" not "projects"
+Both upload paths in `Block.tsx` invalidate `queryKeys.all.dss` after uploading so the cached folder contents can refresh. The change also standardizes folder terminology across the UI.
 
 ## How it was found
 
@@ -44,8 +44,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

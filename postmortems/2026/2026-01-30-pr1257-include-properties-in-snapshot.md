@@ -7,7 +7,7 @@ crates: []
 paths:
   - "js/app/packages/core/component/LexicalMarkdown/utils/snapshotMention.ts"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(ai): include properties in snapshot
@@ -16,15 +16,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Entity mention snapshots omitted entity properties.
 
 ## Root cause
 
-_not recorded_
+`js/app/packages/core/component/LexicalMarkdown/utils/snapshotMention.ts` generated snapshots without fetching property values from the properties service.
 
 ## Fix
 
-_not recorded_
+`snapshotMention.ts` maps supported block names to properties-service entity types and converts the fetched property values. It formats those values as YAML front matter in the snapshot.
 
 ## How it was found
 
@@ -32,8 +32,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

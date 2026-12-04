@@ -8,7 +8,7 @@ crates:
 paths:
   - "crates/calendar_events/src/outbound/pg.rs"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(calendar): build calendar_events without the outlook feature
@@ -17,24 +17,24 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Cloud Storage CI failed to compile the calendar crate with Postgres enabled and Outlook disabled.
 
 ## Root cause
 
-_not recorded_
+Two new `UpsertedCalendar` fields in `calendar_events/src/outbound/pg.rs` were consumed only by Outlook. In the other configuration dead code was denied.
 
 ## Fix
 
-#11523 added two `UpsertedCalendar` fields that only the Outlook discovery reads, so a build of `calendar_events` with `postgres` and without `outlook` failed on dead code under `-D warnings`. That broke the Cloud Storage check, test and build-service-bins jobs on every PR. Both fields and their initializers now exist only with the `outlook` feature.
+Both fields and their initializers are conditional on the Outlook feature. The Postgres-only build no longer includes unused fields.
 
 ## How it was found
 
-_not recorded_
+CI reported dead code under `-D warnings`.
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+- [#11523](https://github.com/macro-inc/macro/pull/11523): Added the Outlook-only fields.

@@ -7,7 +7,7 @@ crates: []
 paths:
   - "js/app/packages/app/component/GlobalHotkeys.tsx"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(analytics): same hotkey events firing too often
@@ -16,15 +16,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Repeated presses of the same shortcut generated excessive `hotkey_use` analytics events.
 
 ## Root cause
 
-_not recorded_
+The listener in `useHotkeyAnalytics` in `js/app/packages/app/component/GlobalHotkeys.tsx` tracked each invocation immediately.
 
 ## Fix
 
-_not recorded_
+Track the pressed keys with the action and keep the last-fired key identity. Debounce repeated tracking with a 250 ms scheduler.
 
 ## How it was found
 
@@ -32,8 +32,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

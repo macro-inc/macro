@@ -9,7 +9,7 @@ paths:
   - "apps/web/src/features/entity/README.md"
   - "apps/web/src/features/entity/composed/list-entity/row-end.tsx"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(email): close gaps between sent-mail hover actions
@@ -18,22 +18,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Sent-only email rows showed a gap between hover actions when Unarchive was absent.
 
 ## Root cause
 
-Sent-only email threads hide Unarchive, leaving a gap between the star and command-menu buttons because the hidden timestamp still reserves its width.
+The hidden timestamp still occupied layout space while the trailing actions were revealed.
 
 ## Fix
 
-- Remove the timestamp from layout while row actions are revealed by hover or keyboard focus.
-- Document the trailing-action spacing behavior.
-
-Before (isolated row components):
-
-
-
-After:
+The shared entity row removes the timestamp from layout while hover or keyboard focus reveals its actions. The remaining actions sit together.
 
 ## How it was found
 
@@ -41,8 +34,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

@@ -13,7 +13,7 @@ paths:
   - "apps/web/src/features/agent-interactions/components/InteractionCard.test.tsx"
   - "crates/folds/agent_fold/src/domain/test/elicitation.rs"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(agents): let a question's Other answer be typed as soon as it is chosen
@@ -22,18 +22,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Selecting Other in an agent question could leave focus on the choice control, so typing did not fill the answer and Submit stayed disabled.
 
 ## Root cause
 
-When an agent asked a multi-choice question with an "Other" option, choosing Other left the cursor on its checkbox. Typing went nowhere, and Submit stayed disabled because Other was still empty. Clicking into the Other text box didn't choose Other either.
+`ElicitationForm` did not transfer focus to the custom field when Other was chosen, and focusing that field did not select Other for single-choice questions.
 
 ## Fix
 
-- Choosing Other by its box puts the cursor in the Other text box, for single-choice and multi-choice questions.
-- Clicking into the text box selects Other on a single-choice question. On a multi-choice question, the ticked options stay until something is typed, because a typed Other answer replaces them.
-- Typing still selects Other, and arrow keys in a radio group work as before.
-- The backend needed no change: Claude's `question_N_custom` field is already folded into the question's `customField`. A new fold test pins that a multi-choice question's typed answer wins over its ticked options.
+`ElicitationForm.tsx` focuses the custom field on selection. A single-choice field activates Other on focus, while a multi-choice field replaces ticked options when text is entered.
 
 ## How it was found
 
@@ -41,11 +38,8 @@ _not recorded_
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `apps/web/src/features/agent-interactions/components/ElicitationForm.test.tsx`
-- `apps/web/src/features/agent-interactions/components/InteractionCard.test.tsx`
+`apps/web/src/features/agent-interactions/components/ElicitationForm.test.tsx` and `InteractionCard.test.tsx` cover focus and submission. `crates/folds/agent_fold/src/domain/test/elicitation.rs` verifies that the typed answer takes precedence.
 
 ## Prior art
 
-_not recorded_
+None found.

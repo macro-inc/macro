@@ -7,7 +7,7 @@ crates: []
 paths:
   - "js/app/packages/core/component/HoverCard.tsx"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix: force mount hover card open
@@ -16,15 +16,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+A parent hover card could close while a nested card stayed open.
 
 ## Root cause
 
-_not recorded_
+`HoverCard.tsx` kept the parent mounted when `nestedOpenCount()` was positive but still accepted a delayed transition to closed.
 
 ## Fix
 
-parent cards now stay truly open (not just visually mounted) as long as any child is open eliminating the race condition with close delay
+Reject close transitions when the parent has open children. Use the nested count for `forceMount` so both mount state and open state track the child lifecycle.
 
 ## How it was found
 
@@ -32,8 +32,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+- [#1282](https://github.com/macro-inc/macro/pull/1282): Moved item previews onto the shared hover card used here.

@@ -13,7 +13,7 @@ paths:
   - "apps/web/src/features/settings/connections/model.test.ts"
   - "apps/web/src/features/settings/connections/model.ts"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(connections): stop labeling Macro Connect grants as Pipedream
@@ -22,26 +22,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+The provider settings page labeled Macro Connect grants as Powered by Pipedream.
 
 ## Root cause
 
-_not recorded_
+The connection model dropped the API's provider field, leaving `capabilityFacts` to label rows by mechanism alone.
 
 ## Fix
 
-The Slack, Linear, Notion, and GitHub provider pages said "Powered by Pipedream" for every `pipedream`-mechanism row, Connect grants included. The API already sent the row's `provider`; the model dropped it.
-
-```diff
- capabilityFacts(row, macroConnectEnabled)
--  mechanism is pipedream -> "Powered by Pipedream"
-+  no row, or mechanism is pipedream
-+    flag on and (no row, or grant is connect) -> "Powered by Macro Connect"
-+    otherwise                                 -> "Powered by Pipedream"
-   native MCP -> "<account> · <scope>"
-```
-
-The gate is `useFeatureFlag(macroConnect)`, the existing `macro-connect` PostHog flag. No flag change.
+Keep the grant provider in `settings/connections/model.ts`. Use it with the existing flag in `capability-row.ts` and `PipedreamAiProvider.tsx` to show the appropriate connection label.
 
 ## How it was found
 
@@ -49,12 +38,8 @@ _not recorded_
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `apps/web/src/features/settings/connections/PipedreamAiProvider.test.tsx`
-- `apps/web/src/features/settings/connections/capability-row.test.ts`
-- `apps/web/src/features/settings/connections/model.test.ts`
+`model.test.ts`, `capability-row.test.ts`, and `PipedreamAiProvider.test.tsx` cover provider mapping and labeling.
 
 ## Prior art
 
-_not recorded_
+None found.

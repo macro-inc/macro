@@ -24,7 +24,7 @@ paths:
   - "packages/sdk/specs/email.json"
   - "services/email_service/src/api/email/links/list.rs"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(calendar): offer turn-off wherever calendar data exists
@@ -33,15 +33,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Some inboxes still had synced calendar events but offered no way to turn calendar off after their scope requirements changed.
 
 ## Root cause
 
-_not recorded_
+The settings row and calendar menu relied on current calendar permissions, which could fail even with an existing calendar account row.
 
 ## Fix
 
-The turn-off control appeared only while an inbox's recorded scopes satisfied the current capability check, so an inbox that synced under an earlier scope set — as every calendar grant made before the scopes were narrowed did — kept its events in Macro with no way to remove them. Removing calendar data now follows the data: the links list reports whether a calendar account exists for the inbox, and the settings row and the calendar view's menu both offer turn-off on that.
+Return `has_calendar_data` from the email links list and include it in the turn-off eligibility checks in `TurnOffCalendarDialog.tsx` and `Email.tsx`. The control is available for an inbox with an existing calendar account.
 
 ## How it was found
 
@@ -49,10 +49,8 @@ _not recorded_
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `apps/web/src/lib/queries/email/link.test.tsx`
+`crates/email_db_client/src/links/get/test.rs` adds `fetch_inbox_details_reports_calendar_data_from_the_account_row`. Update `link.test.tsx` for the new field.
 
 ## Prior art
 
-_not recorded_
+None found.

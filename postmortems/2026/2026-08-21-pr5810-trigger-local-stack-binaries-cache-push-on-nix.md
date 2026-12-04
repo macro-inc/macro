@@ -8,7 +8,7 @@ paths:
   - ".github/workflows/push_local_stack_binaries.yml"
   - "tooling/xtask/crates/xtask_workflows/src/workflows/push_local_stack_binaries.rs"
 severity: ci
-source: backfilled
+source: enriched
 ---
 
 # fix(local): trigger local-stack-binaries cache push on nix-support changes
@@ -17,17 +17,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Cloud environment installs compiled local stack binaries from source after a crate output hash changed.
 
 ## Root cause
 
-_not recorded_
+The workflow path filter omitted `nix-support/**`, so a hash pin changed the local binaries derivation without triggering a cache publish.
 
 ## Fix
 
-- Pinning a crate output hash in `nix-support/root-cargo-output-hashes.nix` changes the `local-stack-binaries` derivation.
-- The `Push local stack binaries` workflow's path filter did not include `nix-support/**`, so the hash pin in #5807 never republished the new closure.
-- Cloud install then compiled the five local-only binaries from source (~10 min) instead of substituting them from S3. Adding `nix-support/**` matches `deploy_on_push`.
+Add `nix-support/**` to the workflow and its definition in `tooling/xtask/crates/xtask_workflows/src/workflows/push_local_stack_binaries.rs`. Hash changes now trigger cache publication.
 
 ## How it was found
 
@@ -35,10 +33,8 @@ _not recorded_
 
 ## Prevention
 
-- [ ] After merge, confirm the workflow runs on `main` (this YAML change itself is already in the existing path filter)
-- [ ] Confirm the run pushes `.#local-stack-binaries` to the S3 cache
-- [ ] Next Cloud environment bake should substitute the local-only packages instead of building them
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+- [#5807](https://github.com/macro-inc/macro/pull/5807): Pinned the crate output hash that changed the derivation without triggering the workflow.

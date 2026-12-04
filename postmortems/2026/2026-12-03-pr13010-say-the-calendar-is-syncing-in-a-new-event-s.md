@@ -25,7 +25,7 @@ paths:
   - "apps/web/tests/email-e2e/ledger/manifest/thread.ts"
   - "apps/web/tests/email-e2e/ledger/proofs.tsv"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(calendar): say the calendar is syncing in a new event's composer
@@ -34,40 +34,24 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+The redesigned event composer lost its syncing state for a new event while the first writable calendar was importing. A nightly invitation test also expected the old date format.
 
 ## Root cause
 
-_not recorded_
+The setup replaced `EventForm` without carrying over its first-sync condition, and the invitation assertion still expected a full month name.
 
 ## Fix
 
-`createCalendarComposerSetup`, which both the standalone and agent composers use, now reads `useCalendarFirstSync` for a new event that has no calendar options. This is the same condition the old form used. The model carries it as the `calendarFirstSync` option, so `createCalendarComposer` keeps owning no queries. The shared parts react to it the way the old form did:
-
-- `ComposerSubmit` shows **Syncing your calendar…** (`role="status"`) in place of **Create event**, on desktop and in the phone sheet's footer.
-- The calendar row is hidden: the phone sheet's row, and on desktop the row inside the expanded calendar group. The collapsed desktop group shows only its reminder, busy and visibility summary, so it doesn't say **Choose calendar** with nothing to choose. It stays one button throughout, so focus on it survives the sync ending.
-- `submitWithScope` refuses while the state holds, so Enter in the title can't submit either.
-- The draft is kept, and everything comes back once the calendar arrives.
-
-The text is the string the old form and the invitation card already use, now `t('calendar.syncingCalendar')` because the composer is translated. The invitation card is not translated yet and keeps its own copy.
+New-event setup reads `useCalendarFirstSync` when no calendar options are present. The composer renders a syncing state until setup becomes available, and the invitation test uses the redesigned date format.
 
 ## How it was found
 
-_not recorded_
+Nightly full-stack email tests failed for both Gmail and Outlook.
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `apps/web/src/features/block-calendar/components/EventComposerSplit.test.tsx`
-- `apps/web/src/features/calendar/browser-test/calendar-routes.ts`
-- `apps/web/src/features/calendar/browser-test/composer.browser.e2e.ts`
-- `apps/web/src/features/calendar/browser-test/composer.tsx`
-- `apps/web/src/lib/core/component/AI/component/tool/calendar/DraftComposer.test.tsx`
-- `apps/web/tests/email-e2e/full-stack-calendar.spec.ts`
-- `apps/web/tests/email-e2e/ledger/manifest/thread.ts`
-- `apps/web/tests/email-e2e/ledger/proofs.tsv`
+`apps/web/tests/email-e2e/full-stack-calendar.spec.ts` exercises arrival of the first writable calendar and opening invitation details.
 
 ## Prior art
 
-_not recorded_
+- [#11964](https://github.com/macro-inc/macro/pull/11964): Introduced the calendar composer redesign that dropped the first-sync state.

@@ -7,7 +7,7 @@ crates: []
 paths:
   - "nix/cloud-storage.nix"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(nix): keep routine starter programs in the Rust build source
@@ -16,24 +16,24 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Nix deploy builds depending on `routine_program` failed because the compiler could not read `src/starters/inbox.ts`.
 
 ## Root cause
 
-`crates/routine_program` embeds its starter programs with `include_str!` (`src/starters/*.ts`), but the cloud storage Nix source filter drops `.ts` files. Every deploy build that depends on the crate (email-service, document-storage-service, agent-harness-service) fails with `couldn't read crates/routine_program/src/starters/inbox.ts`.
+The cloud-storage Nix source filter removed TypeScript files even though the Rust crate embedded those starter programs with `include_str!`.
 
 ## Fix
 
-Keep only `crates/routine_program/src/starters/*.ts` in the Nix source filter. Matching every `.ts` file would pull the web app's TypeScript into the Rust source hash.
+`nix/cloud-storage.nix` adds a filter for TypeScript files under `crates/routine_program/src/starters/`. The build receives the embedded inputs without bringing in unrelated web sources.
 
 ## How it was found
 
-_not recorded_
+Service deploy builds reported the missing starter path.
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

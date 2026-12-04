@@ -7,7 +7,7 @@ crates: []
 paths:
   - "rust/cloud-storage/ai_tools/src/build_context.rs"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(ai): automations config
@@ -20,13 +20,11 @@ _not recorded_
 
 ## Root cause
 
-_not recorded_
+`rust/cloud-storage/ai_tools/src/build_context.rs` declared an unused `SearchServiceUrl` environment setting.
 
 ## Fix
 
-remove unused URL
-
-Co-Authored-By: Claude Opus 4.6 (1M context) <user@example.com>
+The AI tool context drops `SearchServiceUrl` from the environment declarations. The remaining service variables stay in the context's required configuration.
 
 ## How it was found
 
@@ -34,8 +32,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

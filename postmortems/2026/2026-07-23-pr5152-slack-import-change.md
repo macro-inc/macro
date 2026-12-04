@@ -9,7 +9,7 @@ paths:
   - "crates/import/src/domain/service/prompts.rs"
   - "crates/import/src/domain/service/test.rs"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(import): slack import change
@@ -18,15 +18,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Workspace import could miss channels during discovery.
 
 ## Root cause
 
-_not recorded_
+`gather_system` in `crates/import/src/domain/service/prompts.rs` required all search calls to use non-empty queries, even for the channel listing tool.
 
 ## Fix
 
-_not recorded_
+The prompt instructs the channel importer to enumerate channels with an explicit empty query and follow pagination. Message search can rank discovered channels, and missing participant details no longer disqualify a channel in the prompt.
 
 ## How it was found
 
@@ -34,8 +34,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+`crates/import/src/domain/service/test.rs` adds a test for the explicit empty query and optional participant details.
 
 ## Prior art
 
-_not recorded_
+None found.

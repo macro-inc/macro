@@ -7,7 +7,7 @@ crates: []
 paths:
   - "js/app/packages/app/component/next-soup/soup-view/filters-bar/soup-view-search-bar.tsx"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(search): keep tab in search, hint @mention in placeholder
@@ -16,16 +16,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Pressing Tab in the left Soup search field moved focus to the right pane's search field.
 
 ## Root cause
 
-_not recorded_
+The wrapper's keydown handler never received the event because `MarkdownShell.tsx` stops propagation inside the editor.
 
 ## Fix
 
-- Tab in the soup search bar was moving focus from the left pane's search to the right pane's search. Hooking `onTab` via the Lexical builder so `preventDefault` actually lands — the wrapping `onKeyDown` never received the event because `MarkdownShell.tsx:182` calls `stopPropagation` on keydown.
-- Extend the placeholder from `"Search"` to `"Search, @mention contacts"` to surface the existing `@` mention filter.
+Register an `onTab` handler on the Lexical builder in `soup-view-search-bar.tsx` so it can prevent the default focus move. Extend the placeholder to advertise the existing contact mention filter.
 
 ## How it was found
 
@@ -33,8 +32,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

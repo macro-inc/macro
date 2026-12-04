@@ -9,7 +9,7 @@ paths:
   - "js/app/packages/channel/Call/CallControls/CallControlsDefaultAndPanelRow.tsx"
   - "js/app/packages/channel/Call/CallControls/CallControlsPanelSmallRow.tsx"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(call): noise filtering issues in noisy environments
@@ -18,15 +18,19 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Call microphone audio could carry background artifacts in noisy environments.
 
 ## Root cause
 
-_not recorded_
+The previous capture options always enabled automatic gain control, which could amplify
+residual noise, and enabled browser suppression and isolation from the same boolean used
+for suppression.
 
 ## Fix
 
-_not recorded_
+`js/app/packages/channel/Call/CallContext.tsx` separates off, browser, and Krisp modes,
+disables automatic gain control, and falls back to browser processing when Krisp is
+unavailable. Both call control layouts expose the processing mode.
 
 ## How it was found
 
@@ -34,8 +38,10 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+- [#2553](https://github.com/macro-inc/macro/pull/2553): Also adjusts noise-suppression behavior when microphone state changes.
+- [#2586](https://github.com/macro-inc/macro/pull/2586): Also changes the call noise filter.
+- [#2918](https://github.com/macro-inc/macro/pull/2918): Also changes microphone suppression in calls.

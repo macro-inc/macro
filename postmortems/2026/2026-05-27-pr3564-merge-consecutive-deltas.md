@@ -14,7 +14,7 @@ paths:
   - "rust/cloud-storage/document_cognition_service/src/api/stream/chat_message/mod.rs"
   - "rust/cloud-storage/document_cognition_service/src/api/stream/chat_message/test.rs"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(ai): merge consecutive deltas
@@ -23,7 +23,7 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Adjacent text or thinking deltas were retained as separate parts in the saved chat response.
 
 ## Root cause
 
@@ -31,7 +31,7 @@ _not recorded_
 
 ## Fix
 
-_not recorded_
+`agent/src/convert.rs` adds `merge_consecutive_parts` to combine adjacent text or adjacent thinking while preserving boundaries between different part types. The change includes the streamed chat message persistence path.
 
 ## How it was found
 
@@ -39,8 +39,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+`agent/src/convert/test.rs` covers coalescing and empty input. `document_cognition_service/src/api/stream/chat_message/test.rs` adds stream persistence coverage.
 
 ## Prior art
 
-_not recorded_
+None found.

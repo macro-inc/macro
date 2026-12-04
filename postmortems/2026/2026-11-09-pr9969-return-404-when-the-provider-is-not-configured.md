@@ -16,7 +16,7 @@ paths:
   - "packages/sdk/generated/cognition/types.gen.ts"
   - "packages/sdk/specs/cognition.json"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(web-search): return 404 when the provider is not configured
@@ -25,19 +25,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Web search and fetch returned HTTP 503 when their provider was unconfigured.
 
 ## Root cause
 
-When `TAVILY_API_KEY` is unset, `crates/web_search` fails every call with `ProviderError::NotConfigured`, and the router returned 503 for it. In agent-harness-service, `POST /cognition/web/search` and `/cognition/web/fetch` therefore showed up as HTTP server errors and made up most of the errors behind the `trace.http.server.request.errors` anomaly monitor. A missing provider key means the feature is unavailable in this deployment. It is not a server failure.
+In `web_search/src/inbound/axum_router.rs`, the error mapper grouped `NotConfigured` with throttling.
 
 ## Fix
 
-- `WebSearchError::NotConfigured` now maps to **404**. The body keeps the existing `web_search_not_configured` code, so callers can still tell this case apart. This follows the authentication service, where `MicrosoftAuthError::NotConfigured` maps to 404.
-- The router logs the refusal at `warn` instead of `error`. The service span (`web.search` / `web.fetch`, `instrument(err)`) still records it as an error event, as it already does for every other refusal the routes answer with a 4xx. Startup still logs an error once when the key is missing (`TavilyClient::from_env`).
-- Throttling stays 503 and provider failures stay 502.
-- New router test: with an unconfigured provider, both routes return 404 and the stable error body.
-- Regenerated the cognition OpenAPI spec, the web client, and the SDK types to document the 404. Updated `crates/web_search/AGENTS.md`.
+The router maps missing configuration to HTTP 404 while preserving `web_search_not_configured`. It lowers the log level and updates the generated API contracts.
 
 ## How it was found
 
@@ -45,8 +41,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+`web_search/src/inbound/axum_router/test.rs` checks that both routes return 404 with the stable error code.
 
 ## Prior art
 
-_not recorded_
+None found.

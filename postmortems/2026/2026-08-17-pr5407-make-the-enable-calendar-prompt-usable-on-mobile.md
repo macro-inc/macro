@@ -15,7 +15,7 @@ paths:
   - "apps/web/src/lib/core/component/Toast/useKeyedPersistentToasts.test.ts"
   - "apps/web/src/lib/core/component/Toast/useKeyedPersistentToasts.ts"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(calendar): make the enable-calendar prompt usable on mobile
@@ -24,19 +24,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+On mobile, the Enable Calendar prompt lost its body and close button, and its action was hard to see. A transient toast could also remove it.
 
 ## Root cause
 
-_not recorded_
+The mobile custom-toast layout omitted those controls, and the persistent prompt shared a replaceable toast slot.
 
 ## Fix
 
-The mobile custom-toast layout stripped the body and close button, so the persistent "Enable calendar" prompt reduced to a bare title that couldn't be dismissed, with its action styled `text-panel` (a background token) and near-invisible. Persistent prompts now get the full card on mobile, queue one at a time instead of stacking, and no longer occupy the region's single replaceable slot — a passing transient toast used to tear one down and suppress it for the session.
-
-Closing the calendar prompt persists across reloads, since nothing is broken while calendar is off and Settings > Email keeps a per-inbox "Enable calendar" button; reauth still re-asks every session.
-
-https://github.com/user-attachments/assets/1ab98178-b840-4910-8eb0-808e97fb131e
+Give persistent prompts the full mobile card and queue them separately in `ToastRegion.tsx`. Persist dismissal in `apps/web/src/features/auth/CalendarPermissionPrompt.tsx` so the calendar prompt stays closed after reload.
 
 ## How it was found
 
@@ -44,11 +40,8 @@ _not recorded_
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `apps/web/src/features/auth/GithubReauthenticationPrompt.test.tsx`
-- `apps/web/src/lib/core/component/Toast/useKeyedPersistentToasts.test.ts`
+Add keyed persistent toast coverage in `apps/web/src/lib/core/component/Toast/useKeyedPersistentToasts.test.ts` and update the reauthentication prompt test.
 
 ## Prior art
 
-_not recorded_
+None found.

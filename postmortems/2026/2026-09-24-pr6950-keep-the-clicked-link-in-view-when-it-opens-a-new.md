@@ -15,7 +15,7 @@ paths:
   - "apps/web/src/lib/core/util/scrollAnchor.test.ts"
   - "apps/web/src/lib/core/util/scrollAnchor.ts"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(splits): keep the clicked link in view when it opens a new split
@@ -24,43 +24,24 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Clicking a link that opened another split could scroll the clicked link out of view in the original split.
 
 ## Root cause
 
-_not recorded_
+The new split narrowed the source panel, and text reflow preserved the old scroll position or anchored other content.
 
 ## Fix
 
-Clicking a mention that opens a new split used to scroll the clicked link out of view in the split it came from. Going from two splits to three narrows every panel. The text reflows while `scrollTop` stays the same, and native scroll anchoring keeps the text at the top of the viewport in place, so anything lower down (usually the link) gets pushed below the fold. On dev, a mention at y=941 ended up at y=1373, below a viewport that ends at 993. The same happened in a channel (855 → 1335).
-
-**Approach**
-
-- `SplitPanel` records the element last pressed inside it (a capture-phase `pointerdown`) and exposes it on the split panel context as `pointerTarget`.
-- `useSplitLayout().openWithSplit` records that element's on-screen position before it opens anything. It does this only when a new split is requested. If the result is a new split, it holds the element at that position while the source split re-lays out.
-- `holdScrollAnchor` restores the position right away and again on every resize of the scroller and its content, because the reflow comes in several passes: the panel width changes first, then components like the Drive sidebar or the md comment layout adjust in their own ResizeObservers. During the hold, native scroll anchoring is turned off so it can't pull the page back toward a different anchor. The hold ends after 1s or on any wheel, touch, pointer or key input on the scroller.
-
-The anchor is whatever element was clicked, not something mention-specific. So this covers any link in any split that opens a new split: docs, channel messages, emails. It only acts when that element is on screen in its scroll container at click time. Keyboard opens and anything triggered outside a split don't change.
-
-**Architectural change**
-
-`features/block-md/component/scrollAnchor.ts` (the reading-position anchor from #6867) moves to `lib/core/util/scrollAnchor.ts`, so the split layout can reuse `ScrollAnchor` and `restoreScrollAnchor` without importing from the md feature. The new element anchor and the hold live next to it. `Notebook` only changes its import.
-
-**Left out**
-
-Only the split the click came from is held. The other splits also narrow, and they keep today's behavior: native scroll anchoring, which keeps the top of their viewport roughly in place.
+Record the last pointer target in `SplitPanel.tsx` and capture its position before opening a new split. Hold that position across layout resizes until the hold expires or the user interacts with the scroller.
 
 ## How it was found
 
-_not recorded_
+Measurements showed the clicked link moving below the viewport in both a document and a channel.
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `apps/web/src/features/block-md/component/scrollAnchor.test.ts`
-- `apps/web/src/lib/core/util/scrollAnchor.test.ts`
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+- [#6867](https://github.com/macro-inc/macro/pull/6867): Preserved the reading position during another layout resize.

@@ -13,7 +13,7 @@ paths:
   - "apps/web/src/features/entity/composed/list-entity/shared.tsx"
   - "docs/agent-guide/email.md"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(email): show the sender picture in mobile email rows again
@@ -22,16 +22,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Phone email rows lost the sender's picture.
 
 ## Root cause
 
-Email rows on phones lost the sender's picture. The compact stacked rows added for a narrow desktop Email list (#8242) matched every row in the `inbox` layout, touch included, ahead of the touch email row that shows the picture, and gave those rows the desktop full-bleed band.
+The narrow desktop Inbox row condition matched touch devices before the touch email row could render.
 
 ## Fix
 
-- The compact row and its full-bleed styling apply only off touch devices (`usesCompactEmailRow` in `list-entity/email-row-layout.ts`). Phones render their email row with the sender's picture again; a narrow desktop list, such as Email beside its reading pane, keeps the compact row without pictures.
-- The `inbox` layout's doc comment says which devices use it.
+`email-row-layout.ts` limits the compact variant to non-touch devices. `ListEntity.tsx` applies the compact styling using the same check.
 
 ## How it was found
 
@@ -39,10 +38,8 @@ _not recorded_
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `apps/web/src/features/entity/composed/list-entity/email-row-layout.test.ts`
+`apps/web/src/features/entity/composed/list-entity/email-row-layout.test.ts` covers touch and desktop row selection.
 
 ## Prior art
 
-_not recorded_
+- [#8242](https://github.com/macro-inc/macro/pull/8242): added the compact desktop row that matched mobile inadvertently.

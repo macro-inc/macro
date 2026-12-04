@@ -11,7 +11,7 @@ paths:
   - "js/app/packages/block-channel/component/MessageList/MessageList.tsx"
   - "js/app/packages/block-channel/component/ReplyInputsPortaler.tsx"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix: don't close empty thread replies on blur
@@ -20,15 +20,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+An empty channel thread reply composer closed when it lost focus.
 
 ## Root cause
 
-_not recorded_
+`BaseInput` called `onEmptyBlur` from its blur handler when the Markdown was blank. `ReplyInputsPortaler` used that callback to close the thread reply.
 
 ## Fix
 
-also make names a little clearer
+`js/app/packages/block-channel/component/BaseInput.tsx` removes draft closing from the blur handler and renames the callback to `closeDraft`. `ReplyInputsPortaler.tsx` and `MessageList.tsx` use explicit draft and thread-reply closing names for the remaining actions.
 
 ## How it was found
 
@@ -36,8 +36,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

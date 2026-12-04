@@ -12,7 +12,7 @@ paths:
   - "js/app/packages/service-clients/service-notification/generated/zod.ts"
   - "js/app/packages/service-clients/service-notification/openapi.json"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix: generated notification types
@@ -25,11 +25,11 @@ _not recorded_
 
 ## Root cause
 
-_not recorded_
+`ConnGatewayInnerNotifValueAllOf` generated optional wrapper types for `created_at` and `updated_at`.
 
 ## Fix
 
-_not recorded_
+The notification client's `openapi.json` and generated types declare the timestamps as required strings. The generated schema exports and Zod response validators are updated to match.
 
 ## How it was found
 
@@ -37,8 +37,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

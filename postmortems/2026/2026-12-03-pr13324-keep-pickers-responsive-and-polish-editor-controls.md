@@ -27,7 +27,7 @@ paths:
   - "docs/guides/project-templates.md"
   - "docs/guides/task-templates.md"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(templates): keep pickers responsive and polish editor controls
@@ -36,15 +36,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Opening a project or task template picker could suspend the surrounding composer while loading template pages.
 
 ## Root cause
 
-Opening a template picker could suspend its surrounding composer while template pages loaded. Template editors also duplicated sharing controls and used inconsistent empty-date affordances.
+The query projection read pending page data, and the menu had no local boundary to own that loading state.
 
 ## Fix
 
-Pending page reads are guarded before projection, and desktop and phone picker content has a local Suspense boundary. The trigger remains available while loading; the menu owns its loading state and disables actions that require definitions.
+`project-templates/queries/templates.ts` gates projection until data is ready, and picker content uses local Suspense. Template editor controls also consolidate sharing choices and update empty-date affordances.
 
 ## How it was found
 
@@ -52,10 +52,8 @@ _not recorded_
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `apps/web/src/features/projects/primitives/create-project.test.ts`
+`apps/web/src/features/projects/primitives/create-project.test.ts` changes project creation coverage, and `apps/web/src/features/project-templates/AGENTS.md` records the local loading invariant.
 
 ## Prior art
 
-_not recorded_
+None found.

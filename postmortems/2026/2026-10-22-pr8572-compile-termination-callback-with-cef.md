@@ -13,7 +13,7 @@ paths:
   - "apps/web/tauri/src-tauri/src/lib.rs"
   - "apps/web/tauri/src-tauri/tauri.android.conf.json"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(desktop): compile termination callback with CEF
@@ -22,27 +22,24 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+The macOS DMG build failed with Rust `E0593` when compiling the CEF termination callback.
 
 ## Root cause
 
-The [v2026.10.22.0 macOS DMG build](https://github.com/macro-inc/macro/actions/runs/39843016274/job/120048885927) fails with Rust E0593: the CEF Tauri fork expects two arguments for `on_web_content_process_terminate`, while the regular fork expects one.
+The CEF Tauri fork expects the webview and termination details, but the registered callback used the regular fork's one-argument signature.
 
 ## Fix
 
-- Register the CEF callback with its termination-details argument while keeping the existing recovery logic shared with iOS and WKWebView builds.
-- Correct the native diagnostics documentation for Chromium macOS termination reporting.
-- Remove an existing trailing blank line that fails the Tauri workspace formatting check.
-- Bump Android `versionCode` to 17 as required for changes to the shared native tree. Apply `skip-ios-update` and `skip-android-update` because the mobile native/web contract is unchanged.
+The native code registers the CEF-specific callback signature and shares the existing recovery implementation with the other builds. The native lifecycle documentation describes the supported termination events.
 
 ## How it was found
 
-_not recorded_
+The macOS release build reported the closure arity error.
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+- [#8354](https://github.com/macro-inc/macro/pull/8354): Added webview termination diagnostics and recovery.

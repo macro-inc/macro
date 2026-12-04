@@ -15,7 +15,7 @@ paths:
   - "apps/web/tauri/src-tauri/tauri.android.conf.json"
   - "apps/web/tauri/src-tauri/tauri.ios.conf.json"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(desktop): load only the app's own origins in the native webviews
@@ -24,17 +24,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+A third-party connection page could load in the app's native webview.
 
 ## Root cause
 
-_not recorded_
+The Tauri navigation plugin allowed an exception for the connection page, and the native navigation callback did not distinguish iframe requests from top-level requests.
 
 ## Fix
 
-The native webviews load only the app's own origins; the Pipedream Connect page now opens in the system browser.
-
-🤖 Generated with [Claude Code](https://claude.com/claude-code)
+Limit native webview navigation to app-owned origins. Use the system browser for the connector flow in `lib/core/pipedream/connect-ui.ts`.
 
 ## How it was found
 
@@ -42,10 +40,8 @@ _not recorded_
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `apps/web/tauri/navigation_plugin/src/tests.rs`
+Update navigation coverage in `apps/web/tauri/navigation_plugin/src/tests.rs` and `src-tauri/src/test.rs`.
 
 ## Prior art
 
-_not recorded_
+- [#8226](https://github.com/macro-inc/macro/pull/8226): Added the native webview exception for the connector page.

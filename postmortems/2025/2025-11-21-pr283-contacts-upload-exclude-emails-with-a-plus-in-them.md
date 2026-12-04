@@ -10,7 +10,7 @@ paths:
   - "rust/cloud-storage/email_utils/src/lib.rs"
   - "rust/cloud-storage/email_utils/src/tests.rs"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(email-service): Contacts upload - exclude emails with a plus in them
@@ -19,18 +19,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Email contact imports could include multiple entries that differed only by a plus alias.
 
 ## Root cause
 
-_not recorded_
+In `email_db_client/src/contacts/get.rs` and the email webhook's `upsert_message.rs`, contact filtering used the original address strings, so plus-address variants remained distinct.
 
 ## Fix
 
-This isn't great.
-
-
-Exclude emails with a + in them from being imported into contacts
+Add `dedupe_emails` in `email_utils/src/lib.rs` to remove plus tags before deduplicating. Call it for stored contact exports and webhook recipients before filtering generic addresses.
 
 ## How it was found
 
@@ -38,10 +35,8 @@ _not recorded_
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `rust/cloud-storage/email_utils/src/tests.rs`
+Add `dedupe_emails` tests in `email_utils/src/tests.rs` covering alias variants and distinct addresses.
 
 ## Prior art
 
-_not recorded_
+None found.

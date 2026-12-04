@@ -9,7 +9,7 @@ paths:
   - "js/app/packages/app/component/next-soup/soup-view/filters-bar/soup-view-search-bar.tsx"
   - "js/app/packages/app/component/next-soup/soup-view/soup-view-context.tsx"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(soup): drop mention AND filter from soup search bar
@@ -18,15 +18,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Searching Soup with a user mention pill omitted messages containing the same text in plain text or in a link.
 
 ## Root cause
 
-_not recorded_
+`createSearchState` combined the editor's text conversion with a channel mention filter. The extra predicate required a matching structured mention even when the text matched.
 
 ## Fix
 
-In the soup search bar, an `@sean` pill produced both `searchText="user@example.com"` (via `markdownToPlainText` on the editor) and `searchMentions=["macro|user@example.com"]` (via the editor's onCreate). The mention array got merged into `channel_filters.mentions` and AND'd with the text query, which excluded any message where the same text was present via plain text or an `<m-link>` — surprising for a search-bar `@` shortcut. The text path alone is strictly broader (the indexed `content` already renders user mentions as their email), so the AND only subtracted. Drop the merge and remove the now-dead `searchMentions` plumbing through the soup view context. Surfaces that pass `channel_filters.mentions` outside the search bar are unaffected.
+`create-search-state.ts` stops adding editor mention IDs to the channel filters. `soup-view-search-bar.tsx` and `soup-view-context.tsx` remove the redundant mention state, so the pill contributes through the text query.
 
 ## How it was found
 
@@ -34,8 +34,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

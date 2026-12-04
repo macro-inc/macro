@@ -10,7 +10,7 @@ paths:
   - "js/app/packages/core/component/BozzyBracket.tsx"
   - "js/app/packages/core/component/Message.tsx"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(ui): delete bracket
@@ -27,7 +27,7 @@ _not recorded_
 
 ## Fix
 
-_not recorded_
+`MoveToProjectView.tsx`, `CollapsedMessage.tsx`, and `Message.tsx` replace the `BozzyBracket` wrappers with `div` elements. The patch deletes the unused `BozzyBracket.tsx` component.
 
 ## How it was found
 
@@ -35,8 +35,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

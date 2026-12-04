@@ -8,7 +8,7 @@ paths:
   - "Cargo.lock"
   - "Cargo.toml"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(deps): bump ammonia to 4.1.9 past RUSTSEC-2026-0533
@@ -17,55 +17,24 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Cargo Deny failed on main and pull requests after an advisory was published for the locked sanitizer version.
 
 ## Root cause
 
-`cargo deny check` fails on `main`, and so on every pull request, since
-[RUSTSEC-2026-0533](https://rustsec.org/advisories/RUSTSEC-2026-0533)
-(GHSA-934p-vp7m-gx3c) was published against `ammonia` 4.1.8: incorrect handling
-of SVG and MathML nested in each other's integration points can lead to mutation
-XSS. Patched releases are 4.1.9 and 4.2.5.
+The workspace resolved `ammonia` 4.1.8, which was affected by RUSTSEC-2026-0533.
 
 ## Fix
 
-- `ammonia` 4.1.8 → 4.1.9 in `Cargo.lock`, and the workspace requirement in
-  `Cargo.toml` to `4.1.9` so the lockfile cannot resolve an affected version.
-  4.1.9 has the same dependencies as 4.1.8; 4.2.5 would also move `html5ever`
-  to 0.40 and `cssparser` to 0.38, so it is left out. No new `deny.toml`
-  exception, and `crates/workspace-hack` is unchanged.
-- The upstream change ([rust-ammonia/ammonia#269](https://github.com/rust-ammonia/ammonia/pull/269))
-  is one condition in `check_expected_namespace`: a MathML text integration
-  point (`mi`, `mo`, `mn`, `ms`, `mtext`) now keeps only an `svg` element from
-  the SVG namespace, and `foreignObject` only a `math` element from the MathML
-  namespace.
-- Sanitized output is unchanged. That condition is reached only when an element
-  ammonia keeps is in the MathML or SVG namespace, and the cleaners in
-  `crates/email_utils/src/sanitizer.rs` allow no MathML or SVG tags. Inputs run
-  through `sanitize_email_html`, `sanitize_authored_html` and
-  `sanitize_html_fragment` built against both versions gave identical output:
-
-  | Inputs | Count | Differ |
-  | --- | ---: | ---: |
-  | html5lib tree-construction test inputs | 1,793 | 0 |
-  | HTML files in this repository (templates, reply-trimming fixtures, seed bodies) | 197 | 0 |
-  | `packages/email-renderer` fixtures | 7 | 0 |
-  | Known MathML/SVG mutation-XSS inputs and variants, including the advisory's | 11 | 0 |
-  | Generated MathML/SVG/raw-text tag soup | 200,000 | 0 |
-
-  Builders configured like the advisory's examples do change on the same
-  inputs (4 files, 5 generated inputs), so the comparison detects the fix where
-  it applies. The `packages/email-renderer` snapshots render their own
-  fixtures, not server output, so they do not depend on this version.
+Raise the requirement in `Cargo.toml` and update the lockfile to patched version 4.1.9. Keep advisory enforcement active.
 
 ## How it was found
 
-_not recorded_
+The new advisory caused `cargo deny check` to fail on main.
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

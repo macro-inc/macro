@@ -11,7 +11,7 @@ paths:
   - "crates/cursor_cloud_agents/src/domain/service.rs"
   - "crates/cursor_cloud_agents/src/outbound/postgres_journal.rs"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(cursor): wait out sibling row locks in the journal instead of fencing
@@ -20,24 +20,24 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Development agent turns failed while streaming with “Cursor journal writer fenced out.”
 
 ## Root cause
 
-_not recorded_
+The journal used `FOR UPDATE NOWAIT` and interpreted normal contention with the session actor's log write as a lost claim.
 
 ## Fix
 
-Plain blocking `FOR UPDATE` again. The fence comparison after acquiring the lock is the takeover check; it still fires promptly because a superseding claim is a single-statement transaction that commits in milliseconds, after which the blocked select re-reads the row and sees the new fence. Every legitimate holder of this row (fenced log write, claim, status/name update) is one short transaction, so there is no long wait to bound. The `.sqlx` entry for the pre-#6327 query is restored as it was.
+Restore blocking `FOR UPDATE` in `crates/cursor_cloud_agents/src/outbound/postgres_journal.rs` and compare the fence after acquiring the lock. Add tracing around ingestion and journal operations.
 
 ## How it was found
 
-_not recorded_
+Traces and database records showed a successful same-owner log write between appends with the fence unchanged.
 
 ## Prevention
 
-`cargo test -p cursor_cloud_agents` (123 passed), clippy on the crate with `--all-targets`, `just check`, `cargo fmt --all -- --check`, `cargo x deps --check`, `cargo x kafka-topics --check`. No new tests, per review.
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+- [#6327](https://github.com/macro-inc/macro/pull/6327): introduced the nonblocking row lock and contention error.

@@ -22,7 +22,7 @@ paths:
   - "apps/web/src/lib/core/auth/clear-composer-storage.ts"
   - "docs/agent-guide/tasks.md"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(tasks): preserve pending creation drafts across restarts
@@ -31,17 +31,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Pending task text could disappear if the native app exited before creation finished. A late failure could also replace newer composer input.
 
 ## Root cause
 
-Creating a task clears the composer while the request is still pending. If connectivity stalls and iOS terminates the app, the only remaining copy is lost with the process. A late failure can also overwrite newer input.
-
-Addresses [MACRO-3949](https://macro.com/app/tasks/01a16060-309f-7ef2-b7e0-869c00973eb5).
+The composer cleared input before the request completed and had no durable, submission-specific recovery copy.
 
 ## Fix
 
-Persist each submission separately before sending it. Keep an account- and context-scoped recovery copy until creation is confirmed. Reopening the composer exposes unconfirmed drafts, including after a native restart. Recovery is explicit because the create endpoint has no idempotency key and a lost response could hide a successful creation.
+Task submission persists a scoped snapshot before sending and keeps it until that creation is confirmed. `RecoverTaskDrafts.tsx` offers explicit recovery and the storage isolates pending submissions from new editing state.
 
 ## How it was found
 
@@ -49,14 +47,8 @@ _not recorded_
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `apps/web/src/features/block-md/util/taskComposerProperties.test.ts`
-- `apps/web/src/features/block-md/util/taskComposerStorage.test.ts`
-- `apps/web/src/features/block-md/util/taskComposerSubmissions.test.ts`
-- `apps/web/src/features/crm/record-tasks-adapter.test.tsx`
-- `apps/web/src/lib/core/auth/clear-composer-storage.test.ts`
+`taskComposerStorage.test.ts`, `taskComposerSubmissions.test.ts`, and `taskComposerProperties.test.ts` cover recovery state, submission lifecycle, and saved properties.
 
 ## Prior art
 
-_not recorded_
+- [#5717](https://github.com/macro-inc/macro/pull/5717): Changed the task composer to backend-first optimistic creation.

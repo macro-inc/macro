@@ -15,7 +15,7 @@ paths:
   - "services/authentication_service/src/api/middleware/refuse_program_link.rs"
   - "services/authentication_service/src/api/middleware/refuse_program_link/test.rs"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(auth): refuse starting a Google or GitHub link to an agent's program
@@ -24,24 +24,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Program-attributed and bot requests could start an OAuth flow intended for a person linking a sign-in identity.
 
 ## Root cause
 
-`POST /link/gmail` and `POST /link/github` return an OAuth consent URL that any browser can finish. A code-mode program could hand one to someone else. That person's Google or GitHub identity would then be linked to the user's account as a sign-in method: an account takeover.
+The Gmail and GitHub link-start routes lacked a person-only authorization guard.
 
 ## Fix
 
-- Both start routes refuse, with 403:
-  - a credential signed for an agent or a routine run, or a request with the code-mode header (`macro_authorization::is_program_run`);
-  - a bot acting for the user.
-
-  The message tells the user to link the account themselves in Settings.
-- A credential that does not verify is rejected by the guard itself, so a failed check cannot let the request through.
-- A person's session links as before. The web, desktop and mobile apps call these routes with the person's session. No SDK method or service calls them; they are in the SDK's skipped list.
-- Only the two POSTs are layered. Link status, GitHub unlink, Outlook and email providers are unchanged.
-
-Red/green: `a_program_cannot_start_a_sign_in_link` failed on a pass-through stub, where the program got 200. It passes with this change. A person still gets through, and an invalid credential gets 401.
+Attach `refuse_program_link` middleware in `authentication_service/src/api/link.rs`. Reject program and bot attribution and require valid authentication before allowing either link start.
 
 ## How it was found
 
@@ -49,8 +40,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+`authentication_service/src/api/middleware/refuse_program_link/test.rs` covers authorization on the link routes.
 
 ## Prior art
 
-_not recorded_
+- [#11015](https://github.com/macro-inc/macro/pull/11015): Applied a person-only check to email sign-in.

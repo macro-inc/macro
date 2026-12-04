@@ -9,7 +9,7 @@ paths:
   - "rust/cloud-storage/document_storage_service/src/api/annotations/mod.rs"
   - "rust/cloud-storage/document_storage_service/src/api/annotations/test.rs"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # Fix(dss): thread commenter gets subscribed to thread
@@ -18,15 +18,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+A prior commenter who neither owned the document nor was assigned to the task could miss later thread replies.
 
 ## Root cause
 
-_not recorded_
+`create_comment_handler` derived thread participants from each comment's owner, even when the sender field identified the actual commenter.
 
 ## Fix
 
-this pr fixes a bug where a non-owner and non-assignee commenter on a thread was not getting subscribed to the notificaitons for the thread
+`create_comment.rs` passes sender IDs to `compute_notification_recipients`, falling back to the owner for legacy comments. This includes the actual commenters in the thread reply audience.
 
 ## How it was found
 
@@ -34,8 +34,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+`non_owner_non_assignee_commenter_gets_subsequent_thread_reply` in `rust/cloud-storage/document_storage_service/src/api/annotations/test.rs` covers the prior commenter case.
 
 ## Prior art
 
-_not recorded_
+None found.

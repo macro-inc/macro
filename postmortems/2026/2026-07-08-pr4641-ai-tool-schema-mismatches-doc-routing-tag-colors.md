@@ -13,7 +13,7 @@ paths:
   - "rust/cloud-storage/soup/src/inbound/toolset/list_entities.rs"
   - "rust/cloud-storage/soup/src/inbound/toolset/test.rs"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(tags): AI tool schema mismatches, doc routing, tag colors
@@ -22,24 +22,24 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+GetEntityProperties and ListEntities could render as failed, and clicking a document result could open an unknown split.
 
 ## Root cause
 
-_not recorded_
+The generated tool schemas required arrays that Rust omitted when empty. ListEntities document items also lacked the file type and subtype needed for block routing.
 
 ## Fix
 
-Follow-up fixes from live testing of #4626: `serde(default)` on the skip-serialized `options`/`tags` arrays so the generated tool schemas stop requiring keys the payload omits (GetEntityProperties and ListEntities responses failed frontend zod parsing and rendered as "Failed"), ListEntities documents now carry `fileType`/`subType` so the renderer opens tasks and typed documents instead of the dead `unknown` split, and ListTags renders tag colors via TagDot.
+`get_entity_properties.rs` and `list_entities.rs` default omitted arrays. ListEntities supplies file type and subtype, `ListEntities.tsx` routes from those fields, and `ListTags.tsx` renders each tag's color.
 
 ## How it was found
 
-_not recorded_
+Live testing of the tool changes exposed schema parsing and routing failures.
 
 ## Prevention
 
-_not recorded_
+`test_build_summary_with_items` in `rust/cloud-storage/soup/src/inbound/toolset/test.rs` updates fixtures with document types and a task subtype.
 
 ## Prior art
 
-_not recorded_
+- [#4626](https://github.com/macro-inc/macro/pull/4626): introduced the tool changes that were exercised in live testing.

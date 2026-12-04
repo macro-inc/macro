@@ -79,7 +79,7 @@ paths:
   - "services/whatsapp_session_service/src/outbound/whatsapp/test.rs"
   - "services/whatsapp_session_service/src/replica.rs"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(whatsapp): ask the phone for history only when the owner imports
@@ -88,42 +88,24 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Linked WhatsApp could repeatedly wake an account owner's phone and show a system sync warning when unanswered history imports retried.
 
 ## Root cause
 
-Every request for a chat's earlier messages goes to the owner's phone and wakes WhatsApp on it. On iOS, a request WhatsApp can't finish in the background shows "Syncing with WhatsApp on Other device stopped. Open WhatsApp to resume." The session service retried unanswered imports every five minutes and on every reconnect, with no limit. One account's three chats that never got an answer were asked 165, 136 and 107 times in a day, each one a notification on the phone.
+The session service retried history requests every five minutes and on reconnect without a retry cap or a fresh owner action.
 
 ## Fix
 
-The phone is asked only when the owner presses **Import**:
-
-```
-chat added with a known message ─▶ waiting_for_phone
-                                         │
-       bottom-right prompt "Import WhatsApp history … [Import]"
-                                         │ POST /whatsapp/history-import
-                                         ▼
-                        pending + NOTIFY whatsapp_history_requested
-                                         ▼
-          replica asks the phone page by page (each answer asks for the next)
-             ├─ done / partial
-             └─ no answer in 60 s ─▶ waiting_for_phone (prompt comes back)
-```
+Put eligible chats in a waiting state and ask for history when the owner selects Import. Submit that explicit request to the session service and show the current import status in external chat.
 
 ## How it was found
 
-_not recorded_
+The PR body reports individual chats receiving repeated unanswered history requests in a day.
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `apps/web/src/features/external-chat/views/external-chat-view.test.tsx`
-- `apps/web/src/features/whatsapp-linked/core/history-import.test.ts`
-- `apps/web/tests/functional/whatsapp-linked.spec.ts`
-- `apps/web/tests/functional/whatsapp-linked/fixture.tsx`
+Add owner-triggered import coverage in `features/whatsapp-linked/core/history-import.test.ts`, `features/external-chat/views/external-chat-view.test.tsx` and `whatsapp_session_service/src/domain/account/test.rs`.
 
 ## Prior art
 
-_not recorded_
+None found.

@@ -40,7 +40,7 @@ paths:
   - "packages/sdk/specs/auth.json"
   - "packages/sdk/specs/storage.json"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(github): pr comment threading
@@ -49,15 +49,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Pull request review replies could appear as separate entries in the pull request block.
 
 ## Root cause
 
-_not recorded_
+The pull request comment model lacked the `in_reply_to` relationship needed to group review replies.
 
 ## Fix
 
-Adds `in_reply_to` for pr comments so we can correctly thread them in the pr block view
+The document and pull request models carry `in_reply_to`. `timeline.ts` groups replies with the parent, and `GithubMessageView.tsx` renders them as a thread.
 
 ## How it was found
 
@@ -65,10 +65,8 @@ _not recorded_
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `apps/web/src/features/block-pr/data/timeline.test.ts`
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

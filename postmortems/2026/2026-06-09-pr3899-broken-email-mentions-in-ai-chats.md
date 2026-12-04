@@ -11,7 +11,7 @@ paths:
   - "rust/cloud-storage/ai_tools/src/prompts/mod.rs"
   - "rust/cloud-storage/ai_tools/src/prompts/tool_use.md"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(ai): broken email mentions in AI chats
@@ -20,15 +20,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+AI chat references to email threads could render as unresolved mentions.
 
 ## Root cause
 
-_not recorded_
+The citation instructions in `ai_tools/src/prompts/base.md` omitted the email mention shape, and tool sessions used a separate full prompt.
 
 ## Fix
 
-_not recorded_
+Document the `email` block name and thread ID payload in `base.md`. Build the tool-enabled prompt from that shared base plus `tool_use.md` in `prompts/mod.rs`.
 
 ## How it was found
 
@@ -36,8 +36,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

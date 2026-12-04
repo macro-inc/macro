@@ -30,7 +30,7 @@ paths:
   - "services/agent_harness_service/src/runtime_commands.rs"
   - "services/agent_harness_service/src/runtime_commands/test.rs"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(agent-harness): route commands through Redis
@@ -43,29 +43,20 @@ _not recorded_
 
 ## Root cause
 
-_not recorded_
+Agent harness commands depended on direct HTTP forwarding to discovered replica addresses, and harness socket ownership needed coordination across replicas.
 
 ## Fix
 
-- route commands to an explicit replica UUID or registered harness through signed, namespaced Redis Pub/Sub
-- preserve Postgres session ownership and arbitrate overlapping external harness sockets with an expiring Redis SET NX claim
-- remove direct replica HTTP forwarding, ECS address discovery, and the internal forwarding route
-- inject the shared macro cache as REDIS_URI and use a non-overlapping protocol-cutover deployment
+The harness routes commands through signed Redis Pub/Sub to an explicit replica or harness. It preserves session ownership in Postgres, uses an expiring claim for overlapping sockets, and reports unavailable targets or remote execution errors to the caller.
 
 ## How it was found
 
-_not recorded_
+Two isolated replicas on shared Redis verified that the targeted peer executed once and the origin did not execute.
 
 ## Prevention
 
-- cargo test -p agent_harness (145 passed)
-- cargo test -p agent_harness_service (10 passed across both binaries)
-- SQLX_OFFLINE=true cargo clippy -p agent_harness_service --all-targets -- -D warnings
-- infra: bun run check; bun run lint
-- two isolated Linux containers on shared Redis: origin received Completed with 0 local executions; explicitly targeted peer executed exactly once
-
-Redis Pub/Sub remains intentionally at-most-once for this temporary routing layer. The domain does not retry a failed forward locally, avoiding duplicate non-idempotent execution after response loss.
+ `agent_harness/src/domain/service/test.rs` adds coverage for disconnected harness error classification.
 
 ## Prior art
 
-_not recorded_
+None found.

@@ -9,7 +9,7 @@ paths:
   - "apps/web/src/features/time-tracking/components/entry-list.tsx"
   - "docs/agent-guide/tasks.md"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(time-tracking): quiet the name so an entry's note reads as its own
@@ -18,15 +18,19 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+A time entry's author and note could compete visually, making the note harder to
+associate with its entry.
 
 ## Root cause
 
-_not recorded_
+ `EntryRow` gave the author medium-weight full ink and `EntryNote` used a larger
+full-ink font than the rest of the row.
 
 ## Fix
 
-A time entry's note sat at 15px in full ink under a 14px name in medium weight and full ink, so the two lines competed and the note did not read as belonging to its entry. The name is now muted at regular weight and the note is full ink at the row's 14px directly under the name line, with a little more room under a row that has a note; the span and "timer", the length, the menu and Show more are unchanged, in the task's Time popover, the phone Time sheet and a My week cell alike.
+`apps/web/src/features/time-tracking/components/entry-list.tsx` uses muted regular text
+for the author and row-sized full-ink text for the note. Rows with notes get a little
+extra space below.
 
 ## How it was found
 
@@ -34,8 +38,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+- [#12073](https://github.com/macro-inc/macro/pull/12073): Introduces the time-entry layout this change refines.

@@ -8,7 +8,7 @@ crates:
 paths:
   - "apps/web/scripts/ios-app-store.mjs"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(ios): keep the watcher from treating a released build as drifted
@@ -17,28 +17,24 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+iOS Release Watch could remove the update label and warn about stale code after a matching build went live.
 
 ## Root cause
 
-`ios-app-store.mjs withdraw --unless-tree` only applied the native-tree comparison to an in-flight version. Once Apple released a version, the live-version branch emitted `live=` for any build stamped with the PR number, regardless of the tree. The **iOS Release Watch** reads that output as "native code was pushed after approval": it removed the `ios-update` label, posted the 🚨 "build is live with native code this PR no longer matches" comment, and returned before the step that re-runs the gate.
-
-That is what happened to #8114 on Oct 17 after 2.0.10 (189) went live. Its native tree never changed; the watcher log shows "PR #8114's version 2.0.10 (189) is already live on the App Store" followed by "stale submission handled; label removed".
+The live-version branch of `withdraw` in `apps/web/scripts/ios-app-store.mjs` emitted the drift signal without checking `--unless-tree`.
 
 ## Fix
 
-The live-version branch of `withdraw` honours `--unless-tree` as well: when the build's stamp matches the PR's native tree it logs that and emits nothing, so the watcher falls through to the live check and re-runs the `iOS Native Check` as designed. A genuinely mismatched tree still emits `live=` and triggers the loud warning.
-
-Verified against App Store Connect with the watcher's exact command for #8114: the real tree yields `withdrawn=false` only; a wrong tree yields `withdrawn=false` plus `live=2.0.10 (189)`.
+Compare the build stamp with the PR's native tree for live builds too. A match lets the watcher continue to the live gate check.
 
 ## How it was found
 
-_not recorded_
+Watcher logs showed it removing the label after confirming the build was live, despite the PR's native tree staying the same.
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

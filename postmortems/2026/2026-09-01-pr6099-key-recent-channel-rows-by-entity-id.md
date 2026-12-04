@@ -10,7 +10,7 @@ paths:
   - "apps/web/src/lib/queries/soup/backfill.test.tsx"
   - "apps/web/src/lib/queries/soup/backfill.ts"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(web): key recent channel rows by entity id
@@ -19,15 +19,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Recent channel rows could remount on a data refresh even when their entity IDs stayed the same.
 
 ## Root cause
 
-_not recorded_
+`ChannelsRecentWidget` used Solid's `For` to identify rows by object reference.
 
 ## Fix
 
-Fixes an issue where channel rows were compared by referential equality rather than Id
+Key both widget variants by `channel.entity.id` and read the current object from the keyed accessor. In `queries/soup/backfill.ts`, retry cache-host readiness before starting backfill.
 
 ## How it was found
 
@@ -35,10 +35,8 @@ _not recorded_
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `apps/web/src/lib/queries/soup/backfill.test.tsx`
+`queries/soup/backfill.test.tsx` checks that backfill starts when the cache host becomes ready without a leadership change.
 
 ## Prior art
 
-_not recorded_
+None found.

@@ -8,7 +8,7 @@ paths:
   - "js/app/packages/block-email/component/EmailMessageBody.tsx"
   - "js/app/packages/block-email/util/resolveEmailImages.ts"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix[email]: mobile rendering of images
@@ -17,15 +17,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Proxied email images failed to render in the Tauri app.
 
 ## Root cause
 
-_not recorded_
+`EmailMessageBody` assigned image sources directly, so the WebView fetched them without the authorization provided by `platformFetch`.
 
 ## Fix
 
-Trying to get emails via `` tag `src` from the image proxy service was failing. The issue is that Tauri manages its own authorization and requires all networking to be done via `platformFetch`, while the image elements used native webkit networking. We add a step to the email image rendering where, if we are on tauri, we platformFetch all the image blobs.
+`EmailMessageBody.tsx` resolves attachment content IDs first, then uses `fetchImagesViaPlatform` to fetch image blobs in Tauri. It revokes the object URLs on cleanup.
 
 ## How it was found
 
@@ -33,8 +33,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

@@ -17,7 +17,7 @@ paths:
   - "apps/web/src/features/scheduling/queries/public.ts"
   - "docs/agent-guide/calendar.md"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(scheduling): retry a day's times and offer Try again
@@ -26,17 +26,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+If availability failed on a public booking page, the selected day had an empty times column and no retry action beside it.
 
 ## Root cause
 
-_not recorded_
+The day's times shared generic error presentation and did not retry transient reads.
 
 ## Fix
 
-- **Retry.** A day's times retry like the booking page's own read: a network failure or any 5xx but 503 is read again up to three times (after 1, 2 and 4 seconds) while the column says "Checking calendars…". A 503 is the exception. For times, the server answers 503 when a host's calendar needs reconnecting or is behind on sync, which seconds of retrying rarely change. A 503, a refused read (400, 404) or a rate limit is answered at once.
-- **Try again.** If the read still fails, the times column shows the existing message, "Availability could not be loaded. Please retry or contact the host.", with a secondary **Try again** button. This matches the booking page's own load failure. Try again reads the chosen day again and moves the keyboard to Refresh, which stays on screen while the day loads.
-- **State.** `createBookingFlow` keeps the chosen day's times as one state (none, loading, ready, failed), and the picker renders it with one `Switch`. The alert above the calendar is now only for booking rejections.
+`booking-flow.ts` represents the selected day's loading and failure states, and the public query retries transient failures with bounded backoff. `booking-picker.tsx` shows Try again in the times column and restores keyboard focus to Refresh when retrying.
 
 ## How it was found
 
@@ -44,12 +42,8 @@ _not recorded_
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `apps/web/src/features/scheduling/browser-test/booking.browser.e2e.ts`
-- `apps/web/src/features/scheduling/browser-test/fixture.tsx`
-- `apps/web/src/features/scheduling/queries/public.test.ts`
+`apps/web/src/features/scheduling/queries/public.test.ts` covers retry policy, and `browser-test/booking.browser.e2e.ts` covers the day-level retry action.
 
 ## Prior art
 
-_not recorded_
+- [#13249](https://github.com/macro-inc/macro/pull/13249): Added retry behavior for loading the booking page itself.

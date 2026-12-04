@@ -8,7 +8,7 @@ crates:
 paths:
   - "apps/web/src/features/channels-view/components/rail/ChannelsRailSection.tsx"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(channels): stop DM expand from shrinking the Channels section
@@ -17,30 +17,24 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Expanding the DM list moved or shrank the Channels section above it.
 
 ## Root cause
 
-Expanding the DM list in the channels rail caused a small re-layout of the Channels section above it.
-
-Two open `half` sections used `max-h: calc(50% - 0.375rem)`. With the `1.5rem` section gap that overflows the column by 12px, so when DMs expanded flex shrunk Channels.
+Two half-height sections in `ChannelsRailSection.tsx` reserved too little space for the rail's gap and overflowed the column together.
 
 ## Fix
 
-Cap each `half` section at `calc((100% - var(--sidebar-section-gap)) / 2)` so two open halves fit exactly: `2 * ((100% - gap) / 2) + gap = 100%`.
+Subtract the full gap before halving the available height. Both sections now fit with their shared gap.
 
 ## How it was found
 
-_not recorded_
+Screenshots reproduced the shift with long lists in both sections.
 
 ## Prevention
 
-- Reproduced from screenshots with long Channels + long DMs lists.
-- CSS cap alone stops the sibling shrink; CollapseTransition left unchanged.
-
-
-<div><a href="https://cursor.com/agents/bc-4af3f7d0-76fb-4587-a078-ec5d8992cd0b?cursor_ref=pr_footer&cursor_cta=open_in_web"><picture><source media="(prefers-color-scheme: dark)" srcset="https://cursor.com/assets/images/open-in-web-dark.png"><source media="(prefers-color-scheme: light)" srcset="https://cursor.com/assets/images/open-in-web-light.png"></picture></a>&nbsp;<a href="https://cursor.com/background-agent?bcId=bc-4af3f7d0-76fb-4587-a078-ec5d8992cd0b&cursor_ref=pr_footer&cursor_cta=open_in_cursor"><picture><source media="(prefers-color-scheme: dark)" srcset="https://cursor.com/assets/images/open-in-cursor-dark.png"><source media="(prefers-color-scheme: light)" srcset="https://cursor.com/assets/images/open-in-cursor-light.png"></picture></a>&nbsp;</div>
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

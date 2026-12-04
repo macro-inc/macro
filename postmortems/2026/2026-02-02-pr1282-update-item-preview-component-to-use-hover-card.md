@@ -8,7 +8,7 @@ paths:
   - "js/app/packages/core/component/HoverCard.tsx"
   - "js/app/packages/core/component/ItemPreview.tsx"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix: update item preview component to use hover card core
@@ -21,11 +21,11 @@ _not recorded_
 
 ## Root cause
 
-_not recorded_
+`ItemPreview.tsx` managed preview visibility with its own signal and debounced hover handlers.
 
 ## Fix
 
-_not recorded_
+The preview now delegates opening and closing to the shared `HoverCard` component. `HoverCard.tsx` accepts a placement prop so the preview can position the card.
 
 ## How it was found
 
@@ -33,8 +33,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

@@ -7,7 +7,7 @@ crates: []
 paths:
   - "js/app/packages/block-channel/component/Top.tsx"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(icon): use custom icon in channel block title
@@ -16,15 +16,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+The default channel icon in the block title was a generic hash.
 
 ## Root cause
 
-_not recorded_
+`TopIcon` in `Top.tsx` used `HashIcon` as its fallback.
 
 ## Fix
 
-_not recorded_
+`TopIcon` uses the shared wide-channel asset as the fallback. Channels without a custom icon render the channel glyph.
 
 ## How it was found
 
@@ -32,8 +32,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

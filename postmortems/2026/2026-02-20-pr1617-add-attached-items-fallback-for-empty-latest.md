@@ -7,7 +7,7 @@ crates: []
 paths:
   - "js/app/packages/entity/src/composed/ListEntity.tsx"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(entity): add attached items fallback for empty latest message
@@ -16,15 +16,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+A list row with an attachment-only latest message had no useful message preview.
 
 ## Root cause
 
-_not recorded_
+`NarrowLayout` and `WideLayout` in `js/app/packages/entity/src/composed/ListEntity.tsx` rendered latest-message text without an attachment fallback.
 
 ## Fix
 
-_not recorded_
+Both layouts use an attached-items fallback when the latest message has no text. Rows with message text continue to show the text preview.
 
 ## How it was found
 
@@ -32,8 +32,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

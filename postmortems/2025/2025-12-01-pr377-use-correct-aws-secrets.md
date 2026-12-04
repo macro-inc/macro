@@ -8,7 +8,7 @@ paths:
   - ".github/workflows/deploy-web-app-dev-push.yml"
   - ".github/workflows/release-production.yml"
 severity: ci
-source: backfilled
+source: enriched
 ---
 
 # fix(ci): use correct AWS secrets
@@ -21,11 +21,11 @@ _not recorded_
 
 ## Root cause
 
-_not recorded_
+The dev and production deployment workflows read repository credentials from the `AWS_DEPLOYMENT_*` secret names.
 
 ## Fix
 
-_not recorded_
+`deploy-web-app-dev-push.yml` and `release-production.yml` source the credentials from `AWS_ACCESS_KEY` and `AWS_SECRET_ACCESS_KEY`. The reusable jobs still receive the values through their existing deployment secret inputs.
 
 ## How it was found
 
@@ -33,8 +33,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+- [#75](https://github.com/macro-inc/macro/pull/75): Introduced explicit secret mappings for the same push-triggered development deployment.

@@ -16,7 +16,7 @@ paths:
   - "rust/cloud-storage/ai_tools/src/search_tools/test.rs"
   - "rust/cloud-storage/prompt/src/connected_toolsets.rs"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(agent): auto-load searched tools and self-heal unloaded tool calls
@@ -25,18 +25,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+An integration tool turn could end silently with no dispatched call.
 
 ## Root cause
 
-_not recorded_
+Models sometimes skipped `LoadTools` between discovery and invocation, leaving the announced tool unavailable when called.
 
 ## Fix
 
-Fixes the silent empty-turn stall on integration tool calls: models nondeterministically skipped the `LoadTools` step of the search → load → call protocol, so the announced tool was never advertised and the turn ended with no dispatched call and no error.
-
-- `SearchTools` now auto-loads its top 8 matches (capped so broad queries can't permanently bloat subsequent requests); the remainder is returned as `additional_matches` for explicit `LoadTools`.
-- `StreamBridge` recovers invalid tool calls instead of failing the stream: unloaded-but-searchable names are loaded and retried; unknown names get corrective feedback (retry budget: 2).
+Have `SearchTools` load its top eight matches and return the rest for explicit loading. In `agent/src/hook.rs`, let `StreamBridge` recover an unloaded searchable call or give corrective feedback for an unknown name, with a two-retry budget.
 
 ## How it was found
 
@@ -44,11 +41,8 @@ _not recorded_
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `rust/cloud-storage/agent/src/test/agent_loop/test_tool_search.rs`
-- `rust/cloud-storage/agent/src/test/test_hook.rs`
+Add tool-search staging tests in `ai_tools/src/search_tools/test.rs` and agent loop and hook coverage in `agent/src/test/`.
 
 ## Prior art
 
-_not recorded_
+None found.

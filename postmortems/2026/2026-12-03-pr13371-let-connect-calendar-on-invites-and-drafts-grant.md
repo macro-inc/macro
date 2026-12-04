@@ -12,7 +12,7 @@ paths:
   - "apps/web/src/lib/core/component/AI/component/tool/calendar/DraftComposer.tsx"
   - "docs/agent-guide/calendar.md"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(calendar): let Connect calendar on invites and drafts grant access
@@ -21,17 +21,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Connect calendar on an invitation or agent draft could offer to add a second account when an existing inbox only needed calendar permission. Reconnect could also launch the wrong flow.
 
 ## Root cause
 
-_not recorded_
+`calendar-invitation.tsx` used the add-inbox flow directly, and `DraftComposer.tsx` identified a reconnect target by address alone.
 
 ## Fix
 
-An invitation card's **Connect calendar**, shown when the viewer has no calendar, and an agent event draft's, shown when the calendar it asked for belongs to an account that's gone, always connected a new account. So someone whose inbox only lacks calendar access was offered a second account. Both now use `useConnectCalendar`, as Booking links does since #13062: the viewer's own inbox without working calendar access gets its consent, primary first, and a new account connects only when there is no such inbox. The draft's **Reconnect calendar**, shown when the requested calendar's inbox lost access, passed only that inbox's address, so it also opened the account chooser and started a new connection; it now passes the inbox's provider and link id, as the setup banner does.
-
-One case changes on purpose. When an agent draft names a removed account's calendar and the primary inbox's grant has expired, Connect calendar now reconnects the primary inbox, where #7398 had it connect a new account; connecting another account stays in Calendar's settings menu. The invitation test now mounts the card under the query and user providers the thread view has, which the shared hook reads.
+Both connect actions use `useConnectCalendar` to request consent for an existing eligible inbox before offering a new account. Reconnect passes the target provider and link ID.
 
 ## How it was found
 
@@ -39,11 +37,8 @@ _not recorded_
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `apps/web/src/features/email-thread/calendar-invitation.test.tsx`
-- `apps/web/src/lib/core/component/AI/component/tool/calendar/DraftComposer.test.tsx`
+`apps/web/src/features/email-thread/calendar-invitation.test.tsx` and `apps/web/src/lib/core/component/AI/component/tool/calendar/DraftComposer.test.tsx` cover the two surfaces.
 
 ## Prior art
 
-_not recorded_
+- [#13062](https://github.com/macro-inc/macro/pull/13062): introduced existing-inbox calendar consent for Booking links.

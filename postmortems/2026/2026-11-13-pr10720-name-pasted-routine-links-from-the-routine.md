@@ -11,7 +11,7 @@ paths:
   - "apps/web/src/lib/core/component/LexicalMarkdown/component/decorator/browser-test/routine-mention.browser.e2e.ts"
   - "apps/web/src/lib/core/component/LexicalMarkdown/component/decorator/browser-test/routine-mention.tsx"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(mentions): name pasted routine links from the routine
@@ -20,20 +20,18 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+A pasted routine link could show Loading indefinitely in the composer and in the sent
+message.
 
 ## Root cause
 
-A routine link pasted into a composer becomes a routine mention with no saved label. Routine chips only used that saved label, so the chip read "Loading..." forever, in the composer and in the sent message.
+ `PreviewedRoutineMention` depended on a saved label, which a pasted link did not have.
 
 ## Fix
 
-- The routine chip falls back to the routine's own name from its preview read when the saved label is empty, and to "Routine" if the read hasn't answered, never "Loading...".
-- Unit tests for the three cases, plus a pasted-link case in the routine mention browser fixture.
-
-MACRO-5485
-
-Macro agent session: https://macro.com/app/agent/9381599f-83ab-59b2-882b-e3a99d12247b
+`apps/web/src/lib/core/component/LexicalMarkdown/component/decorator/DocumentMention.tsx`
+falls back to the routine preview's name when the saved label is empty. It shows Routine
+while no name is available.
 
 ## How it was found
 
@@ -41,12 +39,10 @@ _not recorded_
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `apps/web/src/lib/core/component/LexicalMarkdown/component/decorator/RoutineMention.test.tsx`
-- `apps/web/src/lib/core/component/LexicalMarkdown/component/decorator/browser-test/routine-mention.browser.e2e.ts`
-- `apps/web/src/lib/core/component/LexicalMarkdown/component/decorator/browser-test/routine-mention.tsx`
+`apps/web/src/lib/core/component/LexicalMarkdown/component/decorator/RoutineMention.test.tsx`
+covers label resolution and fallback. `browser-test/routine-mention.browser.e2e.ts`
+checks a pasted link.
 
 ## Prior art
 
-_not recorded_
+None found.

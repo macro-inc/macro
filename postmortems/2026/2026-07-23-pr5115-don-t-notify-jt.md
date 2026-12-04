@@ -9,7 +9,7 @@ paths:
   - "services/authentication_service/src/service/user/support_channel_welcome.rs"
   - "services/authentication_service/src/service/user/support_channel_welcome/test.rs"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(support): don't notify jt
@@ -18,15 +18,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Support-channel welcome messages notified existing teammates along with the new user.
 
 ## Root cause
 
-_not recorded_
+`support_channel_welcome.rs` included the existing teammates in the structured mention list used for notification delivery.
 
 ## Fix
 
-_not recorded_
+`services/authentication_service/src/service/user/support_channel_welcome.rs` keeps those teammates in the visible welcome copy but includes only the new user in structured mentions. This limits mention notifications to the new user.
 
 ## How it was found
 
@@ -34,8 +34,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+`services/authentication_service/src/service/user/support_channel_welcome/test.rs` asserts that the new user is the only structured mention.
 
 ## Prior art
 
-_not recorded_
+- [#5112](https://github.com/macro-inc/macro/pull/5112): Earlier fix wiring up support-channel notifications from the authentication service.

@@ -11,7 +11,7 @@ paths:
   - "crates/teams/src/outbound/crm_enqueuer.rs"
   - "crates/teams/src/outbound/team_repo.rs"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(teams): keep user ids out of team membership spans
@@ -20,15 +20,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Team membership and invite spans could record email-based user IDs and an inviter's ID.
 
 ## Root cause
 
-The team membership spans an agent teammate invite passes through (`join_team_directly`, `add_user_to_team`, `add_team_agent`, `undo_team_agent_join`, `is_seat_included`, `remove_user_from_team`, `enqueue_populate_crm_for_user`) recorded user ids through `#[tracing::instrument]`'s `Debug` capture. User ids are emails. `join_method` also carried the inviting admin's id. The same spans run for every human join.
+The tracing annotations automatically formatted user arguments and the full join method using Debug.
 
 ## Fix
 
-Those spans skip the user id arguments, following the observability rule (skip user ids or use explicit fields). `join_team_directly` records `join_method` as its variant name only (`TeamJoinMethod` derives `strum::IntoStaticStr`). The invite's own spans above them already carry the agent's hashed id, so traces stay searchable by it. Telemetry only.
+Skip user-bearing arguments in `team_service.rs` and `crm_enqueuer.rs`. Record just the join method variant using `IntoStaticStr` in `events.rs`.
 
 ## How it was found
 
@@ -36,8 +36,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

@@ -14,7 +14,7 @@ paths:
   - "docs/agent-guide/tasks.md"
   - "docs/design/saved-views.md"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(saved-views): restore distinct creation controls
@@ -23,18 +23,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+The empty saved-view section lost its compact add shortcut or its labeled Create view action, and Enter on the header control could open a task.
 
 ## Root cause
 
-The saved-view section should retain its compact creation shortcut when empty without replacing the empty-state action's visible label.
+The saved-view header and empty-state create actions were coupled, and the header control shared the task keyboard scope.
 
 ## Fix
 
-- Keep the section-header **+** available in every state.
-- Restore the labeled **Create view** button in the desktop and mobile empty state.
-- Isolate the header button's keyboard scope so Enter creates a draft instead of opening a task.
-- Update the saved-view guides and preserve the existing draft lifecycle.
+Keep the header add button present and restore the labeled empty-state action. Forward the header control ref so the Tasks host can scope Enter to draft creation.
 
 ## How it was found
 
@@ -42,8 +39,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+- [#8920](https://github.com/macro-inc/macro/pull/8920): changed the saved-view sidebar empty state.

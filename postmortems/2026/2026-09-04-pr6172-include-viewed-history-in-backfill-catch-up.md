@@ -20,7 +20,7 @@ paths:
   - "crates/item_filters/src/ast/email.rs"
   - "static_assets/schema.graphql"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(email): include viewed history in backfill catch-up
@@ -29,15 +29,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Email backfill could skip an item after its viewed timestamp moved it ahead of the scan cursor.
 
 ## Root cause
 
-_not recorded_
+`withUpdatedSince` filtered catch-up on the email's update timestamp alone, while the scan order incorporated viewed history.
 
 ## Fix
 
-Fixes a bug which can skip over backfill items due to their viewed at timestamp changing on the server
+`backfill.ts` uses an update-or-viewed watermark and bumps the backfill version. The email query filters support the viewed-at predicate for the server-side lookup.
 
 ## How it was found
 
@@ -45,11 +45,8 @@ _not recorded_
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `apps/web/src/lib/queries/soup/backfill.test.tsx`
-- `crates/email/src/outbound/email_pg_repo/dynamic/tests.rs`
+`crates/email/src/outbound/email_pg_repo/test/dynamic_query.rs` adds coverage for preserving both branches in a mixed OR query.
 
 ## Prior art
 
-_not recorded_
+None found.

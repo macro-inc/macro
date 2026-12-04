@@ -9,7 +9,7 @@ paths:
   - "js/app/packages/core/component/LexicalMarkdown/component/menu/EmojiMenu.tsx"
   - "js/app/packages/core/component/LexicalMarkdown/component/menu/MentionsMenu/MentionsMenu.tsx"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix[mobile]: fix mentions, emojis, actions menus
@@ -18,15 +18,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+The Markdown action, emoji, and mention menus did not handle mobile taps correctly.
 
 ## Root cause
 
-_not recorded_
+Touch starts inside the menu surfaces bubbled, and emoji items did not suppress normal mouse-up and click behavior.
 
 ## Fix
 
-_not recorded_
+`ActionsMenu.tsx`, `EmojiMenu.tsx`, and `MentionsMenu.tsx` stop touch-start propagation. Emoji rows also prevent default behavior and stop propagation on mouse-up and click.
 
 ## How it was found
 
@@ -34,8 +34,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+- [#1625](https://github.com/macro-inc/macro/pull/1625): Addressed touch interaction in the same mention menu.

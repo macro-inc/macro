@@ -8,7 +8,7 @@ crates:
 paths:
   - "apps/web/src/features/meetings/views/meeting-page.tsx"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(calls): scroll the waiting room on short screens
@@ -17,15 +17,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+On a short phone viewport, the waiting room could cut off the Join button with no way to scroll to it.
 
 ## Root cause
 
-On phones the call waiting room is taller than the viewport, and the page could not scroll, so the Join button was cut off and could not be reached.
+The setup grid in `meeting-page.tsx` could exceed the available height without a scroll container.
 
 ## Fix
 
-Wrap the waiting-room setup grid in a flex scroller (`flex min-h-0 flex-1 overflow-y-auto`). It stays vertically centered when it fits and scrolls from the top when it does not; the header stays put and the in-call layout is unchanged.
+The meeting page wraps the grid in a shrinking vertical flex scroller. Setup remains centered when it fits, and the Join button is reachable by scrolling when it does not.
 
 ## How it was found
 
@@ -33,8 +33,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

@@ -9,7 +9,7 @@ paths:
   - "js/app/packages/service-clients/service-connection/websocket.ts"
   - "js/app/packages/service-clients/service-storage/websocket.ts"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(notifications): notifications status/list remain stale on stale tab
@@ -18,15 +18,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Returning to a stale browser tab could leave notification status and the list out of date.
 
 ## Root cause
 
-_not recorded_
+`useUserNotificationsQuery` did not always refetch on focus, and websocket reconnect could wait for timers throttled in the background.
 
 ## Fix
 
-_not recorded_
+`user-notifications.ts` always refetches on window focus. The service-connection websocket checks for a disconnected socket immediately when the tab becomes visible or the browser regains connectivity.
 
 ## How it was found
 
@@ -34,8 +34,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

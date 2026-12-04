@@ -9,7 +9,7 @@ paths:
   - "js/app/packages/core/component/LexicalMarkdown/plugins/blame-tooltip/BlameTooltip.tsx"
   - "js/app/packages/queries/blame.ts"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix: don't cache blame 404s + add suspense to blame
@@ -18,15 +18,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+A missing blame lookup was cached as a successful empty result.
 
 ## Root cause
 
-_not recorded_
+`useNodeBlameQuery` returned null on a failed fetch, and the blame tooltip was rendered without a local Suspense boundary.
 
 ## Fix
 
-_not recorded_
+Use `useQuery` in `blame.ts`, throw on a failed lookup, and disable retries. Wrap `BlameTooltip` in Suspense inside `MarkdownEditor.tsx`.
 
 ## How it was found
 
@@ -34,8 +34,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

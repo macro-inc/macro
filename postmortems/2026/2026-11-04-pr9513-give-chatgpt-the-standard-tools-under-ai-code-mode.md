@@ -9,7 +9,7 @@ paths:
   - "services/agent_harness_service/src/public_mcp/tool_service.rs"
   - "services/agent_harness_service/src/public_mcp/tool_service/test.rs"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(mcp): give ChatGPT the standard tools under ai-code-mode
@@ -18,19 +18,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+The public MCP connection offered generic code tools to ChatGPT for flagged users, conflicting with its standard tool requirements.
 
 ## Root cause
 
-OpenAI's plugin review bans generic executors ("Expose each operation as its own tool"). On prod, a ChatGPT connection for a flagged user lists only `ExecuteCode`, `DescribeCodeTools` and `ReadCodeDocs`, so the Macro plugin can't pass the review or its automated tool scan.
+`AuthenticatedToolService::tool_mode` selected the tool mode without checking the OAuth client. The standard registry also exposed code and delegation tools.
 
 ## Fix
 
-`AuthenticatedToolService::tool_mode` returns `Standard` when the caller is an OAuth client registered as "ChatGPT", whatever the flag says. So does an OAuth token with no recorded client, which fails closed: a client without a name loses code mode until its next refresh records one (an hour at most). `initialize`, `tools/list` and `tools/call` all go through it, so ChatGPT can't call the code tools either. Other clients are unchanged.
-
-ChatGPT callers also never see, and can't call, the six tools that run code or hand an open-ended task to an agent: `BashCodeExecution`, `TextEditorCodeExecution`, `Subagent`, `DispatchCodingAgent`, `CreateAgentSession`, `ManageAgentSession`. The standard list includes them, and the guidelines refuse them just as they do `ExecuteCode`.
-
-The name is self-reported. That's fine here: it picks a presentation and grants nothing, and a client claiming to be ChatGPT only loses code mode and those tools. "ChatGPT" is the name ChatGPT really registers: `triggered_via` on a comment written through it on prod.
+Select standard mode for ChatGPT and OAuth clients without a recorded name. Filter code execution and open-ended delegation tools from listing and invocation for those callers.
 
 ## How it was found
 
@@ -38,11 +34,8 @@ _not recorded_
 
 ## Prevention
 
-- `chatgpt_lists_standard_tools_for_a_flagged_user`, `chatgpt_cannot_run_code_for_a_flagged_user`, `chatgpt_cannot_call_a_hidden_tool`, `tools_hidden_from_chatgpt_still_exist`. Not run locally (needs a Postgres query cache for the crate's test build); CI runs them.
-- `cargo check -p agent_harness_service` passes.
-
-🤖 Generated with [Claude Code](https://claude.com/claude-code)
+Add standard listing and hidden invocation coverage under `services/agent_harness_service/src/public_mcp/tool_service/test.rs`.
 
 ## Prior art
 
-_not recorded_
+- [#8950](https://github.com/macro-inc/macro/pull/8950): Earlier change to list only code-mode tools on the public server for flagged clients.

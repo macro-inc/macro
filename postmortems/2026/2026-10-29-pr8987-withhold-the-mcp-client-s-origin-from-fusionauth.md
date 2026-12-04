@@ -11,7 +11,7 @@ paths:
   - "services/mcp_auth_proxy/src/inbound/axum_router.rs"
   - "services/mcp_auth_proxy/src/inbound/axum_router/test.rs"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(mcp): withhold the MCP client's origin from FusionAuth on authorize
@@ -20,48 +20,24 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+MCP sign-in from some loopback clients failed with the identity provider's “Invalid origin uri” response.
 
 ## Root cause
 
-MCP sign-in from a client page on `http://127.0.0.1:6274` failed with
-FusionAuth's `invalid_request: Invalid origin uri`. The broker's redirect
-URI policy already accepts every loopback host on any port (RFC 8252 §7.3),
-so the broker never rejected that client; FusionAuth did.
-
-The client opens the broker's `/authorize`, which 307-redirects the browser to
-FusionAuth. The browser carries the client page's `Referer` across that
-redirect, and FusionAuth checks it against the application's authorized
-origins. Each third-party client origin therefore had to be hand-added to
-`infra/stacks/fusionauth-instance/origins.ts` (#5823, #7935, #8108), and an
-origin missing from that list, such as `127.0.0.1:6274`, failed. The
-`localhost` origin is not in the list either, so FusionAuth seems to exempt
-`localhost` from the check without documenting it; this fix does not depend on
-that.
+The browser carried the client-page referrer across the broker redirect. The upstream provider compared it to its application origin allowlist independently of the broker's registered redirect checks.
 
 ## Fix
 
-- `/authorize` sends its redirect with `Referrer-Policy: no-referrer`, so
-  FusionAuth receives no client origin. Only the redirect URI policy decides
-  which clients may sign in, and FusionAuth's origin list goes back to holding
-  Macro's own apps.
-- Router tests: `localhost`, `127.0.0.1` and `[::1]` on port 6274, plus a
-  trusted HTTPS client, are all redirected upstream with the header. A loopback
-  redirect the client did not register (`127.0.0.1` for a client registered on
-  `localhost`) is refused. The existing test for an untrusted HTTPS host still
-  passes.
-- README section "Origin versus redirect URI", plus the policy for new
-  third-party HTTPS clients. AGENTS.md gotcha: don't add MCP client hosts to
-  the FusionAuth origins.
+Set `Referrer-Policy: no-referrer` on the broker authorization redirect in `mcp_auth_proxy/src/inbound/axum_router.rs`. Keep registered redirect URI validation at the broker.
 
 ## How it was found
 
-_not recorded_
+The provider rejected a loopback client, and a browser redirect test confirmed the upstream referrer behavior.
 
 ## Prevention
 
-_not recorded_
+Add loopback, trusted HTTPS, and unregistered redirect coverage in `mcp_auth_proxy/src/inbound/axum_router/test.rs`.
 
 ## Prior art
 
-_not recorded_
+- [#6084](https://github.com/macro-inc/macro/pull/6084): Added registered-client redirect URI validation in the broker.

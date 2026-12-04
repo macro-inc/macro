@@ -14,7 +14,7 @@ paths:
   - "apps/web/src/lib/service-clients/service-auth/client.ts"
   - "apps/web/src/lib/service-clients/service-stripe/client.ts"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(onboarding): legacy user calls, stripe checkout
@@ -23,15 +23,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+The legacy onboarding flow called an older checkout endpoint.
 
 ## Root cause
 
-_not recorded_
+`createFlowFinish.ts` called `stripeServiceClient.createCheckoutSession` directly while the newer onboarding mutation used the V2 endpoint.
 
 ## Fix
 
-_not recorded_
+Extract `createOnboardingCheckoutSession` and call it from both onboarding flows. Remove the legacy client methods and drive login identification from the authenticated user ID instead of invalidating user info from the effect.
 
 ## How it was found
 
@@ -39,10 +39,8 @@ _not recorded_
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `apps/web/src/features/onboarding/use-onboarding-checkout.test.ts`
+`apps/web/src/features/onboarding/use-onboarding-checkout.test.ts` checks that the shared helper calls the V2 endpoint and returns its URL.
 
 ## Prior art
 
-_not recorded_
+None found.

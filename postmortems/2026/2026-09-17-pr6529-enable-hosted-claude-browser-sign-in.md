@@ -30,7 +30,7 @@ paths:
   - "services/agent_harness_service/src/config.rs"
   - "services/agent_harness_service/src/main.rs"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(agents): enable hosted Claude browser sign-in
@@ -43,11 +43,11 @@ _not recorded_
 
 ## Root cause
 
-_not recorded_
+Browser sign-in state in `claude_cloud_agents/src/domain/auth.rs` was kept in a local in-memory attempt map.
 
 ## Fix
 
-_not recorded_
+Move owner-bound pending consent to the shared connection store and durably consume its verifier. Update the connection UI to show sign-in availability for the deployment.
 
 ## How it was found
 
@@ -55,13 +55,8 @@ _not recorded_
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `apps/web/src/features/claude-connection/components/connection-card.test.tsx`
-- `apps/web/src/features/settings/Agents.test.tsx`
-- `apps/web/src/features/settings/Harness.test.tsx`
-- `crates/claude_cloud_agents/src/domain/credentials/test_support.rs`
+Updated auth, credential, and Postgres tests under `crates/claude_cloud_agents/src/`, along with connection and settings UI tests.
 
 ## Prior art
 
-_not recorded_
+None found.

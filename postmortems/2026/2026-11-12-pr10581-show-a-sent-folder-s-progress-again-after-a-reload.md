@@ -17,7 +17,7 @@ paths:
   - "apps/web/src/lib/service-clients/service-storage/util/upload.ts"
   - "docs/agent-guide/files.md"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(folder-upload): show a sent folder's progress again after a reload
@@ -26,30 +26,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Reloading or crashing a tab while the server unpacked an uploaded folder removed its progress indicator and final outcome toast.
 
 ## Root cause
 
-After a folder's zip is sent, the server can take minutes to unpack it. If the page reloaded during that time, or the tab crashed, the upload indicator disappeared and no toast ever said how the folder ended. A tab opened in the meantime knew nothing about it either. The folder still appeared in Drive later, but the outcome went unreported, including a partial or failed upload.
+The pending upload identifiers lived only in the active page's tracking state.
 
 ## Fix
 
-```
-zip sent ──► remember {requestId, name, sentAt} under the signed-in account (localStorage)
-         ──► follow as today: status poll + websocket push ──► end toast ──► forget
-
-page load (AppProviders) ──► any remembered for this account?
-                              no  ──► nothing loads
-                              yes ──► show each as "Processing <folder>",
-                                      follow the same way ──► end toast ──► forget
-```
-
-- `pendingFolderUploads.ts` keeps the records with `createUserScopedStorage`, the per-user localStorage store that `makePersistedState` storages use. Every write re-reads storage first, so two tabs that send folders at the same time keep each other's records. A `makePersistedState` signal holds an in-memory copy as the source of truth, and its next write would drop a record another tab added.
-- `useResumeFolderUploads` runs in `AppProviders` when the user id is known. It reads storage and starts following only when something is pending. It reaches `upload.ts` through a dynamic import only because `upload.ts` imports it; that module is already in the startup bundle.
-- `settleFolderUpload` now serves both the live follow and the resumed one. It records each request it follows in this tab, so a tab never follows a request twice. It clears the record at every outcome, including "Couldn't confirm".
-- `waitForFolderUpload` takes the send time. A folder still unfinished 90 minutes after it was sent, past every attempt the queue gives the extractor (five, 15 minutes each), ends as unknown right away. Without that, a dead request would show Processing for 16 minutes on every load for a day.
-- `cachedUserId` moves to `@queries/auth/cached-user-id`, shared with the preview cache writes that had a private copy.
-- The `folder_upload.server` span records `folder_upload.resumed`.
+`pendingFolderUploads.ts` stores sent jobs in account-scoped browser storage. `AppProviders.tsx` resumes following those jobs after identifying the account and forgets them after the terminal result.
 
 ## How it was found
 
@@ -57,12 +42,8 @@ _not recorded_
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `apps/web/src/lib/service-clients/service-storage/util/folderUploadStatus.test.ts`
-- `apps/web/src/lib/service-clients/service-storage/util/pendingFolderUploads.test.ts`
-- `apps/web/src/lib/service-clients/service-storage/util/upload-native.test.ts`
+`apps/web/src/lib/service-clients/service-storage/util/pendingFolderUploads.test.ts`, `folderUploadStatus.test.ts`, and `upload-native.test.ts` cover persistence and status tracking.
 
 ## Prior art
 
-_not recorded_
+None found.

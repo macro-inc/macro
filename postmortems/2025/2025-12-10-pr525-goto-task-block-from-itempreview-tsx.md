@@ -8,7 +8,7 @@ paths:
   - "js/app/packages/core/component/ForwardToChannel.tsx"
   - "js/app/packages/core/component/ItemPreview.tsx"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(tasks): goto task block from ItemPreview.tsx
@@ -17,15 +17,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Opening a task document from an item preview did not route to the task block.
 
 ## Root cause
 
-_not recorded_
+In `core/component/ItemPreview.tsx`, preview navigation chose a block from the generic file or item type and ignored the document subtype.
 
 ## Fix
 
-_not recorded_
+Prefer the document subtype when opening a full or inline preview. In `ForwardToChannel.tsx`, derive the forwarded entity type from the block alias.
 
 ## How it was found
 
@@ -33,8 +33,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

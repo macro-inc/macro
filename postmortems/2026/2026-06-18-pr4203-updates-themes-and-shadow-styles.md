@@ -10,7 +10,7 @@ paths:
   - "js/app/packages/theme/components/ThemeList.tsx"
   - "js/app/packages/theme/constants.ts"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(themes): updates themes and shadow styles
@@ -27,7 +27,7 @@ _not recorded_
 
 ## Fix
 
-_not recorded_
+Switch the drop shadow to a fixed neutral color in `js/app/packages/app/index.css`. Use hover background tokens for rows in `ListEntity.tsx` and for unselected theme entries in `ThemeList.tsx`.
 
 ## How it was found
 
@@ -35,8 +35,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

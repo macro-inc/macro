@@ -14,7 +14,7 @@ paths:
   - "apps/web/src/lib/core/comments/Thread.tsx"
   - "apps/web/src/lib/core/messages/MessageThread.tsx"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(comments): stack floating comment replies on a single rail
@@ -23,15 +23,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Replies in floating Markdown comment threads appeared indented under a branching rail.
 
 ## Root cause
 
-_not recorded_
+The comment thread reused the channel thread's branch layout for a single-root conversation.
 
 ## Fix
 
-A document comment thread has exactly one root, so the channel thread's indented replies and branching rail add nesting that means nothing there. Threads rendered in the markdown comment card (and the touch comment drawer, which uses the same `ThreadBody`) now pass `monorail` to `ChannelThread`: replies stay in the root's avatar column and one straight rail joins the avatars, with no elbow into the reply button or composer. Channel threads and the Discussion panel keep the existing layout.
+Pass `monorail` from the comment thread body into `ChannelThread.tsx`. Keep replies in the root avatar column and render a straight rail without an elbow off the composer.
 
 ## How it was found
 
@@ -39,8 +39,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

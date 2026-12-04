@@ -7,7 +7,7 @@ crates: []
 paths:
   - "js/app/packages/queries/sync/SyncProvider.tsx"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(channels): live updating
@@ -16,15 +16,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Channel messages, reactions, attachments, or typing could fail to update live when the event payload was encoded as a JSON string.
 
 ## Root cause
 
-_not recorded_
+In `queries/sync/SyncProvider.tsx`, the comms handlers received the websocket payload directly without parsing string payloads.
 
 ## Fix
 
-_not recorded_
+The provider parses string payloads before invoking the handlers and forwards object payloads directly. It warns and skips the handler when parsing fails.
 
 ## How it was found
 
@@ -32,8 +32,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

@@ -30,7 +30,7 @@ paths:
   - "tooling/xtask/crates/xtask_local/src/local/e2e.rs"
   - "tooling/xtask/crates/xtask_local/src/local/e2e/test.rs"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(auth): join a domain team and count a referral once the email code is used
@@ -39,17 +39,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Starting email-code signup could join a domain team and count a referral before the user used a code.
 
 ## Root cause
 
-_not recorded_
+Signup side effects were tied to account creation, and referral and user metadata were not carried through the passwordless completion flow.
 
 ## Fix
 
-An account created by an email-code request now joins its email domain's team and counts toward a referral when the first code is used, instead of at creation. Email-code login carries the referral code and user data through to that point. Adds a local end-to-end test and gives local e2e tests the authentication service's address.
-
-🤖 Generated with [Claude Code](https://claude.com/claude-code)
+Pass referral state through `fusionauth/src/passwordless.rs` and run domain join and referral processing on the first completed code sign-in. Expose the auth service address to local end-to-end tests.
 
 ## How it was found
 
@@ -57,10 +55,8 @@ _not recorded_
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `crates/integration_tests/local_e2e/tests/email_code_signup.rs`
+Update passwordless state tests and add signup completion coverage in `services/authentication_service/src/service/user/email_code_signup/test.rs` and the local end-to-end setup.
 
 ## Prior art
 
-_not recorded_
+None found.

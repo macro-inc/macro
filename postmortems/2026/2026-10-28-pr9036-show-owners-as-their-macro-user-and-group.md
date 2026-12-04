@@ -19,7 +19,7 @@ paths:
   - "services/whatsapp_session_service/src/outbound/whatsapp/events/rich.rs"
   - "services/whatsapp_session_service/src/outbound/whatsapp/events/rich/test.rs"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(whatsapp): show owners as their Macro user and group subjects as text
@@ -28,40 +28,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Imported group messages displayed a generic participant name for the connected account owner. Group creation notices could show raw JSON instead of a group name.
 
 ## Root cause
 
-Two rendering bugs in an added WhatsApp group whose history was imported:
-
-- Every message and system line the account owner sent from their phone
-  was labelled "WhatsApp participant", next to the owner's own Macro
-  avatar. Ingest attributed them correctly (the person row is bound to
-  the owner's Macro user), but phones send no push name with the owner's
-  own messages, so the person has no display name. DSS falls back to
-  "WhatsApp participant", and the web showed that provider name in
-  preference to the Macro identity.
-- The "created the group" line read
-  `created the group “{"reason":0,"parent_group_jid":null,…}”`. Newer
-  phones send a group-create stub's first parameter as a JSON object of
-  creation metadata (with a `subject` that may be null), not the subject,
-  and the stub mapping stored it as the line's value.
+The web preferred provider display names even for linked users. The import treated the first group creation parameter as a subject even when it contained serialized metadata.
 
 ## Fix
 
-- `external_chat::domain::rich::created_subject` reads the subject from
-  either form: a plain subject, or the metadata object's `subject`.
-- The session service applies it when mapping a `GroupCreate` stub, and
-  the timeline view applies it again to stored lines (as it already does
-  for sender links), so rows imported before this read correctly
-  without a re-import.
-- Web: senders with a Macro user render like Chat's, with their Macro
-  name and avatar; `imported_author` is only set for people outside
-  Macro. System lines resolve actors and participants that have a Macro
-  user the same way. Other members keep their WhatsApp push names.
-
-Both fixes apply on read, so existing imported rows display correctly
-once deployed; nothing needs a backfill or re-import.
+Resolve linked authors and system-line participants through their app identity. Use `created_subject` in the provider mapping and timeline projection to extract a subject from either input form.
 
 ## How it was found
 
@@ -69,10 +44,8 @@ _not recorded_
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `apps/web/src/features/external-chat/core/message-data.test.ts`
+Add tests in `external-chat/core/message-data.test.ts`, `external_chat/src/domain/rich/test.rs`, `timeline/view/test.rs`, and the session service event tests.
 
 ## Prior art
 
-_not recorded_
+None found.

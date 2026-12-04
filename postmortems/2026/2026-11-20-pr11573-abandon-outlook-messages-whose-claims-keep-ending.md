@@ -17,7 +17,7 @@ paths:
   - "crates/macro_db_client/migrations/20261120051357_email_message_reconciliation_unfinished_claims.up.sql"
   - "docs/runbooks/outlook-sync.md"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(email): abandon Outlook messages whose claims keep ending unfinished
@@ -26,33 +26,24 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+The same Outlook message could crash one worker after another without ever being abandoned.
 
 ## Root cause
 
-When an Outlook message's read kills the worker reading it (the email workers' recent out-of-memory crash loop), the message is never given up on. `claim_message` adds an attempt and leases the row for 3 minutes. The worker dies, the lease expires, and the next worker claims the same row and dies the same way. The retry policy that abandons a message that keeps failing (`message_retry`) runs only on an outcome a worker records, and a crash records none. In that incident, 16 such rows each killed a worker every few minutes; one had been claimed 166 times over four days.
+`claim_message` counted attempts, but `message_retry` only applied after a worker returned an outcome. A crash left an expired lease with no recorded outcome.
 
 ## Fix
 
-Every recorded outcome either deletes the row (done) or clears its lease (any release). So a claim that finds the row still holding an expired lease follows a claim that never finished. Each claim also records the revision it reads, so a new change to the message starts the count over and is read.
-
-```
-claim ──► lease_id still set and same revision as the last claim?  yes ──► unfinished_claims + 1
-                                                                  no  ──► unfinished_claims = 0
-      ──► unfinished_claims >= 5 ──► abandon unread (existing abandoned state)
-                              else ──► read and reconcile as before
-```
-
-The count is consecutive and per revision: the first claim after any recorded release, or of a newer revision, starts it over. A message abandoned this way waits at `available_at = 'infinity'` with attempts reset, like any abandoned message. A new change to it, a resync or a reconnect queues it again, and a revision that arrived during the lease is retried instead.
+Count unfinished leases and abandon unread after the configured limit. Reset the count for a newer revision or after a recorded release so changed work can still run.
 
 ## How it was found
 
-_not recorded_
+Incident data showed repeated claims of the same rows, including one claimed 166 times.
 
 ## Prevention
 
-_not recorded_
+The mailbox retry tests cover abandoning repeated unfinished claims until the message changes.
 
 ## Prior art
 
-_not recorded_
+None found.

@@ -10,7 +10,7 @@ paths:
   - "apps/web/src/lib/core/component/LexicalMarkdown/tests/mentionTrigger.test.ts"
   - "packages/lexical-core/nodes/InlineSearchNode.ts"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(mentions): filter the @ menu while an Android keyboard composes a word
@@ -19,31 +19,19 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+On Android, the mention menu could show no matches until the software keyboard committed
+the word.
 
 ## Root cause
 
-On Android, typing `@` and then a name or document title showed no
-matches. The menu only started filtering once the word was finished, if
-at all.
-
-Keyboards that compose words, such as Samsung Keyboard, SwiftKey and
-Gboard in its composing mode, send each word as a composition. While a
-word is composing, Lexical keeps a zero-width space (U+200B) in the
-text node and removes it only when the word is committed. After an `@`,
-that node is the inline search node, so the menu searched for
-`​` plus the typed letters, which matched nothing.
-
-Macro task: MACRO-4399
+Lexical kept a zero-width composition placeholder in the inline search node. The query
+included it with the typed letters.
 
 ## Fix
 
-- `packages/lexical-core/nodes/InlineSearchNode.ts`: derive the search
-  term through `inlineSearchTerm`, which drops the composition
-  placeholder before trimming and stripping the trigger. Every inline
-  menu (`@`, `:`, `/`, `;`, `#`) shares this path.
-- `mentionTrigger.test.ts`: cover a software keyboard composing the
-  word after `@`. The test fails without the fix.
+`packages/lexical-core/nodes/InlineSearchNode.ts` strips the composition placeholder in
+`inlineSearchTerm` before extracting the query. Shared inline menus can filter while the
+keyboard is still composing.
 
 ## How it was found
 
@@ -51,10 +39,9 @@ _not recorded_
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `apps/web/src/lib/core/component/LexicalMarkdown/tests/mentionTrigger.test.ts`
+`apps/web/src/lib/core/component/LexicalMarkdown/tests/mentionTrigger.test.ts` inserts
+composing text and checks that the mention menu filters before commit.
 
 ## Prior art
 
-_not recorded_
+None found.

@@ -10,7 +10,7 @@ paths:
   - "rust/cloud-storage/mcp_service/src/config.rs"
   - "rust/cloud-storage/mcp_service/src/context.rs"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(email): wire gmail_ops_queue into mcp_service and DCS sqs clients
@@ -19,24 +19,24 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+The AI email tool `UpdateThreadLabels` failed to enqueue work with `gmail_ops_queue is not configured`.
 
 ## Root cause
 
-_not recorded_
+`mcp_service` and `document_cognition_service` each assembled an SQS client without supplying the Gmail operations queue.
 
 ## Fix
 
-The AI email tools that enqueue Gmail label operations run inside the `mcp_service` and `document_cognition_service` binaries, which each build their own SQS client. Neither wired up the gmail_ops queue, so `UpdateThreadLabels` failed at the enqueue step with `gmail_ops_queue is not configured`. This adds the `GMAIL_OPS_QUEUE` config field to both services and passes it to their SQS clients. The var is already present in Doppler (dev + prd) for both projects.
+Add `GMAIL_OPS_QUEUE` to both service config types. Pass the value to the SQS builders in the MCP service context and cognition service `main.rs`.
 
 ## How it was found
 
-_not recorded_
+The PR body records the enqueue error.
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

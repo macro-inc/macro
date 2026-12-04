@@ -21,7 +21,7 @@ paths:
   - "crates/agent_inmem/src/domain/agent/test/model_selection.rs"
   - "docs/AGENT_GUIDE/ai-chat.md"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix: chat provider icons
@@ -30,15 +30,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Recent chat rows could show an incorrect or missing provider icon for saved chats, including chats opened after a background send.
 
 ## Root cause
 
-_not recorded_
+`ChatProviderIcon` parsed stored IDs through the current model picker and recent sessions omitted the server model. Background sends also did not persist their selected model.
 
 ## Fix
 
-_not recorded_
+Keep raw stored model IDs for provider lookup, pass the saved session model as fallback, and persist the selected model in `SoupChatInput.tsx`. Return current model configuration on resume and changes in `agent_inmem/src/domain/agent.rs`.
 
 ## How it was found
 
@@ -46,14 +46,8 @@ _not recorded_
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `apps/web/src/features/chat/SoupChatInput.test.tsx`
-- `apps/web/src/features/entity/components/ChatProviderIcon.test.tsx`
-- `apps/web/src/features/home/home-recent-sessions.test.tsx`
-- `apps/web/src/lib/core/component/AI/component/input/ChatInput.model.test.tsx`
-- `apps/web/src/lib/core/component/AI/util/storage.test.ts`
+`ChatProviderIcon.test.tsx`, `home-recent-sessions.test.tsx`, and `SoupChatInput.test.tsx` cover provider selection. `agent_inmem/src/domain/agent/test/model_selection.rs` verifies advertised and actual models match.
 
 ## Prior art
 
-_not recorded_
+None found.

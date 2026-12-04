@@ -35,7 +35,7 @@ paths:
   - "docs/agent-guide/tasks.md"
   - "rules/ast-grep/tsx-no-device-composition.yml"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(projects): clean up All projects rows and project tabs on touch
@@ -44,15 +44,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+On touch, All projects cramped names and left an empty Updated column. The project Overview tab could show a generic task action that created outside the project.
 
 ## Root cause
 
-_not recorded_
+The touch list inherited the desktop grid, and the project-specific floating action mounted only inside the Tasks list.
 
 ## Fix
 
-_not recorded_
+Projects render touch rows with names and key property icons. `MobilePageCreateButton.tsx` and `use-mobile-nav.ts` use the foreground project so the contextual task action applies across project tabs.
 
 ## How it was found
 
@@ -60,16 +60,8 @@ _not recorded_
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `apps/web/src/components/app/mobile/MobilePageActionRow.test.tsx`
-- `apps/web/src/components/app/mobile/MobilePageCreateButton.test.tsx`
-- `apps/web/src/features/projects/browser-test/tasks-header/fixture.tsx`
-- `apps/web/src/features/projects/browser-test/tasks-header/stubs.tsx`
-- `apps/web/src/features/projects/browser-test/tasks-header/tasks-header.browser.e2e.ts`
-- `apps/web/src/features/projects/views/add-project-tasks.test.tsx`
-- `apps/web/src/features/projects/views/project-workspace.test.tsx`
+The project workspace, mobile create-action tests, and `projects/browser-test/tasks-header/tasks-header.browser.e2e.ts` cover the contextual task action and header.
 
 ## Prior art
 
-_not recorded_
+- [#11088](https://github.com/macro-inc/macro/pull/11088): Added the project-specific floating task creation action.

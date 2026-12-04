@@ -7,7 +7,7 @@ crates: []
 paths:
   - "js/app/packages/app/component/soupFilters.ts"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix: channels in noise tab
@@ -16,15 +16,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Channels appeared in the Noise tab.
 
 ## Root cause
 
-_not recorded_
+`noiseFilter` in `soupFilters.ts` accepted every non-email entity before checking the email-specific criteria.
 
 ## Fix
 
-_not recorded_
+Return `false` for non-email entities in `noiseFilter`. Only emails now reach the remaining Noise tab checks.
 
 ## How it was found
 
@@ -32,8 +32,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

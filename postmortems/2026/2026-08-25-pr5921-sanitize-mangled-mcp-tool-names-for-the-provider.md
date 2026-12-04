@@ -16,7 +16,7 @@ paths:
   - "crates/pipedream_mcp/src/domain/service/toolset.rs"
   - "crates/pipedream_mcp/src/domain/service/toolset/test.rs"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(mcp): sanitize mangled MCP tool names for the provider pattern
@@ -25,15 +25,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+A connector display name containing a space could cause every request in the chat to fail with a 400.
 
 ## Root cause
 
-_not recorded_
+Both MCP stacks embedded raw server and tool names in provider-facing names. The provider validates the entire tool array against its character and length constraints.
 
 ## Fix
 
-Sanitize `mcp__<server>__<tool>` names to `^[a-zA-Z0-9_-]{1,128}$` at the mangle site in both MCP stacks, so a connector display name containing a space (e.g. `Google Sheets`) no longer makes every request in the chat fail with a 400.
+Sanitize and bound the segments at the mangle site in both `toolset.rs` implementations. Preserve valid names and keep the server and tool segments parseable.
 
 ## How it was found
 
@@ -41,8 +41,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+The MCP client `toolset/test.rs` checks unchanged valid names, replacement of spaces and punctuation, and preservation of the separator.
 
 ## Prior art
 
-_not recorded_
+None found.

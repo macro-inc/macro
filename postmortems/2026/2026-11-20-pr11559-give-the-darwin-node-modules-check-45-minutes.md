@@ -8,7 +8,7 @@ paths:
   - ".github/workflows/check_node_modules_nix.yml"
   - "tooling/xtask/crates/xtask_workflows/src/workflows/check_node_modules_nix.rs"
 severity: ci
-source: backfilled
+source: enriched
 ---
 
 # fix(ci): give the Darwin node_modules check 45 minutes
@@ -17,24 +17,24 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+The Darwin node_modules Nix check repeatedly timed out on a cold macOS runner.
 
 ## Root cause
 
-_not recorded_
+The workflow's 15-minute limit did not allow for slow downloads of uncached toolchain artifacts.
 
 ## Fix
 
-The macOS `check Darwin node_modules nix` job normally takes 11-13 minutes, but on a cold runner it downloads about 375 MiB of macOS toolchain from the public Nix cache. Tonight that ran at about 300 KiB/s, and the job hit its limit three times in a row (15 minutes twice, then 25) with inputs identical to runs that passed. This raises only that job's limit to 45 minutes, in the generator and the generated workflow; a /nix cache volume for the macOS runner would be the lasting fix and is left out.
+The workflow generator and generated Darwin check raise the timeout to 45 minutes. The additional time accommodates cold cache downloads.
 
 ## How it was found
 
-_not recorded_
+CI runs showed the toolchain download progressing slowly before the job timed out.
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

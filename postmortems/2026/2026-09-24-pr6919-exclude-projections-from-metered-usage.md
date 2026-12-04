@@ -13,7 +13,7 @@ paths:
   - "crates/ai_billing/src/outbound/pg_usage_reader/test.rs"
   - "crates/github/src/domain/models.rs"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(ai-billing): exclude projections from metered usage
@@ -22,15 +22,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+AI projection work could count toward user allowance, credits, and overage.
 
 ## Root cause
 
-_not recorded_
+`PgUsageReader` included projection records when totaling metered AI usage.
 
 ## Fix
 
-_not recorded_
+Filter projection records out of metered usage in `pg_usage_reader.rs`. Keep the underlying records for cost tracking and document that split in the `UsageReader` contract.
 
 ## How it was found
 
@@ -38,8 +38,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+`ai_billing` usage reader tests add `ai_projection_usage_is_recorded_but_not_metered`.
 
 ## Prior art
 
-_not recorded_
+None found.

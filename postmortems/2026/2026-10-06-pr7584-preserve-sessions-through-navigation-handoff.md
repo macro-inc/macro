@@ -16,7 +16,7 @@ paths:
   - "apps/web/src/features/block-agent/context/resolve-session-id.ts"
   - "docs/AGENT_GUIDE/ai-chat.md"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(agents): preserve sessions through navigation handoff
@@ -25,31 +25,31 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+A fast new agent prompt could lose its live session during navigation, and the
+destination had to open a new session instance.
 
 ## Root cause
 
-_not recorded_
+Prompt acceptance could release the last `AgentSession` reference before the destination
+acquired one, dropping the session fold and ending the prompt trace.
 
 ## Fix
 
-Fast session creation and prompt acceptance could finish before the destination view mounted. The temporary caller then released the last `AgentSession` reference, destroying its fold and ending the prompt trace; the destination opened a new instance. In a local warm-start trace, acceptance/release occurred at 180 ms while navigation mounted at 223 ms.
-
-Hold a separate navigation reference until the shared provider acquires the destination session. Keep the prompt operation's reference independent, and bound abandoned registry entries to five minutes with immediate failure cleanup. Both destination variants use the same explicit handoff.
-
-Validation: 38 focused tests exercise the real `AgentSession`, both POST/mount orders, failed delivery, unmount during POST, expiry, and late creation. Full web TypeScript passed with a 16GB heap; `just check` and diff checks passed. Chromium warm-start validation now keeps the original prompt trace through readable DOM and paint instead of ending it as released during navigation. All five independent reviews passed. Updated the AI app guide.
+`apps/web/src/features/block-agent/context/pending-session.ts` holds a separate
+navigation reference until the destination provider acquires the session. The registry
+expires abandoned entries after five minutes and cleans up failed delivery.
 
 ## How it was found
 
-_not recorded_
+A warm-start trace showed prompt acceptance and release at 180 ms and destination mount
+at 223 ms.
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `apps/web/src/features/block-agent/context/pending-session.test.tsx`
-- `apps/web/src/features/block-agent/context/resolve-session-id.test.ts`
+`apps/web/src/features/block-agent/context/pending-session.test.tsx` covers either mount
+order, failure, unmount, expiry, and late creation. `resolve-session-id.test.ts` covers
+reference handoff.
 
 ## Prior art
 
-_not recorded_
+None found.

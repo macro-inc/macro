@@ -14,7 +14,7 @@ paths:
   - "apps/web/src/lib/core/comments/discussion/types.ts"
   - "apps/web/src/lib/core/component/LexicalMarkdown/plugins/comments/commentPlugin.ts"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(md): improve scroll-to-comment lifecyle logic
@@ -23,16 +23,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Opening a Markdown comment link could fail to scroll to the discussion or fail to repeat the scroll for the same target.
 
 ## Root cause
 
-_not recorded_
+`CommentsProvider` keyed navigation to comment data availability without coordinating editor location readiness and the mounted discussion element.
 
 ## Fix
 
-- **[wip]**
-- **fix(md): fix scroll to discussion lifecyle events**
+`MarkdownEditor.tsx` publishes location readiness, and `documentDiscussionSource.ts` tracks the target request revision. `CommentsProvider.tsx` keeps pending targets, while `Discussion.tsx` uses mounted comment elements and request revisions to apply each scroll.
 
 ## How it was found
 
@@ -40,8 +39,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

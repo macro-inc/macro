@@ -8,7 +8,7 @@ paths:
   - "js/app/packages/app/component/next-soup/soup-view/filters-bar/mobile-filter-drawer.tsx"
   - "js/app/packages/app/component/next-soup/soup-view/filters-bar/unified-filter-dropdown.tsx"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix[soup]: task assignee filter always shows user first
@@ -17,15 +17,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+The signed-in user could be buried among other contacts in the task assignee filter.
 
 ## Root cause
 
-_not recorded_
+The mobile and desktop filter controls mapped contacts in source order without separating the current user.
 
 ## Fix
 
-_not recorded_
+`mobile-filter-drawer.tsx` and `unified-filter-dropdown.tsx` collect the current user's option separately. They place it after the no-assignee option and before other contacts.
 
 ## How it was found
 
@@ -33,8 +33,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

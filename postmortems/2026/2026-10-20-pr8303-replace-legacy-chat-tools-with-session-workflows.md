@@ -115,7 +115,7 @@ paths:
   - "crates/favorites/AGENTS.md"
 paths_total: 143
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(agents): replace legacy chat tools with session workflows
@@ -124,17 +124,20 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+An agent could discover legacy chat operations but could not read an agent-session
+mention to investigate its run.
 
 ## Root cause
 
-Macro conversations moved from legacy chats to agent sessions, but shared AI tools still advertised chat readers, search filters, and mutations. An agent-session mention could not be read to investigate a failed run, and agents could discover operations targeting the obsolete entity.
+The shared executable toolsets and generic entity operations still targeted legacy chat
+entities after the app moved conversations to agent sessions.
 
 ## Fix
 
-All executable toolsets now target agent sessions. Session reads fold the same authorized history as the app; mutations carry the verified caller to the harness and reuse its ownership, edit-access, lifecycle, and sharing policy. Prompt and stop are runtime controls and cannot answer human approval requests.
-
-Historical chat tool schemas live only in frontend transcript parsing. Public MCP documentation is generated from the executable MCP registry, independently of that compatibility layer.
+`crates/agent_session/src/inbound/toolset/` adds session reads, lifecycle, and sharing
+tools through existing access policy. `crates/ai_tools/` and the host registries expose
+sessions in search and discovery and retire executable chat tools. MCP docs come from
+the active registry, while old schemas remain available to frontend transcript parsing.
 
 ## How it was found
 
@@ -142,12 +145,12 @@ _not recorded_
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `apps/web/src/lib/core/component/AI/component/tool/AgentSessionActions.test.tsx`
-- `apps/web/src/lib/core/component/AI/component/tool/LegacyConversationTools.test.ts`
-- `apps/web/src/lib/core/component/AI/component/tool/ReadAgentSession.test.tsx`
+`crates/agent_session/src/inbound/toolset/read_agent_session/test.rs` and
+`coding_agents/test.rs` cover session tools.
+`services/mcp_service/src/tool_service/test.rs` and
+`packages/code-mode-sdk/src/documentation.test.ts` cover discovery and documentation,
+and the frontend tool tests exercise new and historical cards.
 
 ## Prior art
 
-_not recorded_
+- [#5710](https://github.com/macro-inc/macro/pull/5710): Repairs the MCP tool documentation generator used by the registry.

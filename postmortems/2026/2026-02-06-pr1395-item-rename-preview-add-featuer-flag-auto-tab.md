@@ -12,7 +12,7 @@ paths:
   - "js/app/packages/core/constant/featureFlags.ts"
   - "js/app/packages/macro-entity/src/queries/rename.ts"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix: item rename preview + add featuer flag auto tab attachments
@@ -21,15 +21,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+AI attachment labels could retain an old item name after a rename.
 
 ## Root cause
 
-_not recorded_
+`ChatAttachment` in `Attachment.tsx` took the label from captured metadata for documents, channels, and projects.
 
 ## Fix
 
-makes names reactive but keeps snapshots
+Read live names through `useItemPreviewData` for supported items in `Attachment.tsx` while preserving the snapshot representation. Update the rename cache helpers in `rename.ts` and gate automatic tab attachments in `useChatInput.tsx` with `ENABLE_AI_AUTO_TAB_ATTACHMENTS`.
 
 ## How it was found
 
@@ -37,8 +37,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+- [#1375](https://github.com/macro-inc/macro/pull/1375): addressed the item preview query used during rename.

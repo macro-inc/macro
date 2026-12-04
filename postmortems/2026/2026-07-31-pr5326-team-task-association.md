@@ -20,7 +20,7 @@ paths:
   - "crates/github/src/outbound/pg_github_sync_repo/test.rs"
   - "crates/macro_db_client/migrations/20260731123644_add_team_id_to_github_pr_tasks.sql"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(github): team task association
@@ -29,15 +29,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+A GitHub pull request could associate with tasks across several teams when a reference matched more than one team.
 
 ## Root cause
 
-_not recorded_
+Team slugs could repeat, and the sync resolver returned task matches without the concrete team information needed to detect ambiguity.
 
 ## Fix
 
-Fixes how fanout for task-slug -> teams is handled. We now only associate 1 team with a given github pr to prevent a user with multiple github links from accidentally linking things across teams.
+Return `ResolvedTeamTaskReference` values with the team and reference. The GitHub sync service uses those results to avoid cross-team fanout.
 
 ## How it was found
 
@@ -45,8 +45,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+Updated team resolution coverage in `github/src/domain/service/sync/test.rs` and `github/src/outbound/pg_github_sync_repo/test.rs`.
 
 ## Prior art
 
-_not recorded_
+None found.

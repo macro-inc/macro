@@ -67,7 +67,7 @@ paths:
   - "packages/sdk/src/entities/crm-merges/merges.ts"
   - "static_assets/schema.graphql"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(crm): fix merge sharing notices, flag refusals and dialog close
@@ -76,35 +76,24 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+CRM merge sharing notices could be absent from Notifications, and people merges could be labeled as company merges. Merge confirmation could also show the wrong availability error or wait long after the server committed.
 
 ## Root cause
 
-_not recorded_
+Sharing notices were filed under a user entity and lacked a row type. Merge code reused the company reason, treated a failed flag check as off, and awaited all list refreshes before returning success.
 
 ## Fix
 
-_not recorded_
+CRM sharing notices now group under the team and resolve to a Notifications row. People merges carry their own reason and history label. The merge gate distinguishes a failed flag lookup from a disabled flag, and `merges.ts` refreshes affected lists after reporting commit success.
 
 ## How it was found
 
-_not recorded_
+Development merge checks found the four issues. One trace showed a 3.5-second commit followed by a 27-second refresh.
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `apps/web/src/features/crm/components/email-policy-rules.test.ts`
-- `apps/web/src/features/crm/queries/merges.test.ts`
-- `apps/web/src/features/crm/views/merge-dialog.test.tsx`
-- `apps/web/src/features/notifications-inbox/core/inbox-filters.test.ts`
-- `apps/web/src/features/notifications-inbox/open-notification-in-split.test.ts`
-- `apps/web/src/features/notifications-inbox/primitives/describe-row.test.ts`
-- `apps/web/src/features/notifications-inbox/primitives/inbox-filters.test.ts`
-- `apps/web/src/features/notifications-inbox/queries/decode.test.ts`
-- `apps/web/src/features/notifications-inbox/queries/notification-inbox-source.test.ts`
-- `apps/web/src/features/notifications/crm-email-sharing-notice.test.ts`
+`crates/notification_inbox/src/domain/rows/test.rs`, `crates/crm/src/domain/record_merge/test.rs`, and `apps/web/src/features/crm/queries/merges.test.ts` cover notice rows, merge outcomes, and client completion.
 
 ## Prior art
 
-_not recorded_
+None found.

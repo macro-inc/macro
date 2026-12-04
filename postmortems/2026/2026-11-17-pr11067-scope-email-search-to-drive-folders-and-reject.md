@@ -35,7 +35,7 @@ paths:
   - "packages/sdk/specs/search.json"
   - "packages/sdk/specs/storage.json"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(search): scope email search to Drive folders and reject CRM filters
@@ -44,48 +44,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+A folder-scoped email search could return unrelated threads, and the API silently ignored CRM email filters.
 
 ## Root cause
 
-After the Email view's filters moved into email search, three email filters
-were still silently ignored by the search service:
-
-- `project_ids` (Drive folders). A search scoped to a folder matched every
-  thread in the caller's mailboxes. Drive's folder search sends it and trusts
-  the server's folder scoping for email rows, so it would list unrelated mail.
-  Drive currently hides search inside a folder, so today this reaches search
-  through the public API and the SDK.
-- `crm_domains` and `crm_addresses`. These widen the email list to the team's
-  mailboxes under per-mailbox CRM consent. No first-party caller sends them to
-  search, but the public API and the SDK accept them, and search ran without
-  them.
+The email search service accepted `project_ids`, `crm_domains`, and `crm_addresses` without applying them.
 
 ## Fix
 
-`project_ids` becomes a Postgres allowlist with the Email list's Project
-candidate rule, the same rule the Drive folder list uses:
-
-```
-threads with project_id in the requested folders, where
-  own inbox            -> included (left out under shared: only)
-  folder granted to    -> included, whoever's inbox holds it
-    one of my sources
-  thread granted to    -> included (shared: include / only)
-    one of my sources
-```
-
-A search takes at most 50 folders, and each folder's read stops at the
-10,000-thread cap. The allowlist holds at most 10,000 threads; the other thread-level filters
-(read, done, calendar, Sent, Drafts, attachments) are then checked per page of
-hits, since a folder's threads can sit in other people's inboxes. Enrichment
-now also reads a hit through a grant on its folder, so a teammate's thread in
-a shared folder shows its subject and snippet. Without the grant, or once it
-is revoked, neither the hit nor its content comes back.
-
-`crm_domains` and `crm_addresses` are rejected with a 400 naming the field.
-Supporting them in search would mean the list's CRM team scope and consent
-checks, a feature with no caller.
+The search service resolves a bounded folder thread set through the same access rules as the email list. It rejects unsupported CRM email filters explicitly.
 
 ## How it was found
 
@@ -93,8 +60,9 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+`crates/search_service/src/domain/email_search/test.rs`, `src/api/search/simple/filter/test.rs`, and `crates/entity_access/src/outbound/pg_access_repo/queries/email_thread_shares/test.rs` cover filtering and access.
 
 ## Prior art
 
-_not recorded_
+- [#11050](https://github.com/macro-inc/macro/pull/11050): Applied email filters before pagination.
+- [#11065](https://github.com/macro-inc/macro/pull/11065): Added Sent, Drafts, and attachment filtering.

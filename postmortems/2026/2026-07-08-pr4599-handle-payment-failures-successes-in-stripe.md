@@ -11,7 +11,7 @@ paths:
   - "rust/cloud-storage/roles_and_permissions/src/domain/service/test.rs"
   - "rust/cloud-storage/teams/src/domain/team_service/test.rs"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(stripe): handle payment failures/successes in stripe webhook
@@ -20,15 +20,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Invoice payment failures and later successful payments did not reliably change premium access.
 
 ## Root cause
 
-_not recorded_
+`stripe_webhook.rs` did not route invoice payment events to a handler. The roles service also omitted past-due and incomplete-expired states from its role removal path.
 
 ## Fix
 
-_not recorded_
+The webhook maps invoice payment events to access outcomes and accounts for other active subscriptions. `rust/cloud-storage/roles_and_permissions/src/domain/service.rs` treats past-due and incomplete-expired as role removal states.
 
 ## How it was found
 
@@ -36,8 +36,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+`stripe_webhook/test.rs` covers event outcomes and other active subscriptions. `roles_and_permissions/src/domain/service/test.rs` asserts role removal for both payment-failure statuses.
 
 ## Prior art
 
-_not recorded_
+- [#2430](https://github.com/macro-inc/macro/pull/2430): Earlier webhook fix for incomplete subscription status transitions.

@@ -13,7 +13,7 @@ paths:
   - "rust/cloud-storage/email/src/outbound/email_pg_repo/test/crm_scope_dynamic_query.rs"
   - "rust/cloud-storage/macro_db_client/migrations/20260611154355_add_email_links_is_primary.sql"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(email): restrict CRM team scope to primary inboxes
@@ -22,15 +22,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Team-scoped CRM email queries could return data from secondary inboxes attached to a teammate's account.
 
 ## Root cause
 
-_not recorded_
+The team joins in the dynamic email query matched all links owned by a member's account ID, including secondary inboxes.
 
 ## Fix
 
-Team-scoped CRM email queries expanded to every email_link owned by a team member, which swept in connected secondary mailboxes (e.g. personal Gmail). Adds a stored generated column `email_links.is_primary` (`macro_id = 'macro|' || lower(email_address)`, recomputed by Postgres so it can never drift) and requires it in all three team_user joins (thread candidates, TRASH labels, contact resolution), so non-primary inboxes can no longer leak threads, contacts, or labels into team scope. The per-user path is unchanged and remains multi-inbox-wide.
+Generate `email_links.is_primary` from the account ID and normalized address. Require it in the team joins for thread candidates, trash labels, and contact resolution in `dynamic/query.rs` and `dynamic/resolve.rs`.
 
 ## How it was found
 
@@ -38,8 +38,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+`email/src/outbound/email_pg_repo/test/crm_scope_dynamic_query.rs` adds `crm_scope_excludes_non_primary_link_threads` with a secondary link in the CRM scope fixture.
 
 ## Prior art
 
-_not recorded_
+- [#3709](https://github.com/macro-inc/macro/pull/3709): It addressed thread selection across team-member inboxes in the same CRM query.

@@ -43,7 +43,7 @@ paths:
   - "services/search_processing_service/src/parsers/markdown.rs"
   - "services/search_processing_service/src/process/document/raw_document.rs"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(email): render agent-authored markdown before sending
@@ -52,30 +52,24 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Agent-authored email failed with a base64 HTML decode error when no composer processed the body.
 
 ## Root cause
 
-_not recorded_
+The tool passed Markdown to `CreateDraftInput.body_html`, which the draft service expects as base64url HTML.
 
 ## Fix
 
-_not recorded_
+Render Markdown through the Lexical service HTML endpoint and encode the result in `SendEmail`, also filling the plain-text body. Keep the composer path for already encoded HTML.
 
 ## How it was found
 
-_not recorded_
+Development logs showed four decode failures in the agent send path.
 
 ## Prevention
 
-- `bun test src/lib/html.test.ts` — 5 pass (structure, links, tables, text alternative, globals restored)
-- `cargo test -p email --lib --features inbound,ai_tools,ai_schema toolset::test` — 15 pass, incl. 4 new format-resolution cases
-- `cargo check --workspace` — clean
-- `cargo clippy -p email -p ai_tools -p lexical_client -p search_processing_service --all-features` — clean
-- `bun run check` in lexical-service — clean
-
-Tables render correctly with the real node set (they did not with stock transformers, which is why the node set matters here).
+Cover body handling in `crates/email/src/inbound/toolset/test.rs` and HTML rendering in `services/lexical-service/src/lib/html.test.ts`.
 
 ## Prior art
 
-_not recorded_
+None found.

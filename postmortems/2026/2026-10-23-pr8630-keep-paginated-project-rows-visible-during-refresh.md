@@ -17,7 +17,7 @@ paths:
   - "docs/agent-guide/soup-live-updates.md"
   - "docs/agent-guide/tasks.md"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(tasks): keep paginated project rows visible during refresh
@@ -26,32 +26,24 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Refreshing a project could briefly drop loaded tasks while the displayed group count stayed the same.
 
 ## Root cause
 
-_not recorded_
+`create-grouped-soup-live-query.ts` discarded continuation pages as soon as the initial grouped response refreshed.
 
 ## Fix
 
-- Rebuild loaded group pages from refreshed cursors and replace their owners only when the replacement chain is ready. Keep existing rows on failure and cancel obsolete work when projects, filters, accounts, or cache generations change.
-- Preserve the depth of an in-flight load-more request and avoid restarting automatic pagination during the first initial response.
-- Keep task and mutation refresh callers from clearing grouped pages first; explicit refresh waits for the replacement pages.
-- Add regressions, refresh tracing, and updated query/task guidance.
-
-[Desktop and phone browser proof](https://gab-dev.tail90e751.ts.net/project-task-refresh-proof/) uses the real grouped query, automatic pagination, and ListViewport with synthetic responses. The last row remains the same DOM node throughout delayed refreshes.
+The GraphQL query rebuilds continuation pages from the new cursor before replacing the active pages. It retains the old rows on failure and cancels the rebuild when the query scope changes.
 
 ## How it was found
 
-_not recorded_
+A project refresh report showed the eleventh completed task disappearing despite the unchanged count.
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `apps/web/src/lib/queries/soup/graphql/create-grouped-soup-live-query.test.ts`
-- `apps/web/src/lib/queries/soup/items.transport-refetch.test.ts`
+`apps/web/src/lib/queries/soup/graphql/create-grouped-soup-live-query.test.ts` and `apps/web/src/lib/queries/soup/items.transport-refetch.test.ts` cover refresh and pagination behavior.
 
 ## Prior art
 
-_not recorded_
+None found.

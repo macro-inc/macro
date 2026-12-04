@@ -7,7 +7,7 @@ crates: []
 paths:
   - "js/app/packages/block-email/component/TopBar.tsx"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(block-email): only show Done and Trash buttons for threads owned by the user
@@ -16,17 +16,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+The email top bar offered Done and Trash on threads from mailboxes the current user did not own.
 
 ## Root cause
 
-_not recorded_
+Those tools in `js/app/packages/block-email/component/TopBar.tsx` had no ownership condition.
 
 ## Fix
 
-- Hide the **Done** and **Trash** buttons in the email thread top bar when the current user does not own the thread
-- Ownership is determined by checking if the thread link_id matches any of the user email account link IDs via useEmailLinksQuery
-- Uses the existing condition field on BlockTool to conditionally render the buttons
+Add an `isOwnThread` predicate that compares the thread's `link_id` to the user's linked mailbox IDs. Set it as the condition for both tools.
 
 ## How it was found
 
@@ -34,8 +32,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

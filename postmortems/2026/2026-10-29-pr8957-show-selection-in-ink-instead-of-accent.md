@@ -15,7 +15,7 @@ paths:
   - "docs/agent-guide/navigation.md"
   - "docs/agent-guide/ui-conventions.md"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(mobile): show selection in ink instead of accent
@@ -24,32 +24,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+The selected mobile dock destination and tabs used the workspace accent, making them look like links.
 
 ## Root cause
 
-The phone dock and the pill tab strips marked the current destination with the
-workspace accent, so the selected icon and tab read as blue links rather than as
-"you are here". Jacob and Teo asked for the active dock icon and the active top
-tab to be white in dark mode and black in light mode; Peter scoped it to using
-`ink` for selection wherever the mobile chrome used `accent`.
+Mobile selection styling used accent, while the dock already applied full ink to every button.
 
 ## Fix
 
-Ink on its own cannot carry selection in the dock, because the dock island
-already sets `text-ink` on every button. Selection now works the way an iOS tab
-bar does: the selected control keeps full ink and its siblings dim.
-
-```
-dock island      [ bell  calendar  mail  chat  agents | ^ More ]
-  before          accent   ink      ink   ink    ink     ink
-  after           ink      muted    muted muted  muted   muted
-  after (on an overflow view such as Tasks)
-                  muted    muted    muted muted  muted   ink
-```
-
-`accent` stays where it means attention rather than selection: unread dots and
-filter count badges are unchanged.
+Use full ink for selected dock and drawer items and dim siblings. Update `PillTabs.tsx` and the mobile filters to use an ink selection background and document the convention in `.agents/rules/web/mobile.md`.
 
 ## How it was found
 
@@ -57,8 +40,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

@@ -13,7 +13,7 @@ paths:
   - "crates/code_execution/src/domain/service.rs"
   - "crates/code_execution/src/domain/service/test.rs"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(code-execution): point an undeclared name at its main or import
@@ -22,29 +22,24 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+A code-mode program with an undeclared context field or SDK handle got a bare compiler diagnostic and no useful next step.
 
 ## Root cause
 
-A program written as a script, with no `main`, fails the type check with `TS2304 [ERROR]: Cannot find name 'macro'.` and nothing more. The model often guesses again. On the read replica, over 7 days, that diagnostic came back 129 times in 34 sessions, and `Cannot find name 'execution'` 9 times in 9 more. A program that names an SDK type it never imported (`const channels: Channel[] = []`) gets the same bare error.
+The type-check output did not identify fields provided by `CodeContext` or resolve undeclared names against SDK root exports.
 
 ## Fix
 
-- A TS2304 for a `CodeContext` field is followed by the `main` signature that takes it:
-  `` `macro` is a field of main's argument: export async function main({ macro }: CodeContext) { ... }``
-  The hint takes the run's `ContextShape`. A `session` or `execution` field in a run that isn't passed one says so, instead of advising a signature that would fail next.
-- A TS2304 for a name the SDK root exports is followed by its import: `import type` for a type-only export (`Channel comes from the SDK: import type { Channel } from '@macro-inc/sdk';`), a plain `import` for a value or class (`Macro`, `msg`, error classes used with `instanceof`).
-- `sdk_root_export` reads the root's export lists and its own declared classes, interfaces and types from the bundled `src/macro.d.ts`, and records which are type-only. Other names get no hint.
-- The README's type-error section documents it.
+Add context-sensitive main signature hints and SDK import hints to the compiler diagnostic handling. Read SDK declarations through `sdk_root_export` to distinguish types from values.
 
 ## How it was found
 
-_not recorded_
+Recorded code execution diagnostics contained repeated undeclared context names.
 
 ## Prevention
 
-_not recorded_
+Add diagnostic and export lookup tests in `crates/code_execution/src/domain/service/test.rs` and `operations/test.rs`.
 
 ## Prior art
 
-_not recorded_
+None found.

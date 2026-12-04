@@ -8,7 +8,7 @@ paths:
   - "js/app/packages/app/component/settings/Team.tsx"
   - "js/app/packages/queries/team/members.ts"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(teams): tier changes not giving proper feedback
@@ -17,15 +17,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Changing a team member's tier gave little feedback while the request ran. Changing one's own tier left Subscription settings stale.
 
 ## Root cause
 
-_not recorded_
+The control in `Team.tsx` fired a mutation without progress feedback. The mutation in `queries/team/members.ts` lacked an optimistic member update and did not refresh the affected user queries.
 
 ## Fix
 
-This PR updates the tier change to display toasts using `toast.promise` and apply an optimistic update because the backend request takes a while to complete. Also, this fixes an issue where changing your own tier wasn't reflecting in the subscription tab of settings
+Wrap `mutateAsync` in `toast.promise` and optimistically update the team member cache with rollback on failure. Invalidate the user info and quota queries when the member is the signed-in user.
 
 ## How it was found
 
@@ -33,8 +33,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

@@ -9,7 +9,7 @@ paths:
   - "js/app/packages/block-channel/component/Message/MessageContainer.tsx"
   - "js/app/packages/core/component/Message.tsx"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix[channels]: message spacing
@@ -18,15 +18,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Channel messages had unwanted space beneath each row.
 
 ## Root cause
 
-_not recorded_
+`MessageAttachments.tsx` could leave the attachment wrapper visible for a deleted message or one without displayed attachments.
 
 ## Fix
 
-There was inadvertent padding added to the bottom of every message. Fixed that and made further small adjustments.
+`MessageAttachments.tsx` applies `hidden` when the attachment visibility condition fails. `MessageContainer.tsx` also changes consecutive-message grouping to a ten-minute window and adjusts spacing around reply controls.
 
 ## How it was found
 
@@ -34,8 +34,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

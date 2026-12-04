@@ -9,7 +9,7 @@ paths:
   - "js/app/packages/app/component/next-soup/soup-view/filters-bar/mobile-filter-drawer.tsx"
   - "js/app/packages/channel/Mobile/ActionDrawer.tsx"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix[ios]: drawers fit content
@@ -18,15 +18,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Short iOS drawers occupied a fixed 80% of the viewport even when their content needed less space.
 
 ## Root cause
 
-_not recorded_
+The shared content in `MobileDrawer.tsx` used fixed height utilities with and without the keyboard.
 
 ## Fix
 
-_not recorded_
+Apply maximum heights and allow vertical scrolling with the keyboard open. Keep an explicit full-height drawer for filters and for the channel action drawer while emoji search is active.
 
 ## How it was found
 
@@ -34,8 +34,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

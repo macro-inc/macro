@@ -64,7 +64,7 @@ paths:
   - "services/preview_gateway/README.md"
   - "services/preview_gateway/src/main.rs"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(agent-preview): support previews across service replicas
@@ -73,32 +73,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+A preview could fail when its control, SSH, and browser requests reached different service replicas.
 
 ## Root cause
 
-Preview leases, tickets and SSH transports lived in one process. Independently
-balanced control, SSH and browser requests therefore failed across replicas,
-preventing the preview listeners from sharing the replicated agent harness.
+Preview leases, ticket state, and live SSH transports were held in one process.
 
 ## Fix
 
-Postgres stores preview-specific metadata, credential hashes and replica
-heartbeats. The replica accepting SSH atomically consumes its one-use token
-and claims that preview. The preview ID fences replacement and late cleanup;
-live SSH handles stay local. A dead owner becomes offline rather than moving
-its transport to another task.
-
-```text
-agent -> create on A -> shared preview metadata
-agent -> SSH on B   -> consume token + claim ownership
-viewer -> HTTP/WS on A -> one direct TCP hop to B -> reverse SSH -> dev server
-control on any replica -> shared metadata and authorization
-```
-
-The receiving owner retains the existing origin, ticket, cookie and entity
-checks. Peer destinations come only from the server-written replica registry;
-forwarding has one hop, bounded admission, bounded bodies and upgrade limits.
+`agent_preview/src/domain/storage.rs` and `outbound/postgres.rs` store shared metadata, credential hashes, and fenced SSH ownership. `inbound/peer.rs` forwards browser HTTP and WebSocket traffic to the owning replica, which keeps the live transport and destination checks.
 
 ## How it was found
 
@@ -106,8 +89,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+The `crates/agent_preview/src/domain/service/test.rs`, `inbound/http/test.rs`, `inbound/ssh/test.rs`, and `outbound/postgres/test.rs` suites cover shared ownership, forwarding, and lifecycle transitions.
 
 ## Prior art
 
-_not recorded_
+None found.

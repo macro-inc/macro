@@ -9,7 +9,7 @@ paths:
   - "js/app/packages/theme/constants.ts"
   - "js/app/packages/ui/components/Button.tsx"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(ui): more color and account fixes
@@ -26,7 +26,7 @@ _not recorded_
 
 ## Fix
 
-_not recorded_
+`Account.tsx` switches account actions to the shared `Button`. `Button.tsx` adds optional theme depth through `Layer`, and `theme/constants.ts` updates default palette lightness values.
 
 ## How it was found
 
@@ -34,8 +34,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

@@ -9,7 +9,7 @@ paths:
   - "apps/web/tests/native/fixtures/server.test.ts"
   - "apps/web/tests/native/fixtures/server.ts"
 severity: internal
-source: backfilled
+source: enriched
 ---
 
 # fix(desktop): answer the calendar time zone read in the native E2E fixture
@@ -18,25 +18,24 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Native Linux UI tests failed during startup because the fixture rejected the calendar time-zone request.
 
 ## Root cause
 
-Fixes Desktop Factory issue df-62: Linux E2E smoke and full fail: fixture server has no GET /calendar/time-zone
+The strict fixture server had no handler for `GET /calendar/time-zone`, which the app now calls at startup.
 
 ## Fix
 
-The app now reads the person's time zone at startup, which the strict native E2E fixture rejected as unimplemented. The fixture now answers GET /calendar/time-zone as the server does for a person with no saved zone and no primary calendar, and keeps the PUT the app then sends to store the device's zone (CORS allows PUT).
+Add the no-saved-zone lookup response and retain the subsequent device-zone write in `apps/web/tests/native/fixtures/server.ts`. Permit the write method in CORS.
 
 ## How it was found
 
-_not recorded_
+The native smoke and full test runs reproduced the missing handler.
 
 ## Prevention
 
-- **Run after the fix (passes):** `~/state/factories/desktop-factory/log/queue/20261202-081634-f498/{smoke,full}/output.log` (this branch, de472a3ba8): GET and PUT /calendar/time-zone are answered with no fixture errors, the `runner.ts:237` check passes, and both suites go on to pass the Email, Tasks, Drive and Companies header steps. Both then stop at a later step the nightly never reached: the Calendar header at 440px cuts off Choose month. That is a separate regression from Calendar header changes in the same window, not from this fixture, and needs its own issue.
-- **Checks:** `just check`, `bun run native:e2e:fixtures` (the new case passes; the one failure, `matrix fixtures validate against the production backfill selections`, fails identically on main), `tsc` on `tests/native/tsconfig.json` and `tsconfig.browser.json`
+Added read and quiet prefill coverage in `apps/web/tests/native/fixtures/server.test.ts`.
 
 ## Prior art
 
-_not recorded_
+None found.

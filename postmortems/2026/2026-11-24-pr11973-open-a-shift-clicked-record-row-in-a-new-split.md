@@ -13,7 +13,7 @@ paths:
   - "apps/web/src/features/crm/views/record-item-list.test.tsx"
   - "apps/web/src/features/crm/views/record-item-list.tsx"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(crm): open a shift-clicked record row in a new split
@@ -22,15 +22,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Shift-clicking an item on a CRM record could replace the Customers split. A plain click in an unfocused information panel could replace another split.
 
 ## Root cause
 
-_not recorded_
+The workspace declined modified clicks, and the fallback lost the Shift modifier and opened from the active split.
 
 ## Fix
 
-Shift-click on a row in a record's Files, Emails or Calls list, or in its information panel, replaced the Customers pane with the item's own view: the workspace declines modified clicks, and the fallback opened the row without the modifier, from whichever split happened to be active. CRM navigation's `openEntity` now takes `{ newSplit }` and opens the row from the Customers split's own handle, and the record list sends the click's Shift key, as Tasks rows and the contact and company links already do; passing the handle also keeps a plain click on an information-panel row (which never takes focus) from replacing a different, previously active split.
+The CRM `openEntity` adapter accepts `newSplit` and opens from the Customers split handle. The record item list forwards Shift so the new-split request reaches the adapter.
 
 ## How it was found
 
@@ -38,11 +38,8 @@ _not recorded_
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `apps/web/src/features/crm/navigation-adapter.test.ts`
-- `apps/web/src/features/crm/views/record-item-list.test.tsx`
+`apps/web/src/features/crm/navigation-adapter.test.ts` and `views/record-item-list.test.tsx` cover modifier forwarding and the originating split.
 
 ## Prior art
 
-_not recorded_
+- [#9298](https://github.com/macro-inc/macro/pull/9298): Addressed linked item navigation within Customers.

@@ -8,7 +8,7 @@ paths:
   - "js/app/packages/notifications/components/NotificationRoute.tsx"
   - "js/app/packages/notifications/notification-navigation.ts"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix: try cache first for mobile notifications
@@ -17,15 +17,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Opening a mobile notification fetched it from the server even when that ID was already in the notification source.
 
 ## Root cause
 
-_not recorded_
+In `notifications/notification-navigation.ts`, `openNotificationFromId` had no access to the in-memory notification source.
 
 ## Fix
 
-_not recorded_
+Pass the global notification source from `NotificationRoute.tsx`. Look up the ID there first, validate and open a cached notification if present, and fetch on a cache miss.
 
 ## How it was found
 
@@ -33,8 +33,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

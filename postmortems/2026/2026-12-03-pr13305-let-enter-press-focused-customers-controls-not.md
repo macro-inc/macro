@@ -22,7 +22,7 @@ paths:
   - "apps/web/src/features/crm/views/saved-views-menu.tsx"
   - "docs/agent-guide/crm.md"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(crm): let Enter press focused Customers controls, not open the row
@@ -31,19 +31,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Pressing Enter on a focused Customers action could open the highlighted record instead of activating the control.
 
 ## Root cause
 
-_not recorded_
+Soup registers Enter for the whole split and yields only to a control marked `data-owns-enter`. Customers actions lacked the marker.
 
 ## Fix
 
-In the Customers lists, Enter on a keyboard-focused control opened the list's highlighted row instead of pressing the control. That covered the selection toolbar's Merge, a sidebar view or section, New, Import, Export, Settings, the header's Views, Display and Visibility menus, Edit list, Close settings, Retry and the email opt-in banner. The Soup list registers Enter on the whole split and steps aside only for a button marked `data-owns-enter`, so CRM's own controls there now carry that marker, as the Companies and People column headers already do. A sidebar view picked with the mouse then focuses the list again, as a header does, so Enter after a click still opens the highlighted row.
-
-The member-access fixture gains a `?keys` mode that runs the real Soup list keys over the real Customers workspace, with a company highlighted and the toolbar's Merge for the selection. A new test presses Enter on those controls and checks that each does what a click does. It also checks that after a sidebar view is clicked, Enter opens the row.
-
-Left out: controls from shared components in the same split still answer Enter with the highlighted row. These are the sidebar's show/hide toggle, the header search, Filter, Sort and Group, the connector import card, and the selection toolbar's Actions and Clear. Mail and the other Soup lists behave the same way. The fix for those is a change to the Soup Enter hotkey itself, tracked as MACRO-7424.
+Mark Customers controls that own Enter. After mouse selection of a sidebar view, focus the list so its Enter shortcut still works there.
 
 ## How it was found
 
@@ -51,13 +47,8 @@ _not recorded_
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `apps/web/src/features/crm/browser-test/member-access/fixture.tsx`
-- `apps/web/src/features/crm/browser-test/member-access/member-access.browser.e2e.ts`
-- `apps/web/src/features/crm/browser-test/member-access/soup-list-keys.tsx`
-- `apps/web/src/features/crm/browser-test/member-access/workspace-adapters.tsx`
+Cover focused controls and the mouse path in `apps/web/src/features/crm/browser-test/member-access/member-access.browser.e2e.ts`.
 
 ## Prior art
 
-_not recorded_
+None found.

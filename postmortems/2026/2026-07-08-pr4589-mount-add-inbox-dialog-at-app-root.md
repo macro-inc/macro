@@ -9,7 +9,7 @@ paths:
   - "js/app/packages/app/component/Layout.tsx"
   - "js/app/packages/app/component/settings/Email.tsx"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(email): mount add-inbox dialog at app root
@@ -18,15 +18,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+The Add Inbox confirmation did not appear until the Connected settings view finished loading.
 
 ## Root cause
 
-_not recorded_
+The dialog was mounted under `EmailCard` in `settings/Email.tsx`, which could be held by Suspense.
 
 ## Fix
 
-Moves the add-inbox confirmation dialog from inside `EmailCard` to the `Layout` app root, gated on its open signal, so it opens immediately instead of waiting for the settings Connected surface to mount through Suspense.
+Export the dialog's open signal from `AddInboxDialog.tsx` and use it to mount the dialog in `Layout.tsx`. Remove the nested instance so opening the confirmation no longer depends on Settings initialization.
 
 ## How it was found
 
@@ -34,8 +34,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

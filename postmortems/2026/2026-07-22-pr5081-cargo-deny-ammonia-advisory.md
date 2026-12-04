@@ -9,7 +9,7 @@ paths:
   - "Cargo.lock"
   - "services/email_service/Cargo.toml"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix cargo deny ammonia advisory
@@ -18,24 +18,24 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Cargo Deny flagged an advisory for the email service's HTML sanitization dependency.
 
 ## Root cause
 
-_not recorded_
+`services/email_service/Cargo.toml` specified `ammonia` 4.1.3.
 
 ## Fix
 
-Fix cargo deny for ammonia
+The service updates `ammonia` to 4.1.4. That addresses the dependency version flagged by Cargo Deny.
 
 ## How it was found
 
-_not recorded_
+Cargo Deny reported the advisory.
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

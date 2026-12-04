@@ -8,7 +8,7 @@ paths:
   - "js/app/packages/app/component/next-soup/soup-view/soup-view.tsx"
   - "js/app/packages/core/component/AI/component/input/ChatInput.tsx"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(ai): Chat notifications
@@ -17,15 +17,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Chat notifications did not trigger a refresh of the affected chat in Soup.
 
 ## Root cause
 
-_not recorded_
+`useSoupNotificationInvalidators` in `soup-view.tsx` had no handler for notifications on chat entities.
 
 ## Fix
 
-_not recorded_
+`soup-view.tsx` handles chat notifications by refetching and invalidating the chat entity and invalidating its notifications. `ChatInput.tsx` also removes the model name from the send hint.
 
 ## How it was found
 
@@ -33,8 +33,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

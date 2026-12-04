@@ -8,7 +8,7 @@ crates:
 paths:
   - "crates/agent_harness/container/opencode.json"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(agent_harness): only enable latest Claude models in daytona harness
@@ -17,15 +17,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+The Daytona sandbox model picker could expose older or dated versions alongside current Anthropic models.
 
 ## Root cause
 
-_not recorded_
+`crates/agent_harness/container/opencode.json` did not limit the Anthropic model list by ID.
 
 ## Fix
 
-Whitelists the Daytona sandbox's opencode config to just the latest Claude model per tier (Opus 5, Sonnet 5, Haiku 4.5), pruning the older/dated duplicates the Anthropic model picker otherwise exposed.
+`opencode.json` adds a whitelist of the current Opus, Sonnet, and Haiku model IDs. The picker is restricted to those versions.
 
 ## How it was found
 
@@ -33,8 +33,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+- [#5900](https://github.com/macro-inc/macro/pull/5900): Earlier change that pinned the sandbox to the Anthropic provider.

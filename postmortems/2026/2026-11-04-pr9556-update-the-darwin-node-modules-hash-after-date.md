@@ -7,7 +7,7 @@ crates: []
 paths:
   - "nix-support/node_modules-hashes.json"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(nix): update the Darwin node_modules hash after @date-fns/utc
@@ -16,26 +16,24 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+The Darwin dependency check and macOS Nix build failed on main with a hash mismatch.
 
 ## Root cause
 
-#9422 added `@date-fns/utc` and auto-merged before its Darwin `node_modules` hash was corrected, so `check Darwin node_modules nix` and the macOS nix build of `.#js-node-modules` fail on main.
+The lockfile changed in #9422 while `nix-support/node_modules-hashes.json` retained the previous Darwin hash.
 
 ## Fix
 
-- Set `aarch64-darwin` in `nix-support/node_modules-hashes.json` to the hash CI computed for the current lockfile (`sha256-EG8J…O40=`, from the failed check's mismatch output).
-
-🤖 Generated with [Claude Code](https://claude.com/claude-code)
+The file updates the `aarch64-darwin` hash to the value computed for the current lockfile. The fixed-output dependency derivation now expects the updated input.
 
 ## How it was found
 
-_not recorded_
+The failed Darwin check printed the computed hash in its mismatch output.
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+- [#9422](https://github.com/macro-inc/macro/pull/9422): added the dependency that changed the Darwin output hash.

@@ -9,7 +9,7 @@ paths:
   - "infra/stacks/fusionauth-instance/justfile"
   - "justfile"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(local): running locally audience and env vars
@@ -18,17 +18,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Running the local stack could leave development authentication settings in the local environment. The local notification ingress queue setting was also missing.
 
 ## Root cause
 
-_not recorded_
+`insert_local_fusionauth_variables` appended four settings and was not automatically invoked by `run_local`.
 
 ## Fix
 
-- just run_local now auto-patches .env with correct local FusionAuth values before starting services
-  - insert_local_fusionauth_variables rewritten: covers all 9 auth-related vars (was 4), replaces in-place instead of appending duplicates
-  - NOTIFICATION_INGRESS_QUEUE needs to be added to both sops files (missing since email digest feature)
+The root `justfile` patches local authentication settings before starting the services. The recipe in `infra/stacks/fusionauth-instance/justfile` replaces existing values in place, covers nine settings, and the local encrypted environment adds the notification queue setting.
 
 ## How it was found
 
@@ -36,8 +34,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+The local environment patch recipe can be rerun without appending another copy of each existing variable.
 
 ## Prior art
 
-_not recorded_
+None found.

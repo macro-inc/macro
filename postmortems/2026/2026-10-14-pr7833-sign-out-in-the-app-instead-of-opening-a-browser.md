@@ -9,7 +9,7 @@ paths:
   - "apps/web/src/lib/core/auth/logout.test.ts"
   - "apps/web/src/lib/core/auth/logout.ts"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(desktop): sign out in the app instead of opening a browser
@@ -18,19 +18,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Signing out in the desktop app opened an external browser tab and left the app on the signed-in screen.
 
 ## Root cause
 
-_not recorded_
+In `lib/core/auth/logout.ts`, desktop sent the webview to the provider logout URL. The Tauri navigation plugin redirected off-origin navigation to the system browser.
 
 ## Fix
 
-Sign out sent the webview to the FusionAuth logout URL. In the Tauri shell that is an off-origin navigation, so the navigation plugin cancels it and hands the URL to the system browser — a stray browser tab opens and the app stays on the signed-in screen until the next launch.
-
-Take the path mobile already used, on every Tauri platform: end the provider session with a background request and route the webview to `/login` in place.
-
-Tested: `bun run test src/lib/core/auth/logout.test.ts` (new case covers the Tauri branch) and `bunx tsc --noEmit`. I could not build and click through the Tauri desktop shell on this machine.
+Use the in-app logout branch on all Tauri platforms. End the provider session in a background request and navigate the webview to login.
 
 ## How it was found
 
@@ -38,10 +34,8 @@ _not recorded_
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `apps/web/src/lib/core/auth/logout.test.ts`
+Add the Tauri background logout case to `lib/core/auth/logout.test.ts`.
 
 ## Prior art
 
-_not recorded_
+None found.

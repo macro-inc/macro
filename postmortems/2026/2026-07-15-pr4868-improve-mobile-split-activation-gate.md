@@ -12,7 +12,7 @@ paths:
   - "apps/web/src/components/app/split-layout/mobile/createMobileSwipeLayout.ts"
   - "apps/web/src/components/app/split-layout/tests/layoutManager.test.ts"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(mobile): improve mobile split activation gate
@@ -21,15 +21,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+The hidden background split could become active on mobile.
 
 ## Root cause
 
-_not recorded_
+`createSplitFocusTracker` considered all splits, and `activateSplit` accepted excluded targets.
 
 ## Fix
 
-_not recorded_
+Track focus only for visible splits and reject activation of excluded splits. The mobile swipe layout promotes a split before activating it.
 
 ## How it was found
 
@@ -37,10 +37,8 @@ _not recorded_
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `apps/web/src/components/app/split-layout/tests/layoutManager.test.ts`
+Added excluded-split activation and mobile forward/swipe-back cases in `split-layout/tests/layoutManager.test.ts`.
 
 ## Prior art
 
-_not recorded_
+None found.

@@ -7,7 +7,7 @@ crates: []
 paths:
   - "nix/macro-box/files/agent-browser-net"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(macro-box): a residential IP that expires mid-probe falls back as expired
@@ -16,26 +16,24 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+The browser network could report that its forwarder exited when a residential IP expired during a post-renewal probe.
 
 ## Root cause
 
-When a residential IP's provider validity ran out while the browser network was probing after a renewal, the watchdog stopped gost at the deadline. The probe-failure branch then saw no forwarder running and reported `forwarderExited` (the forwarder exited) instead of `expired`. The macro-box VM test's step "a residential IP whose provider validity runs out falls back to direct on time" failed this way whenever the timing lined up.
+The probe-failure branch in `agent-browser-net` checked whether the forwarder was running without first reading the watchdog's expiry marker.
 
 ## Fix
 
-That probe-failure branch in `agent-browser-net` now checks the expiry mark first, as the start-up probe and the main loop already do. An IP the watchdog stopped at its deadline falls back as `unreachable` / `expired`. A forwarder that really exited is still reported as `forwarderExited`.
-
-The macro-box VM test is running on small-pickle at this commit; the result will follow in a comment.
+Check the expiry marker first and fall back with the expired reason when it exists. Preserve the forwarder-exited reason for actual exits.
 
 ## How it was found
 
-_not recorded_
+The existing VM test failed when the IP deadline landed during the probe.
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

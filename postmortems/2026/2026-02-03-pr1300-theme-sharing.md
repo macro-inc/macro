@@ -9,7 +9,7 @@ paths:
   - "js/app/packages/block-theme/components/ThemeTools.tsx"
   - "js/app/packages/block-theme/utils/themeUtils.ts"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix: theme sharing
@@ -18,15 +18,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+The theme editor had no way to import a shared theme.
 
 ## Root cause
 
-_not recorded_
+`ThemeTools.tsx` lacked an import action connected to a clipboard reader.
 
 ## Fix
 
-Added back theme upload ability, plus various small theme editor UI improvements.
+`ThemeTools.tsx` exposes an import button and calls `importTheme` in `js/app/packages/block-theme/utils/themeUtils.ts`. The helper reads clipboard JSON, checks the theme structure, and assigns a fresh ID to the imported theme.
 
 ## How it was found
 
@@ -34,8 +34,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+`isThemeV1` in `themeUtils.ts` checks the required theme token objects and their numeric color values before import.
 
 ## Prior art
 
-_not recorded_
+None found.

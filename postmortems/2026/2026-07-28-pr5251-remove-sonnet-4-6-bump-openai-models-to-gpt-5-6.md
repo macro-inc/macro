@@ -13,7 +13,7 @@ paths:
   - "apps/web/src/lib/core/component/AI/util/storage.test.ts"
   - "crates/macro_db_client/migrations/20260728161706_seed_gpt_5_6_pricing.sql"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(ai): remove sonnet 4.6, bump openai models to gpt-5.6
@@ -30,7 +30,7 @@ _not recorded_
 
 ## Fix
 
-Removes Sonnet 4.6 from the frontend chat model selector and bumps the OpenAI models to gpt-5.6 / gpt-5.6-mini in the frontend and ai_pricing seed data (macro-2686).
+The chat model configuration removes Sonnet 4.6 and switches the OpenAI choices to GPT-5.6 and GPT-5.6 mini. `20260728161706_seed_gpt_5_6_pricing.sql` adds pricing rows for the new IDs.
 
 ## How it was found
 
@@ -38,12 +38,8 @@ _not recorded_
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `apps/web/src/lib/core/component/AI/component/input/ModelSelector.test.tsx`
-- `apps/web/src/lib/core/component/AI/constant/model.test.ts`
-- `apps/web/src/lib/core/component/AI/util/storage.test.ts`
+`ModelSelector.test.tsx`, `constant/model.test.ts`, and `util/storage.test.ts` update assertions for selection, eligibility, and saved models.
 
 ## Prior art
 
-_not recorded_
+None found.

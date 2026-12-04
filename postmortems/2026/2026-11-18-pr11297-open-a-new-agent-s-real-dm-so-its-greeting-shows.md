@@ -17,7 +17,7 @@ paths:
   - "docs/agent-guide/channels.md"
   - "docs/agent-guide/settings.md"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(team-agents): open a new agent's real DM, so its greeting shows
@@ -26,17 +26,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Opening a new agent teammate from its ready toast or notification could show Say hello while the agent's greeting appeared in a different conversation.
 
 ## Root cause
 
-After adding an agent teammate, from the ready toast's **Message**, and from the ready notification in the inbox, the app opened a DM that only the viewer's first message would create (`pending-dm-<id>`). An agent says hi first, so its greeting went to a real DM that the open view never switched to: the conversation stayed on "Say hello", and reloading lost it ("Select a conversation").
+The ready actions opened a pending DM whose channel would only be created by the viewer's first send.
 
 ## Fix
 
-- `openTeamAgentDirectMessage` is the one path for all three entry points: it gets or creates the real DM (`POST /channels/get_or_create_dm`) and opens that channel, so the greeting arrives in the conversation on screen and survives a reload.
-- If the DM can't be opened, a "Couldn't open the conversation. Try again." toast says so and the `team_agent.open_direct_message` span records `outcome=failed`; nothing opens in its place.
-- `getOrCreateDirectMessageChannel` is shared with the form share's `directMessageWith`. People's DMs keep the create-on-first-message behaviour; the Settings and Channels walkthroughs note agent teammates as the exception.
+`openTeamAgentDirectMessage` gets or creates the real channel before opening it. The ready navigation entry points share that helper and display a failure toast if the channel cannot open.
 
 ## How it was found
 
@@ -44,11 +42,8 @@ _not recorded_
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `apps/web/src/features/notifications/computer-setup-toast.test.ts`
-- `apps/web/src/features/notifications/tests/team-agent-ready-navigation.test.ts`
+`computer-setup-toast.test.ts` and `team-agent-ready-navigation.test.ts` cover the ready entry points.
 
 ## Prior art
 
-_not recorded_
+- [#9341](https://github.com/macro-inc/macro/pull/9341): Introduced pending DM creation on first send.

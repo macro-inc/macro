@@ -21,7 +21,7 @@ paths:
   - "apps/web/src/features/crm/views/record-item-list.tsx"
   - "docs/agent-guide/crm.md"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(crm): order and lay out record panels like other side panels
@@ -30,30 +30,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Contact and company details placed References before Properties and used larger, darker record detail rows. The References empty state was additionally indented.
 
 ## Root cause
 
-The contact and company information panels (Show details on desktop, the details sheet on a phone) did not look like the app's other side panels:
-
-- They listed References right after Record details, while every other side panel shows Properties before References.
-- Record details rendered at the section body's larger text size in full ink, so its Name, Email, Company and Website rows were bigger and darker than the section titles and the Properties rows under them.
-- The References empty state carried its own padding on top of the section's, so it sat indented from everything else.
+The record panels specified their own section order and row layout, and the empty state nested its own padding inside the section.
 
 ## Fix
 
-One order constant, `RECORD_PANEL_ORDER` in `core/record.ts`, now places both panels' sections:
-
-```
-before                          after
-Record details   10             Record details   10
-References       20             Properties       20
-Properties       30             Lists            30  (company)
-Lists            40 (company)   Email sharing    40  (company)
-Email sharing    50 (company)   References       50
-```
-
-Record details moves from `EntityMetadataRow` onto the side panel's own label/value grid (`SidePanel.Grid` / `SidePanel.Row`), the same grid `EntityPropertiesSection` uses. Its labels become the small muted labels of the Properties rows and its values take the 12px body size. The editable email and company pills keep their own controls and sizing.
+Use `RECORD_PANEL_ORDER` in `core/record.ts` and lay out both record detail panels with the shared `SidePanel` grid and rows. Remove the extra empty-state padding.
 
 ## How it was found
 
@@ -61,13 +46,8 @@ _not recorded_
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `apps/web/src/features/crm/browser-test/archive/archive.browser.e2e.ts`
-- `apps/web/src/features/crm/browser-test/archive/fixture.tsx`
-- `apps/web/src/features/crm/browser-test/archive/preview-adapters.ts`
-- `apps/web/src/features/crm/views/record-detail.test.tsx`
+Update `apps/web/src/features/crm/browser-test/archive/archive.browser.e2e.ts` for the record panel.
 
 ## Prior art
 
-_not recorded_
+None found.

@@ -8,7 +8,7 @@ paths:
   - "js/app/packages/app/component/soupContextHelpers.ts"
   - "js/app/packages/block-channel/component/Block.tsx"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(channel): Opening message from popup preview not flashing message
@@ -17,15 +17,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Opening a channel message from a popup preview did not flash the target message.
 
 ## Root cause
 
-_not recorded_
+`openEntityInSplitFromUnifiedList` sent a nested `target` object instead of using the channel's message and thread parameter keys.
 
 ## Fix
 
-_not recorded_
+`soupContextHelpers.ts` sends the target through `CHANNEL_PARAMS`. `Block.tsx` reads the matching URL parameters and builds the `TargetMessageInfo` passed to the message list.
 
 ## How it was found
 
@@ -33,8 +33,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

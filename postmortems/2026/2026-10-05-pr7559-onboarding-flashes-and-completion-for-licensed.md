@@ -22,7 +22,7 @@ paths:
   - "apps/web/src/lib/queries/auth/user-info.ts"
   - "docs/AGENT_GUIDE/login.md"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # Fix onboarding flashes and completion for licensed users
@@ -31,27 +31,25 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Onboarding could flash on signed-out loads or session refresh, and successful setup could display an error toast. Licensed members could briefly see the plan step.
 
 ## Root cause
 
-_not recorded_
+The auth view keyed signed-in content on the changing user object, and onboarding flow could advance before confirmed completion state reached the account cache.
 
 ## Fix
 
-Fix onboarding that repeatedly flashes while signed out or refreshing a session, and prevent successful setup from showing a failure toast. Users who already have a paid license now finish directly from the team step instead of briefly visiting the plan page.
+`auth-view.tsx` keeps the same account's view mounted across refreshes. The onboarding flow saves its record before tutorial completion, publishes the confirmed flag for that account, and takes licensed users directly from the team step to the workspace.
 
 ## How it was found
 
-_not recorded_
+The behaviors were reproduced in a local frontend connected to development services.
 
 ## Prevention
 
-- 106 tests passed across the onboarding and auth-view suites.
-- `just check` passed (existing warning-only promise style findings).
-- Full TypeScript check passed using CI's command: `bun run --bun --silent tsc --project ./tsconfig.json`.
-- Reproduced and verified in the local frontend against dev: stable signed-out signup, successful completion without the false failure toast, and licensed team members going directly from the team step to Home.
+`apps/web/src/features/auth/views/auth-view.test.tsx` and the onboarding `views/onboarding-flow-view.test.tsx` and `views/plan-step.test.tsx` cover auth stability, completion, and plan behavior.
 
 ## Prior art
 
-_not recorded_
+- [#7549](https://github.com/macro-inc/macro/pull/7549): Addressed onboarding flashing and navigation after signup.
+- [#7544](https://github.com/macro-inc/macro/pull/7544): Addressed repeated actions during onboarding steps.

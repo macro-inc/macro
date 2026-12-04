@@ -7,7 +7,7 @@ crates: []
 paths:
   - "js/app/packages/block-channel/component/BaseInput.tsx"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix[mobile]: send button issue
@@ -20,11 +20,11 @@ _not recorded_
 
 ## Root cause
 
-_not recorded_
+In `block-channel/component/BaseInput.tsx`, the send button waited for a click and left the pointer-down default behavior in place.
 
 ## Fix
 
-_not recorded_
+The send button now handles `onPointerDown` and calls `preventDefault()` before sending. This runs the send action at the start of the pointer interaction.
 
 ## How it was found
 
@@ -32,8 +32,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

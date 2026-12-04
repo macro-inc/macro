@@ -12,7 +12,7 @@ paths:
   - "apps/web/src/features/universal-input/browser-test/global-search.browser.e2e.ts"
   - "docs/agent-guide/search.md"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(search): keep Command K's highlighted search suggestion in view
@@ -21,17 +21,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Arrowing through Command K Search for suggestions could highlight a row clipped below the card.
 
 ## Root cause
 
-_not recorded_
+The inline suggestion list did not have a height bound relative to its clipping ancestor or scroll its active row into view.
 
 ## Fix
 
-`SearchbarInput` keeps its rows inline when it sits in a dialog (`floatingSuggestions` is off there, so the rows stay inside the dialog's scope). For those inline rows it now measures the room below the field, down to the nearest ancestor that clips overflow (inside its padding), or to the window. The value has a floor of about three rows, and the measurement is taken again as the rows change and on resize. `SearchOperatorSuggestions` takes that as a `maxHeight` and scrolls past it, and keeps its highlighted row in view when the arrows move it (`scrollIntoView` with `block: 'nearest'`). The list is fitted to the visible room, so only the list scrolls, and the field and the card stay where they are. Rows get `shrink-0` so they keep their height inside a capped list.
-
-I chose scrolling inside the card over letting the list run past it. A portal outside the dialog would leave the dialog's scope for focus and outside clicks, which is why dialogs keep the rows inline today.
+Measure the space below the field in `soup-view-search-bar.tsx` and cap the inline menu at that height. Keep the highlighted row visible inside `search-operator-suggestions.tsx`.
 
 ## How it was found
 
@@ -39,10 +37,8 @@ _not recorded_
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `apps/web/src/features/universal-input/browser-test/global-search.browser.e2e.ts`
+`universal-input/browser-test/global-search.browser.e2e.ts` checks each highlighted suggestion in a short Command K card.
 
 ## Prior art
 
-_not recorded_
+None found.

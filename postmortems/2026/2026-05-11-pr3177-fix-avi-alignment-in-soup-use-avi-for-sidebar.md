@@ -9,7 +9,7 @@ paths:
   - "js/app/packages/app/component/app-sidebar/sidebar.tsx"
   - "js/app/packages/entity/src/extractors/entity-icon.tsx"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(avatar): fix avi alignment in soup, use avi for sidebar channels
@@ -18,15 +18,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Direct-message avatars in Soup were misaligned.
 
 ## Root cause
 
-_not recorded_
+The direct-message icon wrapper in `entity-icon.tsx` filled its bounds without using a flex layout.
 
 ## Fix
 
-_not recorded_
+The icon wrapper uses flex layout. The unread-channel sidebar's letter fallback uses the shared `Avatar` primitive.
 
 ## How it was found
 
@@ -34,8 +34,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

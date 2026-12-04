@@ -7,7 +7,7 @@ crates: []
 paths:
   - "js/app/packages/app/component/split-layout/layoutManager.ts"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix: tab title reactivity
@@ -16,15 +16,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+A tab could continue displaying the title of the previous split content.
 
 ## Root cause
 
-_not recorded_
+`layoutManager.ts` cleared the cached split display name only in the replace path.
 
 ## Fix
 
-the display name is always cleared when split content changes, not just on replace
+Move the cache entry removal to the shared split-content update. This clears the old title whenever the content changes.
 
 ## How it was found
 
@@ -32,8 +32,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

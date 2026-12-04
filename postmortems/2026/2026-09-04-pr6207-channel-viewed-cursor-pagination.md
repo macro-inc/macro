@@ -10,7 +10,7 @@ paths:
   - "crates/channels/src/outbound/pg_channels_repo.rs"
   - "crates/channels/src/outbound/pg_channels_repo/tests.rs"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix channel viewed cursor pagination
@@ -19,15 +19,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+A channel could appear on multiple Soup cursor pages under viewed-updated sorting.
 
 ## Root cause
 
-_not recorded_
+The channel list SQL used updated time for the cursor comparison and ordering even when the requested sort depended on viewed time.
 
 ## Fix
 
-Fixes an issue with soup channel pagination which could incorrectly surface the same value on multiple cursor pages when sorting by viewed_updated.
+Join the caller's activity row and use matching sort expressions for the cursor and both ordering stages in `pg_channels_repo.rs`. Add fallbacks for channels without viewed activity.
 
 ## How it was found
 
@@ -35,10 +35,8 @@ _not recorded_
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `crates/channels/src/outbound/pg_channels_repo/tests.rs`
+Expanded `channel_list_pagination.sql` fixtures and pagination tests in `channels/src/outbound/pg_channels_repo/tests.rs`.
 
 ## Prior art
 
-_not recorded_
+None found.

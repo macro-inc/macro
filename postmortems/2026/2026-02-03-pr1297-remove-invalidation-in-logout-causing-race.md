@@ -7,7 +7,7 @@ crates: []
 paths:
   - "js/app/packages/core/auth/logout.ts"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(auth): remove invalidation in logout causing race condition
@@ -20,11 +20,11 @@ _not recorded_
 
 ## Root cause
 
-_not recorded_
+`useLogout` in `core/auth/logout.ts` invalidated user info after resetting the query cache, leaving a refetch able to race with logout.
 
 ## Fix
 
-_not recorded_
+Removed `invalidateUserInfo` from logout. The reset no longer triggers that additional invalidation.
 
 ## How it was found
 
@@ -32,8 +32,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

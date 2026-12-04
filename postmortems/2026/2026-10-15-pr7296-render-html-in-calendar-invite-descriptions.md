@@ -15,7 +15,7 @@ paths:
   - "apps/web/src/lib/core/component/LexicalMarkdown/plugins/links/linksPlugin.ts"
   - "docs/AGENT_GUIDE/surfaces.md"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(email): render HTML in calendar invite descriptions
@@ -24,23 +24,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Email calendar invitations displayed raw HTML tags in provider descriptions.
 
 ## Root cause
 
-_not recorded_
+The invitation card rendered description text without the shared calendar HTML sanitizer.
 
 ## Fix
 
-Calendar invitation descriptions containing provider HTML previously displayed raw tags in email. Render them with the existing calendar sanitizer so emphasis, links, and lists are readable while active markup and unsafe URLs are removed. Plain-text line breaks and literal angle brackets remain visible, and description links use the host's existing link-opening action.
-
-Separate the sanitizer and shared link matching from editor/runtime imports so the invitation card remains independently renderable and testable. Preserve the existing helper exports and sanitization rules. Add rich/plain-text gallery examples and regression coverage for formatting, unsafe content, link actions, and updated calendar details. Remove an accidentally committed machine-specific `target` symlink that prevented CI builds and tests from starting.
-
-Validation:
-- 470 email tests across 64 files passed.
-- 30 calendar-description and editor-link tests passed.
-- TypeScript and `just check` passed (existing card-complexity warning only).
-- Chromium component fixture verified at desktop and 390px mobile widths: formatted HTML, list styling, expansion/collapse, host and fallback link actions, HTML whitespace, plain-text line breaks/angle brackets, removed active HTML, and no horizontal overflow.
+Extract the sanitizer and link matching from editor dependencies and render sanitized descriptions in `calendar-invite-card.tsx`. Keep plain-text formatting and route link clicks through the host action. Remove the machine-specific build symlink that blocked CI.
 
 ## How it was found
 
@@ -48,10 +40,8 @@ _not recorded_
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `apps/web/src/features/email-message/components/calendar-invite-card.test.tsx`
+`apps/web/src/features/email-message/components/calendar-invite-card.test.tsx` covers formatting, unsafe markup, link actions, and updated invitation details.
 
 ## Prior art
 
-_not recorded_
+None found.

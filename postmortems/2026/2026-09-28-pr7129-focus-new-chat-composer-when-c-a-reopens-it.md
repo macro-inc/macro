@@ -8,7 +8,7 @@ crates:
 paths:
   - "apps/web/src/features/agents-view/views/AgentsView.tsx"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(agents): focus new-chat composer when c→a reopens it
@@ -17,16 +17,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+The `c` then `a` shortcut could leave the new-conversation editor unfocused when that page was already open.
 
 ## Root cause
 
-_not recorded_
+`showComposer` made no state change in the new-page state, so the existing `ChatComposer` did not remount and its one-shot autofocus never fired again.
 
 ## Fix
 
-- Pressing `c`→`a` while already on the agents workspace's new-conversation page called `showComposer()`, which was a no-op in that state (selected/page already undefined/'new') — nothing remounted, so the one-shot `autofocus` on `ChatComposer` never refired and the composer stayed unfocused.
-- Wire `registerFocus` into `<NewChatPage>` inside `AgentsView.tsx`, mirroring the existing pattern in `HomeAgentComposer`, and call it imperatively from `showComposer()`'s no-op branch.
+`AgentsView.tsx` registers the composer's focus callback through `NewChatPage`. `showComposer` calls it directly when the composer is already open.
 
 ## How it was found
 
@@ -34,10 +33,8 @@ _not recorded_
 
 ## Prevention
 
-- [x] `just check` (biome/oxlint/ast-grep) passes on the changed file
-- [x] `bunx tsc --noEmit` passes with no new errors
-- [ ] Manual browser repro (focus an agent session → press `c` then `a` → composer should be focused) — blocked in this environment: the dev-backend email login OTP for user@example.com never arrived after several resends, so I could not complete login to exercise this interactively. Root cause and fix are verified at the code level (matches the working `HomeAgentComposer` pattern); recommend a quick manual check before merge.
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

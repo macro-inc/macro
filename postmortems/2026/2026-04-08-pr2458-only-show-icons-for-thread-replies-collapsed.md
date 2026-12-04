@@ -7,7 +7,7 @@ crates: []
 paths:
   - "js/app/packages/channel/Thread/ChannelThread.tsx"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(channels): only show icons for thread replies collapsed
@@ -16,15 +16,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+The collapsed reply summary could show icons for users whose replies were already visible.
 
 ## Root cause
 
-_not recorded_
+The `collapsedReplyUsers` calculation in `ChannelThread.tsx` passed all active replies into the user deduplicator.
 
 ## Fix
 
-_not recorded_
+Slice off the first `DEFAULT_VISIBLE_REPLY_COUNT` replies before collecting unique users. The summary then describes the hidden replies.
 
 ## How it was found
 
@@ -32,8 +32,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

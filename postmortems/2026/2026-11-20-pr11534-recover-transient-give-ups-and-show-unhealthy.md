@@ -71,7 +71,7 @@ paths:
   - "packages/sdk/specs/auth.json"
   - "services/agent_harness_service/src/computers/default_agent/test.rs"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(computers): recover transient give-ups and show unhealthy agents
@@ -80,54 +80,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+A hosted agent could stay Needs Attention after coming online, while some disconnected or restarting agents showed Ready or Starting.
 
 ## Root cause
 
-Macro: MACRO-4877 (https://macro.com/app/task/01a1add7-3b5e-7464-8065-e40aff0deba6)
-
-An agent teammate's status is computed from its computer's lifecycle, and
-"failed" meant exactly "the lifecycle gave up" (stopped auto-restarting and
-paged). Only a retry left that state, so transient trouble became a lasting
-failure:
-
-- An agent that reported online after its 3-minute first-start deadline stayed
-  "Needs attention" while it answered.
-- A Running computer whose host control plane was briefly unreachable
-  (`Failure::Power`), or whose crash loop ended (`KeptCrashing`), stayed failed
-  after macrod reconnected. A give-up also cleared `macrod_connected`, which
-  hid a live connection.
-- After setup, a computer whose macrod dropped still read Ready (agent
-  Running), and one that crashed and was restarting read Starting (agent
-  Paused). Only owners and admins saw "offline", in the DM banner, which got it
-  from the harness list.
-- An invited agent read "Needs attention" until its computer was reserved.
+The lifecycle could leave a give-up state only by an explicit retry and cleared the live connection flag on give-up. Display mapping did not distinguish some post-setup health failures.
 
 ## Fix
 
-```
-                      sign of life
-give-up cause     MacrodConnected   AgentOnline
-Power                 recover        recover
-KeptCrashing          recover        recover
-AgentNotStarted          -           recover
-Create, SetupExhausted, AgentUnsupported, HostLost, Payment: retry only
-
-status after first connection:
-  Running, macrod connected or missing for 0 checks  -> Ready
-  Running, macrod missing for >= 1 check (3 min)     -> Unhealthy
-  Running, hibernated                                -> Ready
-  Crashed, restart scheduled                         -> Unhealthy
-  Booting after a crash (15 min) or a missed check   -> Unhealthy
-  Booting after a retry, or a power-on/move with no
-  crash in the last 15 min                           -> Starting
-  Crashed, gave up                                   -> Failed
-```
-
-A give-up stops nothing in the fleet, so a recovered computer goes straight
-back to `Running` and its failure and crash count are cleared. The 3-minute
-deadline still pages, and a second miss after a retry still releases and
-refunds the computer.
+`hosted_runtimes::domain::lifecycle` recovers specific failures on a qualifying reconnect or agent-online signal and retains observed connection state. The service and web status helpers surface unhealthy post-setup agents separately.
 
 ## How it was found
 
@@ -135,14 +96,8 @@ _not recorded_
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `apps/web/src/features/settings/computers/core/computer-display.test.ts`
-- `apps/web/src/features/settings/core/team-agent-add.test.ts`
-- `apps/web/src/features/settings/core/team-agent-setup.test.ts`
-- `apps/web/src/lib/queries/computers/computers.test.ts`
-- `apps/web/src/lib/queries/team-agents/team-agents.test.tsx`
+`crates/hosted_runtimes/src/domain/lifecycle/test/recovery.rs` and `crates/hosted_runtimes/src/domain/service/test/status.rs` cover recovery and status. `apps/web/src/features/settings/computers/core/computer-display.test.ts` updates the display coverage.
 
 ## Prior art
 
-_not recorded_
+- [#10619](https://github.com/macro-inc/macro/pull/10619): Earlier hosted computer failure handling and runtime recovery work.

@@ -9,7 +9,7 @@ paths:
   - "js/app/scripts/prepare-tauri-ios-api.mjs"
   - "js/app/tauri/src-tauri/gen/apple/app_iOS/Info.plist"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(tauri): proper package resolution for xcode builds
@@ -18,35 +18,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Clean iOS Xcode builds failed with missing CallKit plugin or Tauri package products.
 
 ## Root cause
 
-_not recorded_
+Xcode resolved Swift packages before the Rust build script generated the local CallKit dependency under `.tauri/tauri-api`.
 
 ## Fix
 
-Fixes clean-checkout Xcode build failures (Missing package product
-  'tauri-plugin-call-kit' / Missing package product 'Tauri') when building the iOS
-  app.
-
-  Root cause: CallKit is the one local plugin wired into the generated Xcode project
-  as a SwiftPM package (for LiveKit binary-framework resolution, embedding, and
-  signing). Its Package.swift depends on the gitignored `../.tauri/tauri-api`, which is
-  normally created by the plugin's cargo build script — but `cargo` only runs inside
-  xcodebuild's "Build Rust Code" phase, after Xcode has already resolved SwiftPM
-  packages. On a clean checkout (or fresh DerivedData) the dependency doesn't exist
-  yet and resolution fails. Builds only worked locally because previously-generated
-  state had warmed the path.
-
-  Fix: Add `scripts/prepare-tauri-ios-api.mjs`, run automatically before the `ios-dev` /
-  `ios-build` / `ios-build-no-update` just recipes. It locates the resolved tauri crate
-  via cargo metadata --locked and copies its mobile/ios-api Swift package into
-  `callkit_plugin/.tauri/tauri-api` — the same source path and exclude filter (.build,
-  Package.resolved, Tests) Tauri's own plugin build uses, so the prepared copy is
-  byte-identical to what callkit_plugin/build.rs later refreshes. The other local plugins use
-  Tauri's standard ios_path flow, which self-provisions inside the cargo build, so only CallKit
-  needs preparation.
+Add `js/app/scripts/prepare-tauri-ios-api.mjs` to copy the resolved Tauri crate's iOS Swift package into the plugin directory. Run it before the iOS development and build recipes in `js/app/justfile`.
 
 ## How it was found
 
@@ -54,8 +34,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

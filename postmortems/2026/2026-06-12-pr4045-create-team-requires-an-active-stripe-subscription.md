@@ -14,7 +14,7 @@ paths:
   - "rust/cloud-storage/teams/src/inbound/axum_router/mod.rs"
   - "rust/cloud-storage/teams/src/inbound/axum_router/premium_user.rs"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(team): create team requires an active stripe subscription
@@ -23,15 +23,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+An authenticated user could reach team creation without an active Stripe subscription.
 
 ## Root cause
 
-_not recorded_
+`create_team.rs` accepted `MacroUserExtractor` and did not require the premium subscription check.
 
 ## Fix
 
-_not recorded_
+`create_team.rs` requires `PremiumUserExtractor`, which checks `TeamService::is_user_premium`. The service checks for a Stripe customer and active subscription, and the extractor returns 403 when the user is ineligible.
 
 ## How it was found
 
@@ -39,8 +39,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+`rust/cloud-storage/teams/src/domain/team_service/test.rs` covers the premium check, including a customer without an active subscription.
 
 ## Prior art
 
-_not recorded_
+- [#2164](https://github.com/macro-inc/macro/pull/2164): Earlier fix restricting team creation to premium users.

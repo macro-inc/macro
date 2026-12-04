@@ -11,7 +11,7 @@ paths:
   - "js/app/packages/lexical-core/transformers/index.ts"
   - "js/app/packages/lexical-core/transformers/video.ts"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(md): add video markdow transformers
@@ -20,17 +20,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Markdown video nodes lacked a transformer for their internal representation.
 
 ## Root cause
 
-_not recorded_
+The transformer registry in `lexical-core/transformers/index.ts` did not include a video transformer.
 
 ## Fix
 
-- **fix(md): add video markdow transformers**
-- **use internal format for video transformer**
-- **styling fixes for md image and vid nodes**
+Add and register `I_VIDEO` in `lexical-core/transformers/video.ts` to convert the internal video representation. Update the video and image decorator styles and enable selection data in `ComposeTask.tsx`.
 
 ## How it was found
 
@@ -38,8 +36,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

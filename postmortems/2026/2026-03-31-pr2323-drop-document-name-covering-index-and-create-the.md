@@ -7,7 +7,7 @@ crates: []
 paths:
   - "rust/cloud-storage/macro_db_client/migrations/20260331180000_document_name_search_covering_index.sql"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(search): drop document name covering index and create the index without name
@@ -16,24 +16,24 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+The document name covering index hit a size limit.
 
 ## Root cause
 
-_not recorded_
+The migration `20260331180000_document_name_search_covering_index.sql` included the document `name` in the index payload.
 
 ## Fix
 
-we were running into size limits, this still gives us some benefits. manually removed migration from dev
+The migration creates `idx_document_id_covering` with only `updatedAt` and `deletedAt` as included columns. Dropping the name from the payload reduces the size of indexed entries.
 
 ## How it was found
 
-_not recorded_
+The PR body identifies a size limit during work on the migration.
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

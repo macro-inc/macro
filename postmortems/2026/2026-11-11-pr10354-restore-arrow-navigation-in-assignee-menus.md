@@ -14,7 +14,7 @@ paths:
   - "apps/web/tests/functional/whatsapp-linked.spec.ts"
   - "docs/agent-guide/tasks.md"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(properties): restore arrow navigation in assignee menus
@@ -23,21 +23,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Arrow keys stopped moving the highlighted option in the Assignees property picker.
 
 ## Root cause
 
-Arrow keys stopped moving through Assignees in task property popovers. The
-`defaultPrevented` guard added in b7ea492327 (#9994) runs in a document-level
-listener, after Kobalte has consumed navigation keys for the enclosing menu.
-The search field keeps focus, but the picker never updates its highlighted row.
+The document-level picker listener checked `defaultPrevented` after the enclosing Kobalte menu had consumed the navigation event.
 
 ## Fix
 
-Run the existing navigation handler on the picker search input, before the
-parent dropdown processes the event. Stop propagation only for handled keys.
-Preserve IME confirmation and let composing Escape reach the input method
-without dismissing the popover, including WebKit's key-code-229 events.
+`PropertyEntitySelector.tsx` handles navigation on the search input before the parent menu sees it. `EditorPopover.tsx` keeps composing Escape events with the input method, including WebKit's composition key code.
 
 ## How it was found
 
@@ -45,11 +39,8 @@ _not recorded_
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `apps/web/src/features/property/editors/popover/EntityEditor.test.tsx`
-- `apps/web/tests/functional/whatsapp-linked.spec.ts`
+`apps/web/src/features/property/editors/popover/EntityEditor.test.tsx` extends keyboard coverage for the shared picker.
 
 ## Prior art
 
-_not recorded_
+- [#9994](https://github.com/macro-inc/macro/pull/9994): Added the default-prevented guard involved in the event-order regression.

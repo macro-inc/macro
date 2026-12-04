@@ -26,7 +26,7 @@ paths:
   - "apps/web/src/features/scheduling/calendar-actions.tsx"
   - "docs/agent-guide/calendar.md"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(calendar): close an open menu without starting an event
@@ -35,15 +35,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Clicking empty calendar grid time to dismiss a menu could also open a new event draft.
 
 ## Root cause
 
-_not recorded_
+The outside press reached FullCalendar selection after the overlay processed it.
 
 ## Fix
 
-A click on empty grid time that closed an open calendar menu or popover (New, Booking links, the month picker, the view switcher, settings, search, the sidebar's pickers) also reached FullCalendar and opened a New event draft there. Each of those now passes `closeMenuWithoutCreatingEvent` as its `onPointerDownOutside`, which cancels a primary mouse or pen press on empty grid time and arms the selection suppression event details already use, so that click only closes the menu and the next one creates; touch is unchanged. A backend-free browser test (`menus.browser.e2e.ts`) drives the real New menu and color picker, which fail without their guard, plus the month picker and a modal menu over a selectable week.
+Calendar menus and popovers use `closeMenuWithoutCreatingEvent` for outside pointer presses. The guard suppresses grid selection for the mouse or pen press that closes the overlay.
 
 ## How it was found
 
@@ -51,15 +51,8 @@ _not recorded_
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `apps/web/src/features/calendar/browser-test/menus.browser.e2e.ts`
-- `apps/web/src/features/calendar/browser-test/menus.html`
-- `apps/web/src/features/calendar/browser-test/menus.tsx`
-- `apps/web/src/features/calendar/browser-test/stubs/view-create-button.tsx`
-- `apps/web/src/features/calendar/browser-test/vite.config.ts`
-- `apps/web/src/features/calendar/utils/open-event-outside-press.test.ts`
+`calendar/browser-test/menus.browser.e2e.ts` exercises menu dismissal over the grid, and `open-event-outside-press.test.ts` covers the guard.
 
 ## Prior art
 
-_not recorded_
+None found.

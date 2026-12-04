@@ -9,7 +9,7 @@ paths:
   - "apps/web/src/components/view-shell/ListHeader.test.tsx"
   - "apps/web/src/components/view-shell/ListHeader.tsx"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(email): keep Mail's empty search open while Shift+Tab reaches its tips button
@@ -18,15 +18,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Shift+Tab from Mail's empty search closed the field before focus could reach Search tips.
 
 ## Root cause
 
-_not recorded_
+`ListHeaderSearch` looked for `data-view-shell-header`, but the actual header provides `data-view-shell-top-bar`.
 
 ## Fix
 
-Shift+Tab from Mail's empty search field closed it instead of reaching the search tips button beside the title. The search looked for its header through `[data-view-shell-header]`, but `ListHeader` renders in `ViewShell.TopBar` (`[data-view-shell-top-bar]`), so the lookup found nothing and any blur closed the field. It now matches the top bar, as `CalendarSearch` does, and the test renders the real `ListHeader` instead of a hand-built header, so it fails on the old selector.
+The blur handler in `ListHeader.tsx` checks the actual top-bar ancestor. Focus can leave the search input for another control inside that bar.
 
 ## How it was found
 
@@ -34,10 +34,8 @@ _not recorded_
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `apps/web/src/components/view-shell/ListHeader.test.tsx`
+`apps/web/src/components/view-shell/ListHeader.test.tsx` renders the real header and covers focus moving to Search tips.
 
 ## Prior art
 
-_not recorded_
+None found.

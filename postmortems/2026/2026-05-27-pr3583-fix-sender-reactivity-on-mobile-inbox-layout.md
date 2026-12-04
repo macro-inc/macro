@@ -7,7 +7,7 @@ crates: []
 paths:
   - "js/app/packages/entity/src/composed/list-entity/narrow-inbox-layout.tsx"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(soup): fix sender reactivity on mobile inbox layout
@@ -16,15 +16,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+The latest sender name could stay stale in the mobile inbox row.
 
 ## Root cause
 
-_not recorded_
+In `narrow-inbox-layout.tsx`, `NarrowInboxLayout` selected the sender-name resource once during setup.
 
 ## Fix
 
-_not recorded_
+Make the name lookup an accessor and call it when rendering `senderFirstName`. The displayed sender can follow changes to the latest message.
 
 ## How it was found
 
@@ -32,8 +32,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

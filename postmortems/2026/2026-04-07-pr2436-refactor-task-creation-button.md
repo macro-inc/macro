@@ -10,7 +10,7 @@ paths:
   - "js/app/packages/channel/Message/ActionMenu.tsx"
   - "js/app/packages/channel/Message/types.ts"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(channels): refactor task creation button
@@ -23,12 +23,14 @@ _not recorded_
 
 ## Root cause
 
-_not recorded_
+The channel message `ActionMenu` called block-specific ID, name, and split hooks to open
+task compose.
 
 ## Fix
 
-- no longer uses block or history specific hooks in primitive component.
-- Pushes task creation up to message actions
+`js/app/packages/channel/Message/ActionMenu.tsx` exposes task creation as a message
+action. The channel component supplies the callback and opens task compose with the
+channel mention, while `create-channel-message-actions.ts` passes the callback through.
 
 ## How it was found
 
@@ -36,8 +38,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

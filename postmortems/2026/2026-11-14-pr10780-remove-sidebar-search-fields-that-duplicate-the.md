@@ -30,7 +30,7 @@ paths:
   - "docs/agent-guide/navigation.md"
   - "docs/agent-guide/tasks.md"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(search): remove sidebar search fields that duplicate the header search
@@ -39,42 +39,24 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Some sidebar searches duplicated the view's list search and could change its query while an open detail concealed the results.
 
 ## Root cause
 
-Most desktop views had a search icon in the sidebar header that opened a second search field. Where the view also has a search field in its list header, the sidebar one held the same query, and with a detail in the list's place it changed nothing on screen: in Email with a thread open, typing there left the thread up and showed no results.
+The sidebar header offered a search control even when its own list was not the search target.
 
 ## Fix
 
-The rule: a sidebar search field stays only where the sidebar is itself the list being searched. Audited on dev at 1440px and 760px:
-
-| View | What the sidebar field did | Header field | Decision | Why |
-| --- | --- | --- | --- | --- |
-| Email | Same query as the header; no visible effect with a thread or new email open | Yes | Remove | Duplicate, and dead with a thread open |
-| Drive | Same query as the header; with a folder open the list failed to load | Yes (hidden inside a folder on purpose) | Remove | Duplicate; inside a folder it only produced an error |
-| Calls | Same query as the header | Yes | Remove | Duplicate |
-| Reviews | Same query as the header | Yes | Remove (desktop) | Duplicate; the touch sidebar field is a different control and stays |
-| Passwords | Same query as the header | Yes | Remove | Duplicate |
-| Customers | Same company or people query as the header | Yes | Remove | Duplicate |
-| Tasks, Projects | Same query as the header | Yes | Remove | Duplicate |
-| Calendar | Same event search as the header | Yes | Remove | Duplicate |
-| Home | Searches the Home list, which is the sidebar | No | Keep | The only search for that list |
-| Chat | Searches the conversation list in the sidebar | No | Keep | The sidebar is the list |
-| Agents | Searches the conversation list in the sidebar | No | Keep | The sidebar is the list |
-
-In every view that lost its sidebar field the header field is still present at 760px. Touch layouts never rendered the sidebar field, so phones are unchanged.
+Remove duplicate sidebar search controls for views that already have list-header search. Keep sidebar search where the sidebar itself is searched.
 
 ## How it was found
 
-_not recorded_
+A desktop layout audit checked which list each field controlled.
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `apps/web/src/features/email-view/use-email-search-hotkeys.test.tsx`
+Updated `email-view/use-email-search-hotkeys.test.tsx`.
 
 ## Prior art
 
-_not recorded_
+None found.

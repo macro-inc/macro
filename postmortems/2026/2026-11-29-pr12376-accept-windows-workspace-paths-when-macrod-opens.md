@@ -12,7 +12,7 @@ paths:
   - "crates/agent_session/src/inbound/axum_router/test.rs"
   - "crates/agent_session/src/inbound/axum_router/test/workspace.rs"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(agents): accept Windows workspace paths when macrod opens a session
@@ -21,54 +21,24 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Starting a native agent on Windows could time out because session creation rejected the runtime's workspace with 422.
 
 ## Root cause
 
-A local agent (macrod) running on Windows could never open a session. The
-session create endpoint refused every workspace that did not start with `/`,
-so the `C:\...` folder a Windows macrod sends was answered
-`422 workspace must be an absolute path`. macrod logs that refusal only on its
-own machine. The person who asked the agent for something waited 180 s until
-the composer gave up with "this agent's machine did not open the session; make
-sure macrod is running and up to date", and mentions and DMs to such an agent
-got no reply at all.
+`validate_workspace` only recognized absolute paths starting with `/`, although the workspace belongs to the runtime's machine.
 
 ## Fix
 
-The workspace is a path on the runtime's machine, not on this host, so
-`validate_workspace` now judges it by the rules of either kind of machine a
-runtime runs on instead of only by a leading `/`:
-
-```
-workspace                             main                     this change
-/home/x/code, /                       ok                       ok
-C:\Users\x\code, C:/Users/x           422 not absolute         ok
-\\server\share\code                   422 not absolute         ok
-\\?\C:\Users\x\code                   422 not absolute         ok
-C:\, \\server\share\, \\?\C:\         422 not absolute         ok (a root keeps its separator)
-code\x, C:code, \Users\x              422 not absolute         422 not absolute
-/home/x/code/                         422 trailing separator   422 trailing separator
-C:\Users\x\code\, \\server\share\x\   422 not absolute         422 trailing separator
-```
-
-After the create the service treats the path as an opaque string. Every
-reader was checked: it is stored as `TEXT` (no query compares or filters on
-it), returned as-is in the API response and the SDK's `AgentSession`, and
-sent back only to the runtime that supplied it, as the ACP `cwd` of
-`session/new`, `session/load` and `session/resume`. Managed sandboxes never
-read it (they always run in their image's path, and a managed bot's create
-cannot carry a workspace), and external sessions are never routed to a
-sandbox, Cursor or Codex.
+Parse supported Windows absolute paths alongside Unix paths in the agent session router's `workspace.rs`. Continue rejecting relative paths.
 
 ## How it was found
 
-_not recorded_
+The PR body records the native process logging `workspace must be an absolute path` before the composer timed out.
 
 ## Prevention
 
-_not recorded_
+`crates/agent_session/src/inbound/axum_router/test/workspace.rs` covers accepted and rejected path forms.
 
 ## Prior art
 
-_not recorded_
+None found.

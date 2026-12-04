@@ -9,7 +9,7 @@ paths:
   - "crates/agent_code_mode/src/inbound/reviews.rs"
   - "crates/agent_code_mode/src/inbound/reviews/test.rs"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(agent-reviews): keep PresentReview's schema root free of unions
@@ -18,27 +18,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Claude agent turns failed because the provider rejected a tool's input schema.
 
 ## Root cause
 
-#9433 flattened the kind-tagged `ReviewDrafts` into `CreateReview`, which put an `anyOf` at the root of the `PresentReview` input schema. Anthropic rejects any request whose tools carry a root `oneOf`/`allOf`/`anyOf`:
-
-```
-tools.26.custom.input_schema: input_schema does not support oneOf, allOf, or anyOf at the top level
-```
-
-`PresentReview` is in every harness's toolset, so Claude agent turns fail outright.
+Flattening `ReviewDrafts` into `CreateReview` put a root union in the `PresentReview` schema, which the provider does not accept.
 
 ## Fix
 
-- `PresentReview` advertises a schema-only mirror: `kind`, `title`, `executionId`, and `drafts` whose items are the email / calendar / import draft shapes. The union now sits under `drafts.items`, where providers accept it.
-- Deserialization still goes through `CreateReview`, so kind ↔ drafts pairing and validation are unchanged.
-- Tests assert the root has no union and that kind-tagged drafts still decode (and mismatches still fail).
-
-`validate_tool_schema` should also reject root unions so this can't recur; that's being added separately.
-
-🤖 Generated with [Claude Code](https://claude.com/claude-code)
+In `agent_code_mode/src/inbound/reviews.rs`, the advertised schema uses an object with the draft union nested under its items. Runtime decoding still uses `CreateReview` for kind validation.
 
 ## How it was found
 
@@ -46,8 +34,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+`reviews/test.rs` checks the schema root and validates matching and mismatched draft kinds.
 
 ## Prior art
 
-_not recorded_
+- [#9433](https://github.com/macro-inc/macro/pull/9433): Flattened the tagged draft data into the review input.

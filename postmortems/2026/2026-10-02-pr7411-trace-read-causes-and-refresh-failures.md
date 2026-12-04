@@ -15,7 +15,7 @@ paths:
   - "apps/web/src/lib/queries/database-sql/create-database-sql-query.test.ts"
   - "apps/web/src/lib/queries/database-sql/create-database-sql-query.ts"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(databases): trace read causes and refresh failures
@@ -24,23 +24,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+A database refresh warning did not identify whether a read failed on the network or missed the cache, or why repeated reads ran.
 
 ## Root cause
 
-_not recorded_
+The SQL tracing code lacked read causes and request policy, and the refresh span omitted the initial schema recovery phase.
 
 ## Fix
 
-A database refresh warning currently leaves too little telemetry to distinguish a failed network read from a cache miss or explain why repeated SQL reads ran. Add read reasons, request policy, database/table identifiers, and structural engine error categories to the existing SQL spans. Emit correlated warnings for failed reads while suppressing the expected initial cache-only miss.
-
-Carry the trigger through initial reads, statement/schema changes, refresh after writes, websocket updates, and cache recomputation. The existing row-refresh span now includes schema recovery from its start and reports safe identifiers and error categories without adding query text or cell values to warnings.
-
-Validation:
-- 71 targeted SQL driver, query, tracing, row-source, and table-controller tests passed.
-- Full frontend TypeScript check and `just check` passed (existing driver promise-finally advisory only).
-- Real Chromium ran synthetic initial/after-write/websocket/schema-change reads through the changed tracing code. Confirmed exported fields in local Tempo and a correlated structural failure warning in Loki, trace `2246e85071e657601bcb645c44afaa00`.
-- Browser verification used synthetic inputs and local telemetry; no hosted user data was changed.
+Carry the read reason through initial, after-write, WebSocket, and recomputation paths. Record safe database and table identifiers, policy, and error categories in `database-sql/trace.ts` and suppress the expected initial cache-only miss.
 
 ## How it was found
 
@@ -48,11 +40,8 @@ _not recorded_
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `apps/web/src/lib/core/database-sql/trace.test.ts`
-- `apps/web/src/lib/queries/database-sql/create-database-sql-query.test.ts`
+`core/database-sql/trace.test.ts` and `queries/database-sql/create-database-sql-query.test.ts` exercise the new tracing and read-reason propagation.
 
 ## Prior art
 
-_not recorded_
+None found.

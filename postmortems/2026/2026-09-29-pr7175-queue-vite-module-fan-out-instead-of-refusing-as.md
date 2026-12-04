@@ -11,7 +11,7 @@ paths:
   - "crates/agent_preview/src/inbound/http.rs"
   - "services/preview_gateway/README.md"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(preview): queue Vite module fan-out instead of refusing as text/plain
@@ -20,30 +20,24 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+A cold Vite preview could fail to load JavaScript modules with MIME-type errors.
 
 ## Root cause
 
-_not recorded_
+The preview gateway used `try_acquire` on a 512-slot semaphore, so simultaneous module requests received plain-text refusal bodies.
 
 ## Fix
 
-SharePreview of a Vite `bun run dev` cold load fails with `NS_ERROR_CORRUPTED_CONTENT` / `disallowed MIME type ("text/plain")` on module GETs.
-
-Gateway refusals use a plain-string `PreviewError` body (`text/plain`). The per-preview stream semaphore used `try_acquire` with a 512 cap, so Vite's module fan-out (600+ deps alone) was rejected instead of queued — same failure mode as b7a5c2b23d.
+The HTTP and WebSocket handlers wait for a permit and cancel the wait with the lease. `PreviewService` raises the HTTP limit to 4096 and removes the temporary authorization slot.
 
 ## How it was found
 
-_not recorded_
+The PR body records browser module-load errors on a cold Vite preview.
 
 ## Prevention
 
-- [x] `SQLX_OFFLINE=true cargo test -p agent_preview` (22 passed)
-- [ ] After `preview_gateway` deploy: SharePreview Vite, confirm modules load and HMR works
-
-
-<div><a href="https://cursor.com/agents/bc-8224f760-b1b4-4cfa-9f7a-84b26d3d11b6?cursor_ref=pr_footer&cursor_cta=open_in_web"><picture><source media="(prefers-color-scheme: dark)" srcset="https://cursor.com/assets/images/open-in-web-dark.png"><source media="(prefers-color-scheme: light)" srcset="https://cursor.com/assets/images/open-in-web-light.png"></picture></a>&nbsp;<a href="https://cursor.com/background-agent?bcId=bc-8224f760-b1b4-4cfa-9f7a-84b26d3d11b6&cursor_ref=pr_footer&cursor_cta=open_in_cursor"><picture><source media="(prefers-color-scheme: dark)" srcset="https://cursor.com/assets/images/open-in-cursor-dark.png"><source media="(prefers-color-scheme: light)" srcset="https://cursor.com/assets/images/open-in-cursor-light.png"></picture></a>&nbsp;</div>
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

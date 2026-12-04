@@ -13,7 +13,7 @@ paths:
   - "services/mcp-chatgpt-worker/AGENTS.md"
   - "services/mcp-chatgpt-worker/wrangler.jsonc"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(mcp-chatgpt-worker): serve prod from its workers.dev host
@@ -22,16 +22,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+The production MCP Worker could not attach its custom hostname during deployment.
 
 ## Root cause
 
-macro.com's DNS is not a Cloudflare zone, so wrangler cannot attach the `mcp-chatgpt.macro.com` custom domain to the prod Worker. Prod should serve now from the Worker's own host, as dev does since #10340.
+The custom hostname was outside a Cloudflare-managed DNS zone.
 
 ## Fix
 
-- Prod serves from `mcp-chatgpt-worker.macroverse.workers.dev` (`workers_dev: true`).
-- `McpChatgptServiceUrl` (Rust and the infra table) and the prod `RESOURCE_URL` follow. Until the harness ships this, the prod broker issues this resource ordinary access tokens, which the Worker accepts.
+The Worker enables its `workers.dev` hostname for production. `macro_service_urls`, the shared infrastructure URL table, and `RESOURCE_URL` point at that host.
 
 ## How it was found
 
@@ -39,8 +38,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+`macro_service_urls/src/test.rs` updates the production URL expectation.
 
 ## Prior art
 
-_not recorded_
+- [#10340](https://github.com/macro-inc/macro/pull/10340): Moved the development Worker onto its own `workers.dev` host.

@@ -19,7 +19,7 @@ paths:
   - "apps/web/src/features/channels-view/types.ts"
   - "docs/AGENT_GUIDE/channels.md"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(channels): remove unread navigation section
@@ -28,22 +28,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+The Chat rail's All tab showed a separate Unread section alongside the normal channel groups.
 
 ## Root cause
 
-_not recorded_
+The rail built and rendered unread channels as their own group and stored a separate expansion state.
 
 ## Fix
 
-Removes the separate Unread section from the Chat navigation rail. The All tab now shows Favorites, Channels, and DMs; channel unread indicators and label counts remain intact.
-
-Deletes the section-specific rendering, keyboard navigation, persisted collapse state, and unused activity ordering. Updates the affected tests and channel agent guide.
-
-Validation:
-- All 44 channel-view tests passed.
-- Frontend TypeScript checking and `just check` passed.
-- Verified in the browser that the section is absent, Channels collapses and expands, and `]` navigates through Favorites → Channels → DMs.
+Remove the Unread group from `ChannelsRail.tsx`, the row builder and persisted rail state. Keep unread indicators on normal rows and update keyboard traversal to use Favorites, Channels and DMs.
 
 ## How it was found
 
@@ -51,11 +44,8 @@ _not recorded_
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `apps/web/src/features/channels-view/channels-view-context.test.tsx`
-- `apps/web/src/features/channels-view/components/rail/build-channel-rail-rows.test.ts`
+Adjust `channels-view-context.test.tsx` and `build-channel-rail-rows.test.ts` for the revised section structure.
 
 ## Prior art
 
-_not recorded_
+None found.

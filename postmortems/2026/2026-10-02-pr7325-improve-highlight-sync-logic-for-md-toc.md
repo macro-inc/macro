@@ -12,7 +12,7 @@ paths:
   - "apps/web/src/lib/core/component/HoverCard.tsx"
   - "docs/AGENT_GUIDE/documents.md"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(md): improve highlight sync logic for md toc
@@ -21,15 +21,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+The Markdown outline highlighted one heading even when several sections were in view.
 
 ## Root cause
 
-_not recorded_
+`MarkdownOutline.tsx` selected the last heading above a single reference line.
 
 ## Fix
 
-_not recorded_
+Compute all sections overlapping the editor viewport and refresh the highlights on scroll and layout changes. Add section previews and allow their `HoverCard` to stay open during scrolling.
 
 ## How it was found
 
@@ -37,11 +37,8 @@ _not recorded_
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `apps/web/src/features/block-md/component/MarkdownOutline.test.ts`
-- `apps/web/src/lib/core/component/HoverCard.test.tsx`
+`MarkdownOutline.test.ts` tests viewport overlap and long sections. `HoverCard.test.tsx` covers the new scroll behavior.
 
 ## Prior art
 
-_not recorded_
+None found.

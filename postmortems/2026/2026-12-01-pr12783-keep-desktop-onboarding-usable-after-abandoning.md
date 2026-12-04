@@ -19,7 +19,7 @@ paths:
   - "apps/web/src/features/onboarding/views/onboarding-flow-view.tsx"
   - "docs/agent-guide/onboarding.md"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(billing): keep desktop onboarding usable after abandoning checkout
@@ -28,24 +28,24 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Opening checkout from desktop onboarding could leave both plan actions disabled after returning without completing checkout.
 
 ## Root cause
 
-https://macro.com/app/task/01a23228-efa3-7138-99fc-016fa39ba195 (Macro agent session: https://macro.com/app/agent/b39a56b3-9ef5-5f97-90d1-2410b32c0e74)
+`startPremiumCheckout` kept `finishing` set on the assumption that redirecting unloaded the page. The desktop shell opened the browser without unloading it.
 
 ## Fix
 
-The onboarding host now reports whether hosted checkout unloaded the page or opened in the system browser (desktop), and the plan step releases its busy flag in the second case so Start trial and Continue with Free stay available. Onboarding checkout return URLs use the web origin, which the browser can open after checkout.
+The onboarding host reports whether checkout unloads the page or opens externally. `flow-finish.ts` clears the busy state after an external open, and checkout return URLs use the web origin.
 
 ## How it was found
 
-_not recorded_
+Code inspection traced the lingering busy state to the desktop redirect path.
 
 ## Prevention
 
-Added a `flow-finish` unit test and an `OnboardingFlowView` test (checkout opens in the browser, then checkout again, then Continue with Free completes onboarding); both fail without the fix. Onboarding vitest suite (200 tests), `bun run type-check` and `just check` pass. Not run in the desktop app itself.
+`checkout.test.ts`, `flow-finish.test.ts`, and `onboarding-flow-view.test.tsx` cover checkout and plan controls.
 
 ## Prior art
 
-_not recorded_
+None found.

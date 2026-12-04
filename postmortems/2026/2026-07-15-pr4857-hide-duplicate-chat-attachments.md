@@ -10,7 +10,7 @@ paths:
   - "apps/web/src/lib/core/component/AI/component/input/Attachment.tsx"
   - "apps/web/src/lib/core/component/AI/component/input/ChatInput.tsx"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(ai): hide duplicate chat attachments
@@ -19,15 +19,18 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+The AI composer duplicated previews for non-image attachments already shown as mentions.
 
 ## Root cause
 
-_not recorded_
+`AttachmentList` rendered a preview for every attached entity alongside the inline
+mention.
 
 ## Fix
 
-Hides duplicate non-image attachment previews from the AI composer for task cC3V94k1mYzC2dfkxfw3b while preserving image previews and the full request payload.
+`apps/web/src/lib/core/component/AI/component/input/Attachment.tsx` limits preview rows
+to images. `ChatInput.tsx` uses the same predicate for preview visibility and still
+sends the full attachment payload.
 
 ## How it was found
 
@@ -35,10 +38,9 @@ _not recorded_
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `apps/web/src/lib/core/component/AI/component/input/Attachment.test.tsx`
+`apps/web/src/lib/core/component/AI/component/input/Attachment.test.tsx` checks that
+images render without duplicate previews for mentioned entities.
 
 ## Prior art
 
-_not recorded_
+None found.

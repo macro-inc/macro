@@ -9,7 +9,7 @@ paths:
   - "rust/cloud-storage/search_service/src/api/search/simple/simple_unified.rs"
   - "rust/cloud-storage/search_service/src/api/search/simple/simple_unified/test.rs"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(search): bound unified_search query size to prevent OOM
@@ -18,24 +18,24 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Unified search could exhaust the service's memory while building a query.
 
 ## Root cause
 
-_not recorded_
+The query builder in `simple_unified.rs` accepted an unbounded term list and duplicated term data across generated clauses, resulting in quadratic growth.
 
 ## Fix
 
-`unified_search` had no max query size — a large free-text paste tokenizes into N terms, each becoming a separate `has_child` clause embedding an all-terms highlight query, making query-build O(N²) across the join-shape indices, which OOM-killed cloud-storage-service. Rejects queries above 50 terms (400) and truncates each term to 80 chars.
+Apply `enforce_term_limits` before constructing the OpenSearch queries. Reject requests over the term-count limit as a bad request and truncate overlong terms at character boundaries.
 
 ## How it was found
 
-_not recorded_
+The PR body reports that the service was killed after exhausting memory while building a search request.
 
 ## Prevention
 
-_not recorded_
+Add coverage for term limits in `search_service/src/api/search/simple/simple_unified/test.rs`.
 
 ## Prior art
 
-_not recorded_
+None found.

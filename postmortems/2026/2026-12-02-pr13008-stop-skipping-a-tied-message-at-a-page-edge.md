@@ -23,7 +23,7 @@ paths:
   - "crates/search_service/src/api/search/simple/simple_unified.rs"
   - "crates/search_service/src/api/search/simple/simple_unified/test.rs"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(search): stop skipping a tied message at a page edge
@@ -32,33 +32,24 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Search pagination could skip tied channel or email messages. With one hit per page, only one of five tied messages returned in each regression fixture.
 
 ## Root cause
 
-Unified content search and find in a channel (message order) page with OpenSearch `search_after` over `[sent_at or updated_at millis desc, entity_id asc]`, and their cursor carried only those two values from the last hit on the page. The channels index holds one document per message with the channel's `entity_id`, and the emails index one per message with the thread's. Two messages of one channel, or of one thread, in the same millisecond tie on both keys, so a page that ended between them resumed past the whole tie and the next one was never returned. Find in a channel is the most exposed: every hit there shares one `entity_id`. The new test shows it on main: with one hit per page, unified search returned 1 of 5 tied channel messages and 1 of 5 tied thread messages.
+The OpenSearch order and cursor used only timestamp and entity ID. Messages in one channel or thread could tie on both keys, and resuming passed over the remaining hits.
 
 ## Fix
 
-```
-sort:   [time desc, entity_id asc, message_id asc (unmapped: keyword, missing: _first)]
-cursor: UpdatedAt { updated_at, entity_id, hit_id: last hit's message id, or none }
-search_after: [millis, entity_id, hit_id or ""]
-```
-
-A hit without a `message_id` (a document, chat, call, agent session, project or event) is the only hit of its entity. It sorts first in the last key, before the `""` its cursor sends, so the next page starts after it. Every message id sorts after `""`.
+The search builder adds message ID as the final sort key and the cursor carries the last hit ID. Channel search and unified content search use that tie-breaker when resuming.
 
 ## How it was found
 
-_not recorded_
+The one-hit-per-page regression reproduced missing channel and email results on main.
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `crates/opensearch_client/tests/content_search/cursor_ties.rs`
-- `crates/opensearch_client/tests/content_search/main.rs`
+`crates/opensearch_client/tests/content_search/cursor_ties.rs` covers tied pages, and `crates/models_search_cursor/src/test.rs` updates cursor coverage.
 
 ## Prior art
 
-_not recorded_
+None found.

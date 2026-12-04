@@ -72,7 +72,7 @@ paths:
   - "docs/agent-guide/setup-cards.md"
   - "docs/development/database.md"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(import): recreate deleted workspace copies
@@ -81,20 +81,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Reimporting a deleted workspace item could skip the owner's copy or link a teammate to a deleted target.
 
 ## Root cause
 
-Finished import records can outlive their Macro copies. Re-importing a deleted workspace object then skips the owner's copy or links a teammate to the deleted entity.
+The import ledger treated finished generations as valid after the owned entity was physically deleted.
 
 ## Fix
 
-- Apply the same import-domain lifecycle policy to reviewed Notion, Linear and Jira plans, claims and finished relationship targets. Read document, folder, database and initiative facts through narrow owning-domain ports, independently of viewer permissions.
-- Mint fresh ledger generations and write IDs for deleted copies, remove old written markers and obsolete reviewed-link metadata, and release stale team claims while preserving children and active leases. Recheck physical deletion after locking the finished generation so a restore completed while waiting preserves it.
-- Honor personal verdicts when a reviewed team copy disappears: lookups may link an existing live copy, but only shared verdicts claim a replacement for the team.
-- Report a deleted finished object individually and continue unrelated writes. Require a new plan when a linked data source no longer carries its database/tasks mapping.
-- Check inventory facts with at most eight concurrent requests and renew generations sequentially. Split team lookup predicates by supported source so generic plans use PostgreSQL 14-compatible partial indexes. Keep one typed ledger-target mapping.
-- Refresh shared destinations immediately before later page, task and database-body writes. Cover deletion, permission independence, late-write isolation, restore races, bounded concurrency and root recreation.
+Read target lifecycle through the owning domain ports. Invalidate stale markers and claims and issue a fresh generation, rechecking deletion under a lock and preserving live leases and relationships.
 
 ## How it was found
 
@@ -102,8 +97,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+`crates/ai_tools/src/import_workspace/lifecycle/test.rs` adds coverage for reusing or replacing imported targets according to lifecycle state.
 
 ## Prior art
 
-_not recorded_
+None found.

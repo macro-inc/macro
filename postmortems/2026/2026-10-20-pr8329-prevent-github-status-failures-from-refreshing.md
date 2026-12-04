@@ -12,7 +12,7 @@ paths:
   - "apps/web/src/lib/queries/auth/github-link.ts"
   - "docs/agent-guide/channels.md"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(web): prevent GitHub status failures from refreshing lists
@@ -21,29 +21,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Scrolling a virtualized list on iOS could replace it with a skeleton and reset its scroll position after a connection-status failure.
 
 ## Root cause
 
-Scrolling virtualized lists in the native iOS app remounted PR mentions and
-retried a failed GitHub connection-status query. A pending resource read
-could replace the surrounding list with its loading skeleton and reset the
-scroll position.
+`PullRequestMention.tsx` retried a failed status query on remount and could read pending resource data, suspending the list.
 
 ## Fix
 
-- Prevent passive PR mentions from retrying failed status requests on
-  remount or suspending the surrounding UI.
-- Preserve confirmed link status through refetch failures.
-- Refresh status explicitly after OAuth, including inactive queries and
-  disabled observers, without reporting a status-refresh error as an OAuth
-  failure.
-- Cover remounts, pending retries, cached status, and OAuth refresh races;
-  update the channel verification guide.
-
-The final diff contains only frontend code, regression tests, and docs.
-It works with the existing backend. GitHub grant recovery and its dependent
-reconnect client change are being reviewed separately in #8359.
+Passive mentions disable retry on mount and preserve known connection status without reading pending data. `github-link.ts` explicitly refreshes status after OAuth and keeps refresh failure separate from authorization.
 
 ## How it was found
 
@@ -51,10 +37,8 @@ _not recorded_
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `apps/web/src/lib/core/component/LexicalMarkdown/component/decorator/PullRequestMention.suspense.test.tsx`
+`PullRequestMention.suspense.test.tsx` covers remounts, retries, cached status, and OAuth refresh behavior.
 
 ## Prior art
 
-_not recorded_
+- [#8194](https://github.com/macro-inc/macro/pull/8194): Earlier fix preventing PR mentions from suspending the composer.

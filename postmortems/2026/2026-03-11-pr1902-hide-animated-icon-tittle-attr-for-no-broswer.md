@@ -27,7 +27,7 @@ paths:
   - "js/app/packages/macro-icons/wide/animating/star.tsx"
   - "js/app/packages/macro-icons/wide/animating/task.tsx"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(icons): hide animated icon tittle attr for no broswer tooltip
@@ -36,15 +36,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Hovering an animated icon could show a browser tooltip.
 
 ## Root cause
 
-_not recorded_
+The animated SVG components in `macro-icons/wide/animating` included SVG `title` elements that the browser surfaced on hover.
 
 ## Fix
 
-_not recorded_
+The patch removes those elements from the rendered SVGs. This suppresses the browser-generated icon tooltips.
 
 ## How it was found
 
@@ -52,8 +52,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

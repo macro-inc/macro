@@ -10,7 +10,7 @@ paths:
   - "apps/web/src/components/app/PreviewPanel.tsx"
   - "docs/AGENT_GUIDE/channels.md"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(web): preserve channel previews across notification cache updates
@@ -19,15 +19,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+A notification or other GraphQL cache refresh could navigate a channel preview and disrupt its scroll or composer focus.
 
 ## Root cause
 
-_not recorded_
+`PreviewPanelContent` treated a replacement entity object as a new selection even when its channel target was unchanged.
 
 ## Fix
 
-This PR fixes a bug where gql cache updates were causing channel navigations. Channel navigations are now only performed by user actions
+`PreviewPanel.tsx` keys channel navigation on stable message, thread, and target identity. The preview context still receives current metadata.
 
 ## How it was found
 
@@ -35,10 +35,8 @@ _not recorded_
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `apps/web/src/components/app/PreviewPanel.test.tsx`
+`apps/web/src/components/app/PreviewPanel.test.tsx` covers keeping the preview mounted through entity updates.
 
 ## Prior art
 
-_not recorded_
+- [#6428](https://github.com/macro-inc/macro/pull/6428): addressed reply target routing and preview behavior for the same channel surfaces.

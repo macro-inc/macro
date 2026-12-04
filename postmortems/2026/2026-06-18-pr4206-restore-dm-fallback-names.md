@@ -10,7 +10,7 @@ paths:
   - "rust/cloud-storage/channels/src/outbound/channel_name.rs"
   - "rust/cloud-storage/channels/src/outbound/pg_channels_repo.rs"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(channels): restore DM fallback names
@@ -19,15 +19,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Direct-message channels could lack the expected fallback participant name.
 
 ## Root cause
 
-_not recorded_
+`resolve_channel_name` used an independent string-keyed lookup, and name resolution paths did not share the same fallback.
 
 ## Fix
 
-_not recorded_
+Use `NameLookup` with parsed user IDs and share `fallback_user_name` across the list service and repository. The fallback derives the name from the email local part.
 
 ## How it was found
 
@@ -35,8 +35,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+Added `fallback_user_name_uses_email_local_part` in `channels/src/domain/models.rs`.
 
 ## Prior art
 
-_not recorded_
+None found.

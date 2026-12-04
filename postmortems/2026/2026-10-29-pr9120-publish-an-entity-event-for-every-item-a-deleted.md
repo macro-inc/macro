@@ -18,7 +18,7 @@ paths:
   - "crates/properties/src/outbound/properties_pg_repo.rs"
   - "crates/properties/src/outbound/property_option_queries.rs"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(tags): publish an entity event for every item a deleted tag leaves
@@ -27,26 +27,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Deleting a tag or select option left its old value in OpenSearch and mounted Soup lists.
 
 ## Root cause
 
-Deleting a tag or select option strips its id from every entity value in one `UPDATE`, but published only `property_option.deleted`. The search properties indexer and Soup realtime ignore that event because it names no entity, so every item that carried a deleted tag kept the dead id in OpenSearch (and in mounted Soup lists) until someone ran a backfill. Tag merges already avoided this by publishing one `entity_property.updated` per retagged entity.
+Option deletion rewrote every affected value but published only `property_option.deleted`, an event without an entity ID that the downstream indexer and list ignored.
 
 ## Fix
 
-The strip now returns, for each entity it rewrote, the row after the write and the value before it. After commit, the service publishes one `entity_property.updated` per entity, using the helper promote and merge already use:
-
-```
-DELETE option ─► lock definition + options
-              ─► WITH previous AS (rows holding the ids, ORDER BY id FOR UPDATE)
-                 UPDATE ... FROM previous RETURNING new row + previous.values
-              ─► DELETE option rows
-commit ─► property_option.deleted
-       ─► entity_property.updated × N   (search reindex, Soup patch, routines)
-```
-
-The `FOR UPDATE` CTE locks the affected rows in a stable order and waits out concurrent value writers, so the reported previous value is the one this statement replaced.
+`delete_options_in_tx` returns the prior and new property values for each affected row. The service publishes an `entity_property.updated` event per mutation after commit, using the helper shared with option merge and promote.
 
 ## How it was found
 
@@ -54,10 +43,8 @@ _not recorded_
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `crates/properties/src/outbound/options_test.rs`
+`crates/properties/src/domain/test.rs` and `outbound/options_test.rs` cover entity events and mutation snapshots from option deletion.
 
 ## Prior art
 
-_not recorded_
+None found.

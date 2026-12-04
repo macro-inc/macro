@@ -13,7 +13,7 @@ paths:
   - "apps/marketing/src/app/utils/utilSeo.test.ts"
   - "apps/marketing/src/app/utils/utilSeo.ts"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(marketing): keep homepage social headline clear of X's label
@@ -22,21 +22,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+The homepage social preview headline overlapped the title label on X.
 
 ## Root cause
 
-X puts its title label over the bottom of large image cards. On the homepage preview, that label covered the second line of the headline ("for your company.").
+The headline and orbit extended into the lower part of the Open Graph image where X overlays its title.
 
 ## Fix
 
-- Re-render the homepage Open Graph image (2400×1260) and the 18-second video (1200×630, 60fps). The orbit is scaled to 78% and the headline moves up by about 15% of the card height, so the bottom quarter stays clear. The video gets the same change, so its first frame still matches the image.
-- Publish both under new versioned URLs (`og/home-unified-2026-10-27.{png,mp4}`) in `index.html` and `utilSeo.ts`, with the test updated to match. The earlier files are kept for cached previews. The MP4 is stored in LFS like the previous one.
-- Add a note to `apps/marketing/README.md` to keep the headline out of the label area.
-
-| Before | After |
-| --- | --- |
-|  |  |
+The new image and video assets move the headline upward and scale down the orbit. `apps/marketing/index.html` and `utilSeo.ts` reference the versioned assets.
 
 ## How it was found
 
@@ -44,10 +38,8 @@ _not recorded_
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `apps/marketing/src/app/utils/utilSeo.test.ts`
+`apps/marketing/src/app/utils/utilSeo.test.ts` checks the updated preview asset URLs.
 
 ## Prior art
 
-_not recorded_
+- [#7374](https://github.com/macro-inc/macro/pull/7374): Earlier replacement of the homepage social preview image.

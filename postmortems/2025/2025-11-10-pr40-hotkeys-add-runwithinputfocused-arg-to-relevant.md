@@ -7,7 +7,7 @@ crates: []
 paths:
   - "js/app/packages/app/component/GlobalHotkeys.tsx"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix[hotkeys]: add runWithInputFocused arg to relevant hotkeys
@@ -16,15 +16,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Shortcuts such as Change theme could disappear from the Command Menu.
 
 ## Root cause
 
-_not recorded_
+`GlobalShortcuts` in `GlobalHotkeys.tsx` omitted `runWithInputFocused` on six registrations.
 
 ## Fix
 
-Some of the hotkeys were missing `runWithInputFocused` arguments, and so were not always appearing in the Command Menu, e.g. `Change theme`
+Set `runWithInputFocused: true` on those registrations. They now remain eligible while an input has focus.
 
 ## How it was found
 
@@ -32,8 +32,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

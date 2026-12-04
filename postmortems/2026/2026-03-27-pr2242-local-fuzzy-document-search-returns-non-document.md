@@ -12,7 +12,7 @@ paths:
   - "js/app/packages/app/component/next-soup/soup-view/soup-view-tabs.tsx"
   - "js/app/packages/app/component/next-soup/soup-view/soup-view.tsx"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(search): local fuzzy document search returns non-document results
@@ -21,15 +21,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Local fuzzy search in Documents & Files could return non-document entities.
 
 ## Root cause
 
-_not recorded_
+The view presets used `not-task`, which removes tasks but permits other non-document types. Restoring persisted state could also bypass the active tab's current preset.
 
 ## Fix
 
-_not recorded_
+Add `document-or-file` in `filters/configs.ts` and use it in the Documents & Files presets. Apply the active preset when restoring the soup view, using persisted filters as a fallback.
 
 ## How it was found
 
@@ -37,8 +37,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

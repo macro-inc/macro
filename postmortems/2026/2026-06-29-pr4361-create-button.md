@@ -8,7 +8,7 @@ paths:
   - "js/app/packages/app/component/mobile/MobileDock.tsx"
   - "js/app/tauri/src-tauri/gen/apple/app_iOS/Info.plist"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(mobile): create button
@@ -25,7 +25,7 @@ _not recorded_
 
 ## Fix
 
-_not recorded_
+Change mobile dock menu items in `MobileDock.tsx` to use `onPointerDown` for selection. Remove the one-shot document click suppression and its invocation when opening the menu.
 
 ## How it was found
 
@@ -33,8 +33,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

@@ -20,7 +20,7 @@ paths:
   - "packages/sdk/src/entities/images/namespace.test.ts"
   - "packages/sdk/tests/canvas.test.ts"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(canvas): show an agent's canvas render as an image, not a "Deleted" mention
@@ -29,22 +29,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+An agent's rendered canvas appeared as a Deleted mention, and its canvas link opened in the Markdown viewer.
 
 ## Root cause
 
-An agent in code mode rendered a canvas with `canvas.render()` and put the image in its reply as `<m-document-mention>` with `blockName: "image"` and the render's static file id. A static file is not a document, so the chip resolved as "Deleted". The same reply linked the canvas under `/app/md/<id>`, because `Canvas.webUrl()` used `Document.webUrl()`, which always builds `/app/md/`. The web app opens that route in the markdown block.
+The response treated a static-file ID as a document mention. `Canvas.webUrl()` inherited `Document.webUrl()`'s Markdown route.
 
 ## Fix
 
-- `StaticImage.toMarkdown(alt?)` returns the `<m-image>` tag channel images already use (static-file source, intrinsic size, 400×400 fit). `toJSON()` carries it as `markdown`, so a program that returns an image hands the model the exact line to paste. A lexical-core test parses this exact markup, so the two formats can't drift.
-- `Canvas.webUrl()` returns `/app/canvas/<id>`. `Document.webUrl()` uses the route of a native file type (`md`, `canvas`, `spreadsheet`) once the document's detail has loaded, and keeps `/app/md/` before that.
-- Mention rules (`crates/prompt/src/mentions.rs`): a static image is a file, shown with its `markdown` or an `<m-image>` tag. The image document mention is only for images stored as documents. Canvases get their own `blockName: "canvas"`.
-- `render` docs, the SDK README and AGENTS.md, and the agent guide describe the new behaviour.
-
-Decisions: `createCanvas()` still returns a `Document`, so this PR doesn't change its public type. Its link is right once its detail is loaded, and `document.canvas().webUrl()` is always right. The fix keeps the static image rather than adding a canvas mention, because the reply asked for the picture.
-
-MACRO-4963
+`StaticImage.toMarkdown` emits the image tag and exposes it in serialized output. `Canvas.webUrl()` uses the canvas route, and the prompt distinguishes static images from documents.
 
 ## How it was found
 
@@ -52,12 +45,8 @@ _not recorded_
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `packages/lexical-core/tests/generated-image.test.ts`
-- `packages/sdk/src/entities/images/namespace.test.ts`
-- `packages/sdk/tests/canvas.test.ts`
+`packages/lexical-core/tests/generated-image.test.ts` parses the generated markup. `packages/sdk/src/entities/images/namespace.test.ts` and `packages/sdk/tests/canvas.test.ts` cover SDK image and route behavior.
 
 ## Prior art
 
-_not recorded_
+None found.

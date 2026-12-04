@@ -14,7 +14,7 @@ paths:
   - "apps/web/src/routes/BasePath.test.tsx"
   - "docs/agent-guide/notifications.md"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(notifications): preserve back navigation after cold push launches
@@ -23,17 +23,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+A cold channel push launch showed no Back chevron and gave swipe-back nowhere to return.
 
 ## Root cause
 
-A cold push-notification launch opened a channel as the only pane. With no pane behind it, the mobile header hid the Back chevron.
+`notification-navigation-intent.ts` built a launch route with the channel as the only pane.
 
 ## Fix
 
-- Keep Home behind the initial channel destination so Back and swipe-back return to Home.
-- Preserve recipient-account checks and the tapped message target.
-- Add a regression covering the cold launch and return through the mobile pane stack, record the launch pane count on the notification trace, and update native notification guidance.
+The cold notification path puts Home behind the tapped channel and preserves the message target. It also reports the initial pane count.
 
 ## How it was found
 
@@ -41,13 +39,8 @@ _not recorded_
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `apps/web/src/components/app/split-layout/tests/fixtures.ts`
-- `apps/web/src/features/notifications/notification-navigation-intent.test.ts`
-- `apps/web/src/features/notifications/tests/channel-notification-navigation.test.ts`
-- `apps/web/src/routes/BasePath.test.tsx`
+`channel-notification-navigation.test.ts` covers the cold channel launch and return through the pane stack.
 
 ## Prior art
 
-_not recorded_
+- [#8337](https://github.com/macro-inc/macro/pull/8337): Added direct channel message navigation for iOS notifications.

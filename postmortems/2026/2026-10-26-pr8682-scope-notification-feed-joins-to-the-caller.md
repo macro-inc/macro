@@ -10,7 +10,7 @@ paths:
   - "crates/soup/src/outbound/pg_soup_repo/notified/query.sql"
   - "crates/soup/src/outbound/pg_soup_repo/notified/test/explain.rs"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(soup): scope notification feed joins to the caller
@@ -19,26 +19,24 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+A notified-feed query took 62.4 seconds to return 100 entities during a development replica incident.
 
 ## Root cause
 
-During the October 23 dev replica incident, one notified-feed query took 62.4 seconds to return 100 entities. Its plan scanned about 80,825 notifications and performed 80,825 lookups into user_notification before applying the caller filter. Other users' notifications should not drive this query's work.
+The unfenced join in `notified/query.sql` let the planner scan unrelated notifications and probe `user_notification` before applying the caller filter.
 
 ## Fix
 
-- Drive the notification join from the caller's live user_notification rows using a lateral primary-key lookup with an OFFSET 0 planner fence, following the existing work-feed query.
-- Preserve latest-notification aggregation, cursor ordering, notification-state filters, and all entity access gates.
-- Extend the local EXPLAIN diagnostic with 500,000 unrelated notifications, compare the old and new joins for identical ordered results, and document the join constraint in the Soup guide.
+`crates/soup/src/outbound/pg_soup_repo/notified/query.sql` drives the join from the caller's live rows with a lateral primary-key lookup and an `OFFSET 0` fence. Latest-notification aggregation and cursor ordering are preserved.
 
 ## How it was found
 
-_not recorded_
+The query plan showed about 80,825 notifications scanned and the same number of join lookups.
 
 ## Prevention
 
-_not recorded_
+`crates/soup/src/outbound/pg_soup_repo/notified/test/explain.rs` adds unrelated notifications and compares ordered results from the alternative joins.
 
 ## Prior art
 
-_not recorded_
+None found.

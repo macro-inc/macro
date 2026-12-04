@@ -10,7 +10,7 @@ paths:
   - "apps/web/src/features/command/act-on-current-selection.test.ts"
   - "apps/web/src/features/command/act-on-current-selection.ts"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(command): restore the open-in-new-tab key handler in the command menu
@@ -19,17 +19,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+The web app failed type checking on the command menu's open-in-new-tab handler.
 
 ## Root cause
 
-The command menu's handler for opening the highlighted result in a new tab called `runWhenCurrent`, a helper that was removed, so the web app fails to typecheck on main.
+In `CommandMenu.tsx`, the handler called the removed `runWhenCurrent` helper.
 
 ## Fix
 
-- The new-tab handler brings the debounced query up to date and acts in the same keypress, like the open and open-in-new-split handlers.
-- The three handlers share one step, `actOnCurrentSelection`: flush the query, read the highlighted row, act on it, and report whether there was a row.
-- A unit test presses each key within the query debounce and checks that the action is for the row matching the text on screen.
+Use `actOnCurrentSelection` for open, new split, and new tab. It flushes the debounced query before reading and acting on the highlighted result.
 
 ## How it was found
 
@@ -37,10 +35,8 @@ _not recorded_
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `apps/web/src/features/command/act-on-current-selection.test.ts`
+Test actions within the query debounce in `apps/web/src/features/command/act-on-current-selection.test.ts`.
 
 ## Prior art
 
-_not recorded_
+None found.

@@ -13,7 +13,7 @@ paths:
   - "docs/agent-guide/home.md"
   - "docs/agent-guide/images/conversation-thread-target.png"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(channels): preserve thread-only conversation targets
@@ -22,17 +22,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Conversation URLs with a thread ID but no message ID opened the latest channel messages instead of the thread.
 
 ## Root cause
 
-Conversation URLs containing a thread ID without a message ID opened the latest messages instead of the requested thread root. Home, Chat, and touch conversations shared the same decoding gap.
+The shared channel URL schema did not derive a message target from a standalone thread ID.
 
 ## Fix
 
-- Normalize missing or empty message IDs to the thread root in the shared channel URL schema.
-- Preserve explicit reply targets and canonicalize thread-only URLs for reloads.
-- Add regressions covering Home inline targets and touch redirects, and update the navigation guides.
+Normalize an absent or empty message ID to the thread root in `channels-route.ts`. Retain explicit reply targets and use the normalized target across Home, Chat, and touch routes.
 
 ## How it was found
 
@@ -40,10 +38,8 @@ _not recorded_
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `apps/web/src/features/home/home-route-schema.test.ts`
+Added thread-only navigation cases in `home/home-route-schema.test.ts`.
 
 ## Prior art
 
-_not recorded_
+None found.

@@ -7,7 +7,7 @@ crates: []
 paths:
   - "js/app/packages/core/component/TabsInset.tsx"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(ui): remove tab transition
@@ -24,7 +24,7 @@ _not recorded_
 
 ## Fix
 
-_not recorded_
+Removed the background, color, and shadow transition classes from tab triggers in `TabsInset.tsx`. The triggers apply their checked styles immediately.
 
 ## How it was found
 
@@ -32,8 +32,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

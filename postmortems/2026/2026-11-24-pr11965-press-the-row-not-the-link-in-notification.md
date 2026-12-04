@@ -18,7 +18,7 @@ paths:
   - "apps/web/src/features/notifications-inbox/components/notification-stack-item.tsx"
   - "docs/agent-guide/notifications.md"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(notifications): press the row, not the link, in notification previews
@@ -27,27 +27,20 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Clicking or tapping a link in notification preview text could follow the link instead of
+opening the notification.
 
 ## Root cause
 
-A URL in a notification's preview text was a live link. Clicking or tapping it opened the URL instead of the notification, and a Cmd-click or middle click opened a browser tab. Task: https://macro.com/app/task/01a2098a-ea49-765d-99a9-7dad46c9aaf8
+Notification rows, stacked items, and Home cards rendered interactive `StaticMarkdown`
+previews.
 
 ## Fix
 
-- Every `StaticMarkdown` that renders notification preview text now passes `inert`, the same treatment channel list previews already get. That covers:
-  - Notifications inbox rows (who, what and body) and stack items.
-  - `NotificationContent`, which list rows' notification stacks use.
-  - Touch Home's `InboxCardLayout` cards. `CardMarkdownLine` and `CardClampedMarkdown` are now always inert, and so is the agent session card's preview.
-- Inert content is skipped when the browser works out what was clicked. A click, tap, Cmd-click or middle click on a link lands on the row, which opens or previews the notification as any other click does. Tab skips the links. Assistive technology still reads the text once, through `StaticMarkdown`'s visually hidden copy.
-- Links keep their link color, matching channel previews. The link hover card no longer appears in these previews.
-- `DocumentMentionPill` sits outside the markdown and stays clickable. It opens the notification itself, not a URL.
-- Browser regressions:
-  - `notifications-inbox/browser-test/preview-links.browser.e2e.ts` clicks, Cmd-clicks, middle-clicks and taps a link in a row and in an unfolded stack.
-  - `next-soup/soup-view/views/inbox/browser-test/preview-links.browser.e2e.ts` taps a link in a Home comment card.
-  - Their fixtures add the link rows only under `?links`, so the other tests are unchanged.
-- `notification-row.test.tsx` reads the on-screen copy, because the hidden copy repeats the text.
-- `apps/web/AGENTS.md` and `docs/agent-guide/notifications.md` describe the behavior.
+`apps/web/src/features/notifications-inbox/components/notification-row.tsx` and
+`notification-stack-item.tsx` make preview markdown inert. The shared notification
+content and touch Home card layouts do the same, so pointer events activate the
+enclosing notification.
 
 ## How it was found
 
@@ -55,14 +48,10 @@ _not recorded_
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `apps/web/src/features/next-soup/soup-view/views/inbox/browser-test/preview-links.browser.e2e.ts`
-- `apps/web/src/features/next-soup/soup-view/views/inbox/browser-test/signal-swipe-done.tsx`
-- `apps/web/src/features/notifications-inbox/browser-test/notifications-view.tsx`
-- `apps/web/src/features/notifications-inbox/browser-test/preview-links.browser.e2e.ts`
-- `apps/web/src/features/notifications-inbox/components/notification-row.test.tsx`
+`apps/web/src/features/notifications-inbox/browser-test/preview-links.browser.e2e.ts`
+covers pointer and modified clicks in inbox rows and stacks. The touch Home
+`preview-links.browser.e2e.ts` covers tapping the row.
 
 ## Prior art
 
-_not recorded_
+None found.

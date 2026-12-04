@@ -10,7 +10,7 @@ paths:
   - "tooling/xtask/crates/xtask_local/src/local/fusionauth.rs"
   - "tooling/xtask/crates/xtask_local/src/local/mod.rs"
 severity: internal
-source: backfilled
+source: enriched
 ---
 
 # fix(xtask): bound health-probe curls and detect wedged Docker port forwarding in doctor-local
@@ -19,24 +19,24 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Local stack startup could wait far beyond its health-check budget when Docker port forwarding stalled.
 
 ## Root cause
 
-_not recorded_
+Probe requests had no per-attempt timeout, and configured host port bindings could fail to become active inside Docker Desktop.
 
 ## Fix
 
-Docker Desktop's VM can wedge so container port bindings are configured but never activated on the host; health probes then hang per attempt (a nominal 2-minute LocalStack wait ran 17 minutes) because the forwarder accepts the connection and stalls. Adds `--max-time 3` to the orchestrator's probe curls so waits keep their intended budgets, and a `doctor-local` check that compares configured (`HostConfig.PortBindings`) vs active (`NetworkSettings.Ports`) bindings on the instance's running containers and points at a Docker Desktop restart when they diverge.
+The local orchestrator bounds probe requests with `--max-time 3`. `tooling/xtask/crates/xtask_local/src/local/doctor.rs` checks configured versus active bindings and reports mismatches.
 
 ## How it was found
 
-_not recorded_
+A nominal two-minute LocalStack health wait ran for 17 minutes.
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

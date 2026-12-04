@@ -13,7 +13,7 @@ paths:
   - "apps/web/src/lib/core/comments/Thread.tsx"
   - "docs/agent-guide/documents.md"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(comments): fold an outside press and compact Open session
@@ -22,19 +22,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Pressing outside a floating comment card could leave its long message expanded, and Open session could take its own line in the narrow card.
 
 ## Root cause
 
-A long comment in a floating card stayed fully open after a press outside the card. The same press closes an expanded minimized card, and the message stayed expanded with it.
-
-The labeled Open session chip also takes a line of its own in that narrow card.
+The body did not respond to outside presses, and `AgentSessionLink` used the same labeled chip in both comment cards and channels.
 
 ## Fix
 
-The expanded body listens for a press outside its comment card and folds back to the preview, resetting its scroll. Presses on the card, that card's margin badge, and menus or dialogs portaled outside the app leave the body expanded.
-
-In a comment card, Open session is the icon-only button a narrow agent card uses. Channels keep the labeled chip.
+Collapse and reset expanded content on outside press while ignoring the card's own badge and relevant portaled controls. Use an icon-only Open session button in compact comment cards.
 
 ## How it was found
 
@@ -42,10 +38,8 @@ _not recorded_
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `apps/web/src/features/channel/Message/tests/collapsible-content.test.tsx`
+Update outside-press and compact-link coverage in `features/channel/Message/tests/collapsible-content.test.tsx`.
 
 ## Prior art
 
-_not recorded_
+- [#6825](https://github.com/macro-inc/macro/pull/6825): Earlier work on dismissal of floating margin threads.

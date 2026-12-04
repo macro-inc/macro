@@ -10,7 +10,7 @@ paths:
   - "apps/web/src/features/crm/views/company-emails-section.tsx"
   - "docs/agent-guide/crm.md"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(crm): keep unavailable email creation disabled
@@ -19,17 +19,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Disabling company email sync on mobile could replace New email with the app-wide company creation action.
 
 ## Root cause
 
-Disabling company email sync removes the mobile email action and exposes the unrelated app-wide company creation action.
+`company-emails-section.tsx` removed the view's create action when sync was disabled, exposing the default floating action.
 
 ## Fix
 
-- Keep New email in the floating action slot and disable it when company email sync is off.
-- Preserve the existing email composer when sync is enabled and restore the default action when leaving the view.
-- Document the disabled action in the CRM guidance.
+The company email section keeps New email mounted with a disabled state. Leaving the view restores the default action.
 
 ## How it was found
 
@@ -37,8 +35,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+`docs/agent-guide/crm.md` and the CRM README document keeping the disabled action mounted.
 
 ## Prior art
 
-_not recorded_
+None found.

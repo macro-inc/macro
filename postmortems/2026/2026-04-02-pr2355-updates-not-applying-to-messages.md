@@ -7,7 +7,7 @@ crates: []
 paths:
   - "js/app/packages/channel/Channel/Channel.tsx"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(new-channels): updates not applying to messages
@@ -16,15 +16,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Channel message updates could fail to reach the rendered message.
 
 ## Root cause
 
-_not recorded_
+In `channel/Channel/Channel.tsx`, `messageById` memoized the result of `messageIndex.byId()`.
 
 ## Fix
 
-_not recorded_
+Replace that memo with a plain accessor that reads the index on demand. Consumers now read through to the current message index.
 
 ## How it was found
 
@@ -32,8 +32,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

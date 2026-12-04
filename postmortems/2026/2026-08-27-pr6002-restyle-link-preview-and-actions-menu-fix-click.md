@@ -12,7 +12,7 @@ paths:
   - "apps/web/src/lib/core/component/LexicalMarkdown/component/menu/FloatingLinkMenu.tsx"
   - "apps/web/src/lib/core/component/Link.tsx"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(md): restyle link preview and actions menu, fix click
@@ -21,15 +21,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Clicking a floating editor control in a channel composer could refocus the editor.
 
 ## Root cause
 
-_not recorded_
+The click handlers in `Compose.tsx` and `ChannelInput.tsx` were delegated, allowing clicks from portaled editor controls to reach the composer wrapper.
 
 ## Fix
 
-_not recorded_
+The composer wrappers use native `on:click` handlers. `FloatingLinkMenu.tsx` also moves the preview and actions onto the shared menu surface, and `Link.tsx` supports the larger preview text size.
 
 ## How it was found
 
@@ -37,10 +37,8 @@ _not recorded_
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `apps/web/src/features/channel/Input/tests/input-slots.test.tsx`
+`apps/web/src/features/channel/Input/tests/input-slots.test.tsx` verifies that clicking the editor focuses it and clicking a portaled control does not.
 
 ## Prior art
 
-_not recorded_
+None found.

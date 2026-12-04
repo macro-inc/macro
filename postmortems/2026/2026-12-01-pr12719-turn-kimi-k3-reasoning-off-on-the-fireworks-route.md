@@ -11,7 +11,7 @@ paths:
   - "services/agent_harness_service/src/fireworks_gateway.rs"
   - "services/agent_harness_service/src/fireworks_gateway/test.rs"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(agent-harness): turn Kimi K3 reasoning off on the Fireworks route
@@ -20,40 +20,24 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Gateway model calls spent tens of seconds waiting on the provider before producing a response.
 
 ## Root cause
 
-On a dev agent teammate, one CAPTCHA run took about 4 minutes. Each of its two Kimi K3 calls through the harness's Fireworks route sat ~55 s waiting on Fireworks (`brain_fireworks.chat` idle time; 409 in / 112 out tokens, then 562 / 64). The solver's model only picks `solve_captcha` and reads its answer.
-
-I replayed the solver's exact first request (captured from a real OpenCode run against a stand-in) directly against Fireworks:
-
-| Request | First byte | Total |
-| --- | --- | --- |
-| default reasoning, call 1 | 37.7 s | 38.9 s |
-| default reasoning, call 2 | 7.1 s | 7.6 s |
-| `reasoning_effort: none`, call 1 | 0.8 s | 1.3 s |
-| `reasoning_effort: none`, call 2 | 0.6 s | 1.0 s |
-
-OpenCode itself adds little: locally, from the model's tool call to the MCP tool starting took 0.16 s.
+`fireworks_gateway.rs` let the routed model use the provider's default reasoning setting even for a narrow tool-selection task.
 
 ## Fix
 
-- `fireworks_gateway::pinned_request` sends `reasoning_effort: "none"` on every call, overriding whatever the caller asked. Pinning it in the harness rather than in the agent's OpenCode config means agents still on the older template get it too.
-- `brain_fireworks.chat` records `brain_fireworks.reasoning_effort`.
-- Tests assert it on a plain call, a stream that asked for `"high"`, and the null-cap calls.
-- The harness `AGENTS.md` and the CAPTCHA design doc say so.
-
-🤖 Generated with [Claude Code](https://claude.com/claude-code)
+`pinned_request` sets reasoning effort to none for the fixed model route. The pinned gateway behavior applies to streaming and non-streaming calls.
 
 ## How it was found
 
-_not recorded_
+Gateway traces showed about 55 seconds of provider wait per call, and direct comparison requests isolated the reasoning setting.
 
 ## Prevention
 
-_not recorded_
+`services/agent_harness_service/src/fireworks_gateway/test.rs` checks the reasoning field on forwarded completions and streams.
 
 ## Prior art
 
-_not recorded_
+None found.

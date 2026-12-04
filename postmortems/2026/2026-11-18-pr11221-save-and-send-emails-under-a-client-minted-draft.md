@@ -17,7 +17,7 @@ paths:
   - "apps/web/tests/email-e2e/ways-elsewhere-create.spec.ts"
   - "docs/agent-guide/navigation.md"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(universal-input): save and send emails under a client-minted draft handle
@@ -26,28 +26,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Save as draft and Send email in the universal input stopped with Save the draft before sending.
 
 ## Root cause
 
-An email written in the universal input (Cmd+K, content type Email) could be neither saved nor sent. Both **Save as draft** and **Send email** stopped at "Save the draft before sending", and no request reached the email service.
-
-Draft saves go through the GraphQL `SaveEmailDraft`, whose input needs a draft id: the server's id of a saved draft, or a handle the client minted for a new one. The email composer mints a handle. The universal input sent neither, so `composeDraftInput` threw before any request was made. On main, both browser tests for this fail at the first step after the click on both providers, with that alert on screen.
+`composeDraftInput` required a server draft ID or a client-minted handle, and universal input supplied neither.
 
 ## Fix
 
-```
-submission ─► kept draft for (submission id, inbox)?
-                 no  ─► mint { kind: minted, handles: { draftId: uuidv7 } }
-              ─► SaveEmailDraft(clientHandles)   the service maps the handle to its row
-              ─► keep { kind: saved, draftId, threadId } from the response
-              ─► SendEmailMessage(db_id, thread_db_id)
-
-failed save         ─► the retry saves under the same handle
-failed send         ─► the retry sends the saved draft, without saving it again
-another inbox, then ─► delete the saved draft, mint a new one in that inbox
-success             ─► the entry goes; the next submission mints anew
-```
+`universal-input/actions.ts` mints and retains a draft handle for each submission and inbox. It switches to confirmed IDs after save, and a failed send retries the saved draft.
 
 ## How it was found
 
@@ -55,16 +42,8 @@ _not recorded_
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `apps/web/src/features/universal-input/actions.test.ts`
-- `apps/web/tests/email-e2e/elsewhere.spec.ts`
-- `apps/web/tests/email-e2e/harness/journeys.ts`
-- `apps/web/tests/email-e2e/ledger/manifest/elsewhere.ts`
-- `apps/web/tests/email-e2e/ledger/proofs.tsv`
-- `apps/web/tests/email-e2e/ledger/waivers.tsv`
-- `apps/web/tests/email-e2e/ways-elsewhere-create.spec.ts`
+`apps/web/src/features/universal-input/actions.test.ts` covers handle and retry behavior. `apps/web/tests/email-e2e/elsewhere.spec.ts` covers saving and sending from universal input.
 
 ## Prior art
 
-_not recorded_
+None found.

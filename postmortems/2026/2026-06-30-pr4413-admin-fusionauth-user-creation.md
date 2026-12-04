@@ -7,7 +7,7 @@ crates: []
 paths:
   - "rust/cloud-storage/tools/xtask/src/local/kickstart.rs"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(local): admin fusionauth user creation
@@ -20,11 +20,11 @@ _not recorded_
 
 ## Root cause
 
-_not recorded_
+Local kickstart configured passwordless sign-in without provisioning a user.
 
 ## Fix
 
-_not recorded_
+In `tools/xtask/src/local/kickstart.rs`, the FusionAuth kickstart adds an explicit user provisioning step. This provides a local user during setup.
 
 ## How it was found
 
@@ -32,8 +32,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

@@ -9,7 +9,7 @@ paths:
   - "crates/agent_correlation/src/scope.rs"
   - "crates/agent_correlation/src/scope/test.rs"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(agent-sessions): refuse booking changes to no-send code
@@ -18,21 +18,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+An agent run scoped to send nothing could still change bookings in ways that contacted guests or hosts.
 
 ## Root cause
 
-A run that sends nothing (an accepted suggestion's run) must not reach anyone else. Calendar scheduling's booking routes do, and only `POST /scheduling/bookings/{id}/change` was in `SENDS`. The others let a no-send run's code reach a booking's guest or host:
-- approve, attendance and cancel;
-- the public routes: book, cancel and reschedule.
+The `SENDS` rules covered only one booking change route and omitted other public and authenticated booking writes.
 
 ## Fix
 
-- `POST /scheduling/bookings/{id}/approve`, `/attendance` and `/cancel` join `SENDS` (`crates/agent_correlation/src/scope.rs`).
-- So do `POST /scheduling/public/{profile}/{event}/book`, `/scheduling/public/bookings/{id}/cancel` and `/reschedule`.
-- `a_run_that_sends_nothing_reaches_nobody` checks each of them under the calendar prefix.
-
-Generation sessions were already refused all of these: their scope is an allowlist.
+`agent_correlation/src/scope.rs` adds booking creation, approval, attendance, cancellation, and rescheduling mutations to `SENDS`. No-send runs block those changes.
 
 ## How it was found
 
@@ -40,8 +34,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+`a_run_that_sends_nothing_reaches_nobody` in `agent_correlation/src/scope/test.rs` checks the booking paths.
 
 ## Prior art
 
-_not recorded_
+None found.

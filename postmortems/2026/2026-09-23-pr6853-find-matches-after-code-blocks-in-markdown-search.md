@@ -9,7 +9,7 @@ paths:
   - "apps/web/src/lib/core/component/LexicalMarkdown/plugins/find-and-replace/findAndReplacePlugin.test.ts"
   - "apps/web/src/lib/core/component/LexicalMarkdown/plugins/find-and-replace/findAndReplacePlugin.ts"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(web): find matches after code blocks in markdown search
@@ -18,15 +18,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Markdown Find missed every occurrence after a code block or another node containing a newline.
 
 ## Root cause
 
-_not recorded_
+The find-and-replace plugin's manual node offsets drifted from the flattened text at multiline nodes.
 
 ## Fix
 
-Markdown Cmd-F lost every match after a code block (or any node whose text contains a newline): the search tracked node positions against the document text with hand-maintained offsets that drifted there, so words like "fan-out" below the first code block reported no matches. The search now flattens the tree once into text plus a per-node segment map and maps each match onto the nodes it covers, which also replaces about 400 lines of offset bookkeeping; the offset list shape the find bar and replace commands consume is unchanged.
+Flatten the editor tree once into searchable text and a map of node segments. Use that map to translate matches back into the existing offset format consumed by find and replace.
 
 ## How it was found
 
@@ -34,10 +34,8 @@ _not recorded_
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `apps/web/src/lib/core/component/LexicalMarkdown/plugins/find-and-replace/findAndReplacePlugin.test.ts`
+Add multiline and cross-node coverage in `LexicalMarkdown/plugins/find-and-replace/findAndReplacePlugin.test.ts`.
 
 ## Prior art
 
-_not recorded_
+- [#6298](https://github.com/macro-inc/macro/pull/6298): Earlier fix to include task chip node text in Markdown Find.

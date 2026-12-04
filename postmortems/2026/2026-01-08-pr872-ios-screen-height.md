@@ -7,7 +7,7 @@ crates: []
 paths:
   - "js/app/packages/app/index.html"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix: ios screen height
@@ -16,15 +16,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+The app root used the wrong viewport height on iOS.
 
 ## Root cause
 
-_not recorded_
+The root element in `js/app/packages/app/index.html` applied `h-dvh` on touch devices.
 
 ## Fix
 
-_not recorded_
+The root adds `touch:h-screen` to use screen-height sizing on touch devices. It retains `h-dvh` as the base style.
 
 ## How it was found
 
@@ -32,8 +32,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

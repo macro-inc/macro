@@ -20,7 +20,7 @@ paths:
   - "packages/sdk/generated/auth/types.gen.ts"
   - "packages/sdk/specs/auth.json"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(billing): distinguish inapplicable team seat schedules
@@ -29,19 +29,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Unpaid teams or teams without subscriptions could see a seat-plan lookup failure banner.
 
 ## Root cause
 
-_not recorded_
+The team service used an absent `scheduled_seat_plans` for both lookup errors and inapplicable cases. The UI could show the banner before a successful team response.
 
 ## Fix
 
-Unpaid teams and teams without subscriptions could show “Couldn't load scheduled plan changes” even though there was nothing to look up. `get_team` now returns an empty `scheduled_seat_plans` map for non-applicable cases and reserves an omitted field for lookup failures. Team settings waits for a successful team response before showing the retry banner.
-
-Keep the existing API shape and billing-manager authorization. Eligibility and response policy remain in the team domain service; no provider call is added for non-applicable cases.
-
-Validation: all 266 teams tests, both seat-plan UI tests, web/SDK typechecks, the generated API consistency check, and `just check` passed. The regression verifies serialized empty maps versus omitted failure results and provider-call gating. Chromium exercised the actual production banner markup with empty results, lookup failure, retry recovery, and loading. API documentation and generated clients were regenerated.
+Return an empty map for inapplicable cases and reserve absence for lookup failure in `team_service.rs`. Gate the banner in `Team.tsx` on query success.
 
 ## How it was found
 
@@ -49,8 +45,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+`crates/teams/src/domain/team_service/test.rs` checks the empty map, omitted failure result, and whether a provider lookup is required.
 
 ## Prior art
 
-_not recorded_
+None found.

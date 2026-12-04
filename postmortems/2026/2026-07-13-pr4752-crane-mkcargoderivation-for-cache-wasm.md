@@ -7,7 +7,7 @@ crates: []
 paths:
   - "nix/tauri-desktop.nix"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix crane mkCargoDerivation for cache wasm
@@ -24,7 +24,7 @@ _not recorded_
 
 ## Fix
 
-does what it says on the tin
+`nix/tauri-desktop.nix` sets `cargoArtifacts = null` for the cache WASM Cargo derivation. That disables reuse of a prebuilt Cargo artifact set for that derivation.
 
 ## How it was found
 
@@ -32,8 +32,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

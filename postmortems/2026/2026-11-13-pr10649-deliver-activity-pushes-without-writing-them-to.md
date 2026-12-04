@@ -14,7 +14,7 @@ paths:
   - "apps/web/src/lib/service-clients/service-storage/graphql-soup.test.ts"
   - "apps/web/src/lib/service-clients/service-storage/graphql-soup.ts"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(activity): deliver activity pushes without writing them to the device cache
@@ -23,28 +23,24 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Bulk folder activity could drive repeated cache searches and entity-filter reads on an idle Home page.
 
 ## Root cause
 
-_not recorded_
+The cache exchange wrote each activity subscription payload, advancing its revision and waking live reads even though no cache consumer used the payload.
 
 ## Fix
 
-A bulk upload or delete sends one activity push per item to everyone with access to the folder, and the cache exchange wrote each push into the device cache. Every write advances the cache revision, so open lists and broadly registered live queries read again: with pushes arriving about 31 times a second, an idle Home page ran roughly twelve times as many cache searches and fifty times as many entity-filter reads as when quiet. No reader takes pushed events from the cache (a push only tells mounted activity queries to refetch), so the exchange gains an `isUncachedSubscription` option and the activity subscription is now delivered without a cache write.
+`normalized-cache-exchange.ts` adds an `isUncachedSubscription` option. `graphql-soup.ts` uses it to deliver activity pushes without cache writes while mounted activity queries can still refetch.
 
 ## How it was found
 
-_not recorded_
+Sampling during a burst of activity pushes showed roughly twelve times as many searches and fifty times as many entity-filter reads.
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `apps/web/src/lib/graphql-cache/exchange/normalized-cache-exchange.test.ts`
-- `apps/web/src/lib/service-clients/service-storage/graphql-activity-updates.test.ts`
-- `apps/web/src/lib/service-clients/service-storage/graphql-soup.test.ts`
+`normalized-cache-exchange.test.ts`, `graphql-activity-updates.test.ts`, and `graphql-soup.test.ts` cover activity subscription delivery without cache writes.
 
 ## Prior art
 
-_not recorded_
+None found.

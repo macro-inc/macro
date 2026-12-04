@@ -7,7 +7,7 @@ crates: []
 paths:
   - "js/app/packages/app/component/app-sidebar/channels-unread-widget.tsx"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(sidebar): add context menu to channels widget, remove draggable
@@ -16,16 +16,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+The unread channels widget lacked a menu for choosing where to open a channel.
 
 ## Root cause
 
-_not recorded_
+`ChannelGroupItem` in `channels-unread-widget.tsx` had no context-menu actions for split selection.
 
 ## Fix
 
-- **fix(sidebar): add draggable=false**
-- **add split-bases context menu to chanels sidebar widget**
+The widget adds context-menu actions to open channels in the current split or a new split. It checks whether another split can be appended and disables native dragging on the row.
 
 ## How it was found
 
@@ -33,8 +32,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

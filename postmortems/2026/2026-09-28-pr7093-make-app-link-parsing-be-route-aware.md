@@ -67,7 +67,7 @@ paths:
   - "docs/AGENT_GUIDE/documents.md"
   - "docs/AGENT_GUIDE/surfaces.md"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(mentions): make app link parsing be route aware
@@ -76,15 +76,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Pasting application links into an editor could fail to recognize route-based links as mentions.
 
 ## Root cause
 
-_not recorded_
+The editor and canvas clipboard parsed URLs with the older app-link shape, without decoding typed split routes.
 
 ## Fix
 
-_not recorded_
+Add an app-owned resolver in `split-router/mention-links.ts` that uses the route manifest and block registry. Pass it to the Markdown editor hosts and canvas clipboard, and add route references for agent and chat pages.
 
 ## How it was found
 
@@ -92,17 +92,8 @@ _not recorded_
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `apps/web/src/components/app/split-layout/tests/app-route-search.test.ts`
-- `apps/web/src/features/agents-view/components/ChatComposer.test.tsx`
-- `apps/web/src/features/block-agent/ui/AgentInput.test.tsx`
-- `apps/web/src/features/chat/SoupChatInput.test.tsx`
-- `apps/web/src/features/home/home-chat-input.test.tsx`
-- `apps/web/src/lib/core/component/AI/component/input/ChatInput.model.test.tsx`
-- `apps/web/src/lib/core/component/LexicalMarkdown/plugins/text-paste/textPastePlugin.test.ts`
-- `apps/web/src/lib/split-router/tests/routes.test.ts`
+`split-layout/tests/app-route-search.test.ts`, `split-router/tests/routes.test.ts`, and `text-paste/textPastePlugin.test.ts` cover route and paste behavior.
 
 ## Prior art
 
-_not recorded_
+None found.

@@ -7,7 +7,7 @@ crates: []
 paths:
   - "js/app/packages/app/component/next-soup/soup-view/soup-view.tsx"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(soup): poor ui styling for group by load more and group headers
@@ -16,7 +16,7 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Soup's grouped list had inconsistent group-header and load-more styling.
 
 ## Root cause
 
@@ -24,7 +24,7 @@ _not recorded_
 
 ## Fix
 
-_not recorded_
+`soup-view.tsx` updates the group header and grouped load-more controls, including the surface and focus treatment of `DefaultGroupHeader`.
 
 ## How it was found
 
@@ -32,8 +32,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

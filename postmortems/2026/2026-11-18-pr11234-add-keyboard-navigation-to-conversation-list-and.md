@@ -15,7 +15,7 @@ paths:
   - "apps/web/src/features/agents-view/views/AgentsView.tsx"
   - "docs/agent-guide/navigation.md"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(agents): add keyboard navigation to conversation list and search
@@ -24,20 +24,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+ArrowDown stayed in the Agents sidebar search field because the conversation list lacked keyboard navigation.
 
 ## Root cause
 
-The Agents sidebar's conversation list had no keyboard navigation, so its search field could not hand the keyboard to the results the way Home's, Chat's and the list views' fields do: ArrowDown stayed in the field.
+The sidebar used a plain search field and did not connect conversation rows to the shared list controller.
 
 ## Fix
 
-- The list runs on the shared list controller and `useListInteractions`, like Home and Chat: `j`/`k` and the arrows walk the rows of the open sections in screen order (Open PRs, the conversation groups, Archived), `Home`/`End` jump to the ends, the focused row takes the hover fill and scrolls into view, and moving near the end loads the next page.
-- `Enter` opens the focused conversation through the same path as a click, and `Shift+Enter` as a shift-click (new split); a conversation already open in another split is reused, as before.
-- The header field is now `ViewSidebar.Search`: ArrowDown and Enter move to the first result, Escape leaves the field with the query, and Escape in the list clears it. The field stays open while a query is set.
-- The list root (the sidebar content) holds DOM focus and points at the focused row's button with `aria-activedescendant`, as Chat's rail does. A row reached with Tab is where `j`/`k` continue from.
-- `onOpenConversation` takes a `newSplit` flag instead of the mouse event, so keyboard and pointer opens share one path.
-- A conversation that arrives twice (overlapping pages, possibly in two states) lists once, as the last copy received, before grouping; the old action controller de-duplicated the same way, and the list controller refuses duplicate keys.
+The sidebar uses `ViewSidebar.Search`, the list controller, and `useListInteractions`. Arrow keys and J/K move focus through open sections, and Enter opens the selected conversation using the existing click path.
 
 ## How it was found
 
@@ -45,10 +40,8 @@ _not recorded_
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `apps/web/src/features/agents-view/components/AgentsSidebar.test.tsx`
+`apps/web/src/features/agents-view/components/AgentsSidebar.test.tsx` covers search handoff and keyboard navigation.
 
 ## Prior art
 
-_not recorded_
+None found.

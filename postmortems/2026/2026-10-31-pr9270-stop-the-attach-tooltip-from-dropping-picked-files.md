@@ -8,7 +8,7 @@ crates:
 paths:
   - "apps/web/src/lib/core/directive/fileSelector.ts"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(email-compose): stop the Attach tooltip from dropping picked files
@@ -17,17 +17,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Picking a file from the email composer or reply paperclip could return without an attachment chip or error.
 
 ## Root cause
 
-Clicking the paperclip in the email composer or a reply opened the file picker, but the picked file usually never attached: no attachment chip, no error. MACRO-4493.
-
-The Attach buttons wire the picker with the `fileSelector` directive in their `ref`, which created one hidden file input and unhooked it on cleanup. Since the button redesign, a `Button` with a `tooltip` renders as the tooltip's trigger, and Solid re-runs that trigger's ref (after its cleanup) whenever the tooltip opens or closes. With an ordinary quick click, the picker opens, the tooltip's hover delay elapses and it opens, and the ref swaps in a new input and unhooks the one the picker reports to, so the chosen file goes nowhere.
+The tooltip trigger reran its ref and removed the hidden file input while the native picker was still open.
 
 ## Fix
 
-- `fileSelector` creates the hidden input when the control is clicked, so each picker keeps its own input and a re-run of the directive can't replace or unhook it while the picker is open. A pick that arrives after the control was removed is ignored, as it was before. Accepted types are now read at click time, so they follow reactive options.
+Change `fileSelector.ts` to create the file input per picker interaction. The open picker's input can survive the trigger cleanup long enough to deliver its selected files.
 
 ## How it was found
 
@@ -35,8 +33,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

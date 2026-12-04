@@ -16,7 +16,7 @@ paths:
   - "apps/web/src/routes/Root.tsx"
   - "apps/web/tauri/Cargo.lock"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix: suspense potentially causing mobile blanking issue
@@ -25,15 +25,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+A mobile route or email thread could display a blank surface while loading.
 
 ## Root cause
 
-_not recorded_
+Several nested Suspense boundaries in the mobile split and email paths had no fallback. Route content could also suspend outside a boundary local to the app shell.
 
 ## Fix
 
-_not recorded_
+Add `ContentLoading.tsx` and render it from the route, split, popover, and email boundaries. Keep route loading within `Layout.tsx` so navigation chrome can stay visible.
 
 ## How it was found
 
@@ -41,8 +41,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

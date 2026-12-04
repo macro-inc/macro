@@ -63,7 +63,7 @@ paths:
   - "packages/sdk/specs/agent-harness.json"
   - "services/agent_harness_service/src/main.rs"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(ai): respect model vision capabilities and normalize image uploads
@@ -72,25 +72,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Users could upload images to text-only models. Image-capable providers could also reject image URLs without usable bytes or MIME information.
 
 ## Root cause
 
-_not recorded_
+Model discovery did not expose vision capability to all composer paths, and static-file image references were not consistently normalized for providers.
 
 ## Fix
 
-Image uploads currently reach models that cannot accept them, and some providers reject uploaded image URLs because the image data or MIME type is unavailable.
-
-Expose researched per-model vision capabilities through model discovery, block image uploads and sends for text-only models, and show an actionable warning when existing conversation history contains images. Normalize Macro static-file images through the existing attachment service in all environments, including the MIME information Gemini requires, and use canonical image references from the development frontend.
-
-Validation:
-- 98 targeted frontend tests, full TypeScript checking, and `just check` pass.
-- Rust tests pass for agent, agent_inmem, agent_fold, and agent_harness; affected suites and agent_runtime_protocol were rerun after the final warning change.
-- Local browser verified blocked text-only uploads, Gemini image upload and follow-up, Kimi continuation, and the warning when switching image history to a text-only model.
-- Live provider probes confirmed supported and unsupported image input. DeepSeek and Muse were unavailable with configured access; Cerebras returned 403.
-
-Merge validation: resolved conflicts with current main while preserving model-speed controls. The agent_inmem suite passes (124 tests, one ignored), Cursor agent suite passes (234 tests), targeted Cursor Clippy passes, and regenerated SDK types pass SDK checking.
+Pass per-model image support from model discovery to the composers and block incompatible uploads or sends. Warn when existing history contains images. Normalize static-file image references through the attachment service with MIME information.
 
 ## How it was found
 
@@ -98,13 +88,8 @@ _not recorded_
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `apps/web/src/features/agents-view/components/ChatComposer.test.tsx`
-- `apps/web/src/features/block-agent/ui/AgentInput.test.tsx`
-- `apps/web/src/lib/core/constant/servers.test.ts`
-- `crates/agent/src/test/test_convert.rs`
+The diff adds model discovery coverage in the `model_load` tests.
 
 ## Prior art
 
-_not recorded_
+None found.

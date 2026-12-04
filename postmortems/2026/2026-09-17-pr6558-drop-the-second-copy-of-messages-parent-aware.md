@@ -8,7 +8,7 @@ crates:
 paths:
   - "crates/macro_db_client/migrations/20260917174100_messages_parent_aware_schema.sql"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(db): drop the second copy of messages_parent_aware_schema
@@ -17,15 +17,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+The next database migration run would fail when applying columns already created by the other migration.
 
 ## Root cause
 
-_not recorded_
+Two fixes for the same migration version collision merged identical parent-aware messages SQL under different versions.
 
 ## Fix
 
-#6554 and #6553 each renamed the colliding messages_parent_aware_schema migration to a fresh version and both merged, so main now has identical SQL under 20260917175816 and 20260917174100. Dev already applied 20260917175816 through the #6554 deploy, so this deletes the 20260917174100 copy; leaving both would make the next migrate run fail on columns that already exist.
+Delete `crates/macro_db_client/migrations/20260917174100_messages_parent_aware_schema.sql`. Keep the version already applied in development.
 
 ## How it was found
 
@@ -33,8 +33,9 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+- [#6553](https://github.com/macro-inc/macro/pull/6553): renamed one copy of the colliding migration.
+- [#6554](https://github.com/macro-inc/macro/pull/6554): deployed the duplicate under the version retained here.

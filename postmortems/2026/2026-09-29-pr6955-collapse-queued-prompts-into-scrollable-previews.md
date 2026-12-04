@@ -11,7 +11,7 @@ paths:
   - "apps/web/src/features/block-agent/ui/QueuedPrompts.tsx"
   - "docs/AGENT_GUIDE/ai-chat.md"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(agents): collapse queued prompts into scrollable previews
@@ -20,17 +20,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Long queued agent prompts occupied full editor rows, and extra prompts were behind a separate control.
 
 ## Root cause
 
-_not recorded_
+`QueuedPrompts.tsx` rendered each displayed message as a live editor instead of opening an editor on demand.
 
 ## Fix
 
-- Show queued prompts as compact, single-line previews, including long messages. Clicking a row opens a bounded, scrollable editor; opening another row collapses the previous one. All messages remain reachable in the scrollable queue without a separate “more queued” control.
-- Preserve autosave, read-only permissions, removal, and composer keyboard navigation. Escape collapses the editor and restores focus to its preview; collapsing keeps edits and editor state.
-- Extend the debug gallery with a long prompt and working edit/remove controls, and update the app agent guide.
+The queue uses single-line previews in a bounded scroll area. Opening a row reveals its own scrollable editor and collapses the previous one. Escape collapses the editor and returns focus to the preview.
 
 ## How it was found
 
@@ -38,16 +36,8 @@ _not recorded_
 
 ## Prevention
 
-- 28 focused tests, TypeScript checking, and `just check` pass.
-- Verified expansion, internal scrolling, edit persistence, Escape focus restoration, and mobile layout in Chromium against local Vite.
-- [Updated desktop and mobile screenshots](https://github.com/macro-inc/macro/pull/6955#issuecomment-5875495074).
-- [CI passed on `5b93ff4b11`](https://github.com/macro-inc/macro/actions/runs/36490744364), including the full test suite and build. Preview deployment passed.
-- `16c8c7215f` drops the earlier hide-while-queued rule: the changes-ready card follows the changeset only. `agent-changes` + `block-agent/ui` tests (111) and biome pass.
-
-
-
-<div><a href="https://cursor.com/agents/bc-f0874b39-8aa0-463b-8c70-9db80a8429cc?cursor_ref=pr_footer&cursor_cta=open_in_web"><picture><source media="(prefers-color-scheme: dark)" srcset="https://cursor.com/assets/images/open-in-web-dark.png"><source media="(prefers-color-scheme: light)" srcset="https://cursor.com/assets/images/open-in-web-light.png"></picture></a>&nbsp;<a href="https://cursor.com/background-agent?bcId=bc-f0874b39-8aa0-463b-8c70-9db80a8429cc&cursor_ref=pr_footer&cursor_cta=open_in_cursor"><picture><source media="(prefers-color-scheme: dark)" srcset="https://cursor.com/assets/images/open-in-cursor-dark.png"><source media="(prefers-color-scheme: light)" srcset="https://cursor.com/assets/images/open-in-cursor-light.png"></picture></a>&nbsp;</div>
+`apps/web/src/features/block-agent/ui/QueuedPrompts.test.tsx` adds expansion and keyboard coverage. The debug gallery includes long and editable queued prompts.
 
 ## Prior art
 
-_not recorded_
+None found.

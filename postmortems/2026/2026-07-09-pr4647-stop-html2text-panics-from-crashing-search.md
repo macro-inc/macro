@@ -11,7 +11,7 @@ paths:
   - "rust/cloud-storage/email_utils/src/body_parsed/test.rs"
   - "rust/cloud-storage/workspace-hack/Cargo.toml"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(email): stop html2text panics from crashing search indexing workers
@@ -20,24 +20,24 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Email search workers crashed with `capacity overflow` while parsing some HTML tables, taking other messages in the same batch with them. About 130,000 email events reached the dead-letter queue.
 
 ## Root cause
 
-_not recorded_
+The 0.15 HTML-to-text renderer could underflow its width calculation for an overhanging table span. `html_to_plaintext` did not contain renderer panics.
 
 ## Fix
 
-Prod SPS workers crash-loop with a `capacity overflow` panic whenever an email's HTML contains a table rowspan overhanging the last row: html2text 0.15 underflows `tot_width` (text_renderer.rs:1929), wraps to `usize::MAX` in release, and `BorderHoriz::new` explodes. Each panic kills the up-to-10 messages sharing the worker batch, which is how ~130k email messages ended up in the search-event DLQ. Upgrades html2text to 0.16 (underflow fixed upstream, verified by 500k-iteration fuzz) and wraps the conversion in `catch_unwind` so remaining html2text panics (`rowspan="0"` divide-by-zero is still unfixed upstream) degrade to an unparseable body instead of crashing the worker.
+`email_utils/Cargo.toml` upgrades the renderer to 0.16.5, which addresses the underflow. `body_parsed.rs` catches and logs conversion panics and treats the body as unparseable so the worker can continue.
 
 ## How it was found
 
-_not recorded_
+Production worker panic logs and the search-event dead-letter queue showed the failure.
 
 ## Prevention
 
-_not recorded_
+`rust/cloud-storage/email_utils/src/body_parsed/test.rs` adds `test_rowspan_overhang_does_not_panic` and conversion coverage.
 
 ## Prior art
 
-_not recorded_
+None found.

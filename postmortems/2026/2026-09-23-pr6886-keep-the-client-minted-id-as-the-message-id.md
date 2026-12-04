@@ -53,7 +53,7 @@ paths:
   - "packages/sdk/specs/storage.json"
   - "services/authentication_service/src/service/user/support_channel_welcome.rs"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(messages): keep the client-minted id as the message id
@@ -62,15 +62,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Copying a link to a newly posted comment or channel message could produce a link to an ID that never existed on the server.
 
 ## Root cause
 
-_not recorded_
+The optimistic cache inserted a random placeholder ID and only swapped in the server-assigned ID after the request completed.
 
 ## Fix
 
-The client now picks the final id instead of a placeholder. `newMessageId()` mints a UUIDv7 for every send, and the send mutation posts it as the new optional `PostMessage.id` (still as `nonce` too, which the realtime echo dedupe keys on). The messages service stores that id instead of minting one, so the optimistic row keeps its id from the moment it renders.
+Generate the final UUIDv7 with `newMessageId` and send it as the message ID and realtime nonce. Validate supplied IDs in the messages service, reject collisions and retain a returned-ID fallback for older servers.
 
 ## How it was found
 
@@ -78,11 +78,8 @@ _not recorded_
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `apps/web/src/lib/queries/messages/tests/mutations.test.tsx`
-- `apps/web/src/lib/queries/messages/tests/sync.test.ts`
+Update optimistic send coverage in `lib/queries/messages/tests/mutations.test.tsx` and add service and repository cases in `crates/messages/src/domain/service/test.rs` and `outbound/pg_message_repo/test.rs`.
 
 ## Prior art
 
-_not recorded_
+None found.

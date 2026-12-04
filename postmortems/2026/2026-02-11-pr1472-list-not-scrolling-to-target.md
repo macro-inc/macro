@@ -7,7 +7,7 @@ crates: []
 paths:
   - "js/app/packages/block-channel/component/MessageList/MessageList.tsx"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(channel): list not scrolling to target
@@ -16,15 +16,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+The channel list could fail to scroll to the requested message.
 
 ## Root cause
 
-_not recorded_
+The target offset calculations in `MessageList.tsx` assumed scroll offsets grew from the visual top, but the reversed list measures from the bottom.
 
 ## Fix
 
-_not recorded_
+Translate the target's visual bounds into bottom-origin offsets. Recompute start, end, center, and nearest alignment in that coordinate system.
 
 ## How it was found
 
@@ -32,8 +32,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+- [#527](https://github.com/macro-inc/macro/pull/527): Earlier fix for moving to a target channel message from Soup.

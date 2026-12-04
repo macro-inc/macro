@@ -12,7 +12,7 @@ paths:
   - "apps/web/src/features/notifications-inbox/views/notifications-view.tsx"
   - "docs/agent-guide/navigation.md"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(notifications): keep focus on the split that has the item open
@@ -21,15 +21,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Clicking a Notifications row whose content was already open could briefly activate its split and then return focus to Notifications.
 
 ## Root cause
 
-_not recorded_
+The duplicate-content guard activated the target pane without moving keyboard focus, so the split focus tracker subsequently selected the still-focused list.
 
 ## Fix
 
-Clicking a Notifications row whose document or project is already open in another split showed "Content already open", but the row's press had already put focus in the Notifications list, so the split focus tracker made Notifications the active split again about 40 ms later (when the other split was already active, activating it changed nothing the tracker could see). The shared preview guard can now also hand keyboard focus to the pane it yields to (desktop only, as Cmd+K does for an already-open item), and Notifications asks for that on a row's click or Enter, for documents and for projects. Previews that follow the arrow keys still only activate the other split and keep focus in the list, so the next key never lands in that split's editor; a test over the real split manager and focus tracker covers both.
+`createPreviewSelectionGuard.ts` can focus the existing pane on desktop. Notifications requests that for click and Enter while arrow previews retain list focus.
 
 ## How it was found
 
@@ -37,11 +37,8 @@ _not recorded_
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `apps/web/src/components/app/createPreviewSelectionGuard.focus.test.tsx`
-- `apps/web/src/components/app/createPreviewSelectionGuard.test.tsx`
+`createPreviewSelectionGuard.focus.test.tsx` tests both paths with the split manager and focus tracker.
 
 ## Prior art
 
-_not recorded_
+None found.

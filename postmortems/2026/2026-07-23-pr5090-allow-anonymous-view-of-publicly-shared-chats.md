@@ -12,7 +12,7 @@ paths:
   - "crates/chat/src/inbound/test.rs"
   - "services/document_cognition_service/src/api/chats/mod.rs"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(chat): allow anonymous view of publicly-shared chats
@@ -21,15 +21,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Opening a publicly shared chat link while signed out returned HTTP 401.
 
 ## Root cause
 
-_not recorded_
+The cognition service applied a blanket auth gate to the chat-ID routes before `ChatAccessLevelExtractor` could evaluate public-link permission. The chat service also assumed every view receipt had an authenticated user.
 
 ## Fix
 
-Removes DCS's blanket auth gate from the read-only GET /{chat_id} route so anonymous public-link viewers can reach the ChatAccessLevelExtractor's own public-share check instead of being 401'd beforehand (macro-2580).
+`chat_view_router` isolates the read-only route so it reaches the public-share access check. `crates/chat/src/domain/service/chat.rs` derives the anonymous viewer's access level from its receipt.
 
 ## How it was found
 
@@ -37,8 +37,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+`crates/chat/src/inbound/test.rs` updates the route test harness to merge the read-only and authenticated route groups.
 
 ## Prior art
 
-_not recorded_
+None found.

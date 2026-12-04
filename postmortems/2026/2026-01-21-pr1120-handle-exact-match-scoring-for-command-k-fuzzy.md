@@ -8,7 +8,7 @@ paths:
   - "js/app/packages/core/util/freshSort.test.ts"
   - "js/app/packages/core/util/freshSort.ts"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix: handle exact match scoring for command k fuzzy library
@@ -17,15 +17,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Command-menu ranking boosts did not affect exact fuzzy matches.
 
 ## Root cause
 
-_not recorded_
+In `core/util/freshSort.ts`, exact matches scored `Infinity`, which was also included when computing the maximum score for normalization.
 
 ## Fix
 
-exact scoring was Infinity which would prevent boosts from working. now we clamp at a Finite number. Also adds tests/validation logic
+Derive the maximum from finite scores and substitute a finite score for exact matches before normalization. Validate that normalization inputs are finite and that the maximum is positive.
 
 ## How it was found
 
@@ -33,10 +33,8 @@ _not recorded_
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `js/app/packages/core/util/freshSort.test.ts`
+Add regression cases in `core/util/freshSort.test.ts` for finite exact-match scores and channel boosts when all candidates match exactly.
 
 ## Prior art
 
-_not recorded_
+None found.

@@ -7,7 +7,7 @@ crates: []
 paths:
   - "js/app/packages/core/component/LexicalMarkdown/collaboration/remote-cursor.tsx"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(md): weird spread bug with md awareness labels
@@ -24,9 +24,7 @@ _not recorded_
 
 ## Fix
 
-- **fix(md): weird spread bug with md awareness labels**
-- **format**
-- **format**
+Update awareness label rendering in `js/app/packages/core/component/LexicalMarkdown/collaboration/remote-cursor.tsx`. Replace the `Show` wrapper around the remote cursor's name label and move conditional display into the label itself.
 
 ## How it was found
 
@@ -34,8 +32,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

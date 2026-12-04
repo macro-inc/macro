@@ -13,7 +13,7 @@ paths:
   - "apps/web/src/features/sidebar-promotion/core/promotions.ts"
   - "docs/agent-guide/setup-cards.md"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(calendar): stop naming Google in the connect more calendars card
@@ -22,20 +22,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+The Calendar sidebar invited Outlook-only users to add another Google account.
 
 ## Root cause
 
-The Calendar sidebar's "Connect more calendars" card told every user to "Add another Google account", including users whose only account is on Outlook. Its button already opens the provider chooser, which offers Microsoft whenever the server offers this user Outlook connections, so only the card itself named the wrong provider.
+The promotion copy assumed Google although its button already opened a provider chooser.
 
 ## Fix
 
-- `sidebar-promotion/core/promotions.ts`: the pitch now reads "Add another account to see your work and personal calendars together." It names no provider. The dismissal id is unchanged, so a card someone dismissed stays dismissed.
-- `calendar-view/components/ConnectCalendarsPromotion.tsx`: Outlook's logo joins Google Calendar's while the server offers this user Outlook. It uses the same `useOutlookAvailable` check as the chooser and Settings, so the logos match what the button offers. The availability read runs only while the card applies, so a user who already has two calendar accounts makes no extra request. Until the read answers, the card shows Google Calendar's logo alone.
-- Tests: the card names no provider, and it shows the Outlook logo only while Outlook is offered.
-- `docs/agent-guide/setup-cards.md`: describes the chooser, the neutral pitch and the logos.
-
-Unrelated fix included: the sidebar promotions browser test still expected three cards after the Chat card made it four, so it failed. It now expects four, and once again checks that every pitch, this one included, stays on two lines at the default sidebar width.
+Use provider-neutral text in `sidebar-promotion/core/promotions.ts`. Let `ConnectCalendarsPromotion.tsx` reflect available providers while preserving the dismissal identity.
 
 ## How it was found
 
@@ -43,12 +38,8 @@ _not recorded_
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `apps/web/src/features/calendar-view/components/ConnectCalendarsPromotion.test.tsx`
-- `apps/web/src/features/sidebar-promotion/browser-test/promotions.browser.e2e.ts`
-- `apps/web/src/features/sidebar-promotion/browser-test/promotions.tsx`
+Updated `ConnectCalendarsPromotion.test.tsx`.
 
 ## Prior art
 
-_not recorded_
+None found.

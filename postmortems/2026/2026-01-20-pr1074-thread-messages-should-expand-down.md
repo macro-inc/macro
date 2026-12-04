@@ -9,7 +9,7 @@ paths:
   - "js/app/packages/block-email/component/MessageContainer.tsx"
   - "js/app/packages/block-email/component/MessageList.tsx"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(email): thread messages should expand down
@@ -18,15 +18,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Expanding a message in an email thread could move the top of the message out of view, making the message appear to expand upward.
 
 ## Root cause
 
-_not recorded_
+The expansion setter in `block-email/component/EmailContext.tsx` changed expanded state without compensating for the resulting height change in the reversed message list.
 
 ## Fix
 
-This PR updates the expansion logic for email thread messages to maintain the scroll position of when the thread was no expanded. This makes it so the thread looks like it's expanding down instead of up and helps makes sure the top of the message is in view.
+The new handler captures the old scroll offset and height, toggles expansion, and adjusts the offset in a microtask. `MessageList.tsx` derives whether a row is expanded from its stored state and whether it is the last or a new message.
 
 ## How it was found
 
@@ -34,8 +34,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+- [#1014](https://github.com/macro-inc/macro/pull/1014): Addressed viewport jumps in the email thread.

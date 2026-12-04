@@ -11,7 +11,7 @@ paths:
   - "apps/web/src/components/app/split-layout/tests/layoutManager.test.ts"
   - "apps/web/src/lib/core/component/LexicalMarkdown/component/core/BlockLink.tsx"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(splits): deliver one-shot content params on fresh forward navigation
@@ -20,17 +20,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Opening a target in a channel through same-split navigation or preview could flash the latest messages before jumping to the target.
 
 ## Root cause
 
-_not recorded_
+`reattach()` stripped one-shot content parameters before every mount, and the preview's separate mount also omitted target parameters.
 
 ## Fix
 
-Same-split navigation (`openWithSplit` → `replace()` → `reattach()`) stripped one-shot `content.params` before mount, so a channel target mounted targetless, fetched the latest page (visible flash + bottom scroll), then re-fetched with `load_around_message_id`. `reattach()` now delivers params on genuine forward navigations and still strips them on history-driven reattaches (back/forward, removeFromHistory, reset), fixing all same-split deep links (channel targets, email message ids, call transcripts, pdf locations).
-
-The preview panel had the same bug through its own mount path (`createBlockInstance` without params + post-mount re-target), so channel previews now also mount with their target params, sampled untracked so notification churn can't remount the block.
+`layoutManager.ts` delivers parameters on fresh forward navigation while preserving the history rules. `PreviewPanel.tsx` and `BlockLink.tsx` pass target data to the initial mount.
 
 ## How it was found
 
@@ -38,10 +36,8 @@ _not recorded_
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `apps/web/src/components/app/split-layout/tests/layoutManager.test.ts`
+`apps/web/src/components/app/split-layout/tests/layoutManager.test.ts` adds coverage for forward, merge-history, back/forward, history removal, and explicit parameter preservation.
 
 ## Prior art
 
-_not recorded_
+None found.

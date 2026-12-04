@@ -13,7 +13,7 @@ paths:
   - "js/app/tauri/callkit_plugin/ios/Sources/IncomingCallCoordinator.swift"
   - "js/app/tauri/callkit_plugin/ios/Sources/NativeLiveKitCallSession.swift"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(ios): call improvements
@@ -26,12 +26,16 @@ _not recorded_
 
 ## Root cause
 
-_not recorded_
+The frontend call state ignored the bootstrap channel before a native snapshot was
+available. Native disconnect and join paths could also leave active-call queries or
+optimistic join state stale.
 
 ## Fix
 
-- **first pass**
-- **wip**
+`js/app/packages/channel/Call/CallContext.tsx` consults the native bootstrap channel,
+and `CallSessionController.ts` clears optimistic join state during native transitions.
+`use-callkit.ts` refreshes active-call queries after disconnect. The Swift audio route
+and incoming call coordinators also change route and native call transitions.
 
 ## How it was found
 
@@ -39,8 +43,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+- [#3957](https://github.com/macro-inc/macro/pull/3957): Also addresses native CallKit and LiveKit session stability.

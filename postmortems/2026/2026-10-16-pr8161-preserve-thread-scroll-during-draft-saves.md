@@ -24,7 +24,7 @@ paths:
   - "crates/workspace-hack/Cargo.toml"
   - "docs/agent-guide/email.md"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(email): preserve thread scroll during draft saves
@@ -33,24 +33,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Autosaving an email draft could force the open thread to scroll.
 
 ## Root cause
 
-Saving an email draft could force the open thread to scroll. Reply extraction
-serialized HTML attributes in nondeterministic order, making unchanged message
-bodies appear different, while draft saves also triggered redundant thread reads.
+Reply extraction serialized unchanged HTML attributes in varying order, and autosave triggered redundant reads of the active thread.
 
 ## Fix
 
-- Enable deterministic attribute serialization in `email_utils` and update the
-  generated dependency metadata.
-- Evict inactive legacy message caches when a save completes, including after
-  thread cleanup. Defer active cache eviction until thread exit so reopening
-  loads the saved draft without disturbing the active thread.
-- Skip GraphQL thread revalidation when the save response already patches its
-  messages; retain reconciliation for missing snapshots and inbox moves.
-- Add regression coverage and update the email autosave guidance.
+`email_utils` emits attributes deterministically. `draft-cache.ts` evicts inactive legacy messages and defers active eviction until thread exit, while GraphQL skips revalidation when the save already patches the thread.
 
 ## How it was found
 
@@ -58,13 +49,8 @@ _not recorded_
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `apps/web/src/lib/queries/email/draft-cache.test.ts`
-- `apps/web/src/lib/queries/email/draft-queue.test.ts`
-- `apps/web/src/lib/queries/email/graphql/draft.test.ts`
-- `apps/web/src/lib/queries/email/write-completion.test.tsx`
+`body_replyless/test.rs`, `draft-cache.test.ts`, `draft-queue.test.ts`, `graphql/draft.test.ts`, and `write-completion.test.tsx` cover serialization and draft-save cache behavior.
 
 ## Prior art
 
-_not recorded_
+None found.

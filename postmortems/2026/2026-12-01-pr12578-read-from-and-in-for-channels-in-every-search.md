@@ -45,7 +45,7 @@ paths:
   - "packages/sdk/specs/search.json"
   - "packages/sdk/src/entities/search/namespace.ts"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(search): read from: and in: for channels in every search
@@ -54,27 +54,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+A unified search combining a sender and channel could miss matching messages, and a plain channel name after `in:` searched only mail.
 
 ## Root cause
 
-In the Search view, `from:<a teammate's address> in:#<channel> test` found nothing while that teammate's "test" message was in the channel, and `in:<channel>` without the `#` searched only mail. The service read `from:` as a channel sender only beside a `type:` that left email out; anywhere else the email operators took it and made the whole search email-only. Beside `in:#`, which keeps the search to channels, the email operators never ran, so `from:` stayed a plain word (and wasn't highlighted). `in:` without a `#` was always a Mail label.
+Email parsing claimed the sender and location operators in mixed searches. When channel-only filters disabled email parsing, a sender could remain plain text.
 
 ## Fix
 
-`from:` now means who sent it, on every kind that has a sender, in one search. `in:<name>` means the channel called that and the Mail label of that name. Each kind gets its own filter:
-
-```
-from:ana@example.com in:launch test
-  channel messages  sender_ids = [macro|ana@example.com]   channel_ids = channels named "launch"
-  call segments     speaker_ids = [macro|ana@example.com]  channel_ids = channels named "launch"
-  email             From = "ana@example.com"               label = "launch"
-  docs, tasks, …    left out (no sender)
-```
-
-The search operators read both whenever the request reaches channels or calls and the other operators leave them (`read_search_operators`). Elsewhere they stay Mail's, which the email operators read, so Mail's own field is unchanged. The web reader (`next-soup/core/search-operators.ts`) mirrors the service rule for rule from the shared fixture `search_operators/typed_operators.json`, so highlighting and suggestions say what the service reads.
-
-`from:me` on email is now mail from any of the searcher's own inboxes (Gmail's meaning), in the shared email reader, so Mail's field gets it too. Before, it was a prefix match on the word "me" in the sender's name. `email_search` resolves the caller's own inbox addresses, and the email query keeps mail whose sender's address is one of them exactly (`EmailSenderCondition`, one `terms` clause on the lowercased `sender` keyword). Mail's typed `from:<address>` also matches the address's segments and the display name; an own address does neither, so an address that only contains it never passes.
+Resolve sender and location operators per searchable kind in the search service. Map the sender to channel messages, call speakers, and mail, and match unprefixed location names against channels and mail labels. Mirror the parser rules on the web.
 
 ## How it was found
 
@@ -82,12 +70,8 @@ _not recorded_
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `apps/web/src/features/next-soup/core/search-operator-completions.test.ts`
-- `apps/web/src/features/next-soup/core/search-operator-filters.test.ts`
-- `apps/web/src/features/next-soup/core/search-operators.test.ts`
+Add shared parser and filter cases in `search_operators/test.rs`, `simple/simple_unified/test.rs`, and the web `search-operators.test.ts`.
 
 ## Prior art
 
-_not recorded_
+None found.

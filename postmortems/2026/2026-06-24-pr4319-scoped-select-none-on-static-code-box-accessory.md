@@ -7,7 +7,7 @@ crates: []
 paths:
   - "js/app/packages/core/component/LexicalMarkdown/component/accessory/CodeBoxAccessory.tsx"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(md): scoped select-none on static code box accessory
@@ -16,15 +16,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Selecting text near a static code box could include its language label.
 
 ## Root cause
 
-_not recorded_
+`StaticLabel` in `CodeBoxAccessory.tsx` rendered the language name in a selectable span.
 
 ## Fix
 
-_not recorded_
+`StaticLabel` adds `select-none` to the language label span. The selection rule is scoped to the label.
 
 ## How it was found
 
@@ -32,8 +32,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

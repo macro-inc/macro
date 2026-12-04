@@ -9,7 +9,7 @@ paths:
   - "apps/web/src/features/next-soup/soup-view/NewCallButton.test.tsx"
   - "apps/web/src/features/next-soup/soup-view/NewCallButton.tsx"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(call): start call button
@@ -18,15 +18,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Start Call routed the user to a channel split to join the call.
 
 ## Root cause
 
-_not recorded_
+`NewCallButton` used `replaceSplit` with a channel route and `join_call` parameter.
 
 ## Fix
 
-_not recorded_
+`apps/web/src/features/next-soup/soup-view/NewCallButton.tsx` awaits `joinChannelCall(channelId)` directly. Starting the call no longer depends on a split replacement.
 
 ## How it was found
 
@@ -34,10 +34,8 @@ _not recorded_
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `apps/web/src/features/next-soup/soup-view/NewCallButton.test.tsx`
+`apps/web/src/features/next-soup/soup-view/NewCallButton.test.tsx` checks that selecting a channel and pressing Start Call invokes the join helper with that channel.
 
 ## Prior art
 
-_not recorded_
+None found.

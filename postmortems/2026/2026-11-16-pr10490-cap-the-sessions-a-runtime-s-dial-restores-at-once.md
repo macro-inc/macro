@@ -13,7 +13,7 @@ paths:
   - "crates/agent_harness/src/testing/helpers/agent.rs"
   - "docs/runbooks/agent-harness-runtimes.md"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(agent-harness): cap the sessions a runtime's dial restores at once
@@ -22,19 +22,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Reconnecting a runtime could eagerly restore hundreds of recent sessions.
 
 ## Root cause
 
-A dial restores every listed session active in the last hour. A runtime with hundreds of recently active sessions restores all of them on each dial, and only the shared concurrency limit paces that, not how many there are.
+`dial_reattach` limited simultaneous restores but did not bound the total number selected during a dial.
 
 ## Fix
 
-- `dial_reattach` classifies each listed session as `Required` (a command in flight, an unfinished turn, or queued prompts), `Recent(last_activity)` (active within the hour, by `modified_at` or the listing's `updatedAt`), `Lazy` or `Skip`.
-- A dial classifies every session first (lookups bounded by `REATTACH_CONCURRENCY`), then restores all `Required` sessions and fills the rest of `MAX_EAGER_PER_DIAL` (50) with the most recently active `Recent` ones. The others bind on their next prompt or delivery through the existing reconnect path.
-- When `Required` sessions alone exceed the cap they are all restored and the dial logs a warning.
-- `ReattachReport` and the `agent.runtime.reattach` span add `capped` (recent but left lazy by the cap) and `required` (restored regardless of the cap). Dormant sessions never count.
-- `crates/agent_harness/AGENTS.md` and the runtime runbook describe the cap and the new fields.
+Classify sessions before restoring them, always restore required sessions, and fill the remaining 50-session budget with the newest recent sessions. Leave other sessions to attach on demand.
 
 ## How it was found
 
@@ -42,8 +38,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+Updated dial cap coverage in `agent_harness/src/domain/service/test/reattach.rs`.
 
 ## Prior art
 
-_not recorded_
+- [#10224](https://github.com/macro-inc/macro/pull/10224): Applied concurrency and backoff to runtime reattachment.

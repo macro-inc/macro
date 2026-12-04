@@ -21,7 +21,7 @@ paths:
   - "rust/cloud-storage/comms_service/src/api/channels/patch_message.rs"
   - "rust/cloud-storage/comms_service/src/api/channels/post_message.rs"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(channels): patch message take new attachments
@@ -30,15 +30,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Editing a channel message could remove attachments but could not add them.
 
 ## Root cause
 
-_not recorded_
+The message editor and `comms_service/src/api/channels/patch_message.rs` only carried deletion IDs for attachment edits.
 
 ## Fix
 
-- adds support for adding new attachments when editing a message in a channel
+The editor derives new attachments and sends them as `attachments_to_add`, including when the text stays the same. The API adds them and publishes updated attachment state, and the query mutation updates the local list.
 
 ## How it was found
 
@@ -46,10 +46,8 @@ _not recorded_
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `js/app/packages/channel/Channel/tests/message-editing.test.ts`
+`channel/Channel/tests/message-editing.test.ts` is updated alongside the new attachment diff.
 
 ## Prior art
 
-_not recorded_
+None found.

@@ -14,7 +14,7 @@ paths:
   - "crates/teams/src/domain/team_service/test.rs"
   - "crates/teams/src/inbound/axum_router.rs"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(invites): email every invitee in a multi-person team invite
@@ -23,16 +23,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+When several people were invited to a team at once, the first received an email and others could stay invited without receiving one.
 
 ## Root cause
 
-When several people were invited to a team at once, only the first one got an email. The others showed as invited in the app but never heard about it. The data matches: 2 of 127 second-or-later invites were accepted, against 50 of 258 single invites.
+The invite email rate-limit key in `crates/invite_email/src/lib.rs` grouped by team and inviter, causing separate recipients to share one allowance.
 
 ## Fix
 
-- **Every invitee gets an email.** The invite email rate limit (`crates/invite_email`) was keyed by team and inviter with no recipient, at one email per 48h, so each inviter's later invites in that window were dropped by notification egress. It is now keyed per invite, so each recipient gets their email and a resend of the same invite is still limited. Regression test included.
-- **New invites are capped at 50 per team per rolling day** (`crates/teams` team service). The old key was accidentally the only limit on invite email volume, and an invite request takes any number of addresses from any team, including free ones. Past the cap the request returns 400 ("too many invites today; try again tomorrow") and nothing is saved or sent. Enterprise teams are exempt. Uses the existing `get_team_invites` query and `TooManyEmails` error, so no new SQL. Regression test included.
+Key the notification limit by team invite ID so separate invites deliver independently and repeated delivery of one invite stays limited. Add a daily cap on new non-enterprise invites in `teams/src/domain/team_service.rs`.
 
 ## How it was found
 
@@ -40,8 +39,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+`invite_email/src/test.rs` checks distinct rate-limit keys per invite. `teams/src/domain/team_service/test.rs` covers the daily invite cap.
 
 ## Prior art
 
-_not recorded_
+None found.

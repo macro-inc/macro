@@ -21,7 +21,7 @@ paths:
   - "apps/web/src/features/block-agent/state/session-summary.ts"
   - "docs/AGENT_GUIDE/ai-chat.md"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(agents): use GitHub PR statistics for change counts
@@ -38,7 +38,7 @@ _not recorded_
 
 ## Fix
 
-_not recorded_
+Add a pull request statistics query for coding sessions with an associated PR in `agent-changes/queries/pull-request-stats.ts`. Use the reported additions and deletions for the change counts in the agent changes UI.
 
 ## How it was found
 
@@ -46,12 +46,8 @@ _not recorded_
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `apps/web/src/features/agent-changes/queries/pull-request-stats.test.ts`
-- `apps/web/src/features/agent-changes/views/changes-pane.test.tsx`
-- `apps/web/src/features/block-agent/state/session-summary.test.ts`
+Added changes pane coverage in `agent-changes/views/changes-pane.test.tsx`.
 
 ## Prior art
 
-_not recorded_
+None found.

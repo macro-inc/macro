@@ -24,7 +24,7 @@ paths:
   - "services/mcp_service/src/config.rs"
   - "services/mcp_service/src/context.rs"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(mcp_auth_proxy): validate redirect URIs against registered clients
@@ -37,11 +37,11 @@ _not recorded_
 
 ## Root cause
 
-_not recorded_
+The MCP OAuth proxy's redirect validation lacked a check against both the registered client's callback and the deployment policy.
 
 ## Fix
 
-<div><a href="https://cursor.com/agents/bc-8ed7a8b0-419f-49b7-b413-d8863fc13968?cursor_ref=pr_footer&cursor_cta=open_in_web"><picture><source media="(prefers-color-scheme: dark)" srcset="https://cursor.com/assets/images/open-in-web-dark.png"><source media="(prefers-color-scheme: light)" srcset="https://cursor.com/assets/images/open-in-web-light.png"></picture></a>&nbsp;<a href="https://cursor.com/background-agent?bcId=bc-8ed7a8b0-419f-49b7-b413-d8863fc13968&cursor_ref=pr_footer&cursor_cta=open_in_cursor"><picture><source media="(prefers-color-scheme: dark)" srcset="https://cursor.com/assets/images/open-in-cursor-dark.png"><source media="(prefers-color-scheme: light)" srcset="https://cursor.com/assets/images/open-in-cursor-light.png"></picture></a>&nbsp;</div>
+Add registered client storage and centralize URI policy in `domain/redirect_uri.rs`. In `domain/service.rs`, require the registered destination to satisfy the policy.
 
 ## How it was found
 
@@ -49,10 +49,8 @@ _not recorded_
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `services/mcp_auth_proxy/src/test_support.rs`
+Update the redirect URI, service, router, and Redis tests under `services/mcp_auth_proxy/src` for client registration and callback validation.
 
 ## Prior art
 
-_not recorded_
+None found.

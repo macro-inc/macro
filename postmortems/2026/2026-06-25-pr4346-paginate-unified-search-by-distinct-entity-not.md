@@ -11,7 +11,7 @@ paths:
   - "rust/cloud-storage/search_service/src/api/search/simple/simple_unified.rs"
   - "rust/cloud-storage/search_service/src/api/search/simple/simple_unified/test.rs"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(search): paginate unified search by distinct entity, not inner hit
@@ -20,15 +20,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Multi-term content searches could return a short page of documents and a spurious continuation cursor when a few documents had many matching chunks.
 
 ## Root cause
 
-_not recorded_
+`opensearch_client/src/search/unified.rs` counted expanded chunk hits against the page limit. The unified result merge also budgeted by hits without grouping them by entity.
 
 ## Fix
 
-Multi-term partial content search expands each document into one hit per matching chunk, so the page budget and cursor counted chunks rather than distinct entities — a couple of chunk-heavy documents exhausted the page and emitted a spurious "more results" cursor. This counts distinct parent entities instead (top-level OpenSearch hits plus an entity-keyed merge that keeps all of an entity's hits), and separately lowers the per-term inner-hits cap from 100 to 10 to bound highlight cost and response size.
+Apply the page limit to parent hits before expansion. Preserve all hits for chosen entities in `search_service/src/api/search/simple/simple_unified.rs` and compute continuation from distinct entity counts. Lower the document inner-hit cap from 100 to 10 per term.
 
 ## How it was found
 
@@ -36,8 +36,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+`opensearch_client/src/search/unified/test.rs` covers pagination with multiple chunks per entity. `search_service/src/api/search/simple/simple_unified/test.rs` covers distinct-entity merge and cursor behavior.
 
 ## Prior art
 
-_not recorded_
+None found.

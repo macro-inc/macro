@@ -20,7 +20,7 @@ paths:
   - "apps/web/src/lib/split-router/tests/solid.test.tsx"
   - "docs/AGENT_GUIDE/surfaces.md"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(email): restore topbar actions
@@ -29,7 +29,7 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Detail top-bar actions were missing in routed views.
 
 ## Root cause
 
@@ -37,7 +37,7 @@ _not recorded_
 
 ## Fix
 
-_not recorded_
+Update `SplitHeader.tsx` to use list-detail navigation targets for its navigation buttons. Wire the list navigation hotkeys and email thread top bar into the routed detail view.
 
 ## How it was found
 
@@ -45,11 +45,8 @@ _not recorded_
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `apps/web/src/lib/split-router/tests/solid-router-location.test.ts`
-- `apps/web/src/lib/split-router/tests/solid.test.tsx`
+Update split-router tests in `apps/web/src/lib/split-router/tests/solid-router-location.test.ts` and `solid.test.tsx`.
 
 ## Prior art
 
-_not recorded_
+None found.

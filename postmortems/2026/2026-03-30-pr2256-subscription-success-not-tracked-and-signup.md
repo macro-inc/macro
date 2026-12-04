@@ -10,7 +10,7 @@ paths:
   - "js/app/packages/app/lib/analytics/analytics.ts"
   - "js/app/packages/app/lib/analytics/index.ts"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(analytics): subscription success not tracked and signup events not sent to all providers
@@ -19,15 +19,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Analytics missed successful subscriptions and did not send every signup event to all configured providers.
 
 ## Root cause
 
-_not recorded_
+`Root.tsx` used the older subscription tracking call, and `LoginOptions.tsx` did not pass an explicit provider list.
 
 ## Fix
 
-_not recorded_
+`Root.tsx` sends `subscription_success` through `useAnalytics`. `LoginOptions` sends signup to all three configured providers and selects one provider for login.
 
 ## How it was found
 
@@ -35,8 +35,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

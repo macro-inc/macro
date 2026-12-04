@@ -8,7 +8,7 @@ crates:
 paths:
   - "apps/web/src/features/block-calendar/CalendarBlockAdapter.tsx"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(calendar): aim deep links at the event in the URL query
@@ -17,15 +17,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Opening a copied calendar event URL displayed the calendar without selecting the event.
 
 ## Root cause
 
-_not recorded_
+`CalendarBlockAdapter` derived its target from split content props, which did not receive the URL query string.
 
 ## Fix
 
-Copied `/app/calendar/view?eventId=…` links opened the calendar without selecting the event: in-app opens pass the target through split content props, but URL query params never reach block props, and the calendar adapter never read the query. It now consumes `eventId`/`occurrenceKey` from the URL as its initial aim (the same pattern the channel block uses for its deep-link params), resolving through the mention preview API when the range is absent.
+Read `eventId` and `occurrenceKey` as the initial target for single-split links. When the range is absent, resolve the event through the mention preview API.
 
 ## How it was found
 
@@ -33,8 +33,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

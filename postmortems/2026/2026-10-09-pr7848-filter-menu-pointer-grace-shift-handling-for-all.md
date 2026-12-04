@@ -22,7 +22,7 @@ paths:
   - "apps/web/src/features/next-soup/soup-view/filters-bar/unified-filter-dropdown.tsx"
   - "docs/AGENT_GUIDE/surfaces.md"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(filters): filter menu pointer grace, shift handling for all multi-selects
@@ -31,7 +31,7 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Multi-select filter menus could close while a user was trying to add multiple selections with Shift.
 
 ## Root cause
 
@@ -39,7 +39,7 @@ _not recorded_
 
 ## Fix
 
-_not recorded_
+`Dropdown.tsx` adds a Shift-aware dismissal policy backed by `selectionDismissal.ts`. Shared filter submenus apply it to multi-select items while single-select items still close on selection. The filter menu changes also address submenu pointer grace.
 
 ## How it was found
 
@@ -47,12 +47,8 @@ _not recorded_
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `apps/web/src/components/ui/utils/selectionDismissal.test.ts`
-- `apps/web/src/components/view-shell/ListDropdowns.test.tsx`
-- `apps/web/src/features/drive-view/filters/use-drive-filters.test.tsx`
+`apps/web/src/components/ui/utils/selectionDismissal.test.ts` covers modifier tracking, and `components/view-shell/ListDropdowns.test.tsx` covers shared menu interactions.
 
 ## Prior art
 
-_not recorded_
+None found.

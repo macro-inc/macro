@@ -23,7 +23,7 @@ paths:
   - "docs/agent-guide/email.md"
   - "docs/architecture/email.md"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(email-compose): follow a queued send to its outcome
@@ -32,31 +32,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+The composer could report a queued email as sent, expire Undo too soon, and mark the thread done before delivery acceptance.
 
 ## Root cause
 
-The composers treated writing a send into the device outbox as a finished send. They said "Email sent" right away, offered Undo for a fixed 5 seconds from the click, and marked a replied thread done. The server keeps a send undoable until its own deadline, the `sendTime` it returns on acceptance. In dev that is about 10 seconds after acceptance. A send that later failed still read as sent. Its thread had already left the inbox, as an archive the user never asked for.
-
-A From switch commits the move to the new inbox, then asks the host to show the moved thread. If that navigation threw, the switch reported a failed inbox change for a move that had already succeeded, and the new sender's save went unawaited.
-
-Depends on #8798 and #8799. This branch includes their commits until they merge.
+The composer treated an outbox write as completion and used a fixed notice timeout instead of the server's acceptance deadline.
 
 ## Fix
 
-```text
-composer --sendMessage--> device outbox --dispatcher--> server
-   |                           |               (sendTime = acceptance + undo delay)
-   +--announceQueuedSend--watchSend
-
-pending    "Sending…" with Undo
-accepted   Undo until sendTime
-sent       "Email sent"
-failed     persistent failure; a reply's thread returns to Inbox
-cancelled  a reply's thread returns to Inbox
-```
-
-`EmailDelivery.watchSend` reads the outbox row for one send attempt and reports its progress until the send is delivered, fails, is cancelled, or leaves the device. One notice primitive serves both composers. A reply reverses its mark-done through the same undo handle as the toast's Undo, including when marking done finishes after the failure.
+`email-composer.ts` follows the queued attempt through `watchEmailSendProgress`. `queued-send-notice.ts` handles acceptance, failure, and unconfirmed delivery, and uses the accepted undo deadline.
 
 ## How it was found
 
@@ -64,14 +48,8 @@ _not recorded_
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `apps/web/src/features/email-compose/primitives/compose-persistence.test.ts`
-- `apps/web/src/features/email-compose/primitives/draft-transfer-identity.test.ts`
-- `apps/web/src/features/email-compose/primitives/send-outcome.test.ts`
-- `apps/web/src/features/email-compose/primitives/send-schedule.test.ts`
-- `apps/web/src/features/email-compose/queries/send-progress.test.ts`
+`primitives/send-outcome.test.ts` and `queries/send-progress.test.ts` cover the queued send lifecycle. Draft transfer and scheduling tests also change.
 
 ## Prior art
 
-_not recorded_
+None found.

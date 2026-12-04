@@ -14,7 +14,7 @@ paths:
   - "apps/web/src/features/routines/routine-step-author.tsx"
   - "crates/scheduled_action/AGENTS.md"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(routines): send a draft again when its connection drops
@@ -23,33 +23,24 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+A routine draft could end with a generic drafting error after its connection dropped while the drafter was still working.
 
 ## Root cause
 
-A routine draft holds its HTTP request open until the drafter's first passing check, up to two minutes. In a traced failure on dev, the browser's request ended with `TypeError: Failed to fetch` after 33 s. No response arrived, and the drafting session was still healthy, mid-turn. The server saw the request drop. `Cleanup` in `crates/scheduled_action/src/domain/drafts.rs` then stopped and deleted that draft, as designed. The web app turned the dropped connection into its catch-all "Couldn't draft that routine. Please try again.", which reads as if the description failed.
-
-Nothing on the server pointed at a cause: no deploy or restart, no 5xx at the load balancer, and longer requests on the same path succeed. The connection dropped between the browser and the gateway.
+`requestDraft` treated an unanswered transport failure like a drafting failure. Cancelling the request also caused the server to clean up the draft.
 
 ## Fix
 
-- `requestDraft` (`apps/web/src/features/routines/queries/compose-routine.ts`) sends the draft once more, after one second, when its request got no answer. Chrome reports that as `NETWORK_ERROR`; other engines and the desktop app's native transport report it as `UNKNOWN_ERROR`, so both count. Errors the server answered (timeout, usage limit, payload too large) are not retried. Routine and step drafts both go through this function.
-- If the second attempt gets no answer either, the dialog says "Lost the connection while drafting. Check your connection and try again." instead of the generic message.
-- No second attempt once nobody waits for the draft: the New routine composer and the step author abort a signal when they close, and `requestDraft` checks it before sending again. A draft nobody opens would still cost a session and can create items.
-- Each attempt starts inside the `routine.draft` span, so both requests join its trace. The span records `routine.draft.attempts`.
-- Tests: retry then success, two unanswered attempts, and no retry for an error the server answered.
-- `crates/scheduled_action/AGENTS.md` notes that the web composer retries a dropped draft.
+`compose-routine.ts` retries once after one second when no response arrived. If that fails again, it reports the connection problem.
 
 ## How it was found
 
-_not recorded_
+A trace showed the browser request dropping after 33 seconds while the drafting session was still active.
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `apps/web/src/features/routines/queries/compose-routine.test.ts`
+`apps/web/src/features/routines/queries/compose-routine.test.ts` covers the retry and error handling.
 
 ## Prior art
 
-_not recorded_
+None found.

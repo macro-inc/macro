@@ -10,7 +10,7 @@ paths:
   - "js/app/packages/app/component/next-soup/soup-view/soup-view-context.tsx"
   - "js/app/packages/queries/soup/items.ts"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(soup): group by FE performance and bugs
@@ -19,15 +19,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Switching the list's grouping could display results from the previous grouping while the new one loaded.
 
 ## Root cause
 
-_not recorded_
+`useSoupAstItemsQuery` always reused previous data as a placeholder, even when `groupBy` changed. Grouped queries also combined raw pages before mapping entities.
 
 ## Fix
 
-_not recorded_
+Reuse placeholder data only when the grouping matches in `queries/soup/items.ts`. Map grouped pages separately and retain keyed query instances in `create-infinite-queries.ts`.
 
 ## How it was found
 
@@ -35,8 +35,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

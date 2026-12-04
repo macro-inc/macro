@@ -25,7 +25,7 @@ paths:
   - "js/app/packages/ui/components/Keyboard.tsx"
   - "js/app/packages/ui/index.ts"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(ui): update all settings tabs
@@ -42,7 +42,7 @@ _not recorded_
 
 ## Fix
 
-_not recorded_
+`PaywallComponent.tsx` uses a new `SubscriptionTier.tsx` indicator and updates the plan selection layout. `plans.ts` reorganizes the AI tool-call and agent rows, and `Account.tsx` integrates paywall and settings state.
 
 ## How it was found
 
@@ -50,8 +50,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

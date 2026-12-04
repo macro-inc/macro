@@ -48,7 +48,7 @@ paths:
   - "packages/sdk-docs/reference/generated/auth/types.gen/type-aliases/TrialEligibility.md"
   - "packages/sdk-docs/reference/generated/notification/types.gen/type-aliases/DeviceRequest.md"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(database): polish editing and keyboard navigation
@@ -57,26 +57,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Database editing could lose focus or the current draft while saves were pending. Enter did not always enter the next editable cell.
 
 ## Root cause
 
-_not recorded_
+Pending saves and inferred column changes could disturb the active grid editor. Portal events from column menus could also bubble into drag handling.
 
 ## Fix
 
-Database editing now keeps the typing cursor in the expected cell while saves are pending. Enter commits and immediately edits the cell below, including the new-record row. Enter after naming a column immediately edits its first cell. Rapid typing and Tab preserve the active draft when an earlier save infers the column type.
-
-Columns appear and open for naming optimistically, dependent writes wait for creation, and failed creations roll back. Delete and Backspace clear selected cells. Empty cells stay blank, the active editor uses a lighter outline, the mention picker's View all action is simplified, and database titles follow explicit Rename behavior. Column menu presses cannot activate column dragging through portal event bubbling.
-
-Rebased onto main, preserving its cell sizing, reference preview, and validation tooltip changes. Refreshed the generated SDK reference and code-mode SDK artifacts to resolve inherited CI failures. The database agent guide documents the editing behavior.
-
-Validation:
-- 176 focused frontend unit tests passed.
-- Frontend type check, `just check`, and `git diff --check` passed.
-- SDK reference generation check and all 5 SDK documentation tests passed; code-mode generation checks, type checking, and all 6 tests passed.
-- Browser checks passed for rapid Tab entry, inference while editing, immediate Enter navigation with writes blocked, new rows, column naming, remote updates, resizing, and embedded record editing.
-- The broader browser run had startup failures caused by `net::ERR_NETWORK_CHANGED`; the embedded-document expansion case passed on retry. An older unsafe-number browser assertion expects Tab to retain focus, while main's current implementation and unit tests deliberately allow navigation without saving the invalid draft. That main behavior is preserved.
+Update `database-table.tsx` and its column controls to advance editing on Enter, preserve drafts, and handle column creation optimistically with rollback. Add a DOM containment guard to `create-reorder.ts` and use explicit title rename behavior.
 
 ## How it was found
 
@@ -84,21 +73,8 @@ _not recorded_
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `apps/web/src/features/block-database/browser-test/api.browser.e2e.ts`
-- `apps/web/src/features/block-database/browser-test/api.tsx`
-- `apps/web/src/features/block-database/browser-test/open-fixture.ts`
-- `apps/web/src/features/block-database/browser-test/rapid.browser.e2e.ts`
-- `apps/web/src/features/block-database/browser-test/records.browser.e2e.ts`
-- `apps/web/src/features/block-database/browser-test/records.tsx`
-- `apps/web/src/features/database/components/database-table.test.tsx`
-- `apps/web/src/features/database/components/database-title.test.tsx`
-- `apps/web/src/features/database/components/grid-cell.test.tsx`
-- `apps/web/src/features/database/components/inline-rename.test.ts`
-- `apps/web/src/features/database/primitives/database-controller.test.ts`
-- `apps/web/src/features/database/views/database-records-view.test.tsx`
+`apps/web/src/features/database/components/database-table.test.tsx` and the `block-database/browser-test` editing cases cover rapid edits and keyboard navigation.
 
 ## Prior art
 
-_not recorded_
+None found.

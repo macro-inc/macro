@@ -7,7 +7,7 @@ crates: []
 paths:
   - "js/app/packages/app/component/next-soup/actions/use-entity-action-hotkeys.ts"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix: mark done from inside blocks
@@ -16,15 +16,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+The Mark Done hotkey was unavailable while working inside an entity block.
 
 ## Root cause
 
-_not recorded_
+In `next-soup/actions/use-entity-action-hotkeys.ts`, the Mark Done registration belonged to the Soup hotkey group and its target helper always consulted Soup selection first.
 
 ## Fix
 
-_not recorded_
+The registration leaves the group so it can run inside an open block. The target helper checks Soup selection only when the split contains the unified list.
 
 ## How it was found
 
@@ -32,8 +32,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

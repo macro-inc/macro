@@ -10,7 +10,7 @@ paths:
   - "packages/teammate/behavior/capabilities/browser/session.ts"
   - "packages/teammate/behavior/capabilities/browser/test/chromium.test.ts"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(teammate): bring the agent's working tab to the front every step
@@ -19,27 +19,24 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+An agent's live screen could show the foreground tab while the agent worked in a different tab behind it.
 
 ## Root cause
 
-A teammate could work in a tab that sat behind Chrome's first tab. Its owner, watching the live screen, then saw only that first tab and could not watch or take over the page the agent was really on. On dev, a teammate said it was solving a CAPTCHA on a signup page while its screen showed only its first tab.
+The browser session used its selected page without activating that page in Chrome before each step or attachment.
 
 ## Fix
 
-- Every browser step, and every `withPage` attach, first brings the session's current tab to the front (`inTurn` in `session.ts`). Whatever left another tab in front, the next step shows the agent's tab. The browser capability's `DESIGN.md` states this rule.
-- A real-Chromium test puts another tab in front of the agent's tab, runs one step, and checks that Chromium's most recently shown tab is the agent's. Headless Chromium reports every tab as visible, so the test reads `/json/list` instead. The test fails without the fix and passes with it.
+`browser/session.ts` calls `live.page.bringToFront()` in `inTurn`. The page the session is using becomes visible before browser work begins.
 
 ## How it was found
 
-_not recorded_
+A development session reported working on one page while its live screen still showed the first tab.
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `packages/teammate/behavior/capabilities/browser/test/chromium.test.ts`
+`packages/teammate/behavior/capabilities/browser/test/chromium.test.ts` foregrounds a different tab, runs a browser step, and verifies the active tab is the session's page.
 
 ## Prior art
 
-_not recorded_
+None found.

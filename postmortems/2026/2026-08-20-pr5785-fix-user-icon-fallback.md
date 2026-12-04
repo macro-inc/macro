@@ -8,7 +8,7 @@ crates:
 paths:
   - "apps/web/src/lib/core/component/UserTooltip.tsx"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(contact): fix user icon fallback
@@ -17,15 +17,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+The contact tooltip could show a blank avatar-sized space while its content loaded.
 
 ## Root cause
 
-_not recorded_
+`UserTooltip.tsx` gave the avatar Suspense boundary an empty height-eight div as fallback.
 
 ## Fix
 
-_not recorded_
+The boundary uses `null` while suspended. It no longer renders the empty placeholder box.
 
 ## How it was found
 
@@ -33,8 +33,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

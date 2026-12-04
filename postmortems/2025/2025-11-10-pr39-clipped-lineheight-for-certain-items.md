@@ -7,7 +7,7 @@ crates: []
 paths:
   - "js/app/packages/macro-entity/src/components/EntityWithEverything.tsx"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(soup): clipped lineheight for certain items
@@ -16,15 +16,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Some Soup items showed a clipped message preview.
 
 ## Root cause
 
-_not recorded_
+The single-line `StaticMarkdown` wrapper in `EntityWithEverything.tsx` used `leading-none` with no vertical padding.
 
 ## Fix
 
-_not recorded_
+`EntityWithEverything.tsx` adds `py-1` to the preview wrapper. This gives the text vertical room inside the single-line clamp.
 
 ## How it was found
 
@@ -32,8 +32,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

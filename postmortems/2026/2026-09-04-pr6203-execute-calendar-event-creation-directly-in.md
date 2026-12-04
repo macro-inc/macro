@@ -34,7 +34,7 @@ paths:
   - "services/mcp_service/src/tool_service/test.rs"
   - "services/scheduled_action/src/outbound/inprocess_executor/agent_task.rs"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(channel_bots): execute calendar event creation directly in channel mentions
@@ -43,15 +43,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+The channel bot could say it created a calendar event that did not exist.
 
 ## Root cause
 
-_not recorded_
+The bot used the chat toolset, where `CreateCalendarEvent` deferred execution to a composer the channel could not run.
 
 ## Fix
 
-The a teammate channel bot used the chat toolset, where CreateCalendarEvent is a deferred user tool: in a channel nothing can execute the pending call, but `PendingUserExecution` reads as success to the model, so the bot claimed it created events that never existed. The bot now gets a dedicated `channel_bot_tools()` toolset where CreateCalendarEvent executes directly (as over MCP) and SendEmail is omitted, and the channel-mention prompt says tool calls execute immediately, to ask before creating events with attendees, and that email sending is unavailable from a channel.
+Use host-specific toolsets in `crates/ai_tools` and run calendar creation directly for channel mentions. Omit email sending for that host and update its prompt to describe immediate execution.
 
 ## How it was found
 
@@ -59,8 +59,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+Update host and tool wiring tests in `crates/ai_tools/src/test.rs` and the cognition and MCP service test modules.
 
 ## Prior art
 
-_not recorded_
+None found.

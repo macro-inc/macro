@@ -23,7 +23,7 @@ paths:
   - "apps/web/src/features/tasks-view/tasks-view-context.tsx"
   - "docs/agent-guide/navigation.md"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(previews): keep list keys working on items open in another split
@@ -32,24 +32,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Arrow keys or j and k could stop working after list selection reached an item open in another split.
 
 ## Root cause
 
-In Home, Chat, Mail and Tasks, a keyboard move onto an item another split already showed ("Content already open") made that split active while keyboard focus stayed in the list. A list's keys only work while its split is active, and the split layout switches the active split only when focus moves, so the arrows or `j`/`k` stopped until the person clicked into the list again. Notifications had the same problem and now keeps its list active.
+The preview guard activated the other split while keyboard focus remained in the list, so the list's split-scoped bindings stopped receiving keys.
 
 ## Fix
 
-`createPreviewSelectionGuard` already has an opt-in yield option, `keepActive`, that leaves the current split active instead of bringing forward the split that shows the item. The guard still says "Content already open". Each host now passes it for the selections that follow the keyboard:
-
-- Home: every preview except a click or Enter, i.e. the debounced follow after a cursor move and moving on from a done.
-- Chat: the rail's debounced follow after a cursor move.
-- Mail: the reading pane's follow after a cursor move or a done, and stepping from an open thread (`j`/`k` or the header's arrows, beside the list or full width), including moving on from a done or a saved reminder there.
-- Tasks: stepping from a task in the Tasks view. The Tasks list itself has no keyboard-follow preview, so arrowing there was never affected.
-
-Each host's route effect (Back/Forward) passes it too. The split router already skips history entries open in another split, so this only matters for an item held where the router can't see it, such as a Notifications preview; it follows the Notifications change for the same effect.
-
-Mail's `openThread`, Tasks' `openTask` and Chat's `setSelectedChannel` gain a `keepActive` option for this; Home maps it from its existing `activate` flag. Stepping takes it whether it came from a key or the header's arrows, as Notifications does for moving on from a done.
+Pass `keepActive` when previews follow keyboard movement in the affected list hosts. Keep the current split active so list navigation continues.
 
 ## How it was found
 
@@ -57,16 +48,8 @@ _not recorded_
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `apps/web/src/features/channels-view/channels-view-context.test.tsx`
-- `apps/web/src/features/channels-view/components/rail/ChannelsRail.test.tsx`
-- `apps/web/src/features/email-view/email-view-context.test.tsx`
-- `apps/web/src/features/email-view/queries/use-reminder-email-source.test.ts`
-- `apps/web/src/features/email-view/use-email-detail-list-navigation.test.ts`
-- `apps/web/src/features/home/home-view-context.test.tsx`
-- `apps/web/src/features/tasks-view/components/TasksDetailView.test.tsx`
+Cover keyboard following and split retention in `channels-view-context.test.tsx`, `email-view-context.test.tsx`, `home-view-context.test.tsx`, and `TasksDetailView.test.tsx`.
 
 ## Prior art
 
-_not recorded_
+- [#6579](https://github.com/macro-inc/macro/pull/6579): introduced the duplicate-entity prevention behavior.

@@ -7,7 +7,7 @@ crates: []
 paths:
   - "rust/cloud-storage/document_cognition_service/src/api/stream/chat_message.rs"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(ai): save partial response on stream error.
@@ -16,15 +16,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+A chat stream error could leave the partial assistant response unsaved.
 
 ## Root cause
 
-_not recorded_
+The error branch in `stream_and_save_message` returned from the task before the conversation-save code ran.
 
 ## Fix
 
-_not recorded_
+Break out of the stream loop on error in `chat_message.rs`. Execution can then reach the existing conversation save with the messages collected so far.
 
 ## How it was found
 
@@ -32,8 +32,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+- [#1542](https://github.com/macro-inc/macro/pull/1542): Earlier change to stream termination behavior in the same message flow.

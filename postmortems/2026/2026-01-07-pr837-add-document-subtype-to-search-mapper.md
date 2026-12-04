@@ -7,7 +7,7 @@ crates: []
 paths:
   - "js/app/packages/macro-entity/src/queries/search.ts"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix: add document subtype to search mapper
@@ -16,15 +16,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Mapped document search results omitted the document subtype.
 
 ## Root cause
 
-_not recorded_
+In `macro-entity/src/queries/search.ts`, `useMapSearchResponseItem` did not copy `result.sub_type` into the document model.
 
 ## Fix
 
-_not recorded_
+Map `sub_type` to the document's `subType` property. Convert a missing or null subtype to `undefined`.
 
 ## How it was found
 
@@ -32,8 +32,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

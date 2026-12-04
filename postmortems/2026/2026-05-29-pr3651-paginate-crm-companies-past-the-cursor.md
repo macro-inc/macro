@@ -13,7 +13,7 @@ paths:
   - "rust/cloud-storage/soup/src/domain/models.rs"
   - "rust/cloud-storage/soup/src/domain/service.rs"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(soup): paginate crm_companies past the cursor
@@ -22,27 +22,15 @@ source: backfilled
 
 ## Symptom
 
-The soup feed fans out into independent sub-queries (main soup, email, comms, calls, **crm_companies**, foreign entities) that are merged, sorted `DESC`, and truncated to the page limit. Each sub-query is responsible for seeking past the incoming cursor — the merge layer (`into_page`) does not re-filter by cursor.
-
-The `crm_companies` sub-query never applied the cursor:
-
-- `build_crm_company_request` extracted only the sort method and id filter from the cursor,
-- `GetCrmCompaniesRequest` carried no cursor, and
-- `list_companies_for_soup`'s SQL had no keyset predicate,
-
-so it always returned offset 0. The same top-N companies (highest `last_interaction` / `first_interaction`) then floated to the top of every page after the merge sort, so the cursor never advanced — **every page re-served the first page of companies.**
+The entity feed returned the first page of CRM companies again on later pages, preventing the cursor from advancing.
 
 ## Root cause
 
-_not recorded_
+`build_crm_company_request` did not forward the previous page's position, and `list_companies_for_soup` had no keyset predicate. The merge trusted the source queries to apply the cursor.
 
 ## Fix
 
-Thread the keyset cursor through all three layers, mirroring the main soup query's `(sort_ts, id::text) < (cursor_ts, cursor_id)` seek in `pg_soup_repo/expanded/by_cursor.rs`:
-
-- **`crm` port** — new `CrmCompanySoupCursor { last_sort_ts, last_id }`; added a `cursor` param to `CompaniesRepository::list_companies_for_soup` and the `CrmService` trait / impls (including `NoOpCrmService`).
-- **`crm` SQL** — added the keyset predicate to the `limited_companies` CTE so it returns only rows that sort strictly after the cursor (`NULL` cursor = first page). Regenerated the `.sqlx` cache.
-- **`soup`** — `build_crm_company_request` now captures `last_val` + `id` from the cursor branch and passes them through `GetCrmCompaniesRequest`; `handle_crm_company_request` forwards the cursor to the CRM service.
+The soup request passes a `CrmCompanySoupCursor` with the previous row's sort timestamp and ID to the CRM service. The repository applies the two-part cursor in `limited_companies` so subsequent pages return later rows.
 
 ## How it was found
 
@@ -50,8 +38,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+`list_for_soup_paginates_past_cursor` in `crm/src/outbound/companies_repo/test.rs` walks five companies with a page size of two and checks the follow-up pages.
 
 ## Prior art
 
-_not recorded_
+- [#64](https://github.com/macro-inc/macro/pull/64): Fixed cursor handling for the same feed.

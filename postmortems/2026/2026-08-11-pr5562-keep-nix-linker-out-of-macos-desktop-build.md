@@ -7,7 +7,7 @@ crates: []
 paths:
   - "nix/tauri-desktop.nix"
 severity: ci
-source: backfilled
+source: enriched
 ---
 
 # fix(ci): keep Nix linker out of macOS desktop build
@@ -16,15 +16,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+The macOS DMG build had a CI linker problem.
 
 ## Root cause
 
-_not recorded_
+The Cargo linker setting selected Apple Clang directly, but Clang still resolved `ld` through `PATH`, where the Nix wrapper could intercept it.
 
 ## Fix
 
-Attempt to fix the CI linker for macos dmg
+Add an Apple linker wrapper in `nix/tauri-desktop.nix` that puts system tools first and invokes `/usr/bin/clang` with `/usr/bin` as a tool search path. Use that wrapper for the Apple Silicon Cargo target.
 
 ## How it was found
 
@@ -32,8 +32,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

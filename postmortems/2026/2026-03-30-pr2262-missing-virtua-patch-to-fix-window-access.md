@@ -9,7 +9,7 @@ paths:
   - "js/app/package.json"
   - "js/app/patches/virtua%400.48.8.patch"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix: missing virtua patch to fix window access
@@ -22,11 +22,11 @@ _not recorded_
 
 ## Root cause
 
-_not recorded_
+The Solid version of Virtua looked up `ResizeObserver` through the observed element's document and window.
 
 ## Fix
 
-_not recorded_
+Register a patch for Virtua in `js/app/package.json`. In the patched `lib/solid/index.jsx`, construct the observer directly with `window.ResizeObserver`.
 
 ## How it was found
 
@@ -34,8 +34,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

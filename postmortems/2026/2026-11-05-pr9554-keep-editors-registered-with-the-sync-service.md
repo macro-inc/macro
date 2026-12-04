@@ -8,7 +8,7 @@ crates:
 paths:
   - "packages/collaboration/src/sync-service/source.ts"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(sync): keep editors registered with the sync service after a reconnect
@@ -17,32 +17,24 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+After reconnect, editor changes could lose blame attribution, the editor could be absent from `active_peers`, and its cursor could remain after it left.
 
 ## Root cause
 
-After any reconnect, the sync service no longer knows which peer an editor is. It keeps registered peer ids per connection, and the client sent them only when its sync engine started. Edits still sync, but on the new connection:
-
-- blame records nothing for the editor's edits (no registered peer to attribute them to);
-- `active_peers` leaves the editor out, so the AI editing worker treats the document as unwatched and plays its edits at the faster unwatched speed;
-- when the editor leaves, the server can't clear its cursor for the others.
-
-Reconnects are common: browser logs show 1,500–4,300 engine reconnects a day, more than engine starts. Reproduced against the sync-service Durable Object: `active_peers` lists the editor before a socket drop and is empty after the reconnect, even after an acknowledged edit.
+The server registered peers per connection, while `SyncServiceSource` sent IDs only at engine startup.
 
 ## Fix
 
-- `packages/collaboration/src/sync-service/source.ts`: `SyncServiceSource` remembers the peer ids passed to `registerPeerId` and re-sends them when a reconnect's initial sync arrives (both the normal reconnect path and a late initial sync), before emitting the `reconnect` event that replays unsent edits. The server ignores a peer id it already has for the connection.
-
-Created with Claude Opus 5.5 in Claude Code.
+`packages/collaboration/src/sync-service/source.ts` remembers registered peer IDs and resends them once initial sync arrives on a replacement connection. It does so before emitting `reconnect` for unsent edits.
 
 ## How it was found
 
-_not recorded_
+A durable-object reproduction showed `active_peers` empty after reconnect even after a subsequent edit was acknowledged.
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

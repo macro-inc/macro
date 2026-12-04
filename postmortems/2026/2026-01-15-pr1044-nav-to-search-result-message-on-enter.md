@@ -7,7 +7,7 @@ crates: []
 paths:
   - "js/app/packages/app/component/SoupContext.tsx"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(soup): nav to search result message on enter
@@ -16,15 +16,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Pressing Enter on a search result opened its entity without jumping to the single matching message or content location.
 
 ## Root cause
 
-_not recorded_
+`createNavigationEntityListShortcut` in `js/app/packages/app/component/SoupContext.tsx` opened the entity without passing search-hit location data.
 
 ## Fix
 
-_not recorded_
+The key handler reads `contentHitData` when the entity is a search result. It passes the hit location to navigation when there is exactly one hit.
 
 ## How it was found
 
@@ -32,8 +32,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

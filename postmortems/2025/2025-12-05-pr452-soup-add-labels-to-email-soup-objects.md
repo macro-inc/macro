@@ -8,7 +8,7 @@ paths:
   - "rust/cloud-storage/document_storage_service/src/api/swagger.rs"
   - "rust/cloud-storage/models_soup/src/email_thread.rs"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(soup) Add labels to email soup objects
@@ -17,15 +17,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Email thread entries in Soup omitted labels available from the email service.
 
 ## Root cause
 
-_not recorded_
+`SoupEnrichedEmailThreadPreview` in `models_soup/src/email_thread.rs` had no labels field.
 
 ## Fix
 
-Adding labels to email soup objects. Forgot to do this when I added support for labels in the email-service calls
+Added `labels: Vec<SoupLabel>` and defined the Soup label representation and its enums. Registered the types in `document_storage_service/src/api/swagger.rs` so the schema exposes them.
 
 ## How it was found
 
@@ -33,8 +33,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

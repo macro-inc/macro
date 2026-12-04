@@ -18,7 +18,7 @@ paths:
   - "crates/email/src/domain/mailbox/projection.rs"
   - "crates/email/src/domain/mailbox/projection/test.rs"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(email): don't notify for mail that arrives read or over a week old
@@ -27,42 +27,24 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Imported or backfilled mail could trigger hundreds of new-mail notifications for old or already read messages.
 
 ## Root cause
 
-Every message that is new to Macro's database raised a new-email notification, whatever its date or read state. When someone imported a year of old, mostly read mail into a connected Outlook mailbox, the Inbox's live sync stored each imported message as new mail and Macro notified for every one: about 1,200 notifications in two hours, and Home filled with months-old mail.
-
-Production counts over a week (a 1-in-8 sample of new-email notifications) show the same flood from three sources, all through the live path:
-
-- provider-side imports into a connected mailbox, like the one above;
-- a Gmail inbox's first sync: one inbox connected that week raised about 12,000 notifications for mail months to years old in its first 8 hours;
-- Outlook import rounds for newly created folders, one of which raised about 2,000 notifications for mail up to 6 years old.
-
-About 16,600 notifications that week were for mail dated 7 or more days before it reached Macro, 98% of them in bursts from fewer than 25 inboxes.
+The notification paths treated a message newly stored in the database as new mail without checking read state or age.
 
 ## Fix
 
-One rule, `notifies_as_new_mail` in `crates/email/src/domain/mailbox/new_mail.rs`, decides whether a stored message counts as new mail: it is still unread when Macro decides, and it is dated no more than 7 days before Macro stored it. Gmail's `filter_notifiable_message` and Outlook's `should_notify` both ask it, after their own checks (sent, drafts, imports, folders, Macro's own senders).
-
-Both providers date mail by when they received it, so mail can only look old on arrival when it was imported or moved in from elsewhere, or when Macro synced it late. In the same week's sample, the late-sync catch-ups (after a reconnect or during a long first import) were all under 7 days old, so they still notify.
-
-Re-measured with this exact rule, it skips:
-
-- 152 of the 153 sampled notifications of the import above (148 for their age);
-- 1,559 of the 1,562 sampled notifications of the Gmail first-sync floods;
-- 275 of the 286 sampled notifications of the Outlook import-round floods, leaving the unread mail from the last few days.
-
-Ordinary mail is barely affected: 0.1% of it is dated more than 7 days back, and 3% (Gmail) to 13% (Outlook) was already read in another app before Macro stored it, which no longer notifies.
+`mailbox/new_mail.rs` adds a shared rule for unread mail at most seven days old. Gmail upsert notifications and Outlook projection call it before notifying.
 
 ## How it was found
 
-_not recorded_
+Production notification samples showed floods during provider imports and initial sync.
 
 ## Prevention
 
-_not recorded_
+`new_mail/test.rs`, `projection/test.rs`, and `inbox_sync/test/imports.rs` cover the notification filter.
 
 ## Prior art
 
-_not recorded_
+None found.

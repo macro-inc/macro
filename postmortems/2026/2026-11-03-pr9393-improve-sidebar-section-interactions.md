@@ -50,7 +50,7 @@ paths:
   - "apps/web/src/lib/queries/soup/transform-utils.ts"
   - "docs/agent-guide/channels.md"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(channels): improve sidebar section interactions
@@ -59,23 +59,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Chat sidebar sections were difficult to resize and reorder, and shared sections could present incompatible channel drop targets.
 
 ## Root cause
 
-Sidebar sections need predictable resizing and dragging, clearer smart-section matching, and a compact way to add channels without dragging.
+The rail lacked persisted personal section ordering and did not consistently account for scroll during resize or team identity during assignment.
 
 ## Fix
 
-- Tighten section spacing, stabilize vertical resizing, and round resize handles.
-- Add personal section ordering with drag and keyboard controls, placing All channels last by default without changing its membership.
-- Animate section reordering, show card-style drag previews, and reuse Gantt's drag-scroll mechanism.
-- Show a not-allowed cursor and explanation over incompatible drop targets, validating shared assignments against channel team identities.
-- Add a wider, shorter channel picker and padded, bordered empty-state cards with secondary actions.
-- Keep team channels in the built-in list after custom-section assignment, including in bulk notification actions.
-- Place reorder grips in the left gutter without shifting names, replace Shared badges with icons in narrow sidebars, and use short tooltips without native-title overlap.
-- Show smart-rule matches in a hover/focus preview and keep scope changes reactive.
-- Preserve separate creation flows, mobile behavior, and the flag-off sidebar.
+Add personal ordering, keyboard and drag controls, animated previews, and vertical drag scrolling. Use team identity to validate shared section assignments and add a compact channel picker.
 
 ## How it was found
 
@@ -83,19 +75,8 @@ _not recorded_
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `apps/web/src/components/drag-drop/create-drag-auto-scroll.test.ts`
-- `apps/web/src/components/kanban/kanban-animation-merge.test.ts`
-- `apps/web/src/components/kanban/kanban-animation.test.ts`
-- `apps/web/src/features/channels-view/components/rail/ChannelFavoriteRows.test.tsx`
-- `apps/web/src/features/channels-view/components/rail/ChannelLabelNameDialog.test.tsx`
-- `apps/web/src/features/channels-view/components/rail/ChannelsRail.test.tsx`
-- `apps/web/src/features/channels-view/components/rail/build-channel-rail-rows.test.ts`
-- `apps/web/src/features/channels-view/core/channel-label-eligibility.test.ts`
-- `apps/web/src/lib/queries/channel-labels/channel-labels.test.tsx`
-- `apps/web/src/lib/queries/soup/transform-utils.test.ts`
+`channels-view/components/rail/ChannelsRail.test.tsx`, `core/channel-label-eligibility.test.ts`, and `components/drag-drop/create-drag-auto-scroll.test.ts` cover interactions, assignment eligibility, and scroll behavior.
 
 ## Prior art
 
-_not recorded_
+None found.

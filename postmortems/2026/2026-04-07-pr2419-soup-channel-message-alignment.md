@@ -7,7 +7,7 @@ crates: []
 paths:
   - "js/app/packages/entity/src/composed/ListEntity.tsx"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix: soup channel message alignment
@@ -16,15 +16,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Channel message rows in Soup could have misaligned titles or poorly truncated previews.
 
 ## Root cause
 
-_not recorded_
+`ListEntity.tsx` let the sender and wide-layout title shrink while giving the preview no zero minimum width.
 
 ## Fix
 
-_not recorded_
+`ChannelMessage` prevents the sender from shrinking and gives the preview `min-w-0`. `WideLayout` keeps the title column at its allocated width.
 
 ## How it was found
 
@@ -32,8 +32,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

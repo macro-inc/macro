@@ -8,7 +8,7 @@ crates:
 paths:
   - "apps/web/src/components/app/sidebar-next/more-menu.tsx"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(sidebar): support shift-click for hidden sidebar items
@@ -17,30 +17,24 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Shift-clicking a hidden item in the sidebar More menu opened it in the current split.
 
 ## Root cause
 
-_not recorded_
+`navigateToItem` passed a fixed false modifier because the selection callback did not receive the input event.
 
 ## Fix
 
-Fixes shift-click behavior for hidden sidebar items (like "Calls" and "Reviews") that are accessed via the More menu. Previously, shift-clicking these items would always open them in the current split instead of a new split.
+`more-menu.tsx` captures Shift before selection and passes that state to navigation so hidden items support the new-split gesture.
 
 ## How it was found
 
-_not recorded_
+A browser check exercised both regular clicks and Shift-clicks on hidden entries.
 
 ## Prevention
 
-✅ **Manually tested in Chrome at localhost:3000:**
-
-1. Normal click on "Calls" → Opens in current split (replaces view)
-2. Shift+click on "Reviews" → Opens in NEW split (two panels side-by-side)
-3. Shift+click on "Calls" → Opens in NEW split (two panels side-by-side)
-4. Verified splits display correctly with proper tabs and close buttons
-5. No console errors during interactions
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

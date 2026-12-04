@@ -10,7 +10,7 @@ paths:
   - "rust/cloud-storage/macro_db_client/src/macro_user_links.rs"
   - "rust/cloud-storage/macro_db_client/src/macro_user_links/test.rs"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(email): verify child email_links row before graph edge in /email/init
@@ -19,17 +19,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Delegating an inbox that the child had never connected returned HTTP 400 after persisting partial delegation state.
 
 ## Root cause
 
-_not recorded_
+`email_service/src/api/email/init.rs` inserted the graph edge and removed the pending link before looking up the child's `email_links` row.
 
 ## Fix
 
-The `/email/init` graph path inserted the delegation edge and deleted the in_progress row before checking whether the child had an `email_links` row, so a child who never connected their inbox got a 400 only after that state was already written, with no recovery path. Reorder so the child link is verified first (returning `400 "child has not connected their inbox yet"`), then write the edge + delete the in_progress row inside a single transaction.
-
-Task: 019e938d-e7da-709e-b20e-3dc447c3b073
+Check the child's inbox link before modifying the graph. Insert the edge and remove the pending link in one transaction, and propagate deletion or commit failures.
 
 ## How it was found
 
@@ -37,8 +35,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+`macro_db_client/src/macro_user_links/test.rs` adds `insert_edge_within_transaction_commits` to check visibility after commit.
 
 ## Prior art
 
-_not recorded_
+None found.

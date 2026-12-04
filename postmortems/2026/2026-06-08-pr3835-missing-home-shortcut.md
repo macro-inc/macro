@@ -7,7 +7,7 @@ crates: []
 paths:
   - "js/app/packages/app/component/app-sidebar/sidebar.tsx"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(sidebar): Missing home shortcut
@@ -16,15 +16,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+The Home keyboard shortcut could be missing after a feature flag changed the sidebar links.
 
 ## Root cause
 
-_not recorded_
+`registerSidebarHotkeys` captured an array of links when it registered the shortcuts.
 
 ## Fix
 
-Hotkey registration was not reactive to the changes in links that could happen because of the feature flag changes
+`sidebar.tsx` supplies the links as a reactive accessor and registers the navigation shortcuts in an effect. The set of recognized keys also reads the current links.
 
 ## How it was found
 
@@ -32,8 +32,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

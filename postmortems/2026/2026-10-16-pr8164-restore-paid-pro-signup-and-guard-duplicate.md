@@ -64,7 +64,7 @@ paths:
   - "services/authentication_service/src/service/subscription_checkout.rs"
   - "services/authentication_service/src/service/subscription_checkout/test.rs"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(billing): restore paid Pro signup and guard duplicate checkout
@@ -73,45 +73,24 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Returning subscribers could see a trial offer that failed with HTTP 409 instead of being able to buy a paid plan. Simultaneous checkout requests could leave multiple payable links.
 
 ## Root cause
 
-Returning customers with canceled or expired subscriptions were shown a free Pro trial and sent `onboardingTrial: true`. The server correctly rejected the repeat trial with HTTP 409, preventing an ordinary paid signup.
-
-The billing audit also found that recoverable subscriptions could be replaced and simultaneous paid checkout requests could leave multiple payable links.
+The UI inferred trial eligibility without using the backend's subscription history policy, and checkout creation lacked a shared customer generation across offer terms.
 
 ## Fix
 
-The authenticated eligibility endpoint and checkout share subscription-history policy. The UI offers a trial only after confirmation, offers paid checkout to returning customers with terminal subscription history, and opens management for an existing subscription.
-
-```text
-No subscription history       → eligible Pro trial
-Canceled / incomplete-expired → paid checkout
-Any nonterminal subscription  → manage existing subscription
-```
-
-Checkout uses a customer-wide Stripe idempotency generation across Pro, Max, and trial terms. Matching open offers are reused; obsolete links must expire before replacement. History is revalidated, and a replayed session is checked before redirecting. Ambiguous provider failures keep the same key to avoid duplicate charges.
+The paywall, Billing, and onboarding use confirmed eligibility to offer a trial, paid checkout, or existing subscription management. The authentication service's subscription checkout shares that policy and uses a customer-wide idempotency generation to reuse valid links and retire obsolete ones.
 
 ## How it was found
 
-_not recorded_
+A billing audit found that recoverable subscriptions could be replaced and concurrent requests could leave more than one payable link.
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `apps/web/src/features/onboarding/browser-test/onboarding.browser.e2e.ts`
-- `apps/web/src/features/onboarding/queries/loadable-query.test.ts`
-- `apps/web/src/features/onboarding/tests/fake-onboarding-context.ts`
-- `apps/web/src/features/onboarding/views/plan-step.test.tsx`
-- `apps/web/src/features/settings/Billing.test.tsx`
-- `apps/web/src/features/settings/components/billing-plan-card.test.tsx`
-- `apps/web/src/features/settings/core/billing-state.test.ts`
-- `apps/web/src/lib/queries/auth/stripe-checkout.test.tsx`
-- `apps/web/src/lib/service-clients/service-auth/client.test.ts`
-- `apps/web/src/lib/service-clients/service-stripe/checkout.integration.test.ts`
+`services/authentication_service/src/outbound/subscription_checkout/test/concurrency.rs` covers competing checkout requests. The checkout service tests and web onboarding and Billing tests cover offer and eligibility handling.
 
 ## Prior art
 
-_not recorded_
+None found.

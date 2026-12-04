@@ -10,7 +10,7 @@ paths:
   - "rust/cloud-storage/authentication_service_client/src/unlink.rs"
   - "rust/cloud-storage/email_service/src/pubsub/link_manager/process.rs"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix: remove_link unlinks correct FA IdP link for secondary inboxes
@@ -19,15 +19,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Disconnecting a secondary inbox could leave an identity-provider link behind. Passwordless sign-in to that address could then return 401.
 
 ## Root cause
 
-_not recorded_
+`remove_link.rs` derived the email to unlink from the owner's ID, which identified the primary address. The caller could continue deleting the email link row after an unlink failure.
 
 ## Fix
 
-remove_link derived the linked email from the owner's macro_id, so for a secondary (multi-inbox) link it resolved to the owner's primary email and never unlinked the secondary FusionAuth IdP link — leaving an orphaned IdP link with no email_links row, which then 401s passwordless logins to that address. Pass the linked email explicitly (`link.email_address`), make a not-found removal an idempotent no-op, and propagate the unlink error so a real failure no longer silently proceeds to delete the email_links row. Fixes macro task 019ea798.
+Pass the linked address explicitly from the link manager and match it in `find_idp_link`. Treat a missing match as a successful no-op and propagate unlink errors before deleting the email link row.
 
 ## How it was found
 
@@ -35,8 +35,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+Added identity-provider link matching and query-parameter tests in `authentication_service/src/api/internal/remove_link/test.rs`.
 
 ## Prior art
 
-_not recorded_
+- [#3640](https://github.com/macro-inc/macro/pull/3640): Also corrected the use of the owner ID in place of the linked email for secondary inboxes.

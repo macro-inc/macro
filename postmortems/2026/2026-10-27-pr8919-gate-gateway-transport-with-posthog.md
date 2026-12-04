@@ -14,7 +14,7 @@ paths:
   - "docs/agent-guide/documents.md"
   - "services/sync-router/AGENTS.md"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(sync): gate gateway transport with PostHog
@@ -27,13 +27,13 @@ _not recorded_
 
 ## Root cause
 
-Gateway sync was enabled unconditionally by default even though the sync router has no hosted deployment in this repository. Rollout needs to stay on direct sync until the gateway path is provisioned and explicitly enabled.
+Gateway sync defaulted on without a hosted sync router provisioned in the repository.
 
 ## Fix
 
-- Replace the environment-only switch with PostHog flag `sync-via-gateway` in deployed dev and production, retaining `VITE_SYNC_VIA_GATEWAY` as an explicit override.
-- Read the flag when each document sync source is created. Disabled or unknown values use direct sync; an existing source keeps its transport until it is recreated. PostHog can initially serve a cached value, so rollout changes apply to sources created after the client receives the updated flag.
-- Document router provisioning, local overrides, and recreating sessions after rollout updates arrive.
+Deployed clients use the `sync-via-gateway` flag when creating each document sync
+source. They choose direct sync when the flag is disabled or unknown, with the existing
+environment setting available for explicit override.
 
 ## How it was found
 
@@ -41,10 +41,8 @@ _not recorded_
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `apps/web/src/lib/service-clients/service-sync/source/helpers.test.ts`
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

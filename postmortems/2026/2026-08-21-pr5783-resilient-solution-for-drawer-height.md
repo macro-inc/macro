@@ -14,7 +14,7 @@ paths:
   - "apps/web/src/features/next-soup/soup-view/SoupEntityActionDrawer.tsx"
   - "apps/web/src/lib/core/component/LexicalMarkdown/component/decorator/PasteNode.tsx"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(mobile): resilient solution for drawer height
@@ -23,15 +23,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Scrollable mobile drawer content could collapse vertically.
 
 ## Root cause
 
-_not recorded_
+Drawer callers supplied their own scroll body sizing, and the content height needed flex sizing that could grow and shrink.
 
 ## Fix
 
-Introduces `MobileDrawer.ScrollBody` as a pre-built mobile drawer component to handle scrolling content, with the correct (and somewhat non-intuitive) `flex-auto` that keeps the height from collapsing, so that callers do not have to each implement their own scrolling solution.
+Add `MobileDrawer.ScrollBody` with `flex-auto` and move safe-area padding to that scrolling body when present. Let a taller target height raise the default maximum.
 
 ## How it was found
 
@@ -39,8 +39,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

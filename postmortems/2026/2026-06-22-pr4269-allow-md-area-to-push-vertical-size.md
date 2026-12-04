@@ -7,7 +7,7 @@ crates: []
 paths:
   - "js/app/packages/block-email/component/BaseInput.tsx"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(email): allow md area to push vertical size
@@ -16,15 +16,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+The email reply field could not grow vertically as text was added.
 
 ## Root cause
 
-_not recorded_
+`BaseInput.tsx` fixed the wrapper at `h-18` and placed the Markdown textarea in an inner scroll container.
 
 ## Fix
 
-_not recorded_
+Use a minimum height with viewport-relative maximums for mobile and desktop. Remove the inner `Scroll` so the wrapper can grow and scroll once it reaches the maximum.
 
 ## How it was found
 
@@ -32,8 +32,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

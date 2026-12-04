@@ -9,7 +9,7 @@ paths:
   - "apps/web/src/features/drive-view/drive-view.tsx"
   - "apps/web/src/features/tasks-view/tasks-view.tsx"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(tasks-view): wrong tags context position
@@ -22,11 +22,11 @@ _not recorded_
 
 ## Root cause
 
-_not recorded_
+`DriveDetailView` was mounted without the view's tag-set provider. In Tasks, the metadata provider was inside `TasksViewRoot`, below `TasksViewProvider`.
 
 ## Fix
 
-_not recorded_
+`drive-view.tsx` wraps its detail in `TagSetsProvider` with the view's tag sets. `tasks-view.tsx` places `ListEntityMetadataQueryProvider` above the tasks state and root.
 
 ## How it was found
 
@@ -34,8 +34,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

@@ -14,7 +14,7 @@ paths:
   - "apps/web/src/lib/queries/channel/keys.ts"
   - "docs/agent-guide/search.md"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(search): read channel names from the server while the directory loads
@@ -23,31 +23,25 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+On a new device, a channel-only search could stay loading for more than a minute.
 
 ## Root cause
 
-_not recorded_
+`search-operator-lookup.ts` resolved channel names only from Quick Access, which waited for the initial cache sync's channel lane to complete.
 
 ## Fix
 
-- `queries/channel/joined-names.ts` is a query keyed by account (`channelKeys.joinedNames`, added to the keys login resets). It runs the directory's walk of the joined channels (`walkCurrentJoinedChannels`) and keeps only `{id, name}`.
-- It runs only after a name misses while the directory loads and the account is known. Every lookup of the account shares it, it lasts only while a Search asks (`gcTime: 0`), and it is reset when the directory completes, so a later stretch of loading reads afresh.
-- The lookup maps names once per answer from the unwrapped data, so lookups don't walk the store per keystroke.
-- A failed read keeps today's wait for the directory and isn't retried in a loop. It is read again when a reader asks anew: another Search, or coming back online.
-- Span `search.channel_names.read` records the count, an error, or a cancellation (the directory loaded, the Search closed, a login).
+`queries/channel/joined-names.ts` reads joined channel IDs and names from the server when the directory is still pending. The shared lookup resolves missing names once that request finishes.
 
 ## How it was found
 
-_not recorded_
+Fresh-device development measurements showed channel names taking 86 to 107 seconds to appear.
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `apps/web/src/features/next-soup/soup-view/search-operator-lookup.test.ts`
-- `apps/web/src/features/next-soup/soup-view/search-operator-lookup.test.tsx`
+`apps/web/src/features/next-soup/soup-view/search-operator-lookup.test.tsx` covers server fallback and channel name resolution.
 
 ## Prior art
 
-_not recorded_
+- [#12765](https://github.com/macro-inc/macro/pull/12765): Distinguished loading from empty results while operator names resolve.
+- [#12245](https://github.com/macro-inc/macro/pull/12245): Fixed channel name matching for the same operator.

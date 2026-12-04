@@ -23,7 +23,7 @@ paths:
   - "apps/web/src/features/tasks-view/components/task-list/TaskList.tsx"
   - "docs/AGENT_GUIDE/tasks.md"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(tasks): improve project assignment from task and project views
@@ -32,7 +32,7 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Task project assignment used a standalone Set project action and projects lacked a way to add several existing tasks at once.
 
 ## Root cause
 
@@ -40,9 +40,7 @@ _not recorded_
 
 ## Fix
 
-Make task project membership editable from a Project property in task details and an “Add to project…” action in task menus and the selection toolbar’s Actions menu, removing the standalone “Set project” button.
-
-Projects now offer “Add existing tasks” beside “New task,” with multi-select, existing-member exclusion, a notice when tasks move between projects, and retryable partial failures. Verified the property, menu handoffs, bulk Actions, search, selection, and cancellation in the deployed Safari preview; 110 focused tests, TypeScript checking, and `just check` pass.
+Expose assignment through a Project property and the task and selection action menus. Add the existing-task picker in project views with multiselect, existing-member exclusion, a move notice and retryable partial failures.
 
 ## How it was found
 
@@ -50,10 +48,8 @@ _not recorded_
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `apps/web/src/features/projects/views/add-project-tasks.test.tsx`
+Add picker coverage in `features/projects/views/add-project-tasks.test.tsx`.
 
 ## Prior art
 
-_not recorded_
+None found.

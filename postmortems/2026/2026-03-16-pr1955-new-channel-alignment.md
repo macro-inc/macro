@@ -19,7 +19,7 @@ paths:
   - "js/app/packages/channel/Thread/utils/thread-rail-geometry.ts"
   - "js/app/packages/core/component/Message.tsx"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix[new-channel]: alignment
@@ -28,15 +28,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Messages and thread connectors did not align consistently in the new channel layout.
 
 ## Root cause
 
-_not recorded_
+Message rows and thread rail geometry used a mix of fixed padding, `--body-padding`, and independently computed connector offsets.
 
 ## Fix
 
-_not recorded_
+`index.css` defines separate horizontal message padding, regular message top padding, and vertical reply padding. `Message/Layout.tsx` and `thread-rail-geometry.ts` use those variables to align the rows and connectors. The thread rail is also layered behind the reply content.
 
 ## How it was found
 
@@ -44,8 +44,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+- [#1950](https://github.com/macro-inc/macro/pull/1950): Earlier adjustment to message spacing in the new channel layout.

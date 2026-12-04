@@ -9,7 +9,7 @@ paths:
   - "services/connection_gateway/src/api/message.rs"
   - "services/connection_gateway/src/service/sender.rs"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(connection-gateway): keep message bodies and user ids out of send spans
@@ -18,15 +18,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Gateway send spans could contain message bodies and email-based user identifiers.
 
 ## Root cause
 
-`send_message_handler` (`POST /message/send/{entity_type}/{entity_id}`) and `send_message_to_entity` captured their arguments through `#[tracing::instrument]`'s `Debug`: the target `Entity`, whose id is an email for a user entity, and the request body, which is message content. Every push to a user (an agent teammate invite sends several) exported both.
+The tracing attributes on `send_message_handler` and `send_message_to_entity` captured their request arguments through Debug.
 
 ## Fix
 
-Both spans use `skip_all` with explicit fields: `entity_type`, `entity_id` only when the entity is not a user, `message_type`, and `message_bytes` on the send. The batch send handlers already record only counts and kinds. Telemetry only.
+Both functions explicitly select span fields instead of logging arguments. They record entity and message types, a non-user entity ID, and message length on the send path.
 
 ## How it was found
 
@@ -34,8 +34,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

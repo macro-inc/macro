@@ -9,7 +9,7 @@ paths:
   - "js/app/packages/block-email/component/MessageActions.tsx"
   - "js/app/packages/block-email/util/recipientConversion.ts"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(email): Reply all logic
@@ -18,19 +18,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Reply All could appear in cases where it reached the same recipients as Reply, and the email top bar could offer only Reply All in cases where both actions were useful.
 
 ## Root cause
 
-_not recorded_
+`MessageActions.tsx` counted recipients after filtering out the current user but did not use the sender exclusion or self-sent rule used to build replies. The bottom buttons had separate logic.
 
 ## Fix
 
-Fixes the Reply-all logic across the per-message top bar and the new bottom Reply/Forward buttons:
-
-- **Predicate now accounts for the sender.** Previously Reply-all could appear when the only other party in `to`/`cc` was the sender (or yourself), making it functionally identical to Reply. New rule: hide Reply-all when you sent the message; otherwise show it only when ≥1 recipient remains in `to`+`cc` after filtering out *both* you and the sender. This matches `getReplyRecipientsFromParent` in `recipientConversion.ts`.
-- **Bottom buttons** now render Reply (always) + Reply all (conditional) + Forward, left-aligned and indented to line up flush with the email body (Gmail-style).
-- **Per-message top bar** now shows Reply alongside Reply all (rather than one-or-the-other), with tighter spacing.
+`recipientConversion.ts` adds `isReplyAllEligible`, which excludes self-sent mail and checks for a recipient other than the sender and current user. `MessageActions.tsx` and `BottomReplyButtons.tsx` use that predicate and keep Reply available alongside eligible Reply All.
 
 ## How it was found
 
@@ -38,8 +34,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

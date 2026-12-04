@@ -7,7 +7,7 @@ crates: []
 paths:
   - "js/app/packages/app/component/settings/Account.tsx"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(settings): Email enable button when no link
@@ -16,15 +16,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+In production, Account settings showed Disable for a user without a linked email account.
 
 ## Root cause
 
-_not recorded_
+`Account.tsx` required `DEV_MODE_ENV` as well as an inactive email connection before it would render Enable.
 
 ## Fix
 
-`Disable` was showing in prod when a user had no email link. Should show `Enable`.
+The Enable branch now depends only on `!emailActive()`. An unlinked account sees Enable in production.
 
 ## How it was found
 
@@ -32,8 +32,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

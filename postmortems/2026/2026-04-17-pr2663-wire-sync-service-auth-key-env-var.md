@@ -9,7 +9,7 @@ paths:
   - "infra/stacks/agent-schedule-service/Pulumi.prod.yaml"
   - "infra/stacks/agent-schedule-service/index.ts"
 severity: internal
-source: backfilled
+source: enriched
 ---
 
 # fix(agent-schedule-service): wire SYNC_SERVICE_AUTH_KEY env var
@@ -18,17 +18,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+The agent-schedule-service container crashed at startup with a missing `SYNC_SERVICE_AUTH_KEY` error.
 
 ## Root cause
 
-_not recorded_
+`build_tool_service_context_from_env` required the variable, but the Pulumi stack did not supply it to the task.
 
 ## Fix
 
-- The agent-schedule-service container was crashing on startup with `An error occurred while reading envvar: SYNC_SERVICE_AUTH_KEY. Err: environment variable not found` because `ai_tools::build_tool_service_context_from_env` requires it but the infra stack never set it.
-- Wire `SYNC_SERVICE_AUTH_KEY` (secret name) into the task's env vars, add its ARN to `secretKeyArns` so the task role can fetch the value at runtime, and map `sync_service_auth_key` to `sync-service-key-{dev,prod}` in the Pulumi configs, matching how `document-cognition-service`, `cloud-storage-service`, `mcp-server`, and `search-processing-service` already handle it.
-- Audited every env var read by `scheduled_action/src/bins/service.rs` and `build_tool_service_context_from_env`; this was the only missing one.
+`infra/stacks/agent-schedule-service/index.ts` supplies the secret reference as a task environment variable and grants the task role access to its ARN. The development and production stack configs provide their respective references.
 
 ## How it was found
 
@@ -36,8 +34,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

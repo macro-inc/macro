@@ -8,7 +8,7 @@ paths:
   - "js/app/packages/core/component/LexicalMarkdown/plugins/links/linksPlugin.ts"
   - "js/app/packages/ui/components/Dropdown.tsx"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(md): fix addd link btn not working
@@ -17,15 +17,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+The Markdown Add link button could fail to insert a link.
 
 ## Root cause
 
-_not recorded_
+`$tryInsertLink` rejected the operation unless the editor root was the active DOM element, including when toolbar interaction moved focus.
 
 ## Fix
 
-_not recorded_
+`js/app/packages/core/component/LexicalMarkdown/plugins/links/linksPlugin.ts` removes that focus requirement. `Dropdown.tsx` also adds the menu shadow style.
 
 ## How it was found
 
@@ -33,8 +33,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

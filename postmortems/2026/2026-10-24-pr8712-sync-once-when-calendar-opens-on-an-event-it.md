@@ -14,7 +14,7 @@ paths:
   - "apps/web/src/lib/queries/calendar/occurrences.ts"
   - "docs/agent-guide/calendar.md"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(calendar): sync once when Calendar opens on an event it doesn't have yet
@@ -23,15 +23,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Opening a newly shared event could show Calendar without opening its details.
 
 ## Root cause
 
-_not recorded_
+A cold tab resolved the target against a cached week without the event, and delta sync only ran while a calendar was already reading the cache.
 
 ## Fix
 
-Adding a shared event and pressing Open right away (or tapping its mention) opened Calendar without the copy's details: the copy runs a delta only when a calendar is already reading the cache, so a tab that hadn't shown Calendar resolved the open target against a cached week without the copy, and the target never reached the grid. Calendar resolves an open target through a locator query over the target's range; when that query answers without the event, `createCalendarFocusTarget` (shared by the calendar view and the calendar block) now runs one delta sync (waiting for a cache that is still starting) and refetch for that request, so the event arrives before the request expires. This also covers other opens of events the tab hasn't synced yet; the refresh happens at most once per open and is traced as `calendar.focus_target_refresh`.
+`createCalendarFocusTarget` retries a locator miss after one delta sync, waiting for a starting cache if needed. The block and Calendar view share this resolution logic.
 
 ## How it was found
 
@@ -39,11 +39,8 @@ _not recorded_
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `apps/web/src/features/calendar-view/calendar-target.test.ts`
-- `apps/web/src/lib/queries/calendar/graphql/tests/invalidation.test.ts`
+`apps/web/src/features/calendar-view/calendar-target.test.ts` covers target refresh. `apps/web/src/lib/queries/calendar/graphql/tests/invalidation.test.ts` covers the query invalidation.
 
 ## Prior art
 
-_not recorded_
+None found.

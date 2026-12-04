@@ -8,7 +8,7 @@ paths:
   - "js/app/packages/block-md/component/ComposeTask.tsx"
   - "js/app/packages/core/component/Properties/component/panel/PropertyGrid.tsx"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(tasks): no delete prop btn in composer
@@ -17,15 +17,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+The task composer showed delete and pin actions on draft properties.
 
 ## Root cause
 
-_not recorded_
+The shared property grid enabled property actions without letting the composer opt out.
 
 ## Fix
 
-_not recorded_
+Expose `withDelete` and `withPin` on `PropertyGrid.tsx`. Pass false for both from `js/app/packages/block-md/component/ComposeTask.tsx`.
 
 ## How it was found
 
@@ -33,8 +33,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

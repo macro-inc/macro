@@ -9,7 +9,7 @@ paths:
   - "services/connection_gateway/src/api/message/mod.rs"
   - "services/connection_gateway/src/service/sender.rs"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(connection-gateway): replace timing logs with spans
@@ -22,13 +22,11 @@ _not recorded_
 
 ## Root cause
 
-_not recorded_
+The connection gateway's batch handlers timed work with `Instant` and emitted elapsed-time logs without structured batch context.
 
 ## Fix
 
-- Instrument existing batch handlers with batch kind and message count.
-- Trace the real connection-delivery operation with local and remote connection counts.
-- Preserve structured failure logging and remove tracing-only test dependencies.
+Instrument the batch handlers in `api/message/mod.rs` with batch kind and message count. Trace delivery with local and remote connection counts and retain structured failure logs.
 
 ## How it was found
 
@@ -36,8 +34,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

@@ -10,7 +10,7 @@ paths:
   - "apps/web/src/components/app/sidebar-next/nav-items.ts"
   - "apps/web/src/components/icon/system/fill/plug-fill.svg"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(ui): keep the External plug upright when its view is active
@@ -19,16 +19,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+The External navigation icon appeared to rotate when its view became active.
 
 ## Root cause
 
-The External rail button used Macro's upright plug when inactive and Phosphor's diagonal `plug-fill` when active, so clicking it looked like the icon rotated.
+The sidebar and mobile dock paired an upright inactive plug with a diagonal filled icon.
 
 ## Fix
 
-- Add `icon/system/fill/plug-fill.svg`: the regular plug's geometry with a filled body.
-- Use it as the active icon in the sidebar rail and the mobile dock.
+A filled icon uses the upright plug's geometry. `nav-items.ts` and `mobile-dock-views.ts` use that version for the active state.
 
 ## How it was found
 
@@ -36,8 +35,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

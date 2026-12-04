@@ -8,7 +8,7 @@ paths:
   - "rust/cloud-storage/documents/src/domain/create/mod.rs"
   - "rust/cloud-storage/documents/src/inbound/toolset/create_document.rs"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(tasks): ai created tasks get assigned team task id
@@ -17,15 +17,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Tasks created through the AI document tool did not get a team task ID even when shared with the team.
 
 ## Root cause
 
-_not recorded_
+`MarkdownSubtype::from_task_flag` always created task subtypes with no team ID. The tool did not provide the caller's team to the builder.
 
 ## Fix
 
-AI toolset `create_document` was not correctly generating a team_id for tasks despite forceably setting `share_with_team` to true. We now associate the task with the team if present.
+`documents/src/inbound/toolset/create_document.rs` looks up the user's team for task creation. `documents/src/domain/create/mod.rs` passes the optional ID through `task_flag` to the subtype.
 
 ## How it was found
 
@@ -33,8 +33,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+`rust/cloud-storage/documents/src/domain/create/mod.rs` updates the existing task subtype and builder tests to pass an explicit absent team ID.
 
 ## Prior art
 
-_not recorded_
+- [#3483](https://github.com/macro-inc/macro/pull/3483): Earlier fix to task creation for users without a team.

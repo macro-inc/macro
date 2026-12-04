@@ -22,7 +22,7 @@ paths:
   - "apps/web/src/features/block-agent/ui/diff-workers.ts"
   - "docs/AGENT_GUIDE/ai-chat.md"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix: diffs cause hang
@@ -31,15 +31,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+An agent transcript with diffs could hang while rendering.
 
 ## Root cause
 
-_not recorded_
+The collapsible tool UI read its children to test whether a body existed, which instantiated expensive diff components even while closed.
 
 ## Fix
 
-_not recorded_
+Tool call components pass `hasContent` explicitly so closed bodies can stay unmounted. `PierreDiff.tsx` uses shared lazy workers for highlighting and limits the size of rendered diffs.
 
 ## How it was found
 
@@ -47,12 +47,8 @@ _not recorded_
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `apps/web/src/features/block-agent/ui/PierreDiff.test.tsx`
-- `apps/web/src/features/block-agent/ui/ToolCard.test.tsx`
-- `apps/web/src/features/block-agent/ui/diff-workers.test.ts`
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

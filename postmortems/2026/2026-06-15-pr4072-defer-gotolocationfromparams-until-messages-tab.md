@@ -8,7 +8,7 @@ paths:
   - "js/app/packages/block-channel/component/NewChannelBlockAdapter.tsx"
   - "js/app/packages/core/orchestrator.tsx"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(channel): defer goToLocationFromParams until messages tab is ready
@@ -17,24 +17,24 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+A channel reference, notification, or mention could open the split without jumping to the target message, requiring another click.
 
 ## Root cause
 
-_not recorded_
+`goToLocationFromParams` in `NewChannelBlockAdapter` used an optional channel handle. A call before the Messages tab mounted was dropped.
 
 ## Fix
 
-The channel's `goToLocationFromParams` was silently dropped when called before the Messages tab mounted (`messagesChannelHandle.current` unset) — e.g. immediately after a split opens — which forced a second click to reach the target message. It now stashes the target and flushes it in `onChannelReady`, so a single navigation lands on the message regardless of mount timing. This is the block-layer root cause behind the two-click reference/notification/mention navigation; callers no longer need to pre-seed params into the open call for correctness. Verified in-app: a reference click opens the channel and lands on the highlighted target message in one click even without the caller-side change.
+`js/app/packages/block-channel/component/NewChannelBlockAdapter.tsx` stores the handle in a signal. The navigation method uses `awaitCondition` from `core/orchestrator.tsx` to wait for it before calling `goToMessage`.
 
 ## How it was found
 
-_not recorded_
+The PR body records an in-app check that a reference click opened the channel and highlighted the target message in one action.
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

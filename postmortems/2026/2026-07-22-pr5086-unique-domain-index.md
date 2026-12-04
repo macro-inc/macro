@@ -8,7 +8,7 @@ crates:
 paths:
   - "crates/macro_db_client/migrations/20260722164812_add_unique_team_auto_join_domain_index.sql"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(teams): unique domain index
@@ -21,11 +21,11 @@ _not recorded_
 
 ## Root cause
 
-_not recorded_
+`team_auto_join_domain_idx` supported lookup but did not enforce uniqueness for non-null domains.
 
 ## Fix
 
-_not recorded_
+`20260722164812_add_unique_team_auto_join_domain_index.sql` replaces the old index with a unique partial index on `team.auto_join_domain`. A non-null domain can belong to at most one team.
 
 ## How it was found
 
@@ -33,8 +33,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

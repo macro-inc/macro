@@ -17,7 +17,7 @@ paths:
   - "apps/web/src/lib/i18n/locales/en/passwords.ts"
   - "docs/agent-guide/passwords.md"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(passwords): say when Macro can't be reached instead of a generic failure
@@ -26,21 +26,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Selecting a cached password while the app was unreachable showed a generic action failure or Username unavailable.
 
 ## Root cause
 
-When the browser couldn't reach Macro (offline, or a proxy in front of the app answering 502), selecting a password showed the generic "Could not complete this action" banner and "Username unavailable". Password, Website and Notes still rendered from the cached list, so the vault looked live and the message pointed at the item rather than the connection. The request never reached the server, so server logs had nothing.
+`queries/source.ts` grouped network and gateway failures with item errors, although basic item fields could still render from cache.
 
 ## Fix
 
-- `queries/source.ts`: `NETWORK_ERROR` (no answer, or a gateway's 502–504) maps to a new `unreachable` failure. List and folder reads map gateway statuses the same way, and `isUnreachable` recognises their thrown errors. The `passwords.username` span keeps the raw error code.
-- `primitives/vault.ts`: `unreachable()` is true when the last item request or the latest list reload got no answer. `retryConnection()` reloads the list and folders, and reselects the item so its username loads again. Reselecting also recovers, as before.
-- `components/failure-notice.tsx`: one alert component for item and draft failures, used by the detail banner and the draft form. It says "Can't reach Macro. Check your connection." for `unreachable`.
-- `components/item-detail.tsx`: the username row says the same instead of "Username unavailable".
-- `views/vault-view.tsx`: a notice with Retry above the list while Macro is unreachable, so cached rows don't pass for current.
-- A 401 still refreshes the session once and retries (now covered for username reads).
-- Docs: `docs/agent-guide/passwords.md`.
+The password source maps network failures and gateway 502–504 responses to `unreachable`. `failure-notice.tsx` explains the connection failure, and `vault.ts` retries by refreshing the list and reselecting the item.
 
 ## How it was found
 
@@ -48,11 +42,8 @@ _not recorded_
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `apps/web/src/features/passwords/tests/source.test.ts`
-- `apps/web/src/features/passwords/tests/unreachable.test.tsx`
+`apps/web/src/features/passwords/tests/source.test.ts` and `unreachable.test.tsx` cover failure classification and recovery.
 
 ## Prior art
 
-_not recorded_
+None found.

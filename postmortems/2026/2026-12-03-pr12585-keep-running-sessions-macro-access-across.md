@@ -96,7 +96,7 @@ paths:
   - "services/agent_harness_service/src/computers/wake/test.rs"
   - "services/agent_harness_service/src/lib.rs"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(macrod): keep running sessions' Macro access across reconnects
@@ -105,31 +105,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Running native sessions could lose access to MCP servers after the runtime reconnected.
 
 ## Root cause
 
-A session on a macrod machine lost its access to Macro's MCP servers once macrod reconnected (self-update, a dropped event stream, a Macro deploy) and the session was prompted again. Every external-runtime bind minted a new egress token and overwrote `agent_session.egress_token_hash`, but the native agent macrod was still running keeps the token it was launched with, so each of its Macro tool calls was refused until someone relaunched it by hand. Nothing showed the state. Task: https://macro.com/app/task/01a22e8a-e3af-733c-ab42-e08519528611
+Binding minted a new egress token and replaced the stored hash while the native process kept its launch credential.
 
 ## Fix
 
-```
-harness (bind of an external session)            macrod herdr-acp
-  ── _session/credential {sessionId} ──────────────▶  agent still runs? → token it was launched with
-  ◀── {token} | {} ─────────────────────────────────
-  hash(token) == stored hash (constant time)?
-     yes → egress.restore(token)   (nothing minted or stored)
-     no  → egress.provision + store hash, clear stale mark
-  ── session/load {mcpServers} ────────────────────▶  running agent's token ≠ new one → stale
-  ◀── _session/credential_stale {stale} ────────────  (after the load's response)
-  agent_session.runtime_credential_stale ← stale
-                                                     next Macro prompt, agent idle:
-                                                       /exit (or /quit), resume with new config,
-                                                       then type the prompt
-  ◀── _session/credential_stale {false} ────────────
-```
-
-The request is asked only of a runtime whose `initialize` advertised `agentCapabilities._meta["macro.dev/sessionCredential"]`, so older macrod (and non-Herdr ACP runtimes) keep today's behaviour. An older service never asks; new macrod then sees a different token on load and relaunches the agent before the next prompt.
+Ask the runtime for the running session's credential and reuse it when its hash matches. Record and display stale credential state and let the worker relaunch a stale idle session before the next prompt.
 
 ## How it was found
 
@@ -137,8 +121,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+Add credential protocol tests, session persistence coverage, and native credential recovery tests in `coding_agent_worker/src/herdr/acp_agent/credential/test.rs`.
 
 ## Prior art
 
-_not recorded_
+None found.

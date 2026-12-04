@@ -30,7 +30,7 @@ paths:
   - "apps/web/src/lib/queries/storage/databases.ts"
   - "docs/AGENT_GUIDE/databases.md"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(databases): consolidate UI ops and synchronize created schema
@@ -43,17 +43,11 @@ _not recorded_
 
 ## Root cause
 
-_not recorded_
+Database table and column helpers replayed operations into the cache separately from the shared commit path. Newly created schema could be needed by the UI before the catalog refresh landed.
 
 ## Fix
 
-Table and column mutations now use `applyDatabaseOps` directly, removing the separate operation-to-cache replay layer and redundant mutation helpers. The shared path publishes commits, advances cached versions, and refreshes the affected catalog.
-
-Ordinary edits return after commit. New columns and standalone option creation wait for their catalog data so header focus and board creation can safely use it. Cell writes that mint options refresh in the background, and view edits/card moves avoid redundant catalog reads. A failed refresh never reports a committed write as failed.
-
-UI workflows retain optimistic names, column order, and deletions. Refused writes restore the previous state when no newer update has intervened.
-
-Validation: affected frontend suites, full TypeScript, `just check`, five review categories, and Chromium workflows passed. Latest cache/row/view regression run: 56 tests. Browser coverage includes delayed catalog refresh, table rename/delete, and new-column focus; network transports were mocked. Follow-up to #7353.
+Route mutations through `applyDatabaseOps` in `lib/queries/storage/databases.ts` and publish commits and versions there. Wait for catalog data for new columns and standalone options, while retaining optimistic UI and version-aware rollback.
 
 ## How it was found
 
@@ -61,19 +55,8 @@ _not recorded_
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `apps/web/src/features/block-database/component/AddColumnMenu.test.tsx`
-- `apps/web/src/features/block-database/component/TableTabs.test.tsx`
-- `apps/web/src/features/block-database/queries/column-schema.test.ts`
-- `apps/web/src/features/block-database/queries/columns.test.ts`
-- `apps/web/src/features/block-database/queries/rename-column.test.ts`
-- `apps/web/src/features/block-database/queries/rename-table.test.ts`
-- `apps/web/src/features/block-database/queries/reorder-tables.test.ts`
-- `apps/web/src/features/block-database/queries/table-rows.test.tsx`
-- `apps/web/src/features/block-database/queries/views.test.ts`
-- `apps/web/src/lib/queries/storage/databases.test.ts`
+Update database mutation and cache tests, including `databases.test.ts`, `AddColumnMenu.test.tsx`, and `TableTabs.test.tsx`.
 
 ## Prior art
 
-_not recorded_
+- [#7353](https://github.com/macro-inc/macro/pull/7353): Earlier database mutation and synchronization work followed up by this change.

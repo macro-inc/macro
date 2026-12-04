@@ -8,7 +8,7 @@ crates:
 paths:
   - "apps/web/tauri/src-tauri/src/desktop_update/desktop/download.rs"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(desktop): flush the kept update bytes before a failed download returns
@@ -17,33 +17,24 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+An interrupted native update download could return before its partial file contained received bytes.
 
 ## Root cause
 
-`Store::fetch` writes each chunk with tokio's `File::write_all`. That call hands the chunk to a blocking-pool write and returns before the bytes reach the disk. When the response failed mid-transfer, the `?` returned and dropped the file with that write still running; only the success path called `sync_all`. A caller reading `download.partial` right after the error could find it empty.
-
-`a_failed_transfer_keeps_its_bytes_for_the_next_attempt` reads the file immediately, so it failed intermittently in `Desktop app / Test on Linux` with `left: ""` vs `right: "Macro upda"`.
+The chunk error returned through `?` while Tokio still had a file write on its blocking pool. Only the successful transfer reached a sync.
 
 ## Fix
 
-On a chunk error, flush the file before returning the error, so the bytes the transfer received are on disk when `download` returns. The test then no longer depends on how fast the blocking pool runs.
-
-Stress check, full `app` lib tests beside 24 busy loops in a 600% CPU systemd scope:
-
-| | runs | failures |
-| --- | --- | --- |
-| before | 200 | 4 (all this test, same assert) |
-| after | 600 | 0 |
+Handle chunk errors explicitly in `desktop_update/desktop/download.rs` and flush the file before returning the transfer error. Log a flush failure without replacing that original error.
 
 ## How it was found
 
-_not recorded_
+The existing partial-download test failed intermittently in Linux desktop CI when it immediately read an empty file.
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

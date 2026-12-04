@@ -16,7 +16,7 @@ paths:
   - "crates/coding_agent_worker/src/herdr/mcp.rs"
   - "crates/coding_agent_worker/src/herdr/mcp/test.rs"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(macrod): harden native controls and configure Codex MCP
@@ -25,23 +25,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Native session controls could send duplicate keys or act on stale permission prompts. A remote model change could appear to succeed without confirmation.
 
 ## Root cause
 
-_not recorded_
+The worker retried unconfirmed submissions and did not consistently validate the visible native dialog and state generation before acting.
 
 ## Fix
 
-Native sessions now reject unconfirmed submissions, avoid duplicate Enter/control-C input, and forward only recognized permission dialogs after rechecking their state. Model changes after launch direct users to the native session instead of pretending to change it remotely.
-
-Codex receives Macro HTTP and stdio MCP servers through native configuration with private credential files; credentials are kept out of command arguments. Claude uses the same private storage. Herdr commands have bounded timeouts.
-
-Validation: all 131 coding_agent_worker tests passed, including stale permission guards, MCP configuration and secret handling, and idle submission timeout. Scoped `just check` passed. Installed Codex accepted the generated HTTP MCP configuration.
-
-Stack: follows #7364 (session recovery), above #7363, #7362, #7361 and Wolf's #7075. Review this diff against its base branch. Native Herdr input remains best-effort because its API has no atomic conditional send.
-
-Next layer: #7366. Complete stack and validation notes: #7366.
+Reject unconfirmed submission and model changes to running sessions. Recheck recognized approval dialogs in the Herdr controls, bound calls with timeouts, and use native MCP configuration with private credential storage.
 
 ## How it was found
 
@@ -49,8 +41,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+Cover native input, stale prompts, and MCP settings in `crates/coding_agent_worker/src/herdr/acp_agent/test.rs`, `controls/test.rs`, and `mcp/test.rs`.
 
 ## Prior art
 
-_not recorded_
+None found.

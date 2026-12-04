@@ -14,7 +14,7 @@ paths:
   - "apps/web/src/features/drive-view/views/drive-layout.tsx"
   - "docs/AGENT_GUIDE/surfaces.md"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(drive): hide broken search and add ctx menus
@@ -23,7 +23,7 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+The Drive view exposed a broken search control and lacked folder context actions.
 
 ## Root cause
 
@@ -31,7 +31,7 @@ _not recorded_
 
 ## Fix
 
-_not recorded_
+Hide the search control and add folder context actions in the Drive navigation and folder tree components. Extend `SidebarOpenInSplitMenu` in `sidebar.tsx` with view-owned navigation callbacks and additional actions.
 
 ## How it was found
 
@@ -39,8 +39,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

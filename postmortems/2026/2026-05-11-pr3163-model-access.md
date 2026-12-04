@@ -7,7 +7,7 @@ crates: []
 paths:
   - "rust/cloud-storage/document_cognition_service/src/api/stream/chat_message.rs"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix model access
@@ -16,15 +16,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Chat streaming used the hardcoded model instead of the caller-selected model.
 
 ## Root cause
 
-_not recorded_
+`stream_and_save_message` shadowed its model argument with `Model::Claude45Haiku`.
 
 ## Fix
 
-_not recorded_
+`rust/cloud-storage/document_cognition_service/src/api/stream/chat_message.rs` removes the local model assignment. The stream uses the model passed to the function.
 
 ## How it was found
 
@@ -32,8 +32,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

@@ -25,7 +25,7 @@ paths:
   - "packages/lexical-core/generated/dynamic-ui.ts"
   - "packages/sdk/generated/agent-fold/index.ts"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(dynamic-ui): show channel messages in timelines instead of No Access
@@ -34,37 +34,24 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Agent-presented timeline entries linked to channel messages showed “No Access” even for channel members.
 
 ## Root cause
 
-A timeline an agent presented showed "No Access" under every event that pointed at a channel message.
+A timeline reference carried the message ID without a channel ID. The generic item preview could not fetch a channel message from that reference.
 
 ## Fix
 
-A view's entity ref can now carry `channelId`, and presenting a view refuses a `channel_message` or `channel_thread` ref without it. The timeline shows such a ref as its channel and opens it at the message, and leaves out any entity it cannot load instead of showing No Access.
+Require a channel ID for channel message and thread timeline references in `crates/dynamic_ui`. Resolve those references through the channel preview and navigate to the message, omitting unresolved chips.
 
 ## How it was found
 
-_not recorded_
+A reported timeline screenshot showed the unavailable chips for channels the viewer could access.
 
 ## Prevention
 
-- `dynamic_ui` tests: a channel message with its channel decodes and round-trips; a timeline ref without it is refused with its place (list refs are not checked: a list shows a message ref as unavailable either way); the problem never repeats view content; schema snapshot updated, with doc comments saying a `channel` ref takes a channel id.
-- `previewEntity` tests (pure): a channel message renders as its channel preview with the message id; unloadable refs (no channel, `user`) render no chip. The click path (channel at the message) is checked in the browser below.
-- Regenerated specta types and tool types; `bun run type-check`, `just check`, `cargo test -p agent_fold` pass.
-- Screenshots from the web app against hosted dev, using a new gallery timeline (`/app/component/dynamic-ui`, "timeline · channel messages") with one channel-message ref that carries its channel and one that does not. Names and photos in the channel shot are masked.
-
-Before (main): both refs show "No Access".
-
-
-
-After: the ref with its channel shows the channel's chip; the ref without it shows no chip.
-
-
-
-After clicking the chip: the channel opens in a split, scrolled to that message and highlighting it.
+Add reference decode and validation cases in `crates/dynamic_ui/src/test.rs` and preview resolution cases in `features/dynamic-ui/core/preview-entity.test.ts`.
 
 ## Prior art
 
-_not recorded_
+None found.

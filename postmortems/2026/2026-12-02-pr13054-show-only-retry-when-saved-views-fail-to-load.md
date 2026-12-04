@@ -9,7 +9,7 @@ paths:
   - "apps/web/src/features/email-view/views/email-saved-views.test.tsx"
   - "apps/web/src/features/email-view/views/email-saved-views.tsx"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(email): show only Retry when saved views fail to load
@@ -18,25 +18,24 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+When Mail's saved views failed to load, the sidebar showed both its empty card and a retry action.
 
 ## Root cause
 
-Fixes Desktop Factory issue df-59: Offline: Email Saved views shows the empty-state card and "Retry loading views" at the same time
+`EmailSavedViewRows.empty()` did not check whether the saved views query had failed.
 
 ## Fix
 
-The Saved views section's `empty()` check ignored the list's error, so a failed load (offline) drew the "Your go-to views" empty card alongside Retry. It now also requires no error, leaving Retry as the single error state.
+`email-saved-views.tsx` requires a successful empty state before showing the card. A failed load shows Retry loading views alone.
 
 ## How it was found
 
-_not recorded_
+An offline desktop reproduction and the new regression both showed the empty card beside Retry.
 
 ## Prevention
 
-- **Run after the fix (passes):** `/home/eric/state/factories/desktop-factory/log/fixes/df-59/evidence/after-unit-test.txt`: all 4 tests in `email-saved-views.test.tsx` pass, with only Retry shown on a load error
-- **Checks:** `just check`, `bun run test src/features/email-view src/features/saved-views` (55 files, 603 tests pass)
+`apps/web/src/features/email-view/views/email-saved-views.test.tsx` checks that an error shows Retry without the empty card.
 
 ## Prior art
 
-_not recorded_
+None found.

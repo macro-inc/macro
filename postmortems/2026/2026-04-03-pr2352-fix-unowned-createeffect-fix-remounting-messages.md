@@ -10,7 +10,7 @@ paths:
   - "js/app/packages/core/component/AI/component/message/AssistantMessage.tsx"
   - "js/app/packages/core/component/AI/state/createChatController.ts"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(ai): Fix unowned `createEffect` + fix remounting messages
@@ -19,16 +19,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Assistant message parts remounted during updates. Chat also set up a reactive stream effect without an owner.
 
 ## Root cause
 
-_not recorded_
+`attachStream` in `createChatController.ts` created effects without carrying the chat component's Solid owner into the attachment call. `AssistantMessage.tsx` rebuilt message parts without stable keys.
 
 ## Fix
 
-- fix crateEffect used outside of reactive context
-- fix remounting messages
+`Chat.tsx` captures its owner and passes it to `attachStream`, which runs stream setup with that owner. `AssistantMessageParts` uses stable keys, including tool-call IDs, to keep rendered parts mounted as content changes.
 
 ## How it was found
 
@@ -36,8 +35,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

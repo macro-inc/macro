@@ -24,7 +24,7 @@ paths:
   - "crates/brain_gateway/src/outbound/openai.rs"
   - "services/agent_harness_service/src/lib.rs"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(brain_gateway): meter long and cancelled answers, close request policy gaps
@@ -33,30 +33,24 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+The brain gateway could lose usage for long or canceled answers and accept request shapes outside its policy.
 
 ## Root cause
 
-Review of the OpenAI brain gateway (#12675) found answers whose usage was lost, and request shapes that slipped past its policy.
+The SSE decoder buffered full event string content before parsing usage, and canceling a non-streaming caller could end upstream reading. Request validation did not apply all checks consistently.
 
 ## Fix
 
-- The SSE usage decoder in `crates/agent` keeps only an event's structure: the text of a JSON string past 1 KiB is dropped as it streams by. A terminal event that repeats a long answer (`response.completed`) now parses for its usage instead of crossing the 1 MiB event bound and leaving the call unmetered. This applies to `MeteredHttpClient` too; it never reads content.
-- The provider call and the reading of its answer run on a task of the host's tracker. A caller that cancels a non-streaming call before its body arrives still has it metered (the read is bounded by the ten-minute drain).
-- The stream pump notices a closed caller while the provider is quiet, and treats a caller that leaves a chunk unread for five minutes as hung up: its notices go back and the rest is drained for usage.
-- OpenAI reads, including the wait for the response head, time out with the five-minute stream idle bound.
-- Untyped input items with no `role` (item references with `type` omitted or null) are refused, and the function-only tool rule also applies to the `tools` of any input item.
-- Screen notices are never put after a final `compaction_trigger`; they wait for the next request.
-- Shutdown still waits 30 s for brain tasks: the service's ECS stop timeout is 120 s, so a ten-minute drain cannot be covered; a drain cut by shutdown leaves its journal row without an outcome, as `/brain/anthropic` does.
+`metering_http.rs` bounds buffered string content while retaining the event structure needed for usage. The brain gateway tracks upstream reads through caller cancellation, applies idle deadlines, and tightens request validation.
 
 ## How it was found
 
-_not recorded_
+Review of #12675 identified missing usage and missed validation cases.
 
 ## Prevention
 
-_not recorded_
+`crates/agent/src/model/metering_http/passthrough/test.rs` and the `crates/brain_gateway/src/domain/` stream, request, and notice tests plus `inbound/axum_router/test.rs` cover those paths.
 
 ## Prior art
 
-_not recorded_
+- [#12675](https://github.com/macro-inc/macro/pull/12675): Introduced the brain gateway paths under review.

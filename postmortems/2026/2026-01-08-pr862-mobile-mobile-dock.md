@@ -10,7 +10,7 @@ paths:
   - "js/app/tauri/src-tauri/README.md"
   - "js/app/tauri/src-tauri/tauri.conf.json"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix[mobile]: mobile dock
@@ -19,15 +19,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+On mobile, a dock action could change the list filter while an open item still occupied the split.
 
 ## Root cause
 
-_not recorded_
+`MobileDock` updated list state without ensuring that the active split contained `unified-list`.
 
 ## Fix
 
-_not recorded_
+`MobileDock.tsx` calls `ensureUnifiedList` from the dock handlers to replace other split content before the filter changes. `index.html` uses dynamic viewport height for the app root, and `tauri.conf.json` switches the dev and build hooks to the matching `just` recipes.
 
 ## How it was found
 
@@ -35,8 +35,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

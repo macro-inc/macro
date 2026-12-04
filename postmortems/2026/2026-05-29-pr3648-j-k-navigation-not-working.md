@@ -7,7 +7,7 @@ crates: []
 paths:
   - "js/app/packages/block-project/component/Block.tsx"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(projects): j/k navigation not working
@@ -16,17 +16,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+The J and K navigation shortcuts did not work in the project view.
 
 ## Root cause
 
-_not recorded_
+`block-project/component/Block.tsx` attached a second hotkey scope to an element already scoped by the block system.
 
 ## Fix
 
-The custom scope creation/attachment was breaking because the block already setup a hotkey scope for that element. So, we just switch to use the scope exposed by the block system instead of creating a custom one. 
-
-Note: this does not solve the issue of j/k navigation not working when the split element is focused. That requires a different solution that accounts for the project block being shown in preview panel.
+Remove the custom scope attachment and pass `blockHotkeyScopeSignal.get()` to the project content. Its navigation handlers use the scope the block container already registered.
 
 ## How it was found
 
@@ -34,8 +32,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

@@ -11,7 +11,7 @@ paths:
   - "apps/web/src/features/next-soup/soup-view/use-soup-view-hotkeys.ts"
   - "docs/agent-guide/search.md"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(search): read further on Enter at Search further instead of opening a result
@@ -20,15 +20,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Pressing Enter on the focused Search further button could open the highlighted result instead of loading more matches.
 
 ## Root cause
 
-_not recorded_
+The list's capture-phase hotkey claimed Enter because the button did not declare that it owns the key.
 
 ## Fix
 
-Tabbing to **No matches in the next pages. Search further** in the Search view and pressing Enter opened the highlighted first result in the Search pane instead of reading further: the list's Enter hotkey runs during capture and yields only to buttons marked `data-owns-enter`. The button now carries that marker, as Search's **Show more chats** button does, so Enter reads on like Space and a click. Shift+Enter never made that check, so on any button marked this way (Search further, Show more chats, Clear search, a CRM sort header) it opened the highlighted row in a new split; it now leaves the button its key too.
+`search-further.tsx` marks the button with `data-owns-enter`. `use-soup-view-hotkeys.ts` yields to marked native controls.
 
 ## How it was found
 
@@ -36,10 +36,8 @@ _not recorded_
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `apps/web/src/features/next-soup/soup-view/use-soup-view-hotkeys.test.ts`
+`apps/web/src/features/next-soup/soup-view/use-soup-view-hotkeys.test.ts` covers Enter on the button.
 
 ## Prior art
 
-_not recorded_
+None found.

@@ -8,7 +8,7 @@ crates:
 paths:
   - "apps/web/src/features/channel/CreateChannelModal.tsx"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix: 1p trigger on channel name
@@ -17,15 +17,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+A password manager could activate on the new-channel name field.
 
 ## Root cause
 
-_not recorded_
+The name input in `channel/CreateChannelModal.tsx` had no autocomplete or password-manager suppression attributes.
 
 ## Fix
 
-_not recorded_
+The field adds `autocomplete="off"` and `data-1p-ignore`. Those attributes identify it as a field to skip.
 
 ## How it was found
 
@@ -33,8 +33,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

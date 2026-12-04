@@ -13,7 +13,7 @@ paths:
   - "js/app/packages/app/component/interactive-onboarding/lessons/email-invite.tsx"
   - "js/app/packages/app/component/interactive-onboarding/lessons/welcome.tsx"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(onboarding): fix mobile layout, skip on touch, add referral hint
@@ -22,15 +22,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Onboarding needed a touch layout and a way past keyboard-driven lessons on touch devices. The invite dialog did not explain the referral benefit.
 
 ## Root cause
 
-_not recorded_
+The keyboard-oriented onboarding layout and steps in `InteractiveOnboarding.tsx` were used on touch devices.
 
 ## Fix
 
-_not recorded_
+Use a single-column touch layout and adjust touch progression in `js/app/packages/app/component/interactive-onboarding/InteractiveOnboarding.tsx`. Add referral information and invitation controls in `js/app/packages/app/component/app-sidebar/invite-modal.tsx`.
 
 ## How it was found
 
@@ -38,8 +38,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

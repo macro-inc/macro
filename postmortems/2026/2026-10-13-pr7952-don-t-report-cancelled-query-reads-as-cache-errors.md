@@ -11,7 +11,7 @@ paths:
   - "apps/web/src/lib/graphql-cache/exchange/normalized-cache-exchange.test.ts"
   - "apps/web/src/lib/graphql-cache/exchange/normalized-cache-exchange.ts"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(cache): don't report cancelled query reads as cache errors
@@ -20,29 +20,24 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Ordinary GraphQL cache cancellations produced console and telemetry errors saying the query read was invalidated.
 
 ## Root cause
 
-_not recorded_
+Teardown or cache clearing dropped the read cursor. The normalized cache exchange reported the resulting throw before checking whether the read was still current.
 
 ## Fix
 
-- `document-query-reader.ts` throws a typed `QueryReadInvalidatedError`, in the same style as `CacheNavigationError`.
-- `normalized-cache-exchange.ts` skips reporting that error at the four document-read call sites: `readThenRoute`, `emitWatchedQuery`, `emitAffectedWhileNetworkBound`, and the reread after a network result is written.
-- Real cache errors on stale reads still report. That's why this uses a typed error instead of moving the `isCurrentRead()` check ahead of `onCacheError`.
+Give invalidated reads their own `QueryReadInvalidatedError` in `document-query-reader.ts` and suppress it in `normalized-cache-exchange.ts` when the operation has been canceled.
 
 ## How it was found
 
-_not recorded_
+The PR body records the console message and about 1,000 matching telemetry events per day.
 
 ## Prevention
 
-- New exchange tests cover a read cancelled by teardown, a read cancelled by a generation change, and a watched reread cancelled by teardown. All three fail on main, reporting `QueryReadInvalidatedError`, and pass with this change.
-- vitest for `src/lib/graphql-cache`, `src/lib/service-clients/service-storage` and `src/lib/urql-solid`: 1064 passed.
-- `just check` and `bun run check` (tsc, cache schema checks, biome) pass.
-- Not checked in a browser. The change only affects console and telemetry output, and the race depends on timing during page load. After deploy, the PostHog log count for this message should drop to zero.
+`document-query-reader.test.ts` and `normalized-cache-exchange.test.ts` exercise invalidation and cancellation without error reporting.
 
 ## Prior art
 
-_not recorded_
+- [#7512](https://github.com/macro-inc/macro/pull/7512): introduced the read path associated with the new cancellation telemetry.

@@ -14,7 +14,7 @@ paths:
   - "crates/crm/src/outbound/companies_repo/test/email_privacy/thread_exclusions.rs"
   - "crates/crm/src/outbound/companies_repo/test/population_scans.rs"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(crm): scan a contact's mail history once per population
@@ -23,47 +23,24 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+CRM contact population repeatedly hit a 15-second statement timeout in a large mailbox during backfill.
 
 ## Root cause
 
-When a large team's CRM population ran against a mailbox in the middle of a
-backfill, the CRM eligibility check hit its 15-second statement cap over and
-over, and that team's contacts stopped filling in. All the timeouts came from
-one large mailbox, and all of them were in `may_contribute_contact`, the
-precheck in `CrmServiceImpl::populate_contact`. None were in the population
-transaction.
-
-Email sync queues one population job per message and address, so a busy
-correspondent gets a job for every message. Each job ran the full
-address-history scan (`interactions.sql`) as its precheck. Only then did it reach
-`populate_changes_nothing`, which skips a job whose message the stored contact
-already covers, and most jobs stop there. A job that did write then ran the same
-scan a second time inside its transaction. The scan's cost follows the address's
-whole history in the mailbox: on a 443k-message mailbox seeded locally, the
-heaviest correspondent's scan read 726k buffers (1.0 s warm, 65k block reads
-cold).
+In `CrmServiceImpl::populate_contact`, `may_contribute_contact` ran the full history scan before the no-op check. A job that wrote then ran the scan again in its transaction.
 
 ## Fix
 
-```
-before: admission + full scan  -> generic/own-domain checks -> no-op check -> tx: full scan -> write
-after:  admission              -> generic/own-domain checks -> no-op check -> tx: full scan -> write
-```
-
-The precheck keeps its documented job: admission before metadata enrichment or
-ingestion, meaning a live primary mailbox, membership, consent and the domain
-block. It no longer reads message history. The history scan runs once, inside
-the population transaction, after the checks that can skip the job.
+Make the precheck admission-only in the CRM email privacy code. Skip already-covered jobs before reading message history, and scan once inside the population transaction.
 
 ## How it was found
 
-_not recorded_
+Timeouts were isolated to the admission path for one mailbox, and a large fixture measured the per-contact scan cost.
 
 ## Prevention
 
-_not recorded_
+Add `companies_repo/test/population_scans.rs` and update thread exclusion repository tests.
 
 ## Prior art
 
-_not recorded_
+- [#11481](https://github.com/macro-inc/macro/pull/11481): Earlier change to where the population history scan ran relative to locking.

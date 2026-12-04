@@ -29,7 +29,7 @@ paths:
   - "apps/web/src/lib/service-clients/service-agent-harness/client.ts"
   - "docs/AGENT_GUIDE/ai-chat.md"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(agents): share session rows and PR chips across Home and sidebar
@@ -42,11 +42,11 @@ _not recorded_
 
 ## Root cause
 
-_not recorded_
+Home and the Agents sidebar used separate session row implementations.
 
 ## Fix
 
-Share agent rows between Home and the Agents sidebar with linked PR status chips and the coding icon.
+Use `AgentSessionListItem` in both places. The shared row includes the coding icon and linked pull request status chips.
 
 ## How it was found
 
@@ -54,16 +54,8 @@ _not recorded_
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `apps/web/src/features/agents-view/components/AgentsSidebar.test.tsx`
-- `apps/web/src/features/agents-view/core/roster.test.ts`
-- `apps/web/src/features/agents-view/queries/composer-models.test.ts`
-- `apps/web/src/features/agents-view/views/NewChatPage.test.tsx`
-- `apps/web/src/features/block-agent/context/resolve-session-id.test.ts`
-- `apps/web/src/features/inbox-view/components/home-press.test.tsx`
-- `apps/web/src/lib/service-clients/service-agent-harness/client.test.ts`
+Updated shared-row coverage in `AgentsSidebar.test.tsx` and `NewChatPage.test.tsx`.
 
 ## Prior art
 
-_not recorded_
+None found.

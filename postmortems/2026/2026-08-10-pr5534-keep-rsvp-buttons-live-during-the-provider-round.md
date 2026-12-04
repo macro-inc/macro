@@ -10,7 +10,7 @@ paths:
   - "apps/web/src/lib/queries/calendar/mutations.ts"
   - "apps/web/src/lib/queries/calendar/tests/mutations.test.tsx"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(calendar): keep rsvp buttons live during the provider round trip
@@ -19,15 +19,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Calendar RSVP buttons became unavailable during provider writes. Overlapping responses could also be rolled back or refreshed out of order.
 
 ## Root cause
 
-_not recorded_
+`EventRsvpSection` disabled actions while pending, and the mutation code used shared rollback and refresh behavior that did not track the current writer per occurrence.
 
 ## Fix
 
-calendar rsvp buttons now stay live: rollbacks are field-granular so an older failed RSVP can't clobber a newer one, and only the last in-flight RSVP settle refetches so an earlier settle can't revert a later optimistic state.
+`EventRsvpSection.tsx` leaves RSVP controls enabled. `apps/web/src/lib/queries/calendar/mutations.ts` rolls back only occurrences still owned by the failing mutation and refetches when the final in-flight RSVP settles.
 
 ## How it was found
 
@@ -35,10 +35,8 @@ _not recorded_
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `apps/web/src/lib/queries/calendar/tests/mutations.test.tsx`
+`apps/web/src/lib/queries/calendar/tests/mutations.test.tsx` adds controlled overlapping RSVP results to exercise optimistic response ordering.
 
 ## Prior art
 
-_not recorded_
+- [#5533](https://github.com/macro-inc/macro/pull/5533): Earlier correction to per-occurrence RSVP state and response scope.

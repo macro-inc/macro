@@ -17,7 +17,7 @@ paths:
   - "apps/web/src/features/reminders/ReminderComposerModal.tsx"
   - "apps/web/src/lib/core/hotkey/tokens.ts"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix: move reminders from sidebar to inbox
@@ -26,15 +26,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Scheduled reminders were accessed through their own sidebar entry.
 
 ## Root cause
 
-_not recorded_
+`sidebar.tsx` exposed a dedicated Reminders link, and Inbox had no equivalent tab.
 
 ## Fix
 
-Reminders now live in Inbox -> Reminders
+The sidebar removes the Reminders link. `soup-filter-presets.ts` adds an Inbox tab for scheduled reminders, and the view gates it behind the reminders flag. `make-mark-done-action.ts` allows cancellation from that tab.
 
 ## How it was found
 
@@ -42,8 +42,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

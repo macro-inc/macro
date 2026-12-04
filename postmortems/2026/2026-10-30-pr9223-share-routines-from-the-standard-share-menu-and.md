@@ -31,7 +31,7 @@ paths:
   - "apps/web/src/lib/core/component/TopBar/ShareDialogFrame.tsx"
   - "docs/agent-guide/navigation.md"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(routines): share routines from the standard Share menu and by mention
@@ -40,35 +40,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Sharing a routine required filling a separate template dialog, and its owner could not share it through a channel mention.
 
 ## Root cause
 
-Sharing a routine opened its own dialog that looked nothing like the app's
-other Share menus. Before anything could be sent, it made the owner
-configure a template: a "People get a template, not your routine" notice, a
-description, and a per-reference "What changes for each person" form. Owners
-also couldn't share a routine the way they share anything else, by
-mentioning it in a channel.
+Routine sharing exposed template construction directly and omitted routine items from the mention picker.
 
 ## Fix
 
-A routine still runs as its owner, so what people receive is a template
-(the existing backend snapshot). Publishing it is now implicit and uses
-defaults:
-
-```
-Share dialog: Share / Copy Link ─┐
-                                 ├─> publishRoutineTemplate(id)
-Channel a teammate: pick own routine ─┘     fetch routine + current template
-                                       PUT template (owner's mention + time zone
-                                       fill in as the activator; others shared;
-                                       fills an earlier template chose are kept)
-                                    └─> send mention / copy link / insert chip
-```
-
-The message renders the existing template card, so channel members can
-**Activate for me**.
+Use the standard Share menu and publish the routine template from its references and defaults through `templateShareBody`. Allow the owner to select a routine in a channel composer and share the template through the mention flow.
 
 ## How it was found
 
@@ -76,13 +56,8 @@ _not recorded_
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `apps/web/src/features/routines/core/template.test.ts`
-- `apps/web/src/features/routines/routine-detail.test.tsx`
-- `apps/web/src/lib/core/component/ForwardToChannel.test.tsx`
-- `apps/web/src/lib/core/component/LexicalMarkdown/component/menu/MentionsMenu/MentionsMenu.test.tsx`
+Update template, routine detail, forwarding and mention coverage in `template.test.ts`, `routine-detail.test.tsx`, `ForwardToChannel.test.tsx` and `MentionsMenu.test.tsx`.
 
 ## Prior art
 
-_not recorded_
+- [#9141](https://github.com/macro-inc/macro/pull/9141): Earlier feature gate for routine template sharing.

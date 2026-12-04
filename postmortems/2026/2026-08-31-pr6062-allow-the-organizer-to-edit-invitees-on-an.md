@@ -17,7 +17,7 @@ paths:
   - "crates/calendar_events/src/domain/service/test.rs"
   - "crates/calendar_events/src/outbound/pg.rs"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(calendar): allow the organizer to edit invitees on an existing event
@@ -26,15 +26,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Organizers could not change the invitees of an existing calendar event.
 
 ## Root cause
 
-_not recorded_
+The edit composer disabled guests and omitted them from updates. A replacement attendee list would also discard omitted RSVP and optional fields.
 
 ## Fix
 
-The event edit composer hard-disabled the guests pill and never sent attendees on update, so invitees couldn't be changed after an event was created. This enables the guests pill for the event's organizer — read-only events and non-organizers stay read-only, since the replacement list is seeded without the viewer-as-guest and would otherwise drop them — and sends the attendee list on update only when it changed. Because a replacement attendee list drops omitted guests' RSVP and optional state (Google reads an omitted responseStatus as needs_action), update_event now carries each retained guest's stored response_status and is_optional forward before writing through to the provider.
+Allow organizer guest edits and send the attendee list only when changed. In `crates/calendar_events/src/domain/mutations/`, carry forward retained attendees' stored response and optional status before saving.
 
 ## How it was found
 
@@ -42,10 +42,8 @@ _not recorded_
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `apps/web/src/features/calendar/utils/event-guest-editing.test.ts`
+Cover guest editing in `apps/web/src/features/calendar/utils/event-guest-editing.test.ts` and attendee persistence in the calendar mutations and service tests.
 
 ## Prior art
 
-_not recorded_
+None found.

@@ -7,7 +7,7 @@ crates: []
 paths:
   - "js/app/tauri/src-tauri/src/lib.rs"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix[tauri]: sync service
@@ -24,7 +24,7 @@ _not recorded_
 
 ## Fix
 
-_not recorded_
+In Tauri's `merge_header_callback`, set the Origin header for requests to the sync worker. Use the development or production app origin according to the build.
 
 ## How it was found
 
@@ -32,8 +32,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

@@ -32,7 +32,7 @@ paths:
   - "apps/web/src/lib/core/constant/stackingContext.ts"
   - "apps/web/tailwind-plugins/zIndex.ts"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix: stacking context golden path
@@ -45,11 +45,11 @@ _not recorded_
 
 ## Root cause
 
-_not recorded_
+The application defined z-index values in both `index.css` and `stackingContext.ts`.
 
 ## Fix
 
-We were defining z-indices both in `index.css` and in `stackingContext.ts`. Now we only use `index.css`.
+Centralize layer values in `index.css` and switch split chrome, headers, and overlay components to use the corresponding CSS classes. Remove the TypeScript layer definitions.
 
 ## How it was found
 
@@ -57,8 +57,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

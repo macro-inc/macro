@@ -13,7 +13,7 @@ paths:
   - "apps/web/src/lib/core/component/Resize/solver.ts"
   - "apps/web/src/lib/core/component/Resize/types.ts"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix: resize solver in the age of preview splits
@@ -22,15 +22,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+A document beside a two-panel preview pair received about one third of the available space. Opening or closing previews also shifted unrelated splits.
 
 ## Root cause
 
-_not recorded_
+The resize solver allocated shares per panel, counting a preview controller and viewer as two independent units.
 
 ## Fix
 
-_not recorded_
+Pass the controller ID as `shareGroup` for both preview panels in `SplitLayout.tsx`. Allocate and redistribute by group in `Resize/solver.ts` so a preview can split the controller's existing footprint.
 
 ## How it was found
 
@@ -38,10 +38,8 @@ _not recorded_
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `apps/web/src/lib/core/component/Resize/solver.test.ts`
+`apps/web/src/lib/core/component/Resize/solver.test.ts` exercises grouped panel allocation and redistribution.
 
 ## Prior art
 
-_not recorded_
+None found.

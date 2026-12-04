@@ -108,7 +108,7 @@ paths:
   - "apps/web/src/features/email-view/queries/use-email-query.test.ts"
 paths_total: 169
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(email): scheduled email submission and management
@@ -117,18 +117,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Choosing a scheduled send time committed it before the composer submit action. The Scheduled tab could also fall back to Signal.
 
 ## Root cause
 
-_not recorded_
+The composer coupled selection of a time with scheduling, and the pane's tab schema omitted `scheduled`.
 
 ## Fix
 
-- Keep a chosen send time as editable local intent until the shared primary action or keyboard shortcut commits it. The clock and send controls stay icon-only, and the time sits in a bar attached below the composer (a strip along the message card for replies) with Cancel at its far edge. Touch toolbars keep an inline summary.
-- After scheduling, show a terse "Email scheduled" notice with the full send time, Undo, and View message, and preserve truthful scheduled/sent state across races and tabs.
-- List scheduled mail in the Scheduled tab through the regular email list: rows match other tabs, carry a clock badge with the send time where Drafts shows DRAFT, and open a preview whose bar cancels the schedule.
-- Add `scheduled` to the pane search-param tab schema from #6883, which otherwise reset the Scheduled tab to Signal on every click.
+The composer holds the chosen date as editable intent until submit, saves the latest draft before scheduling, and exposes cancel and undo actions. The email view includes `scheduled` in its tab schema and shows queued mail with a send-time badge.
 
 ## How it was found
 
@@ -136,29 +133,8 @@ _not recorded_
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `apps/web/src/features/email-compose/browser-test/email-schedule-layout.browser.e2e.ts`
-- `apps/web/src/features/email-compose/browser-test/fixture.tsx`
-- `apps/web/src/features/email-compose/browser-test/index.html`
-- `apps/web/src/features/email-compose/browser-test/playwright.config.ts`
-- `apps/web/src/features/email-compose/browser-test/ui-shim.ts`
-- `apps/web/src/features/email-compose/browser-test/vite.config.ts`
-- `apps/web/src/features/email-compose/components/email-date-selector.test.tsx`
-- `apps/web/src/features/email-compose/primitives/attachment-persistence.test.ts`
-- `apps/web/src/features/email-compose/primitives/compose-persistence.test.ts`
-- `apps/web/src/features/email-compose/primitives/draft-session-scenarios.test.ts`
-- `apps/web/src/features/email-compose/primitives/draft-session.test.ts`
-- `apps/web/src/features/email-compose/primitives/email-composer.test.ts`
-- `apps/web/src/features/email-compose/primitives/send-schedule.test.ts`
-- `apps/web/src/features/email-compose/queries/draft-lifecycle-source.test.tsx`
-- `apps/web/src/features/email-compose/queries/draft-lifecycle.test.ts`
-- `apps/web/src/features/email-compose/tests/capabilities.ts`
-- `apps/web/src/features/email-compose/tests/reply.ts`
-- `apps/web/src/features/email-compose/views/compose-layout.test.tsx`
-- `apps/web/src/features/email-view/email-route.test.ts`
-- `apps/web/src/features/email-view/queries/email-query.test.ts`
+`use-scheduled-email-source.test.ts`, `queries/email/scheduled.test.ts`, and the scheduled email domain tests cover source and delivery behavior.
 
 ## Prior art
 
-_not recorded_
+- [#6883](https://github.com/macro-inc/macro/pull/6883): Added the pane search-parameter schema that omitted the Scheduled tab.

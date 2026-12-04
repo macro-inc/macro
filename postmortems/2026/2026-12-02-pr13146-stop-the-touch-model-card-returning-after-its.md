@@ -12,7 +12,7 @@ paths:
   - "apps/web/src/features/agents-view/browser-test/playwright.config.ts"
   - "apps/web/src/features/agents-view/views/mobile/model-selector.tsx"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(agents): stop the touch model card returning after its sheet closes
@@ -21,34 +21,24 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Closing the touch model sheet could bring back a closed card that remained visible, took focus, and ignored outside taps.
 
 ## Root cause
 
-On phones and tablets the agent model selector (MACRO-7283) didn't open and close reliably. After its sheet (opened from the card's model name or Models) closed by any route (a backdrop tap, a swipe, or picking a model), the card came back over the composer, closed but still on screen. It took focus and ignored taps outside it. Only a tap on the trigger cleared it. This happened on every sheet close, with real taps in iOS Safari on iPhone and iPad simulators and in Chromium.
+Removing the card while closing the popover left the library's animation presence in a hiding state. The detached node could not emit the event needed to finish hiding.
 
 ## Fix
 
-The touch selector shows a Kobalte popover card. When the sheet opens, the card is replaced by it. The card was wrapped in our own `<Show when={!sheetPresent()}>`, so opening the sheet removed the card from the DOM in the same update that set the popover's `open` to false. Kobalte's presence then measured the detached node's `animation-name` as `""` rather than `none`, decided the card was still animating out, and stayed in `hiding`. A detached node never fires `animationend`, so it never left that state. When the sheet went away, the Show mounted the card again. Kobalte still thought it was present, so it rendered it, closed but visible.
-
-```
-before: open sheet ─► Show removes card ─► presence sees close on detached node ─► "hiding" forever
-        close sheet ─► Show remounts card ─► presence still present ─► closed card on screen
-after:  forceMount; <Show when={nav.open() && !sheetPresent()}> owns mounting, presence never decides
-```
+Use `forceMount` in `views/mobile/model-selector.tsx` and mount the card portal only while `cardOpen()` is true. The app now owns when the card exists.
 
 ## How it was found
 
-_not recorded_
+Real touch interactions reproduced the stale card in iOS browser simulators and Chromium.
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `apps/web/src/features/agents-view/browser-test/model-selector.touch.browser.e2e.ts`
-- `apps/web/src/features/agents-view/browser-test/new-conversation.tsx`
-- `apps/web/src/features/agents-view/browser-test/playwright.config.ts`
+`apps/web/src/features/agents-view/browser-test/model-selector.touch.browser.e2e.ts` covers phone and tablet dismissal and selection paths.
 
 ## Prior art
 
-_not recorded_
+- [#12189](https://github.com/macro-inc/macro/pull/12189): It changed the same selector's focus and state restoration.

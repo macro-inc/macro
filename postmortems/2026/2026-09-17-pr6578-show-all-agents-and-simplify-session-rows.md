@@ -27,7 +27,7 @@ paths:
   - "apps/web/src/lib/service-clients/service-agent-harness/client.ts"
   - "docs/AGENT_GUIDE/ai-chat.md"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(agents): show all agents and simplify session rows
@@ -36,7 +36,7 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+The agent picker did not show every saved agent, and startup failures lacked actionable feedback.
 
 ## Root cause
 
@@ -44,7 +44,7 @@ _not recorded_
 
 ## Fix
 
-Show every saved agent with runtime model discovery, display actionable startup errors, and simplify Home and sidebar sessions with PR status icons and direct GitHub links.
+Discover model choices at runtime for every saved agent and surface startup failures. Simplify Home and sidebar session rows with PR status icons and direct PR links.
 
 ## How it was found
 
@@ -52,15 +52,8 @@ _not recorded_
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `apps/web/src/features/agents-view/components/AgentsSidebar.test.tsx`
-- `apps/web/src/features/agents-view/core/roster.test.ts`
-- `apps/web/src/features/agents-view/queries/composer-models.test.ts`
-- `apps/web/src/features/agents-view/views/NewChatPage.test.tsx`
-- `apps/web/src/features/block-agent/context/resolve-session-id.test.ts`
-- `apps/web/src/lib/service-clients/service-agent-harness/client.test.ts`
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+- [#6572](https://github.com/macro-inc/macro/pull/6572): Earlier extraction of the shared session rows and PR indicators changed here.

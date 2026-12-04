@@ -20,7 +20,7 @@ paths:
   - "rust/cloud-storage/soup/src/outbound/pg_soup_repo/expanded/dynamic.rs"
   - "rust/cloud-storage/soup/src/outbound/pg_soup_repo/expanded/tests.rs"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(soup): optimistically populate new folder + children after bulk upload
@@ -29,15 +29,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+After a bulk folder upload, the new root folder and its children could be missing from the cached list until refresh.
 
 ## Root cause
 
-_not recorded_
+The project filter fetched the project's children without the project itself, and `refetchSoupEntity` cached only the first returned item.
 
 ## Fix
 
-Adds an `include_root` flag to `ProjectFilters` so a soup query for `project_ids: [X]` can optionally include X itself in addition to its children. `refetchSoupEntity` exposes it via an `includeRoot` option and `handleFileUpload` passes `true` after a bulk folder upload so the newly created root project + its children land in the soup cache without needing a refresh. `refetchSoupEntity` also now inserts every returned item instead of only the first.
+Add `include_root` support to the project filters and pass it from `app/util/handleFileUpload.ts`. Update `refetchSoupEntity` in `normalized-cache/operations.ts` to cache every returned item.
 
 ## How it was found
 
@@ -45,11 +45,8 @@ _not recorded_
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `js/app/packages/queries/soup/normalized-cache/operations.test.ts`
-- `rust/cloud-storage/soup/src/outbound/pg_soup_repo/expanded/tests.rs`
+Update normalized cache tests in `operations.test.ts` and project filter query tests in the frecency and list Postgres adapters.
 
 ## Prior art
 
-_not recorded_
+- [#3261](https://github.com/macro-inc/macro/pull/3261): Earlier bulk-folder upload fix added the created folder to view history for mentions.

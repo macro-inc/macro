@@ -7,7 +7,7 @@ crates: []
 paths:
   - "js/app/packages/app/component/settings/Team.tsx"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(teams): hide leave button
@@ -16,15 +16,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Team settings exposed a Leave action.
 
 ## Root cause
 
-_not recorded_
+The team component rendered the action and included local state and a confirmation modal for it.
 
 ## Fix
 
-_not recorded_
+In `app/component/settings/Team.tsx`, the diff removes the Leave button and its confirmation flow. The settings panel no longer exposes team exit from that screen.
 
 ## How it was found
 
@@ -32,8 +32,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

@@ -9,7 +9,7 @@ paths:
   - "apps/web/src/features/calendar-view/components/CalendarSidebar.tsx"
   - "docs/agent-guide/calendar.md"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(calendar): decouple mini calendar navigation
@@ -18,18 +18,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Browsing mini-calendar months moved the main calendar and closed the sidebar overlay on narrow layouts.
 
 ## Root cause
 
-Browsing the mini calendar currently moves the main calendar and closes the navigation overlay in narrow panes, interrupting date navigation.
+The sidebar treated mini-calendar browsing and focus as main calendar navigation.
 
 ## Fix
 
-- Keep mini-calendar month browsing and keyboard focus independent of the main calendar.
-- Navigate the main calendar only when a day is selected, without closing the sidebar.
-- Preserve selected-day and week highlighting without resetting the browsed mini-calendar month.
-- Update the calendar walkthrough.
+Separate mini-calendar navigation in `apps/web/src/features/calendar-view/components/CalendarSidebar.tsx`. Move the main calendar on day selection and preserve sidebar state and date highlighting.
 
 ## How it was found
 
@@ -37,8 +34,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

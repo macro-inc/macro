@@ -14,7 +14,7 @@ paths:
   - "docs/agent-guide/email.md"
   - "docs/architecture/email.md"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(email-compose): leave a deleted draft before the server settles
@@ -23,42 +23,24 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Delete Draft could leave a disabled composer on screen while a save or delete was queued. The emptied thread could keep polling after returning 404.
 
 ## Root cause
 
-Delete on a standalone draft waited for the in-flight save, the local flush, and the server delete before it left. A queued write can wait out the mutation queue's request and delivery timeouts. After a pasted image left a save pending, the button greyed out and the composer stayed on screen.
-
-The queued delete removes the draft from its thread optimistically. A draft-only thread then rendered an empty "[No subject]" view while the composer still waited. That view kept polling `email/threads/<id>/operations` after the server answered 404.
-
-Depends on #8798, #8799 and #8802. This branch includes their commits until they merge.
+`createEmailComposer` waited on save, flush, and deletion before calling `goBack`. The operations query used a constant poll interval even after `NOT_FOUND`.
 
 ## Fix
 
-```text
-Before
-Delete -> pause autosave -> await save -> await flush -> await delete -> goBack
-          (each await can take minutes; the thread empties while they run)
-
-After
-Delete -> pause autosave -> goBack
-          then in the background: await save -> flush -> delete -> report a failure
-```
-
-Autosave stays paused while the draft is discarded, so disposal cannot save it again. The operations query stops polling once the last error is `NOT_FOUND`. Other errors keep the 5 second poll.
+`email-composer.ts` pauses autosave and calls `goBack` before awaiting queued work. `thread-operations.ts` stops polling on `NOT_FOUND` and retains polling for other outcomes.
 
 ## How it was found
 
-_not recorded_
+The reported scenario followed a pasted image that left a save pending.
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `apps/web/src/features/email-compose/primitives/compose-persistence.test.ts`
-- `apps/web/src/features/email-thread/email-thread-operations.test.tsx`
-- `apps/web/src/features/email-thread/views/standalone-draft-navigation.test.tsx`
+`apps/web/src/features/email-compose/primitives/compose-persistence.test.ts`, `email-thread/email-thread-operations.test.tsx`, and `email-thread/views/standalone-draft-navigation.test.tsx` cover discard and polling behavior.
 
 ## Prior art
 
-_not recorded_
+None found.

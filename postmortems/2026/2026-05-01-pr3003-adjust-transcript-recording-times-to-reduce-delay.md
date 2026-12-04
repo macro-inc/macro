@@ -17,7 +17,7 @@ paths:
   - "rust/cloud-storage/call/src/outbound/pg_call_repo.rs"
   - "rust/cloud-storage/call/src/outbound/pg_call_repo/test.rs"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(call): adjust transcript/recording times to reduce delay in playback sync
@@ -26,15 +26,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Transcript segments could be offset from their corresponding audio in a call recording.
 
 ## Root cause
 
-_not recorded_
+The recording timeline used the `egress_started` webhook time, which preceded the first audio reaching the transcription stream.
 
 ## Fix
 
-_not recorded_
+`transcriber.py` sends the first-audio timestamp for each participant with transcript segments. `pg_call_repo.rs` uses the earliest stream start to correct the recording anchor.
 
 ## How it was found
 
@@ -42,8 +42,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+`rust/cloud-storage/call/src/outbound/pg_call_repo/test.rs` updates the transcript request fixtures for the new optional stream-start timestamp.
 
 ## Prior art
 
-_not recorded_
+None found.

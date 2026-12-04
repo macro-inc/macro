@@ -11,7 +11,7 @@ paths:
   - "apps/web/src/features/block-pr/component/Block.tsx"
   - "docs/agent-guide/pull-requests.md"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(pr): match the header chip and restore preview actions
@@ -20,17 +20,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+The session pull request chip had a different edge and shadow from nearby actions. Home's pull request preview also lacked its header controls.
 
 ## Root cause
 
-The session header's pull request chip used a flat pill, so its edge and shadow did not match Share and Changes. Opening a pull request from Home also left that preview header without Share, the pull request actions, Changes, or details.
+The chip used a flat shell, and the pull request actions stayed in the detail body even when Home supplied a header.
 
 ## Fix
 
-- Render the session pull request chip, including the GitHub fallback link, in the same raised header action frame as Share and Changes.
-- Leave the linked task chip on its existing pill.
-- Portal the pull request preview's Share, action, Changes, and details controls into the host header. Home's inline preview uses that header. Hosts without one keep the in-block bar.
+Render `AgentPullRequestChip` in the shared header action frame. Portal Share, pull request actions, Changes, and details into the host header when present.
 
 ## How it was found
 
@@ -38,8 +36,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

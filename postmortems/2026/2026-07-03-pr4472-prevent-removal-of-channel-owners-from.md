@@ -10,7 +10,7 @@ paths:
   - "rust/cloud-storage/channels/src/domain/service.rs"
   - "rust/cloud-storage/channels/src/domain/service/test.rs"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(channels): prevent removal of channel owners from participants
@@ -19,15 +19,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+A channel owner could be targeted for removal from the participant list.
 
 ## Root cause
 
-_not recorded_
+`remove_participants` did not check the roles of the requested participants, and the UI's eligibility check omitted the owner role.
 
 ## Fix
 
-This PR adds validation to prevent channel owners from being removed as participants. The change is implemented across both the backend service layer and frontend UI to ensure consistent behavior.
+Reject owner removal in `channels/src/domain/service.rs` before mutating the repository. `ChannelParticipantsTab` and `ParticipantsListItem` also guard the action.
 
 ## How it was found
 
@@ -35,8 +35,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+Added owner rejection and non-owner removal tests in `channels/src/domain/service/test.rs`.
 
 ## Prior art
 
-_not recorded_
+None found.

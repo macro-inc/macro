@@ -25,7 +25,7 @@ paths:
   - "services/agent_harness_service/src/external_session_requests.rs"
   - "services/agent_harness_service/src/main.rs"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(agent-sessions): start operator-run agents with a prompt from code mode
@@ -34,18 +34,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Creating an operator-run managed agent session with an initial prompt returned HTTP 422 through code mode.
 
 ## Root cause
 
-`macro.agentSessions.createManaged` answered 422 when given a prompt for an agent that runs on its operator's machine. Code mode could not start those agents with a task, while the direct `CreateAgentSession` and `DispatchCodingAgent` tools could.
+The HTTP creation path did not dispatch an initial prompt through the operator session control recipient, even though direct tools supported it.
 
 ## Fix
 
-- `POST /agent-sessions`: once the operator's runtime opens the requested session, the first prompt goes to it through the session's control path, as the owner and under the caller's prompt id. The tools deliver theirs the same way. If the prompt is refused, the create fails. A create without a prompt still sends nothing, and the composer keeps prompting through `/control`.
-- `CreateSessionState` takes the control recipient, which is the harness, wired in `agent_harness_service`.
-- `CreateAgentSession` joins `covered_by_code_sdk`, so code mode hides it next to `DispatchCodingAgent`.
-- Regenerated the `prompt` field's doc in the OpenAPI spec and in the clients generated from it.
+Wire the control recipient into `CreateSessionState` and deliver the initial prompt after the operator runtime opens the session. Mark `CreateAgentSession` as covered by the SDK in `agent_code_mode/src/domain/service.rs`.
 
 ## How it was found
 
@@ -53,8 +50,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+Update session create tests in `crates/agent_session/src/inbound/axum_router/test.rs` and code-mode tool coverage in `crates/ai_tools/src/test.rs`.
 
 ## Prior art
 
-_not recorded_
+- [#10272](https://github.com/macro-inc/macro/pull/10272): Established hiding of direct tools covered by the code-mode SDK.

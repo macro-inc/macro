@@ -89,7 +89,7 @@ paths:
   - "crates/projects/src/outbound/pg_project_repo.rs"
   - "docs/agent-guide/setup-cards.md"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(import): keep personal workspace imports owner-only
@@ -98,22 +98,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Personal workspace imports could be opened or edited through inherited link defaults, and reused folder grants could expose personal contents.
 
 ## Root cause
 
-Personal workspace import verdicts omitted team grants but retained TEAM or PUBLIC link defaults, allowing teammates with a link to open and edit personal copies. Explicit grants on reused folders could also expose personal contents across runs.
+The reviewed personal verdict omitted team grants but did not override entity link defaults or account for explicit grants on previously reused folders.
 
 ## Fix
 
-- Carry one `ImportVisibility` verdict through reviewed Notion pages, row bodies, tasks and folders, plus Linear/Jira tasks and projects. Personal writes start with link sharing off. Shared writes retain entity/team defaults even when the user has left the team since review; claims only control explicit team grants.
-- Use the common `InitialLinkShare` type for imported document, folder and project creation. Ordinary creation keeps its defaults, and tracker task team grants remain deferred until enrichment succeeds. New Notion root folders start with link sharing off.
-- Read explicit ancestor grants through Projects and redirect new personal copies to an owner-only `Notion (personal)` mirror. Persist the root and path identities across runs, check them before reuse, and serialize concurrent resolutions per user.
-- Keep personal/mixed and shared structural folders separate. Reuse legacy folders already granted team Edit, preserve grants the user removed, and report new folder separations and personal relocations. Existing structural folders are not repaired or re-shared.
-- Omit teammate assignees on Personal tasks before assignment can grant access. Persist typed TaskNotice ledger records by task ID, aggregate one count per source, and clear historical omission notices after a successful Shared retry. Notice writes leave source metadata unchanged. Shared retries restore assignees only on marked Notion tasks with that source's omission notice, preserving later assignments on other tasks; roster or assignment failures keep the source retryable.
-- Reconcile deleted-copy recreation with notice retention and generation resets. Stale-link cleanup strips obsolete claim fields without overwriting a newer reviewed visibility.
-- Cover actual writer/service/database creation and access, folder-link independence, two-run mirror reuse, concurrent resolutions, removed grants, mixed/all-shared folders, teamless verdicts and tracker enrichment ordering.
-- A Shared re-review of an incomplete data source also shares its earlier rows and source-owned folders, including direct grants for source rows relocated into the personal mirror; unrelated personal items under a common parent remain private.
+Carry `ImportVisibility` through workspace writes and use `InitialLinkShare` to disable links before personal items are inserted. Check folder grants and omit teammate assignees from personal tasks.
 
 ## How it was found
 
@@ -121,11 +114,8 @@ _not recorded_
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `crates/projects/src/domain/service/tests.rs`
-- `crates/projects/src/inbound/axum_router/tests.rs`
+Update `crates/import/src/domain/service/notion_workspace/write/database/test.rs` and the workspace run and plan repository tests for personal and shared visibility.
 
 ## Prior art
 
-_not recorded_
+None found.

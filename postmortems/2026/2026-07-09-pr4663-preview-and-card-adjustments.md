@@ -14,7 +14,7 @@ paths:
   - "js/app/packages/app/component/next-soup/soup-view/views/inbox/inbox-card-layouts.tsx"
   - "js/app/packages/app/component/next-soup/soup-view/views/inbox/utils.ts"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(inbox): preview and card adjustments
@@ -23,15 +23,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+The Soup preview button remained available in panes too narrow for a preview.
 
 ## Root cause
 
-_not recorded_
+The filter toolbar did not use the preview pane's width check when presenting the control.
 
 ## Fix
 
-_not recorded_
+`SoupFiltersBar` disables the preview button and changes its tooltip when `isWideSplitPanel` is false. The patch also adjusts inbox card and row layouts.
 
 ## How it was found
 
@@ -39,8 +39,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

@@ -7,7 +7,7 @@ crates: []
 paths:
   - "js/app/packages/service-clients/service-gql/client.ts"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix: add unauthed retry to legacy api rpc client
@@ -16,15 +16,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+A 401 from the legacy permissions RPC could fail the frontend request.
 
 ## Root cause
 
-_not recorded_
+`service-gql/client.ts` initialized headers with the RPC client and made permission requests without retrying authorization failures.
 
 ## Fix
 
-a teammate feel free to add middleware to the client gen code if you want as a follow up
+Added `withRetryOn401` around legacy permission calls. It clears cached headers and applies increasing delays before retrying errors reported as 401, up to three retries.
 
 ## How it was found
 
@@ -32,8 +32,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

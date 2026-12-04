@@ -12,7 +12,7 @@ paths:
   - "crates/email/src/outbound/mailbox_pg/test/retries.rs"
   - "docs/runbooks/outlook-sync.md"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(email): keep retrying Outlook mail through a provider outage
@@ -21,24 +21,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+A long Outlook outage could exhaust retries and abandon messages that would otherwise reconcile when the provider recovered.
 
 ## Root cause
 
-An Outlook message whose reconciliation failed 50 times was abandoned, whatever the cause (#10107). The limit exists for messages that can never succeed. During a long Microsoft Graph outage, every queued message fails with a 5xx or a timeout. After about a day of backoff they would all be abandoned, and would wait for their next change at Microsoft, a resync or a reconnect before being retried. A multi-hour Exchange Online incident is under way now, and rows queued at its start are getting close to that limit.
+The retry policy in `email/src/domain/mailbox.rs` applied the same 50-failure cap to transient provider errors and persistent failures.
 
 ## Fix
 
-```
-reconcile fails ──► message_retry(error, attempts)
-  RateLimited / CredentialsUnavailable / AuthRequired ─► own delay, claim given back             (unchanged)
-  Permanent / Forbidden ───────────────────────────────► 600 s; abandoned on the 3rd claim         (unchanged)
-  Transient (Graph 5xx or 408, request never answered) ─► 30 s doubling to 30 min; never abandoned (new)
-                                                          claim given back once the delay is 30 min
-  anything else ───────────────────────────────────────► 30 s doubling to 30 min; abandoned on the 50th claim (unchanged)
-```
-
-Once the backoff reaches its longest delay, a transient failure gives its claim back, the way throttling already does. `attempts` then stays at 6, so the row keeps waiting 30 minutes between tries and never moves toward the limit.
+Keep backing off transient provider failures. Stop counting them once the delay reaches 30 minutes, while keeping the abandonment cap for other failures.
 
 ## How it was found
 
@@ -46,8 +37,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+`email/src/domain/mailbox/test.rs` covers retry classification, and `mailbox_pg/test/retries.rs` verifies that provider outages do not abandon a queued message.
 
 ## Prior art
 
-_not recorded_
+- [#10107](https://github.com/macro-inc/macro/pull/10107): Added the abandonment policy for permanently failing Outlook messages.

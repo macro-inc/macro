@@ -19,7 +19,7 @@ paths:
   - "crates/search_service/src/api/search/calendar_event.rs"
   - "crates/search_service/src/api/search/calendar_event/test.rs"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(calendar): strip the Macro call from channel-shared search rows
@@ -28,25 +28,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Search results for a calendar event shared through a channel could expose a call join link to someone outside the meeting.
 
 ## Root cause
 
-A channel share carries no join link, but search enrichment withheld only `conference_url`. A Macro call's link travels in the event's description, which enrichment returned as stored, so `POST /dss/search` handed the join link to channel members who were never invited. #9249 closed the same leak in the mention preview.
+Search enrichment withheld the structured conference field but returned the stored description, which also contained the call information.
 
 ## Fix
 
-```
-get_calendar_events_for_search      row + holds_meeting (decided in SQL)
-        |
-construct_search_result
-        |-- holds_meeting  -> description as stored
-        `-- otherwise      -> content_without_macro_call(description)
-```
-
-A viewer holds the meeting when the row is on their calendars, or a live, non-snapshot copy of it is, owned or through a delegated inbox. Copies pair by `calendar_meeting_uid`, as the mention preview pairs them.
-
-Enrichment is the gate because it is the only one every path crosses: an id named in the `own` scope reaches a shared row too, and the web's single-entity refetch sends exactly that, so scoping the search would not have closed this.
+`get_events_for_search.rs` returns a meeting-access flag for the viewer. The search presenter strips app call details from the description for a channel-only share.
 
 ## How it was found
 
@@ -54,8 +44,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+`crates/macro_db_client/src/calendar_event/get_events_for_search/test.rs` checks meeting access, and `crates/search_service/src/api/search/calendar_event/test.rs` checks description filtering.
 
 ## Prior art
 
-_not recorded_
+- [#9249](https://github.com/macro-inc/macro/pull/9249): closed the same call-link leak in calendar mention previews.

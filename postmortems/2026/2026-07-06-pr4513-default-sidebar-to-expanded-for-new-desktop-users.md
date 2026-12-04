@@ -7,7 +7,7 @@ crates: []
 paths:
   - "js/app/packages/app/component/Layout.tsx"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix: default sidebar to expanded for new desktop users
@@ -16,15 +16,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+A new desktop user saw the icon-only sidebar on first load.
 
 ## Root cause
 
-_not recorded_
+The persisted sidebar signal in `Layout.tsx` defaulted to `slim` when local storage had no value.
 
 ## Fix
 
-New users were seeing the icon-only collapsed ("slim") sidebar on first load. The persisted `sidebar-state` signal in `js/app/packages/app/component/Layout.tsx` initialized to `'slim'` on desktop, and `makePersisted` only uses that initial value when nothing is in localStorage yet — i.e., exactly the fresh-signup case.
+Set the desktop default to `expanded`. Existing saved preferences still take precedence.
 
 ## How it was found
 
@@ -32,8 +32,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

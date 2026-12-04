@@ -15,7 +15,7 @@ paths:
   - "apps/web/src/features/email-message/image-adapter.ts"
   - "apps/web/src/features/email-message/views/email-message.tsx"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(email): link inline images when forwarding or quoting
@@ -24,17 +24,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Inline images appeared broken in forwarded email and quoted message previews.
 
 ## Root cause
 
-_not recorded_
+The composer copied original `cid:` references without the MIME parts they referred to, and removed all attachments with a Content-ID from forwarded attachments.
 
 ## Fix
 
-When the composer builds a quote (the forward embed, a quoted reply, or the quote appended at send time), each `cid:` image whose attachment has a static-file copy now points at that copy's public URL (`staticFileReferenceEndpoint`). That's the same copy the message view already uses to resolve `cid:` images, and it matches how the composer already sends images: inserted images go out as static-file links, and remote images in received mail are rehosted there before they're quoted. The images also render in the composer now; before, the forward preview showed them broken.
-
-Content-ID parsing (`normalizeContentId`, `inlineContentIds`, `staticFileIdsByContentId`) moved into `email-message/core/inline-images.ts`, so the message view, its `cid:` resolver and the composer all use the same rules.
+`prepare-email-body.ts` rewrites matching quoted inline image references to the corresponding static file URLs using shared parsing from `email-message/core/inline-images.ts`. `forwarded-attachments.ts` keeps an attachment when it was not rendered through a rewritten reference.
 
 ## How it was found
 
@@ -42,11 +40,8 @@ _not recorded_
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `apps/web/src/features/email-compose/core/forwarded-attachments.test.ts`
-- `apps/web/src/features/email-compose/primitives/prepare-email-body.test.ts`
+`apps/web/src/features/email-compose/primitives/prepare-email-body.test.ts` adds coverage for rewriting quoted inline image references.
 
 ## Prior art
 
-_not recorded_
+None found.

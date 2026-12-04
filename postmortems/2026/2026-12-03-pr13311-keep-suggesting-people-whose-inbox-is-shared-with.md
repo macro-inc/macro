@@ -17,7 +17,7 @@ paths:
   - "apps/web/src/features/next-soup/soup-view/filters-bar/searchbar-input-keys.test.tsx"
   - "docs/agent-guide/search.md"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(search): keep suggesting people whose inbox is shared with you after from:me
@@ -26,15 +26,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+After typing `from:me`, Search suggestions could omit people who had shared an inbox with the viewer.
 
 ## Root cause
 
-_not recorded_
+The completions logic used all accessible inbox addresses to deduplicate `from:me`, while the search service treats that operator as owned inboxes only.
 
 ## Fix
 
-Search's suggestions treated every inbox the person can open, shared ones included, as covered by `from:me`, so after `from:me` they left out people whose inbox someone shared with the person, while the search service reads `from:me` as only the inboxes the person owns. The suggestions now read it the same way; `inbox:` still offers every inbox, and the agent guide says so.
+`search-operator-values.ts` supplies an owned-inbox list separately. `search-operator-completions.ts` uses it for `from:me` and keeps all accessible inboxes available for `inbox:`.
 
 ## How it was found
 
@@ -42,16 +42,8 @@ _not recorded_
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `apps/web/src/features/command/mobile/MobileSearchResults.test.tsx`
-- `apps/web/src/features/command/mobile/MobileSearchStarters.test.tsx`
-- `apps/web/src/features/next-soup/core/search-operator-completions.test.ts`
-- `apps/web/src/features/next-soup/core/search-unmatched.test.ts`
-- `apps/web/src/features/next-soup/soup-view/empty-states.test.tsx`
-- `apps/web/src/features/next-soup/soup-view/filters-bar/search-operator-values.test.ts`
-- `apps/web/src/features/next-soup/soup-view/filters-bar/searchbar-input-keys.test.tsx`
+`search-operator-completions.test.ts` and `search-operator-values.test.ts` cover owned and shared inbox suggestion behavior.
 
 ## Prior art
 
-_not recorded_
+None found.

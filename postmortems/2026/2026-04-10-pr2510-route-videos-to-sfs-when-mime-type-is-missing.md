@@ -7,7 +7,7 @@ crates: []
 paths:
   - "js/app/packages/core/util/upload.ts"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(upload): route videos to SFS when MIME type is missing
@@ -16,16 +16,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Dropping a MOV video into a channel input could send it to document storage instead of static file storage when the browser supplied an empty MIME type.
 
 ## Root cause
 
-_not recorded_
+`chatRuleset` in `core/util/upload.ts` used the MIME-derived type to recognize media and did not fall back to the filename extension.
 
 ## Fix
 
-- When dragging `.mov` files from Finder into a channel input, the browser sets an empty `file.type` MIME, causing videos to upload to DSS instead of the static file service
-- Added a filename extension fallback in `chatRuleset` so image/video files always route to SFS regardless of MIME type
+`chatRuleset` extracts the filename extension and checks it against the supported image and video types. A matching extension sends the file to static storage even when the MIME check cannot classify it.
 
 ## How it was found
 
@@ -33,12 +32,8 @@ _not recorded_
 
 ## Prevention
 
-- [x] Drag a `.mov` file from Downloads into channel input → uploads as static video
-- [x] Drag a `.mp4` file from Downloads → still uploads as static video
-- [x] Paste a video from clipboard → still works
-- [x] `bun check` passes
-- [x] Existing upload tests pass
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

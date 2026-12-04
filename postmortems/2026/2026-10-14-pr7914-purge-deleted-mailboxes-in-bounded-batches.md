@@ -39,7 +39,7 @@ paths:
   - "crates/macro_db_client/migrations/20261012153820_email_links_deleting_at.up.sql"
   - "services/email_service/src/pubsub/link_manager/process.rs"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(email): purge deleted mailboxes in bounded batches
@@ -48,57 +48,24 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Mailbox deletion could run for minutes, generate WAL bursts, and block reauthentication behind a mailbox row lock.
 
 ## Root cause
 
-On the production primary, `DELETE FROM email_links WHERE id = $1` (sig `60d8d522284909c7`) was **37.9% of all write time** over the last week: 632 calls, avg 150 s, max ~93 min. It is one transaction that cascades through threads, messages, labels, recipients and attachments. That produced WAL bursts up to 59 MB/s, forced checkpoints, transactions open for up to 84 min (holding back xmin), and a row lock on `email_links` that reauth paths queued behind for minutes.
+Deleting an `email_links` row cascaded through all associated mailbox data in one transaction.
 
 ## Fix
 
-**Mark first, then purge incrementally.** `handle_delete` now starts with `mark_link_deleting` instead of `update_link_sync_status(false)`. It sets a new nullable `email_links.deleting_at` and `is_sync_active = false`; it is idempotent and doesn't rewrite an already-marked row. The rest of the teardown order is unchanged, and the old cascading delete is replaced by `purge_link`:
-
-1. **Messages, with the threads they finish.** `PurgeBatchSizes::messages` per transaction, walking the link's messages in `thread_id` order from a cursor (index range scan on `idx_email_messages_link_id_thread_id_date_asc`). Deepest children go first: `email_message_labels`, `email_message_recipients`, detach `email_attachments_sfs`, `email_attachments`, `email_scheduled_messages`, then `email_messages`. Every thread whose last message the batch removed is deleted in the same transaction, along with its `email_user_history`. A thread that continues past the batch boundary is kept until a later batch removes its last message.
-2. **Leftover threads**, `PurgeBatchSizes::threads` per batch. These are threads that never had messages, plus anything a straggling sync wrote mid-purge.
-3. **Contacts**, `PurgeBatchSizes::contacts` per batch, walking `(link_id, email_address)` (the unique index) from a cursor.
-4. **The `email_links` row last**, only if it is marked. Its cascade only has small per-link tables left (settings, gmail history, sync tokens, labels, filters, client-id mappings, CRM sources, calendar rows).
-
-**Why keyset cursors instead of a repeated `LIMIT n`.** Deleted rows stay in the index until vacuum. While any older snapshot holds back the xmin horizon (the exact condition this purge exists to fix), those entries also can't be marked dead. A repeated `SELECT … WHERE link_id = $1 LIMIT n` would rescan every entry the earlier batches deleted, so a large mailbox would cost quadratic index work. Each batch starts where the last one ended, so the total work is linear.
-
-Every batch is its own short transaction and takes `pg_advisory_xact_lock('email_link_purge:<id>')`.
-- **Rerun after a crash:** it starts from the beginning of whatever is left. Already-deleted rows are simply gone, so nothing is redone.
-- **Duplicate SQS delivery:** each batch finds nothing and the final delete affects 0 rows.
-- **Concurrent workers on the same link:** they take turns batch by batch, so they don't deadlock on shared rows. Each worker's cursor only skips rows that are already gone.
-
-Thread and user-history deletes are scoped to `link_id` too, so a batch can never touch another link's rows.
-
-**SFS rows are detached, not deleted.** `email_sfs_delete_handler` finds files to remove by looking for `attachment_id IS NULL`. Deleting those rows would leak the stored files, so the purge sets `attachment_id` to NULL, which is the same end state the FK's `SET NULL` produced before.
-
-**Sync can't resume on a link being deleted.**
-- `update_link_sync_status(true)` no longer re-enables a marked link.
--
-
-_Truncated; see [the PR](https://github.com/macro-inc/macro/pull/7914)._
+The deletion worker marks the link as deleting before purging dependent data in bounded transactions. `email_db_client/src/links/delete.rs` implements the incremental purge.
 
 ## How it was found
 
-_not recorded_
+Production database measurements showed long deletes, checkpoint pressure, and reauthentication waiting on the mailbox lock.
 
 ## Prevention
 
-New `#[sqlx::test]` DB tests in `crates/email_db_client/src/links/delete/test.rs`, using a `purge_link.sql` fixture with two mailboxes (one purged, one that must survive). Each mailbox has 10 threads × 3 messages plus an empty thread, reply chains, labels, recipients, attachments with SFS rows, history and a scheduled send:
-- `purge_removes_all_link_data_in_batches`: a full purge with tiny batches (multi-batch, partial last batch). Every per-link table ends up empty, the other mailbox is untouched, and the purged link's SFS rows are detached.
-- `purge_resumes_after_an_interrupted_run`: two message batches, then a "crash". A rerun finishes the job and reports only what it removed. A duplicate run afterwards is a no-op.
-- `message_batches_keep_a_thread_until_its_last_message_is_gone`: with a batch smaller than a thread, the thread and its history survive the first batch and are deleted by the batch that removes its last message.
-- `concurrent_purges_of_one_link_both_succeed`: two concurrent purges of the same link with different batch sizes. Both succeed, exactly one deletes the row, and nothing is double-counted.
-- `sync_does_not_resume_on_a_link_being_deleted`: after marking, neither `update_link_sync_status(true)` nor a reconnect `upsert_link` turns sync back on. Re-marking keeps the original `deleting_at`. After the purge, a reconnect creates a fresh, syncing link.
-- `purge_of_a_missing_link_is_a_no_op`.
-
-Locally, against Postgres migrated to current main: `cargo test -p email_db_client` (276 passed) and `cargo test -p email_service` (134 passed). Offline `cargo clippy -p email_db_client -p email_service --all-features -D warnings` and `just check` pass. `EXPLAIN` confirms both keyset selects are index range scans.
-
-
-<div><a href="https://cursor.com/agents/bc-4592ffb1-48c9-548a-acab-f01cc3e05deb?cursor_ref=pr_footer&cursor_cta=open_in_web"><picture><source media="(prefers-color-scheme: dark)" srcset="https://cursor.com/assets/images/open-in-web-dark.png"><source media="(prefers-color-scheme: light)" srcset="https://cursor.com/assets/images/open-in-web-light.png"></picture></a>&nbsp;<a href="https://cursor.com/background-agent?bcId=bc-4592ffb1-48c9-548a-acab-f01cc3e05deb&cursor_ref=pr_footer&cursor_cta=open_in_cursor"><picture><source media="(prefers-color-scheme: dark)" srcset="https://cursor.com/assets/images/open-in-cursor-dark.png"><source media="(prefers-color-scheme: light)" srcset="https://cursor.com/assets/images/open-in-cursor-light.png"></picture></a>&nbsp;</div>
+`crates/email_db_client/src/links/delete/test.rs` exercises mailbox purge with fixtures for the removed mailbox and an unrelated mailbox.
 
 ## Prior art
 
-_not recorded_
+None found.

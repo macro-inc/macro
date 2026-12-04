@@ -108,7 +108,7 @@ paths:
   - "apps/web/src/lib/core/component/LexicalMarkdown/component/decorator/PullRequestMention.tsx"
 paths_total: 119
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(web): close menus on copy and check standalone copy buttons in place
@@ -117,33 +117,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Copy actions showed inconsistent success toasts, including on controls that already showed a checkmark.
 
 ## Root cause
 
-Copying a link or text showed a success toast almost everywhere, in four
-different wordings ("Link copied to clipboard", "...clipboard.", "Copied link
-to clipboard", "Link copied"), even where the clicked control stays on screen.
-The header Copy Share Link button already turned into a check and still showed
-a toast on top of it. A copy item in a menu needs no confirmation at all: it
-should act like any other menu action and close the menu. Follow-up to the
-success toast audit (MACRO-7064), task MACRO-7089.
+Copy actions used the same success feedback regardless of whether they lived in a menu or remained visible after the copy.
 
 ## Fix
 
-```
-copy item in a menu or sheet ───► Dropdown.CopyItem / CopyMenuItem / copyFromMenu
-(dropdown, context menu, ⋯,        copies, menu closes, no check, no toast
- phone action sheet)
-
-copy control that stays ─────────► CopyButton / createCopyState + CopyFeedback
-on screen                          icon fades to a green check, no toast
-
-hotkey or command menu ──────────► helper keeps its toast
-                                   links say "Link copied to clipboard"
-
-every path: failures still toast; a success says "Copied" to screen readers
-```
+Menu copy items copy and dismiss the menu. Standalone controls use `CopyFeedback`, while keyboard and command-menu actions use a common toast.
 
 ## How it was found
 
@@ -151,19 +133,8 @@ _not recorded_
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `apps/web/src/components/ui/components/CopyButton.test.tsx`
-- `apps/web/src/components/ui/components/CopyMenuItem.test.tsx`
-- `apps/web/src/components/ui/components/Dropdown.test.tsx`
-- `apps/web/src/components/ui/utils/announce-copied.test.ts`
-- `apps/web/src/features/block-form/form-global-sharing.test.tsx`
-- `apps/web/src/features/crm/browser-test/member-access/workspace-adapters.tsx`
-- `apps/web/src/features/crm/browser-test/pipelines.tsx`
-- `apps/web/src/features/entity/extractors-notification/notification-copy-link.test.ts`
-- `apps/web/src/lib/core/component/ImageActions/createImageActions.test.ts`
-- `apps/web/src/lib/core/component/LexicalMarkdown/component/decorator/PullRequestMention.test.tsx`
+`apps/web/src/components/ui/components/CopyButton.test.tsx`, `CopyMenuItem.test.tsx`, and `utils/announce-copied.test.ts` cover the feedback paths.
 
 ## Prior art
 
-_not recorded_
+None found.

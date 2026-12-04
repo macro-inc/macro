@@ -33,7 +33,7 @@ paths:
   - "services/agent_harness_service/src/code_mode/connected_apps/test.rs"
   - "services/agent_harness_service/src/lib.rs"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(connected-apps): pace each account's calls and fail on unrecovered 429s
@@ -42,48 +42,24 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Connected-app calls could hit bursts of HTTP 429 responses or time out while the overall code execution still reported success.
 
 ## Root cause
 
-Code-execution programs call connected apps through
-`POST …/code-executions/{execution}/connected-apps/{kind}/{key}/calls`. A program that
-`Promise.all`s a call (or three) per item over a whole list, plus scheduled routines that start at
-the same minute, sends hundreds of calls at once through one account. Over two weeks of production
-logs, one upstream MCP endpoint answered **1,678 HTTP 429s, all with `Retry-After: 1`**: 433 in a
-single 30 s execution, which then timed out.
-
-Each 429 became a generic `isError` result ("outcome may be unknown"). Seven of the eight affected
-executions were recorded as **succeeded**, so programs that never read `isError` returned partial
-data as if it were complete. Nothing waited out `Retry-After`; rmcp lets 16 posts per pooled session
-go out at once, and nothing coordinated an account's concurrent executions.
+Concurrent calls and scheduled routines shared an upstream account without admission pacing. The egress path converted rate limits into generic tool results.
 
 ## Fix
 
-```
-program ─► harness /calls ─► egress exchange_as ─► approvals ─► BudgetedMcpTransport ─► HttpActorMcpTransport ─► upstream
-                                                                 │ lane = account + upstream URL + scope headers
-                                                                 │ ≤4 in flight, starts ≥100 ms apart
-                                                                 │ 429 → lane-wide cooldown (Retry-After + jitter), retry
-                                                                 └ no start after 25 s → RateLimited
-RateLimited ─► CodeModeError::ConnectedAppRateLimited ─► HTTP 429 + Retry-After ─► SDK throws
-```
-
-The budget wraps only `tools/call` sends, after credential resolution and owner approvals, so a call
-waiting on a person never holds a permit and a retry never asks for approval twice. Retrying is safe
-because a 429 is refused before the call runs. Lanes are in memory, **per harness instance**, so each
-replica grants its own budget. The existing `rate_limit` crate is a Redis allow/deny counter and has
-no queue or cooldown; sharing lanes across replicas would mean adding Redis, which is left as a
-follow-up.
+The budgeted MCP client paces each account, retries according to `Retry-After`, and surfaces exhausted limits as a typed 429. Code execution records unrecovered rate limits as failures.
 
 ## How it was found
 
-_not recorded_
+Production logs showed repeated upstream 429s within individual executions, including an execution that timed out.
 
 ## Prevention
 
-_not recorded_
+`crates/agent_egress/src/outbound/budgeted_mcp/test.rs` and `services/agent_harness_service/src/code_mode/connected_apps/test.rs` cover pacing and exhausted limits.
 
 ## Prior art
 
-_not recorded_
+None found.

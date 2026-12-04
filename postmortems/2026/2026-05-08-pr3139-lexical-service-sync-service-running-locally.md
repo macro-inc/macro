@@ -12,7 +12,7 @@ paths:
   - "js/lexical-service/bun.lock"
   - "js/lexical-service/package.json"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(local): lexical-service & sync-service running locally
@@ -21,16 +21,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+The local Compose stack did not correctly run the lexical and sync services.
 
 ## Root cause
 
-_not recorded_
+`docker-compose.yml` lacked the updated service wiring and built the lexical image from a context that excluded sibling packages.
 
 ## Fix
 
-- **chg(sync/dss): initialize markdown document util for dss**
-- **fix(local): run lexical and sync services locally**
+Compose includes both services in the local wiring and supplies the document permissions setting. The lexical Dockerfile uses the broader JavaScript build context to copy the lexical core and collaboration packages it needs.
 
 ## How it was found
 
@@ -38,8 +37,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

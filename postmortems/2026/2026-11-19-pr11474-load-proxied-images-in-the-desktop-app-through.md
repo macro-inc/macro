@@ -12,7 +12,7 @@ paths:
   - "apps/web/src/lib/core/util/nativeImageSrc.ts"
   - "docs/agent-guide/pull-requests.md"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(markdown): load proxied images in the desktop app through the native session
@@ -21,24 +21,32 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Screenshots in pull request descriptions and other proxied markdown images could appear
+broken in the desktop app.
 
 ## Root cause
 
-Screenshots in PR descriptions (and other remote images in markdown) show as broken in the desktop app.
+The webview image request did not carry the native HTTP jar's session cookie, so the
+authenticated proxy returned HTTP 401.
 
 ## Fix
 
-In the native apps, `MarkdownImage` now fetches image-proxy URLs through `platformFetch`, which carries the session from the native HTTP cookie jar, and shows them from a blob URL (revoked on change or unmount). The browser path is unchanged.
+`apps/web/src/lib/core/component/LexicalMarkdown/component/decorator/MarkdownImage.tsx`
+uses `createNativeImageSrc` from `apps/web/src/lib/core/util/nativeImageSrc.ts`. The
+native path fetches proxy images with `platformFetch` and displays a blob URL that it
+releases on replacement or teardown.
 
 ## How it was found
 
-_not recorded_
+The same pull request images rendered on the web, while an unauthenticated proxy request
+reproduced HTTP 401.
 
 ## Prevention
 
-Added `MarkdownImage.native.test.tsx` (native fetch → blob URL and revoke on unmount, broken-image state on a 401, public media untouched, superseded fetch aborted); it fails on main and passes here. Existing MarkdownImage, imageProxy and ImageActions tests pass; `just check` and `bun type-check` pass. Not run in a built desktop app on this Linux machine; the native transport is the same `platformFetch` path email images already use on desktop.
+`apps/web/src/lib/core/component/LexicalMarkdown/component/decorator/MarkdownImage.native.test.tsx`
+covers native fetch, blob cleanup, HTTP 401, public media, and cancellation.
 
 ## Prior art
 
-_not recorded_
+- [#8927](https://github.com/macro-inc/macro/pull/8927): Routes pull request description images through the proxy.
+- [#9309](https://github.com/macro-inc/macro/pull/9309): Also fixes session cookie delivery for proxied markdown images.

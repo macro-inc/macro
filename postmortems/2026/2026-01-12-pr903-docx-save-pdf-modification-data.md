@@ -11,7 +11,7 @@ paths:
   - "rust/cloud-storage/macro_db_client/.sqlx/query-c4d8423378131db13674490b01c0d704ba162e0b774d06525c3fbe79a4a08b23.json"
   - "rust/cloud-storage/macro_db_client/src/document/get_document.rs"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix: docx save pdf modification data
@@ -20,24 +20,24 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+An Office document converted to PDF could not retain PDF modifications.
 
 ## Root cause
 
-_not recorded_
+`save_document_handler` took a separate branch for `FileType::Docx`, and `get_full_pdf_modification_data.rs` returned empty modification data for that type.
 
 ## Fix
 
-noticed that docx files that got converted to pdf were never able to save modification data
+The save handler maps `Docx` to `Pdf` before dispatch. The read handler fetches stored PDF modifications for both file types.
 
 ## How it was found
 
-_not recorded_
+The PR body reports observing that converted documents never saved modification data.
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

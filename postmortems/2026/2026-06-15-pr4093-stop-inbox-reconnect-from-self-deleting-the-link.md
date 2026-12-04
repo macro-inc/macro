@@ -13,7 +13,7 @@ paths:
   - "rust/cloud-storage/email_service/src/util/gmail/auth.rs"
   - "rust/cloud-storage/gmail_client/src/watch.rs"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(email): stop inbox reconnect from self-deleting the link
@@ -22,15 +22,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Reconnecting a previously disconnected inbox could leave an empty inbox.
 
 ## Root cause
 
-_not recorded_
+`email_service/src/api/email/init.rs` checked the backfill limit after making the link and deleted it on `TooManyJobs`. The recent-job query also counted cancelled and failed jobs.
 
 ## Fix
 
-Reconnecting an email inbox after disconnect landed on an empty inbox. The connect rate-limit guard created the link then hard-deleted it on `TooManyJobs` (and counted the user's own cancelled jobs), so a double-fired/rate-limited reconnect destroyed the freshly created link; the check now runs before link/watch creation and excludes terminal (`Cancelled`/`Failed`) jobs. Also recover from Gmail's one-watch-per-mailbox `400` by stopping the stale leftover watch and retrying `register_watch` once.
+Check the rate limit before link and watch creation and exclude cancelled and failed jobs. Recover from a stale watch by stopping it and retrying registration once.
 
 ## How it was found
 
@@ -38,8 +38,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+`email_db_client/src/backfill/job/get/test.rs` verifies that the recent-job query excludes cancelled, failed, old, and other-user jobs.
 
 ## Prior art
 
-_not recorded_
+None found.

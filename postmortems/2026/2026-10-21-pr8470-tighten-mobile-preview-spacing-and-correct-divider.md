@@ -10,7 +10,7 @@ paths:
   - "apps/marketing/src/features/marketing/components/homepage-closing-content.css"
   - "apps/marketing/src/features/marketing/components/homepage-collaborative-doc.css"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(marketing): tighten mobile preview spacing and correct divider
@@ -19,17 +19,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+The mobile homepage showed empty fade space above its document preview links, and the blog section retained the wrong divider.
 
 ## Root cause
 
-The mobile document preview kept empty fade space above its links, and the blog divider correction retained the lower footer line instead of the final row border.
+`homepage-collaborative-doc.css` retained a 560-pixel frame after the mobile version-history band was hidden. The mobile closing styles retained the footer rule at the blog boundary.
 
 ## Fix
 
-- Shorten the mobile homepage document frame from 560px to 420px.
-- Keep the final blog-row divider and hide the adjacent footer rule on mobile.
-- Document the intended spacing and divider ownership.
+The mobile document frame is 420 pixels high. `homepage-closing-content.css` preserves the last blog row's divider and hides the adjacent footer rule.
 
 ## How it was found
 
@@ -37,8 +35,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+- [#8465](https://github.com/macro-inc/macro/pull/8465): Earlier mobile homepage demo and navigation adjustments.

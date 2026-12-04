@@ -8,7 +8,7 @@ paths:
   - "js/app/packages/block-channel/component/Channel.tsx"
   - "js/app/packages/core/directive/fileFolderDrop.ts"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix: channel drag bug
@@ -17,15 +17,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Dragging some files over a channel produced a spurious “Invalid Attachment Filetype” warning.
 
 ## Root cause
 
-_not recorded_
+In `block-channel/component/Channel.tsx`, the channel copied the file-drop directive's drag validity into the attachment warning state.
 
 ## Fix
 
-Fixes a bug in Channels where dragging certain files would generate a spurious Invalid Attachment Filetype warning. Clarified documentation in filefolderdrop
+Stop storing the drag validity in `Channel` and pass a true validity accessor to the drop UI. Clarify the validity argument in `core/directive/fileFolderDrop.ts`.
 
 ## How it was found
 
@@ -33,8 +33,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

@@ -7,7 +7,7 @@ crates: []
 paths:
   - "js/app/packages/ui/components/Button.tsx"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix: button hover styling
@@ -16,15 +16,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Custom hover classes could fail to override the shared button's default hover styles.
 
 ## Root cause
 
-_not recorded_
+`Button.tsx` used `enabled:hover` for defaults, which the class merge did not treat as conflicting with ordinary `hover` classes.
 
 ## Fix
 
-I had changed Button component styling to use `enabled:hover` which broke our tailwind-merge class over-riding. Instead using `disabled:hover:` to get the behavior that we wanted.
+`Button` uses ordinary `hover` classes so caller overrides merge with the defaults. The default variant sets `disabled:hover:bg-inherit` to handle its disabled state.
 
 ## How it was found
 
@@ -32,8 +32,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+- [#996](https://github.com/macro-inc/macro/pull/996): Addressed class composition in the shared UI components.

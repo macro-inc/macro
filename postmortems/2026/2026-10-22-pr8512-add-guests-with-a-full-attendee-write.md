@@ -69,7 +69,7 @@ paths:
   - "packages/sdk/src/entities/calendar/event.test.ts"
   - "packages/sdk/src/entities/calendar/event.ts"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(calendar): add guests with a full attendee write
@@ -78,43 +78,24 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Adding a calendar guest in development returned `409 provider_rejected`. The creation response could also have null guest policy.
 
 ## Root cause
 
-The dev check of the guest invite route failed: `POST /calendar/events/{id}/guests` (organizer, one new guest, scope all) answered `409 provider_rejected` with Google's `omittedAttendeesSpecified` ("The request specified attendees that should have been omitted"). Google's `attendeesOmitted` mode only updates attendees already on the event, so the partial patch #8491 shipped cannot add anyone. The same check showed the create response returning `guestPolicy: null`, while GraphQL and the UI treat it as always present.
+The provider's `attendeesOmitted` mode updates existing attendees only, but the invite mutation used it for additions. REST did not always supply capability data.
 
 ## Fix
 
-The invite still reads the event first, then writes the whole list instead of a partial one:
-
-```
-read the event (or the occurrence's instance)
-  gone                                   -> NotFound
-  actor neither organizes nor attends    -> NotAttendee
-  actor is a guest:
-    live policy lets guests neither modify nor invite -> GuestsCannotInvite (+ store that policy)
-    live policy hides the guest list                  -> GuestListHidden    (+ store that policy)
-drop guests Google already lists; nothing new -> refresh only
-PATCH { attendees: [every attendee Google returned, unchanged] + [new guests] } ?sendUpdates=all
-  403 -> GuestsCannotInvite (+ store invite/modify off)
-refresh the series and persist the echo
-```
+Build a full attendee write from the provider's existing attendee list and the new guests. Reject guest additions when the list is hidden, and always expose guest policy and viewer capabilities in event responses.
 
 ## How it was found
 
-_not recorded_
+A development invite request returned the provider's `omittedAttendeesSpecified` error.
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `apps/web/src/features/calendar/hooks/use-calendar-occurrence-data.test.tsx`
-- `apps/web/src/features/calendar/types.test.ts`
-- `apps/web/src/features/email-thread/calendar-invitation.test.tsx`
-- `apps/web/src/features/meetings/queries/upcoming-calendar-events.test.ts`
-- `packages/sdk/src/entities/calendar/event.test.ts`
+Add invite coverage in `calendar_events/src/domain/mutations/test/invite.rs` and `calendar_events/src/outbound/google/test.rs`, and update the calendar SDK tests.
 
 ## Prior art
 
-_not recorded_
+- [#8491](https://github.com/macro-inc/macro/pull/8491): Introduced the partial attendee write that the provider rejected for additions.

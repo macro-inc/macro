@@ -34,7 +34,7 @@ paths:
   - "packages/sdk/specs/storage.json"
   - "packages/sdk/tests/crm-email-privacy.test.ts"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(crm): point archived companies' blacklist domains at the company
@@ -43,20 +43,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Removing a team blacklist domain belonging to an archived CRM company failed with a generic resource conflict.
 
 ## Root cause
 
-Archiving a company turns its email sync off, and that lists its domains on the **Team blacklist** in CRM settings. Those rows looked like any other, but the server refuses to remove a domain while its company is archived, so an admin's **Remove** always failed with a generic **Resource conflict** toast, and nothing said why or what to do.
+The server refused removal while the company was archived, but `email-privacy.tsx` showed the normal removal action without the domain's company state.
 
 ## Fix
 
-Archived companies' domains stay on the team list by design, so this PR marks those rows and points them at the company, which is where **Restore** lives.
-
-- **Response.** The email privacy response gains `archived_team_domains`, a map from domain to company id, for the team domains that come from an archived company. Archived companies are visible only to team admins and owners, so the service leaves the map empty for members, next to where it already sets `can_remove_team_domains` by role.
-- **Rows.** For an admin, such a row says its company is archived and offers **Open company** (Restore the company first to remove this domain) instead of a **Remove** that can't work. A member's row is unchanged: members can't see archived companies and can't remove team domains. Wording follows how the app treats an archived contact whose company is archived ("Restore the company first", **Open company**).
-- **Stale lists.** A remove the server still refuses (409, for a list read before the company was archived) shows "This domain's company is archived. Restore the company first to remove this domain." instead of **Resource conflict**.
-- **Open company** opens the company in a split with the same navigation the rest of CRM uses, and closes the email sharing dialog first when it was opened from there.
+The CRM email privacy response maps those domains to archived companies for authorized administrators. The web row explains the archive and opens the company so it can be restored first.
 
 ## How it was found
 
@@ -64,14 +59,8 @@ _not recorded_
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `apps/web/src/features/crm/browser-test/privacy/preview-adapters.ts`
-- `apps/web/src/features/crm/browser-test/privacy/privacy.browser.e2e.ts`
-- `apps/web/src/features/crm/queries/email-privacy.test.ts`
-- `apps/web/src/features/crm/views/email-privacy.test.tsx`
-- `packages/sdk/tests/crm-email-privacy.test.ts`
+`apps/web/src/features/crm/views/email-privacy.test.tsx`, `apps/web/src/features/crm/browser-test/privacy/privacy.browser.e2e.ts`, and `crates/crm/src/outbound/companies_repo/test/blocked_domains.rs` cover archived-domain behavior.
 
 ## Prior art
 
-_not recorded_
+None found.

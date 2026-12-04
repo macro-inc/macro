@@ -13,7 +13,7 @@ paths:
   - "apps/web/src/features/property/component/propertyValue/PropertyTooltip.tsx"
   - "apps/web/src/features/property/extractors/PropertyTooltip.tsx"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(tasks): unlink both dates in one step and show the range in the pill's card
@@ -22,17 +22,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Unlinking a task's date range briefly showed the due date alone and reflowed the row twice. Its hover card also described only the due date.
 
 ## Root cause
 
-_not recorded_
+`InlineTaskProperties` awaited two separate property saves, and `PropertyTooltip` did not receive the pill's formatted range text.
 
 ## Fix
 
-Unlink in the hover card of a task's dates pill cleared the start date and then the due date as two saves, awaiting the first before sending the second. In between, the pill showed the due date alone, and the row reflowed twice. Now both dates read as cleared from the click and go out as one bulk save, so the pill steps from the range straight to empty with one layout change. If the save fails, the mark lifts as the cache rolls the optimistic writes back, and both dates return together.
-
-The hover card of a range pill also named only the due date (`Due Date Nov 24, 2026`). The card now reads the text the pill shows: the range, or `Nov 23 →` for a start alone, which before read "No Due Date set". `PropertyTooltip` takes the pill's `valueText` for date values; nothing else passes it, so other cards are unchanged.
+The task property UI clears both dates optimistically and sends one bulk save, with both dates restored together on failure. `PropertyTooltip` uses the pill's `valueText` for its date description.
 
 ## How it was found
 
@@ -40,11 +38,9 @@ _not recorded_
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `apps/web/src/features/block-md/component/InlineTaskProperties.test.tsx`
-- `apps/web/src/features/property/component/propertyValue/PropertyTooltip.test.tsx`
+`apps/web/src/features/block-md/component/InlineTaskProperties.test.tsx` and `apps/web/src/features/property/component/propertyValue/PropertyTooltip.test.tsx` cover unlinking and date text.
 
 ## Prior art
 
-_not recorded_
+- [#8845](https://github.com/macro-inc/macro/pull/8845): Addressed consistency between a property pill action and its hover card.
+- [#9644](https://github.com/macro-inc/macro/pull/9644): Unified task property pills and their menus.

@@ -9,7 +9,7 @@ paths:
   - "js/app/packages/core/component/LexicalMarkdown/plugins/mentions/mentionsPlugin.ts"
   - "js/app/packages/core/component/LexicalMarkdown/tests/mentionCallbacks.test.ts"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(core-md): fix mentions plugin callback inconsitencies and add tests
@@ -18,17 +18,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Mention lifecycle callbacks could miss a mention as it was removed.
 
 ## Root cause
 
-_not recorded_
+The mutation listener in `mentionsPlugin.ts` looked up destroyed nodes in the current editor state, after those nodes were gone.
 
 ## Fix
 
-- **add correct node lookup to mentions callbacks**
-- **add log to builder test page**
-- **fix(core-md): fix mentions plugin callback inconsitencies and add tests**
+The listener reads `prevEditorState` for destroyed mentions and the current state for other mutations. The builder test page also wires up an on-create callback.
 
 ## How it was found
 
@@ -36,10 +34,8 @@ _not recorded_
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `js/app/packages/core/component/LexicalMarkdown/tests/mentionCallbacks.test.ts`
+`js/app/packages/core/component/LexicalMarkdown/tests/mentionCallbacks.test.ts` checks creation for each supported mention type and removal when the editor is cleared.
 
 ## Prior art
 
-_not recorded_
+None found.

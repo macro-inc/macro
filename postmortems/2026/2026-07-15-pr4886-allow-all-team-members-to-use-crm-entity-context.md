@@ -11,7 +11,7 @@ paths:
   - "apps/web/src/features/next-soup/actions/use-entity-action-hotkeys.ts"
   - "apps/web/src/features/next-soup/soup-view/create-soup-entity-actions.ts"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(crm): allow all team members to use CRM entity context menu actions
@@ -20,17 +20,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Regular team members could not see the CRM stage, owner, revenue, or Hide and Unhide actions in the company row context menu.
 
 ## Root cause
 
-_not recorded_
+The frontend `canExecute` predicates required `isTeamAdmin()` even when the user met the backend's entity edit requirement.
 
 ## Fix
 
-The right-click CRM actions on company rows — **Set stage / Set owner / Set revenue** and **Hide / Unhide company** — were gated to team admins/owners on the frontend, so regular members stopped seeing them entirely. These actions should be available to everyone on the team.
-
-The gate was frontend-only: the backend enforces entity-level `EditAccessLevel` on `PUT /crm/companies/{id}/hidden` and on property saves, which regular team members already satisfy.
+The company action predicates now check the CRM entity type. The action factories and Soup wiring drop the admin callback, with the mutation still subject to backend entity authorization.
 
 ## How it was found
 
@@ -38,8 +36,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

@@ -11,7 +11,7 @@ paths:
   - "js/app/packages/app/component/split-layout/mobile/MobileSwipeBackContainer.tsx"
   - "js/app/packages/block-theme/utils/themeUtils.ts"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix[mobile]: soup create button
@@ -24,11 +24,11 @@ _not recorded_
 
 ## Root cause
 
-_not recorded_
+The mobile dock owned the entity-list creation controls.
 
 ## Fix
 
-_not recorded_
+`MobileDock.tsx` removes the create control, and `soup-view.tsx` renders `SoupViewMobileCreateButton` using the active list view. `MobileSwipeBackContainer.tsx` also updates mobile slot layering and pointer behavior.
 
 ## How it was found
 
@@ -36,8 +36,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

@@ -21,7 +21,7 @@ paths:
   - "apps/web/src/features/onboarding/views/signup-journey-view.tsx"
   - "docs/AGENT_GUIDE/login.md"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(onboarding): one click per step, and a sign-in link on sign-up
@@ -30,34 +30,24 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Early sign-up steps appeared before they would accept a click, so users often had to click twice. The first step also lacked a sign-in shortcut.
 
 ## Root cause
 
-_not recorded_
+`security-handoff.ts` kept the slide inert for the full decorative animation, including after the incoming step appeared.
 
 ## Fix
 
-**Every step needed two clicks.** The story handoff (welcome → interests → security → work email) marked the content `inert` for its whole ~1.3s flight. The next slide was visible after about 270ms, so a click on it was dropped. A real-browser probe with motion on confirmed it: a single click 300ms or 500ms after a slide appeared did nothing, and only the second click advanced.
-
-Interaction now returns as soon as the incoming step starts fading in (`CONTENT_FADE_DELAY_MS`):
-- That short window still absorbs an accidental double-click on the outgoing button.
-- A click during the rest of the decorative flight cancels the flight cleanly.
-- Later steps (inbox, tools, team, plan) already took one click; the probe confirms it.
-
-**Sign in instead.** The first sign-up slide shows "Already have an account? Sign in instead" below the color picker. It opens `/login`. It's a host slot: `AuthView.onSignIn` → the journey → `SignInInstead`.
+Release the interaction lock at the fade-in delay and let a new click stop the remaining animation. Add the Sign in instead action to the first step and route it to login through the auth host.
 
 ## How it was found
 
-_not recorded_
+A real-browser probe with motion enabled found that clicks at 300 and 500 milliseconds were ignored.
 
 ## Prevention
 
-- New browser test, with motion on: it clicks once, 400ms after each slide, and expects it to advance. It fails against the old handoff and passes with the fix.
-- New auth browser test: sign-up → Sign in instead → sign in with a code → into the app.
-- Vitest: the link appears only on the first slide, and the slot reaches `AuthView`'s handler.
-- `vitest` (onboarding + auth): 132 passed. `just test-signup-browser`: 12 + 9 passed. Type-check clean.
+`auth-view.test.tsx` and `signup-journey-view.test.tsx` cover the sign-in action. The added onboarding browser test covers clicking during the transition.
 
 ## Prior art
 
-_not recorded_
+None found.

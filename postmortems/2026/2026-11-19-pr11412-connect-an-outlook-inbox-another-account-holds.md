@@ -25,7 +25,7 @@ paths:
   - "services/email_service/src/outbound/mailbox_init.rs"
   - "services/email_service/src/outbound/mailbox_init/test.rs"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(email): connect an Outlook inbox another account holds without a 503
@@ -34,46 +34,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Connecting an Outlook inbox held by another account could repeatedly fail after the user confirmed sharing.
 
 ## Root cause
 
-Adding an Outlook inbox that another Macro account already holds always asked
-"Share this inbox?", and confirming failed with a 503 ("Failed to add inbox")
-in two cases, on every retry:
-
-- **The connecting account is the address's own.** An account adds mailbox X
-  as an additional inbox; later X gets its own account, signs in, and adds X.
-  Sharing (Promote) mints a shared-mailbox user for X's address, which collides
-  with X's account (`macro_user_email_key`).
-- **The holder's account was deleted.** Account deletion removes the profile
-  at once and the inbox only later, asynchronously. In between, the conflict
-  lookup still matched the leftover link, the app offered to share it, and
-  Promote's `"organizationId"` read of the deleted owner hit `RowNotFound`.
+Promotion could collide with the connecting user's existing address. Conflict lookup could also select a leftover mailbox whose owner had already been deleted.
 
 ## Fix
 
-The Gmail connect path already treats a matching link as a conflict only when
-the address has no account. Outlook now decides the same way, ahead of the
-share prompt, for a link with the same Microsoft mailbox identity:
-
-```
-link being disconnected or purged    -> INBOX_BEING_REMOVED (400, coded)
-actor owns it / has access           -> Reconnect        (unchanged)
-owner's account is gone              -> Rehome to the address's account, else the actor
-owner is the address's account       -> Delegate         (unchanged)
-the address has an account           -> Rehome to that account
-otherwise                            -> share prompt, then Promote (unchanged)
-```
-
-`Rehome` is Promote's re-home onto an account that already exists instead of a
-minted mailbox user: the link keeps its id and its one synced copy, its
-`macro_id` moves, the new owner's grant and custodian row are written as on any
-connect, sync restarts in a new generation (as Promote does), and a previous
-owner who still has an account keeps an access edge. Outlook cannot copy
-Gmail's outcome literally (a second link of the same mailbox for the address's
-account) because `email_links_outlook_identity` allows one link per Microsoft
-mailbox; the previous owner keeping access is the parity part.
+The mailbox initialization path handles owner-address conflicts and refuses to connect to an inbox being removed. `EmailAuth.tsx` gives a retry-later message for the latter case.
 
 ## How it was found
 
@@ -81,11 +50,8 @@ _not recorded_
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `apps/web/src/features/auth/EmailAuth.test.tsx`
-- `apps/web/src/lib/core/email-link/native-link.test.ts`
+`crates/email/src/domain/mailbox/initialization/test.rs`, `services/email_service/src/api/email/init/test.rs`, and `apps/web/src/features/auth/EmailAuth.test.tsx` cover initialization and user feedback.
 
 ## Prior art
 
-_not recorded_
+None found.

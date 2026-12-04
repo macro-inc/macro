@@ -21,7 +21,7 @@ paths:
   - "crates/folds/agent_fold/src/testing.rs"
   - "docs/agent-guide/ai-chat.md"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(agent-session): keep model-change work below the line
@@ -30,27 +30,20 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Resuming an agent session could show a spurious model change and a Working badge. After
+a real user model change, later output could sort above the change line.
 
 ## Root cause
 
-A session-applied model selection (create, resume, reconnect) was folded as a user control. That drew a "Model set to …" line under the loaded history, left the previous turn live, and parked "Working" below the line — so it looked like the user had switched models and the old turn was still running above the divider.
-
-A user-issued model change after a prompt kept the reply on the prompt's turn id. The transcript sorts by turn, so later chunks rendered **above** the line.
-
-[Model set to Opus 5.5 with prior-turn work still above the line and Working below it](https://cursor.com/agents/bc-e6ae09b0-770d-495e-9d77-2ccab9da038e/artifacts?path=%2Fopt%2Fcursor%2Fartifacts%2Fmodel-change-before.png)
+The fold emitted an in-transcript control for session-applied selection and kept the
+current turn ID when a user selected a model.
 
 ## Fix
 
-```
-before:  [prompt turn 0] [agent work turn 0] [Model set to … turn 1] [Working]
-after:   history with no session-applied line
-         or, for a real user switch: [prompt] [work before] [Model set to …] [work after]
-```
-
-- A `set_model` with no `user_id` is the session applying its own model. It updates metadata and is not a transcript line.
-- A user-issued `set_model` closes the open turn so later agent output gets a new turn id and sorts below the line.
-- The live-turn helper no longer treats the turn behind a trailing model change as in flight.
+`crates/folds/agent_fold/src/domain/fold/control.rs` omits session-applied selections
+from the transcript and closes the current turn on a user model change.
+`apps/web/src/features/block-agent/state/live-turn.ts` treats a trailing model-change
+line as a turn boundary.
 
 ## How it was found
 
@@ -58,10 +51,10 @@ _not recorded_
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `apps/web/src/features/block-agent/state/live-turn.test.ts`
+`crates/folds/agent_fold/src/domain/test/fold.rs` tests output order and session-applied
+changes. `apps/web/src/features/block-agent/state/live-turn.test.ts` covers the trailing
+model-change boundary.
 
 ## Prior art
 
-_not recorded_
+None found.

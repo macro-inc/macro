@@ -10,7 +10,7 @@ paths:
   - "apps/web/src/features/block-agent/component/parts/DisplayResultsToolCall.tsx"
   - "apps/web/src/features/dynamic-ui/render.tsx"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(web): report DisplayResults render errors to telemetry
@@ -19,31 +19,24 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+An agent's DisplayResults task list fell back to a render error, with no record in frontend telemetry.
 
 ## Root cause
 
-A prod agent session (01a0e9a2-8111-7442-9c64-7feebb54dc65) finished its turn server-side, then its `DisplayResults` list of 20 tasks rendered as:
-
-> Failed to render view: TypeError: can't access property "type", e is undefined
-
-Datadog had zero records of it. Both dynamic-ui error boundaries draw their fallback and drop the error.
+List row helpers received an undefined entity. The origin of that data was unrecorded, and both render boundaries swallowed the error after applying their fallbacks.
 
 ## Fix
 
-- `Compose` (dynamic-ui/render.tsx) and `DisplayResultsToolCall` now call `Telemetry.error(err, …)` before rendering their fallback. That records exception type, message and stack; prod ships source maps. `Compose` also tags the widget types in the view.
-- Test: a throwing view is reported with `surface: 'display-results'`.
+Report exceptions with `Telemetry.error` in `DisplayResultsToolCall.tsx` and `dynamic-ui/render.tsx`. Include the surface or widget context before rendering the existing fallback.
 
 ## How it was found
 
-_not recorded_
+The render failure was visible in an agent session, and a source map identified the failing row helpers.
 
 ## Prevention
 
-- `bunx vitest run src/features/block-agent/component/parts/DisplayResultsToolCall.test.tsx src/features/dynamic-ui` — passes
-- biome check clean
-- Not exercised in a browser.
+Added a throwing-view telemetry test in `DisplayResultsToolCall.test.tsx`.
 
 ## Prior art
 
-_not recorded_
+None found.

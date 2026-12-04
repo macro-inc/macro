@@ -7,7 +7,7 @@ crates: []
 paths:
   - "js/app/packages/app/component/command/CommandMenu.tsx"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(cmd-k): seed typed query into fresh search view
@@ -16,15 +16,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Choosing Search for the typed text from the command palette could open Search with an empty field.
 
 ## Root cause
 
-_not recorded_
+When reattaching content to an existing split, navigation removed `content.params` before the Search component read `initialQuery`.
 
 ## Fix
 
-cmd-k → "Search for X" opened the search view but left the text field empty unless a search split was already open. Opening search into an existing split goes through reattach, which strips `content.params` before the component mounts (added in #4178 so documents don't re-apply a stale initial snapshot on re-navigation) — so `initialQuery` was dropped. Marking only the cmd-k search content `preserveParams: true` keeps its query/filters through that navigation; entry state still wins on back/forward, and #4178's document behavior is untouched.
+`CommandMenu.tsx` sets `preserveParams` on that Search content. The typed query survives the opening navigation, while back and forward still restore state from the history entry.
 
 ## How it was found
 
@@ -32,8 +32,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+- [#4178](https://github.com/macro-inc/macro/pull/4178): introduced parameter stripping during reattachment to avoid replaying a document snapshot.

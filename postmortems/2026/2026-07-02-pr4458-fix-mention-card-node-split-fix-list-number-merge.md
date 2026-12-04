@@ -12,7 +12,7 @@ paths:
   - "js/lexical-core/tests/list-transformers.test.ts"
   - "js/lexical-core/transformers/customTransformers.ts"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(md): fix mention->card node split, fix list number merge
@@ -21,17 +21,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Converting a mention into a card could split the surrounding Markdown content incorrectly.
 
 ## Root cause
 
-_not recorded_
+The conversion in `DocumentCardNode.ts` manually located the top-level block around the mention.
 
 ## Fix
 
-- **unbrick theme mentions**
-- **fix card view split**
-- **fix(md): fix mention->card node split, fix list number merge**
+Use Lexical's `$splitNode` in `js/lexical-core/nodes/DocumentCardNode.ts` and remove empty ancestor elements after inserting the card. The patch also adjusts the custom Markdown transformers.
 
 ## How it was found
 
@@ -39,11 +37,8 @@ _not recorded_
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `js/lexical-core/tests/document-card-conversion.test.ts`
-- `js/lexical-core/tests/list-transformers.test.ts`
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

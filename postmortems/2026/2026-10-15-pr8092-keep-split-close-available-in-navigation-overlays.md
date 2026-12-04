@@ -11,7 +11,7 @@ paths:
   - "apps/web/src/components/view-shell/ViewShell.tsx"
   - "docs/agent-guide/navigation.md"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(view-shell): keep split close available in navigation overlays
@@ -20,17 +20,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+With three splits open, a narrow split's navigation overlay could hide every control for closing that split.
 
 ## Root cause
 
-With three splits open, a split commonly falls below the 720px sidebar breakpoint. Opening navigation then removed the sidebar's split-close button while covering and disabling the main header's close button, so the split could not be closed without hiding navigation first.
+`ViewSidebarCloseButton` in `ViewShell.tsx` hid itself in overlay mode while the overlay covered and disabled the main header close control.
 
 ## Fix
 
-- Reuse the existing `SplitPanel.CloseButton` in both docked sidebars and narrow navigation overlays. Split ownership and close eligibility remain unchanged.
-- Add regression coverage at 400px, 600px, and 720px for close availability, owning-split activation, and non-closable splits.
-- Update the ViewShell README and navigation guide to describe closing directly from an open navigation overlay.
+The sidebar uses `SplitPanel.CloseButton` directly in docked and overlay navigation. Closing follows the owning split's existing eligibility.
 
 ## How it was found
 
@@ -38,10 +36,8 @@ _not recorded_
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `apps/web/src/components/view-shell/ViewShell.test.tsx`
+`apps/web/src/components/view-shell/ViewShell.test.tsx` checks close availability, owning-split activation, and non-closable splits at 400, 600, and 720 pixels.
 
 ## Prior art
 
-_not recorded_
+None found.

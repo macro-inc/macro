@@ -15,7 +15,7 @@ paths:
   - "crates/agent_inmem/src/rig_engine.rs"
   - "services/agent_harness_service/src/code_mode/test.rs"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(agent-sessions): gate web and help tools in scoped sessions
@@ -24,20 +24,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Scoped agent sessions could use native web search, fetch, and help tools outside their intended tool scope.
 
 ## Root cause
 
-Scoped agent sessions could still use `WebSearch`, `WebFetch` and `SelfKnowledge`, past the code-only tool allowlist their scope gate enforces. The scoped sessions are runs that send nothing (an accepted suggestion's run) and suggestion generations.
+The native tool dispatcher skipped the gate for tools that use no user's access. The scope restrictions also omitted web routes.
 
 ## Fix
 
-- `GatedToolSet` (`crates/agent_inmem/src/rig_engine.rs`) now asks the tool gate about every native tool outside the always-ungated ones (`AskUser`, `SearchTools`, `LoadTools`, `ReadToolResult`).
-- Tools that use nobody's access still take no `acting_as` and wait for no owner approval. `OwnerApprovalGate` answers `Run` for them as before, so unscoped sessions behave the same.
-- `ScopedToolGate` already refuses them: `native_tool_allowed` lists only code mode's and finding tools. A harness test now pins that for both scopes.
-- `POST /web/fetch` and `POST /web/search` join `SENDS` (`crates/agent_correlation/src/scope.rs`), so a no-send run's code (`macro.web.fetch`/`macro.web.search` from `ExecuteCode`) is refused them too. The SDK guard test treats `/web/` paths as send-like. Generation sessions were already refused them.
-- Every web or help tool call now makes one scope read, as native tools already do; when the scope can't be read the call is refused.
-- `agent_egress::domain::approval::spends_owner_access` and its list are unchanged. The list decides owner approval and `acting_as`; it has no billing meaning.
+The dispatcher asks the gate about the affected native tools, and the scoped gate rejects them for restricted runs. Scope authorization also covers web fetch and search routes.
 
 ## How it was found
 
@@ -45,8 +40,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+`crates/agent_inmem/src/outbound/rig_engine/test.rs` and `services/agent_harness_service/src/code_mode/test.rs` cover scoped tool admission.
 
 ## Prior art
 
-_not recorded_
+- [#10997](https://github.com/macro-inc/macro/pull/10997): applied the scope policy to remote MCP tools.

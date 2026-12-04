@@ -19,7 +19,7 @@ paths:
   - "docs/agent-guide/calendar.md"
   - "docs/agent-guide/email.md"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(email): open a calendar attachment as its event without saving it to Drive
@@ -28,33 +28,24 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Opening a forwarded calendar attachment showed an unavailable preview and created an unwanted Drive file.
 
 ## Root cause
 
-Clicking the `.ics` attachment of a forwarded event opened "No preview available for …" with only Share and Download, and quietly left a Drive file named after the event in the recipient's My Files. Found in the persona walkthrough on dev on October 23. Every attachment open asks email_service for a Drive document (`GET /email/attachments/{id}/document_id`); Macro has no viewer for calendar files, so the Drive copy could only show that empty viewer.
+The attachment action always asked for a Drive document before opening a viewer, and calendar files had no document viewer.
 
 ## Fix
 
-```
-attachment pill click
-  ├─ calendar file, message shows an event card → dialog with that card + Download .ics
-  ├─ calendar file Macro could not read (no card)
-  │     → GET /email/attachments/{id} (authorized URL, no Drive document) → save the file
-  └─ any other file → unchanged: Drive document → open in a split
-```
+Detect calendar files with `isCalendarFile`. Show the existing event card in `calendar-file-preview.tsx` when available, or download the attachment directly through `attachment-action-adapter.ts`.
 
 ## How it was found
 
-_not recorded_
+A development walkthrough observed the unavailable preview and the resulting Drive file.
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `apps/web/src/features/email-message/attachment-action-adapter.test.ts`
-- `apps/web/src/features/email-message/views/email-message.test.tsx`
+Add direct-download and event preview coverage in `attachment-action-adapter.test.ts` and `views/email-message.test.tsx`.
 
 ## Prior art
 
-_not recorded_
+- [#8155](https://github.com/macro-inc/macro/pull/8155): Earlier fix to recognize calendar attachments when choosing their icon.

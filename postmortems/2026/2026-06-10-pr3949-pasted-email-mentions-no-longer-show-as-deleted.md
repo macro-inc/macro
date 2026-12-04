@@ -11,7 +11,7 @@ paths:
   - "js/app/packages/queries/preview/tests/dataloader.test.ts"
   - "js/app/packages/service-clients/service-storage/client.ts"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(email): pasted email mentions no longer show as deleted after a new-email notification
@@ -20,15 +20,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Pasting a valid email link into an editor could render the mention as Deleted.
 
 ## Root cause
 
-_not recorded_
+The notification resolver cast `email_thread` to an item type with no fetcher. `PreviewDataLoader` then cached the missing result as `does_not_exist` under the shared ID.
 
 ## Fix
 
-Notification resolvers requested previews with entity type `email_thread`, which no preview fetcher handles, so the dataloader cached `does_not_exist` under the id-keyed preview query for 24h and pasting the email's URL rendered the mention as Deleted. Maps EntityType to ItemType before fetching, skips unroutable types, and falls back to `no_access` for ids missing from a batch result so only fetcher responses can report deletion.
+Map `email_thread` to the supported email preview type and skip types without a route in `notification-resolvers.ts`. In `queries/preview/dataloader.ts`, return `no_access` for missing batch entries and preserve explicit deletion results from fetchers.
 
 ## How it was found
 
@@ -36,11 +36,8 @@ _not recorded_
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `js/app/packages/notifications/tests/notification-resolvers.test.ts`
-- `js/app/packages/queries/preview/tests/dataloader.test.ts`
+`notifications/tests/notification-resolvers.test.ts` covers email mapping and unsupported types. `queries/preview/tests/dataloader.test.ts` covers missing results and explicit deletion.
 
 ## Prior art
 
-_not recorded_
+None found.

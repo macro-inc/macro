@@ -11,7 +11,7 @@ paths:
   - "apps/web/src/lib/queries/auth/github-link.ts"
   - "apps/web/src/lib/queries/auth/index.ts"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(integrations): stop relinking GitHub from an agent's Connect chip
@@ -20,19 +20,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Clicking Connect GitHub on an agent reply could navigate away even when the account was already linked.
 
 ## Root cause
 
-An agent reply's **Connect GitHub** chip asks Integrations to connect GitHub whenever GitHub's agent tools read as off, including when the account is already linked and only the tools are disabled. Connecting GitHub relinks the account, which on the web navigates the whole page to GitHub and back, so the click looked like the page unloading.
+The integration request treated disabled agent tools as a reason to start account linking again.
 
 ## Fix
 
-When Integrations receives a GitHub connect request and the account is already linked, it opens GitHub's agent tools page (where they can be turned on) instead of linking again. An unlinked account, or a link status that cannot be read, still starts the link.
-
-Macro agent session: https://macro.com/app/agent/fee7a61c-1ca0-517a-a1f9-a6caf7502cc0
-
-Trigger: task_assigned, task https://macro.com/app/task/01a1a27b-9625-776d-8072-5b7b17f6db7a (fix(github): page unloads when clicking Connect GitHub)
+Read the viewer's link status in `features/settings/connections/integrations-view.tsx`. Open tool settings for an existing link and preserve the link flow for an unlinked or unknown status.
 
 ## How it was found
 
@@ -40,10 +36,8 @@ _not recorded_
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `apps/web/src/features/settings/connections/integrations-view.test.tsx`
+Add linked and unreadable status cases in `integrations-view.test.tsx`.
 
 ## Prior art
 
-_not recorded_
+None found.

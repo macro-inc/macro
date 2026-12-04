@@ -9,7 +9,7 @@ paths:
   - "js/app/packages/notifications/notification-stacking.ts"
   - "js/app/packages/notifications/tests/notification-stacking.test.ts"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix: notification stacking behavior
@@ -18,15 +18,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Notifications for replies and mentions in the same channel thread could appear in separate stacks.
 
 ## Root cause
 
-_not recorded_
+`notification-stacking.ts` derived a thread ID from the first notification only and only recognized the reply tag.
 
 ## Fix
 
-_not recorded_
+Find thread IDs across both replies and mentions. Group thread mentions with replies and absorb the original send when the thread has activity, keeping mentions on root messages separate.
 
 ## How it was found
 
@@ -34,10 +34,8 @@ _not recorded_
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `js/app/packages/notifications/tests/notification-stacking.test.ts`
+Added root-send and mention grouping cases to `notifications/tests/notification-stacking.test.ts`.
 
 ## Prior art
 
-_not recorded_
+None found.

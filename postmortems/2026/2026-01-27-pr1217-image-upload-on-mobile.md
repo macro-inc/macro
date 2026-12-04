@@ -7,7 +7,7 @@ crates: []
 paths:
   - "js/app/tauri/src-tauri/capabilities/default.json"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix: image upload on mobile
@@ -16,15 +16,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Image upload failed on mobile.
 
 ## Root cause
 
-_not recorded_
+`js/app/tauri/src-tauri/capabilities/default.json` omitted the static file storage hosts from its allowed URLs.
 
 ## Fix
 
-_not recorded_
+The default capability adds both the development and production static storage hosts to the URL scope. The mobile upload can reach those hosts through the Tauri capability.
 
 ## How it was found
 
@@ -32,8 +32,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

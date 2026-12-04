@@ -7,7 +7,7 @@ crates: []
 paths:
   - "js/app/packages/app/component/next-soup/soup-view/use-soup-navigation-hotkeys.ts"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix: scope expand/collapse hotkey to active split
@@ -16,16 +16,19 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+With multiple Soup splits open, the expand or collapse shortcut could act on the first
+split's row.
 
 ## Root cause
 
-_not recorded_
+`useSoupNavigationHotkeys` looked up the focused entity ID in the entire document, where
+the ID could appear in more than one split.
 
 ## Fix
 
-- The h/l expand/collapse hotkey in the soup view queried the DOM globally for `[data-entity-id]`, so when multiple splits were open it always matched the first split's toggle button regardless of which split's hotkey fired.
-- Scope the lookup to the split that owns the hotkey via `[data-split-id="${splitHandle.id}"]`, then find the entity inside it.
+`js/app/packages/app/component/next-soup/soup-view/use-soup-navigation-hotkeys.ts` first
+locates the split by `splitHandle.id`. It looks for the focused entity only within that
+split.
 
 ## How it was found
 
@@ -33,8 +36,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+- [#2653](https://github.com/macro-inc/macro/pull/2653): Also fixes split navigation and expand or collapse shortcut interactions.

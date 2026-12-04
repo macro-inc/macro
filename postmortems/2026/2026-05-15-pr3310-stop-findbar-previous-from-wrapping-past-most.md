@@ -10,7 +10,7 @@ paths:
   - "js/app/packages/core/component/FindBar.tsx"
   - "js/app/packages/core/component/createFindBarController.ts"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(channel): stop findbar previous from wrapping past most recent
@@ -19,17 +19,19 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Choosing the previous match at the most recent channel find result could wrap to the
+oldest loaded match while more results remained.
 
 ## Root cause
 
-_not recorded_
+The shared find bar controller always wrapped at list boundaries.
 
 ## Fix
 
-Channel findbar previous-match action no longer wraps from the most recent result to the oldest. Next still wraps from the last result back to the first. Adds `wrapPrevious`/`wrapNext` options to `createFindBarController` (both default to true) and opts the channel into `wrapPrevious: false`.
-
-this is a temporary workaround until we have global wrap around
+`js/app/packages/core/component/createFindBarController.ts` adds directional wrap
+options and exposes whether each action can run. The channel disables previous wrapping
+while another page remains, and `FindBar.tsx` uses the controller's state to disable the
+corresponding button.
 
 ## How it was found
 
@@ -37,8 +39,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

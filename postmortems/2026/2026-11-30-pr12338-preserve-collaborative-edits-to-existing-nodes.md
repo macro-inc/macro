@@ -32,7 +32,7 @@ paths:
   - "packages/lexical-core/nodes/databaseQueryData.ts"
   - "packages/lexical-core/tests/database-query.test.ts"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(md): preserve collaborative edits to existing nodes
@@ -41,19 +41,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+An edit to an existing Markdown node could be lost on a collaborator's next save.
 
 ## Root cause
 
-When a collaborator edits an existing Markdown node, the receiving editor reconciles it in place. Node classes that inherited Lexical's base JSON updater kept their old content, so the receiving editor could save over the collaborator's change on its next edit.
+The reconciler updated nodes in place, but classes inheriting the base Lexical JSON updater did not apply their editable serialized fields.
 
 ## Fix
 
-- Apply saved fields to existing mention, equation, HTML, database-answer, paste, snapshot, suggestion, and placeholder nodes.
-- Keep viewer-resolved mention labels, tag metadata, and ID-backed pull request URLs local. Preserve URL-only references and shared expansion choices.
-- Exercise an equation edit across two browser clients, a second edit in the same paragraph, and reload from the shared room.
-
-Created with GPT-6.2 Sol in Codex.
+Override `updateFromJSON` for the affected nodes in `packages/lexical-core/nodes`. Apply shared fields while preserving viewer-resolved metadata locally.
 
 ## How it was found
 
@@ -61,13 +57,8 @@ _not recorded_
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `apps/web/src/lib/core/component/LexicalMarkdown/collaboration/browser-test/canvas-viewport.browser.e2e.ts`
-- `apps/web/src/lib/core/component/LexicalMarkdown/collaboration/browser-test/canvas-viewport.tsx`
-- `apps/web/src/lib/core/component/LexicalMarkdown/collaboration/reconcile.test.ts`
-- `packages/lexical-core/tests/database-query.test.ts`
+The Lexical Markdown collaboration `reconcile.test.ts` and `browser-test/canvas-viewport.browser.e2e.ts` cover in-place changes and a two-client equation edit surviving a later edit and reload.
 
 ## Prior art
 
-_not recorded_
+None found.

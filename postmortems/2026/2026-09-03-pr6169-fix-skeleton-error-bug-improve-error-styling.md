@@ -15,7 +15,7 @@ paths:
   - "apps/web/src/features/block-md/component/markdownEditorLoadingState.test.ts"
   - "apps/web/src/features/block-md/component/markdownEditorLoadingState.ts"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(md): fix skeleton + error bug, improve error styling
@@ -24,15 +24,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+The Markdown editor could keep showing a loading skeleton after resolving to an error.
 
 ## Root cause
 
-_not recorded_
+The editor loading path did not use the error state to end loading.
 
 ## Fix
 
-_not recorded_
+Use `markdownEditorLoadingState` to stop the skeleton on errors. Render editor and composer failures with the shared `EditorSystemMessage` component.
 
 ## How it was found
 
@@ -40,11 +40,8 @@ _not recorded_
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `apps/web/src/features/block-md/component/EditorSystemMessage.test.tsx`
-- `apps/web/src/features/block-md/component/markdownEditorLoadingState.test.ts`
+Added loading-to-error coverage in `markdownEditorLoadingState.test.ts` and message variant tests in `EditorSystemMessage.test.tsx`.
 
 ## Prior art
 
-_not recorded_
+None found.

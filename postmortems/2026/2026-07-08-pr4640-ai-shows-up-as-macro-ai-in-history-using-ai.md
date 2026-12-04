@@ -12,7 +12,7 @@ paths:
   - "js/app/packages/core/collab/ai-peer.ts"
   - "rust/cloud-storage/documents/src/outbound/editing_worker_client.rs"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix: ai shows up as "Macro (AI)" in history using AI namespace
@@ -21,15 +21,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Document history could attribute AI edits to the account whose token the worker used.
 
 ## Root cause
 
-_not recorded_
+The author lookup in `HistoryContext.tsx` resolved all peers through the peer-to-user map without recognizing AI editors separately.
 
 ## Fix
 
-_not recorded_
+Resolve AI peers to the agent identity before consulting the peer map. Add the AI author label in the history utilities and use it as a fallback in `HistorySessionList.tsx`.
 
 ## How it was found
 
@@ -37,8 +37,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

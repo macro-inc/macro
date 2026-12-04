@@ -7,7 +7,7 @@ crates: []
 paths:
   - "docker/docker-compose.yml"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(lgtm): lgtm stack SELinux error
@@ -16,15 +16,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+The local LGTM stack could encounter SELinux access errors when reading the Tempo configuration.
 
 ## Root cause
 
-_not recorded_
+The Tempo bind mount in `docker-compose.yml` specified `ro` without a relabel flag.
 
 ## Fix
 
-SELinux (like fedora) gives frequent errors when running the lgtm grafana stack due to missing the Z on the file modifier
+The mount now uses `ro,Z`. This preserves read-only access and relabels the file for the container.
 
 ## How it was found
 
@@ -32,8 +32,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

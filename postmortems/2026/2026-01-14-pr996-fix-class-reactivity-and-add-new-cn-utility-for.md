@@ -10,7 +10,7 @@ paths:
   - "js/app/packages/ui/components/Button.tsx"
   - "js/app/packages/ui/utils/classname.ts"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(ui): fix class reactivity and add new `cn` utility for classes
@@ -19,19 +19,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+A button's styling did not update when its `class` prop changed.
 
 ## Root cause
 
-_not recorded_
+`Button.tsx` computed the merged class string during component initialization, outside the reactive JSX expression.
 
 ## Fix
 
-This PR adds `clsx` as a dependency (although we probably could just inline it since it's small) and introduces a new `cn` utility for writing complicated classes and then piping them through `twMerge` to be merged. 
-
-Also: 
-- Fixes an issue where the `Button` component's class property was not reactive
-- Removes `classList` use from `Button` in favor of using the `cn` utility. This also removes the need for using `!` (important) after certain classes
+`Button.tsx` merges its classes at the point of use with `cn`, which composes conditional classes with `clsx` before passing them to `twMerge`. The button uses this path for its conditional styling as well.
 
 ## How it was found
 
@@ -39,8 +35,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

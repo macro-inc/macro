@@ -9,7 +9,7 @@ paths:
   - "js/app/packages/block-email/component/Compose.tsx"
   - "js/app/packages/block-email/util/prepareEmailBody.ts"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(email): Saving blank drafts
@@ -18,17 +18,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+The email composer saved drafts that contained only a generated reply or forward subject.
 
 ## Root cause
 
-_not recorded_
+The guards in `BaseInput.tsx` and `Compose.tsx` treated any non-blank subject as draft content.
 
 ## Fix
 
-- Extract `hasDraftContent()` helper to determine if a draft has meaningful user content worth saving
-- Prevent saving drafts that only contain auto-filled reply/forward subjects (e.g. `Re:`, `Fwd:`) with no body or attachments
-- Deduplicate the blank-draft check logic shared between `BaseInput` and `Compose`
+Both callers now use `hasDraftContent()` in `block-email/util/prepareEmailBody.ts`. A generated subject alone fails the check, while a body, an attachment, or an ordinary subject is sufficient.
 
 ## How it was found
 
@@ -36,8 +34,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

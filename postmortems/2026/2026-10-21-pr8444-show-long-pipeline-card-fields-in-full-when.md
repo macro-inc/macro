@@ -13,7 +13,7 @@ paths:
   - "apps/web/src/features/database/components/grid-cell.tsx"
   - "docs/agent-guide/crm.md"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(crm): show long pipeline card fields in full when expanded
@@ -22,19 +22,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Expanded CRM pipeline cards truncated long values and could place Show less below the viewport. Narrow cards squeezed four columns into too little space.
 
 ## Root cause
 
-An expanded pipeline card on a company or contact page cut long text fields (Next step, Contact, Notes, Stakeholders, Use case) to one line, so the only way to read them was to open each cell's editor. On a pipeline with 25+ fields, `Show less` sat at the bottom of a card taller than the view. On a narrow split preview, four fields per row squeezed every label and value into a sliver.
+`PipelineEntryCards` reused single-line grid cells in its expanded state and put the collapse action at the end of a non-sticky card.
 
 ## Fix
 
-- **Collapsed card is unchanged:** the first four fields, one line each, with `Show N more`.
-- **Expanded card wraps text values** to their full length through a new `wrap` option on the shared `GridCell` (it swaps the display span's `truncate` for `wrap-break-word`). Editing still opens the same inline editor. Tables don't pass `wrap`, so they keep one-line cells.
-- **The toggle moved into a card footer.** While the card is expanded, the footer is `sticky` to the bottom of the record scroller (above the mobile dock on touch), so `Show less` stays in sight wherever you are in the card. Collapsing scrolls the card back into view when it would otherwise sit above the viewport. `RecordOverview` gets matching `scroll-padding-top` so that scroll lands below the floating split chrome. The card drops `overflow-hidden`, which would block `sticky`; the header and footer round their own corners instead.
-- **Narrow cards (< 32rem) show two fields per row** via a container query. Wide cards keep the existing four-per-row layout, where text gets twice the room of short values.
-- CRM agent guide updated.
+`pipeline-entry-cards.tsx` enables wrapping in `GridCell` for expanded fields, uses two columns on narrow cards, and keeps Show less in a sticky footer. Collapsing brings the card back into view when needed.
 
 ## How it was found
 
@@ -42,10 +38,8 @@ _not recorded_
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `apps/web/src/features/crm/components/pipeline-entry-cards.test.tsx`
+`apps/web/src/features/crm/components/pipeline-entry-cards.test.tsx` covers the updated card behavior.
 
 ## Prior art
 
-_not recorded_
+None found.

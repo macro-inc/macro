@@ -34,7 +34,7 @@ paths:
   - "crates/opensearch_client/src/upsert/email.rs"
   - "crates/opensearch_client/src/upsert/project.rs"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(search): report OpenSearch transport failures with their cause
@@ -43,22 +43,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Agent session search reconcile failures were labeled as deserialization errors and omitted the underlying transport cause.
 
 ## Root cause
 
-Agent-session reconciles in search-processing began failing about 65% of the time, reported as `DeserializationFailed`: "error deserializing response body ... error sending request for url (...)". That label is wrong. The OpenSearch client mapped `.send()` failures (connect, TLS, timeout, or a connection closed or reset) to `DeserializationFailed` in the agent-session path and to `Unknown` elsewhere. It also built the details with `to_string()`, and reqwest 0.13's `Display` omits the cause. So every transport failure in the crate read as just "error sending request for url (...)", and neither the label nor the text said what failed.
-
-A load-balancer error page on the agent-session prune or delete step was also mislabeled. `check_delete_response` parsed the body as JSON before checking the status, so a 502 HTML page surfaced as `DeserializationFailed`, and the page itself was lost.
+The OpenSearch client classified some send failures as decode errors and flattened the source chain with `Display`. Delete handling also tried decoding non-success response bodies before checking status.
 
 ## Fix
 
-```
-before: send() Err -> DeserializationFailed { details: "error sending request for url (...)" }
-after:  send() Err -> RequestFailed { details: "error sending request for url (...): client error (SendRequest): connection closed before message completed" }
-```
-
-`error_chain` walks the error's source chain and skips the repeated reqwest message that `opensearch::Error` displays.
+Classify send failures with typed operation and transport errors, preserving the source chain. Check delete response status before parsing the body.
 
 ## How it was found
 
@@ -66,8 +59,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+`crates/opensearch_client/src/error/test.rs` covers the transport error classification and details.
 
 ## Prior art
 
-_not recorded_
+None found.

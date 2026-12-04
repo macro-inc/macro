@@ -46,7 +46,7 @@ paths:
   - "services/authentication_service/src/api/context.rs"
   - "services/authentication_service/src/server.rs"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(team-agents): roll agent teammates out by their creator, not the agent account
@@ -55,23 +55,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+An invited agent could enroll without its agent environment, fail gateway requests, and leave direct messages unanswered.
 
 ## Root cause
 
-`enable-agent-teammates` was evaluated for the agent's own account on everything the agent itself calls. PostHog targeting (for example by email domain) never matches an agent's `@agents.macro.invalid` address, so an invited agent's computer enrolled as a plain one (no agent environment, the agent never starts), and its git, Anthropic gateway, speech gateway and MCP keys were refused the same way. DMs to the agent got no answer.
+Agent-owned calls evaluated the rollout flag against the agent account, which did not match targeting configured for the creator.
 
 ## Fix
 
-- `agent_credentials::rollout`: one rule for an agent's own calls. `agent_teammates_enabled` reads the agent's creator (`team_agents.created_by`, or the team's owner once the creator's account is deleted) through an `AgentCreators` port and evaluates the flag for that person. Its warnings carry the agent's telemetry id. `PgAgentCreators` (new `postgres` feature) is the adapter; `FakeAgentCreators` is for tests.
-- Gates moved to it: `team_agents` `issue_enrollment` (new `Creators` port, wired in authentication_service), `agent_git` clone/push, and in `agent_harness_service` `BrainRollout`, which backs `/brain/anthropic`, `/brain/inference/{stt,tts}` and the public MCP's agent API keys (which drop their separate `team_agents` lookup: the rollout check already refuses an account without a row). Checks for an acting person (invite, list, remove, voice, the voice catalog) are unchanged.
-- Fails closed: no flag provider, no `team_agents` row, or a failed lookup or flag load. A deleted creator (`created_by` is `ON DELETE SET NULL`) falls back to the team owner. A creator who has left the team still decides: the flag is a rollout gate, not authorization, and a team stops an agent by removing it.
-- The enrollment log line now says it checked the creator's rollout.
-- Docs: `docs/design/agent-teammates.md` Flags section, and the `agent_credentials`, `agent_git`, `team_agents`, `feature_flags` and `agent_harness_service` AGENTS.md.
-
-Query review: the one new query (`COALESCE(created_by, owner_id)` from `team_agents` joined to `team`) is two primary-key index scans returning at most one row. The brain route runs it once per model request, next to the PostHog load it already did; caching it is a follow-up.
-
-🤖 Generated with [Claude Code](https://claude.com/claude-code)
+`crates/agent_credentials/src/rollout` resolves the creator or the team owner fallback and evaluates the flag for that person. Enrollment and the agent-facing gateway paths use the shared decision.
 
 ## How it was found
 
@@ -79,10 +71,8 @@ _not recorded_
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `crates/agent_git/tests/smart_http.rs`
+`crates/agent_credentials/src/rollout/test.rs` and `rollout/postgres/test.rs` cover resolution and flag evaluation, with caller tests in agent enrollment, git, and the harness gateways.
 
 ## Prior art
 
-_not recorded_
+None found.

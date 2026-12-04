@@ -7,7 +7,7 @@ crates: []
 paths:
   - "js/app/packages/app/component/useAppSquishHandlers.ts"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(mobile web): tighten up the app squish handler
@@ -16,15 +16,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+The app could enter or retain its mobile keyboard layout when the virtual keyboard was absent.
 
 ## Root cause
 
-_not recorded_
+`useAppSquishHandlers.ts` could interpret a viewport change as keyboard activity without prior input focus and lacked a fallback check on mobile web.
 
 ## Fix
 
-We now require a focusin event to precede a window viewport change in order to take viewport change as evidence of virtual keyboard appearing. Additionally, as a fallback, we introduce, only for mobile web, a one second poll while the virtual keyboard signal is set true, confirming that an input element is still focussed.
+`useAppSquishHandlers` requires a preceding `focusin` before treating a viewport change as keyboard activity. While the keyboard signal is true on mobile web, it polls once per second to confirm that an input still has focus.
 
 ## How it was found
 
@@ -32,8 +32,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+- [#3349](https://github.com/macro-inc/macro/pull/3349): Earlier fix for a spurious virtual keyboard signal.

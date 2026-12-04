@@ -9,7 +9,7 @@ paths:
   - "apps/web/src/features/property/tags/tagNavigation.ts"
   - "docs/AGENT_GUIDE/navigation.md"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(tags): fix link to tag util
@@ -18,15 +18,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Clicking a rendered tag could open Search without applying that tag's filter.
 
 ## Root cause
 
-_not recorded_
+`tagNavigation.ts` supplied the filter as component parameters, where persisted Search filters could override it during initialization.
 
 ## Fix
 
-_not recorded_
+The tag navigation places `search.filters` in the Search entry state. That state takes precedence over stored Search preferences.
 
 ## How it was found
 
@@ -34,8 +34,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

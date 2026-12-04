@@ -8,7 +8,7 @@ paths:
   - "js/app/packages/app/component/app-sidebar/channels-unread-widget.tsx"
   - "js/app/packages/app/component/app-sidebar/favorites-section.tsx"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(sidebar): better dm icon size, add preview to favorited channels
@@ -17,16 +17,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Favorited channels lacked a message preview in the sidebar.
 
 ## Root cause
 
-_not recorded_
+`favorites-section.tsx` did not render a channel message preview for favorites.
 
 ## Fix
 
-- **more sidebar follow up**
-- **lint**
+`favorites-section.tsx` adds a channel preview with navigation to the selected message. `channels-unread-widget.tsx` switches the channel glyph to a smaller shared `EntityIcon` and removes custom lettering.
 
 ## How it was found
 
@@ -34,8 +33,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

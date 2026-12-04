@@ -8,7 +8,7 @@ paths:
   - "js/app/tauri/src-tauri/Info.ios.plist"
   - "js/app/tauri/src-tauri/gen/apple/app_iOS/Info.plist"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix[mobile]: allow camera access
@@ -21,11 +21,11 @@ _not recorded_
 
 ## Root cause
 
-_not recorded_
+The iOS attachment capture configuration lacked camera, microphone, and photo library usage descriptions.
 
 ## Fix
 
-_not recorded_
+Add the three usage descriptions to `js/app/tauri/src-tauri/Info.ios.plist`. They cover photo and video capture, audio recording, and choosing attachments from the library.
 
 ## How it was found
 
@@ -33,8 +33,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

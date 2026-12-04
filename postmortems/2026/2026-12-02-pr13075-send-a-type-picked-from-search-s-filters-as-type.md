@@ -11,7 +11,7 @@ paths:
   - "apps/web/src/features/next-soup/soup-view/soup-view-context.mount.test.tsx"
   - "apps/web/src/features/next-soup/soup-view/soup-view-context.tsx"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(search): send a type picked from Search's filters as type: does
@@ -20,32 +20,24 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Picking Docs in Search could show only a few results even when the service returned a full page.
 
 ## Root cause
 
-With typed operators off, which is the Search view's filter row, picking Docs listed a handful of rows out of a full page of results. The Docs type's query (`SEARCH_INDEX_SEEDS['document-or-file']`) leaves tasks out with `exclude: { subType: ['task'] }`, but `buildSoupSearchRequest` maps only `include`, so the search service returned every document, tasks included, and the list's Docs predicate dropped them. Replaying the request the filter row builds against dev for one account: `pr` returned 96 results, 93 of them tasks, so the list showed 3 rows; `the` returned 97 with 73 tasks.
-
-Typed `type:doc` doesn't have the problem: the service reads the operator and narrows the kinds itself (`narrow_kinds`), excluding tasks from the other documents.
+`buildSoupSearchRequest` mapped include filters but omitted the Docs seed's task exclusion. Tasks occupied the result page and were removed by the client predicate.
 
 ## Fix
 
-- Every type picked from Search's filter row goes to the service as the `type:` token typed search sends for it (`searchTypeToken`, from the operators' kind-to-type map), prepended to the words in the service text whenever words are typed. Two picked types send two tokens, which the service reads as alternatives, as it does typed. The Docs request then returns only documents: `type:doc pr` returned 20, all listed.
-- Searches with no words are unchanged: they list through the feed with the filters, which already apply the exclusion.
-- The filters stay on the request as before; the other kinds stay shut out by them, and the service narrows by the token on top.
-- Tests: the filter row's Docs pick, and Docs with Tasks, send the same service text as typed `type:doc` and `type:doc type:task` for the same words (fails on main: the text was `pr`); every Search type's token reads back as that type, and two read as alternatives.
+`search-operators.ts` maps selected types to `type:` tokens. `soup-view-context.tsx` prepends those tokens to request text when the user enters search words.
 
 ## How it was found
 
-_not recorded_
+A replay returned 96 hits for one query, 93 of them tasks. The equivalent typed Docs operator returned only documents.
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `apps/web/src/features/next-soup/core/search-operators.test.ts`
-- `apps/web/src/features/next-soup/soup-view/soup-view-context.mount.test.tsx`
+`apps/web/src/features/next-soup/core/search-operators.test.ts` and `soup-view/soup-view-context.mount.test.tsx` cover token mapping and the request.
 
 ## Prior art
 
-_not recorded_
+None found.

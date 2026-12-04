@@ -12,7 +12,7 @@ paths:
   - "js/app/packages/block-email/component/email-date-selector.tsx"
   - "js/app/packages/block-email/util/prepareEmailBody.ts"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(email): improve scheduled send validation and recipient handling
@@ -21,17 +21,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Scheduling an email with recipients but no subject or body could fail with “Draft required.” Scheduling was also available without recipients, and removing the last recipient could leave a schedule set.
 
 ## Root cause
 
-_not recorded_
+The draft predicate ignored recipients, while the scheduling control and form updates lacked a zero-recipient guard.
 
 ## Fix
 
-- **Disable schedule send button when no recipients**: The `EmailDateSelector` is now disabled when the email has no recipients across to/cc/bcc fields, preventing users from scheduling emails with nobody to send to.
-- **Fix "Failed to schedule message Draft required" error**: `hasDraftContent` now considers recipients as valid draft content, so emails with recipients but no subject/body can still be saved as drafts and scheduled. Previously this failed because an empty body + empty subject meant no draft was created.
-- **Auto-unschedule on last recipient removal**: A reactive effect watches total recipient count and automatically unschedules the message when all recipients are removed from a previously scheduled email.
+In `prepareEmailBody.ts`, `hasDraftContent` now counts recipients. `Compose.tsx` and `BaseInput.tsx` pass the total, clear the schedule when it reaches zero, and disable the date selector through `ComposeEmailInput.tsx`.
 
 ## How it was found
 
@@ -39,8 +37,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+- [#1973](https://github.com/macro-inc/macro/pull/1973): Introduced the draft-content predicate that this fix extends.

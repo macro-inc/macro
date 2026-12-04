@@ -23,7 +23,7 @@ paths:
   - "crates/email/src/outbound/email_pg_repo/test/send_attempt/reply_draft_identity.rs"
   - "docs/agent-guide/email.md"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(email): preserve a newer reply when undoing a send
@@ -32,48 +32,24 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Undoing an email send could cause a newer reply's first save to conflict and omit the notice that the newer reply was kept.
 
 ## Root cause
 
-If a second reply started during the undo window reached the service after
-Undo, its first save could conflict with the restored earlier draft. The
-composer also skipped the notice that the newer reply was kept.
-
-The save carried a fresh handle. Reply-target lookup selected the restored
-draft and applied its generation check to the newer working copy.
-
-| Browser revision | Failed at the notice assertion | Passed | Interrupted by Chromium crashes |
-| --- | ---: | ---: | ---: |
-| Main, `616f3d087b1` | 94 | 0 | 2 |
-| Revised fix, `cd723efb1bf` | 0 | 96 | 0 |
-
-Both fresh attempts after the main batch’s Chromium crashes failed at the
-notice assertion. The video records an additional run.
+Reply-target lookup matched the new draft handle to the restored earlier reply and applied the restored draft's generation check.
 
 ## Fix
 
-- Resolve existing handles and let first saves adopt an unbound reply.
-  Allocate a new draft when the existing reply already belongs to another
-  working copy. Reusing a draft still requires its current generation.
-- Let durable Undo notify the mounted composer when it holds newer reply
-  content. The send journal owns restoration of the earlier draft.
-- Promote the browser regression for a newer reply whose first save lands after
-  Undo. It checks the notice, both stored drafts, and the composer after reload.
+The email repository lets first saves adopt an unbound reply and allocates another draft when the existing reply is bound to a different working copy. `reply-composer.ts` and `undo-store.ts` preserve the newer draft and show the notice.
 
 ## How it was found
 
-_not recorded_
+Repeated browser runs reproduced the missing notice before the fix.
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `apps/web/src/features/email-compose/primitives/send-schedule.test.ts`
-- `apps/web/tests/email-e2e/ledger/proofs.tsv`
-- `apps/web/tests/email-e2e/ledger/waivers.tsv`
-- `apps/web/tests/email-e2e/states-send2-undo.spec.ts`
+`states-send2-undo.spec.ts`, `send-schedule.test.ts`, and `email_pg_repo/test/send_attempt/reply_draft_identity.rs` cover the undo and reply identity cases.
 
 ## Prior art
 
-_not recorded_
+None found.

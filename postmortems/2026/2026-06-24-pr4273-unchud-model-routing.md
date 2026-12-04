@@ -68,7 +68,7 @@ paths:
   - "rust/cloud-storage/memory/src/domain/service.rs"
   - "rust/cloud-storage/task_dedup/src/outbound/judge.rs"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(ai): unchud model routing
@@ -81,11 +81,14 @@ _not recorded_
 
 ## Root cause
 
-_not recorded_
+The frontend model constants used bare provider API names, and chat fetched a separate
+list of available models through the cognition client.
 
 ## Fix
 
-_not recorded_
+`js/app/packages/core/component/AI/constant/model.ts` uses provider-prefixed identifiers
+for routing. `ChatInput.tsx` uses the frontend model set, and
+`js/app/packages/queries/chat.ts` and the cognition client remove the old models query.
 
 ## How it was found
 
@@ -93,8 +96,12 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+The diff changes model, conversion, access, and chat request tests in
+`rust/cloud-storage/agent/src/model/test.rs`, `agent/src/convert/test.rs`,
+`chat/src/domain/service/model_access/test.rs`, and
+`document_cognition_service/src/api/stream/chat_message/test.rs`. It removes the old
+router tests.
 
 ## Prior art
 
-_not recorded_
+None found.

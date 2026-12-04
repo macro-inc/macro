@@ -26,7 +26,7 @@ paths:
   - "packages/sdk/specs/storage.json"
   - "packages/sdk/src/entities/crm/namespace.ts"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(crm): hide Open contact when unavailable
@@ -35,22 +35,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+A user tooltip could offer “Open contact” for an email with no matching team contact, and clicking it logged a 404.
 
 ## Root cause
 
-_not recorded_
+In `UserTooltip.tsx`, the action was shown before resolving the contact. The contact lookup endpoint treated an absent contact as an error.
 
 ## Fix
 
-**Open contact** now appears only when CRM is enabled and the hovered email resolves to an existing team contact.
-
-The lookup stays inside the button’s local `Suspense`, and a missing contact returns `{ contact: null }` instead of logging a 404.
-
-[Demo](/opt/cursor/artifacts/open_contact_existing_contact_only.mp4)
-
-
-<div><a href="https://cursor.com/agents/bc-2367abc8-7765-4f96-bccb-370ba9c63dd2?cursor_ref=pr_footer&cursor_cta=open_in_web"><picture><source media="(prefers-color-scheme: dark)" srcset="https://cursor.com/assets/images/open-in-web-dark.png"><source media="(prefers-color-scheme: light)" srcset="https://cursor.com/assets/images/open-in-web-light.png"></picture></a>&nbsp;<a href="https://cursor.com/background-agent?bcId=bc-2367abc8-7765-4f96-bccb-370ba9c63dd2&cursor_ref=pr_footer&cursor_cta=open_in_cursor"><picture><source media="(prefers-color-scheme: dark)" srcset="https://cursor.com/assets/images/open-in-cursor-dark.png"><source media="(prefers-color-scheme: light)" srcset="https://cursor.com/assets/images/open-in-cursor-light.png"></picture></a>&nbsp;</div>
+Resolve the contact in the button's local Suspense boundary and render the action only when CRM is enabled and there is a matching contact. Return an optional contact from `get_contact_by_email.rs` and update the client and SDK types.
 
 ## How it was found
 
@@ -58,10 +51,8 @@ _not recorded_
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `apps/web/src/lib/core/component/UserTooltip.test.tsx`
+Update `apps/web/src/lib/core/component/UserTooltip.test.tsx` for action visibility.
 
 ## Prior art
 
-_not recorded_
+None found.

@@ -7,7 +7,7 @@ crates: []
 paths:
   - "js/app/packages/app/util/sound.ts"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # Fix sound effects not working in dev environment
@@ -16,15 +16,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Sound effects failed to play in the dev environment where the app was served under `/app`.
 
 ## Root cause
 
-_not recorded_
+`js/app/packages/app/util/sound.ts` built root-relative `/sounds/` URLs, ignoring the Vite base path.
 
 ## Fix
 
-Use import.meta.env.BASE_URL to respect Vite's base path configuration. This ensures sound paths resolve correctly in both localhost (/) and dev (/app) environments.
+Use `import.meta.env.BASE_URL` in `_getSoundPath`, `playSound`, and `preloadSound`. Both WAV and fallback MP3 requests now resolve under the configured base.
 
 ## How it was found
 
@@ -32,8 +32,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

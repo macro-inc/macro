@@ -8,7 +8,7 @@ crates:
 paths:
   - "services/analytics-proxy/src/index.ts"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # Fix Grafana telemetry copies in the dev Worker runtime
@@ -17,26 +17,28 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+The development analytics Worker failed to send the optional Grafana copy of browser
+telemetry.
 
 ## Root cause
 
-_not recorded_
+The deployed Worker rejected the request with `redirect: 'error'` before sending the
+copy.
 
 ## Fix
 
-The deployed dev Worker rejects `redirect: 'error'` before sending the optional Grafana copy, leaving browser telemetry absent from Ohio. Use `redirect: 'manual'`; redirects remain unfollowed and the existing non-success handling rejects their responses. The primary Datadog request is unchanged.
-
-Validated with Worker type generation/typechecking, `just check`, and code, robustness, consistency, simplification, and scope reviews. The failure was reproduced in the deployed dev runtime; ingestion readback will be verified after deployment.
+`copyTelemetry` in `services/analytics-proxy/src/index.ts` uses manual redirect
+handling. Redirects are left unfollowed and the existing non-success response handling
+rejects them.
 
 ## How it was found
 
-_not recorded_
+The failure was reproduced in the deployed development Worker.
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

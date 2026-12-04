@@ -7,7 +7,7 @@ crates: []
 paths:
   - "js/app/packages/app/component/next-soup/soup-view/soup-view.tsx"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(soup): prefetch next page within a viewport of the bottom and show a loading indicator
@@ -16,15 +16,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Scrolling to the end of Soup could stall on a slow connection without feedback that a new page was coming.
 
 ## Root cause
 
-_not recorded_
+`SoupList` waited until the scroll offset reached a fixed distance from the bottom before requesting another page.
 
 ## Fix
 
-Soup list pagination only kicked in within a fixed 300px of the absolute bottom, so on slow connections (prod search pages take 1-2s) scrolling visibly stalls with no feedback. The fetch trigger is now viewport-relative (fires within one viewport of the bottom, keeping the old offset as a floor), and a "Loading more..." spinner row shows at the end of the list while the next page is in flight.
+Trigger pagination within one viewport of the bottom or the configured minimum distance, whichever is larger. Show a Loading more row while the next page is fetching.
 
 ## How it was found
 
@@ -32,8 +32,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

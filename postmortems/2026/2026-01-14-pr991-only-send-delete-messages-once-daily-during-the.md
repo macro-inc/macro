@@ -8,7 +8,7 @@ paths:
   - "rust/cloud-storage/email_refresh_handler/src/handler.rs"
   - "rust/cloud-storage/target/lambda/email_refresh_handler/bootstrap.zip"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(email-service): Only send delete messages once daily, during the night
@@ -17,15 +17,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Frequent runs of email refresh could tax the database when many links needed deletion.
 
 ## Root cause
 
-_not recorded_
+`email_refresh_handler/src/handler.rs` sent refresh and delete messages on every run.
 
 ## Fix
 
-Can be taxing on DB if there are a lot of links to delete.
+The handler sends delete messages only in the 05:00 UTC hour. Refresh messages still go out on other runs.
 
 ## How it was found
 
@@ -33,8 +33,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

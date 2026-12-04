@@ -24,7 +24,7 @@ paths:
   - "services/agent_harness_service/src/code_mode/test.rs"
   - "services/agent_harness_service/src/containers/test.rs"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(agent-sessions): refuse remote MCP tools in scoped sessions
@@ -33,21 +33,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Scoped agent sessions could invoke connected-app MCP tools through the model's tool path.
 
 ## Root cause
 
-A session scoped to send nothing (an accepted suggestion's run) could call the owner's connected-app MCP tools directly, as model tools.
+`GatedToolSet` did not apply the scope rule to remote MCP tools or distinguish the internal server by registered identity.
 
 ## Fix
 
-- **Engine check.** `GatedToolSet` (`crates/agent_inmem/src/rig_engine.rs`) now asks a new `NativeToolGate::refuse_remote_mcp` about every `mcp__<server>__` call whose server isn't the harness's internal one. The default answer is "allowed".
-- **Harness refusal.** `ScopedToolGate` (`services/agent_harness_service/src/code_mode.rs`) refuses those calls in every scoped session (`NoSend` and `Generation`):
-  - Reads are refused too, as code mode's route already does: a tool's `readOnlyHint` is its server's own claim.
-  - If the scope can't be read, the call is refused.
-  - Unscoped sessions behave as before, apart from the scope read each remote MCP call now makes, as native tools already do.
-- **Internal server by identity.** `RemoteMcpToolSet::server_of` gives the name a tool's server registered under. `GatedToolSet` exempts only tools whose server is `macro_internal` by that name, never by the mangled segment, which a custom server named `macro_internal_` or `macro__internal` also mangles to. `dialable_servers` dials each name once, as its first entry, which is the harness's own, so an app slug repeating `macro_internal` is never dialed under it. A turn's code-mode check (`has_code_mode_tools`) uses the same identity.
-- **Name pin.** A harness test holds `MACRO_INTERNAL_MCP_NAME` equal to the harness's `INTERNAL_MCP_NAME`.
+`GatedToolSet` asks the tool gate about remote tools, and `ScopedToolGate` denies them in scoped sessions or when scope is unavailable. Server exemption uses the registered identity from `RemoteMcpToolSet`.
 
 ## How it was found
 
@@ -55,8 +49,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+`crates/agent_inmem/src/outbound/rig_engine/test/code_tools.rs`, `crates/mcp_toolset/src/toolset/test.rs`, and `services/agent_harness_service/src/code_mode/test.rs` cover gating and server identity.
 
 ## Prior art
 
-_not recorded_
+None found.

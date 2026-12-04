@@ -20,7 +20,7 @@ paths:
   - "crates/macro_db_client/migrations/20261119171842_scheduling_booking_processing.down.sql"
   - "crates/macro_db_client/migrations/20261119171842_scheduling_booking_processing.up.sql"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(calendar): count a pending reschedule on the day it left
@@ -29,23 +29,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+A booking link could exceed its original day's daily limit when a pending reschedule failed.
 
 ## Root cause
 
-A reschedule moves its row to the new time as soon as it starts (`move_booking`), before the host's calendar answers. From that moment the original day stopped counting it toward the booking link's daily limit. If someone booked that day in the meantime and the calendar then refused the move, the booking went back and the day ended up one over its limit.
+`move_booking` moved the row before calendar confirmation, so the original day stopped counting it and could fill its spot.
 
 ## Fix
 
-Booking (`reserve`), rescheduling (`move_booking`) and slot listing now share one count of the bookings that take a place on a day:
-
-```
-live bookings starting that day                (profile_id, starts_at) index
-+ first-attempt moves out of that day          new partial index on processing
-  still waiting on the calendar                rows, profile_id
-```
-
-Only a move refused on its first attempt is put back (`recovery::finish_operation`), so a move past its first attempt counts only on its new day. A move within one day is counted once.
+Use the same daily count for reservation, reschedule, and slot listing. Count a pending first-attempt move on both days until the calendar accepts it.
 
 ## How it was found
 
@@ -53,8 +45,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+Added pending move cases in `calendar_scheduling/src/domain/service/test.rs` and `outbound/postgres/test.rs`.
 
 ## Prior art
 
-_not recorded_
+- [#11207](https://github.com/macro-inc/macro/pull/11207): Changed how the booking worker handles calendar refusal.

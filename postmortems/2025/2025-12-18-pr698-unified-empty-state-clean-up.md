@@ -9,7 +9,7 @@ paths:
   - "js/app/packages/app/component/UnifiedListView.tsx"
   - "js/app/packages/macro-entity/src/components/UnifiedInfiniteList.tsx"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix: unified empty state clean up
@@ -18,15 +18,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+The unified list could show the empty-state help drawer when it had items or was still updating.
 
 ## Root cause
 
-_not recorded_
+The list tracked a delayed no-results flag separately from its loading and view state. `EmptyStateHelpDrawer` opened its drawer immediately when mounted.
 
 ## Fix
 
-removes help drawer when there are items. also better handling for loading state vs. empty state vs. config changed state.
+`UnifiedInfiniteList.tsx` renders the empty state using the current view, search text, and loading state. `UnifiedListEmptyState.tsx` waits two seconds before opening the help drawer and cleans up when the empty state unmounts.
 
 ## How it was found
 
@@ -34,8 +34,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+- [#621](https://github.com/macro-inc/macro/pull/621): previously differentiated the search empty state in the unified list.

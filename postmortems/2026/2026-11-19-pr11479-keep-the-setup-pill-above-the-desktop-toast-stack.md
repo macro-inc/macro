@@ -13,7 +13,7 @@ paths:
   - "docs/agent-guide/calendar.md"
   - "docs/agent-guide/toasts.md"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(calendar): keep the setup pill above the desktop toast stack
@@ -22,32 +22,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+A desktop toast could cover the calendar setup pill and intercept clicks intended for it.
 
 ## Root cause
 
-The calendar view's setup pill (for example "Calendar for <address> stopped
-syncing" with Reconnect) sits in the calendar's bottom-right corner. The
-app-wide prompt for the same inbox opens in the desktop toast stack in that
-same corner, so the toast hid the pill and a click aimed at the pill landed on
-the toast.
+The toast region and `SetupStatus` placed controls in the same bottom-right corner without sharing their occupied space.
 
 ## Fix
 
-The toast stack now says how much of the corner it uses, and the pill moves up
-by that much. This is the same pattern as the phone's bottom bar, which
-publishes `--mobile-content-inset-bottom` for content that must stay clear of
-it.
-
-```
-no toast                          a prompt open
-┌─────────────────────┐           ┌─────────────────────┐
-│                     │           │        [pill]       │
-│                     │           │  ┌───────────────┐  │
-│              [pill] │           │  │ toast stack   │  │
-└─────────────────────┘           └──┴───────────────┴──┘
---desktop-toast-inset-bottom: 0   = stack height + its 1.25rem offset
-```
+Publish the visible stack's inset in `ToastRegion.tsx` and add it to the pill's bottom offset. Keep the pill at its normal position once the stack is gone.
 
 ## How it was found
 
@@ -55,11 +38,8 @@ _not recorded_
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `apps/web/src/features/calendar-view/components/SetupStatus.test.tsx`
-- `apps/web/src/lib/core/component/Toast/ToastRegion.test.tsx`
+`apps/web/src/lib/core/component/Toast/ToastRegion.test.tsx` and `features/calendar-view/components/SetupStatus.test.tsx` cover stack measurement and pill placement.
 
 ## Prior art
 
-_not recorded_
+None found.

@@ -8,7 +8,7 @@ paths:
   - "rust/cloud-storage/email_db_client/src/contacts/normalize.rs"
   - "rust/cloud-storage/email_db_client/src/contacts/normalize/tests.rs"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(email-service): Message contact name saving
@@ -17,17 +17,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Provider-supplied email addresses could be shown as contact names in the recipient selector.
 
 ## Root cause
 
-_not recorded_
+`normalize_contact` in `normalize.rs` retained the incoming display name after suffix removal even if the provider had populated it with an email address.
 
 ## Fix
 
-Updating the `normalize_contact` logic to not include the name for a contact if it contains an email address. Often times Gmail will return the user's email address as both their email_address and name. We only want to store a contact name if it's actually their name, as this will pollute the recipient selector now that we are including email contact names in it.
-
-Once merged and deployed I will clean up the contact names in dev/prod using a simple UPDATE query.
+`normalize_contact` now drops the name when `contains_email` detects an email pattern. Names that pass that check still go through `remove_name_suffix`.
 
 ## How it was found
 
@@ -35,10 +33,8 @@ _not recorded_
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `rust/cloud-storage/email_db_client/src/contacts/normalize/tests.rs`
+`rust/cloud-storage/email_db_client/src/contacts/normalize/tests.rs` tests email detection in standalone and embedded strings and retains the name-suffix tests.
 
 ## Prior art
 
-_not recorded_
+None found.

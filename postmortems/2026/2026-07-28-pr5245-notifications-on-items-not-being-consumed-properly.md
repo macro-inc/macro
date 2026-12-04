@@ -8,7 +8,7 @@ crates:
 paths:
   - "apps/web/src/lib/service-clients/service-storage/graphql-soup.ts"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(soup): notifications on items not being consumed properly
@@ -17,15 +17,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Consumers did not process notifications attached to GraphQL Soup items correctly.
 
 ## Root cause
 
-_not recorded_
+`graphql-soup.ts` passed the raw metadata payload where notification consumers expected a tagged wrapper.
 
 ## Fix
 
-Graphql items have a different notification metadata shape than the consumers expect so they were not being used correctly
+The adapter sets `notification_metadata.tag` from the event type and places the payload in `content`. This matches the consumer's expected shape.
 
 ## How it was found
 
@@ -33,8 +33,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

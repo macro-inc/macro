@@ -22,7 +22,7 @@ paths:
   - "js/app/packages/queries/storage/snippets.ts"
   - "js/app/packages/service-clients/service-storage/client.ts"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(snipets): only one snippet parse editor, various special case icons
@@ -35,12 +35,11 @@ _not recorded_
 
 ## Root cause
 
-_not recorded_
+`SnippetsMenu.tsx` imported Lexical editor creation and node parsing directly for snippet insertion.
 
 ## Fix
 
-- **[wip]**
-- **fix(snipets): only one snippet parse editor, various special case icons**
+`SnippetsMenu.tsx` removes the menu-local editor creation and parsing. The Markdown builder and editors pass `sourceDocumentId` through to the snippets plugin, and the launcher and document creation menus expose snippet actions.
 
 ## How it was found
 
@@ -48,8 +47,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

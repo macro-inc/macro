@@ -27,7 +27,7 @@ paths:
   - "docs/agent-guide/documents.md"
   - "docs/agent-guide/navigation.md"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(focus): focus command jumps and creation destinations
@@ -36,15 +36,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Opening or creating an item from Cmd+K could leave focus on the old control or page body.
 
 ## Root cause
 
-Creating or opening content from Cmd+K could leave focus on the old control or page body. The initial fix focused every destination, including ordinary clicks and history navigation, which moved focus when the user had not asked it to.
+Split and editor autofocus did not reliably distinguish command and creation arrivals from ordinary route updates.
 
 ## Fix
 
-Each split arrival records its own navigation source and cause. Cmd+K jumps and creation flows may focus the destination; ordinary navigation and Back/Forward remain passive. The command menu releases focus to the destination after closing, including asynchronous People results and favorites.
+Track each arrival's navigation source in the split layout manager. Use it to gate `splitFocusTracker` and editor autofocus, coordinating the command menu's focus release so the selected destination can take focus.
 
 ## How it was found
 
@@ -52,12 +52,8 @@ _not recorded_
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `apps/web/src/components/app/split-layout/tests/SplitPanel-frame-close.test.tsx`
-- `apps/web/src/components/app/split-layout/tests/SplitPanel-header-targets.test.tsx`
-- `apps/web/src/components/app/split-layout/tests/splitFocusTracker.test.ts`
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

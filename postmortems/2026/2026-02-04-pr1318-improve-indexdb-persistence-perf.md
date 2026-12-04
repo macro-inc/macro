@@ -7,7 +7,7 @@ crates: []
 paths:
   - "js/app/packages/queries/storage/idb.ts"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(persistence): improve indexdb persistence perf
@@ -16,17 +16,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Persisting the query cache in IndexedDB incurred unnecessary work.
 
 ## Root cause
 
-_not recorded_
+In `queries/storage/idb.ts`, persistence opened database connections repeatedly, flushed each update, and serialized the client to a string.
 
 ## Fix
 
-- cache idb connections
-- debounce persistence flushes
-- no stringify
+The persister caches IndexedDB connections by database name and debounces flushes, with a one-second default. It stores and reads `PersistedClient` values directly.
 
 ## How it was found
 
@@ -34,8 +32,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

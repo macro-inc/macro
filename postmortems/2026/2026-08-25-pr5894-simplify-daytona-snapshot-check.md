@@ -8,7 +8,7 @@ crates:
 paths:
   - "crates/agent_harness/justfile"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(agent_harness): simplify Daytona snapshot check
@@ -17,17 +17,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Just could not parse the agent harness's snapshot-check recipe.
 
 ## Root cause
 
-_not recorded_
+`ensure-daytona` in `crates/agent_harness/justfile` embedded multiline Python that Just interpreted as recipe syntax.
 
 ## Fix
 
-- replace the multiline embedded Python that Just parsed as recipe syntax with a compact jq-based snapshot lookup
-- keep missing, matching, and mismatched snapshot handling explicit and non-destructive
-- preserve support for both Daytona memory field names
+Use jq to find the snapshot and read its CPU, memory, and disk fields, including both memory field names. Create missing snapshots, skip matching ones, and report mismatches without replacing them.
 
 ## How it was found
 
@@ -35,12 +33,8 @@ _not recorded_
 
 ## Prevention
 
-- `just --justfile crates/agent_harness/justfile --list`
-- exercised missing snapshot creation with a stub Daytona CLI
-- exercised matching `mem` snapshot skip with a stub Daytona CLI
-- exercised mismatched `memory` snapshot failure with a stub Daytona CLI
-- `git diff --check origin/main...HEAD`
+The PR records manual Just parsing and stub-CLI checks for missing, matching, and mismatched snapshots.
 
 ## Prior art
 
-_not recorded_
+None found.

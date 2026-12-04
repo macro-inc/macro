@@ -12,7 +12,7 @@ paths:
   - "apps/web/src/features/next-soup/soup-view/soup-view.tsx"
   - "docs/AGENT_GUIDE/surfaces.md"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(web): align CRM mobile layout
@@ -21,15 +21,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+The mobile Customers workspace did not match the full-frame layout used by other mobile lists.
 
 ## Root cause
 
-_not recorded_
+The CRM route always declared the composable split layout, and its header used desktop workspace controls.
 
 ## Fix
 
-_not recorded_
+`componentRegistry.tsx` selects the legacy split layout on touch devices. `CrmWorkspace.tsx`, `soup-view.tsx`, and `soup-view-tabs.tsx` integrate CRM navigation and filters into the mobile list header.
 
 ## How it was found
 
@@ -37,8 +37,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

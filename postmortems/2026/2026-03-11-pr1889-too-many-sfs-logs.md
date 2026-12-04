@@ -7,7 +7,7 @@ crates: []
 paths:
   - "rust/cloud-storage/email_service/src/util/process_pre_insert/sfs_map.rs"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(email): Too many sfs logs
@@ -16,15 +16,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Email image caching produced excessive logs when fetching an image or storing it in the static file service failed.
 
 ## Root cause
 
-_not recorded_
+In `sfs_map.rs`, the fetch and upload functions specified `err` in their tracing attributes, emitting errors for those operations.
 
 ## Fix
 
-Removing extraneous logs from when fetching or storing an image in sfs fails
+Remove `err` from the tracing instrumentation on the affected fetch and upload functions. Retain their spans and existing return types.
 
 ## How it was found
 
@@ -32,8 +32,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

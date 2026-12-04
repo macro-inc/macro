@@ -11,7 +11,7 @@ paths:
   - "apps/web/src/lib/queries/channel/tests/picture.test.tsx"
   - "docs/agent-guide/navigation.md"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(favorites): show channel profile pictures
@@ -20,20 +20,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Channel favorites used a generic icon even when the channel had a picture.
 
 ## Root cause
 
-Channel favorites displayed a generic icon even when the channel had a profile picture, making them look different from regular channel rows.
+`FavoriteIcon.tsx` fell through to a generic entity icon for non-DM channels.
 
 ## Fix
 
-- Reuse `ChannelAvatar` for non-DM channel favorites so pictures and live picture changes match regular rows.
-- Keep cached channel pictures visible when a background picture query rejects.
-- Preserve the entity icon fallback for missing or failed pictures and the existing DM participant avatars.
-- Document the behavior in the Favorites navigation guide.
-
-[Before/after browser comparison](https://gab-dev.tail90e751.ts.net/favorite-channel-icons/) uses the real icon components with fixture data in an isolated browser harness.
+Render non-DM favorites with `ChannelAvatar` and retain cached pictures during refresh failures. Use the existing fallback when a picture is unavailable.
 
 ## How it was found
 
@@ -41,10 +36,8 @@ _not recorded_
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `apps/web/src/lib/queries/channel/tests/picture.test.tsx`
+Cover picture query failures in `apps/web/src/lib/queries/channel/tests/picture.test.tsx`.
 
 ## Prior art
 
-_not recorded_
+None found.

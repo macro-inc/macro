@@ -18,7 +18,7 @@ paths:
   - "apps/web/src/features/property/editors/popover/EditorPopover.tsx"
   - "docs/AGENT_GUIDE/surfaces.md"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(calendar): keep event composer dropdowns open on click
@@ -27,15 +27,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Calendar composer dropdowns could close immediately after a click, and nested date or time menus could be clipped.
 
 ## Root cause
 
-_not recorded_
+Menus mounted outside the dialog focus boundary or inside clipping layout. `PopoverSplitRenderer.tsx` also handled Escape at the split level.
 
 ## Fix
 
-Calendar event dropdowns could disappear immediately after a click because their menus mounted outside the composer dialog's focus boundary, while local date/time menus could be clipped by the panel. Keep composer menus inside the modal's portal scope, remove clipping around nested time menus, and let the modal primitives dismiss menus before the composer on Escape. Add regressions for dialog interaction and Escape handling, and update the browser verification guide.
+`EventComposerPopoverPortal.tsx` mounts nested menus within their dialog or popover scope, and the composer removes the clipping around nested controls. `PopoverSplitRenderer.tsx` removes its competing Escape hotkey so the modal primitives dismiss menus first.
 
 ## How it was found
 
@@ -43,11 +43,8 @@ _not recorded_
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `apps/web/src/components/app/split-layout/tests/PopoverSplitRenderer.test.tsx`
-- `apps/web/src/features/calendar/components/composer/EventPropertyPills.test.tsx`
+`apps/web/src/components/app/split-layout/tests/PopoverSplitRenderer.test.tsx` and `apps/web/src/features/calendar/components/composer/EventPropertyPills.test.tsx` cover dialog interaction and Escape handling.
 
 ## Prior art
 
-_not recorded_
+None found.

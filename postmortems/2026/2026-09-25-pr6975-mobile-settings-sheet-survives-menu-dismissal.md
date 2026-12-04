@@ -17,7 +17,7 @@ paths:
   - "docs/AGENT_GUIDE/ai-chat.md"
   - "docs/AGENT_GUIDE/surfaces.md"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(web): mobile settings sheet survives menu dismissal, More models opens in place, no API Keys on mobile, Agents/Runtimes tabs keep scroll
@@ -26,32 +26,24 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Tapping outside a menu in mobile settings could close the whole drawer. The More Models submenu could also run off the screen.
 
 ## Root cause
 
-_not recorded_
+The menu blocked body pointer events, so the tap targeted the document element and looked outside to the drawer. The model picker placed its submenu beside the first menu even at phone width.
 
 ## Fix
 
-_not recorded_
+In `MobileDrawer.tsx`, an outside event on the document element is ignored so the menu can dismiss first. `ModelCatalogPicker.tsx` drills into More Models in place on phones. `AgentSettings.tsx` also keeps the scroll host during section changes.
 
 ## How it was found
 
-_not recorded_
+A screenshot in the PR context showed the mobile settings issues.
 
 ## Prevention
 
-- `bunx vitest run` on the affected suites (model picker, mobile settings sheet, model selectors, settings tabs, Agents, Harness, AgentSettings). New coverage: the sheet ignores the `<html>`-targeted pointer and still closes on a real outside tap; the picker drills in and back at phone width; the section swap keeps `scrollTop`. Each new test fails against the old behavior.
-- Exercised the local stack in Chromium (iPhone emulation and 1280px desktop): theme menu inside the settings sheet, tap out (sheet stays), settings list (no API Keys row), the model picker's More models at 390px and 1280px, and Agents ↔ Runtimes at a 260px/360px scroll offset (offset unchanged; it reset to 0 before).
-- `just check`, `bun run check`.
-
-
-<sub>To show artifacts inline, <a href="https://cursor.com/dashboard/cloud-agents#team-pull-requests">enable</a> in settings.</sub>
-
-
-<div><a href="https://cursor.com/agents/bc-e9160d1b-34cf-4ad3-b91d-91c68a93a37f?cursor_ref=pr_footer&cursor_cta=open_in_web"><picture><source media="(prefers-color-scheme: dark)" srcset="https://cursor.com/assets/images/open-in-web-dark.png"><source media="(prefers-color-scheme: light)" srcset="https://cursor.com/assets/images/open-in-web-light.png"></picture></a>&nbsp;<a href="https://cursor.com/background-agent?bcId=bc-e9160d1b-34cf-4ad3-b91d-91c68a93a37f&cursor_ref=pr_footer&cursor_cta=open_in_cursor"><picture><source media="(prefers-color-scheme: dark)" srcset="https://cursor.com/assets/images/open-in-cursor-dark.png"><source media="(prefers-color-scheme: light)" srcset="https://cursor.com/assets/images/open-in-cursor-light.png"></picture></a>&nbsp;</div>
+The mobile settings, model picker, and agent settings tests cover drawer dismissal, in-place menu navigation, and scroll retention.
 
 ## Prior art
 
-_not recorded_
+None found.

@@ -39,7 +39,7 @@ paths:
   - "services/email_service/src/api/email/init/test.rs"
   - "services/email_service/src/api/swagger.rs"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(email): show the share dialog only for real share conflicts
@@ -48,36 +48,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Some Outlook connection failures opened Share this inbox with neither an address nor an owner.
 
 ## Root cause
 
-`POST /email/init` answers three different outcomes with a 409:
-
-- **A mailbox another Macro user already connected.** Both providers return a JSON body with the mailbox and its owner.
-- **`IdentityConflict`.** An Outlook address Macro already syncs from a different Microsoft mailbox.
-- **`Changed`.** An inbox that changed while it was being connected.
-
-The last two went out as plain text, and the web client read every 409 from this route as a sharing conflict. An Outlook connection that hit either one opened "Share this inbox?" with no address and no owner. Its Share inbox button then re-posted with `force_share=true`, which can resolve neither conflict.
+`POST /email/init` returned HTTP 409 for several outcomes. The client interpreted every 409 as a shared inbox conflict even when the server sent plain text for a different condition.
 
 ## Fix
 
-- **Every 409 from `/email/init` has a JSON body tagged by `code`** (`InitConflictResponse`):
-  - `SHARED_INBOX_CONFLICT` keeps `email_address`, `existing_owner_email` and `existing_link_id` at the top level, as before.
-  - `INBOX_IDENTITY_CONFLICT` and `INBOX_CHANGED` carry a `message`.
-- **The OpenAPI spec declares that union.** The generated web and SDK types no longer claim that every 409 carries share fields. The SDK's `SharedInboxConflictResponse` type is replaced by `InitConflictResponse`; the SDK skips this route, so no SDK call changes.
-- **The web client opens the share dialog only for `SHARED_INBOX_CONFLICT`.** It also opens it for an uncoded body with `email_address`, which is what a server deployed before this change sends.
-  - An identity conflict shows "This address is connected through a different Microsoft account". The domain raises it for the user's own inbox too, so the toast names the Microsoft account rather than another person.
-  - A changed inbox shows "Something changed, try again".
-  - Any other 409 shows the existing "Failed to add inbox".
-  - This applies on the web callback page and on the native completion path. Analytics get the outcomes `identity_conflict` and `changed`.
-- **The email e2e suite covers both providers.**
-  - It connects an Outlook inbox a teammate already has through Microsoft's consent page on the per-test stack. The dialog names the inbox and its owner, and Share inbox shares it.
-  - An Outlook identity conflict shows its toast and no dialog.
-  - The Gmail and full-stack share tests now check that the dialog names the inbox and its owner, which a blank dialog would fail.
-  - The ledger lists the two new toasts.
-  - F-005 on Outlook leaves `full-stack-only.tsv`, since the per-test stack now covers it. I removed that one line, which is the line the coverage job asks to drop, instead of re-recording the file from both tiers.
-- **The email service's AGENTS.md** states that every `/email/init` 409 is a coded `InitConflictResponse`.
+The endpoint returns a tagged `InitConflictResponse` and declares the union in OpenAPI. `EmailAuth.tsx` and native link handling show sharing only for the shared inbox tag and present messages for identity or changed-inbox conflicts.
 
 ## How it was found
 
@@ -85,17 +64,8 @@ _not recorded_
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `apps/web/src/features/auth/EmailAuth.test.tsx`
-- `apps/web/src/lib/core/email-link/native-link.test.ts`
-- `apps/web/src/lib/service-clients/service-email/client.test.ts`
-- `apps/web/tests/email-e2e/connect-more.spec.ts`
-- `apps/web/tests/email-e2e/full-stack-connect.spec.ts`
-- `apps/web/tests/email-e2e/ledger/full-stack-only.tsv`
-- `apps/web/tests/email-e2e/ledger/manifest/settings.ts`
-- `apps/web/tests/email-e2e/ways-compose3-inbox.spec.ts`
+`services/email_service/src/api/email/init/test.rs`, `apps/web/src/features/auth/EmailAuth.test.tsx`, and `apps/web/src/lib/core/email-link/native-link.test.ts` cover the distinct responses.
 
 ## Prior art
 
-_not recorded_
+None found.

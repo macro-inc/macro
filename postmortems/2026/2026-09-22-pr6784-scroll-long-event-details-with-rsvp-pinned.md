@@ -8,7 +8,7 @@ crates:
 paths:
   - "apps/web/src/features/block-calendar/components/SelectedEventDetails.tsx"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(calendar): scroll long event details with RSVP pinned
@@ -17,15 +17,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+A long calendar event description could push the RSVP controls off screen.
 
 ## Root cause
 
-_not recorded_
+`EventDetailsPopover` let its card grow with the description without capping its height.
 
 ## Fix
 
-A long description was growing the details popover off the screen. Cap the card and scroll the body so the RSVP row stays reachable.
+`SelectedEventDetails.tsx` limits the popover to the available viewport height or 32rem. The detail body scrolls inside that cap and the RSVP row stays pinned.
 
 ## How it was found
 
@@ -33,8 +33,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

@@ -15,7 +15,7 @@ paths:
   - "apps/web/src/features/property/side-panel/properties/EntityPropertiesSection.tsx"
   - "docs/agent-guide/tasks.md"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(property): open a single-value entity row's item from its name
@@ -24,27 +24,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+A populated single-value entity property in the side panel opened its picker instead of the referenced item. A read-only viewer could not open it there.
 
 ## Root cause
 
-In an item's side panel, a single-value entity property (Parent Task, or a custom property holding one contact, company, document or project) was one pill whose whole surface opened the picker. The value could not be opened from there, and someone who could not edit the item got a pill that did nothing.
-
-The same value pinned under the title already opens its item, multi-value chips open theirs, and the Source and Project rows in the same panel already split into a name and a caret.
+In `EntityPropertiesSection.tsx`, the single pill bound its entire surface to the picker, with a dedicated exception for the task Project field.
 
 ## Fix
 
-```
- single-value row in the side panel
-
- Parent Task   ┌────────────────────┬───┐
-               │ [icon] Fix login   │ v │   name  -> opens the item (shift: new split)
-               └────────────────────┴───┘   caret -> opens the picker (editors only)
-
- an empty value, a person, a value with nothing to open: one pill that opens the picker
-```
-
-The row reuses the pills the title row and the Source and Project rows already use: `EntityLinkPill`, and `ProjectLinkPill` for a project. Both open through the app's link navigation, which brings forward a split that already shows the item instead of opening it twice.
+Use `EntityLinkPill` for supported references and `ProjectLinkPill` for any project value. Keep navigation on the label and expose the picker caret only when editing is allowed.
 
 ## How it was found
 
@@ -52,12 +40,8 @@ _not recorded_
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `apps/web/src/features/property/component/EntityLinkPill.test.tsx`
-- `apps/web/src/features/property/component/ProjectLinkPill.test.tsx`
-- `apps/web/src/features/property/side-panel/properties/EntityPropertiesSection.single-entity.test.tsx`
+Add single-value and pill tests in `EntityPropertiesSection.single-entity.test.tsx`, `EntityLinkPill.test.tsx`, and `ProjectLinkPill.test.tsx`.
 
 ## Prior art
 
-_not recorded_
+- [#11542](https://github.com/macro-inc/macro/pull/11542): Applied the same chip navigation behavior to collection properties.

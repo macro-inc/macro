@@ -16,7 +16,7 @@ paths:
   - "docs/agent-guide/canvas.md"
   - "docs/agent-guide/documents.md"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(canvas): open references in read-only canvases
@@ -25,19 +25,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Clicking a reference title in a read-only canvas did not open its document.
 
 ## Root cause
 
-Clicking a document reference inside a read-only canvas did nothing. Canvas
-camera handling intercepted pointer events before the reference button could
-receive a click.
+Canvas camera handling intercepted pointer input before the reference button could receive its click.
 
 ## Fix
 
-The read-only graphics surface ignores pointer events that start on interactive
-controls inside canvas items. It continues to handle pointer events on the rest
-of each item.
+`canvas-read-only-view.tsx` supplies `ignoreTarget` for interactive controls within graphics items. Reference controls receive their click while the rest of each item still accepts canvas input.
 
 ## How it was found
 
@@ -45,15 +41,8 @@ _not recorded_
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `apps/web/src/features/block-canvas/browser-test/document-preview.tsx`
-- `apps/web/src/features/block-canvas/browser-test/reference.e2e.ts`
-- `apps/web/src/features/block-canvas/browser-test/reference.fixture.tsx`
-- `apps/web/src/features/block-canvas/browser-test/reference.html`
-- `apps/web/src/features/block-canvas/browser-test/reference.playwright.config.ts`
-- `apps/web/src/features/block-canvas/browser-test/reference.vite.config.ts`
+`apps/web/src/features/block-canvas/browser-test/reference.e2e.ts` verifies reference clicks in read-only and editable canvases.
 
 ## Prior art
 
-_not recorded_
+None found.

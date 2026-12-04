@@ -7,7 +7,7 @@ crates: []
 paths:
   - "js/app/packages/app/component/next-soup/actions/use-block-entity-commands.ts"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(soup): limit 'e' mark done in blocks to inbox/mail referrals
@@ -16,15 +16,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Pressing E inside a full-screen block opened from a non-triage view could mark its entity done.
 
 ## Root cause
 
-_not recorded_
+The block-scoped E registration in `use-block-entity-commands.ts` lacked the inbox-or-mail origin check used by the J/K triage shortcuts.
 
 ## Fix
 
-Fixes the `'e'` (mark done) hotkey being available from inside any block regardless of origin. #3935 re-added the j/k/e triage flow from within blocks and gated j/k on coming from the inbox or mail views (`canRunListNavigation` in `use-soup-navigation-hotkeys`), but the `'e'` it added to the block hotkey scope had no such check — so e.g. a document opened full screen from the documents view could be marked done with `'e'`.
+`canUseMarkDoneHotkey` requires an inbox or mail origin and excludes preview panels. The command menu can still run mark done outside triage without advancing the list.
 
 ## How it was found
 
@@ -32,10 +32,8 @@ _not recorded_
 
 ## Prevention
 
-`bun type-check` and `biome check` pass.
-
-https://claude.ai/code/session_019ivXTNG6hqX57iJv8BJmSv
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+- [#3935](https://github.com/macro-inc/macro/pull/3935): restored in-block triage shortcuts and added the E registration.

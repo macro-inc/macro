@@ -18,7 +18,7 @@ paths:
   - "apps/web/src/features/tasks-view/components/TasksControls.tsx"
   - "docs/agent-guide/files.md"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(drive): show active filter counts and preserve menu selections
@@ -27,20 +27,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Drive's desktop filter button did not show an active filter count. Some filter selections could be interrupted by a menu refresh during a press.
 
 ## Root cause
 
-Drive's desktop filter trigger did not show that filters were applied, unlike Email, Tasks, Reviews, and Projects. Rebuilding equivalent filter groups or options during a press could also dispose the active row and interrupt selection.
+Drive did not render a count badge, and the menu keyed groups and options by object identity rather than stable IDs.
 
 ## Fix
 
-- Share `ListFilterCountBadge` across the five views and show Drive's existing active-filter count on its desktop trigger.
-- Key filter groups and checkbox/radio options by ID so refreshed arrays preserve the correct row and submenu state, including when another group is inserted.
-- Preserve current selection behavior: Shift keeps multi-select menus open; an ordinary selection closes them.
-- Merge current main, retain the Email reading-pane control, update the regression interaction for Shift selection, and document Drive's badge behavior in the app guide.
-
-Original visual evidence: [Drive before](https://cursor.com/agents/bc-61235311-b6e4-414e-958e-e9303f16f79c/artifacts?path=%2Fopt%2Fcursor%2Fartifacts%2Fdrive-filter-before.png), [Drive with two filters](https://cursor.com/agents/bc-61235311-b6e4-414e-958e-e9303f16f79c/artifacts?path=%2Fopt%2Fcursor%2Fartifacts%2Fdrive-filter-after.png), [Email comparison](https://cursor.com/agents/bc-61235311-b6e4-414e-958e-e9303f16f79c/artifacts?path=%2Fopt%2Fcursor%2Fartifacts%2Femail-filter-after.png).
+Add shared `ListFilterCountBadge` in `ListDropdowns.tsx` and display Drive's active count. Key group and option rendering by ID and preserve ordinary and Shift selection behavior.
 
 ## How it was found
 
@@ -48,11 +43,8 @@ _not recorded_
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `apps/web/src/components/view-shell/ListDropdowns.test.tsx`
-- `apps/web/src/features/projects/views/projects-collection.test.tsx`
+Update the interaction regression in `ListDropdowns.test.tsx` and filter behavior coverage in `projects-collection.test.tsx`.
 
 ## Prior art
 
-_not recorded_
+None found.

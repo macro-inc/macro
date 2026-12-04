@@ -12,7 +12,7 @@ paths:
   - "apps/web/src/lib/core/component/Toast/Toast.tsx"
   - "apps/web/src/lib/core/component/Toast/notice-press-focus.ts"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(notices): a press on a notice's text no longer takes the keyboard
@@ -21,15 +21,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Pressing notice text could interrupt the current view's shortcuts and pause every toast timer.
 
 ## Root cause
 
-_not recorded_
+The notice was focusable, so a pointer press on its text moved focus to it.
 
 ## Fix
 
-A notice is focusable so the keyboard can reach it, so a press on its text put the keyboard on the notice: the view's keys stopped, and the toast region held every notice's timer until focus left. The notice now cancels a press of any button on itself, wherever it is released, as its × and Dismiss already do, unless the press is on one of its controls or on content that opts into text selection; Kobalte and the app's base styles make notice text unselectable otherwise, so nothing relied on the press focusing it, and a notice reached from the keyboard keeps working.
+`Toast.tsx` uses `keepKeyboardOnNoticePress` to prevent text presses from moving focus. Interactive controls and content that opts into text selection keep their behavior.
 
 ## How it was found
 
@@ -37,11 +37,8 @@ _not recorded_
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `apps/web/src/features/notifications-inbox/browser-test/notice-text.browser.e2e.ts`
-- `apps/web/src/lib/core/component/Toast/Toast.test.tsx`
+`notice-text.browser.e2e.ts` and `Toast.test.tsx` cover pointer presses and focus handling.
 
 ## Prior art
 
-_not recorded_
+None found.

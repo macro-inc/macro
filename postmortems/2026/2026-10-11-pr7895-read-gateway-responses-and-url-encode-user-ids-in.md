@@ -11,7 +11,7 @@ paths:
   - "crates/contacts/src/outbound/gateway.rs"
   - "crates/contacts/src/outbound/gateway/test.rs"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(contacts): read gateway responses and URL-encode user ids in invalidation calls
@@ -20,29 +20,24 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Contact invalidation requests could fail on a reused HTTP/2 connection or return HTTP 404 for an ID containing a slash.
 
 ## Root cause
 
-**GOAWAY `too_many_data_frames`.** The workspace pins h2 0.4.16, which includes the RUSTSEC-2026-0258 mitigation (bumped in #5712). That version charges each small DATA frame (under 256 bytes) against a per-connection budget of 25,600, and refunds the cost only when the caller actually reads the frame (`poll_data`). Frames on a dropped response are charged and never refunded. `invalidate_contacts` called `.error_for_status()?` and dropped every `{"receipts":[]}` body (15 bytes, so 241 budget each). After about 106 calls the client sends itself `GOAWAY(ENHANCE_YOUR_CALM)`, failing every request in flight on that pooled connection. h2 0.4.20 fixes this upstream: it refunds cleared buffers and doesn't charge END_STREAM frames.
-
-**404s.** The gateway route is `/message/send/{entity_type}/{entity_id}`. A raw `/` inside the id adds path segments, so the route doesn't match.
+`ConnectionGatewayNotifier::invalidate_contacts` returned without draining the response body and interpolated the raw user ID into the URL path.
 
 ## Fix
 
-contacts-service's `ConnectionGatewayNotifier::invalidate_contacts` (`crates/contacts/src/outbound/gateway.rs`) fails for two separate reasons. This PR fixes both:
-
-1. **Unread response bodies get the HTTP/2 connection killed by our own client.** This accounts for nearly all of the errors. The response body is now read before returning, including on error statuses.
-2. **User ids containing `/` produce 404s.** The id was interpolated into the path unencoded. It is now encoded with `urlencoding::encode`, which is how other services already build gateway paths.
+`gateway.rs` reads response bodies for success and error responses and encodes the user ID as one path segment. This allows sequential requests to reuse the connection.
 
 ## How it was found
 
-_not recorded_
+Gateway error logs showed the connection failures and 404 responses.
 
 ## Prevention
 
-_not recorded_
+`crates/contacts/src/outbound/gateway/test.rs` checks path encoding and sequential connection reuse.
 
 ## Prior art
 
-_not recorded_
+None found.

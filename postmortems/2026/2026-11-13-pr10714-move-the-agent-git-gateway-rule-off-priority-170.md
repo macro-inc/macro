@@ -7,7 +7,7 @@ crates: []
 paths:
   - "infra/packages/shared/src/gateway_priorities.ts"
 severity: internal
-source: backfilled
+source: enriched
 ---
 
 # fix(infra): move the agent git gateway rule off priority 170
@@ -16,26 +16,25 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+The development agent harness deploy failed with `PriorityInUse` for listener priority 170.
 
 ## Root cause
 
-#10283 gave `AGENT_GIT_SERVICE` gateway priority 170. On the dev gateway listener, 170 is already held by `/gitai` (gitai-service, deployed to dev from #10662). Deploy on Push for agent-harness-service fails with `PriorityInUse: Priority '170' is currently in use` (run 43466922172), so agent teammates aren't on dev.
+The agent Git gateway and an already deployed development route both used priority 170.
 
 ## Fix
 
-Use the next free priority, 180. #10662 keeps 170; the uniqueness check in `gateway_priorities.ts` will flag any further collision when it merges.
-
-🤖 Generated with [Claude Code](https://claude.com/claude-code)
+`gateway_priorities.ts` assigns priority 180 to the agent Git gateway. This lets both rules coexist on the listener.
 
 ## How it was found
 
-_not recorded_
+The Deploy on Push job reported the occupied priority.
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+- [#10283](https://github.com/macro-inc/macro/pull/10283): assigned the colliding priority to the Git gateway.
+- [#10662](https://github.com/macro-inc/macro/pull/10662): deployed the other rule using priority 170.

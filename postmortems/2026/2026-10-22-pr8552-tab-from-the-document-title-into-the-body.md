@@ -10,7 +10,7 @@ paths:
   - "apps/web/src/features/block-md/component/TitleEditor.tsx"
   - "docs/agent-guide/documents.md"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(block-md): tab from the document title into the body
@@ -19,45 +19,24 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Tab from a markdown title could focus Add tags. The next Tab switched the Drive tab and closed the document.
 
 ## Root cause
 
-Pressing Tab while typing a document's title should move to the body.
-Instead the title lost focus, and the next Tab switched the Drive tab
-(My Files → Recent), which closed the document.
-
-Hotkey logging showed why. A document has no hotkey scope of its own;
-`BlockContainer` and the notebook register on the split scope, which
-they share with the hosting view. Drive binds `tab` / `shift+tab` there
-to "Next tab" / "Previous tab" (`useViewTabHotkeys`, not run while an
-input is focused).
-
-1. Tab in the title: "Next tab" is skipped because an editable element
-   has focus, nothing else claims the key, and the browser moves focus
-   to the "Add tags" button under the title.
-2. Tab again: focus is on a button, so "Next tab" runs and Drive leaves
-   the document.
+The notebook shared the host split's hotkey scope, where Drive registered Tab for tab cycling. The title editor did not provide a body focus handoff.
 
 ## Fix
 
-```
-before                                after
-title ─Tab─▶ browser default          title ─Tab─▶ TitleEditor KEY_TAB_COMMAND
-             focus "Add tags"                      caret at body start
-      ─Tab─▶ split scope: Drive       button ─Tab─▶ split scope: notebook
-             "Next tab" → closes doc                override eclipses "Next tab",
-                                                    returns false → native focus
-```
+Handle title-to-body Tab in `TitleEditor.tsx` and override the host Tab cycling commands while `Notebook.tsx` is mounted. Preserve editor and native Tab handling within the document.
 
 ## How it was found
 
-_not recorded_
+Hotkey logs showed the Drive tab shortcut running after focus left the title input.
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

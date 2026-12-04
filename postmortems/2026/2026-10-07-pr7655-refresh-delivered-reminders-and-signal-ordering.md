@@ -44,7 +44,7 @@ paths:
   - "docs/AGENT_GUIDE/reminders.md"
   - "static_assets/schema.graphql"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(email): refresh delivered reminders and Signal ordering
@@ -53,27 +53,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Delivered reminders could stay in Reminders. Cached Signal could sort returned email threads by their original date or omit sent-only threads.
 
 ## Root cause
 
-_not recorded_
+The reminder delivery update did not reconcile email and reminder membership, and the cached list relied on an inbound timestamp for Signal ordering.
 
 ## Fix
 
-Delivered email reminders could linger in Reminders after their notification fired. Cached Signal also sorted returned threads by their original inbound date, and omitted sent-only threads with no inbound timestamp.
-
-Refresh reminder membership and email state on delivery notifications, and refetch Reminders on focus or reactivation. Expose the existing return timestamp through authorized email metadata and use the later of inbound time and return time for cached inbox ordering. Include older-message, sent-only, partial-update, and missed-notification regressions.
-
-The nullable GraphQL field requires the backend schema before the new frontend queries. The SDL change rebuilds persisted caches; the WASM package version is bumped. No database migration or dispatcher timing change.
-
-Validation:
-- 67 frontend tests for reminder refresh, notifications, and email GraphQL behavior.
-- Rust package suites: email with all features (510 tests), cache adapter (75), GraphQL email (43), and complete graph (58).
-- Six Chromium tests against the real WASM/OPFS cache, including reminder delivery ordering.
-- TypeScript, `just check`, GraphQL generation checks, and workspace SQLx preparation against an isolated local database.
-
-Authorization and reminder business policy remain in the email domain service; the GraphQL adapter uses the existing authorized, batched metadata read.
+Refresh follow-up state on email reminder notifications and refetch the collection on focus or reactivation. Expose `reminderReturnedAt` in authorized GraphQL metadata and use it with inbound time when sorting cached Signal.
 
 ## How it was found
 
@@ -81,17 +69,8 @@ _not recorded_
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `apps/web/src/features/notifications/tests/notification-updates.test.ts`
-- `apps/web/src/lib/graphql-cache/worker/browser-test/mail-projection-harness.ts`
-- `apps/web/src/lib/graphql-cache/worker/browser-test/mail-projection.browser.e2e.ts`
-- `apps/web/src/lib/graphql-cache/worker/browser-test/mail-projection.html`
-- `apps/web/src/lib/queries/email/graphql/mapper.test.ts`
-- `apps/web/src/lib/queries/email/graphql/thread.test.ts`
-- `apps/web/src/lib/queries/reminders/email-collection-refresh.test.tsx`
-- `apps/web/src/lib/queries/reminders/email-followup.test.ts`
+Add delivery and reload coverage in `notification-updates.test.ts` and `email-collection-refresh.test.tsx`. Add projected ordering tests in `soup_filter_cache_adapter/src/mail/test/reminders.rs` and `mail-projection.browser.e2e.ts`.
 
 ## Prior art
 
-_not recorded_
+None found.

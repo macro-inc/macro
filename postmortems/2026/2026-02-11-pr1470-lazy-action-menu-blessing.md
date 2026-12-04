@@ -8,7 +8,7 @@ paths:
   - "js/app/packages/block-channel/component/Message/MessageContainer.tsx"
   - "js/app/packages/core/component/Message.tsx"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(channels): lazy action menu blessing
@@ -21,11 +21,11 @@ _not recorded_
 
 ## Root cause
 
-_not recorded_
+`Message.tsx` received hover actions as materialized JSX and rendered the action container without a `hover()` guard.
 
 ## Fix
 
-_not recorded_
+Accept a render callback in `MessageRootProps` and pass the callback from `MessageContainer.tsx`. Invoke it inside the hover-gated action container so the actions are rendered on demand.
 
 ## How it was found
 
@@ -33,8 +33,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

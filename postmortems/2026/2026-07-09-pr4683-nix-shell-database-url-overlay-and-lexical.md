@@ -12,7 +12,7 @@ paths:
   - "rust/cloud-storage/tools/xtask/crates/xtask_local/src/local/env_layer.rs"
   - "rust/cloud-storage/tools/xtask/crates/xtask_local/src/local/env_layer/test.rs"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(local): nix-shell DATABASE_URL overlay and lexical_service image deps
@@ -21,26 +21,24 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Several local services timed out connecting to Postgres under the Nix shell, and the local Lexical image failed to resolve dependencies at startup.
 
 ## Root cause
 
-_not recorded_
+`env_layer` allowed the shell's local database URL to override the container URL in local mode. The image installed only its declared dependencies and ran the bundle from outside the directory containing them.
 
 ## Fix
 
-Running `just run_local` from inside `nix develop` left nine services in `Exited (1)` with `could not connect to db: pool timed out while waiting for an open connection`, while email/sync stayed healthy. `docker inspect` on a dead container showed `DATABASE_URL=postgres://...@localhost:5432/macrodb` next to `MACRO_DB_URL=postgres://...@postgres:5432/macrodb`: the nix devShell's sqlx convenience default was overlaying the container-side URL, and the `env_layer` guard only covered run-dev. The overlay now rejects local-infra `DATABASE_URL` values in all modes.
-
-Rebuilding the lexical_service image then failed at startup with `Could not resolve: "fast-xml-parser"` (then `ts-pattern`) from `/app/lexical-core/...` — the image installs only lexical-service's package.json before symlinking lexical-core in, so lexical-core's runtime deps must be declared there too (workspace hoisting hides this on the host). With deps added it died with `ENOENT while resolving package 'loro-crdt' from '/tmp/server.js'`: bun resolves the external import relative to the bundle path, so the bundle now lands under `/app` where `node_modules` is reachable.
+The environment overlay rejects local-infrastructure database URLs in all modes. `js/lexical-service/package.json` declares the needed dependencies, and `docker-compose.yml` builds the bundle under the app directory.
 
 ## How it was found
 
-_not recorded_
+Container inspection exposed the URL overlay. The Lexical container reported unresolved imports during rebuild and startup.
 
 ## Prevention
 
-_not recorded_
+`rust/cloud-storage/tools/xtask/crates/xtask_local/src/local/env_layer/test.rs` verifies local defaults are ignored and non-local overrides remain valid.
 
 ## Prior art
 
-_not recorded_
+- [#3139](https://github.com/macro-inc/macro/pull/3139): addressed running Lexical and sync services in the local stack.

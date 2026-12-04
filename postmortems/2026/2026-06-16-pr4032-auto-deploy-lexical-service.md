@@ -9,7 +9,7 @@ paths:
   - ".github/workflows/deploy-lexical-service.yml"
   - ".github/workflows/release-production.yml"
 severity: ci
-source: backfilled
+source: enriched
 ---
 
 # fix(ci): auto deploy lexical-service
@@ -18,7 +18,7 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+A push to main did not automatically deploy the Lexical service to development.
 
 ## Root cause
 
@@ -26,7 +26,7 @@ _not recorded_
 
 ## Fix
 
-_not recorded_
+Add `deploy-lexical-service-dev-push.yml` to call the reusable deployment workflow on main pushes. Add the production call to `release-production.yml` and serialize deployments by environment.
 
 ## How it was found
 
@@ -34,8 +34,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

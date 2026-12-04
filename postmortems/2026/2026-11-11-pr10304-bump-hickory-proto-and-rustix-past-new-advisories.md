@@ -7,7 +7,7 @@ crates: []
 paths:
   - "Cargo.lock"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(deps): bump hickory-proto and rustix past new advisories
@@ -16,24 +16,24 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+The dependency advisory check failed on pull requests.
 
 ## Root cause
 
-New RustSec advisories against versions pinned in `Cargo.lock` make `cargo deny check advisories` fail on every PR: RUSTSEC-2026-0486 (rustix 1.1.4) and RUSTSEC-2026-0487 through RUSTSEC-2026-0491 (hickory-proto 0.26.1).
+`Cargo.lock` pinned versions of `rustix` and `hickory-proto` affected by newly published advisories.
 
 ## Fix
 
-- Bump hickory-proto 0.26.1 → 0.26.3 and rustix 1.1.4 → 1.1.6 in `Cargo.lock`. Patch-level only; no manifest changes and no new deny exceptions.
+The lockfile updates `rustix` to 1.1.6 and `hickory-proto` to 0.26.3. The existing advisory check can evaluate the patched versions.
 
 ## How it was found
 
-_not recorded_
+The PR body records failures from `cargo deny check advisories`.
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

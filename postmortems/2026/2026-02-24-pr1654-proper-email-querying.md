@@ -14,7 +14,7 @@ paths:
   - "rust/cloud-storage/email/src/outbound/email_pg_repo/dynamic.rs"
   - "rust/cloud-storage/email/src/outbound/email_pg_repo/test.rs"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(soup): Proper email querying
@@ -23,15 +23,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+The Other view could show email outside the inbox or with the wrong importance, and inbox results excluded drafts.
 
 ## Root cause
 
-_not recorded_
+Soup requested `emailView: 'inbox'` only for the signal filter. The email repository's inbox query excluded draft messages.
 
 ## Fix
 
-Fixes email querying so that the Inbox (signal) and Other (noise) soup views are properly driven by backend query parameters instead of incomplete client-side logic.
+Set inbox mode for both signal and noise, and send `importance: false` for Other. Remove either view-managed importance value when clearing the toggle. The inbox query in `email_pg_repo/dynamic.rs` includes drafts.
 
 ## How it was found
 
@@ -39,8 +39,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+Updated `email/fixtures/email_dynamic_query.sql` and the drafts and important view assertions in `email/src/outbound/email_pg_repo/test.rs`.
 
 ## Prior art
 
-_not recorded_
+- [#1568](https://github.com/macro-inc/macro/pull/1568): Changed how Soup builds queries for its entity pools.

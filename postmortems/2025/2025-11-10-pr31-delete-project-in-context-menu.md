@@ -8,7 +8,7 @@ paths:
   - "js/app/packages/app/component/UnifiedListView.tsx"
   - "js/app/packages/macro-entity/src/queries/dss.ts"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(unified-list): delete project in context menu
@@ -17,16 +17,18 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Projects could not be deleted from the unified list context menu.
 
 ## Root cause
 
-_not recorded_
+The delete mutation in `js/app/packages/macro-entity/src/queries/dss.ts` rejected types
+other than chat and document.
 
 ## Fix
 
-Enable delete in context menu for project
-Hook up delete operation in dss
+The mutation now delegates to `deleteItem` with the entity ID and type and reads success
+from the shared operation. `js/app/packages/app/component/UnifiedListView.tsx` adjusts
+the menu condition for projects so the project delete action can be offered.
 
 ## How it was found
 
@@ -34,8 +36,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

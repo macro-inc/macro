@@ -7,7 +7,7 @@ crates: []
 paths:
   - "nix/cloud-storage.nix"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(nix): build aws-lc-sys with the cc builder for Android targets
@@ -16,33 +16,24 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Android builds in the development shell failed because the build could not find the NDK or the Unix Makefiles build program.
 
 ## Root cause
 
-Found during Android offline and OTA qualification (MACRO-4347). Building the Android app from the repository's `tauri-android` Nix shell stops in aws-lc-sys:
-
-```
-Android: Neither the NDK or a standalone toolchain was found.
-CMake was unable to find a build program corresponding to "Unix Makefiles".
-```
-
-The default dev shell sets `AWS_LC_SYS_CMAKE_BUILDER=1` for the Zig-based lambda builds, and `tauri-android` inherits it. For Android targets CMake then has to locate the NDK on its own, and nothing in the shell tells it where. CI's Play release job uses the default shell on a hosted runner and only gets past this because the runner image exports its own NDK location, which need not match the NDK Rust builds with. No recent CI run has reached that build step.
+The Android shell inherited the default CMake builder setting for `aws-lc-sys`, which made CMake locate the NDK independently.
 
 ## Fix
 
-The default dev shell keeps the CMake builder for everything else but sets `AWS_LC_SYS_CMAKE_BUILDER_<target>=0` for the four Android targets, so aws-lc-sys uses its default cc builder with the NDK clang that the Tauri Android build already sets as `TARGET_CC`.
-
-Reproduced with the CI build command (`just android-build --apk false --aab true --ci`, aarch64) inside `nix develop .#tauri-android`: it failed in aws-lc-sys before this change and built past it with this change.
+In `nix/cloud-storage.nix`, disable that builder flag for each Android target. The dependency uses the C compiler builder with the NDK's clang.
 
 ## How it was found
 
-_not recorded_
+The local build failed during Android offline and update qualification.
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

@@ -23,7 +23,7 @@ paths:
   - "services/document_cognition_service/src/api/tool_selection.rs"
   - "services/document_cognition_service/src/api/tool_selection/test.rs"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(databases): preserve SQL context and Gemini tool replay
@@ -32,39 +32,25 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Database questions could query successfully but fail when Gemini tried to format the answer.
 
 ## Root cause
 
-_not recorded_
+The Gemini adapter replayed a persisted tool result's internal ID as its function name. The answer phase also relied on frontend SQL guidance that could lag the registered tools.
 
 ## Fix
 
-`/database` could finish discovering and querying data, then fail with a generic Gemini 400 while formatting the answer. Persisted tool history paired results by an internal ID, which Rig serialized as Gemini's function response name (`fc_QueryDatabase` instead of `QueryDatabase`). Restore each result's actual function name at the Gemini adapter boundary, preserving separate call IDs and signatures for both streaming and non-streaming requests.
-
-Both database completion phases now receive the registered tools' full schema reference, including the authoritative SQL dialect. The frontend retains presentation and source-selection instructions but drops its stale grammar copy. Read-only questions still receive only discovery/read capabilities. Shared database guidance now uses SQL instead of deleted schema tools.
-
-Validation:
-- Datadog: the six-turn run completed at 20:08:07.426 UTC on Oct 3; formatting failed 175 ms later.
-- Native Gemini probe using synthetic data: mismatched function response name returned the exact 400; changing only that name returned 200.
-- 163 agent tests; 24 prompt tests; cognition service tests (48 library, 1 env test, 48 binary; 2 existing ignored).
-- Serialized HTTP regressions exercise persisted parallel success/error tool results in both Gemini paths.
-- 8 frontend transport/source tests, full TypeScript check, `just check`, and five review lenses passed.
-- Chromium with the real query editor and mocked cognition/row reads: shared-reference request, aliased SQL result, and live query insertion passed.
-
-Hexagonal boundaries checked: provider formatting stays in the Gemini adapter, prompt/tool composition stays in the service composition layer, and database authorization remains in the existing services. No data migration or hosted data mutation.
+`gemini.rs` restores result names from matching tool calls while preserving IDs and signatures in streamed and non-streamed requests. The database completion phases receive schema guidance from the registered tools, and `database-query-prompt.ts` drops the frontend dialect copy.
 
 ## How it was found
 
-_not recorded_
+A trace placed the 400 in answer formatting. A synthetic Gemini request reproduced it and succeeded when only the function response name was corrected.
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `apps/web/src/features/database-query/queries/query-source.test.tsx`
-- `apps/web/src/lib/service-clients/service-cognition/database-query.test.ts`
+`crates/agent/src/model/gemini/test.rs` checks serialized replay for parallel successful and failed tools in both request paths. `crates/prompt/src/databases/test.rs` and `services/document_cognition_service/src/api/tool_selection/test.rs` cover database guidance and capability selection.
 
 ## Prior art
 
-_not recorded_
+- [#6981](https://github.com/macro-inc/macro/pull/6981): Earlier fix for preserving Gemini tool replay signatures.
+- [#7409](https://github.com/macro-inc/macro/pull/7409): Earlier fix for Gemini tool schema serialization.

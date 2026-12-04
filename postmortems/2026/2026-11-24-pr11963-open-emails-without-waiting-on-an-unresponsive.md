@@ -14,7 +14,7 @@ paths:
   - "docs/agent-guide/email.md"
   - "docs/agent-guide/observability.md"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(email): open emails without waiting on an unresponsive local cache
@@ -23,39 +23,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Opening an email thread could show a loading logo until an unresponsive local cache recovered even though the server was available.
 
 ## Root cause
 
-Opening an email, from a reference in a channel message or anywhere else, could
-show only the loading logo for as long as the browser's local GraphQL cache was
-not answering reads. Before an open thread requests its messages, it asks that
-cache whether the route is an unsynced local draft. When the cache stopped
-answering, the lookup failed only at the cache's 10 s read timeout, and a failed
-lookup then made the thread read the cache only, never the server. The thread
-appeared only once the cache recovered, while the server answered every request
-quickly.
-
-A second path in the same code could starve the lookup on a busy cache: every
-cache change started a new lookup and discarded the answer already in flight,
-and the cache coordinator keeps reporting changes while its queue stays busy.
-
-The view's `email.thread` phase followed only the query's loading state, which
-stays false while the query waits for that lookup, so traces showed none of it.
+The draft-identity lookup blocked thread reads until its long timeout, then selected cache-only. New lookups also discarded earlier in-flight results under frequent cache updates.
 
 ## Fix
 
-```
-before                               after
-open thread                          open thread
- └ identity lookup in local cache     └ identity lookup in local cache
-     ├ answers → request thread           ├ answers → request thread
-     └ times out (10 s)                   └ no answer within 1 s, or it fails
-         → read the cache only               → request the thread from the
-           (no request until the               server, answer not stored;
-            cache recovers)                    the cache's answer takes over
-                                               when it arrives
-```
+`graphql/thread.ts` uses a one-second deadline and falls back to an unpersisted network read while identity is unknown. Results can apply unless a newer result has already applied, and the email views trace identity loading.
 
 ## How it was found
 
@@ -63,10 +39,8 @@ _not recorded_
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `apps/web/src/lib/queries/email/graphql/thread.test.ts`
+`apps/web/src/lib/queries/email/graphql/thread.test.ts` covers fallback and lookup ordering.
 
 ## Prior art
 
-_not recorded_
+- [#8504](https://github.com/macro-inc/macro/pull/8504): Earlier local draft discovery work that depends on identifying unsynced threads.

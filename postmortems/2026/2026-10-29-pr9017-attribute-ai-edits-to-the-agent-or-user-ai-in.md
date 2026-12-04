@@ -40,7 +40,7 @@ paths:
   - "services/sync-service/src/outbound/d1.rs"
   - "services/sync-service/tests/peer_attribution.test.ts"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(sync-service): attribute AI edits to the agent or '<user> (AI)' in history and blame
@@ -49,24 +49,21 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+AI document edits could appear under the wrong person in history or blame. History could
+also summarize distinct AI authors under one generic label.
 
 ## Root cause
 
-AI document edits showed the wrong author in history and blame (MACRO-019f9518-5cdb-7ada-a069-d9ee300b5482):
-
-- The sync service recorded only the token's `user_id` for each peer. An agent's edits (token carries `actor: bot|<uuid>`) were attributed to the human it acted for. Blame showed that human; history collapsed every AI peer into "Macro".
-- AI writers took peer ids from a 1000-wide block with a counter that restarts in every worker isolate. Later edit sessions re-registered the same peer ids, and `INSERT OR REPLACE` into `peer_user_map` rewrote who *earlier* AI edits belonged to. In practice that meant a random person.
+Sync stored the token's human user ID without its actor. AI peer allocation used a small
+counter restarted by each worker isolate, and registering a reused peer could overwrite
+earlier attribution.
 
 ## Fix
 
-```
-ai-editing-worker                sync-service (D1 peer_user_map)        web history / blame
-nextAiPeerId() = 0xA1A1A1<<40    peer -> user_id, actor                 peerAuthorId(peer, record)
-  + random 40 bits  ── register ─▶ (actor from the signed token)  ──▶  actor        → agent's name
-  (never reused)                                                       AI peer      → "<user> (AI)"
-                                                                       human peer   → user
-```
+`services/ai-editing-worker/` and the sync service use a much larger reserved AI peer
+range with randomized IDs. Sync records the signed actor on the peer mapping.
+`apps/web/src/features/block-md/history/author.ts` and the blame tooltip resolve the
+agent or the user acting through AI.
 
 ## How it was found
 
@@ -74,12 +71,11 @@ _not recorded_
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `apps/web/src/features/block-md/history/author.test.ts`
-- `services/ai-editing-worker/src/ai-editing/awareness/ai-peer.test.ts`
-- `services/sync-service/tests/peer_attribution.test.ts`
+`services/ai-editing-worker/src/ai-editing/awareness/ai-peer.test.ts` and
+`services/sync-service/src/ai_peer/test.rs` cover peer IDs.
+`services/sync-service/tests/peer_attribution.test.ts` covers sync attribution.
 
 ## Prior art
 
-_not recorded_
+- [#9014](https://github.com/macro-inc/macro/pull/9014): Also corrects document history author resolution.
+- [#6965](https://github.com/macro-inc/macro/pull/6965): Also addresses attribution for AI document edits.

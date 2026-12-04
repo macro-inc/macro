@@ -7,7 +7,7 @@ crates: []
 paths:
   - "infra/stacks/kafka-cluster/topics.ts"
 severity: internal
-source: backfilled
+source: enriched
 ---
 
 # fix(search): keep production email events ten days while the search backlog drains
@@ -16,24 +16,24 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+The production search consumer's email backlog approached the topic's retention window, putting unprocessed events at risk of expiry.
 
 ## Root cause
 
-_not recorded_
+The email topic used the shared seven-day retention while the lagging partitions were more than six days behind.
 
 ## Fix
 
-The production search consumer is draining an email backlog whose two furthest-behind partitions were about six and a quarter days deep, close to the topic's seven-day retention, past which unconsumed events are deleted before they are indexed. This keeps the production `macro.email` topic for ten days; every other topic, and every topic outside production, keeps seven. It was applied to production with a targeted update of that one topic (an in-place config change, not a replacement), so merging only brings the code in line; it goes back to seven days once the backlog has drained.
+Add a ten-day retention override for the production email topic in `infra/stacks/kafka-cluster/topics.ts`. Keep the shared seven-day default for other topics and environments.
 
 ## How it was found
 
-_not recorded_
+The two least-current partitions were roughly six and a quarter days behind.
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

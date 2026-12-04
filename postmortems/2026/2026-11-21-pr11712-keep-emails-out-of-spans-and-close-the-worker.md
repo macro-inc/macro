@@ -25,7 +25,7 @@ paths:
   - "crates/contacts/src/trace_context/capture.rs"
   - "deny.toml"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(contacts): keep emails out of spans and close the worker span each round
@@ -34,49 +34,24 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Contacts tracing could expose user emails, and the worker did not emit a finished span for each poll round.
 
 ## Root cause
 
-Two tracing problems in the contacts service ([task](https://macro.com/app/task/01a1fb2c-2e3f-7b5b-99b9-fc646ac81ef4)):
-
-1. **User emails in spans and logs.** Macro user ids are emails. The domain
-   service's `process_message` was `#[tracing::instrument]`ed without skipping
-   its argument, so whole contacts messages were recorded by `Debug`, and they
-   showed up in Datadog. An audit of the crate found more: `query_contacts` and
-   the gateway notifier recorded the user id, the HTTP handlers recorded the
-   acting user and the add-contact body, the picture fan-out recorded the user,
-   and gateway errors carried the request URL, which names the user.
-2. **A span that never closed.** The SQS worker instrumented its never-ending
-   `poll` loop, so one span stayed open for the life of the process and none
-   of its rounds formed a finished trace.
+`process_message` traced a full debug argument and other paths recorded user IDs or URLs. The worker instrumented its never-ending poll loop.
 
 ## Fix
 
-```
-request ──► SqsContactsQueue::publish ──► SQS message
-                 adds `traceparent`           │
-                 message attribute            ▼
-                                  ContactsWorker::poll (no span)
-                                        │ one per message
-                                        ▼
-                     contacts.worker.process_message (root, parented on traceparent)
-                       └─ parse_message ─ contacts.process_message ─ contacts.invalidate …
-```
-
-Every producer (document storage, authentication, email, AI tools, agent
-harness) publishes through `SqsContactsQueue`, so the attribute covers them
-all. A message without it, from a producer still on older code, starts its own
-trace; older workers ignore the attribute.
+The contacts service skips sensitive tracing inputs and sanitizes gateway and ingress error reporting. `worker.rs` traces individual rounds so spans close.
 
 ## How it was found
 
-_not recorded_
+The PR body records seeing contact arguments in traces and finding other sensitive fields during a code audit.
 
 ## Prevention
 
-_not recorded_
+`contacts/src/inbound/worker/test.rs`, `outbound/gateway/test.rs`, and `outbound/ingress/test.rs` cover the revised tracing behavior.
 
 ## Prior art
 
-_not recorded_
+None found.

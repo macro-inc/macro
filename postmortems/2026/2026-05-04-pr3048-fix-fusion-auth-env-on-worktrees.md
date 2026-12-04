@@ -10,7 +10,7 @@ paths:
   - "infra/stacks/fusionauth-instance/justfile"
   - "justfile"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(local): fix fusion auth env on worktrees
@@ -19,15 +19,19 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+The local auth stack could not run across multiple worktrees without worktree-specific
+setup.
 
 ## Root cause
 
-_not recorded_
+FusionAuth's local environment lived in a worktree-specific file and database volumes
+were declared as Compose-managed local volumes.
 
 ## Fix
 
-fusion auth env in infra folder was worktree specific, preventing running locally in multiple worktrees.
+`infra/stacks/fusionauth-instance/docker-compose.yml` accepts the optional environment
+file and uses shared volumes. The root and FusionAuth justfiles set up the missing
+environment and volumes, and `docker-compose-databases.yml` uses external volumes.
 
 ## How it was found
 
@@ -35,8 +39,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+- [#1226](https://github.com/macro-inc/macro/pull/1226): Also changes how local data volumes persist.

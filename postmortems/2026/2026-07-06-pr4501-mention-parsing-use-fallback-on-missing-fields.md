@@ -19,7 +19,7 @@ paths:
   - "js/lexical-core/transformers/video.ts"
   - "js/lexical-core/transformers/watermark.ts"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(md): mention parsing - use fallback on missing fields
@@ -28,15 +28,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Malformed Markdown mentions and other internal nodes could fail to produce a usable rendered node.
 
 ## Root cause
 
-_not recorded_
+Several internal transformers logged parse errors or returned early without a replacement. The email quote transformer also lacked complete metadata validation.
 
 ## Fix
 
-_not recorded_
+Add shared unknown-mention fallbacks in `js/lexical-core/transformers/unknownFallback.ts` and use them for malformed internal elements and text matches. Validate email quote tag names and class metadata before building a node.
 
 ## How it was found
 
@@ -44,10 +44,8 @@ _not recorded_
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `js/lexical-core/tests/internal-transformer-fallbacks.test.ts`
+`js/lexical-core/tests/internal-transformer-fallbacks.test.ts` exercises malformed internal markup and the fallback rendering.
 
 ## Prior art
 
-_not recorded_
+None found.

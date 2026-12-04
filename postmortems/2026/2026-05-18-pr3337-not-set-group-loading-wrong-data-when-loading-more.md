@@ -7,7 +7,7 @@ crates: []
 paths:
   - "js/app/packages/service-clients/service-storage/client.ts"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(soup): "Not set" group loading wrong data when loading more
@@ -16,15 +16,17 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Loading more results for an empty-string group key could fetch the wrong group.
 
 ## Root cause
 
-_not recorded_
+`storageServiceClient` only serialized `group_key` when it was truthy, dropping the
+empty string.
 
 ## Fix
 
-_not recorded_
+`js/app/packages/service-clients/service-storage/client.ts` includes `group_key`
+whenever it is non-nullish. An empty key is now sent as supplied.
 
 ## How it was found
 
@@ -32,8 +34,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

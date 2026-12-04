@@ -9,7 +9,7 @@ paths:
   - "js/app/packages/icon/square-sidebar.svg"
   - "js/app/packages/icon/wide-command-k.svg"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(style): update top level sidebar command icons
@@ -18,7 +18,7 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+The sidebar's Cmd+K icon was visually similar to the hotkey icon.
 
 ## Root cause
 
@@ -26,8 +26,7 @@ _not recorded_
 
 ## Fix
 
-- new sidebar expand / collapse icon (square)
-- new command K icon that doesn't conflict with hotkey icon
+`app-sidebar/sidebar.tsx` uses a dedicated Cmd+K glyph. The sidebar toggle changes to a square icon and drops the hover animation state.
 
 ## How it was found
 
@@ -35,8 +34,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

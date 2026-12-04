@@ -9,7 +9,7 @@ paths:
   - "apps/web/src/lib/core/component/LexicalMarkdown/component/misc/TableMoveHandle.tsx"
   - "apps/web/src/lib/core/component/LexicalMarkdown/plugins/shared/utils.ts"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(md): fix md crash on discard comment draft
@@ -18,7 +18,7 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Discarding a Markdown comment draft could crash the editor.
 
 ## Root cause
 
@@ -26,7 +26,7 @@ _not recorded_
 
 ## Fix
 
-_not recorded_
+Change listener and plugin registration in `apps/web/src/lib/core/component/LexicalMarkdown/component/misc/TableMoveHandle.tsx` to use `lazyRegister` and `mergeRegister`. Update cleanup in the shared plugin utilities.
 
 ## How it was found
 
@@ -34,8 +34,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

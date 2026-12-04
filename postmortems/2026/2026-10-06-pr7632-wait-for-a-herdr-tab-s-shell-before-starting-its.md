@@ -20,7 +20,7 @@ paths:
   - "crates/coding_agent_worker/src/tui/ui/quickstart.rs"
   - "crates/coding_agent_worker/src/tui/ui/theme.rs"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(macrod): wait for a herdr tab's shell before starting its agent
@@ -29,27 +29,24 @@ source: backfilled
 
 ## Symptom
 
-Session `80f75a6c…` failed with `herdr agent start failed: agent_pane_busy … is not an available shell`. macrod opened a herdr tab in the session's new worktree, slept a fixed 800ms, then ran `herdr agent start`. The worktree's `.envrc` kept direnv evaluating `use flake` for about 9s, so the shell wasn't at its prompt yet and herdr refused. `--timeout` only covers agent readiness, not the shell prompt.
+Launching an agent in a new Herdr tab could fail with `agent_pane_busy` while the shell was still initializing.
 
 ## Root cause
 
-_not recorded_
+The Herdr adapter slept a fixed 800 ms before starting the agent, even when worktree environment initialization took longer.
 
 ## Fix
 
-- Drop the sleep. Retry `agent start` every 250ms while herdr returns `agent_pane_busy`, for up to 10s. Any other error, or a pane still busy at 10s, fails as before.
-- `HerdrError::pane_busy()`, sharing the error-code check with `missing_agent()`.
+In `coding_agent_worker/src/herdr/acp_agent.rs`, retry the busy-pane error every 250 ms for up to ten seconds. Add the classifier in `herdr/cli.rs` and group the agent types separately in the TUI.
 
 ## How it was found
 
-_not recorded_
+A failed launch returned `agent_pane_busy` while the new worktree was loading its environment.
 
 ## Prevention
 
-- `an_agent_waits_for_a_shell_still_loading_its_environment`: a fake herdr reports the pane busy twice, then starts; launch succeeds on the third try.
-- `quickstart_groups_herdr_agents_apart_from_headless_ones`: render test for the grouping.
-- `cargo test -p coding_agent_worker` (165 pass), clippy clean for the crate, `just check` OK. Tests compiled with `SQLX_OFFLINE=true` because the local DB is behind main's migrations; this crate's tests don't use a database.
+Add a busy-then-ready launch case in `herdr/acp_agent/test.rs` and a grouping regression in `tui/quickstart/test.rs`.
 
 ## Prior art
 
-_not recorded_
+None found.

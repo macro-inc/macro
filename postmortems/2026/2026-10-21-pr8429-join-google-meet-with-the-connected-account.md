@@ -15,7 +15,7 @@ paths:
   - "apps/web/src/features/meetings/queries/upcoming-calendar-events.ts"
   - "docs/agent-guide/calendar.md"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(calendar): join Google Meet with the connected account
@@ -24,19 +24,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+A work-calendar Meet join could open using the user's personal account.
 
 ## Root cause
 
-Joining a work-calendar Google Meet from Macro can open the user's personal Google account. Macro opens the stored meeting URL without the account hint Google Calendar adds when joining.
+Calendar join actions used the stored conference URL without adding a hint for the occurrence's connected calendar account.
 
 ## Fix
 
-- Add `authuser=<connected-calendar-email>` to Google Meet join actions in event details, the upcoming-events sidebar, and calendar search when the displayed occurrence's account is known. Email hints avoid relying on a browser-specific Google account index.
-- Preserve existing parameters, including `hs`, and keep stored/copied links and other conference providers unchanged.
-- Cover account selection, stale hints, parameter preservation, and non-Google URLs with regressions; document the behavior in the calendar guide.
-
-For a work calendar, `https://meet.google.com/abc-defg-hij` now opens as `https://meet.google.com/abc-defg-hij?authuser=work%40macro.com`. Copy call link still returns the original URL.
+`conference-link.ts` adds `conferenceJoinUrl` to set the account hint on Meet join actions. Calendar search, event details, and upcoming events use it with the displayed occurrence's email while preserving other query parameters.
 
 ## How it was found
 
@@ -44,11 +40,8 @@ _not recorded_
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `apps/web/src/features/calendar/utils/conference-link.test.ts`
-- `apps/web/src/features/meetings/queries/upcoming-calendar-events.test.ts`
+`apps/web/src/features/calendar/utils/conference-link.test.ts` checks hint replacement and parameter and provider handling. `apps/web/src/features/meetings/queries/upcoming-calendar-events.test.ts` covers selected account mapping.
 
 ## Prior art
 
-_not recorded_
+None found.

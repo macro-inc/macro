@@ -9,7 +9,7 @@ paths:
   - "apps/web/src/lib/service-clients/service-storage/graphql/generated/graphql.ts"
   - "apps/web/src/lib/service-clients/service-storage/graphql/notification-inbox.graphql"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(notifications-inbox): select the user id when reading inbox clears
@@ -18,31 +18,24 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+The Inbox could miss an in-progress clear.
 
 ## Root cause
 
-The GraphQL cache keys `GraphqlUser` on `id` and rejects a query response
-that reaches the user without it (`CacheResponseError: key field
-GraphqlUser.id is missing`). `NotificationInboxClears` selected
-`user { notificationInboxClears }` without `id`, so every read of inbox
-clears failed in the cache. The inbox source catches that failure and
-falls back to no clears, so an in-progress clear was silently missed.
+`NotificationInboxClears` selected fields under `user` without the ID required by the GraphQL cache, and the source treated a failed read as no clears.
 
 ## Fix
 
-- Select `id` under `user` in `NotificationInboxClears`
-  (`notification-inbox.graphql`) and regenerate `generated/graphql.ts`.
-- No other operation reaching `Query.user` omits `id`.
+`notification-inbox.graphql` selects `user.id` in the operation. Regenerated types carry the cache key field.
 
 ## How it was found
 
-_not recorded_
+The cache reported that `GraphqlUser.id` was missing.
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

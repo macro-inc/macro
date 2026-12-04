@@ -9,7 +9,7 @@ paths:
   - "infra/stacks/fusionauth-instance/origins.ts"
   - "services/mcp_auth_proxy/README.md"
 severity: internal
-source: backfilled
+source: enriched
 ---
 
 # fix(auth): allow Microsoft's personal-account sign-in origins in FusionAuth
@@ -18,62 +18,24 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Signing in with a personal Microsoft account could end with a sign-in failure and `invalid_origin`.
 
 ## Root cause
 
-_not recorded_
+The shared authorized origins omitted origins used by personal-account sign-in before the browser returned to the identity service.
 
 ## Fix
 
-Signing in with a personal Microsoft account ended on "Sign-in failed": Microsoft's personal-account pages (`https://login.live.com`, `https://account.live.com`) send the browser back to FusionAuth, which rejected them as `invalid_origin`, the failure #9139 fixed for Google. This lists both, and `https://login.microsoft.com`, which fails the same way less often, with the origins every stack shares. It takes effect when the manually dispatched `Deploy FusionAuth Instance` runs for dev, then prod.
-
-The only changed field in `pulumi preview --diff` is the Macro application's `authorizedOriginUrls`. Pulumi diffs it by position because FusionAuth stores it sorted. Compared as sets against each stack's state, it gains exactly these three origins (dev 27 → 30, prod 18 → 21) and loses none. The prod `system-config` update has no field changes (existing drift).
-
-<details><summary>dev</summary>
-
-```
-    ~ fusionauth:index/fusionAuthApplication:FusionAuthApplication: (update)
-      ~ oauthConfiguration: {
-          ~ authorizedOriginUrls: [
-              ~ [0]: "http://localhost:3000" => "https://auth-service-dev.macro.com"
-              ~ [1]: "http://localhost:3001" => "https://platform.openai.com"
-              ~ [2]: "http://localhost:3002" => "https://platform.claude.com"
-              ~ [3]: "http://localhost:3003" => "https://console.anthropic.com"
-              ~ [4]: "http://localhost:3004" => "https://accounts.google.com"
-              ~ [5]: "http://localhost:3005" => "https://login.microsoftonline.com"
-              + [6]: "https://login.microsoft.com"
-              + [7]: "https://login.live.com"
-              + [8]: "https://account.live.com"
-              ~ [9]: "http://localhost:3009" => "https://dev-gateway.macro.com"
-              ~ [10]: "http://localhost:5173" => "http://localhost:3000"
-              ~ [11]: "http://localhost:8084" => "http://localhost:3001"
-              ~ [12]: "https://accounts.google.com" => "http://localhost:3002"
-              ~ [13]: "https://auth-service-dev.macro.com" => "http://localhost:3003"
-              ~ [14]: "https://chat.openai.com" => "http://localhost:3004"
-              ~ [15]: "https://chatgpt.com" => "http://localhost:3005"
-              ~ [16]: "https://claude.ai" => "http://localhost:3006"
-              ~ [17]: "https://console.anthropic.com" => "http://localhost:3007"
-              ~ [18]: "https://cursor.com" => "http://localhost:3008"
-              ~ [19]: "https://dashboarddev.macro.com" => "http://localhost:3009"
-              ~ [20]: "https://dev-gateway.macro.com" => "https://dev.macro.com"
-              ~ [21]: "https://dev.macro.com" => "http://localhost:8084"
-              ~ [22]: "https://github.com" => "http://localhost:5173"
-              ~ [23]: "https://login.microsoftonline.com" => "https://dashboarddev.macro.com"
-              ~ [24]: "https://platform.claude.com" => "https://github.com"
-              ~ [25]: "https://platform.openai.com" => "https://claude.ai"
-              ~ [2
-
-_Truncated; see [the PR](https://github.com/macro-inc/macro/pull/12802)._
+`infra/stacks/fusionauth-instance/origins.ts` adds the three observed sign-in origins. The proxy README documents their role in the handoff.
 
 ## How it was found
 
-_not recorded_
+The OAuth failure identified an invalid origin during the browser handoff.
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+- [#9139](https://github.com/macro-inc/macro/pull/9139): Fixed the same invalid-origin failure for Google sign-in.

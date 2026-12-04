@@ -9,7 +9,7 @@ paths:
   - "js/app/packages/core/component/Hotkey.tsx"
   - "js/app/packages/core/component/Menu.tsx"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix[email]: send button improvements
@@ -18,16 +18,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+The email send menu did not show a shortcut for sending without marking the message done.
 
 ## Root cause
 
-_not recorded_
+The send-only `MenuItem` in `BaseInput.tsx` had no `hotkeyToken`.
 
 ## Fix
 
-Add hotkey for sending without marking done. 
-Revert to shorter `Send + ✓`, instead of `Send + done ✓`. I also think this is slightly clearer?
+`BaseInput.tsx` passes `TOKENS.email.send` to the send-only item and shortens the primary send label. `Menu.tsx` renders the shortcut with `Hotkey` and plus separators.
 
 ## How it was found
 
@@ -35,8 +34,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

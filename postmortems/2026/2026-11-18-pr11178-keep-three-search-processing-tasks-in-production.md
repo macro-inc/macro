@@ -7,7 +7,7 @@ crates: []
 paths:
   - "infra/stacks/search-processing-service/service.ts"
 severity: internal
-source: backfilled
+source: enriched
 ---
 
 # fix(search): keep three search processing tasks in production
@@ -16,28 +16,24 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Production search processing fell days behind on indexing email, with unprocessed events approaching Kafka retention.
 
 ## Root cause
 
-_not recorded_
+`search-processing-service/service.ts` used a one-task minimum and deploy desired count. Autoscaling followed CPU rather than consumer lag.
 
 ## Fix
 
-Holds the search processing service at three tasks in production, both as the autoscaling floor and as the desired count a deploy sets. Dev stays at one, and the production ceiling stays at ten.
-
-The service scales on CPU, not Kafka lag, and each deploy reset it to one task. One task fell behind on the email topic for days, and the oldest unprocessed events are now close to the topic's seven-day retention. Past that point the consumer group resumes at the newest event (`INITIAL_OFFSET = Latest`), and the rest of that partition's backlog is never indexed. At three tasks every partition is catching up. A separate change removes the head-of-line block that held one task to about one worker's pace. This floor is meant to come back down once the backlog has cleared.
-
-Merging deploys it to dev. It reaches production with the next release.
+`service.ts` introduces `MIN_TASKS` and uses it for desired capacity and autoscaling. Production keeps at least three tasks while the backlog drains.
 
 ## How it was found
 
-_not recorded_
+Consumer lag showed old unprocessed email events near the retention window, and the partitions started catching up at three tasks.
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

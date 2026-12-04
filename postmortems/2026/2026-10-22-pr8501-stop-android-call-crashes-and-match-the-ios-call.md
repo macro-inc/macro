@@ -46,7 +46,7 @@ paths:
   - "docs/agent-guide/calls.md"
   - "docs/development/android.md"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(calls): stop Android call crashes and match the iOS call experience
@@ -55,58 +55,24 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Android native calls could freeze and abort. Speaker controls, lock-screen ringing, and picture-in-picture also behaved incorrectly.
 
 ## Root cause
 
-Android native calls had a batch of reported problems:
-
-- Calls froze and then crashed.
-- The speaker button did nothing.
-- Incoming calls didn't show on the lock screen.
-- The transcription agent appeared as a participant.
-- The drawer ignored the app theme.
-- PiP showed the wrong avatars, rendered black, and opened media controls (back/pause/forward) when tapped.
-- There was no in-app mini-window like iOS has.
-
-Evidence from a Galaxy A16 (logcat, dropbox and the Play APK, read-only):
-
-- **Crash loop.** `CallPlugin.setParticipantDisplayName` called `Calls.publish()`, which re-emitted every participant identity to JS. `useCallKitParticipantDisplayNameSync` then sent every name back, and the two looped. Each pass blocked the main thread on `RemoteAudioTrack.setVolume`, which waits on LiveKit's RTC thread. The result was an ANR in `CallActivity`, then a JNI global reference table overflow (51,200 `WV.ee` refs) and a native abort.
-- **Speaker.** R8 renames audioswitch classes in release builds, so `javaClass.simpleName == "Speakerphone"` never matched. Telecom did route audio to the speaker; the UI just never showed or toggled it.
-- **Lock screen.** On Android 16 the app op was `USE_FULL_SCREEN_INTENT: deny`, and the notification was `VISIBILITY_PRIVATE`.
-- **Agent.** LiveKit `AGENT` participants weren't filtered. iOS filters the `agent-` identity prefix and web uses `isAgent`.
-- **Theme.** `use-callkit-theme-sync.ts` was gated to iOS, although Android already accepted the theme payload.
-- **Black PiP.** Views were rebuilt inside a layout pass.
+Participant name updates bounced between `CallPlugin.setParticipantDisplayName`, `Calls.publish()`, and JavaScript name sync, repeatedly invoking audio volume work. The speaker check depended on a class name changed by release obfuscation.
 
 ## Fix
 
-The drawer and the new in-app thumbnail share one overlay state in `Calls`, matching iOS:
-
-```
-             back / swipe down / tap outside
-  expanded ─────────────────────────────────▶ minimized ── drag past side ──▶ hidden
- (CallActivity)◀─── tap thumbnail ────────── (thumbnail      ◀── edge tab ──  (edge tab once
-      │                                       over WebView)                   someone joins)
-      │ Home                                       │ Home
-      ▼                                            ▼
-  drawer PiP ── return to Macro ──▶ expanded   MainActivity PiP ── expand ──▶ expanded
-```
-
-Leaving Macro from the thumbnail puts Macro's own `MainActivity` into PiP: auto-enter params on API 31+, and the user-leave hint below that. While in PiP the WebView is hidden and only the call is shown.
-
-Launching `CallActivity` into PiP (`makeLaunchIntoPip`) was rejected. Android only allows it from a visible caller; from `onUserLeaveHint` during Home it opened the call full-screen over the launcher.
+The Android call paths break the participant update loop and change speaker detection. `FullScreenCallPrompt.tsx` prompts for the permission needed for lock-screen calling, and the Android call UI updates its theme and picture-in-picture behavior.
 
 ## How it was found
 
-_not recorded_
+Device logs showed an application-not-responding event followed by a JNI global reference table overflow and native abort.
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `apps/web/src/features/channel/Call/tests/fake-toast.tsx`
-- `apps/web/src/features/channel/Call/tests/full-screen-call-prompt.test.tsx`
+`apps/web/src/features/channel/Call/tests/full-screen-call-prompt.test.tsx` covers the Android full-screen permission prompt.
 
 ## Prior art
 
-_not recorded_
+None found.

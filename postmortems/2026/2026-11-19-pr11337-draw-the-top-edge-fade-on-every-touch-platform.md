@@ -11,7 +11,7 @@ paths:
   - "apps/web/src/components/view-shell/ViewShell.test.tsx"
   - "apps/web/src/components/view-shell/browser-test/touch-sidebar.browser.e2e.ts"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(mobile): draw the top edge fade on every touch platform
@@ -20,21 +20,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+On Android and mobile web, channel messages stayed visible beneath the floating header instead of fading under it.
 
 ## Root cause
 
-On a phone, a channel or DM scrolls its messages under the floating header pill. Outside the native iOS app nothing fades them out, so the pill sits on top of the visible author line and text of whatever message is under it.
-
-The cause is in the shared `MobileTopEdgeFade`, not in the channel layout. The scroll top inset is correct: at the top of a conversation the first message clears the pill. The top fade, though, only rendered when `isPlatform('ios')`, a gate left from when only the iOS app floated its chrome. Floating header islands now render on every touch device, and `ChannelDetailLayout` already asks for the fade on any touch device through `TouchTopBarFade`, so the iOS check silently dropped it on Android and mobile web.
+`MobileTopEdgeFade` checked `isPlatform('ios')`, even though its touch layouts now float the header on other platforms.
 
 ## Fix
 
-- `MobileTopEdgeFade` (`components/app/mobile/MobileEdgeFade.tsx`) drops its iOS check. Every caller is already touch-only and sits where a floating bar or safe area sets `--mobile-content-inset-top`, and the fade still draws nothing when that inset is 0. **Every touch view on Android and mobile web now gets the top fade** (channels and DMs, Home, lists using `MobileListLayout`, split panels, Settings, Notifications), not only channels. `MobileBottomEdgeFade` never had the gate.
-- `MobileEdgeFade.test.tsx` checks that the fade renders outside the iOS app. It failed before this change.
-- `touch-sidebar.browser.e2e.ts` no longer rewrites the platform check to force the iOS path before it can see the fade.
-- `ViewShell.test.tsx`'s `@ui` mock gets a pass-through `Layer`. Its wide touch cases now render the fade, which the mock could not.
-- Desktop is unchanged: no desktop surface renders this fade.
+`MobileEdgeFade.tsx` drops the iOS gate. It draws the top fade outside iOS when the mobile content inset provides its height.
 
 ## How it was found
 
@@ -42,12 +36,8 @@ _not recorded_
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `apps/web/src/components/app/mobile/MobileEdgeFade.test.tsx`
-- `apps/web/src/components/view-shell/ViewShell.test.tsx`
-- `apps/web/src/components/view-shell/browser-test/touch-sidebar.browser.e2e.ts`
+`apps/web/src/components/app/mobile/MobileEdgeFade.test.tsx` covers the non-iOS fade and `apps/web/src/components/view-shell/ViewShell.test.tsx` updates layout coverage.
 
 ## Prior art
 
-_not recorded_
+None found.

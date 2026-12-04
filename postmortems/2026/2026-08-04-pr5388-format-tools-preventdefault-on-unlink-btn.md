@@ -9,7 +9,7 @@ paths:
   - "apps/web/src/features/block-md/component/FormatTools.tsx"
   - "apps/web/src/lib/core/component/LexicalMarkdown/component/menu/FloatingFormatMenu.tsx"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(md): format-tools - preventDefault on unlink btn
@@ -18,15 +18,20 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Using the link or unlink controls could disturb the markdown selection when the control
+received pointer focus.
 
 ## Root cause
 
-_not recorded_
+The toolbar buttons let pointer-down run its default focus behavior. The link handler
+also let its event propagate.
 
 ## Fix
 
-_not recorded_
+`apps/web/src/features/block-md/component/FormatTools.tsx` prevents default pointer-down
+behavior for the affected controls. Its link handler and the one in
+`FloatingFormatMenu.tsx` prevent default behavior and stop propagation when given an
+event.
 
 ## How it was found
 
@@ -34,8 +39,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

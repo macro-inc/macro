@@ -7,7 +7,7 @@ crates: []
 paths:
   - "js/app/packages/core/mobile/isTouchDevice.ts"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix[mobile]: more robust touch check
@@ -16,15 +16,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Some Android touch devices were classified as non-touch.
 
 ## Root cause
 
-_not recorded_
+`isTouchDevice.ts` required both a coarse primary pointer and no hover capability.
 
 ## Fix
 
-our isTouchDevice check wasn't working on some android devices. this should fix it.
+The helper now bases its cached result on the coarse-pointer media query. Devices with a coarse primary pointer pass even if the hover query reports support.
 
 ## How it was found
 
@@ -32,8 +32,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

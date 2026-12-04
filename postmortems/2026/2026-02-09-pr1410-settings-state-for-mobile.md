@@ -31,7 +31,7 @@ paths:
   - "rust/cloud-storage/authentication_service/src/service/fusionauth_client/passwordless/mod.rs"
   - "rust/cloud-storage/authentication_service/src/service/fusionauth_client/test.rs"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix: settings state for mobile
@@ -40,15 +40,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Shared settings-state utilities did not follow the open settings view on mobile.
 
 ## Root cause
 
-_not recorded_
+The shared state read the side-panel signal, but mobile settings were a component in the active split. `SplitHeader.tsx` handled that case separately.
 
 ## Fix
 
-On mobile, the settings panel is not a splitlike side-panel, but an actual component in the split. Updated the settings state to reflect this, so that all settings state utilities are usable on mobile.
+In `core/constant/SettingsState.tsx`, the shared state reads the active split on mobile and exposes matching open, close, and toggle actions. `SplitHeader.tsx` now delegates its button to the shared toggle.
 
 ## How it was found
 
@@ -56,8 +56,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

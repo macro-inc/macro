@@ -8,7 +8,7 @@ crates:
 paths:
   - "apps/web/src/features/settings/Team.tsx"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(teams): allow members to see and change pending invites
@@ -17,15 +17,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Team members could not see or change pending invites even when non-admin invites were allowed.
 
 ## Root cause
 
-_not recorded_
+`TeamManagement` and `InviteRow` in `Team.tsx` gated invite visibility and actions on owner status alone.
 
 ## Fix
 
-_not recorded_
+`Team.tsx` shows existing invites when the viewer is an owner or non-admin invites are allowed. It passes the same condition to `InviteRow` as `canChange`.
 
 ## How it was found
 
@@ -33,8 +33,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

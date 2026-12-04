@@ -10,7 +10,7 @@ paths:
   - "crates/email_api_client/src/outbound/outlook/calendar.rs"
   - "crates/email_api_client/src/outbound/outlook/calendar/test.rs"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(calendar): send an empty body on Outlook creates with no description
@@ -19,17 +19,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Replace without meeting refused Outlook meetings created in the app with no description.
 
 ## Root cause
 
-_not recorded_
+Omitting the body let Exchange create a converted text join block without the markers used to separate meeting content.
 
 ## Fix
 
-Given no body, Exchange writes a new Teams meeting's join block as plain text converted to HTML, without the `me-email` markers Macro separates the block by, so Replace without meeting refused every Teams event created in Macro with an empty description. Outlook `create_event` now always sends an HTML body, empty when the draft has no description, which is what an empty-string description already sent; a plain event created without a description now stores an empty body instead of Exchange's converted-text shell.
-
-The email end-to-end suites fail on this branch as they do on main: `email_service` exits at startup with `missing required value: DEADSIMPLE_API_KEY` (main run 46567737094), before any scenario reaches calendar code.
+`crates/email_api_client/src/outbound/outlook/calendar.rs` sends an HTML body for every create. A draft without a description uses an empty body, which allows Exchange to add its marked join block.
 
 ## How it was found
 
@@ -37,8 +35,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+`crates/email_api_client/src/outbound/outlook/calendar/test.rs` checks that a meeting with no description sends an empty HTML body.
 
 ## Prior art
 
-_not recorded_
+- [#11675](https://github.com/macro-inc/macro/pull/11675): Earlier work preserving the meeting join block through description editing.

@@ -12,7 +12,7 @@ paths:
   - "js/app/packages/core/hotkey/tokens.ts"
   - "js/app/packages/service-storage/projects.ts"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix: create commands
@@ -21,17 +21,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Create commands were missing from the Help Drawer and Command Menu. Holding a creation shortcut could create multiple documents.
 
 ## Root cause
 
-_not recorded_
+Creation commands were tied to the Launcher registration. The keyboard path permitted held shortcuts to trigger creation repeatedly.
 
 ## Fix
 
-Create commands were no longer showing up correctly in the Help Drawer or in the Command Menu. Refactored Launcher so that we get this.
-
-Additionally, added Projects to Launcher, and fixed the bug where you would create multiple docs by holding down the hotkey.
+Move creatable block definitions into `CREATABLE_BLOCKS` in `Launcher.tsx` and register their shortcuts under the Create scope in `GlobalHotkeys.tsx`. Update Launcher keyboard handling to prevent repeated creation from holding a shortcut, and add Projects to the Launcher.
 
 ## How it was found
 
@@ -39,8 +37,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

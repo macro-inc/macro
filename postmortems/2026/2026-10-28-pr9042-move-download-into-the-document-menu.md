@@ -15,7 +15,7 @@ paths:
   - "apps/web/src/lib/i18n/locales/en/entity-actions.ts"
   - "docs/agent-guide/documents.md"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(docx): move download into the document menu
@@ -24,17 +24,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+The DOCX editor exposed download in its ribbon as well as the document action menu.
 
 ## Root cause
 
-Keep DOCX file downloads with the other document actions in the three-dot menu.
+`DocxToolbar.tsx` owned a separate download button and callback.
 
 ## Fix
 
-- Move Download .docx from the editor ribbon into the document menu on desktop and mobile.
-- Preserve export of the current collaborative document and clear the download action when the editor unmounts.
-- Update browser fixtures, download interactions, and the document guide.
+`DocxBlock.tsx` exposes the download action in the document menu, and `DocxToolbar` removes its duplicate. `DocxEditorView.tsx` supplies the mounted editor's live export for that action and clears it on unmount.
 
 ## How it was found
 
@@ -42,11 +40,8 @@ _not recorded_
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `apps/web/src/features/block-write/browser-test/collaboration.browser.e2e.ts`
-- `apps/web/src/features/block-write/browser-test/fixture.tsx`
+`apps/web/src/features/block-write/browser-test/collaboration.browser.e2e.ts` and its fixture update the download interaction.
 
 ## Prior art
 
-_not recorded_
+None found.

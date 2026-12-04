@@ -10,7 +10,7 @@ paths:
   - "apps/web/src/features/entity/composed/list-entity/narrow-inbox-layout.tsx"
   - "docs/agent-guide/crm.md"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(crm): hide inactive record selection checkboxes
@@ -19,19 +19,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Clicking the visible checkbox on a CRM email row did nothing and blocked opening the email.
 
 ## Root cause
 
-CRM email rows displayed a selection checkbox without selection state or a handler, so clicking it did nothing and blocked opening the email.
+The associated record list supplied no selection behavior but still rendered the shared checkbox. The compact email layout ignored `hideCheckbox`.
 
 ## Fix
 
-- Hide selection checkboxes in CRM record lists (Emails, Files, Calls, and References).
-- Honor `hideCheckbox` in compact email rows and keep their icons visible on touch devices.
-- Document the behavior in the CRM app guide.
-
-Visual proof (Tailscale access required): [desktop](http://100.118.55.19:8715/desktop.png), [phone](http://100.118.55.19:8715/phone.png), [tablet](http://100.118.55.19:8715/tablet.png).
+Pass `hideCheckbox` from `record-item-list.tsx` and honor it in `narrow-inbox-layout.tsx`. Keep the row icon visible when the checkbox is hidden.
 
 ## How it was found
 
@@ -39,8 +35,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

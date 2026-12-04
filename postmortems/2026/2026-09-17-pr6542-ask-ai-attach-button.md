@@ -12,7 +12,7 @@ paths:
   - "bun.lock"
   - "docs/AGENT_GUIDE/ai-chat.md"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(mobile): ask ai attach button
@@ -21,15 +21,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+The Ask AI attachment button used an indirect menu flow on touch devices.
 
 ## Root cause
 
-_not recorded_
+The touch branch in `ChatInput.tsx` opened a menu and excluded the file input, so it could not open the native picker from the initial tap.
 
 ## Fix
 
-_not recorded_
+Keep the file input mounted for touch devices and synchronously click it directly from the attachment button. Remove the old attach menu from that composer.
 
 ## How it was found
 
@@ -37,11 +37,8 @@ _not recorded_
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `apps/web/src/lib/core/component/AI/component/input/ChatInput.model.test.tsx`
-- `apps/web/src/lib/core/component/AI/component/input/ChatInput.test.tsx`
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

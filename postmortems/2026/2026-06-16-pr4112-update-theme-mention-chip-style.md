@@ -8,7 +8,7 @@ paths:
   - "js/app/packages/core/component/LexicalMarkdown/component/decorator/ThemeMention.tsx"
   - "js/app/packages/theme/components/ThemeChips.tsx"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(style): update theme mention chip style
@@ -21,14 +21,11 @@ _not recorded_
 
 ## Root cause
 
-_not recorded_
+`ThemeMention` duplicated custom color-chip rendering for theme tokens.
 
 ## Fix
 
-Old:
-
-
-New:
+Render the shared `ThemeChips` component from `ThemeMention.tsx` when a theme resolves. Update the mention badge styling and remove the local color formatting.
 
 ## How it was found
 
@@ -36,8 +33,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+- [#1307](https://github.com/macro-inc/macro/pull/1307): introduced theme mentions.

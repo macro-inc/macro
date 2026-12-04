@@ -14,7 +14,7 @@ paths:
   - "tooling/xtask/crates/xtask_workflows/src/workflows/scripts/android_play_publish_comment.js"
   - "tooling/xtask/crates/xtask_workflows/src/workflows/scripts/android_release_watch.sh"
 severity: internal
-source: backfilled
+source: enriched
 ---
 
 # fix(android): keep the release watcher out of Play edits while publishing
@@ -23,20 +23,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+A Google Play upload could fail with “This edit has expired, please create a new Edit.”
 
 ## Root cause
 
-Google Play keeps one open edit per app, and opening an edit invalidates every other open one. Android Release Watch reads Play status through an edit every half hour. When a publish's upload ran at the same time, the upload failed with "This edit has expired, please create a new Edit."
+The release watcher opened a Play edit while the publisher had one open, and each new edit invalidates the previous one.
 
 ## Fix
 
-- **Watcher:** before each PR's Play read, the watcher checks for an unfinished run of `Android Play Publish` or `publish-android-play.yml`. If one is queued or running, it skips that PR until the next run. The read takes seconds and a publish run takes minutes to reach Play, so the two no longer overlap. If the runs can't be listed, the watcher fails that PR instead of reading Play. An edit-free read isn't possible: `applications.tracks.releases.list` doesn't return release notes or rollout status, and the watcher needs the provenance stamp and the completed rollout.
-- **Publisher:** a failed upload to internal testing is retried once. The action opens a fresh edit each time. The retry can't release twice: either the first attempt failed before its commit, or it committed and Play refuses a second upload of the same version code. When the upload never succeeded, the failure comment now also says to bump if Play reports the version code as already used.
-- **No shared concurrency group:** GitHub replaces a pending run in a group with the next one queued. A cron watcher run in a shared group could cancel a publish waiting behind another publish.
-- `docs/development/android.md` describes both behaviours.
-
-Not changed: `Android Play Publish` jobs for different PRs still use separate per-branch concurrency groups, so two PRs published at once can still invalidate each other's edits.
+Skip the watcher's Play read while a publish run is active. Retry a failed internal upload once using a fresh edit.
 
 ## How it was found
 
@@ -44,8 +39,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+Cover the publish workflow in `tooling/xtask/crates/xtask_workflows/src/workflows/android_play_publish/test.rs`.
 
 ## Prior art
 
-_not recorded_
+None found.

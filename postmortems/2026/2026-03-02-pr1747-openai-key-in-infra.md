@@ -10,7 +10,7 @@ paths:
   - "infra/stacks/document-cognition-service/Pulumi.dev.yaml"
   - "infra/stacks/document-cognition-service/Pulumi.prod.yaml"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix: openai key in infra
@@ -23,11 +23,11 @@ _not recorded_
 
 ## Root cause
 
-_not recorded_
+The dev and prod cognition stack configs both pointed the `openai_api_key` setting at the previous secret name.
 
 ## Fix
 
-_not recorded_
+`Pulumi.dev.yaml` and `Pulumi.prod.yaml` point the setting at the designated API key secret. The local and local-dev encrypted environment files also update `OPENAI_API_KEY`.
 
 ## How it was found
 
@@ -35,8 +35,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

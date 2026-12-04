@@ -24,7 +24,7 @@ paths:
   - "crates/macro_db_client/migrations/20261026194846_calendar_events_content_updated_at.sql"
   - "docs/agent-guide/calendar.md"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(calendar): keep an edit through the organizer's copy until Google carries it to the invitation
@@ -33,23 +33,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+After an organizer edited a meeting from a secondary calendar, the old title, description, or guest list could reappear until the provider updated the primary invitation.
 
 ## Root cause
 
-_not recorded_
+The canonical invitation copy remained behind the organizer write and could overwrite content in both the readback and subsequent sync.
 
 ## Fix
 
-This follows the rule the schedule already has: "a user edit through another copy lands when it is at least as fresh, and the canonical copy takes it back once it is at least as fresh."
-
-- **Persistence (`outbound/pg.rs`).** A new nullable `calendar_events.content_updated_at` stores the provider stamp of a user edit written through the organizer's copy. It is the Google source on the calendar the meeting names as organizer that the inbox can write, found the same way `guest_policy::align_with_organizer` and `organizer_copy_calendar_id` find it.
-  - Such an edit writes the meeting's title, description, location and visibility to the entity, if it is at least as fresh as the last content.
-  - Its schedule write covers the whole schedule, guests, organizer and conference included, not just the time shape another copy writes.
-  - The canonical copy keeps writing its own fields (reminders, availability, read-only, sequence). It retakes the meeting content, and clears the stamp, only once it is at least as fresh. Until then it doesn't write the schedule either, even if it is new to Macro or advanced its sequence, so the edit's guests stay. `upsert_event`'s span records the outcome as `meeting_content`.
-  - The retirement path (`apply_canonical_projection`) applies the same guard.
-- **Read path.** `fetch_source_contents` serves every copy older than a pending edit with the edit's meeting content, since the web shows the first shown copy's title rather than the entity's. GraphQL and REST both read through it.
-- **Response (`mutations/organizer_copy.rs`).** When the addressed copy is older than the organizer's write, the response takes the meeting's content, schedule and guests from the organizer copy's echo, then marks the viewer again. The addressed copy's own reminders and availability are now written before the organizer's copy rather than after. Otherwise that later and stale echo would be the fresher write and would take the content back.
+`calendar_events/src/outbound/pg.rs` records the organizer write's freshness in `content_updated_at`. Reads and sync preserve that edit until the canonical copy is at least as fresh.
 
 ## How it was found
 
@@ -57,8 +49,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+`crates/calendar_events/src/domain/mutations/test/organizer_copy.rs` and `crates/calendar_events/src/outbound/pg/test/organizer_calendar.rs` cover organizer edits and canonical freshness.
 
 ## Prior art
 
-_not recorded_
+- [#8830](https://github.com/macro-inc/macro/pull/8830): Enabled editing a meeting through its secondary organizer calendar.

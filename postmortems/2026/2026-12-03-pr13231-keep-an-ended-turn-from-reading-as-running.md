@@ -15,7 +15,7 @@ paths:
   - "crates/agent_session/src/outbound/postgres/test.rs"
   - "crates/agent_session/src/testing.rs"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(agent-session): keep an ended turn from reading as running
@@ -24,15 +24,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+An ended agent turn could leave the Agents list working indicator running long after an approval denial or agent error.
 
 ## Root cause
 
-MACRO-7358: the agent working animation spins for hours after a declined tool approval or an agent error.
+Writers without a session claim could project a turn state from a fold of an older log and overwrite a newer projection.
 
 ## Fix
 
-Writers with no session claim (held tool-call notices, disconnect markers) now append through `create_projected_if_current`, which locks the session row and stores the frame and its turn state only if no frame was stored after the log their fold read. Otherwise they fold again, and after three tries they store the frame without a turn state.
+Append through `create_projected_if_current` under a session row lock. Recompute the fold on conflict and append without a projection if the retry limit is exhausted.
 
 ## How it was found
 
@@ -40,12 +40,8 @@ _not recorded_
 
 ## Prevention
 
-- New `an_out_of_band_frame_folded_before_a_failure_keeps_the_turn_failed` reproduces the bug: before the fix it reads `Running`, after it `Failed`.
-- New Postgres test `a_checked_projection_is_refused_once_the_log_has_moved`: a stale fold stores nothing and leaves `failed` in place.
-- `cargo test -p agent_session --lib` passes (611 tests) against a local migrated database, and so do clippy and `just check`.
-- The new log query is a `LIMIT 1` backward scan of `agent_session_log_session_order`, the same lookup the insert already does.
-- Sessions already stuck at `running` are not repaired here. They settle on their next prompt.
+Added projection coverage in `agent_session/src/domain/service/test.rs` and `agent_session/src/outbound/postgres/test.rs`.
 
 ## Prior art
 
-_not recorded_
+None found.

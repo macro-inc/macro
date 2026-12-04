@@ -7,7 +7,7 @@ crates: []
 paths:
   - "js/app/packages/block-md/component/ComposeTask.tsx"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(task/compose): use proper line wrapped editor for title
@@ -20,11 +20,11 @@ _not recorded_
 
 ## Root cause
 
-_not recorded_
+The task title input in `ComposeTask.tsx` lacked the wrapping editor behavior added in this patch.
 
 ## Fix
 
-_not recorded_
+`ComposeTask.tsx` uses a Lexical-based title editor with visual line wrapping and single-line title handling. It wires the editor to the emoji menu and existing title value.
 
 ## How it was found
 
@@ -32,8 +32,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

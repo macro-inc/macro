@@ -8,7 +8,7 @@ paths:
   - "js/app/packages/app/component/next-soup/soup-view/views/inbox/inbox-card-layouts.tsx"
   - "js/app/packages/entity/src/index.ts"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(inbox): card layouts for channel, email, and calls
@@ -25,7 +25,7 @@ _not recorded_
 
 ## Fix
 
-_not recorded_
+`inbox-card-layouts.tsx` updates the channel, email, and call card layouts, including the Markdown preview themes and channel-name formatting. The entity package exports `DraftBadge` for the card changes.
 
 ## How it was found
 
@@ -33,8 +33,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

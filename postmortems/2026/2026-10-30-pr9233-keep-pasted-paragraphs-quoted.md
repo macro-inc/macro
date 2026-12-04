@@ -15,7 +15,7 @@ paths:
   - "docs/agent-guide/channels.md"
   - "docs/agent-guide/documents.md"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(editor): keep pasted paragraphs quoted
@@ -24,17 +24,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Pasting multiple paragraphs into a quote kept only the first paragraph quoted.
 
 ## Root cause
 
-Pasting text with paragraph breaks into a `> ` quote kept only the first paragraph quoted.
+The Markdown paste path inserted generated nodes without preserving the quote context across paragraphs.
 
 ## Fix
 
-- Preserve quote formatting on pasted paragraphs from plain-text, HTML, and Lexical clipboards while retaining inline formatting and surrounding text.
-- Cover empty quotes, replacement across adjacent quotes, ranges containing unquoted text, continued typing, and saved messages on desktop, tablet, and phone.
-- Update the editor guides and include browser proof below.
+The editor routes generated paste nodes through a shared insertion command that retains quote formatting for quoted selections. It handles plain text, HTML, and Lexical clipboard content.
 
 ## How it was found
 
@@ -42,13 +40,8 @@ _not recorded_
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `apps/web/src/lib/core/component/LexicalMarkdown/component/core/browser-test/README.md`
-- `apps/web/src/lib/core/component/LexicalMarkdown/component/core/browser-test/proof/quote-paste.png`
-- `apps/web/src/lib/core/component/LexicalMarkdown/component/core/browser-test/quotes.browser.e2e.ts`
-- `apps/web/src/lib/core/component/LexicalMarkdown/component/core/browser-test/quotes.tsx`
+`LexicalMarkdown/component/core/browser-test/quotes.browser.e2e.ts` covers multi-paragraph paste, selection boundaries, and desktop and mobile layouts.
 
 ## Prior art
 
-_not recorded_
+None found.

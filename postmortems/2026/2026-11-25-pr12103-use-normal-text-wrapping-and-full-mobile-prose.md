@@ -10,7 +10,7 @@ paths:
   - "apps/marketing/src/features/marketing/components/homepage/homepage-sections.css"
   - "apps/marketing/src/features/marketing/components/product-feature-section.css"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(website): use normal text wrapping and full mobile prose width
@@ -19,16 +19,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Safari wrapped homepage prose prematurely around inline product icons. Mobile text was also inset farther than nearby graphics.
 
 ## Root cause
 
-Safari's `text-wrap: pretty` aggressively shortens earlier lines and breaks prematurely around inline `.product-mention-line` icon spans, while mobile section prose had an extra `8px` side inset narrower than the surrounding graphics.
+The homepage used `text-wrap: pretty`, and mobile modules and founder-letter widths included an extra inset.
 
 ## Fix
 
-- Switch section intro, caption, and founder-letter paragraphs from `text-wrap: pretty` to `text-wrap: wrap` in `product-feature-section.css` and `homepage-founder-letter.css`.
-- Set mobile `--product-feature-intro-width` and `.homepage-modules` to `100%` and mobile `.homepage-founder-letter` width to `min(540px, calc(100% - 32px))` so all mobile prose aligns flush with the `16px` hero and graphic edges.
+The marketing CSS uses normal wrapping for intros, captions, and letter paragraphs. Mobile feature and letter widths align the prose with the existing graphic edges.
 
 ## How it was found
 
@@ -36,8 +35,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

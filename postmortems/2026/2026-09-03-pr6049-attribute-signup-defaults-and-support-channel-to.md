@@ -46,7 +46,7 @@ paths:
   - "services/document_storage_service/src/api/context.rs"
   - "services/search_processing_service/src/inbound/kafka_consumer/test.rs"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(activity): attribute signup defaults and support channel to system
@@ -55,32 +55,24 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+The activity feed credited the new user for signup's starter-task status and assignee writes and support-channel creation.
 
 ## Root cause
 
-After #5850, starter-doc **create** events and later priority/tag writes show as Automation. A brand-new account still attributes these signup writes to **You**:
-
-- default **Status** (`Not Started`) and **Assignees** on the three starter tasks
-- **Created** `# Macro Support x …`
-
-Those writes happen on task create (`handle_task_properties`) and support-channel create. Both still used a user identity for activity, so the feed lied about who acted.
+The task property path dropped the delegated attribution and constructed a user edit receipt. Channel creation likewise used the user as activity actor.
 
 ## Fix
 
-_not recorded_
+Task property writes now receive the signup attribution. Channel creation has a system-attributed path and carries an `on_behalf_of` user so the event appears in the owner's feed.
 
 ## How it was found
 
-_not recorded_
+The PR body records a local signup reproduction.
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `crates/documents/src/domain/service/tests.rs`
-- `crates/documents/src/inbound/axum_router/tests.rs`
+`channels/src/domain/activity/test.rs` checks attribution and feed ownership, and `channels/src/domain/broker_events/test.rs` checks the event wire field.
 
 ## Prior art
 
-_not recorded_
+- [#5850](https://github.com/macro-inc/macro/pull/5850): Applied system attribution to starter-document creation and related property writes.

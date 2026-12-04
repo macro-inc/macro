@@ -11,7 +11,7 @@ paths:
   - "rust/cloud-storage/document_cognition_service/src/main.rs"
   - "rust/cloud-storage/mcp_service/src/context.rs"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix: agent tools env
@@ -24,11 +24,11 @@ _not recorded_
 
 ## Root cause
 
-_not recorded_
+Storage client initialization used the internal API secret setting for document storage authentication.
 
 ## Fix
 
-_not recorded_
+Provision the document storage auth setting through `ai_tools.ts`. Read it in `ai_tools/src/build_context.rs` and pass it to the document storage clients in the document cognition and MCP services.
 
 ## How it was found
 
@@ -36,8 +36,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

@@ -19,7 +19,7 @@ paths:
   - "js/app/packages/core/email-link/index.ts"
   - "js/app/packages/macro-icons/arcanum/arcanum-009.svg"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix: mobile login flow
@@ -28,21 +28,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Native mobile login could use incorrect auth paths and redirect unauthenticated users to signup.
 
 ## Root cause
 
-_not recorded_
+`Layout.tsx` hardcoded the web base in its auth paths, and `BasePathComponent` sent unauthenticated users to `/signup` regardless of platform.
 
 ## Fix
 
-Fixes the login/auth flow for native mobile (Tauri) platforms.
-
-- **Router base path**: Extracted hardcoded `/app/...` auth URLs into a shared `routerBase` constant so routing works on both web and native mobile.
-- **Mobile auth redirect**: Unauthenticated mobile users go to `/login` instead of `/signup`.
-- **Login UI on mobile**: Hides the 3D wireframe when the virtual keyboard is open, adjusts borders/layout accordingly, and uses `onPointerDown` instead of `onClick` on touch devices so buttons work before the keyboard dismisses.
-- **Chat input polish**: Reduced right padding on touch devices, fixed send button sizing, changed base font size to `text-sm`, updated placeholder punctuation.
-- **Minor cleanup**: Swapped some arcanum icons, fixed a malformed SVG attribute.
+`Layout.tsx` and `Root.tsx` use the shared router base, and the native mobile redirect goes to `/login`. The login UI adapts to the virtual keyboard and uses pointer-down events for touch actions.
 
 ## How it was found
 
@@ -50,8 +44,9 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+- [#29](https://github.com/macro-inc/macro/pull/29): Addressed routing during onboarding.
+- [#1072](https://github.com/macro-inc/macro/pull/1072): Addressed auth query and effect handling in the root component.

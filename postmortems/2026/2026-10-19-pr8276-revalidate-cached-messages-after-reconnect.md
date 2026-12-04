@@ -13,7 +13,7 @@ paths:
   - "apps/web/src/lib/queries/messages/timeline.ts"
   - "docs/agent-guide/channels.md"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(channels): revalidate cached messages after reconnect
@@ -22,19 +22,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+After reconnecting on iOS, cached channel threads could miss replies, reactions, edits, or deletions.
 
 ## Root cause
 
-Cached channels could remain stale on iOS after reconnecting: a created-at delta only found new root messages, not replies, reactions, edits, or deletions on existing roots.
+The cached reopen path in `messages/timeline.ts` fetched a created-at delta, which only surfaced new root messages.
 
 ## Fix
 
-- Revalidate cached channel timeline pages and thread previews after reconnecting or reopening.
-- Preserve live updates and pending pagination when an in-flight fetch restarts.
-- Handle detached restart failures through `fireAndForget`.
-- Trace actual restarts with the opaque channel ID, query count, pagination directions, and sanitized settlement outcomes.
-- Add regression coverage and update the channel debugging guide.
+The timeline revalidates cached pages and thread previews on reconnect or reopen. `messages/sync.ts` restarts stale in-flight fetches while preserving realtime changes and pending pagination.
 
 ## How it was found
 
@@ -42,11 +38,8 @@ _not recorded_
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `apps/web/src/lib/queries/messages/tests/revalidation.test.ts`
-- `apps/web/src/lib/queries/messages/tests/timeline.test.ts`
+`apps/web/src/lib/queries/messages/tests/revalidation.test.ts` and `timeline.test.ts` cover cache revalidation and timeline behavior.
 
 ## Prior art
 
-_not recorded_
+None found.

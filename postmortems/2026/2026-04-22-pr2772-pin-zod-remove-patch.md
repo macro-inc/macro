@@ -107,7 +107,7 @@ paths:
   - "js/app/packages/service-clients/service-cognition/generated/schemas/attachmentMetadataOneOfThreeType.ts"
 paths_total: 1880
 severity: ci
-source: backfilled
+source: enriched
 ---
 
 # fix(ci): pin zod, remove patch
@@ -124,7 +124,7 @@ _not recorded_
 
 ## Fix
 
-_not recorded_
+Pin `json-schema-to-zod` to `2.6.1` in `js/app/package.json`. Remove the schema generator patch and its package registration.
 
 ## How it was found
 
@@ -132,8 +132,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

@@ -105,7 +105,7 @@ paths:
   - "services/agent_harness_service/src/computers/claude/test.rs"
   - "services/email_service/src/api/email/drafts/scheduled/upsert.rs"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(auth): refuse routine-signed tokens on person-only routes
@@ -114,39 +114,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Person-only approval and decision routes could accept a routine program credential.
 
 ## Root cause
 
-Routes where only a person may decide, answer or approve (review decisions,
-held tool-call approvals, ACP permission and elicitation answers) refused an
-agent's program through `macro_authorization::is_agent_run`. That check saw a
-program in two ways: a token signed with `agent_id`, or the
-`x-macro-code-execution` header the sandbox stamps.
-
-A routine code step running as its owner (`CodeIdentity::Owner`) holds a
-token that signs `routine_id` and no `agent_id`, and `routine_id` never
-reached `macro_authorization`. The sandbox stamped the header only on requests
-carrying an `Authorization` header, while the server also accepts the token
-as `?macro-api-token=` or as the access-token cookie. A program could read
-its own bearer token from an SDK request and resend it in the query string
-or a cookie with no `Authorization` header: no header, no `agent_id`, so the
-request was treated as the owner in person and could approve its own
-reviews and held calls.
+The authorization check did not carry routine attribution through the shared authorization model.
 
 ## Fix
 
-```
-Macro API token ──decode──> ValidatedIdentity { agent_id, routine_id }
-                                   │
-                                   v
-                  MacroUserAuthentication::attribution()
-                    Person | Agent | Routine
-                     │                         │
-   is_program_run: != Person || header   is_agent_run: == Agent || header
-   (decide / answer / approve)           (confirm-first: email send,
-                                          calendar create, call tokens)
-```
+Propagate routine attribution and apply `is_program_run` at person-only route boundaries. Extend the existing authorization checks to routine programs.
 
 ## How it was found
 
@@ -154,16 +130,8 @@ _not recorded_
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `crates/bots/src/inbound/axum_router/tests.rs`
-- `crates/bots/src/inbound/channel_webhook_router/tests.rs`
-- `crates/crm/tests/pipeline_workflows/http.rs`
-- `crates/crm/tests/pipelines.rs`
-- `crates/documents/src/inbound/axum_router/tests.rs`
-- `crates/entity_access/src/inbound/axum_extractors/test_support.rs`
-- `crates/projects/src/inbound/axum_router/tests.rs`
+Added routine attribution and route denial coverage in `macro_authorization/src/inbound/axum/program/test.rs` and in the approval router tests.
 
 ## Prior art
 
-_not recorded_
+None found.

@@ -8,7 +8,7 @@ paths:
   - "js/app/packages/app/component/Layout.tsx"
   - "js/app/packages/app/component/split-layout/componentRegistry.tsx"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix: unauthenticated views not showing up
@@ -17,15 +17,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Signup, login, and onboarding views did not render for unauthenticated users.
 
 ## Root cause
 
-_not recorded_
+`Layout` wrapped its route children in `Show when={isAuthenticated()}` to delay mounting authenticated list filters.
 
 ## Fix
 
-Views like signup, login, and onboarding were not visible because of the added authenticated check in Layout. This check was necessary to allow certain filters to work on mount for the list views. This PR moves that check to a wrapper in the component registry
+`Layout.tsx` renders the route children without the shared auth gate. `componentRegistry.tsx` adds `withAuth` to defer components that require authenticated user context.
 
 ## How it was found
 
@@ -33,8 +33,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

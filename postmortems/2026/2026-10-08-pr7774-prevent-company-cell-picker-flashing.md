@@ -16,7 +16,7 @@ paths:
   - "apps/web/src/lib/core/component/LexicalMarkdown/directive/floatWithElement.ts"
   - "docs/AGENT_GUIDE/databases.md"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(crm): prevent company cell picker flashing
@@ -25,15 +25,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Opening a company cell in the Sales pipeline flashed an empty editor and an animating picker in place of the current company label.
 
 ## Root cause
 
-_not recorded_
+`GridCell` hid the resolved preview as soon as editing began, seeded the draft with an at sign, and used a mention menu that animated before initial positioning.
 
 ## Fix
 
-Clicking a company cell in the Sales pipeline replaced its resolved label with an empty `@` editor while the picker faded and scaled into view. Keep the current label visible until typing starts and open the picker immediately in its final position.
+Keep the current reference label and preview subscription until typing starts. Turn off animation in `DatabaseMentionPicker` and hide the floating menu until `floatWithElement` positions it.
 
 ## How it was found
 
@@ -41,11 +41,8 @@ _not recorded_
 
 ## Prevention
 
-- 57 targeted tests passed across grid-cell behavior and previews, database mention adapters, the mentions menu, and floating positioning. The new label-lifetime regression failed before the fix.
-- `bun run type-check` passed.
-- `just check` passed (non-blocking complexity warnings).
-- Verified in the local Sales pipeline: open a company cell, search for Linear, cancel with Escape, and reopen. Confirmed the label/grid stay mounted, the picker becomes visible only after positioning, and cancelling preserves the company and restores focus.
+`grid-cell.preview.test.tsx`, `database-mentions.test.tsx`, `MentionsMenu.test.tsx`, and `floatWithElement.test.ts` cover label lifetime, animation, and positioning.
 
 ## Prior art
 
-_not recorded_
+- [#7765](https://github.com/macro-inc/macro/pull/7765): Addressed retaining database cell previews across refreshes.

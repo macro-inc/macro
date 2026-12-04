@@ -9,7 +9,7 @@ paths:
   - "rust/cloud-storage/properties_service/src/api/properties/entities/delete_entity.rs"
   - "rust/cloud-storage/properties_service/src/api/properties/entities/get_bulk.rs"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix [properties] - internal endpoints
@@ -22,19 +22,11 @@ _not recorded_
 
 ## Root cause
 
-_not recorded_
+The internal handlers in `delete_entity.rs` and `get_bulk.rs` required a `UserContext` extension. The delete route in `api/internal.rs` also used a different path shape from its OpenAPI declaration.
 
 ## Fix
 
-fix [propertes] - internal endpoints
-- delete entity
-- get bulk entity properties
-
-fixes
-- remove user context for internal endpoints
-- make endpoints links consistent
-
-endpoint was never used before so no impact
+Drop the user extension from both handlers and extract the two delete path parameters as one tuple. Align the router and OpenAPI paths under `/internal/properties/entities` and tag the operations as internal.
 
 ## How it was found
 
@@ -42,8 +34,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

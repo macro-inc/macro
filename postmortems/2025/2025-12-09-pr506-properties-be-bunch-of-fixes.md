@@ -18,7 +18,7 @@ paths:
   - "rust/cloud-storage/properties_service/src/api/properties/metadata.rs"
   - "rust/cloud-storage/system_properties/src/domain/model/constants/system_property_key.rs"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix [properties-be] - bunch of fixes
@@ -27,17 +27,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+The properties API rejected tasks as unsupported and prevented removal of optional system properties. Owner and Project metadata lacked specific entity types.
 
 ## Root cause
 
-_not recorded_
+`get_access_level` rejected tasks in `permissions.rs`. The lookup in `entity_properties/get.rs` filtered out all system properties before the deletion handler could check which were required.
 
 ## Fix
 
-- Metadata properties now include specific_entity_type (Owner → User, Project → Project)
-- Properties removable except required Task properties (10 built-in Task properties protected)
-- Task entity type enabled for properties API with document-based permissions
+Use document access and metadata handling for tasks. The new `lookup_entity_property` returns a definition ID so `delete_entity_property` can reject only required task properties. Owner and Project metadata specify User and Project respectively.
 
 ## How it was found
 
@@ -45,8 +43,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+Updated `test_lookup_entity_property` in `properties_db_client/src/entity_properties/get.rs` to exercise the new lookup result.
 
 ## Prior art
 
-_not recorded_
+None found.

@@ -7,7 +7,7 @@ crates: []
 paths:
   - "js/app/tauri/callkit_plugin/ios/Sources/IncomingCallCoordinator.swift"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(ios): show channel name instead of participant in CallKit incoming call UI
@@ -16,26 +16,24 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+The iOS incoming call sheet showed who started a group call, which could make it look like a personal call.
 
 ## Root cause
 
-Reported by Jacob in #bug-reports (2026-07-02): *"On iOS call sheet, says 'Teo Nys' instead of call with Macro. I accidentally joined huddle bc i thought teo was personally calling me."* Peter filed the task "ios callkit should show channel name, not participant" for this.
-
-`localizedCallerName` is the headline CallKit renders on the incoming-call sheet. `remoteHandle` was already set to the channel name; this brings the visible label in line with it. The `channelName` field is already threaded through the push payload, so no plumbing changes — a one-line behavioral fix plus a comment.
+`IncomingCallCoordinator` assigned the initiator's name to `CXCallUpdate.localizedCallerName` even when the push payload contained a channel name.
 
 ## Fix
 
-In the VoIP push handler (`IncomingCallCoordinator.swift`), set `CXCallUpdate.localizedCallerName` to the **channel name** (falling back to the caller name when the payload has no channel name), instead of always the participant who started the call.
+`js/app/tauri/callkit_plugin/ios/Sources/IncomingCallCoordinator.swift` uses the channel name for the headline when present. It falls back to the caller name for payloads without a channel name.
 
 ## How it was found
 
-_not recorded_
+A user reported joining a group call after mistaking the incoming sheet for a personal call.
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

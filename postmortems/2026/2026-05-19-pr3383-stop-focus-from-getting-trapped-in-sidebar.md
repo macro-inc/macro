@@ -7,7 +7,7 @@ crates: []
 paths:
   - "js/app/packages/app/component/app-sidebar/sidebar.tsx"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(sidebar): stop focus from getting trapped in sidebar
@@ -16,15 +16,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+After clicking a sidebar control, keyboard focus could stay in the sidebar.
 
 ## Root cause
 
-_not recorded_
+`SidebarActionButton` and the expand toggle accepted the browser's default focus on mouse down. The toggle did not restore split focus after activation.
 
 ## Fix
 
-_not recorded_
+Prevent default primary mouse-down behavior on both controls in `sidebar.tsx`. Call the split manager's `returnFocus` after toggling the sidebar.
 
 ## How it was found
 
@@ -32,8 +32,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

@@ -37,7 +37,7 @@ paths:
   - "packages/sdk/specs/calendar.json"
   - "packages/sdk/src/entities/calendar/event.ts"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(calendar): refuse Add to calendar while a join request is open
@@ -46,19 +46,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+A user with an open request to join a shared calendar event could still import a snapshot through an API or tool. A later invitation could merge into that snapshot.
 
 ## Root cause
 
-#8635 hides Add to calendar on a shared-event card once the viewer has asked to join, because the sharer's answer is an invitation to the meeting under its own iCalendar UID and a snapshot added meanwhile takes that invitation in. Only the button was hidden. `POST /calendar/events/{id}/copy`, the SDK's `addToCalendar` and the agent's code-mode `copyCalendarEvent` still imported a snapshot, so a later acceptance folded into it.
+The shared-event card hid its copy control, but `copy_shared_event` did not check join-request status.
 
 ## Fix
 
-- `copy_shared_event` now refuses with a typed `join_request_open` error (HTTP 409) while the requester's request to join that event is pending or accepted. It refuses exactly where #8635 hides the button. A declined request still allows a copy, as on the card. The check runs after the already-on-calendar rule and before anything reaches Google.
-- The error is mapped on every path: the REST error code, the calendar-service HTTP client that `email` and the agents use, GraphQL's `code` extension, and the agent tool's description. The agent's text says the user asked to join, that the event arrives as the organizer's invitation, and that a copy can be added only if the request is declined.
-- Web: the card's copy mutation recognizes the code and shows "You've asked to join this event" with "It reaches your calendar once you're added as a guest." The mention preview is already invalidated when the mutation settles, so a stale card refreshes to Requested or Invited and drops the button.
-- The `calendar.copy_shared_event` span records the outcome `join_request_open`, on the server and in the browser.
-- Docs: the route's OpenAPI description and its 409 response, the SDK's `addToCalendar` comment, `crates/calendar_events/AGENTS.md`, and the calendar agent guide. The generated specs, web types, SDK clients, sdk-docs and code-mode bundle are regenerated.
+The mutation in `copy.rs` rejects pending or accepted requests with `JoinRequestOpen` before the provider call. The HTTP and GraphQL adapters propagate the typed error, and `SharedEventActions.tsx` explains the state to the user.
 
 ## How it was found
 
@@ -66,10 +62,8 @@ _not recorded_
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `apps/web/src/features/calendar-view/components/SharedEventActions.test.tsx`
+`crates/calendar_events/src/domain/mutations/test/copy.rs`, `crates/graphql_calendar/src/mutation/test.rs`, and `apps/web/src/features/calendar-view/components/SharedEventActions.test.tsx` cover refusal and error handling.
 
 ## Prior art
 
-_not recorded_
+- [#8635](https://github.com/macro-inc/macro/pull/8635): Hid the card's copy control for the same join-request states.

@@ -11,7 +11,7 @@ paths:
   - "apps/web/src/features/reviews-view/queries/use-reviews-query.test.ts"
   - "apps/web/src/features/reviews-view/queries/use-reviews-query.ts"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(web): restore Reviews header close button and PR notifications
@@ -20,17 +20,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+The docked Reviews sidebar lacked a close button, and pull request rows did not reflect unread notifications.
 
 ## Root cause
 
-_not recorded_
+The sidebar header omitted the split close control, and the query did not attach entity notifications to Reviews rows.
 
 ## Fix
 
-- Add the split close button to the docked Reviews sidebar header, matching the other view sidebars.
-- Attach entity notifications to Reviews rows so unread state and local overrides apply to pull requests.
-- Render virtualized review rows directly.
+Add the close button in `ReviewsSidebar.tsx` and adapt notifications and local overrides in `use-reviews-query.ts`. Render virtualized rows directly in `ReviewsList.tsx`.
 
 ## How it was found
 
@@ -38,10 +36,8 @@ _not recorded_
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `apps/web/src/features/reviews-view/queries/use-reviews-query.test.ts`
+Test notification adaptation and local overrides in `apps/web/src/features/reviews-view/queries/use-reviews-query.test.ts`.
 
 ## Prior art
 
-_not recorded_
+- [#7021](https://github.com/macro-inc/macro/pull/7021): previously changed the virtualized Reviews row guard.

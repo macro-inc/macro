@@ -12,7 +12,7 @@ paths:
   - "apps/web/tauri/src-tauri/icons/macos/Info.plist"
   - "apps/web/tauri/src-tauri/icons/macos/regenerate.sh"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(desktop): allow camera and microphone in the macOS app
@@ -21,25 +21,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Video calls in the macOS desktop app could not access the camera or microphone.
 
 ## Root cause
 
-Video calls don't work in the macOS desktop app. macOS refuses camera and microphone capture for two reasons:
-
-- The macOS `Info.plist` has no `NSCameraUsageDescription` or `NSMicrophoneUsageDescription`, and macOS denies capture to an app that doesn't declare them.
-- The DMG is signed with the hardened runtime (`--options runtime`), and `desktop-cef/entitlements.plist` grants only the JIT and library-validation entitlements, not `com.apple.security.device.camera` or `com.apple.security.device.audio-input`.
-
-The webview is not the problem: `tauri-runtime-cef`'s permission handler grants camera and microphone to the page.
+The generated app lacked the required usage descriptions and the hardened runtime entitlements for capture.
 
 ## Fix
 
-- `desktop-cef/entitlements.plist`: add the camera and audio-input entitlements. The Nix DMG signing step already applies this file to the app, including through `write_app_entitlements` for Developer ID builds.
-- `src-tauri/icons/macos/Info.plist`: add both usage descriptions. Dictation also uses the microphone, so its description names both calls and dictation.
-- `icons/macos/regenerate.sh`: stop copying actool's partial `Info.plist` over the real one. The plist now holds hand-written keys (usage descriptions, `NSUserActivityTypes`) that regenerating the icon would have erased.
-- Docs: `desktop-cef/AGENTS.md` and `src-tauri/README.md`.
-
-Takes effect only in a rebuilt macOS release; a frontend bundle update does not apply it.
+`desktop-cef/entitlements.plist` adds camera and audio-input entitlements. `icons/macos/Info.plist` declares camera and microphone usage.
 
 ## How it was found
 
@@ -47,8 +37,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

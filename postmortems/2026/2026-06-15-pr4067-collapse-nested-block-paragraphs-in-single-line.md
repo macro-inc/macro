@@ -8,7 +8,7 @@ paths:
   - "js/app/packages/app/component/next-soup/soup-view/soup-view.tsx"
   - "js/app/packages/core/component/LexicalMarkdown/plugins/single-line/singleLinePlugin.ts"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(lexical): collapse nested block paragraphs in single-line editors
@@ -17,17 +17,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Inserting snippets could add a second row to the single-line Soup search field. Long values could push the title and navigation controls off-screen.
 
 ## Root cause
 
-_not recorded_
+The single-line plugin checked root children but missed paragraphs nested inside the root paragraph. The search wrapper could size itself from its content.
 
 ## Fix
 
-Two search-bar fixes: snippet insertion nested block paragraphs inside the single root paragraph (including a trailing-newline empty paragraph that rendered as an extra row), which the single-line plugin's root-child check missed — the plugin now unwraps nested block paragraphs onto the one line. Separately, a long pasted/inserted value grew the search field and pushed the title and nav controls off-screen; contain:inline-size keeps the field's width independent of its text so it truncates within the bar instead.
-
-🤖 Generated with [Claude Code](https://claude.com/claude-code)
+Add a nested paragraph transform in `singleLinePlugin.ts` to unwrap inserted content. Give the wrapper in `soup-view.tsx` a zero minimum width and inline-size containment.
 
 ## How it was found
 
@@ -35,8 +33,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

@@ -8,7 +8,7 @@ paths:
   - ".github/workflows/deploy-web-app-dev-push.yml"
   - ".github/workflows/deploy-web-app.yml"
 severity: ci
-source: backfilled
+source: enriched
 ---
 
 # fix(ci): correctly provide NPMRC_GH_TOKEN secret
@@ -21,11 +21,11 @@ _not recorded_
 
 ## Root cause
 
-_not recorded_
+The development push caller in `.github/workflows/deploy-web-app-dev-push.yml` did not forward the package registry token to the reusable web deployment workflow.
 
 ## Fix
 
-_not recorded_
+Forward the `NPMRC_GH_TOKEN` secret from `deploy-web-app-dev-push.yml`. Declare the secret as required in the `workflow_call` interface of `.github/workflows/deploy-web-app.yml`.
 
 ## How it was found
 
@@ -33,8 +33,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+- [#362](https://github.com/macro-inc/macro/pull/362): previously wired a deployment value through the same two workflows.

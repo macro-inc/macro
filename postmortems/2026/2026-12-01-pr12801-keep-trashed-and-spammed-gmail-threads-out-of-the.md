@@ -23,7 +23,7 @@ paths:
   - "crates/email_e2e/tests/journey_organise.rs"
   - "services/email_service/src/pubsub/label_write_sim/world.rs"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(email): keep trashed and spammed Gmail threads out of the inbox
@@ -32,15 +32,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+A Gmail thread moved to Trash or Spam could still appear in Inbox.
 
 ## Root cause
 
-_not recorded_
+Visibility depended on `in_inbox` and `in_sent`, although Gmail can retain the INBOX label on trashed or spammed messages.
 
 ## Fix
 
-_not recorded_
+The metadata recompute and projection exclude trash and junk when determining inbox visibility. The staged label write uses the same visibility rule.
 
 ## How it was found
 
@@ -48,10 +48,8 @@ _not recorded_
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `crates/email_e2e/tests/journey_organise.rs`
+`email_db_client/src/threads/update/test.rs` and `email_e2e/tests/journey_organise.rs` cover thread moves and visibility.
 
 ## Prior art
 
-_not recorded_
+- [#9077](https://github.com/macro-inc/macro/pull/9077): Enforced related spam and trash exclusions for All Mail.

@@ -18,7 +18,7 @@ paths:
   - "crates/ai_projections/src/outbound/ai_projection_repo.rs"
   - "crates/ai_projections/src/outbound/ai_projection_repo/test.rs"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(ai-projections): recover recommendations stuck loading
@@ -27,29 +27,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+An AI recommendation panel could keep showing loading placeholders after the projection worker stopped.
 
 ## Root cause
 
-AI recommendation panels could show loading placeholders indefinitely. When
-the background job that generates a projection loses its processing claim
-(the worker dies or the claim is removed), the persisted row stays in the
-`loading` state and no later read starts another generation. The UI keeps
-three shimmering placeholders mounted for 45 seconds at a time on every
-visit. On Linux, where WebKitGTK often composites in software, those
-placeholders repainted the whole window continuously and burned most of a
-CPU core while the app was otherwise idle.
+A lost or expired processing claim left the projection row in loading, which later reads did not restart.
 
 ## Fix
 
-```
-read projection
-  └─ upsert instance (locks the row)
-       └─ read-committed claim check in the same transaction
-            ├─ live claim (within the 15 min lease) → keep loading, unchanged
-            └─ no claim / expired claim → instance becomes eligible again
-                 └─ normal service lifecycle starts a new generation
-```
+Recover abandoned loading instances as cold in the projection repository so demand can trigger generation again. Lock the instance before rechecking the shared processing claim to preserve active work.
 
 ## How it was found
 
@@ -57,8 +43,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+Added recovery and concurrent-claim cases in `ai_projections/src/outbound/ai_projection_repo/test.rs` and `fixtures/projection_read_barrier.sql`.
 
 ## Prior art
 
-_not recorded_
+None found.

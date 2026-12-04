@@ -9,7 +9,7 @@ paths:
   - "crates/search_service/src/api/search/simple/simple_chat.rs"
   - "crates/search_service/src/api/search/simple/simple_chat/test.rs"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(search): stop failing a search whose filters leave no chats
@@ -18,24 +18,24 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Unified search returned HTTP 500 when a folder or owner filter left no matching chats.
 
 ## Root cause
 
-_not recorded_
+`simple_chat::search_names` passed an empty list to the name index in IDs-only mode, which rejected it.
 
 ## Fix
 
-A search whose chat filter narrows the chats to none answered 500 "unable to name search". Two filters do that: a folder with no chats (Drive's search inside a folder), and a chat owner filter for someone who owns no chats (the Agents list's Owned and Running tabs). The chat name search was handed an empty id list in ids-only mode, which `name_search::search_chat_names` refuses, and that error failed the whole unified search. `simple_chat::search_names` now matches no chat names for that set, as the content search already does by leaving the chats index out. The new test fails on main with `NameSearch(EmptyIdsWithIdsOnly)`.
+Return empty hits with a completed cursor in `simple_chat.rs` when the filter yields no chat IDs. Other result sources can still contribute to unified search.
 
 ## How it was found
 
-_not recorded_
+The regression test reproduced `NameSearch(EmptyIdsWithIdsOnly)` before the fix.
 
 ## Prevention
 
-_not recorded_
+`simple_chat/test.rs` checks that an empty IDs-only scope matches no names.
 
 ## Prior art
 
-_not recorded_
+None found.

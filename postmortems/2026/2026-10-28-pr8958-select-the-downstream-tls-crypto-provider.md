@@ -13,7 +13,7 @@ paths:
   - "crates/sync_router/src/outbound/do_downstream.rs"
   - "crates/sync_router/src/session/test.rs"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(sync-service): select the downstream TLS crypto provider
@@ -22,17 +22,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+A document subscription could go unanswered while its outer websocket stayed connected.
 
 ## Root cause
 
-DSS enables both Rustls crypto providers through workspace feature unification. Automatic provider selection panics when the sync router opens a secure downstream socket, leaving document subscriptions unanswered while the outer socket still responds to heartbeats.
+Rustls automatic crypto provider selection panicked on downstream TLS because the service enabled both providers through workspace features.
 
 ## Fix
 
-- Select the AWS-LC provider explicitly in the downstream WebSocket adapter, retaining WebPKI certificate validation, frame limits, and the dial timeout.
-- Exercise the TLS handshake and failed-subscription notification in a regression test that reproduces the previous panic.
-- Document the provider requirement for future transport changes.
+The downstream adapter in `sync_router/src/outbound/do_downstream.rs` constructs TLS with AWS-LC explicitly. Certificate validation and websocket settings remain applied to the connection.
 
 ## How it was found
 
@@ -40,8 +38,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+`sync_router/src/session/test.rs` exercises the TLS handshake failure and its failed-subscription notification.
 
 ## Prior art
 
-_not recorded_
+None found.

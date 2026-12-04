@@ -9,7 +9,7 @@ paths:
   - "js/app/packages/app/component/next-soup/soup-view/soup-view.tsx"
   - "js/app/packages/core/util/dateSearch/useDateSearch.test.ts"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(search): not all documents showing for search soup index
@@ -18,15 +18,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+The Documents index in Soup search omitted files.
 
 ## Root cause
 
-_not recorded_
+`INDEX_OPTIONS` in `search-filter-controls.tsx` selected the `document` index, and `soup-view.tsx` restored previously persisted search filters.
 
 ## Fix
 
-changing to document-or-file to handle file search, also bumping version so people get updates
+`search-filter-controls.tsx` selects `document-or-file` for Documents. `soup-view.tsx` bumps the persisted state version and restores default query filters for stale state.
 
 ## How it was found
 
@@ -34,10 +34,8 @@ _not recorded_
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `js/app/packages/core/util/dateSearch/useDateSearch.test.ts`
+`js/app/packages/core/util/dateSearch/useDateSearch.test.ts` separately pins the clock for time parsing tests.
 
 ## Prior art
 
-_not recorded_
+None found.

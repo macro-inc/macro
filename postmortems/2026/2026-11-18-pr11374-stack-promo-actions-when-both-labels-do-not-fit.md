@@ -10,7 +10,7 @@ paths:
   - "apps/web/src/features/sidebar-promotion/browser-test/promotions.tsx"
   - "apps/web/src/features/sidebar-promotion/components/promo-card.tsx"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(sidebar-promotion): stack promo actions when both labels do not fit
@@ -19,24 +19,24 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Connect tools and Invite team could spill out of their buttons in the Home sidebar setup card.
 
 ## Root cause
 
-In the Home sidebar's setup card, the "Connect tools" and "Invite team" labels spilled out of their buttons.
+The flex row let buttons shrink below their nonwrapping labels.
 
 ## Fix
 
-The actions were `flex-1 min-w-0`, so they shrank below their nowrap labels; the row now wraps and drops `min-w-0`, so the buttons split it equally when both fit and stack when they don't. The browser fixture now loads the app's Inter font so it measures real widths.
+Enable wrapping in `promo-card.tsx` and remove the zero minimum width. Actions share a row when they fit and stack when they need more space.
 
 ## How it was found
 
-_not recorded_
+The sidebar fixture reproduced overflow at narrow widths with the app font loaded.
 
 ## Prevention
 
-Added a browser regression to `promotions.browser.e2e.ts`: every action label stays inside its button and card at 256px and 200px. The whole suite passes locally with Inter, including the existing two-line pitch check, which fails without the font. Macro agent session: https://macro.com/app/agent/9267c486-f495-5203-acb1-7d10109909e4
+`promotions.browser.e2e.ts` checks action label bounds at narrow widths.
 
 ## Prior art
 
-_not recorded_
+None found.

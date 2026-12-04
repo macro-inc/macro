@@ -10,7 +10,7 @@ paths:
   - "js/app/packages/core/constant/featureFlags.ts"
   - "js/app/packages/core/types/view.ts"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix: attach hotkey to search bar component
@@ -19,15 +19,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Pressing `/` did not focus the search input in projects.
 
 ## Root cause
 
-_not recorded_
+`Soup.tsx` owned the `/` registration even though `UnifiedListView.tsx` rendered the shared `SearchBar`.
 
 ## Fix
 
-this enables serach hotkey for projects
+`SearchBar` in `UnifiedListView.tsx` now registers `/` in its split's hotkey scope and disposes the registration when it unmounts. The patch also removes the `ENABLE_SEARCH_VIEW` flag and enables the `all` view directly in `view.ts`.
 
 ## How it was found
 
@@ -35,8 +35,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

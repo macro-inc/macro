@@ -11,7 +11,7 @@ paths:
   - "apps/web/src/lib/service-clients/service-storage/graphql/generated/graphql.ts"
   - "apps/web/src/lib/service-clients/service-storage/graphql/history.graphql"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(web): preserve document file types in quick access
@@ -20,15 +20,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Quick-access results could lose a document's file type, affecting its navigation and icon.
 
 ## Root cause
 
-_not recorded_
+The GraphQL quick-access fragment omitted `fileType`, and `historyItemFromSearchDocument` inferred it only for Markdown.
 
 ## Fix
 
-_not recorded_
+`history.graphql` requests the file type and `apps/web/src/lib/queries/history/graphql.ts` preserves it in the history item. The Markdown fallback still handles records without that field.
 
 ## How it was found
 
@@ -36,10 +36,8 @@ _not recorded_
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `apps/web/src/lib/queries/history/tests/graphql.test.ts`
+`apps/web/src/lib/queries/history/tests/graphql.test.ts` checks that a cached PDF quick-access result retains its file type.
 
 ## Prior art
 
-_not recorded_
+- [#5208](https://github.com/macro-inc/macro/pull/5208): Moved quick access onto the GraphQL history cache.

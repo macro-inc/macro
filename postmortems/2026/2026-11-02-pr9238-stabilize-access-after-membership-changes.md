@@ -24,7 +24,7 @@ paths:
   - "docs/agent-guide/assets/channel-access-cache-phone.png"
   - "docs/agent-guide/channels.md"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(channels): stabilize access after membership changes
@@ -33,19 +33,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+A readable channel could become Conversation unavailable after a membership change, or reappear after the server denied it.
 
 ## Root cause
 
-A local cache projection could replace a readable conversation with “Conversation unavailable” after membership changed. Conversely, a stale positive cache row could restore the detail after the server returned no channel or denied access.
-
-[MACRO-4448](https://macro.com/app/task/01a18e89-8293-7c12-8de6-e6d3b1fb2fcb)
+Normalized cache projections could replace the channel's access decision before a completed server result confirmed the change.
 
 ## Fix
 
-Completed server results decide channel availability. Live cache updates can update an admitted channel, but contradictory membership hints trigger bounded server confirmation. The current channel and client scope the decision, and reopening resets the confirmation guard.
-
-Unavailable routes subscribe to the existing notification refresh coordinator, so invites and reconnects can restore access before the message view mounts. Pending retries preserve the last unavailable state until a server grant arrives.
+Channel detail makes completed server results authoritative and runs bounded confirmation when cached membership contradicts them. Unavailable routes subscribe to coordinated refresh so invites and reconnects can restore access.
 
 ## How it was found
 
@@ -53,20 +49,8 @@ _not recorded_
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `apps/web/src/features/channel/Channel/channel-entity.test.ts`
-- `apps/web/src/features/channels-view/channels-view.test.tsx`
-- `apps/web/src/features/channels-view/primitives/create-channel-detail.test.ts`
-- `apps/web/src/lib/queries/channel/browser-test/access.browser.e2e.ts`
-- `apps/web/src/lib/queries/channel/browser-test/adapters.ts`
-- `apps/web/src/lib/queries/channel/browser-test/harness.tsx`
-- `apps/web/src/lib/queries/channel/browser-test/index.html`
-- `apps/web/src/lib/queries/channel/browser-test/playwright.config.ts`
-- `apps/web/src/lib/queries/channel/browser-test/vite.config.ts`
-- `apps/web/src/lib/queries/channel/detail-cache.test.ts`
-- `apps/web/src/lib/queries/channel/tests/detail-cache-fixture.ts`
+`apps/web/src/lib/queries/channel/detail-cache.test.ts` and `browser-test/access.browser.e2e.ts` cover stale rows, access recovery, and transport failure.
 
 ## Prior art
 
-_not recorded_
+None found.

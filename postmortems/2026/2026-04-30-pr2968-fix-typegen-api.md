@@ -8,7 +8,7 @@ paths:
   - "rust/cloud-storage/ai_tools/src/lib.rs"
   - "rust/cloud-storage/ai_toolset/src/schema/generate.rs"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix: fix typegen api
@@ -21,11 +21,11 @@ _not recorded_
 
 ## Root cause
 
-_not recorded_
+`ai_tools/src/lib.rs` assembled tool schema definitions, registration, and collision handling inline in the API helper.
 
 ## Fix
 
-unchud typegen api
+Add `CombinedToolSchemasBuilder` in `ai_toolset/src/schema/generate.rs` to share one configured schema generator across merged tool sets. Build and normalize the combined schemas through that helper from `ai_tools/src/lib.rs`.
 
 ## How it was found
 
@@ -33,8 +33,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+- [#2931](https://github.com/macro-inc/macro/pull/2931): Previously changed tool type generation in the same files.

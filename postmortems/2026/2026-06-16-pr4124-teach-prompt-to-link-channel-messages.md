@@ -8,7 +8,7 @@ paths:
   - "rust/cloud-storage/prompt/src/mentions.rs"
   - "rust/cloud-storage/prompt/tests/compose.rs"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(ai): teach prompt to link channel messages
@@ -17,17 +17,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+AI responses could link to a channel even when the tool result identified a specific message.
 
 ## Root cause
 
-_not recorded_
+The shared instructions in `prompt/src/mentions.rs` documented channel mentions without the message parameter.
 
 ## Fix
 
-- add the native channel-message mention format to the shared AI mention prompt
-- tell the model to prefer specific message links when tools return both channel and message ids
-- add prompt composition coverage for the channel_message_id instruction
+Add the native channel message mention format with `channel_message_id` in `blockParams`. Instruct the model to use the specific format when the result contains both IDs.
 
 ## How it was found
 
@@ -35,10 +33,8 @@ _not recorded_
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `rust/cloud-storage/prompt/tests/compose.rs`
+`prompt/tests/compose.rs` verifies that the base prompt includes the format and channel-only guidance.
 
 ## Prior art
 
-_not recorded_
+None found.

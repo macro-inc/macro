@@ -7,7 +7,7 @@ crates: []
 paths:
   - "infra/local/sdk-webhook-relay/Dockerfile"
 severity: internal
-source: backfilled
+source: enriched
 ---
 
 # fix(local): let the SDK webhook relay accept host-owned keys on Linux
@@ -16,31 +16,24 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+On Linux, local stack startup failed to open the SDK webhook reverse tunnel with a public-key permission error.
 
 ## Root cause
 
-On Linux hosts, `just stack up` fails after starting services:
-
-```
-Error: SDK webhook SSH reverse tunnel exited with exit status: 255:
-sdk-webhook@127.0.0.1: Permission denied (publickey).
-```
-
-The relay logs `Authentication refused: bad ownership or modes for file /etc/ssh/authorized_keys/sdk-webhook`. Docker bind mounts on Linux keep the host uid, so the mounted key belongs to the developer rather than root or `sdk-webhook`, and sshd's `StrictModes` rejects it. Docker Desktop on macOS maps the file to root, so Macs don't hit this.
+The host-owned key file retained its Linux UID through a bind mount, and the relay's SSH server rejected its ownership under strict mode.
 
 ## Fix
 
-- Add `StrictModes no` to the relay's sshd config in `infra/local/sdk-webhook-relay/Dockerfile`. The relay is published on `127.0.0.1` only, so the ownership check adds nothing; disabling it is simpler than copying and chowning keys at container start.
+`infra/local/sdk-webhook-relay/Dockerfile` disables SSH strict ownership checks for the local relay. It can read the host-mounted authorized key.
 
 ## How it was found
 
-_not recorded_
+The relay log reported that it refused authentication because of the mounted key file's ownership or mode.
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+- [#5325](https://github.com/macro-inc/macro/pull/5325): addressed the SDK webhook relay in the local stack.

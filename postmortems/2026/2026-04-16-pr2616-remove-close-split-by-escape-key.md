@@ -7,7 +7,7 @@ crates: []
 paths:
   - "js/app/packages/app/component/next-soup/soup-view/use-soup-view-hotkeys.ts"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix: remove close split by escape key
@@ -16,15 +16,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Pressing Escape in Soup could close the split or navigate it back.
 
 ## Root cause
 
-_not recorded_
+`useSoupViewHotkeys` called `splitHandle.close()` and `splitHandle.goBack()` under separate Escape conditions.
 
 ## Fix
 
-_not recorded_
+Remove both branches from the Escape handler in `use-soup-view-hotkeys.ts`. Those conditions no longer trigger split navigation.
 
 ## How it was found
 
@@ -32,8 +32,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

@@ -10,7 +10,7 @@ paths:
   - "apps/web/src/features/meetings/primitives/meeting-media.ts"
   - "docs/AGENT_GUIDE/surfaces.md"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(calls): wait for each device permission before the next
@@ -19,15 +19,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+The browser could queue camera and microphone permission prompts together.
 
 ## Root cause
 
-_not recorded_
+A single `getUserMedia` call requested both devices.
 
 ## Fix
 
-A single getUserMedia for camera and microphone lets the browser queue both permission prompts. Request the microphone, wait until that prompt settles, then request the camera.
+The call flow requests microphone permission first. It waits for the prompt to settle before requesting camera permission.
 
 ## How it was found
 
@@ -35,10 +35,8 @@ _not recorded_
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `apps/web/src/features/meetings/primitives/meeting-media.test.ts`
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+- [#7188](https://github.com/macro-inc/macro/pull/7188): Earlier change addressing the same device permission ordering.

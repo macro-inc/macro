@@ -10,7 +10,7 @@ paths:
   - "rust/cloud-storage/opensearch_client/src/search/emails.rs"
   - "rust/cloud-storage/opensearch_client/src/search/projects.rs"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(opensearch_client): remove un-needed fields from response indices
@@ -19,17 +19,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Search response deserialization could fail when OpenSearch hits lacked timestamp fields.
 
 ## Root cause
 
-_not recorded_
+The index response structs under `opensearch_client/src/search/` required unused timestamp fields. Some older hits lacked `updated_at_seconds` because the migration skipped records without an original update timestamp.
 
 ## Fix
 
-This PR removes un-needed fields from the responses of opensearch indices that can cause deserialization errors if not present.
-
-Some items do not have updated_at_seconds for example due to never having updated_at inside of opensearch so they were skipped during the migration scripts.
+Remove the unused timestamp fields from the chat, document, email, and project index response structs. Hits can deserialize without values for those fields.
 
 ## How it was found
 
@@ -37,8 +35,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

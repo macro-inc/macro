@@ -13,7 +13,7 @@ paths:
   - "crates/email/src/outbound/email_pg_repo/test/thread_archive.rs"
   - "crates/email_db_client/src/threads/update.rs"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(email): list a Gmail thread moved back to the inbox in Inbox tabs
@@ -22,15 +22,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Moving a Gmail thread back to Inbox could leave it missing from the inbox list.
 
 ## Root cause
 
-_not recorded_
+Provider sync had cleared the inbound sort timestamp, and the staged INBOX write restored visibility without recomputing that timestamp.
 
 ## Fix
 
-_not recorded_
+The staged label path in `email_pg_repo/label.rs` calls `update_thread_metadata` when restoring a thread to Inbox. It then applies visibility as before.
 
 ## How it was found
 
@@ -38,8 +38,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+`email/src/outbound/email_pg_repo/test/thread_archive.rs` covers restoring a thread whose inbound timestamp was cleared.
 
 ## Prior art
 
-_not recorded_
+- [#12801](https://github.com/macro-inc/macro/pull/12801): Updated the same Gmail inbox visibility and staged label paths.

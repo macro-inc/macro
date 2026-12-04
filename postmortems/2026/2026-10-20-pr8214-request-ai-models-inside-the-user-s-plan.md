@@ -45,7 +45,7 @@ paths:
   - "services/document_cognition_service/src/api/swagger.rs"
   - "services/document_cognition_service/src/api/swagger/test.rs"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(home): request AI models inside the user's plan
@@ -54,45 +54,24 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Home recommendations returned 403 for free users, and Try again repeated the same failure.
 
 ## Root cause
 
-Since #7621 (Oct 6), free users can only use Gemini Flash. Home "Recommended" still asked for Claude Haiku (a hardcoded `FAST_MODEL` in `createHomeRecommendations.ts`), so every free user's request failed with 403 "professional features required", and "Try again" sent the same refused request again. Production APM still shows about 660–680 of these 403s a day through Oct 16, which matches the roughly 626 free web users exposed in the weekly bug report.
-
-The root cause is that the frontend copied model ids by hand, so the copies drifted when the backend's tier rules changed.
+`createHomeRecommendations.ts` hardcoded a model that the backend no longer allowed on the free plan.
 
 ## Fix
 
-```
-chat::FREE_MODEL ──utoipa──▶ FreeTierModel schema (openapi.json)
-        │                              │ gen-api
-        │ test: equal                  ▼
-ai_projections::FREE_TIER_MODELS   generated/schemas/freeTierModel.ts
-                                       │
-                                       ▼
-                     model.ts: FREE_MODELS / FREE_DEFAULT_MODEL
-                                       │
-           Home fast projection, DATABASE_MODEL, defaultModelForPlan
-```
-
-The backend's free tier is now published as an OpenAPI enum, and the web client generates its free tier from it. Every frontend model choice goes through the plan helpers in `@core/component/AI/constant`, and an ast-grep rule rejects hardcoded `provider/model` ids anywhere else.
+The frontend uses model helpers derived from the backend's free tier. Home suggestions only show retry for retryable errors, and routines use the model appropriate to the user's plan.
 
 ## How it was found
 
-_not recorded_
+Production request traces showed repeated 403 responses from the recommendation flow.
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `apps/web/src/features/home/components/home-suggestions.test.tsx`
-- `apps/web/src/features/routines/routine-creator.test.tsx`
-- `apps/web/src/features/routines/routine-detail.test.tsx`
-- `apps/web/src/lib/queries/ai/tests/createHomeRecommendations.test.ts`
-- `apps/web/src/lib/queries/ai/tests/homeRecommendations.test.ts`
-- `apps/web/src/lib/queries/ai/tests/projection.test.ts`
+`.agents/rules/web/data.md` requires plan-aware model selection. `apps/web/src/lib/queries/ai/tests/createHomeRecommendations.test.ts` and the Home suggestions test cover the recommendation path.
 
 ## Prior art
 
-_not recorded_
+- [#7621](https://github.com/macro-inc/macro/pull/7621): changed the backend free-tier model restrictions that the frontend had to follow.

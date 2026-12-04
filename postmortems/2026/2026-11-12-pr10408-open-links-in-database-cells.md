@@ -23,7 +23,7 @@ paths:
   - "apps/web/src/features/database/views/database-records-view.tsx"
   - "docs/agent-guide/databases.md"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(database): open links in database cells
@@ -32,22 +32,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Clicking a database text-cell link could also open its editor, and URL cells could display only plain text.
 
 ## Root cause
 
-A URL in a database cell could not be followed. Text cells already rendered links, but clicking one also opened the cell's editor; URL-type cells showed plain text.
+The grid used cell-level edit handlers for link clicks and lacked a link renderer for URL values.
 
 ## Fix
 
-- Hosts supply a `renderLinkValue` slot next to `renderTextValue`. Macro databases, CRM pipeline tables and the pipeline record form render URL values with the same link component documents use (hover preview, Macro links open in the app, others in a browser tab).
-- A click on a link inside a cell, or a board card title, opens the link and leaves the cell alone. Clicking elsewhere in the cell, Enter on the cell, or typing still edits it. Enter on a focused link opens it, and right-click on a link shows the browser's link menu instead of the row menu.
-- URL values link only when they name a domain, `localhost` or an email address, so placeholders such as `TBD` stay plain text.
-- Backend-free browser regression `links.browser.e2e.ts` (desktop and touch) covers both column types, editing, read-only cells and the context menu; it fails on main.
-
-Before/after recording: https://claude.ai/artifact/TuVBmVJjYZJoSp5zQcc2a1
-
-MACRO-01a1cb96-256f-783c-8292-ccdf6193a2e8
+Database and CRM hosts provide a `renderLinkValue` slot that uses the shared link component. Grid cells let link gestures act on the link while their other interactions still open the editor.
 
 ## How it was found
 
@@ -55,12 +48,8 @@ _not recorded_
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `apps/web/src/features/block-database/browser-test/links.browser.e2e.ts`
-- `apps/web/src/features/block-database/browser-test/records.tsx`
-- `apps/web/src/features/crm/browser-test/editor.tsx`
+`apps/web/src/features/block-database/browser-test/links.browser.e2e.ts` covers link opening and editing on desktop and touch.
 
 ## Prior art
 
-_not recorded_
+None found.

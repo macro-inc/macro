@@ -8,7 +8,7 @@ paths:
   - "nix/hosts/_nixos/firecracker-host-test.nix"
   - "nix/hosts/_nixos/firecracker-host.alloy"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(firecracker_host): write the job labels the fleet dashboard selects
@@ -17,16 +17,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+The fleet metrics dashboard and its Host selector could stay empty after exporters began sending data.
 
 ## Root cause
 
-The Macro computers fleet dashboard selects `job="firecracker-host/host"` and `job="firecracker-host/computers"`. Alloy's exporters label their targets `job="integrations/<name>"`, and that label overrides `prometheus.scrape`'s `job_name`, as `infra/stacks/observability/README.md` already notes for the observability host. So once a host ships metrics, they land as `integrations/unix` and `integrations/cadvisor`, and the dashboard and its Host variable stay empty.
+Alloy's exporter target labels overrode the scrape jobs' configured names, and the dashboard selected the configured names.
 
 ## Fix
 
-- `nix/hosts/_nixos/firecracker-host.alloy`: a `discovery.relabel` per exporter sets `job` on the targets: `firecracker-host/host` and `firecracker-host/computers`.
-- `nix/hosts/_nixos/firecracker-host-test.nix`: the Alloy subtest checks both relabelled targets carry those jobs (Alloy's component API, exports only).
+Relabel both Unix and container exporter targets in `nix/hosts/_nixos/firecracker-host.alloy`. Scrape the relabeled targets with the job names used by the dashboard.
 
 ## How it was found
 
@@ -34,10 +33,8 @@ _not recorded_
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `nix/hosts/_nixos/firecracker-host-test.nix`
+`nix/hosts/_nixos/firecracker-host-test.nix` checks both relabeled jobs in Alloy's component API.
 
 ## Prior art
 
-_not recorded_
+None found.

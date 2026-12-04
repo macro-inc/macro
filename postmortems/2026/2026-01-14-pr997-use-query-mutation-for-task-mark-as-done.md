@@ -8,7 +8,7 @@ paths:
   - "js/app/packages/app/component/SoupContext.tsx"
   - "js/app/packages/queries/properties/entity.ts"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(soup): use query mutation for task mark-as-done
@@ -21,11 +21,11 @@ _not recorded_
 
 ## Root cause
 
-_not recorded_
+The mark-as-done action in `app/component/SoupContext.tsx` called the properties client directly, bypassing query invalidation for the entity's properties.
 
 ## Fix
 
-_not recorded_
+The action now calls `useSetPropertyStatusCompleteMutation` from `queries/properties/entity.ts`. The mutation invalidates that entity's properties when the request settles.
 
 ## How it was found
 
@@ -33,8 +33,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

@@ -8,7 +8,7 @@ crates:
 paths:
   - "apps/web/src/lib/core/component/LexicalMarkdown/styles.css"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(editor): restyle markdown checkbox and align it with list bullets
@@ -17,33 +17,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Markdown checkboxes looked square and heavy and did not line up with list bullets.
 
 ## Root cause
 
-The old checkbox was chunky — 2px outlines and square corners — and it didn't line up with bullets, because the two were positioned independently with hand-tuned offsets.
-
-Their **centers** were already 0.018em apart (−0.85em vs −0.868em), effectively identical. But their **right edges** sat 0.28em apart (−0.65em vs −0.368em). With a large square marker the eye reads the edge, not the center, so the checkbox looked misaligned against text even though it was centered correctly — which is why nudging individual offsets never converged. Deriving both from one column fixes it structurally instead.
-
-Resolved geometry — all three now share a center of **−0.9em**:
-
-| Marker | left | span | center x | center y |
-|---|---|---|---|---|
-| bullet | −1.1em | −1.1 → −0.7 | −0.9em | 0.75em |
-| checkbox | −1.4em | −1.4 → −0.4 | −0.9em | 0.75em |
-| tick | −1.2em | 0.6 × 0.32 | −0.9em | 0.73em |
+The bullets and checkboxes used independent offsets in `LexicalMarkdown/styles.css`, and the checkbox used an outline that did not consistently follow rounded corners.
 
 ## Fix
 
-Restyles the markdown checkbox and lines it up with list bullets, in `apps/web/src/lib/core/component/LexicalMarkdown/styles.css`.
-
-**Checkbox styling**
-- `2px outline` → `1.5px border`, plus `0.25em` corner radius and `box-sizing: border-box`. The outline→border switch is what makes the rounding reliable, since `outline` only follows `border-radius` on newer browsers.
-- Unchecked outline is de-emphasized via `--color-ink-extra-muted`, the same token `listitemChecked` already uses.
-- The tick is rebuilt and scaled to `0.6 × 0.32em` — 65% of the 1em box.
-
-**Alignment**
-- New shared marker column on `.md-list` (`--md-marker-width`, `--md-marker-gap`, and derived `left`, `center-x` and `center-y` values, all in `em`). Bullets and checkboxes both center on it.
+Use a shared marker column for both types. Draw the checkbox with a 1.5-pixel border, rounded corners, a muted unchecked color, and a resized tick.
 
 ## How it was found
 
@@ -51,8 +33,8 @@ _not recorded_
 
 ## Prevention
 
-CSS-only — one file, no JS or theme changes. Prettier clean. Not visually verified by me — worth an eyeball across document lists, channel messages, and the static renderer.
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

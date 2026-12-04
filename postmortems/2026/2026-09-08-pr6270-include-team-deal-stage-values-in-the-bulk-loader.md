@@ -18,7 +18,7 @@ paths:
   - "crates/properties/src/outbound/entity_properties_values_test.rs"
   - "crates/soup/src/outbound/pg_soup_repo.rs"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(properties): include team Deal Stage values in the bulk loader
@@ -27,30 +27,29 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Moving a company to a custom stage could appear to revert after a board refresh.
 
 ## Root cause
 
-_not recorded_
+The bulk property loader returned system properties and tags but omitted team-defined
+Deal Stage values, so the board fell back to system Stage.
 
 ## Fix
 
-CRM Stage moves on a customized team were lost on refresh. The property loader behind soup and search only returned system properties and tags, so values on the team's Deal Stage definition never reached the board and the company cards fell back to the old system Stage.
-
-The loader now also returns the viewer's team Deal Stage definition.
-
-Found while testing #6244 which would be unblocked by this.
+`crates/properties/src/outbound/entity_properties_get_query.rs` also loads the viewer's
+team Deal Stage. The query shares the canonical definition name with
+`crates/crm/src/domain/stages.rs`.
 
 ## How it was found
 
-_not recorded_
+The stage reset was found while testing a related CRM change.
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `crates/properties/src/outbound/entity_properties_values_test.rs`
+`crates/properties/src/outbound/entity_properties_values_test.rs` and
+`crates/properties/fixtures/team_stage.sql` cover returning the viewer's team stage
+without another team's definition or unrelated properties.
 
 ## Prior art
 
-_not recorded_
+- [#6244](https://github.com/macro-inc/macro/pull/6244): The failure surfaced while testing the related CRM change.

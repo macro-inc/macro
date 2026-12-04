@@ -10,7 +10,7 @@ paths:
   - "apps/web/src/features/calendar/components/connected-calendars.tsx"
   - "docs/agent-guide/calendar.md"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(calendar): simplify settings when no calendar is connected
@@ -19,26 +19,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+With one linked Google account awaiting calendar permission, Settings showed two connection actions and sections about calendars that did not exist.
 
 ## Root cause
 
-With one Google account that hasn't granted calendar permission, Settings → Calendar showed a "Connect account" button, an account row with its own "Connect calendar" button, a visibility/colors note about calendars that don't exist yet, and an empty "Calendars that count as busy" section.
+`ConnectedCalendars` rendered both the account list and a general connection action, and `TeamSharingSettings` rendered the busy calendar section without entries.
 
 ## Fix
 
-- When the only linked account needs calendar permission, the Google Calendar row shows a single "Connect calendar" action for that account, with no account list.
-- The "Visibility and colors are saved in this browser" note appears only once some calendar is connected.
-- "Calendars that count as busy" is hidden when there are no calendars to list (still shown while loading or on error).
-- Multi-account layouts are unchanged.
-- Updated `docs/agent-guide/calendar.md`.
-
-[Single pending account (top) and multi-account (bottom)](https://cursor.com/agents/bc-3a11ea1d-473a-425a-8417-568d3ce4a545/artifacts?path=%2Fopt%2Fcursor%2Fartifacts%2Fcalendar-not-connected.png)
-
-<sub>To show artifacts inline, <a href="https://cursor.com/dashboard/cloud-agents#team-pull-requests">enable</a> in settings.</sub>
-
-
-<div><a href="https://cursor.com/agents/bc-3a11ea1d-473a-425a-8417-568d3ce4a545?cursor_ref=pr_footer&cursor_cta=open_in_web"><picture><source media="(prefers-color-scheme: dark)" srcset="https://cursor.com/assets/images/open-in-web-dark.png"><source media="(prefers-color-scheme: light)" srcset="https://cursor.com/assets/images/open-in-web-light.png"></picture></a>&nbsp;<a href="https://cursor.com/background-agent?bcId=bc-3a11ea1d-473a-425a-8417-568d3ce4a545&cursor_ref=pr_footer&cursor_cta=open_in_cursor"><picture><source media="(prefers-color-scheme: dark)" srcset="https://cursor.com/assets/images/open-in-cursor-dark.png"><source media="(prefers-color-scheme: light)" srcset="https://cursor.com/assets/images/open-in-cursor-light.png"></picture></a>&nbsp;</div>
+The single pending account gets one Connect calendar action. The visibility note requires a connected calendar, and the busy calendar section requires data, loading, or error state.
 
 ## How it was found
 
@@ -46,8 +35,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

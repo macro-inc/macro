@@ -91,7 +91,7 @@ paths:
   - "services/authentication_service/src/api/oauth2/github.rs"
   - "services/authentication_service/src/api/oauth2/test.rs"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(auth): answer third-party outages with 502/503 instead of 500
@@ -100,41 +100,24 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Provider outages reached auth and GitHub endpoints as HTTP 500, obscuring the distinction from application faults.
 
 ## Root cause
 
-Failures of third-party services reached clients as 500s that blamed our code, so clients could not tell an outage from a bug and alerting counted outages as our errors. Over the last 7 days of production telemetry (read-only), the affected routes still answered 500 about 2,000 times on `GET /link/github/status`, 690 on `GET /internal/google_access_token`, and 315 on `POST /github_pull_requests/enrich`. Among the causes: GitHub primary rate limits on the token check (~130 errors, a 403 with "API rate limit exceeded") and Google token refresh `500 internal_failure` (~90).
-
-Main has since fixed the connection-state half of the original change: stale GitHub grants are recovered on reconnect (#8359), and a deleted FusionAuth user is "no grant" for link lookups, unlinks, and the Gmail token route (#8411). This PR now only classifies outages, on top of main's code.
+Outbound provider failures were folded into generic internal errors as they crossed adapter and route boundaries.
 
 ## Fix
 
-```
-provider ── 5xx / 429 / timeout / unreachable / undecodable / GitHub 403 rate limit ──► outbound adapter
-                                                       UpstreamFailure::from_status / from_transport
-                                                          │
-                          domain error: Upstream(UpstreamError { service, failure })
-                                                          │
-route error mapping ── matches Upstream before its 500 ── UpstreamError::into_response()
-        503 + Retry-After (unavailable, rate limited)  |  502 (unusable answer)
-        body: { message: "GitHub is temporarily unavailable…", code: "upstream_unavailable" }
-
-every other error keeps the status and body it had on main
-```
+Classify transport and provider failures using `UpstreamFailure` and carry `UpstreamError` through the domain error paths. Map the result to HTTP 502 or 503 before falling back to generic server errors.
 
 ## How it was found
 
-_not recorded_
+Production route telemetry recorded repeated 500 responses associated with provider failures.
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `apps/web/src/lib/queries/auth/github-link.test.ts`
-- `apps/web/src/lib/service-clients/service-auth/client.test.ts`
-- `crates/github/src/domain/service/link_test.rs`
+Add classification tests in `crates/upstream_error/src/test.rs` and response coverage in the auth service's GitHub link and internal Google token tests.
 
 ## Prior art
 
-_not recorded_
+None found.

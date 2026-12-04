@@ -86,7 +86,7 @@ paths:
   - "rules/ast-grep-tests/rust-dataloader-batch-in-request-span-test.yml"
   - "rules/ast-grep/rust-dataloader-batch-in-request-span.yml"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(projects): trace project reads in the request, without user ids
@@ -95,60 +95,24 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Project request traces omitted much of the read work, and instrumentation could record viewer identifiers containing email addresses.
 
 ## Root cause
 
-The Projects list (`ProjectSoup`) and a project page (`Initiative`) spend most of their time reading projects, but their traces don't show it. The GraphQL initiative DataLoader spawns each batch on a bare `tokio::spawn`, so `InitiativeService::read` and every access check under it start a new root trace with no parent. Nothing on the read says how big the project was or how many source ids the viewer's access checks bound. The same spans also record the viewer's user id, which is an email: `#[tracing::instrument]` records every argument it doesn't skip, and a `MacroUserId` prints as `macro|<email>`.
-
-Measured on a local stack with synthetic data, release builds of `document_storage_service`, base vs this branch (proof page: https://claude.ai/artifact/1P4mqRZU4yjFndecCdibmu):
-
-| | before | after |
-| --- | --- | --- |
-| Request work exported as separate root traces in one probe run | 4,885 | 0 |
-| `Initiative` traces that contain the project read | 0 of 27 | 27 of 27 |
-| Span attributes holding a user id in the `ProjectSoup` and `Initiative` request traces | 2,597 | 0 |
-| The same in the property-definitions requests the page also sends | 360 | 60, all on one success log that the last commit removes (not re-measured) |
-| Response bodies, 2 personas × 2 requests × 3 pairs | | 11 of 12 identical; the other differs only in one item's frecency score |
-
-SQL statements per request don't change. Server medians move both ways between back-to-back pairs, with the SQL time, on a shared machine; no pair shows the branch consistently slower.
+The initiative DataLoader used bare `tokio::spawn`, dropping the request span. Automatic argument recording captured viewer IDs on read and access spans.
 
 ## Fix
 
-```
-Before: the request's trace                 and a separate root trace for each loader batch
-http.request                                read
-└─ graphql.execute                          ├─ get_detail, project_task_ids
-   ├─ get_user_soup_with_projection         └─ generate_entity_access_receipt ×81   user_id=macro|…
-   └─ get_properties …                         └─ get_entity_permission             user_id=macro|…
-                                                  └─ get_document_access            user_id=macro|…
-
-After: one trace
-http.request
-└─ graphql.execute
-   ├─ get_user_soup_with_projection
-   ├─ graphql_initiative.load                     initiative_count=1
-   │  ├─ generate_entity_access_receipt
-   │  └─ initiative.read                          initiative_id, task_count=81, visible_task_count=81, source_id_count=3
-   │     ├─ get_detail, project_task_ids
-   │     └─ generate_entity_access_receipt ×81
-   │        └─ get_entity_permission
-   │           └─ get_document_access             source_id_count=3
-   └─ get_properties …
-```
-
-Each spawner now runs the batch in the span of the field that started it, `|batch| tokio::spawn(batch.in_current_span())`. `initiative.read` gets the viewer's source-id count from the access checks it makes through a task-local (`entity_access::domain::telemetry`), so the count is read once, from the same cached source-id query the checks already run.
+DataLoader batches inherit the request span, and project and access spans record size and work counts while skipping identifying inputs. `complete_graph/src/edges.rs` applies the same spawn pattern.
 
 ## How it was found
 
-_not recorded_
+Synthetic local traces showed the missing request work.
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `rules/ast-grep-tests/rust-dataloader-batch-in-request-span-test.yml`
+The `rust-dataloader-batch-in-request-span` ast-grep rule guards span inheritance. `crates/entity_access/src/domain/service/test/telemetry.rs` and `outbound/pg_access_repo/test/telemetry.rs` test access telemetry.
 
 ## Prior art
 
-_not recorded_
+None found.

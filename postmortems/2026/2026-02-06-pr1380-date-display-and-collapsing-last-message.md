@@ -11,7 +11,7 @@ paths:
   - "js/app/packages/block-email/component/EmailMessageTopBar.tsx"
   - "js/app/packages/block-email/component/MessageList.tsx"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(email): Date display and collapsing last message
@@ -20,19 +20,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Email dates from previous years omitted the year. The final message in a thread could not be collapsed.
 
 ## Root cause
 
-_not recorded_
+The short date formatting omitted the year, and `Email.tsx` explicitly excluded the last message from its collapse handler.
 
 ## Fix
 
-This PR fixes two issues in the email component:
-
-1. **Date formatting improvements** - Enhanced the short date format to include the year when displaying emails from previous years (e.g., "1/15/24" instead of just "Jan 15")
-
-2. **Last message collapse behavior** - Fixed the issue where the last message in a thread couldn't be collapsed. Now all messages, including the last one, can be collapsed by the user.
+`EmailMessageTopBar.tsx` formats dates from other years with a two-digit year, and `CollapsedMessage.tsx` reuses that formatter. `EmailContext.tsx` centralizes expansion state so manual toggles take precedence over the default for the last and unread messages.
 
 ## How it was found
 
@@ -40,8 +36,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

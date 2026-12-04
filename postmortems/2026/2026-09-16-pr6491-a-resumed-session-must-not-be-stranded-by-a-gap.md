@@ -17,7 +17,7 @@ paths:
   - "crates/cursor_cloud_agents/src/domain/service/test.rs"
   - "crates/cursor_cloud_agents/src/testing.rs"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(cursor): a resumed session must not be stranded by a gap in its history
@@ -26,40 +26,24 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+An idle hosted agent session could become impossible to resume and return 409 when a user sent a new message.
 
 ## Root cause
 
-Resuming is supposed to be automatic. Cursor is a managed runtime, so `deliver` catches `Disconnected`, calls `containers.resume`, reattaches and retries the same action. `CursorContainerManager::resume` re-enters through `session/load`, which replays the journal.
-
-That replay refuses if any run has frames but no recoverable original prompt. A run driven from cursor.com and mirrored here is exactly that shape. Cursor keeps a run's stream only briefly, and the stream is the one thing carrying a turn's opening message. Once it expires the run record left behind holds the final answer and not the question.
-
-So the load fails, the attach never completes, and delivery reports the session as still disconnected. Every later prompt takes the same path. The session is unreachable for good.
-
-The refusal is sound where it was written. `backfill_foreign_runs` uses it to decide whether recovered history may *replace* what the client is showing, and there leaving the existing view alone is right. `replay_session` calls the same function and inherits a refusal that means something else entirely on the load path.
+Session replay rejected a journaled run with frames but no recoverable opening prompt. After stream expiry, a mirrored run could retain its result without the original prompt.
 
 ## Fix
 
-_not recorded_
+Allow replay to preserve existing history across a missing prompt in `cursor_cloud_agents/src/domain/service.rs`. Where possible, recover the prompt from the provider conversation by matching an unambiguous answer, and expose conversation lookup through the harness manager.
 
 ## How it was found
 
-_not recorded_
+The PR body records session replay warnings about missing original prompts and 409 responses on resume.
 
 ## Prevention
 
-`cargo test -p cursor_cloud_agents` — 156 pass. `cargo test -p agent_harness` — 209 pass.
-
-New: `a_lost_prompt_is_recovered_from_the_cursor_conversation` and `an_ambiguous_conversation_match_recovers_nothing`. I verified the first genuinely exercises the recovery by disabling the call and watching it fail.
-
-`an_expired_foreign_stream_falls_back_to_the_run_record` covered the old contract and now covers the new one: recovery still declines to ask for a reload, and an explicit load now succeeds, publishes the history it has, leaves the session promptable, and discards nothing captured.
-
-Clippy and fmt clean on both crates, `cargo x deps --check` and `cargo x kafka-topics --check` clean.
-
-Hexagonal boundary checked. The new capability is a port trait method on `CursorAgents` in `domain/ports.rs`; the HTTP call lives in the `api` outbound adapter; the decision about when to ask and what to trust lives in the domain service. No authorization is involved at this layer.
-
-Not exercised in a browser: the change is backend projection with no user-visible surface of its own.
+The PR body records coverage for recovering a lost prompt and preserving the requirements for restored sessions.
 
 ## Prior art
 
-_not recorded_
+- [#6453](https://github.com/macro-inc/macro/pull/6453): repaired another replay rejection that prevented loading and prompting an existing session.

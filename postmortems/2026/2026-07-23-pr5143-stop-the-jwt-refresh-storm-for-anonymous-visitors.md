@@ -10,7 +10,7 @@ paths:
   - "apps/web/src/lib/core/util/fetchWithToken.ts"
   - "apps/web/src/lib/service-clients/service-connection/websocket.ts"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(auth): stop the jwt/refresh storm for anonymous visitors
@@ -19,28 +19,24 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Opening a public link anonymously generated repeated failing `/jwt/refresh` requests.
 
 ## Root cause
 
-_not recorded_
+`fetchWithToken.ts` deduplicated an in-flight refresh but forgot the unauthenticated failure after it completed. Websocket reconnect could also reset the refresh state.
 
 ## Fix
 
-Unauthenticated visitors on a public link fired ~15-20 doomed `POST /jwt/refresh` 400s per page view — every authenticated app-chrome query 401s and each independently re-fired a refresh, and the websocket reconnect loop kept re-triggering it. This caches the first unauthenticated refresh failure so later 401s short-circuit (cleared on login), and stops the websocket reconnect from clobbering that latch. Verified with a cookie-less dev viewer: refresh 400s drop from 5+ to exactly one and the doc still renders.
-
-Heads up for a backend audit: the auth service sends `Set-Cookie` clearing the access token on a failed refresh that carried a cookie, so a doomed refresh must never be able to clear a real session that's racing a fresh login in another tab.
+`fetchWithToken.ts` caches unauthenticated refresh failures until a session change. The websocket reconnect path preserves that state, so later unauthorized responses short-circuit.
 
 ## How it was found
 
-_not recorded_
+A cookie-free development session reproduced the refresh failures and still rendered the public document after the change.
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `apps/web/src/lib/core/util/fetchWithToken.spec.ts`
+`apps/web/src/lib/core/util/fetchWithToken.spec.ts` tests repeated unauthorized requests, a successful authenticated refresh and retry, and that successful refreshes do not latch future failures.
 
 ## Prior art
 
-_not recorded_
+None found.

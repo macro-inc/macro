@@ -9,7 +9,7 @@ paths:
   - "tooling/xtask/crates/xtask_local/src/local.rs"
   - "tooling/xtask/crates/xtask_local/src/local/test.rs"
 severity: internal
-source: backfilled
+source: enriched
 ---
 
 # fix(xtask): reuse a running lgtm collector instead of recreating it
@@ -18,19 +18,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Starting a local stack in another worktree could stop traces from other stacks.
 
 ## Root cause
 
-Every `just run_local` (including `--detach`) ran `docker compose up -d lgtm` against the shared global collector `macro-lgtm-1`. Its compose config hash differs per worktree (the Tempo config bind mount is a worktree path), so Compose recreated the container, dropping the `otel-collector` network aliases and attachments other running stacks had added. Their traces stopped flowing.
+Compose recreated the shared collector because the worktree-specific bind mount changed its config hash. Recreation dropped network attachments made by other stacks.
 
 ## Fix
 
-- `ensure_tracing_backend` (`tooling/xtask/crates/xtask_local/src/local.rs`): when port 4318 is open and held by our global collector (compose project `macro` and the wanted service, by label), skip `up` entirely and note that it is reusing the running collector.
-- A different container on the OTLP port is still replaced, but ownership is now decided by compose labels (`collector_action`), not a `-<service>-` name substring, which matched an instance named `lgtm` too. This replaces `evict_other_collector`.
-- `start_global_compose_service` passes `--no-recreate`, so a stopped collector (or headless Chrome) is only started, never replaced.
-- `connect_tracing_network` only runs `docker network connect`, which does not recreate the collector; the instance `up`/`--force-recreate` calls use the instance project, not `macro`, so none of them touch it.
-- Unit tests for the reuse/replace/start decision; `docs/development/running-locally.md` notes the reuse and how to pick up a changed compose definition (`docker rm -f macro-lgtm-1`).
+In `xtask_local/src/local.rs`, reuse the running collector when Compose labels identify it as the shared service. Start the global service without recreation and keep per-stack network connections.
 
 ## How it was found
 
@@ -38,8 +34,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+Add collector reuse, replace, and start decision tests in `tooling/xtask/crates/xtask_local/src/local/test.rs`.
 
 ## Prior art
 
-_not recorded_
+None found.

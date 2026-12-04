@@ -9,7 +9,7 @@ paths:
   - "crates/mcp_toolset/src/toolset.rs"
   - "crates/mcp_toolset/src/toolset/test.rs"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(mcp): drop the transport's type name from a failed send's error
@@ -18,25 +18,24 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+A failed MCP tool send put a long Rust transport type in the model error and session transcript.
 
 ## Root cause
 
-When an MCP tool call can't be sent (for example, the server didn't answer), rmcp reports `ServiceError::TransportSend` and names the transport by its Rust type. That type is about 2.4 KB of nested generics: `WorkerTransport<StreamableHttpClientWorker<EgressMcpClient<EgressServiceImpl<…>>>>`. `mcp_toolset` passed the whole display string to the model and the session transcript as the tool's error. Over the last 7 days (read replica, counts only) this text appeared 53 times in 30 sessions. In each case the useful part, such as `upstream did not answer`, was at the very end.
+In `mcp_toolset/src/toolset.rs`, `RemoteMcpToolSet` forwarded the full display string for `ServiceError::TransportSend`.
 
 ## Fix
 
-- `crates/mcp_toolset/src/toolset.rs`: a failed send now reads `tool call failed: the MCP server call failed: <rmcp's inner error>`. Every other `ServiceError` reads as rmcp words it. The inner error was already part of the old message, so no new text appears.
-- `crates/mcp_toolset/src/toolset/test.rs`: covers both cases.
+Format transport send errors with their inner message through `call_error`. Preserve the existing formatting for other service errors.
 
 ## How it was found
 
-_not recorded_
+Transcript counts found repeated transport type dumps, and the new test reproduced the original message.
 
 ## Prevention
 
-_not recorded_
+Add formatting coverage in `crates/mcp_toolset/src/toolset/test.rs`.
 
 ## Prior art
 
-_not recorded_
+None found.

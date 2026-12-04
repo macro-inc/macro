@@ -8,7 +8,7 @@ crates:
 paths:
   - "apps/web/src/features/block-md/component/DocumentAiEditBar.tsx"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix: click out escapes the ai editing prompt
@@ -25,7 +25,7 @@ _not recorded_
 
 ## Fix
 
-_not recorded_
+Move the `clickOutside` directive in `DocumentAiEditBar.tsx` from the outer element to the prompt container. The inner prompt now defines the click-outside boundary.
 
 ## How it was found
 
@@ -33,8 +33,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

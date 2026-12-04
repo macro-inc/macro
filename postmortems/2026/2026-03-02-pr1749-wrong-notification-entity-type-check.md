@@ -8,7 +8,7 @@ paths:
   - "js/app/packages/app/component/next-soup/soup-view/soup-view.tsx"
   - "js/app/packages/queries/soup/normalized-cache/operations.ts"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(soup): wrong notification entity type check
@@ -17,15 +17,19 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Email-thread notifications could leave the affected Soup item stale.
 
 ## Root cause
 
-_not recorded_
+`useSoupNotificationInvalidators` matched the notification type `email` where the thread
+type was `email_thread`. Its invalidation path also targeted the entire entity query.
 
 ## Fix
 
-_not recorded_
+`js/app/packages/app/component/next-soup/soup-view/soup-view.tsx` recognizes
+`email_thread` and invalidates the specific entity ID.
+`js/app/packages/queries/soup/normalized-cache/operations.ts` logs failures to refetch a
+single item.
 
 ## How it was found
 
@@ -33,8 +37,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+- [#1744](https://github.com/macro-inc/macro/pull/1744): Also addresses reactive updates for email threads in Soup.

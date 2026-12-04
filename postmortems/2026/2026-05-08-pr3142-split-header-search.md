@@ -19,7 +19,7 @@ paths:
   - "js/app/packages/ui/components/Scroll.tsx"
   - "js/app/packages/ui/index.ts"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(ui): split header / search
@@ -28,15 +28,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+The unified-list header search had a fixed-width field that could wrap its input.
 
 ## Root cause
 
-_not recorded_
+The header used a `w-60` wrapper in `soup-view.tsx`, and `SoupSearchbar` did not constrain the editable content to one line.
 
 ## Fix
 
-_not recorded_
+Let the search wrapper grow and keep query content on one line in `soup-view-search-bar.tsx`. Restyle the shortcut hint and hide it during focus, and update the split header and settings panel layouts.
 
 ## How it was found
 
@@ -44,8 +44,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

@@ -8,7 +8,7 @@ paths:
   - "js/app/packages/core/component/LexicalMarkdown/citationsUtils.ts"
   - "js/app/packages/core/component/LexicalMarkdown/component/decorator/DocumentMention.tsx"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(ai): fix task link to md
@@ -17,16 +17,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+An AI citation to a task could open it as Markdown.
 
 ## Root cause
 
-_not recorded_
+`getMdNodeCitationInfo` hard-coded `md`, and `DocumentMentionInner` used the stored block name even after the item was resolved.
 
 ## Fix
 
-- **fix(ai): fix task link to md**
-- **resolve block name in mentions component**
+Resolve the citation's block name from the history item in `citationsUtils.ts`. In `DocumentMention.tsx`, derive the block name from the accessible loaded item and fall back to the stored name.
 
 ## How it was found
 
@@ -34,8 +33,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

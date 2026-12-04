@@ -12,7 +12,7 @@ paths:
   - "apps/web/src/features/block-email/component/compose/ComposeSubject.tsx"
   - "apps/web/src/lib/core/component/RecipientSelector.tsx"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(recip-selector): cleanup esc handling in recip selector
@@ -25,11 +25,11 @@ _not recorded_
 
 ## Root cause
 
-_not recorded_
+Escape needed to coordinate closing the recipient selector and blurring the surrounding compose field.
 
 ## Fix
 
-_not recorded_
+Update Escape handling in `RecipientSelector.tsx`, the email reply and compose inputs, and channel `Compose.tsx`. Enable the channel recipient menu's Escape close behavior and explicitly blur the email fields that handle Escape.
 
 ## How it was found
 
@@ -37,8 +37,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+- [#5555](https://github.com/macro-inc/macro/pull/5555): Earlier fix to recipient combo box focus handling.

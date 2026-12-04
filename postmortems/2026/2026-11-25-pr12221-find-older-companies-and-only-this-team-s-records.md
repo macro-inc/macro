@@ -17,7 +17,7 @@ paths:
   - "apps/web/src/lib/i18n/locales/en/crm.ts"
   - "docs/agent-guide/crm.md"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(crm): find older companies and only this team's records in the merge pickers
@@ -26,15 +26,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+The CRM merge picker missed older companies and offered records from other teams that could not be merged.
 
 ## Root cause
 
-_not recorded_
+Company candidates came only from the bounded Quick Access list, and candidate lists were not restricted to the active team.
 
 ## Fix
 
-The merge dialog's company picker listed only the companies Quick Access keeps (the 500 most recently updated), so an older duplicate couldn't be found with Merge with…. While a search is typed, it now adds the search service's matches through a new `CrmContext.createCompanySearch`, as the people picker does with its server search. Both pickers also listed the viewer's other teams' companies and people, which a merge refuses as if they were missing; they now list only the current team's records (`createTeamSource`), and the agent guide says so. While typing settles or the team loads, the pickers read as loading rather than "no matches" or the previous search's rows, and a failed search or team read offers Retry.
+Add server company search through `CrmContext.createCompanySearch` and scope both pickers using `createTeamSource`. Expose loading and retry states for the search and team lookup.
 
 ## How it was found
 
@@ -42,12 +42,8 @@ _not recorded_
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `apps/web/src/features/crm/browser-test/stage-requirements.tsx`
-- `apps/web/src/features/crm/crm-search.test.ts`
-- `apps/web/src/features/crm/views/merge-dialog.test.tsx`
+Add company search and team selection coverage in `features/crm/crm-search.test.ts` and `views/merge-dialog.test.tsx`.
 
 ## Prior art
 
-_not recorded_
+None found.

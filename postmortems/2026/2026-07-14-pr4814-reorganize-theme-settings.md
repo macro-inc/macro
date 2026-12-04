@@ -13,7 +13,7 @@ paths:
   - "apps/web/src/features/theme/utils/themeUtils.ts"
   - "apps/web/src/routes/Root.tsx"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(themes): reorganize theme settings
@@ -26,14 +26,15 @@ _not recorded_
 
 ## Root cause
 
-_not recorded_
+Theme selection used a boolean for automatic color scheme detection alongside the
+separate light and dark theme selections.
 
 ## Fix
 
-Before:
-
-
-After:
+`apps/web/src/features/theme/signals/themeSignals.ts` stores an explicit light, dark, or
+system mode and migrates the old preference.
+`apps/web/src/features/settings/Appearance.tsx` reorganizes the selectors and uses an
+inline `ThemeEditor`, and `GlobalHotkeys.tsx` toggles the new mode.
 
 ## How it was found
 
@@ -41,8 +42,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+- [#4768](https://github.com/macro-inc/macro/pull/4768): Also changes the theme selector actions in Appearance settings.

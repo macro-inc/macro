@@ -12,7 +12,7 @@ paths:
   - "apps/web/src/features/next-soup/utils.ts"
   - "apps/web/src/features/notifications/document-comment-notification.ts"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(notifications): keep comment rows pointing at the comment after they are read
@@ -21,15 +21,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Reading a document comment notification turned its row into a plain document and stopped opening at the comment.
 
 ## Root cause
 
-_not recorded_
+The document row label and `getDocumentCommentTarget` only considered unread comment notifications.
 
 ## Fix
 
-A document row for a comment notification stopped reading "Alice mentioned you on Plan" and stopped opening at the comment as soon as the notification was read, because #6869 only looked at unread comment notifications. The row now stands for its newest comment notification that isn't done, read or not, the way a channel thread row keeps pointing at its reply; marking the notification done is what turns it back into the plain document.
+The row display and navigation pick the newest comment notification that is still outstanding, including read ones. Marking it done restores regular document behavior.
 
 ## How it was found
 
@@ -37,11 +37,8 @@ _not recorded_
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `apps/web/src/features/inbox-view/components/home-press.test.tsx`
-- `apps/web/src/features/next-soup/utils.test.ts`
+`apps/web/src/features/next-soup/utils.test.ts` checks read and done comment targets. The row rendering test covers the same distinction.
 
 ## Prior art
 
-_not recorded_
+- [#6869](https://github.com/macro-inc/macro/pull/6869): Introduced the unread-only comment targeting behavior.

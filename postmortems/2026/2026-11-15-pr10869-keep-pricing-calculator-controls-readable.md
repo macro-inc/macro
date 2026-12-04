@@ -9,7 +9,7 @@ paths:
   - "apps/marketing/src/app/routes/RoutePricing.css"
   - "apps/marketing/src/features/marketing/components/pricing/savings-calculator.css"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(marketing): keep pricing calculator controls readable
@@ -18,15 +18,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Pricing calculator tool names and plan buttons overlapped when the page's sidebars left limited width.
 
 ## Root cause
 
-The calculator's tool names and plan buttons overlap when the page sidebars leave limited horizontal space.
+The calculator rows and totals used layout assumptions that did not account for their actual container widths.
 
 ## Fix
 
-Size the tool rows and totals panel from the space available to each. Move the plan buttons below the tool name when the full row cannot fit.
+Use container queries in `RoutePricing.css` and `savings-calculator.css`. Stack controls below their tool names when space is tight and size the totals panel from the available width.
 
 ## How it was found
 
@@ -34,8 +34,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

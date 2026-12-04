@@ -19,7 +19,7 @@ paths:
   - "docs/AGENT_GUIDE/ai-chat.md"
   - "docs/AGENT_GUIDE/surfaces.md"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix: temporarily disable AI usage billing
@@ -36,9 +36,7 @@ _not recorded_
 
 ## Fix
 
-- Temporarily comment out AI usage meters, credit/overage controls, out-of-credit dialogs, model usage multipliers, and usage-billing promotional copy. Keep normal subscription management and paid-model access.
-- Bypass the AI allowance gate and make settlement a no-op centrally, including summary/settings/purchase/internal callers. Stop usage recorders from requesting settlement while preserving usage recording and retries.
-- Preserve the original code for re-enabling. Keep the 13 legacy gate/settlement tests as explicitly ignored and add regression coverage for the pause; update app agent guides.
+The AI billing domain bypasses the allowance gate and makes settlement a no-op, while usage recording continues. The web layout, billing settings, and model selector hide usage-related controls and copy.
 
 ## How it was found
 
@@ -46,14 +44,8 @@ _not recorded_
 
 ## Prevention
 
-- `just check` passed (existing service-client import warning in Billing.tsx).
-- `bun run type-check` passed in `apps/web`.
-- Targeted frontend tests: 24 passed, 1 existing todo (Billing, AiUsage, ModelSelector, model constants).
-- `env -u SQLX_OFFLINE cargo test -p ai_billing -- --skip outbound::`: 34 passed, 13 intentionally ignored.
-- Full `cargo test -p ai_billing` attempted: 14 DB-backed tests blocked by missing `DATABASE_URL`.
-- Browser verification attempted: frontend dev startup blocked by missing `wasm-pack` while rebuilding cache WASM; Nix is unavailable in this environment.
-- Hexagonal boundary checked: billing policy stays in the domain service; existing authorization and adapter boundaries are unchanged.
+`crates/ai_billing/src/domain/service/test.rs` adds pause coverage and explicitly ignores the legacy settlement tests. The billing and model selector UI tests are updated for the hidden controls.
 
 ## Prior art
 
-_not recorded_
+None found.

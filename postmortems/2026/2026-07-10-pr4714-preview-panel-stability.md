@@ -12,7 +12,7 @@ paths:
   - "js/app/packages/app/component/next-soup/soup-view/use-preview-pane-visibility.ts"
   - "js/app/packages/app/component/next-soup/soup-view/views/companies/CompanyKanban.tsx"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(soup): preview panel stability
@@ -21,15 +21,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Soup preview visibility could be unstable as the selected entity changed.
 
 ## Root cause
 
-_not recorded_
+The filter toolbar and chat composer derived open state from the presence of `soup.previewEntity()`, coupling panel visibility to selection.
 
 ## Fix
 
-_not recorded_
+Track open state separately in `soup-view-context.tsx` and capture it in the split's entry state. Update the toolbar and chat composer to use preview visibility and pass the selected entity separately.
 
 ## How it was found
 
@@ -37,8 +37,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

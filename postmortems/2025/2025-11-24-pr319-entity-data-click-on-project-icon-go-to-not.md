@@ -8,7 +8,7 @@ paths:
   - "js/app/packages/app/component/UnifiedListView.tsx"
   - "js/app/packages/macro-entity/src/components/EntityWithEverything.tsx"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix: entity data click on project icon go to not working
@@ -17,15 +17,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Clicking a project icon in the entity list could open the item instead of its project.
 
 ## Root cause
 
-_not recorded_
+The click handler in `EntityWithEverything.tsx` gated its `closest` lookup on `HTMLElement`. SVG click targets implement `Element` but do not pass the narrower check.
 
 ## Fix
 
-SVGElement is not an instanceof html element but it is an instance of Element which has the closest api
+`EntityWithEverything.tsx` checks for `Element` before looking up the target's ancestor. This lets clicks on the SVG icon follow the project-navigation path.
 
 ## How it was found
 
@@ -33,8 +33,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

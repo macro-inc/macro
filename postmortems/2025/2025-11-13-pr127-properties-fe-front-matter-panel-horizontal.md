@@ -13,7 +13,7 @@ paths:
   - "js/app/packages/core/component/Properties/components/property-display/TextValue.tsx"
   - "js/app/packages/core/component/Properties/styles/propertyStyles.ts"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix [properties-fe] - front matter panel horizontal scrolling on small screens
@@ -22,7 +22,7 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+The front matter panel scrolled horizontally on small screens.
 
 ## Root cause
 
@@ -30,7 +30,7 @@ _not recorded_
 
 ## Fix
 
-fix [properties-fe] - front matter panel horizontal scrolling on small screens
+The change addresses horizontal scrolling in the front matter panel on small screens. The recorded paths include `PropertiesContent.tsx`, `PropertiesList.tsx`, property value displays, and `propertyStyles.ts`.
 
 ## How it was found
 
@@ -42,4 +42,4 @@ _not recorded_
 
 ## Prior art
 
-_not recorded_
+None found.

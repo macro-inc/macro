@@ -29,7 +29,7 @@ paths:
   - "apps/web/src/features/calendar/events/event-mapper.ts"
   - "apps/web/src/features/calendar/events/useEventEditor.ts"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(calendar): create and modify ui styling
@@ -42,13 +42,11 @@ _not recorded_
 
 ## Root cause
 
-_not recorded_
+Calendar event creation and editing used separate UI paths.
 
 ## Fix
 
-- Updates the UI for the event details popover, create event, edit event, and recurrences editor
-- Adds drag to create events
-- Adds a composer component for creating and editing events with a unified form componen
+Register `calendar-event-compose` in `componentRegistry.tsx` and use a shared `EventComposer` with a unified form for creating or updating events. Add drag-to-create and update the event details and recurrence editor presentation.
 
 ## How it was found
 
@@ -56,8 +54,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

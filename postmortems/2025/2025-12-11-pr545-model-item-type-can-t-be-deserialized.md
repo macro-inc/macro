@@ -12,7 +12,7 @@ paths:
   - "rust/cloud-storage/model/src/item/tests.rs"
   - "rust/cloud-storage/model/src/project/mod.rs"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix (model): Item type can't be deserialized
@@ -21,34 +21,24 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+A serialized cloud-storage `Item` could fail to deserialize.
 
 ## Root cause
 
-_not recorded_
+In `rust/cloud-storage/model/src/item/mod.rs`, the custom serializer emitted a `type` tag while derived deserialization treated the sum type as untagged. Optional timestamps also used a skip attribute with `ts_seconds_option`.
 
 ## Fix
 
-To get good oapi schemagen a custom serializer was written. The
-serializer outputs types that match the generated schema, but
-the deserializer was generated and doesn't match this type.
-
-This pr updates the `Item` type to use generated `serde` and a hand-written
-`ToSchema` implementation.
-
-Testing showed that `skip_serializing_if="Option::is_none"` does not
-work with `with="ts_seconds_option"`.
+Derive both Serde traits for `Item` with a snake-case `type` tag and implement `ToSchema` explicitly to keep the OpenAPI references. Remove the skip attributes from the affected optional timestamp fields.
 
 ## How it was found
 
-_not recorded_
+Testing exposed the incompatibility between `skip_serializing_if` and `ts_seconds_option`.
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `rust/cloud-storage/model/src/item/tests.rs`
+Add tests in `rust/cloud-storage/model/src/item/tests.rs` for schema equivalence and the discriminator’s variant references.
 
 ## Prior art
 
-_not recorded_
+None found.

@@ -11,7 +11,7 @@ paths:
   - "js/app/packages/app/component/next-soup/soup-view/filters-bar/soup-view-context-sort.tsx"
   - "js/app/packages/app/component/next-soup/soup-view/sort-options.tsx"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(soup): filter and sort bugs
@@ -20,17 +20,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Soup's attachment filter matched emails that only carried calendar invites. Some views also offered an inapplicable frecency sort and a channel visibility filter when public channels were unavailable.
 
 ## Root cause
 
-_not recorded_
+The attachment predicate in `js/app/packages/app/component/next-soup/filters/filters.ts` counted every attachment. The sort dropdown accepted a default options list.
 
 ## Fix
 
-- Removes the frecency sort option for some views
-- Removes the channel visibility filter because there are no public channels at the moment
-- Fixes the email attachments filter to not show ics attachments
+Exclude `application/ics` from the attachment count. Require each caller to supply sort options in `sort-dropdown.tsx` and remove the channel visibility filter.
 
 ## How it was found
 
@@ -38,8 +36,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

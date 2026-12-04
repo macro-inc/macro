@@ -22,7 +22,7 @@ paths:
   - "crates/team_agents/src/domain/service/test.rs"
   - "docs/agent-guide/settings.md"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(computers): no finish-setup prompts for computers already set up
@@ -31,22 +31,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Settings could offer setup for an agent teammate's already configured computer. Buy Now could also show a finish-setup notice over its Ready screen.
 
 ## Root cause
 
-Two places still told the user to finish setting up a computer that was already set up:
-
-- An agent teammate's computer is set up by the teammate flow, but `setup_completed_at` stayed empty. Settings → Machines showed **Finish setup** on it, which opened the person's create-an-agent dialog.
-- Buy now finishes setup in its own dialog, but the computer's ready notification still popped "connect your AI and finish setup" over the dialog's Ready screen.
+The agent online flow did not populate `setup_completed_at`, and the notification ignored the currently open buy dialog.
 
 ## Fix
 
-- `ComputerService::agent_online` also records setup completion. It is idempotent and keeps the first time, so the list has one source of truth for setup.
-- team_agents tells the computer on every agent online report, not just the first, so a computer whose agent was first stamped online by the previous service during rollout catches up on the agent's next report. Only the first report still notifies the inviter and stamps the agent.
-- Migration `20261118214813_agent_computers_setup_completed` backfills `setup_completed_at` from `first_online_at` for agents already online.
-- The in-app ready notice is skipped while that computer's buy dialog is open (one already up is taken down) and once a fresh read of the team's computer list says its setup is complete. A login change during that read drops the notice. Failure notices are unchanged.
-- Service and notice tests, and updates to `crates/hosted_runtimes/AGENTS.md`, `crates/team_agents/AGENTS.md` and `docs/agent-guide/settings.md`.
+Set setup completion idempotently in `ComputerService::agent_online` and backfill existing computers from first online time. Suppress duplicate ready notices for the computer being purchased.
 
 ## How it was found
 
@@ -54,10 +47,8 @@ _not recorded_
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `apps/web/src/features/settings/computers/primitives/setup-notice.test.ts`
+Cover ready notices in `setup-notice.test.ts` and online handling in `crates/hosted_runtimes/src/domain/service/test/first_start.rs` and `crates/team_agents/src/domain/service/test.rs`.
 
 ## Prior art
 
-_not recorded_
+None found.

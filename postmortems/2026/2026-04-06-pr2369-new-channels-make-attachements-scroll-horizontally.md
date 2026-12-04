@@ -8,7 +8,7 @@ paths:
   - "js/app/packages/app/index.css"
   - "js/app/packages/core/constant/featureFlags.ts"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix[new-channels]: make attachements scroll horizontally
@@ -17,15 +17,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Channel attachments could push the mobile input past the available width.
 
 ## Root cause
 
-_not recorded_
+The mobile input style in `index.css` did not cap its width at the container width.
 
 ## Fix
 
-fix max-w  on inputs on mobile
+Set `max-width: 100%` on the mobile input so attachment content can overflow inside it. Set the new-channel feature override to true in `featureFlags.ts`.
 
 ## How it was found
 
@@ -33,8 +33,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

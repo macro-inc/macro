@@ -9,7 +9,7 @@ paths:
   - "apps/web/src/features/next-soup/soup-view/views/tasks/TaskListHeader.tsx"
   - "apps/web/src/features/property/component/propertyValue/PropertyValueIcon.tsx"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(task): use correct prio icons
@@ -18,15 +18,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Task priority values and the task priority sort header used generic glyphs.
 
 ## Root cause
 
-_not recorded_
+`TaskListHeader.tsx` and `PropertyValueIcon.tsx` imported Phosphor icons for priority.
 
 ## Fix
 
-_not recorded_
+Both components switch to the shared wide priority assets. The high-priority glyph is now consistent across the header and property values.
 
 ## How it was found
 
@@ -34,8 +34,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+- [#6537](https://github.com/macro-inc/macro/pull/6537): Restored custom task status icons in the same two components.

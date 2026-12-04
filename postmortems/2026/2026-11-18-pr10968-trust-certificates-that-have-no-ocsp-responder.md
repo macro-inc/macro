@@ -18,7 +18,7 @@ paths:
   - "apps/web/tauri/src-tauri/tauri.android.conf.json"
   - "docs/development/android.md"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(android): trust certificates that have no OCSP responder
@@ -27,39 +27,24 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Android native requests could reject valid certificates that lacked an OCSP responder URL. Canvas loading failed when it depended on one of those requests.
 
 ## Root cause
 
-The Android app's native HTTP client (reqwest + rustls-platform-verifier) rejected every certificate that lists no OCSP responder:
-
-```
-WARN  certificate was revoked: java.security.cert.CertPathValidatorException: Certificate does not specify OCSP responder
-ERROR failed to verify TLS certificate: invalid peer certificate: Revoked
-      at rustls-platform-verifier-0.6.2/src/verification/android.rs
-```
-
-Let's Encrypt, Google Trust Services and SSL.com no longer put OCSP URLs in new certificates, so every request to a Cloudflare-hosted service failed. Canvases didn't open on Android because the sync service check failed. Android falls back to the CA's revocation list (CRL), but most CAs serve it over plain HTTP, which the app's network policy blocked. Upstream issue: rustls/rustls-platform-verifier#221, fixed in 0.7.1 with Android companion 0.2.0.
-
-Task: https://macro.com/app/task/01a1d6a0-72f4-72d5-8337-6c751c52f109
+The Android certificate verifier treated the absent responder as a revocation failure.
 
 ## Fix
 
-The 0.2.0 AAR ships a `network_security_config` (merged into the app manifest) that allows plain HTTP to the CAs' CRL hosts only. Android's PKIX checker can then fetch the CRL when a certificate has no OCSP URL. Valid certificates pass, and revoked ones are still caught through the CRL.
-
-```
-release: library config   cleartext off, except ~370 CA CRL hosts
-debug:   app override     cleartext on (dev server, local services)
-```
+Upgrade `rustls-platform-verifier` and JNI in `apps/web/tauri/src-tauri/Cargo.toml`. Update the Android initialization and Gradle integration to use the new verifier while retaining certificate validation.
 
 ## How it was found
 
-_not recorded_
+TLS logs reported a revoked certificate and identified the absent OCSP responder.
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

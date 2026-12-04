@@ -13,7 +13,7 @@ paths:
   - "apps/web/scripts/android.sh"
   - "docs/ANDROID_DEVELOPMENT.md"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(android): provision signing during release builds
@@ -22,23 +22,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Local Android release builds failed with “Release builds require keystore.properties” unless signing was provisioned manually.
 
 ## Root cause
 
-_not recorded_
+The release launcher started compilation without preparing a missing local signing configuration.
 
 ## Fix
 
-Android release builds previously failed with `Release builds require keystore.properties` unless developers provisioned signing manually. `just android-build` now prepares missing signing before compilation, fetching the existing upload key from Doppler into the private `~/.macro-android-signing` directory and reusing it across worktrees.
-
-Existing local and CI signing configurations take precedence. Development/debug builds skip release signing setup, and broken symlinks or incomplete signing directories fail without replacing files. The Android development guide documents automatic setup and manual overrides.
-
-Validation:
-- Android release, launcher, and Firebase script tests: 48 passed.
-- `just check` passed.
-- Shell syntax and diff whitespace checks passed.
-- A full APK build was not run.
+Update `apps/web/scripts/android-release.ts` and the launcher to prepare missing signing before release builds. Reuse shared local signing and retain existing local or CI configuration when supplied.
 
 ## How it was found
 
@@ -46,11 +38,8 @@ _not recorded_
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `apps/web/scripts/android-launcher.test.ts`
-- `apps/web/scripts/android-release.test.ts`
+Add launcher and signing cases in `apps/web/scripts/android-launcher.test.ts` and `android-release.test.ts`.
 
 ## Prior art
 
-_not recorded_
+None found.

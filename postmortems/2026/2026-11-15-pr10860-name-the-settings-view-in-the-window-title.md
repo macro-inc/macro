@@ -9,7 +9,7 @@ paths:
   - "apps/web/src/features/settings/route-views.test.tsx"
   - "apps/web/src/features/settings/route-views.tsx"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(desktop): name the Settings view in the window title
@@ -18,28 +18,28 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+The desktop window title stayed at the app name while Settings was open.
 
 ## Root cause
 
-_not recorded_
+ `SettingsRouteView` only re-exported the settings wrapper and never set the split's
+display name.
 
 ## Fix
 
-Settings never set its split's display name, so the window title stayed plain 'Macro' while it was open. `SettingsRouteView` now names the split 'Settings' on mount, as Drive, Tasks and Channels do. Calendar already names itself once its view has loaded (`Workspace.tsx`). The report's plain 'Macro' title for Calendar was read while the Calendar loading skeleton was still on screen (`window-08-w-title-calendar.png`), so Calendar needs no change.
-
-Fixes https://github.com/macro-inc/macro/issues/10858
+`apps/web/src/features/settings/route-views.tsx` assigns the translated Settings name on
+mount. The window title can use it for the active split.
 
 ## How it was found
 
-_not recorded_
+A native Tauri fixture showed that Settings stayed untitled after other views had named
+themselves.
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `apps/web/src/features/settings/route-views.test.tsx`
+`apps/web/src/features/settings/route-views.test.tsx` verifies that the view sets its
+display name.
 
 ## Prior art
 
-_not recorded_
+None found.

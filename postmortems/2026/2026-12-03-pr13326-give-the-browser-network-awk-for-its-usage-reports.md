@@ -7,7 +7,7 @@ crates: []
 paths:
   - "nix/macro-box/_agent.nix"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(macro-box): give the browser network awk for its usage reports
@@ -16,15 +16,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Browser proxy usage reports were missing even though the browser network worked.
 
 ## Root cause
 
-The browser network's usage report sums gost's transfer counters with `awk`, but `agent-browser-net` does not have `awk` on its path. The report fails quietly, so no proxy usage reaches Macro. The browser network keeps working.
+The `agent-browser-net` report used `awk` to sum transfer counters, but its runtime path did not include it.
 
 ## Fix
 
-Adds `pkgs.gawk` to `agent-browser-net`'s `runtimeInputs`. With it, the macro-box VM test receives the usage reports.
+In `nix/macro-box/_agent.nix`, `agent-browser-net` adds `pkgs.gawk` to its runtime inputs. The usage report can now sum the counters.
 
 ## How it was found
 
@@ -32,8 +32,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

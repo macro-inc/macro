@@ -9,7 +9,7 @@ paths:
   - "js/app/packages/block-email/component/EmailMessageBody.tsx"
   - "js/app/packages/block-email/component/MessageContainer.tsx"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(email): promote CATEGORY_PERSONAL per-sender across thread
@@ -18,29 +18,24 @@ source: backfilled
 
 ## Symptom
 
-Whether an email gets theme-adaptive rendering (background stripping, color remapping) or the as-designed white card depends on Gmail's `CATEGORY_PERSONAL` label. Google classifies per message and is inconsistent: in a reported thread of three near-identical fly.io deploy-failure emails, the second and third carried `CATEGORY_PERSONAL` but the first only had `CATEGORY_UPDATES` — so it rendered as a white card sandwiched between two dark-themed messages.
+Messages from one sender in an email thread could alternate between a white card and theme-adaptive rendering.
 
 ## Root cause
 
-_not recorded_
+The message body treated `CATEGORY_PERSONAL` as a per-message signal, although the provider could classify otherwise similar messages differently.
 
 ## Fix
 
-Promote the label per sender across the thread: once any message from a sender in the thread is labeled `CATEGORY_PERSONAL`, every message from that sender is treated as personal.
-
-- `EmailContext` exposes `messages.personalSenders`, a memo over the thread's messages collecting lowercased sender emails that have at least one `CATEGORY_PERSONAL`-labeled message.
-- `MessageContainer` passes it into `EmailMessageBody`, whose `isPersonal` now also checks set membership alongside the existing self-sent and per-message-label checks.
-
-Promotion comes only from the label, never from a message being self-sent, so the user's own replies in a thread don't change how other senders' messages render.
+`EmailContext.tsx` builds a reactive set of senders who have a personal-labeled message in the thread. `MessageContainer` passes the set to `EmailMessageBody`, which applies personal rendering consistently to each matching sender.
 
 ## How it was found
 
-_not recorded_
+A user reported a thread with different rendering across similar messages from one sender.
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

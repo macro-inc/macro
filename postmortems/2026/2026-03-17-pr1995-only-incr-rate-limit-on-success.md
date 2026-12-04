@@ -11,7 +11,7 @@ paths:
   - "rust/cloud-storage/notification/src/outbound/rate_limit.rs"
   - "rust/cloud-storage/notification_sandbox/src/adapters/noop_rate_limiter.rs"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(notif): only incr rate limit on success
@@ -20,17 +20,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+A failed notification email send could consume part of the rate limit.
 
 ## Root cause
 
-_not recorded_
+`egress.rs` called `RateLimitPort::check_and_increment` before attempting the email send.
 
 ## Fix
 
-Fixes an issue where the rate limit could increase if the SES failed to send
-
-Tests are adjusted accordingly
+`RateLimitPort` separates `check` and `increment`. The egress service checks the limit before sending and increments after success, with corresponding changes to the Redis and sandbox adapters.
 
 ## How it was found
 
@@ -38,8 +36,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+`notification/src/domain/service/test.rs` updates `MockRateLimiter` to exercise the split `check` and `increment` interface.
 
 ## Prior art
 
-_not recorded_
+None found.

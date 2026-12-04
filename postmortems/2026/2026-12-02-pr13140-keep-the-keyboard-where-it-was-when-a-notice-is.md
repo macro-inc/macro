@@ -10,7 +10,7 @@ paths:
   - "apps/web/src/lib/core/component/Toast/Toast.test.tsx"
   - "apps/web/src/lib/core/component/Toast/Toast.tsx"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(notices): keep the keyboard where it was when a notice is closed
@@ -19,15 +19,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Clicking a toast close control could leave list shortcuts inactive until the next click.
 
 ## Root cause
 
-_not recorded_
+Mouse-down focused the toast button, which then disappeared on dismissal.
 
 ## Fix
 
-Closing a notice with its × or Dismiss button moved the keyboard onto that button, which then went away with the notice, so arrow keys and shortcuts did nothing until the next click (in Safari and the macOS app, the notice itself took the keyboard). Both shared close controls in `Toast.tsx` now cancel their mousedown, as the mark-done notice's Undo already does, so a click leaves the keyboard where it was; Tab still reaches them.
+Cancel mouse-down on both shared close controls in `apps/web/src/lib/core/component/Toast/Toast.tsx`. Click dismissal preserves prior focus and the controls remain tabbable.
 
 ## How it was found
 
@@ -35,10 +35,8 @@ _not recorded_
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `apps/web/src/lib/core/component/Toast/Toast.test.tsx`
+Cover dismissal focus in `apps/web/src/lib/core/component/Toast/Toast.test.tsx`.
 
 ## Prior art
 
-_not recorded_
+None found.

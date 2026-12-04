@@ -9,7 +9,7 @@ paths:
   - "apps/web/src/features/channel/Channel/Channel.tsx"
   - "apps/web/src/features/channel/Channel/UnifiedReplyInput.tsx"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(mobile channels): "Replying to thread" input when thread has existing replies
@@ -18,15 +18,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+The channel reply composer named the original sender even when replying to an existing thread.
 
 ## Root cause
 
-_not recorded_
+In `UnifiedReplyInput.tsx`, the flag chose the sender whenever a target message existed.
 
 ## Fix
 
-Updated the unified reply input to display "Replying to thread" when the target thread already has replies, instead of showing the original message sender's name.
+Pass a `threadHasReplies` accessor based on the message's reply count from `apps/web/src/features/channel/Channel/Channel.tsx`. Use “Replying to thread” once the thread has replies.
 
 ## How it was found
 
@@ -34,8 +34,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

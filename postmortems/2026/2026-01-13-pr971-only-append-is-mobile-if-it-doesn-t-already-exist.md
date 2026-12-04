@@ -8,7 +8,7 @@ paths:
   - "js/app/tauri/navigation_plugin/src/lib.rs"
   - "js/app/tauri/navigation_plugin/src/tests.rs"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(tauri): only append is_mobile if it doesn't already exist
@@ -17,24 +17,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+The server could not deserialize a mobile authentication URL when the frontend had already supplied `is_mobile`.
 
 ## Root cause
 
-_not recorded_
+The Tauri navigation plugin appended `is_mobile` even when it was already present, yielding duplicate query keys.
 
 ## Fix
 
-The frontend of the mobile app has changed to include the is_mobile query param, the tauri backend was previously adding this parameter.
-This was causing the server to fail deserialization because there is_mobile parameter exists 2 times.
-
-This PR changes the tauri backend behaviour to only append the query param if it does not already exist.
-
-There are unit tests for this behaviour
-
-
-- **prevent adding duplicate query string**
-- **add tests**
+`transform_external_url` in `navigation_plugin/src/lib.rs` appends `is_mobile` only when the key is absent. Existing values and other query parameters are preserved.
 
 ## How it was found
 
@@ -42,10 +33,8 @@ _not recorded_
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `js/app/tauri/navigation_plugin/src/tests.rs`
+`js/app/tauri/navigation_plugin/src/tests.rs` covers adding the key to an existing query, leaving a queryless URL alone, preserving both boolean values, and retaining other parameters.
 
 ## Prior art
 
-_not recorded_
+None found.

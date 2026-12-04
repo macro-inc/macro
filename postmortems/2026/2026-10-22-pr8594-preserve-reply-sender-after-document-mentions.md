@@ -11,7 +11,7 @@ paths:
   - "apps/web/src/features/home/components/home-press.test.tsx"
   - "docs/agent-guide/home.md"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(home): preserve reply sender after document mentions
@@ -20,26 +20,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+A Home thread row could display the thread author's name as the reply sender after a document mention notification arrived.
 
 ## Root cause
 
-A reply containing document chips can create a document-mention notification just after its reply notification. Home only recognized reply and user-mention events when choosing the sender, so a reply in your own thread could become **You in #Engineers** even though someone else wrote it.
+`HomeThreadTitle` chose notification senders only for reply and user-mention tags, so a newer document mention fell through to the thread author.
 
 ## Fix
 
-- Use the latest scoped notification's sender for Home thread rows, including document mentions and reactions; fall back to the thread author only when there are no notifications.
-- Add a regression covering the reply, later document mention, done state, and subsequent bot response.
-- Document the sender rule and reproduction steps in the web and Home guides.
-
-<details>
-<summary>Browser evidence</summary>
-
-The real Home row in an isolated Chromium fixture after the document-mention event arrives. Ambient providers and surrounding app chrome are stubbed; this is a component reproduction, not an authenticated full-app run.
-
-
-
-</details>
+Use the latest scoped notification's sender in `HomeListEntity.tsx`. Fall back to the author when there is no notification.
 
 ## How it was found
 
@@ -47,10 +36,8 @@ _not recorded_
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `apps/web/src/features/home/components/home-press.test.tsx`
+`home-press.test.tsx` covers a reply followed by a document mention and a later bot response.
 
 ## Prior art
 
-_not recorded_
+- [#8366](https://github.com/macro-inc/macro/pull/8366): handled mention senders in the same Home channel thread rows.

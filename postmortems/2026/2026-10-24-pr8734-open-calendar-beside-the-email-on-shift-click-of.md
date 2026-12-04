@@ -12,7 +12,7 @@ paths:
   - "apps/web/src/features/email-thread/calendar-invitation.tsx"
   - "docs/agent-guide/calendar.md"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(email): open Calendar beside the email on shift-click of Open in calendar
@@ -21,15 +21,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Shift-clicking Open in calendar on an email invitation replaced the email instead of opening Calendar beside it.
 
 ## Root cause
 
-_not recorded_
+The card action's callback took no event or split preference.
 
 ## Fix
 
-Shift-clicking the invitation card's Open in calendar replaced the email with Calendar, because the card's action took no click event. The card now passes `openInNewSplit` from `shiftKey` (the app's new-split modifier, as in `ChannelCallsTab`), and the email thread forwards it to `openCalendarEventSplit`, which already reuses an open Calendar split and otherwise opens one beside the email; this covers the inline card and the `.ics` dialog. A plain click keeps today's behavior.
+The card forwards `openInNewSplit` from Shift and `email-thread/calendar-invitation.tsx` passes the option to navigation. An existing Calendar split can still receive the target.
 
 ## How it was found
 
@@ -37,10 +37,8 @@ _not recorded_
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `apps/web/src/features/email-thread/calendar-invitation.test.tsx`
+`email-thread/calendar-invitation.test.tsx` checks ordinary click and Shift-click.
 
 ## Prior art
 
-_not recorded_
+None found.

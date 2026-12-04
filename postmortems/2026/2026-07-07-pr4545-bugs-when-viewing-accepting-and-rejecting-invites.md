@@ -12,7 +12,7 @@ paths:
   - "js/app/packages/queries/team/keys.ts"
   - "js/app/packages/queries/team/teams.ts"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(teams): bugs when viewing, accepting, and rejecting invites
@@ -21,18 +21,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+An invite rendered the inviter's raw ID, and accepting or rejecting could navigate to the wrong view before completion. Accepting also required a paid plan.
 
 ## Root cause
 
-_not recorded_
+The invitation view rendered its ID prop directly, and the optimistic mutation changed the invite state before the request completed.
 
 ## Fix
 
-- Fixes id showing on invite view instead of name/email
-- Fixes transition to wrong view before accept/reject finish. This was caused by the optimistic update, removed now.
-- Removes requirement for being on a paid plan to accept a team invite
-- Possibly fixes "Change email" button on login page
+Resolve the inviter's display name in `TeamInviteAcceptance.tsx`. Remove the optimistic transition and the paid-plan requirement for accepting an invite.
 
 ## How it was found
 
@@ -40,8 +37,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

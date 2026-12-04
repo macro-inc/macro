@@ -11,7 +11,7 @@ paths:
   - "crates/teams/src/outbound/team_repo.rs"
   - "crates/teams/src/outbound/team_repo/test.rs"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(teams): delete pending team invites on autojoin
@@ -20,15 +20,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+A pending invitation could remain after the invited user joined a team automatically.
 
 ## Root cause
 
-_not recorded_
+The direct-add method in `crates/teams/src/outbound/team_repo.rs` inserted membership and updated seats without deleting the matching invitation.
 
 ## Fix
 
-_not recorded_
+The method deletes the pending invitation for the joined team and normalized user address within the membership transaction. The behavior is recorded on the domain repository trait.
 
 ## How it was found
 
@@ -36,8 +36,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+`crates/teams/src/outbound/team_repo/test.rs` extends `test_add_user_to_team` to verify the invite exists before direct add and is absent afterward.
 
 ## Prior art
 
-_not recorded_
+None found.

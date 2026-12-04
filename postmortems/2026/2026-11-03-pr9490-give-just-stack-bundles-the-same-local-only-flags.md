@@ -12,7 +12,7 @@ paths:
   - "docs/development/running-locally.md"
   - "tooling/xtask/crates/xtask_local/src/local/frontend.rs"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(local): give just stack bundles the same local-only flags as run_local
@@ -21,22 +21,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+A headless local stack disabled local default features and routes, such as database search and direct database links.
 
 ## Root cause
 
-On a headless `just stack`, features that are on by default locally were off. Databases didn't appear in Drive or search, and database links showed a 404. `just run_local` didn't have the problem.
-
-`LOCAL_ONLY` was `!!import.meta.hot`, which is true only under the Vite dev server. `just stack` serves a built bundle, where `import.meta.hot` is undefined. So flags defaulted to `LOCAL_ONLY || undefined` fell through to PostHog, which local builds don't load. Local debug routes and tools gated on `LOCAL_ONLY` were missing too.
+`LOCAL_ONLY` checked only Vite's hot-reload state, which was absent from the built static bundle.
 
 ## Fix
 
-- The stack's frontend build (`xtask_local` `build_static`) sets `VITE_LOCAL_ONLY=true`.
-- `LOCAL_ONLY` is true under hot reload or in a bundle with `VITE_LOCAL_ONLY=true`. The variable is declared in `vite-env.d.ts`.
-- Test builds keep their current behaviour. Playwright, native and functional builds also set `VITE_LOCAL_SERVERS` / `VITE_LOCAL_BACKEND_ORIGIN`, so those weren't used as the signal.
-- `docs/development/running-locally.md` (headless mode) and the feature-flags skill say stack bundles count as local.
-
-Created with Opus 5.5 in Claude Code.
+Set `VITE_LOCAL_ONLY` from the local stack's static build. `featureFlags.ts` recognizes the explicit setting as well as hot reload.
 
 ## How it was found
 
@@ -44,8 +37,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

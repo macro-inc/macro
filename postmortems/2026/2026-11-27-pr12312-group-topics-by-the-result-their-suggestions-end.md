@@ -18,7 +18,7 @@ paths:
   - "packages/sdk/specs/scheduled-action.json"
   - "packages/sdk/src/entities/suggestions/namespace.ts"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(suggestions): group topics by the result their suggestions end at
@@ -27,50 +27,29 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+For you grouped unrelated suggestions under the same vendor and missed groups of work
+that shared an outcome across vendors.
 
 ## Root cause
 
-Topics on the For you page grouped suggestions by the vendor they mention:
-on a real feed every run made one topic per AI vendor, putting unrelated
-work side by side, and missed the groups a person would name: a set of
-reported findings to close, and moving off models two vendors retire. The
-generation brief told the session a topic is "one thing" a suggestion moves
-forward and listed a customer and a vendor among such things; the SDK docs a
-session reads for `nameTopic` and the topic types taught the same
-(`customer:northwind`, "such as a customer"). Now a topic is the result its
-suggestions end at.
+The generation brief and topic schema described a topic as a shared thing, and taught
+vendor and customer labels as examples.
 
 ## Fix
 
-A topic is now the result its suggestions end at, not what they share:
-
-```
-suggestion ──▶ its own step (send this reply, fix this bug)
-                    │ what is it for?
-                    ▼
-               nearest result the user is working toward
-               (close every reported finding, move off a retired model)
-                    │ two or more suggestions end here?
-                    ▼
-               topic            otherwise: no topic
-```
-
-A shared sender, company, vendor or kind of work neither makes nor rules out
-a topic. Topics from earlier nights pass the same test one row at a time: a
-row that doesn't end at its topic's result moves to the topic of the result
-it does end at, or to none, and the rest keep the key. A topic whose key
-stands for no result (a vendor, a sender) loses every open row, and its key
-is not used again.
+`crates/suggestions/src/domain/prompt.md` defines a topic by the result several
+suggestions lead to and asks generation to reevaluate existing rows by that criterion.
+`src/domain/topic.rs` and the SDK topic descriptions use the same definition.
 
 ## How it was found
 
-_not recorded_
+Repeated generation on a real feed grouped suggestions by vendor while missing shared
+outcomes.
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

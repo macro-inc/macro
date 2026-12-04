@@ -17,7 +17,7 @@ paths:
   - "js/app/packages/core/component/RecipientSelector.tsx"
   - "js/app/packages/core/component/TopBar/ShareButton.tsx"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(UI): style share modal, fix(Dock): fix brock signup wordwrap, feat(themes): added black bezel mode
@@ -34,7 +34,7 @@ _not recorded_
 
 ## Fix
 
-_not recorded_
+`ForwardToChannel.tsx` focuses the recipient selector on mount and renders the group-send option as a checkbox. `themeSignals.ts` adds a persisted black-bezel setting that controls the page background, and `GlobalHotkeys.tsx` adds a shortcut for it.
 
 ## How it was found
 
@@ -42,8 +42,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

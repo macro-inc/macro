@@ -7,7 +7,7 @@ crates: []
 paths:
   - "js/app/packages/queries/channel/channel.ts"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(channel): channel not auto updating messages
@@ -16,15 +16,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Opening a channel block could show cached messages without fetching the latest messages.
 
 ## Root cause
 
-_not recorded_
+`channelQueryOptions` in `js/app/packages/queries/channel/channel.ts` did not override the stale time, allowing cached results to remain fresh when the block mounted.
 
 ## Fix
 
-Added a `staleTime` of 0 for the `channelQueryOptions` so that we always fetch the latest data when the block is mounted
+`channelQueryOptions` sets `staleTime` to zero. This lets the query refetch on mount even when it has cached channel data.
 
 ## How it was found
 
@@ -32,8 +32,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

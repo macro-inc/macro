@@ -31,7 +31,7 @@ paths:
   - "js/app/packages/service-storage/openapi.json"
   - "js/app/packages/service-storage/service.ts"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(web-app) fix fe types for search and remove create blank docx
@@ -44,11 +44,11 @@ _not recorded_
 
 ## Root cause
 
-_not recorded_
+Frontend channel search consumers still used `channel_name` or `name` from responses that no longer supplied channel names. The storage client and service definitions also exposed the blank DOCX endpoint.
 
 ## Fix
 
-_not recorded_
+`useSearchItems.ts` uses an empty name for channel hits, `UnifiedSearch.tsx` uses a generic channel label, and `queries/search.ts` reads the name from channel metadata when present. The search API spec and generated models update the response fields and score types. The storage client, service definition, and generated schemas drop `createBlankDocx`.
 
 ## How it was found
 
@@ -56,8 +56,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

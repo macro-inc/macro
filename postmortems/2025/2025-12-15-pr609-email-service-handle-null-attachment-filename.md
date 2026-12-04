@@ -15,7 +15,7 @@ paths:
   - "rust/cloud-storage/email_service/src/util/upload_attachment.rs"
   - "rust/cloud-storage/models_email/src/email/service/attachment.rs"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(email-service) Handle null attachment filename during upload
@@ -24,17 +24,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Email attachment uploads could fail when an attachment had a null filename.
 
 ## Root cause
 
-_not recorded_
+ `fetch_attachment_upload_metadata_by_id` decoded the filename as required, and the document upload path needed a name for the non-null `Document.name` field.
 
 ## Fix
 
-There is an edge case where the file name for an attachment can be null. Updating the attachment upload logic to handle this. We now return an error if the caller attempts to upload a DSS attachment with a null filename (`name` in `Document` table can't be null), whereas we upload image/video attachments with null filenames to SFS still (we don't care about the file name when uploading static media). The `null` edge case only appears to occur with image files anyway (how would you have a nameless pdf? not really possible)
-
-Adding tests to validate the queries that fetch documents to upload to DSS don't return attachments with null filenames.
+ `attachments/provider/upload.rs` reads upload metadata with an optional filename and excludes nameless attachments from document selection queries. The upload flow returns an error when a document attachment has no name and allows nameless static media uploads.
 
 ## How it was found
 
@@ -42,8 +40,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+Fixtures `fetch_insertable_attachments_for_new_email.sql` and `fetch_thread_attachments_for_backfill.sql` add nameless PDF rows. The selection tests in `rust/cloud-storage/email_db_client/src/attachments/provider/upload/test.rs` verify that eligible named attachments are still selected.
 
 ## Prior art
 
-_not recorded_
+None found.

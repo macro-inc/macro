@@ -7,7 +7,7 @@ crates: []
 paths:
   - "js/app/packages/app/component/app-sidebar/sidebar.tsx"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(sidebar): promo showing for paid users
@@ -16,15 +16,17 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Paid users could still see upgrade promotions in the app sidebar.
 
 ## Root cause
 
-_not recorded_
+The promotion conditions in `AppSidebar` did not check whether the account already had
+paid access.
 
 ## Fix
 
-_not recorded_
+`js/app/packages/app/component/app-sidebar/sidebar.tsx` adds `useHasPaidAccess` and
+gates both promotion placements on its value. Paid access suppresses those placements.
 
 ## How it was found
 
@@ -32,8 +34,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

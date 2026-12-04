@@ -11,7 +11,7 @@ paths:
   - "crates/email_utils/src/body_replyless/html_parser.rs"
   - "crates/email_utils/src/body_replyless/test.rs"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(email): cut Outlook replies at the horizontal rule
@@ -20,32 +20,24 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+An Outlook reply could retain the quoted previous message beneath the divider.
 
 ## Root cause
 
-Eric's Oct 26 reply in "Macro 54 W 21 Renewal" kept the previous message under the horizontal rule. Outlook mobile separates that quote with a plain `<hr>` and `div#divRplyFwdMsg`. Reply stripping matched a later nested `border-top` "From:" header, so the quoted thread above that nested header stayed in the body.
+The parser missed Outlook's immediate divider and reply header and found a later nested border-top quote marker.
 
 ## Fix
 
-```
-new reply + signature
-<hr>                         cut here
-div#divRplyFwdMsg            From / Sent / To / Subject
-quoted message
-  border-top From:           old cut (nested quote)
-```
-
-The rule is the splitter when it sits immediately above `div#divRplyFwdMsg`. Outlook sometimes wraps that rule in a centering div; that wrapper is the cut too. Plaintext cuts at a line of underscores followed by `From:`. `body_replyless` is computed when a message is read, so stored mail picks this up without a resync. The thread view then hides that quote behind "Show quoted text".
+The HTML parser recognizes the Outlook reply header and cuts at its adjoining rule or rule wrapper. The plaintext parser recognizes the underscore divider before the From header.
 
 ## How it was found
 
-_not recorded_
+A reported message still showed the quoted text.
 
 ## Prevention
 
-_not recorded_
+`email_utils/src/body_replyless/test.rs` covers the Outlook reply header and divider variants.
 
 ## Prior art
 
-_not recorded_
+None found.

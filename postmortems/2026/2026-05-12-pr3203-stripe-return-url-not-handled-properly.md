@@ -11,7 +11,7 @@ paths:
   - "js/app/packages/app/component/interactive-onboarding/lessons/review-pay.tsx"
   - "js/app/packages/app/component/interactive-onboarding/lessons/team-choice.tsx"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(onboarding): stripe return url not handled properly
@@ -20,15 +20,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Returning from successful checkout could leave the Teams and Review Pay onboarding lessons incomplete.
 
 ## Root cause
 
-_not recorded_
+`InteractiveOnboarding.tsx` used `find` to select the first lesson that matched the return parameter.
 
 ## Fix
 
-This updates the lessons for teams and review pay to be skipped after the user returns successfully from stripe checkout. We switch to use `findLast` because there are not multiple consecutive lessons that need to be marked complete.
+The return handler uses `findLast` so progression can advance through the final consecutive lesson completed by checkout. The lesson definitions recognize that checkout return.
 
 ## How it was found
 
@@ -36,8 +36,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

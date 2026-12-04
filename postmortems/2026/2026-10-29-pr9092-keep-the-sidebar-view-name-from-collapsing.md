@@ -15,7 +15,7 @@ paths:
   - "apps/web/src/components/view-shell/browser-test/sidebar-title.tsx"
   - "docs/agent-guide/navigation.md"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(chat): keep the sidebar view name from collapsing
@@ -24,26 +24,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+The Chat sidebar title collapsed to a single letter and ellipsis even at a width with room for the full title.
 
 ## Root cause
 
-The Chat sidebar title collapsed to a single letter plus ellipsis even when
-the navigation panel had leftover room. The view switcher used
-`max-w-[calc(100%+0.5rem)]`; when the title row's width was indefinite, the
-percentage resolved to 0 and the calc capped the trigger at 0.5rem.
-
-MACRO-4294
+The `ViewSwitcher` percentage-based max-width resolved against an indefinite title slot, leaving a cap of half a rem.
 
 ## Fix
 
-```
-before: title width ↔ button max-width (cyclic) → calc(0 + 0.5rem) → "C…"
-after:  header leftover is a real width; button is w-max, capped by max-w-full
-```
-
-Short names stay content-sized. Long names still ellipsize once the title row
-is actually constrained.
+Size the switcher to its text with `w-max min-w-0 max-w-full`. Give the `ViewSidebar` header's title slot the leftover width so only constrained names truncate.
 
 ## How it was found
 
@@ -51,13 +40,8 @@ _not recorded_
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `apps/web/src/components/view-shell/browser-test/playwright.config.ts`
-- `apps/web/src/components/view-shell/browser-test/sidebar-title.browser.e2e.ts`
-- `apps/web/src/components/view-shell/browser-test/sidebar-title.html`
-- `apps/web/src/components/view-shell/browser-test/sidebar-title.tsx`
+`sidebar-title.browser.e2e.ts` checks the real switcher in a 280-pixel sidebar fixture.
 
 ## Prior art
 
-_not recorded_
+None found.

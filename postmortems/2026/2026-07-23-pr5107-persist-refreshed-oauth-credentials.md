@@ -23,7 +23,7 @@ paths:
   - "services/document_cognition_service/src/api/stream/chat_message/mod.rs"
   - "services/document_cognition_service/src/api/structured_completion.rs"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(mcp): persist refreshed OAuth credentials
@@ -32,32 +32,24 @@ source: backfilled
 
 ## Symptom
 
-MCP server connections (Linear, Notion, etc.) stopped working roughly one access-token lifetime after connecting, and could only be revived by manually re-authorizing — which then broke again the same way.
-
-Root cause: rmcp refreshes expired access tokens lazily and writes the new credentials to its `CredentialStore`. We seeded a fresh **in-memory** store from the database on every request and dropped it afterwards, so the new credentials — including the provider's **rotated refresh token**, which invalidates the old one — were never persisted. The next request retried the invalidated grant stored in Postgres, the provider rejected it (`invalid_grant`, observed in prod logs as `Grant not found`), and the toolset was silently skipped from then on.
-
-Secondary issue: the `add_server` upsert overwrote `credentials` with NULL on conflict, so re-adding an existing server wiped its stored grant.
+MCP connections stopped working after their access token expired and had to be reauthorized.
 
 ## Root cause
 
-_not recorded_
+The per-request in-memory rmcp store discarded refreshed credentials, including rotated refresh tokens. The add-server upsert also cleared credentials on conflict.
 
 ## Fix
 
-- **`PersistingCredentialStore`** (new): an rmcp `CredentialStore` that serves reads from memory and writes every `save()` through to `McpServerStore`, so refreshed/rotated tokens persist across requests. Persist failures are logged and swallowed (a DB blip never breaks a live connection); `clear()` stays session-local; `seed()` loads stored creds without a redundant write.
-- `McpConnector::connect` / `McpToolSet::new` / `CombinedToolSet::new` now take the server store; DCS call sites pass the existing `Arc<PgServerRepo>`.
-- Upsert now uses `credentials = COALESCE(EXCLUDED.credentials, mcp_servers.credentials)` so re-adding a server can't wipe a valid grant.
+Use `PersistingCredentialStore` to write refreshed credentials through to `McpServerStore` while serving reads from memory. Preserve stored credentials when a server is re-added.
 
 ## How it was found
 
-_not recorded_
+Provider logs reported an invalid grant after token refresh.
 
 ## Prevention
 
-- New unit tests: seed-doesn't-persist, save-writes-through, save-survives-store-failure, clear-is-session-local (`cargo test -p mcp_client` — 4/4 pass).
-- `cargo test -p document_cognition_service` — pass.
-- `.sqlx` cache regenerated via `cargo sqlx prepare --workspace`; offline (`SQLX_OFFLINE=true`) check passes for both crates; clippy + fmt clean.
+`mcp_client/src/domain/service/persisting_credential_store/test.rs` exercises persistence and behavior when the backing store fails.
 
 ## Prior art
 
-_not recorded_
+None found.

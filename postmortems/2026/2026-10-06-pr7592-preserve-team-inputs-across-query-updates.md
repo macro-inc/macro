@@ -18,7 +18,7 @@ paths:
   - "apps/web/src/lib/queries/pipedream-connectors.ts"
   - "docs/AGENT_GUIDE/login.md"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(onboarding): preserve team inputs across query updates
@@ -27,27 +27,24 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Refreshing onboarding suggestions could clear the team form and move focus while the user typed.
 
 ## Root cause
 
-_not recorded_
+Changing suggestion data could remount the keyed team form, and query reads could suspend the flow.
 
 ## Fix
 
-Keep the onboarding team form mounted when query data refreshes so typed workspace names, teammate addresses, and focus are preserved. Gate onboarding query reads with `queryReadyGate` to avoid suspending the flow and retain cached data after background failures.
+Use `queryReadyGate` for onboarding and related auth reads and keep the first settled team form seed stable. Remove the keyed remount so refreshes preserve user input.
 
 ## How it was found
 
-_not recorded_
+A browser reproduction showed the form reset on suggestion updates.
 
 ## Prevention
 
-- 171 tests passed across onboarding, auth, query gates, user context, and email links.
-- Frontend TypeScript check and `just check` passed.
-- Reproduced the input reset in the browser before the fix. Verified the same inputs, values, and focus survive suggestion updates and simulated background query failures after the fix.
-- Completed onboarding with a reset dev account through Home without a failure toast.
+Cover query readiness, cached data after errors, and form input in `apps/web/src/features/onboarding/queries/loadable-query.test.ts` and `views/onboarding-flow-view.test.tsx`.
 
 ## Prior art
 
-_not recorded_
+None found.

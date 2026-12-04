@@ -12,7 +12,7 @@ paths:
   - "infra/stacks/fusionauth-instance/justfile"
   - "infra/stacks/opensearch/docker-compose-opensearch.yml"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix persist local volumes
@@ -21,15 +21,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Local setup jobs needed to reuse persisted data across Compose runs.
 
 ## Root cause
 
-_not recorded_
+The Compose definitions did not give the relevant data volumes consistent names.
 
 ## Fix
 
-We need to have consistent volume names for docker-compose so we can persist setup jobs
+The database and authentication Compose files now declare explicit volume names. `docker-compose-databases.yml` hosts the shared search service, replacing the separate search Compose include.
 
 ## How it was found
 
@@ -37,8 +37,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

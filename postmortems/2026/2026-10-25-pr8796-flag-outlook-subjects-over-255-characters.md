@@ -15,7 +15,7 @@ paths:
   - "apps/web/src/features/email-compose/views/reply-envelope.tsx"
   - "docs/agent-guide/email.md"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(email-compose): flag Outlook subjects over 255 characters
@@ -24,19 +24,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+An Outlook sender could enter a subject over 255 characters without a warning.
 
 ## Root cause
 
-Exchange keeps at most 255 characters of a message subject ([EWS Subject](https://learn.microsoft.com/en-us/exchange/client-developer/web-service-reference/subject), [Exchange Online limits](https://learn.microsoft.com/en-us/office365/servicedescriptions/exchange-online-service-Description/exchange-online-limits)). The composer accepted any length from an Outlook sender with no warning, so a long subject could not arrive as typed. Microsoft does not document whether Graph rejects or truncates a longer subject.
+The email subject controls did not use the sending inbox's provider to validate the subject length.
 
 ## Fix
 
-The subject field reads the sending inbox's provider. For Outlook, a subject over 255 characters marks the field invalid and shows a hint under it with the length. The text is never shortened. Gmail has no limit, so Gmail senders see no change.
-
-```
-From inbox ──provider──▶ subjectLimitChars ──255 or none──▶ subjectLimitHint ──▶ hint + aria-invalid
-```
+`subject-limit.ts` derives a warning from the Outlook limit and the current subject. `compose-subject.tsx` and `reply-envelope.tsx` show accessible validation feedback while leaving the typed subject intact.
 
 ## How it was found
 
@@ -44,11 +40,8 @@ _not recorded_
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `apps/web/src/features/email-compose/views/compose-subject.test.tsx`
-- `apps/web/src/features/email-compose/views/reply-envelope.test.tsx`
+`apps/web/src/features/email-compose/views/compose-subject.test.tsx` and `apps/web/src/features/email-compose/views/reply-envelope.test.tsx` cover provider-specific subject hints.
 
 ## Prior art
 
-_not recorded_
+None found.

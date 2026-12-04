@@ -8,7 +8,7 @@ crates:
 paths:
   - "apps/web/src/lib/core/component/LexicalMarkdown/component/decorator/ThemeMention.tsx"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(themes): when theme mention is clicked, apply it correctly
@@ -17,15 +17,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Clicking a theme mention could fail to apply the referenced theme.
 
 ## Root cause
 
-_not recorded_
+The click handler in `ThemeMention.tsx` passed only the mentioned theme ID to `applyTheme`.
 
 ## Fix
 
-_not recorded_
+Pass the theme object to `pinTheme` in `apps/web/src/lib/core/component/LexicalMarkdown/component/decorator/ThemeMention.tsx`. The handler now uses the pinning path for the referenced theme.
 
 ## How it was found
 
@@ -33,8 +33,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

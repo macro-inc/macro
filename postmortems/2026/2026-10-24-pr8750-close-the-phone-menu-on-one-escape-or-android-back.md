@@ -9,7 +9,7 @@ paths:
   - "apps/web/src/lib/core/component/LexicalMarkdown/component/menu/MentionsMenu/MentionsMenu.test.tsx"
   - "apps/web/src/lib/core/component/LexicalMarkdown/component/menu/MentionsMenu/MentionsMenu.tsx"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(mentions): close the phone @ menu on one Escape or Android Back
@@ -18,15 +18,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Escape or Android Back took two presses to close the phone mention menu.
 
 ## Root cause
 
-_not recorded_
+`MentionsMenuInner` treated Escape in the full list as a request to return to grouped results even on phones, where that view was unavailable.
 
 ## Fix
 
-On phones the composer's @ menu opens straight into its full list, and Escape there meant "back to the grouped view", a view phones never show: the first Escape left the menu open in an intermediate grouped state and only a second one closed it. Android Back sends that same Escape, so Back didn't close the menu either. On phones Escape (and so Back) now closes the menu at once and ArrowLeft no longer leaves the full list; desktop keeps backing out of a category's full list before closing, like before.
+`MentionsMenu.tsx` permits backing out of the full list only on desktop. Escape closes the phone menu immediately, and ArrowLeft keeps it in the full list.
 
 ## How it was found
 
@@ -34,10 +34,8 @@ _not recorded_
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `apps/web/src/lib/core/component/LexicalMarkdown/component/menu/MentionsMenu/MentionsMenu.test.tsx`
+`apps/web/src/lib/core/component/LexicalMarkdown/component/menu/MentionsMenu/MentionsMenu.test.tsx` verifies one-press dismissal on phones.
 
 ## Prior art
 
-_not recorded_
+None found.

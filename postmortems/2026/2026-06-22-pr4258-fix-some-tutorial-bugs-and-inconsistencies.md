@@ -11,7 +11,7 @@ paths:
   - "js/app/packages/app/component/interactive-onboarding/lessons/markdown-mentions.tsx"
   - "js/app/packages/app/component/interactive-onboarding/sandbox/sandbox-store.ts"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(tutorial): fix some tutorial bugs and inconsistencies
@@ -28,7 +28,7 @@ _not recorded_
 
 ## Fix
 
-_not recorded_
+Remove the mock sidebar command button and its activation handling in `MockAppChrome.tsx`. Include snippets in the tutorial's Documents search category in `lessons/command-k.tsx` and update the sandbox lessons.
 
 ## How it was found
 
@@ -36,8 +36,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

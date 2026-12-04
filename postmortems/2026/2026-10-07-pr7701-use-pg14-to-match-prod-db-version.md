@@ -9,7 +9,7 @@ paths:
   - "tooling/xtask/crates/xtask_workflows/src/workflows/code_check_cloud_storage.rs"
   - "tooling/xtask/crates/xtask_workflows/src/workflows/scripts/configure_postgres.sh"
 severity: ci
-source: backfilled
+source: enriched
 ---
 
 # fix(ci): use pg14 to match prod db version
@@ -18,15 +18,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Cloud-storage CI could accept migrations that were incompatible with the deployed PostgreSQL major version.
 
 ## Root cause
 
-_not recorded_
+The CI service container used PostgreSQL 18 while production used PostgreSQL 14.
 
 ## Fix
 
-_not recorded_
+The workflow generator switches the pgvector image to `pg14`. `configure_postgres.sh` looks up that same image, and the generated workflow uses both changes.
 
 ## How it was found
 
@@ -34,8 +34,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+`.github/workflows/code_check_cloud_storage.yml` runs its database checks with the PostgreSQL 14 service.
 
 ## Prior art
 
-_not recorded_
+None found.

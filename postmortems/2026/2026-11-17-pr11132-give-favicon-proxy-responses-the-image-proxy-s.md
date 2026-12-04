@@ -10,7 +10,7 @@ paths:
   - "services/unfurl_service/src/api.rs"
   - "services/unfurl_service/src/api/proxy.rs"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(unfurl): give favicon proxy responses the image proxy's headers
@@ -19,28 +19,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Unfurl favicon proxy responses lacked the safety headers used by the image proxy.
 
 ## Root cause
 
-The unfurl service's `/proxy` route, which serves link-preview favicons,
-sends different response headers from the image proxy's `/proxy`. This
-brings it in line: every response from the route gets the image proxy's
-`X-Content-Type-Options` and `Content-Security-Policy`.
-
-Favicons load through ``, which ignores both headers, so link
-previews look the same.
+The unfurl `/proxy` route had no response layer applying those headers.
 
 ## Fix
 
-- `services/unfurl_service/src/api/proxy.rs`: a `map_response` layer on
-  the proxy route adds `nosniff` and the image proxy's CSP to every
-  response, errors included.
-- `services/unfurl_service/src/api.rs`: a test checks both mounts
-  (`/proxy` and the gateway's `/unfurl/proxy`).
-- `services/unfurl_service/AGENTS.md`: notes the headers under Gotchas.
-
-🤖 Created with Claude Opus 5.5 in [Claude Code](https://claude.com/claude-code).
+Attach `sandbox_headers` in `services/unfurl_service/src/api/proxy.rs` to apply `X-Content-Type-Options` and the image proxy's content security policy to every response, including errors.
 
 ## How it was found
 
@@ -48,8 +35,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+`services/unfurl_service/src/api.rs` checks the headers on both route mounts.
 
 ## Prior art
 
-_not recorded_
+None found.

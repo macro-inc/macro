@@ -43,7 +43,7 @@ paths:
   - "docs/agent-guide/onboarding.md"
   - "docs/agent-guide/settings.md"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(onboarding): welcome teammates to their team instead of workspace creation
@@ -52,35 +52,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+People joining an existing team could see Create your workspace during onboarding, as though they were starting a new team.
 
 ## Root cause
 
-Someone who joins an existing team (an emailed invite, an invite link, or a
-domain join) still goes through a shorter onboarding: accounts, mail, calendar
-and tools. Its first step said **Create your workspace** and "You'll connect
-accounts and invite teammates next", which reads as starting a new team rather
-than joining one.
-
-Onboarding also read the team list from the shared query cache. That list can
-predate accepting the invite, or belong to the account signed in before, so a
-fix that only changed the copy could still show the creation copy to someone
-who had just joined.
+The welcome step used creation copy, and the shared team list cache could predate invitation acceptance or contain an earlier account's results.
 
 ## Fix
 
-```
-onboarding opens ──► one team-list read in a query keyed by
-                     (this onboarding entry, account, sign-in)
-                     shared by the welcome step and the team step
-                         │
-     loading ────────────┼──► welcome step shows the loading fallback
-                         │
-     read ok ────────────┼──► a team someone else owns? ──► "Welcome to <team>"
-                         │                         no ──► "Create your workspace"
-     failed / offline ───┴──► "Welcome to Macro" (setup is never held up);
-                              reads again on reconnect or Retry
-```
+`queries/team-membership.ts` scopes the read to the onboarding entry, account, and sign-in. The welcome and team steps share it and show the joined team's name when confirmed, with a neutral fallback on read failure.
 
 ## How it was found
 
@@ -88,22 +68,8 @@ _not recorded_
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `apps/web/src/components/app/FirstRunSetup.test.ts`
-- `apps/web/src/components/app/first-run-from-invite.test.tsx`
-- `apps/web/src/features/onboarding/browser-test/README.md`
-- `apps/web/src/features/onboarding/browser-test/fixture.tsx`
-- `apps/web/src/features/onboarding/browser-test/onboarding.browser.e2e.ts`
-- `apps/web/src/features/onboarding/core/team.test.ts`
-- `apps/web/src/features/onboarding/queries/team-membership.test.tsx`
-- `apps/web/src/features/onboarding/tests/fake-onboarding-context.ts`
-- `apps/web/src/features/onboarding/tests/render.tsx`
-- `apps/web/src/features/onboarding/views/onboarding-flow-view.test.tsx`
-- `apps/web/src/features/team-invitations/TeamInviteLinkAcceptance.test.tsx`
-- `apps/web/src/features/team-invitations/invite-after-sign-in.test.tsx`
-- `apps/web/src/lib/queries/team/own-current-team.test.tsx`
+The onboarding `queries/team-membership.test.tsx`, `views/onboarding-flow-view.test.tsx`, and `browser-test/onboarding.browser.e2e.ts` cover membership and copy. `apps/web/src/components/app/first-run-from-invite.test.tsx` and the team invitation tests cover invite entry.
 
 ## Prior art
 
-_not recorded_
+None found.

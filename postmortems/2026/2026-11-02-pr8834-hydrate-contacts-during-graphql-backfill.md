@@ -12,7 +12,7 @@ paths:
   - "apps/web/src/lib/queries/soup/backfill.test.tsx"
   - "apps/web/src/lib/queries/soup/backfill.ts"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(crm): hydrate contacts during graphql backfill
@@ -21,15 +21,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+CRM contacts were missing from GraphQL cache backfills.
 
 ## Root cause
 
-_not recorded_
+In `lib/queries/soup/backfill.ts`, the auxiliary lane did not send the explicit contact filter required by the listing endpoint.
 
 ## Fix
 
-GraphQL cache backfills omitted CRM contacts because contact listings require an explicit filter. Include visible contacts in the auxiliary backfill lane and bump the checkpoint version so previously saved cursors cannot skip them.
+Include visible CRM contacts in the auxiliary filter. Bump the checkpoint version so persisted cursors do not skip the new input.
 
 ## How it was found
 
@@ -37,11 +37,8 @@ _not recorded_
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `apps/web/src/lib/queries/soup/backfill-contacts.test.ts`
-- `apps/web/src/lib/queries/soup/backfill.test.tsx`
+Add `backfill-contacts.test.ts` and update `backfill.test.tsx` for the new filter and checkpoints.
 
 ## Prior art
 
-_not recorded_
+- [#4988](https://github.com/macro-inc/macro/pull/4988): Introduced separate item-type backfill lanes.

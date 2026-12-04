@@ -10,7 +10,7 @@ paths:
   - "crates/calendar_events/src/domain/service/test.rs"
   - "infra/stacks/fusionauth-instance/index.ts"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(calendar): request only the Google Calendar scopes Macro uses
@@ -19,15 +19,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+The calendar connection requested the broad calendar OAuth permission.
 
 ## Root cause
 
-_not recorded_
+The calendar domain and authentication infrastructure both configured the full calendar scope.
 
 ## Fix
 
-keeping scopes in line with current capability
+In `calendar_events/src/domain/models.rs` and `infra/stacks/fusionauth-instance/index.ts`, request event access and read-only calendar-list access. Align scope validation with the new pair.
 
 ## How it was found
 
@@ -35,8 +35,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+Update scope coverage in `crates/calendar_events/src/domain/service/test.rs`.
 
 ## Prior art
 
-_not recorded_
+None found.

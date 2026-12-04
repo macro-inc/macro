@@ -7,7 +7,7 @@ crates: []
 paths:
   - "js/app/packages/app/component/home/home.tsx"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(home): can't drag and drop attachments for input
@@ -16,15 +16,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Attachments could not be dropped onto the home chat input.
 
 ## Root cause
 
-_not recorded_
+`Home` rendered `HomeContent` without a `DragDropWrapper`, and the input provider was nested inside the input component.
 
 ## Fix
 
-_not recorded_
+Move `ChatInputProvider` up to `Home` and wrap `HomeContent` with `DragDropWrapper`. The drop handler can now access the input context.
 
 ## How it was found
 
@@ -32,8 +32,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

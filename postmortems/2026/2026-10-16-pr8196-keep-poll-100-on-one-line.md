@@ -9,7 +9,7 @@ paths:
   - "apps/web/src/features/block-form/components/poll/poll-bars.test.tsx"
   - "apps/web/src/features/block-form/components/poll/poll-bars.tsx"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(forms): keep poll 100% on one line
@@ -18,28 +18,24 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+A channel poll could wrap a unanimous result onto two lines, separating the percent sign.
 
 ## Root cause
 
-A poll with a unanimous option rendered `100%` on two lines (`100` then `%`). The report screenshot from the channel poll about Shift+Enter splits shows that wrap.
-
-Inter 12px medium tabular `100%` is ~35px. The percent column was `w-8` (32px), and some engines break before `%`.
+`poll-bars.tsx` used a 32 px percentage column, narrower than the rendered 100% label.
 
 ## Fix
 
-The percent column is `w-10` (40px) with `whitespace-nowrap`, so `0%`–`100%` stay a single right-aligned run. Option labels still truncate.
+`PollBars` uses a fixed 40 px column and prevents wrapping. The percentage stays right aligned.
 
 ## How it was found
 
-_not recorded_
+A screenshot showed 100% on two lines.
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `apps/web/src/features/block-form/components/poll/poll-bars.test.tsx`
+`apps/web/src/features/block-form/components/poll/poll-bars.test.tsx` covers 0% and 100% labels.
 
 ## Prior art
 
-_not recorded_
+None found.

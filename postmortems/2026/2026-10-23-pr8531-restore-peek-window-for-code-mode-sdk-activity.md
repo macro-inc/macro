@@ -11,7 +11,7 @@ paths:
   - "apps/web/src/features/block-agent/component/parts/ToolCallPart.test.tsx"
   - "docs/agent-guide/ai-chat.md"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(agents): restore peek window for code-mode SDK activity
@@ -20,20 +20,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Code-mode agent sessions showed flat operation summaries instead of the Calling N tools activity peek.
 
 ## Root cause
 
-In code-mode sessions, many workspace ops run inside one `ExecuteCode` call. That path rendered aggregated “N completed · M running” label rows instead of the **Calling N tools** peek window, so live tool traffic no longer collapsed into the five-row scrolling window. Seen on [Collect Customer Task Feedback](https://macro.com/app/agent/01a1643a-bddb-7339-9804-bef208979a57) ([MACRO-3962](https://macro.com/app/task/01a1644c-8b06-7212-877a-ae83b4f8103a)).
+The `ExecuteCode` view grouped workspace operations by label and rendered them independently of the ordinary live tool group.
 
 ## Fix
 
-```
-Before: ExecuteCode → activity grouped by label → flat ToolCards
-After:  ExecuteCode → LiveToolGroup peek → one ToolCard per observed op
-```
-
-`ExecuteCode` stays outside ordinary transcript tool groups (`rendersOwnView`) so its activity peek and recorded results stay visible; only the observed SDK ops use the peek window.
+In `CodeExecutionToolCall.tsx`, observed operations feed `LiveToolGroup` as compact rows. Unfinished rows become Outcome unknown when the turn ends.
 
 ## How it was found
 
@@ -41,10 +36,8 @@ _not recorded_
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `apps/web/src/features/block-agent/component/parts/ToolCallPart.test.tsx`
+`ToolCallPart.test.tsx` covers reveal during live activity and collapse after it settles.
 
 ## Prior art
 
-_not recorded_
+- [#8384](https://github.com/macro-inc/macro/pull/8384): Added SDK operations to inline activity.

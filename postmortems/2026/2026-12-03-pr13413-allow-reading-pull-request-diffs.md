@@ -11,7 +11,7 @@ paths:
   - "crates/github/src/outbound/pull_request_diff.rs"
   - "crates/github/src/outbound/pull_request_diff/test.rs"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(github): allow reading pull request diffs
@@ -20,17 +20,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+A pull request's metadata loaded but fetching its diff returned HTTP 403.
 
 ## Root cause
 
-Pull request metadata loads with a `pull_requests:read` installation token, but GitHub rejects the diff representation with HTTP 403 unless the token also has `contents:read`.
+`pull_request_diff.rs` requested only pull-request read permission for its installation credential. The diff representation also required contents read permission.
 
 ## Fix
 
-- Request both read permissions when loading a pull request diff, preserving the installation ownership check and single-repository scope.
-- Cover the scoped token request, metadata response, and diff response with an HTTP adapter regression test.
-- Document the diff-specific permission requirement in the GitHub crate guide.
+The diff loader requests both read permissions. The credential remains scoped to the requested repository and the existing installation ownership check applies.
 
 ## How it was found
 
@@ -38,8 +36,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+`crates/github/src/outbound/pull_request_diff/test.rs` covers the scoped credential request and metadata and diff responses.
 
 ## Prior art
 
-_not recorded_
+None found.

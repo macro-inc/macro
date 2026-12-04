@@ -8,7 +8,7 @@ crates:
 paths:
   - "apps/web/src/features/entity/extractors/entity-email-participants.tsx"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(email): show "me" in soup email rows when all participants are the current user
@@ -17,15 +17,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Soup email rows showed a blank participant label for self-to-self threads with duplicate self entries.
 
 ## Root cause
 
-The soup email row renders the thread's participants (`EntityEmailParticipants`), not the backend's `senderName`. `resolveParticipants` filters out any participant matching the current user's email, and its `"me"` fallback only fired when the list had exactly one participant. With two duplicate own-address rows, the special case was skipped and the filter removed everything, leaving the label empty.
+`resolveParticipants` removed every self entry but only supplied the “me” fallback when the original list had one member.
 
 ## Fix
 
-Email threads in the soup emails tab showed no sender name when every participant on the thread is the current user — e.g. self-to-self threads, or multi-inbox accounts where the backend returns duplicate rows of the user's own address.
+Move the fallback after filtering in `entity-email-participants.tsx`. If the result is empty and the original list included the current user, emit one label reading “me.”
 
 ## How it was found
 
@@ -33,8 +33,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

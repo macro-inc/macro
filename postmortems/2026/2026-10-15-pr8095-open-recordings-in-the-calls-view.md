@@ -23,7 +23,7 @@ paths:
   - "apps/web/src/routes/routes.ts"
   - "docs/agent-guide/calls.md"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(calls): open recordings in the calls view
@@ -32,18 +32,19 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Opening a recording from Calls sent the user to Drive and lost the Calls navigation
+context.
 
 ## Root cause
 
-Opening a recording from Calls switched the user to Drive and lost the Calls navigation context.
+Recording navigation used the Drive route in the split router and lacked a detail host
+in Calls.
 
 ## Fix
 
-- Open recordings inside Calls with a `Calls > recording` breadcrumb on desktop and touch.
-- Return to the existing list state through the breadcrumb or Calls sidebar.
-- Share the recording viewer with Drive and preserve transcript targets, new-split actions, and older recording URLs.
-- Update existing regression coverage and the Calls guide without adding test files.
+`apps/web/src/features/calls-view/calls-hosted-content.ts` and `views/call-detail.tsx`
+host recordings inside Calls with a return path to the list. The split middleware maps
+legacy recording URLs to Calls, and the recording viewer is shared with Drive.
 
 ## How it was found
 
@@ -51,10 +52,8 @@ _not recorded_
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `apps/web/src/features/next-soup/utils.test.ts`
+`apps/web/src/features/next-soup/utils.test.ts` updates recording navigation coverage.
 
 ## Prior art
 
-_not recorded_
+None found.

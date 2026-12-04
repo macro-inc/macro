@@ -7,7 +7,7 @@ crates: []
 paths:
   - "rust/cloud-storage/sqlx.just"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # Fix sqlx prepare invocation
@@ -16,15 +16,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+The database prepare recipe failed when it tried to prepare the workspace SQLx metadata.
 
 ## Root cause
 
-_not recorded_
+`rust/cloud-storage/sqlx.just` invoked `sqlx prepare` directly for a Cargo workspace operation.
 
 ## Fix
 
-fix just prepare
+The recipe now invokes `cargo sqlx prepare --workspace`. It still passes the feature and test flags through to Cargo.
 
 ## How it was found
 
@@ -32,8 +32,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

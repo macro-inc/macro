@@ -13,7 +13,7 @@ paths:
   - "apps/web/src/lib/core/util/run-when-current.test.ts"
   - "apps/web/src/lib/core/util/run-when-current.ts"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(mentions): pick the mention on Enter at once instead of deferring it
@@ -22,30 +22,24 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Pressing Enter while mention results were catching up could leave literal text instead of inserting the mention.
 
 ## Root cause
 
-Enter pressed within the menus' 60 ms query debounce was queued until the list caught up with the typed text. If the person kept typing, the term changed first, the mentions menu closed, and the queued pick was dropped: the mention stayed literal text and the message went out without it. The functional test for mentioning a group participant in an external chat composer fails on main for this reason.
+`createRunWhenCurrent` deferred selection until the debounced query updated. Continued typing could close the menu before the queued selection ran.
 
 ## Fix
 
-- Add `flushableDebouncedDependent`: a debounced view of a signal that can be brought up to date at once.
-- Enter in the mentions menu, and Enter and Shift+Enter in the command menu, flush the query to the typed text and act immediately. The action is still for the text on screen, and nothing is deferred.
-- Remove `createRunWhenCurrent`.
-- A component test presses Enter within the debounce and keeps typing: the typed text's row is picked once and is not lost.
+`debounce.ts` adds `flushableDebouncedDependent`. `MentionsMenu.tsx` and `CommandMenu.tsx` flush the typed query and select immediately on the relevant Enter shortcuts.
 
 ## How it was found
 
-_not recorded_
+An external chat composer functional test failed to insert a participant mention on main.
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `apps/web/src/lib/core/component/LexicalMarkdown/component/menu/MentionsMenu/MentionsMenu.test.tsx`
-- `apps/web/src/lib/core/util/run-when-current.test.ts`
+`MentionsMenu.test.tsx` checks immediate selection when Enter is pressed inside the debounce window.
 
 ## Prior art
 
-_not recorded_
+- [#10291](https://github.com/macro-inc/macro/pull/10291): Earlier fix to make Enter act on the current command-menu query.

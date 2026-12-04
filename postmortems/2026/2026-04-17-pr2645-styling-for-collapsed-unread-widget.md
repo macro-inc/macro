@@ -7,7 +7,7 @@ crates: []
 paths:
   - "js/app/packages/app/component/app-sidebar/channels-unread-widget.tsx"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(sidebar): styling for collapsed unread widget
@@ -24,7 +24,7 @@ _not recorded_
 
 ## Fix
 
-_not recorded_
+Add `computeChannelLetters` and `ChannelLetterIcon` to `channels-unread-widget.tsx`. Use uppercase channel initials, with a second character for names sharing their first letter.
 
 ## How it was found
 
@@ -32,8 +32,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

@@ -7,7 +7,7 @@ crates: []
 paths:
   - "js/app/packages/block-email/component/BaseInput.tsx"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(email): show send button on mobile forward without typed body
@@ -16,15 +16,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+The mobile thread composer hid Send when forwarding a message without adding typed text.
 
 ## Root cause
 
-_not recorded_
+`BaseInput` checked `hasBodyText()` for mobile visibility even in forward mode, where the composer already carries quoted content.
 
 ## Fix
 
-On mobile, the send button in the thread reply input is hidden until the typed body is non-empty. That's fine for replies, but a forward already carries content: switching to forward sets `withQuotedText: true` and appends the quoted thread (plus the original message's attachments), so requiring the user to type something before send appears is wrong.
+Exempt `effectiveReplyType() === 'forward'` from the mobile hide condition in `BaseInput.tsx`. Replies still require typed text for the button to appear.
 
 ## How it was found
 
@@ -32,8 +32,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

@@ -38,7 +38,7 @@ paths:
   - "crates/macro_db_client/migrations/20261113163021_calendar_sync_error_kind.sql"
   - "docs/agent-guide/calendar.md"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(calendar): keep booking pages up through a brief calendar sync failure
@@ -47,28 +47,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+A booking page could show Availability could not be loaded during a brief calendar sync problem.
 
 ## Root cause
 
-`MacroCalendars::busy` refused a host's whole availability when any of their calendars showed a sync error, or any of their accounts was still syncing. The public booking page then shows "Availability could not be loaded" and no slots. A provider blip on one calendar (Microsoft Graph answering 502/503/504 for a test mailbox on dev) took a host's booking page down for hours while their other calendars were healthy, and a calendar with Busy turned off (#10476) could block booking although it cannot change the host's availability.
+The booking availability service gated on account syncing or calendar error without distinguishing which calendars contributed busy time or which failures were transient.
 
 ## Fix
 
-Booking now checks each calendar that counts toward the host's busy time:
-
-| Calendar state | Before | After |
-| --- | --- | --- |
-| Busy off, any sync state | refuses | never blocks |
-| Counts, transient failure, last successful sync within 45 minutes | refuses (once badged, after 3 failures) | serves availability from its stored events |
-| Counts, transient failure past 45 minutes | refuses | refuses |
-| Counts, permanent failure | refuses once badged | refuses at the first failure |
-| Counts, grant lost (reauthorization) | refuses once badged on Outlook; served stale data on Google | refuses at once |
-| Counts, never synced | refused through the account's syncing state | refuses |
-| Account catching up only on Busy-off calendars | refuses | serves |
-| An inbox whose first sync has not listed its calendars | refuses | refuses |
-
-The calendar a booking is written to must still be a writable primary calendar whose grant works; a transient sync failure does not stop that write, and a write that fails goes through the existing recovery queue. Booking availability, reschedule slots, the agent's booking tools, forms bookings and attaching a booking link to a form all go through the same check (`calendar_scheduling/src/outbound/macro_services/sync_health.rs`).
+The service checks only calendars used for availability and can use stored events after a recent successful sync during a transient failure. It still refuses permanent failures, revoked access, and calendars that have never synced.
 
 ## How it was found
 
@@ -76,8 +63,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+`calendar_scheduling/src/outbound/macro_services/test.rs` adds booking availability health coverage.
 
 ## Prior art
 
-_not recorded_
+- [#6268](https://github.com/macro-inc/macro/pull/6268): Isolated provider sync failures by calendar.

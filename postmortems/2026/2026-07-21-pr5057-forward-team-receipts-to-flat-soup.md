@@ -10,7 +10,7 @@ paths:
   - "crates/complete_graph/src/schema/test.rs"
   - "crates/graphql_soup/src/resolvers.rs"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(graphql-soup): forward team receipts to flat soup
@@ -19,15 +19,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+The flat GraphQL list omitted team-scoped foreign entities such as pull requests.
 
 ## Root cause
 
-_not recorded_
+`graphql_soup/src/resolvers.rs` resolved a team access receipt only for requests asking for CRM scope or admin data. Other team-scoped entities also depended on that receipt.
 
 ## Fix
 
-This PR fixes the generated entity access receipt such that it mints one which has access to the team based foreign entities. This allows gql to return github prs from soup
+The resolver always runs the cached optional team extractor. It forwards the receipt to the flat list service when team membership exists.
 
 ## How it was found
 
@@ -35,8 +35,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+`crates/complete_graph/src/schema/test.rs` updates the GraphQL test harness to track team receipt forwarding for raw and frecency requests.
 
 ## Prior art
 
-_not recorded_
+None found.

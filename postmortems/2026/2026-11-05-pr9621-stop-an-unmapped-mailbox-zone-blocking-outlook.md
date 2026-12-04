@@ -17,7 +17,7 @@ paths:
   - "crates/email_api_client/src/outbound/outlook/calendar/test/sync.rs"
   - "crates/email_api_client/src/outbound/outlook/calendar/zones.rs"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(calendar): stop an unmapped mailbox zone blocking Outlook discovery
@@ -26,27 +26,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Outlook discovery could return an invalid calendar response and sync no calendars when the mailbox had an unmapped time zone.
 
 ## Root cause
 
-Outlook calendar discovery reads the mailbox's `mailboxSettings.timeZone` and maps it to IANA through the CLDR Windows-zone table. When the table had no mapping, discovery failed for the whole account with the generic `Microsoft returned an invalid calendar response`. The account listed no calendars, none of them synced, and nothing logged the value. Graph accepts Windows or IANA names there. So an unmappable value can be a Windows zone newer than the table, an IANA name newer than chrono-tz's database, an empty string, or an alias such as `tzone://Microsoft/Custom`, which Graph uses for custom zones on events.
-
-The table was CLDR 48. CLDR 49 (October 2026) adds `British Columbia Standard Time`, `Alberta Standard Time` and `Manitoba Standard Time`, which Windows added as those provinces moved to permanent time. A mailbox set to one of them fails discovery today. Production Graph spans from the last day show no account failing this way yet.
-
-Those three stay unmapped for now. Their IANA zones (`America/Vancouver`, `America/Edmonton`, `America/Winnipeg`) need 2026 rules that chrono-tz's bundled tzdata (2025b) lacks. Outlook writes send Graph local times computed with chrono-tz, so mapping them would move an event edited from Macro by an hour on every attendee's calendar. Today such an event falls back to UTC and moves correctly.
+The Graph calendar reader treated Windows-to-IANA mapping failure as fatal for discovery.
 
 ## Fix
 
-The precedent is how Macro treats a Google calendar zone it cannot use: discovery never fails, and readers treat the zone as unknown. `list_calendars` stores Google's zone unchecked, or none when Google omits it. Readers then handle a missing or unusable zone this way:
-
-- reminders and automatic declines anchor all-day dates at UTC (`anchor_time_zone`, `COALESCE(time_zone, 'UTC')`)
-- team availability reports `MissingTimeZone` or `InvalidTimeZone` instead of placing all-day events
-- the agent prompt states UTC
-
-An Outlook calendar cannot keep the raw name: the automatic-decline query runs `AT TIME ZONE` on it, and Postgres rejects a Windows name. It therefore stores no zone, which every reader already handles as above. Storing UTC instead would make team availability place a member's all-day events at UTC midnight and report them as complete.
-
-This matches #9573's event path, which falls back rather than failing. It does not fall back to `workingHours.timeZone`. That is a separate setting (Graph's own example response shows the two differing), and a custom zone there is a `customTimeZone` with no IANA name.
+`outlook/calendar.rs` returns calendars with no zone and includes the unmapped setting for diagnostics. The Outlook sync logs that setting and continues discovery, and the zone table is refreshed for supported mappings.
 
 ## How it was found
 
@@ -54,8 +42,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+The calendar, mutation, and sync tests under `crates/email_api_client/src/outbound/outlook/calendar/` update coverage for zone handling and discovery.
 
 ## Prior art
 
-_not recorded_
+- [#9573](https://github.com/macro-inc/macro/pull/9573): Earlier fallback that kept an unreadable Outlook event from stopping sync.

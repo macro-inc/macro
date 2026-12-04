@@ -17,7 +17,7 @@ paths:
   - "crates/folds/agent_fold/src/domain/speculation/test.rs"
   - "docs/agent-guide/ai-chat.md"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(agents): keep the model selector usable when a switch goes unconfirmed
@@ -26,40 +26,24 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+The agent model picker could stay disabled after a model switch during sandbox wake, even after reporting a confirmation timeout.
 
 ## Root cause
 
-After switching a Cursor session from Claude to a GPT model while its sandbox was waking, the model selector stayed disabled on the new model. About a minute later the toast "The agent did not confirm the selected setting" appeared, and the selector still did not recover.
-
-The session's log shows the runtime answered `session/set_config_option` 60 ms after the request, with the new model and its effort list. Replaying those frames through the fold (new Rust test, and every resync split of them) settles the change. So the browser never folded the answer: its live feed missed rows during the wake. With the speculated change unsettled, `changingModel` kept reporting it in flight, which disables the picker, and the timeout only rejected the promise. The speculation was never taken back.
-
-Macro tasks:
-MACRO-4327
+The live feed missed the runtime's configuration response, leaving the optimistic control action unsettled. The timeout rejected its promise without retracting the speculation.
 
 ## Fix
 
-```
-set model ──► POST /control ──► speculated control (picker pending)
-                 │
-       10 s unanswered ──► AgentSession.refresh() ──► settled? done
-       60 s unanswered ──► refresh() again ──► settled? done
-                                            └─► retract speculation + toast
-```
-
-Refetching folds the log itself, so a change the runtime accepted settles with the new model list and no toast. A change the log still has not settled is retracted, so the selector falls back to the runtime's reported model and accepts another choice.
+`confirm-session-control.ts` refreshes an unanswered control from the session log and retracts it if confirmation still fails. `AgentSession.ts` makes callers await the in-flight resync and processes refreshes requested during it.
 
 ## How it was found
 
-_not recorded_
+Session logs showed the runtime answered promptly, and replay of those frames settled the change.
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `apps/web/src/features/block-agent/context/confirm-session-control.test.ts`
-- `apps/web/src/lib/core/agent-session/AgentSession.test.ts`
+`confirm-session-control.test.ts`, `AgentSession.test.ts`, and `crates/folds/agent_fold/src/domain/speculation/test.rs` cover confirmation recovery, resync, and frame replay.
 
 ## Prior art
 
-_not recorded_
+None found.

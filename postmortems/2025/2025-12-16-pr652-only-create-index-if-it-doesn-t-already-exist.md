@@ -7,7 +7,7 @@ crates: []
 paths:
   - "rust/cloud-storage/macro_db_client/migrations/20251212204146_email_delete_indices.sql"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(email-service): Only create index if it doesn't already exist
@@ -16,24 +16,24 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+The SQLx migration that adds email deletion indexes deadlocked in production. The indexes were created manually outside the migration transaction.
 
 ## Root cause
 
-_not recorded_
+`20251212204146_email_delete_indices.sql` used ordinary `CREATE INDEX` statements in SQLx's transaction. The concurrent form used for the manual creation requires execution outside that transaction.
 
 ## Fix
 
-Had to create these indexes outside of the transaction that sqlx uses, due to deadlocks in prod. Can only use the `CONCURRENTLY` command when creating an index outside of a transaction, so I had to do it manually. Updating the migration command to use `IF NOT EXISTS` so it will ignore the migration since it has already been done, and we can reach parity with the database migration status once again.
+Each of the four index statements in `rust/cloud-storage/macro_db_client/migrations/20251212204146_email_delete_indices.sql` now uses `IF NOT EXISTS`. SQLx can record the migration in environments where the indexes were already created, and the statements still create missing indexes.
 
 ## How it was found
 
-_not recorded_
+The migration deadlocked during the production rollout.
 
 ## Prevention
 
-_not recorded_
+The migration tolerates all four indexes already existing.
 
 ## Prior art
 
-_not recorded_
+None found.

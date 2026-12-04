@@ -18,7 +18,7 @@ paths:
   - "crates/calendar_events/src/inbound/toolset/test/read_calendar_event.rs"
   - "crates/prompt/src/do_not.rs"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(calendar): give agents event weekdays instead of ISO dates alone
@@ -27,32 +27,24 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+A calendar agent reply called a Tuesday event Monday.
 
 ## Root cause
 
-Calendar read tools return only ISO instants, so agents name weekdays from memory. A channel reply called Tuesday, November 10, 2026 a Monday.
+The calendar read tools returned ISO timestamps without a weekday, leaving the agent to derive or recall it.
 
 ## Fix
 
-- `ListCalendarEvents` and `ReadCalendarEvent` add `startLocal` and `endLocal`, such as `Tuesday, November 10, 2026, 12:00 AM America/New_York`. Timed events use the user's primary calendar zone, then the event's, then UTC.
-- A shared do-not rule tells models to copy or compute a weekday instead of recalling it.
-
-MACRO-4726
-
-Macro agent session: https://macro.com/app/agent/1b09e6b3-dc02-5924-9aa6-706da118c423
-
-
-Trigger: task_assigned, task https://macro.com/app/task/01a1a77a-345c-79e6-92aa-817c858687ad (fix(ai): agent miscomputes weekdays for dates (called Nov 10 2026 a Monday))
+`list_calendar_events.rs` and `read_calendar_event.rs` return `startLocal` and `endLocal` with weekday and time information. `toolset.rs` formats timed events using the user's primary time zone, the event zone, or UTC.
 
 ## How it was found
 
-_not recorded_
+A channel reply showed the wrong weekday for the stated date.
 
 ## Prevention
 
-_not recorded_
+`crates/calendar_events/src/inbound/toolset/test.rs` and `test/read_calendar_event.rs` cover local calendar time fields.
 
 ## Prior art
 
-_not recorded_
+None found.

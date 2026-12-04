@@ -9,7 +9,7 @@ paths:
   - "rust/cloud-storage/gmail_client/src/watch.rs"
   - "rust/cloud-storage/models_email/src/gmail/error.rs"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(email-service): Better attachment upload checking
@@ -18,17 +18,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+The email webhook checked for uploadable attachments even on messages with no attachments.
 
 ## Root cause
 
-_not recorded_
+The upload eligibility condition in `upsert_message` checked the account and feature flag without checking `message.attachments`.
 
 ## Fix
 
-Only do the expensive check for uploadable attachments on message upsert if the message has attachments.
-
-Improve APIError logging in gmail-client for unrelated issue.
+`upsert_message.rs` counts the incoming attachments and requires a positive count before checking for uploadable attachments. `GmailError` also includes the API error detail in its display output.
 
 ## How it was found
 
@@ -36,8 +34,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

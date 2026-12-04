@@ -50,7 +50,7 @@ paths:
   - "rust/cloud-storage/notification_service/src/api/user_notification.rs"
   - "rust/cloud-storage/notification_service/src/api/user_notification/test.rs"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(notif): no pattern matches value undefined
@@ -59,36 +59,24 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Connection gateway notifications triggered a pattern-matching error in the browser because a notification field was undefined.
 
 ## Root cause
 
-_not recorded_
+The gateway serialized `ConnGatewayNotifInner` with snake_case fields, while `ApiUserNotification` was configured for camelCase. The TypeScript consumers read the generated camelCase fields.
 
 ## Fix
 
-This PR creates tests that assert that the serialized version of ApiUserNotification matches the serialized ConnGatewayNotifInner which is the value eventually passed to the client.
-
-then we run codegen and fix the client typescript
-
-- **test for serialization on api user notification**
-- **codegen**
-- **fix typescript**
+Serialize `ApiUserNotification` with snake_case keys to match the gateway. Regenerate the frontend types and update notification handling across the client.
 
 ## How it was found
 
-_not recorded_
+The PR body records a browser error stating that no pattern matched an undefined value.
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `js/app/packages/entity/tests/notification-description.test.ts`
-- `js/app/packages/entity/tests/notification.test.ts`
-- `js/app/packages/notifications/tests/notification-preview.test.ts`
-- `js/app/packages/notifications/tests/notification-stacking.test.ts`
-- `js/app/packages/queries/notification/tests/user-notifications.test.tsx`
+`notification_service/src/api/user_notification/test.rs` checks that the serialized API and gateway notification shapes match.
 
 ## Prior art
 
-_not recorded_
+None found.

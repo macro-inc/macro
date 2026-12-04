@@ -9,7 +9,7 @@ paths:
   - ".github/workflows/deploy-web-app.yml"
   - ".github/workflows/release-production.yml"
 severity: ci
-source: backfilled
+source: enriched
 ---
 
 # fix(ci): add in SEGMENT_WRITE_KEY to env vars through github workflow
@@ -18,15 +18,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+The web build ran without `VITE_SEGMENT_WRITE_KEY` in its environment.
 
 ## Root cause
 
-_not recorded_
+The web deploy and production release workflows did not map the write-key secret to the Vite variable.
 
 ## Fix
 
-This PR injects the VITE_SEGMENT_WRITE_KEY similar to how we inject other sensitive VITE specific environment variables
+Declare a required secret in `.github/workflows/deploy-web-app.yml` and expose it as `VITE_SEGMENT_WRITE_KEY` during the build. Pass the secret from `deploy-web-app-dev-push.yml` and set the same Vite variable in `release-production.yml`.
 
 ## How it was found
 
@@ -34,8 +34,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

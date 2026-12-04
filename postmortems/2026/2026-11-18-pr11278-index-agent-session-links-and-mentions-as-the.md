@@ -10,7 +10,7 @@ paths:
   - "services/search_processing_service/src/outbound/agent_session_search.rs"
   - "services/search_processing_service/src/outbound/agent_session_search/test.rs"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(search): index agent-session links and mentions as the text they show
@@ -19,17 +19,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Agent session searches matched hidden chip markup and could show it in snippets.
 
 ## Root cause
 
-Agent-session search indexed each message's text with its chip markup, so a link in a prompt landed in the index as `<m-link>{"url":…,"text":…,"title":""}</m-link>` and a mention as its JSON. Searches matched markup the transcript never shows, and search snippets displayed it.
+`agent_session_search.rs` put the stored message string into the search index before converting mentions and link tags to displayed text.
 
 ## Fix
 
-`outbound/agent_session_search.rs` writes the text out before indexing, the way agent notifications already do (`model_notifications::agent_excerpt`): `mention_utils`' `PlainTextFormatter` over `ParsedXmlText::parse_lenient`. Prompts and replies are prose rather than valid markup, so the lenient parse keeps `Vec<String>`, `a < b` and HTML as written.
-
-That formatter drops tags it does not know, including `<m-paste>`, which the agent composer writes for a long paste and for a quoted reply. A paste is therefore written as its `content` first, which keeps the words the raw JSON used to index; a paste whose JSON does not parse stays as written.
+The indexer uses the lenient mention parser and `PlainTextFormatter` to index what the transcript shows. Ordinary prose containing angle brackets stays readable.
 
 ## How it was found
 
@@ -37,8 +35,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+`services/search_processing_service/src/outbound/agent_session_search/test.rs` covers link and mention display text in the index.
 
 ## Prior art
 
-_not recorded_
+- [#6376](https://github.com/macro-inc/macro/pull/6376): introduced indexing of agent sessions.

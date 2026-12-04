@@ -8,7 +8,7 @@ paths:
   - "js/app/packages/channel/Input/create-collapsed-input-state.ts"
   - "js/app/tauri/src-tauri/gen/apple/app_iOS/Info.plist"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(channels): revert to uncollapsed inputs
@@ -17,15 +17,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+The channel composer could start collapsed on desktop.
 
 ## Root cause
 
-_not recorded_
+`createCollapsedInputState` returned the inverse of `isExpanded()` without checking the platform.
 
 ## Fix
 
-_not recorded_
+`create-collapsed-input-state.ts` requires `isMobile()` for `isCollapsed` to be true. The desktop composer stays open.
 
 ## How it was found
 
@@ -33,8 +33,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

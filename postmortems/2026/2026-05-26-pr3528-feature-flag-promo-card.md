@@ -7,7 +7,7 @@ crates: []
 paths:
   - "js/app/packages/app/component/app-sidebar/sidebar.tsx"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(sidebar): feature flag promo card
@@ -16,15 +16,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+The sidebar could show the premium upgrade card with new pricing disabled.
 
 ## Root cause
 
-_not recorded_
+`AppSidebar` used dismissal and sidebar state without checking the new pricing flag.
 
 ## Fix
 
-_not recorded_
+`sidebar.tsx` resolves the new pricing flag with its override and gates the promotion on it. It keeps the persisted dismissal in the sidebar component.
 
 ## How it was found
 
@@ -32,8 +32,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

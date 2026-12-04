@@ -9,7 +9,7 @@ paths:
   - "apps/web/src/components/ui/components/Toast.docs.tsx"
   - "apps/web/src/lib/core/component/Toast/ToastRegion.tsx"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(toast): keep tablet notices above the floating bottom bar
@@ -18,15 +18,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+On a tablet, a Marked as Done toast could cover Mail's thread navigation and Done controls.
 
 ## Root cause
 
-_not recorded_
+`ToastRegion.tsx` used fixed desktop bottom spacing at tablet widths without accounting for floating touch chrome.
 
 ## Fix
 
-On a tablet (touch at desktop width), notices use the desktop stack in the bottom-right corner, which ignored the floating bottom chrome. In Mail with the reading pane open, the "Marked as done" notice covered the thread's Up, Down and Done buttons until it went away. On touch, that stack now sits 12px above the floating chrome's measured height (`--mobile-content-inset-bottom`), as the phone stack already does, and never closer to the edge than its desktop 20px. Because that height includes the dock, tablet notices now sit above the dock on every view, and prompts and background-work notices in the same stack move up with them. Desktop is unchanged, and the Toast gallery's app-position preview follows the same rule.
+The stack on touch uses the measured bottom content inset plus 12 pixels, with its existing 20-pixel minimum. `Toast.docs.tsx` applies the same rule in the gallery preview.
 
 ## How it was found
 
@@ -34,8 +34,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+- [#8707](https://github.com/macro-inc/macro/pull/8707): Earlier work to keep persistent notices away from touch controls.

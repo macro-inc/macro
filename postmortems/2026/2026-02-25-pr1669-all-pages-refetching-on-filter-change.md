@@ -8,7 +8,7 @@ paths:
   - "js/app/packages/app/component/next-soup/soup-view/soup-view-context.tsx"
   - "js/app/packages/app/component/next-soup/soup-view/soup-view.tsx"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(soup): all pages refetching on filter change
@@ -17,16 +17,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Returning to a previously used soup filter refetched every page loaded during the earlier visit.
 
 ## Root cause
 
-_not recorded_
+`SoupViewContextProvider` left all cached infinite-query pages in place when changing filters. `soup-view.tsx` also still fetched more based on the rendered item index.
 
 ## Fix
 
-- Adds clearing the query cache of all pages except the first one when setting the query filters so that when coming back to the active query, it doesn't refetching all the pages that were fetched before
-- Removes fetching more based on the index of the rendered element. This was added to allow fetching more for views that were driven solely by client side filters and so could have less data than the backend. But this is no longer the case because the inbox and other views are now fetched using query filters
+In `soup-view-context.tsx`, keep only the first page of the outgoing query before changing filters, so returning to it only refetches that page. Remove item-index-triggered pagination in `soup-view.tsx` because the views now use server-side query filters.
 
 ## How it was found
 
@@ -34,8 +33,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

@@ -8,7 +8,7 @@ paths:
   - "js/app/packages/websocket/utils/until-event.ts"
   - "js/app/packages/websocket/utils/until-message.ts"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(ws): don't cleanup on close
@@ -17,16 +17,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Waiting for an event or message immediately after creating a WebSocket could reject during a connection race.
 
 ## Root cause
 
-_not recorded_
+`untilEvent` and `untilMessage` installed close listeners that rejected the wait when a close arrived before the requested event or matching message.
 
 ## Fix
 
-race condition around connection when untilEvent and untilMessage being called immediately after creating a websocket.
-We don't need to handle closing, socket should handle removing event listeners.
+`until-event.ts` and `until-message.ts` remove the explicit close rejection and rely on the socket for close-time cleanup. Each helper removes its own listener when the requested event or matching message is received.
 
 ## How it was found
 
@@ -34,8 +33,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

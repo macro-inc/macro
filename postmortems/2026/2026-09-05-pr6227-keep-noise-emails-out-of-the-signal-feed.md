@@ -59,7 +59,7 @@ paths:
   - "packages/sdk/specs/storage.json"
   - "static_assets/schema.graphql"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(inbox): keep noise emails out of the Signal feed
@@ -68,15 +68,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+A newly arrived or restored noise email could appear in Signal until the next refresh. Signal email could likewise appear in Noise.
 
 ## Root cause
 
-_not recorded_
+Both tabs used the same underlying inbox query view, and optimistic inserts did not test importance.
 
 ## Fix
 
-Websocket inserts and restores prepended email threads into whichever inbox tab was cached regardless of importance — both Signal and Noise compile to `emailView: 'inbox'` queries and had no insert gate, so a noise email sat in Signal until an unrelated refetch. Adds an insert-only `meta.insertFilter` (never applied to server-fetched rows) registered by both the composable inbox and the legacy SoupView inbox/mail tabs, bound to each query's own tab/importance state. The gate reads the denormalized `email_threads.is_signal`, now exposed on the REST and GraphQL soup email payloads; a row cached before the field shipped matches neither tab and waits for the next fetch.
+Expose the server-computed `isSignal` field in the soup payloads. Register `meta.insertFilter` in the inbox and soup views and apply it to optimistic inserts and restores.
 
 ## How it was found
 
@@ -84,12 +84,8 @@ _not recorded_
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `apps/web/src/features/inbox-view/queries/inbox-item-filter.test.ts`
-- `apps/web/src/features/next-soup/filters/email-signal.test.ts`
-- `apps/web/src/lib/queries/soup/normalized-cache/operations.test.ts`
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

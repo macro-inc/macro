@@ -16,7 +16,7 @@ paths:
   - "js/app/packages/core/component/LexicalMarkdown/plugins/shared/removeNodeAndRestoreSelection.test.ts"
   - "js/app/packages/core/component/LexicalMarkdown/plugins/shared/removeNodeAndRestoreSelection.ts"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(md): fix selection after programmatic block node delete
@@ -25,16 +25,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Deleting a code block or another embedded markdown block through its UI could leave the caret out of position.
 
 ## Root cause
 
-_not recorded_
+The decorator and accessory handlers removed nodes directly without reanchoring selection.
 
 ## Fix
 
-- **fix: keep caret aligned after deleting code blocks**
-- **fix(md): fix selection after programmit block node delete**
+Add `removeNodeAndRestoreSelection` and use it in the embedded block delete handlers. Route code box deletion through `deleteCodeNode.ts` so the shared helper can put the caret on a surviving node boundary.
 
 ## How it was found
 
@@ -42,11 +41,8 @@ _not recorded_
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `js/app/packages/core/component/LexicalMarkdown/plugins/code/deleteCodeNode.test.ts`
-- `js/app/packages/core/component/LexicalMarkdown/plugins/shared/removeNodeAndRestoreSelection.test.ts`
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

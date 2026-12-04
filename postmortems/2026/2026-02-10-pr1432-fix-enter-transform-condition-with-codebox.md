@@ -7,7 +7,7 @@ crates: []
 paths:
   - "js/app/packages/core/component/LexicalMarkdown/plugins/markdown-shortcuts/markdownShortcutsPlugin.ts"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(md): fix enter transform condition with codebox + linebreak
@@ -16,15 +16,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Pressing Enter could trigger the markdown code block transform from a node later in the paragraph.
 
 ## Root cause
 
-_not recorded_
+The Enter handler in `registerMarkdownShortcutsPlugins` did not require the current node to be the parent's first child.
 
 ## Fix
 
-_not recorded_
+Skip the transform when `parent.getFirstChild() !== node` in `markdownShortcutsPlugin.ts`. This limits the Enter transform to a marker at the start of the parent.
 
 ## How it was found
 
@@ -32,8 +32,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

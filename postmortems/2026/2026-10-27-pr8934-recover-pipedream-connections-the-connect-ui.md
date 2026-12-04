@@ -53,7 +53,7 @@ paths:
   - "packages/sdk/src/coverage/skipped.ts"
   - "services/agent_harness_service/src/cognition/api/swagger.rs"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(connectors): recover Pipedream connections the Connect UI never reports
@@ -62,47 +62,24 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Connecting an app could close the Connect flow without saving the connection. Native users could also have to click a separate return link after success.
 
 ## Root cause
 
-Connecting a Pipedream app often ends with nothing saved, on web and native.
-
-- Pipedream's hosted Connect UI runs OAuth in a popup and waits for that popup
-  to message back. When a provider's pages sever the popup's opener, the popup
-  closes and Connect returns to its start screen without posting `success`.
-  Pipedream still creates the account (our webhook logs `CONNECTION_SUCCESS`),
-  but the client only sees `close` and never registers it. Apps on Pipedream's
-  server-side relay list (Slack among them) are unaffected, so the failure looks
-  intermittent.
-- In the native apps, even a reported success only reached the app after the
-  user clicked **Return to Macro** on the browser handoff page.
-- The webhook logged Pipedream's payload verbatim, including the Connect token
-  and the account's name and external id.
+Some providers severed the OAuth popup's opener, preventing the Connect UI from sending success even after account creation. Native handoff waited for manual navigation.
 
 ## Fix
 
-```
-Connect UI ── success(account_id) ──▶ /pipedream/mcp/complete   (unchanged)
-          └── close (no success) ───▶ /pipedream/mcp/recover
-                                        list accounts for user + app
-                                        newest created ≤ 15 min ago, not stored
-                                        verify + store as /complete would
-                                      404 ─▶ 'closed'   200 ─▶ 'connected'
-```
+The `pipedream_mcp` service can recover a recent connection for the same user and app when the UI closes without success. The native bridge starts the callback automatically, and webhook logging omits the raw payload.
 
 ## How it was found
 
-_not recorded_
+Webhook success events were present for connections whose frontend received only a close event.
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `apps/web/src/lib/core/pipedream/connect-browser.test.ts`
-- `apps/web/src/lib/core/pipedream/connect-native.test.tsx`
-- `apps/web/src/lib/queries/pipedream-connectors.test.ts`
+`crates/pipedream_mcp/src/domain/service/connect/test.rs`, `crates/pipedream_mcp/src/outbound/api/test.rs`, and the web connect and query tests cover recovery and handoff.
 
 ## Prior art
 
-_not recorded_
+- [#8178](https://github.com/macro-inc/macro/pull/8178): Implemented native authorization through the browser.

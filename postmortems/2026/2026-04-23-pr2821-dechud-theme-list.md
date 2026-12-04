@@ -7,7 +7,7 @@ crates: []
 paths:
   - "js/app/packages/block-theme/components/ThemeList.tsx"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(ui): dechud theme list
@@ -24,7 +24,7 @@ _not recorded_
 
 ## Fix
 
-_not recorded_
+In `block-theme/components/ThemeList.tsx`, the theme list updates its backgrounds, row gaps, and item class construction. It still marks the current theme when it is saved.
 
 ## How it was found
 
@@ -32,8 +32,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

@@ -7,7 +7,7 @@ crates: []
 paths:
   - "js/app/tauri/src-tauri/gen/apple/app_iOS/Info.plist"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix[ios]: only allow portrait orientation
@@ -16,15 +16,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+The iOS app supported landscape rotation.
 
 ## Root cause
 
-_not recorded_
+`Info.plist` listed both landscape orientations under the supported interface orientations.
 
 ## Fix
 
-_not recorded_
+`app_iOS/Info.plist` removes the landscape-left and landscape-right declarations. The remaining orientation entries govern rotation.
 
 ## How it was found
 
@@ -32,8 +32,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

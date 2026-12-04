@@ -7,7 +7,7 @@ crates: []
 paths:
   - "rust/cloud-storage/authentication_service/src/api/user/get_user_link_exists.rs"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix: link_exists api call
@@ -16,15 +16,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+The link-exists endpoint could report false even when the account had an identity-provider link.
 
 ## Root cause
 
-_not recorded_
+`get_user_link_exists.rs` required a link's display name to match the email derived from the current user ID, although the provider can hold links under other addresses.
 
 ## Fix
 
-_not recorded_
+`handler` returns whether the queried link list is nonempty. It no longer filters that list by display name.
 
 ## How it was found
 
@@ -32,8 +32,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

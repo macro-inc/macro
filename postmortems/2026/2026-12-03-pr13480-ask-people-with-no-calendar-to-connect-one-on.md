@@ -10,7 +10,7 @@ paths:
   - "apps/web/src/lib/core/component/AI/component/tool/calendar/DraftComposer.tsx"
   - "docs/agent-guide/calendar.md"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(calendar): ask people with no calendar to connect one on agent drafts
@@ -19,15 +19,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+An agent calendar event draft told viewers to wait or choose another calendar even when they had no calendar available to choose.
 
 ## Root cause
 
-_not recorded_
+`CalendarDraftComposerContent` reused its requested-calendar-unavailable copy for viewers with no matching inbox, no writable calendars, and no first sync in progress.
 
 ## Fix
 
-An agent's event draft whose requested calendar matches none of the viewer's inboxes said "The requested calendar is unavailable. Wait for it to sync or choose another calendar." even to someone with no calendar they can write to, for whom nothing will sync and there is nothing to choose. The draft now says "Connect a calendar to create this event." beside its Connect calendar button when no inbox of theirs holds the requested calendar, none has a writable calendar, and none is still discovering its first calendars; every other case, including a first sync and an inbox that needs access, keeps its wording.
+Add `noCalendarToChoose` in `DraftComposer.tsx` and show Connect a calendar to create this event when all three conditions hold. Keep the first-sync and reconnect messages for those states.
 
 ## How it was found
 
@@ -35,10 +35,8 @@ _not recorded_
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `apps/web/src/lib/core/component/AI/component/tool/calendar/DraftComposer.test.tsx`
+`DraftComposer.test.tsx` checks connection guidance and preserves the wait and reconnect cases.
 
 ## Prior art
 
-_not recorded_
+None found.

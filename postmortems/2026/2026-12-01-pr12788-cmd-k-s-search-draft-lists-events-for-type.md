@@ -11,7 +11,7 @@ paths:
   - "apps/web/src/lib/queries/soup/graphql/first-page.goldens.json"
   - "docs/agent-guide/search.md"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(search): Cmd+K's search draft lists events for type:calendar alone
@@ -20,21 +20,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Entering only `type:calendar` in the Cmd+K search draft returned no calendar events.
 
 ## Root cause
 
-_not recorded_
+`embedded-search.ts` compiled the base and operators separately. The base pinned the unnamed calendar leg to the nil ID before the two trees were combined.
 
 ## Fix
 
-The draft compiled its base query (the Search preset) and the operators' query separately, then ANDed the two trees. Compiling shuts every target a query names no id for. The base names no calendar event, so its calendar leg was pinned to the nil id and no operator could open it again.
-
-The draft now joins the operators' query to the base before compiling, then adds the tag tree. The Search view's feed and phone search's `mobileSearchBrowseInput` already use this composition. With the calendar seed that excludes the nil id, the calendar leg opens for `type:calendar` alone and for `type:calendar` beside another `type:`. A tag beside it still leaves events out, as on the other surfaces.
-
-The base is now read each time the draft builds a request, instead of once when the module loads. While the calendar search flag is off, the Search preset shuts calendar events. That flag comes from PostHog and can load after the module, so a base read at load kept events shut for the whole session.
-
-The flag read is not reactive, so a flag that loads late applies from the next change to the typed operators. Phone search reads its preset the same way.
+Merge the operators into the base before compiling and add the tag tree afterward. Read the base at request time so it follows loaded flags.
 
 ## How it was found
 
@@ -42,10 +36,8 @@ _not recorded_
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `apps/web/src/features/next-soup/queries/embedded-search.test.ts`
+`embedded-search.test.ts` checks that a calendar-only draft returns only calendar events.
 
 ## Prior art
 
-_not recorded_
+None found.

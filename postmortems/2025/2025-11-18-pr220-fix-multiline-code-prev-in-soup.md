@@ -11,7 +11,7 @@ paths:
   - "js/app/packages/core/component/LexicalMarkdown/theme.ts"
   - "js/app/packages/macro-entity/src/components/EntityWithEverything.tsx"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(soup): fix multiline code prev in soup
@@ -20,15 +20,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Multiline code rendered poorly in Soup message previews.
 
 ## Root cause
 
-_not recorded_
+The last-message preview in `EntityWithEverything.tsx` allowed multiple lines, and `styles.css` applied a negative accessory offset to all static code boxes, including those without accessories.
 
 ## Fix
 
-_not recorded_
+The row renders last-message markdown in single-line mode and vertically centers preview content. The list theme in `theme.ts` tightens code padding, and `styles.css` limits the negative offset to code boxes with accessories.
 
 ## How it was found
 
@@ -36,8 +36,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

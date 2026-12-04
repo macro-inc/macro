@@ -12,7 +12,7 @@ paths:
   - "js/app/packages/core/component/BlockContainer.tsx"
   - "js/app/packages/queries/channel/channel.ts"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix: Add more suspense boundaries
@@ -21,16 +21,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+The channel could encounter a missing scope ID when reading its hotkey scope.
 
 ## Root cause
 
-_not recorded_
+In `core/component/BlockContainer.tsx`, the hotkey scope was registered after code that could access it from the channel.
 
 ## Fix
 
-- Adds additional suspense boundaries around elements in `Layout`. Also, adds a `Suspense` around the elements in channel `Block`. 
-- Reorders usage of `useHotkeyDOMScope` to fix error with missing scopeId when trying to access it in `Channel.tsx`
+Move `useHotkeyDOMScope` and `setHotkeyScope` earlier in `BlockContainer.tsx`. Add Suspense boundaries around app layout controls and block content, including in the channel block.
 
 ## How it was found
 
@@ -38,8 +37,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

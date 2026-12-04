@@ -13,7 +13,7 @@ paths:
   - "apps/web/src/features/agent-session-activity/views/agent-activity-section.tsx"
   - "apps/web/src/lib/i18n/locales/en/agent-work.ts"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(agents): remove the hover copy-link button from agent activity rows
@@ -22,19 +22,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Hovering a row in agent session activity showed a copy-link button over the timestamp and text.
 
 ## Root cause
 
-In the agent session's activity panel, each row showed a copy-link button only on hover, and it covered the row's time and text.
+`ActivityRow` rendered the action on hover and hid the time to make room for it.
 
 ## Fix
 
-- Remove the button, its handler, and the `agentWork.copyLink` string.
-- Keep the row's time visible on hover (it was hidden to make room for the button).
-- Drop the now-unused `useCopyLink` mocks and stubs in the tests.
-
-Macro agent session: https://macro.com/app/agent/cb0f8e4d-e4b2-59ac-8805-3c65a7524a8e
+Remove the copy action and handler from `activity-row.tsx` and `agent-activity-section.tsx`. Keep the timestamp visible during hover and remove unused text and mocks.
 
 ## How it was found
 
@@ -42,12 +38,8 @@ _not recorded_
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `apps/web/src/features/agent-session-activity/browser-test/stubs.tsx`
-- `apps/web/src/features/agent-session-activity/browser-test/vite.config.ts`
-- `apps/web/src/features/agent-session-activity/views/agent-activity-section.test.tsx`
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

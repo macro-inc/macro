@@ -8,7 +8,7 @@ crates:
 paths:
   - "apps/web/src/features/email-compose/components/email-schedule-summary.tsx"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(email): match the scheduled-send Cancel button to other app buttons
@@ -17,15 +17,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+The scheduled-send Cancel button used a smaller, accented style in both the bar and mobile schedule summary.
 
 ## Root cause
 
-_not recorded_
+In `email-schedule-summary.tsx`, `ScheduleSummaryAction` selected the accent variant and extra-small size.
 
 ## Fix
 
-The Cancel button in the scheduled-send bar used the `xs` size and `accent` variant, so its bold white label sat on 4px of padding in a 20px pill. It now uses the default variant at `sm` (24px tall, 8px padding, muted medium-weight label that brightens on hover), like the app's other Cancel buttons. The mobile toolbar's schedule summary shares the button and picks up the same change.
+Use the default variant and the small size. Both scheduled-send surfaces share the updated control.
 
 ## How it was found
 
@@ -33,8 +33,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+- [#6708](https://github.com/macro-inc/macro/pull/6708): Introduced scheduled email submission and management controls.

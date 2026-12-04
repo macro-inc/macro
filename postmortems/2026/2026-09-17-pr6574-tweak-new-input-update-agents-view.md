@@ -23,7 +23,7 @@ paths:
   - "apps/web/src/lib/core/component/AI/component/message/EmptyChatState.tsx"
   - "docs/AGENT_GUIDE/ai-chat.md"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(agents/app views): tweak new input, update agents view
@@ -40,7 +40,7 @@ _not recorded_
 
 ## Fix
 
-_not recorded_
+`ChatComposer.tsx` measures the editor layout and uses the shared composer layout utility. `AgentSessionPane.tsx` integrates session commands and the side panel, while `Topbar.tsx` adopts the split panel primitives.
 
 ## How it was found
 
@@ -48,13 +48,8 @@ _not recorded_
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `apps/web/src/features/agents-view/components/ChatComposer.test.tsx`
-- `apps/web/src/features/agents-view/components/ModelSelector.test.tsx`
-- `apps/web/src/features/agents-view/components/Topbar.test.tsx`
-- `apps/web/src/features/block-agent/ui/AgentInput.test.tsx`
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

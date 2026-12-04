@@ -9,7 +9,7 @@ paths:
   - "js/app/packages/app/component/next-soup/soup-view/soup-view.tsx"
   - "js/app/packages/app/component/next-soup/utils.ts"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(inbox): activate target message on channel notification click
@@ -18,15 +18,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Clicking a channel notification in the new inbox opened the channel without highlighting the clicked message.
 
 ## Root cause
 
-_not recorded_
+The preview navigation only targeted message and thread entities. A channel entity driven by a notification did not provide a target through that path.
 
 ## Fix
 
-The new soup-view inbox opened the channel on a notification click but never highlighted the clicked message the way the old inbox did. This derives the target message from the driving notification (channel sends, replies, and mentions) and drives the channel block's target controller in both the preview and split paths, re-activating the target on every click.
+Resolve the message and thread from the channel entity or its notification in `next-soup/utils.ts`. Use `navigateChannelEntityToTarget` from `PreviewPanel.tsx` and `soup-view.tsx` to reactivate the target on each click.
 
 ## How it was found
 
@@ -34,8 +34,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

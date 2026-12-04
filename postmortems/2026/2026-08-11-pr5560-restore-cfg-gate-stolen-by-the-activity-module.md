@@ -14,7 +14,7 @@ paths:
   - "crates/chat/src/domain.rs"
   - "crates/projects/src/domain.rs"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(activity): restore cfg gate stolen by the activity module insertion
@@ -27,11 +27,11 @@ _not recorded_
 
 ## Root cause
 
-_not recorded_
+In `crates/projects/src/domain.rs`, `#[cfg(feature = "service")]` had attached to `activity` instead of `entity_mutation`.
 
 ## Fix
 
-_not recorded_
+`crates/projects/src/domain.rs` puts the service gate back on `entity_mutation`. The call, channel, and chat module files also return Kafka documentation comments to the event modules they describe.
 
 ## How it was found
 
@@ -39,8 +39,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

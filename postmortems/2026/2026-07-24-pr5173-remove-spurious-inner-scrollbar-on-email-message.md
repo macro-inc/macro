@@ -8,7 +8,7 @@ crates:
 paths:
   - "apps/web/src/features/block-email/component/EmailMessageBody.tsx"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(email): remove spurious inner scrollbar on email message bodies
@@ -17,19 +17,15 @@ source: backfilled
 
 ## Symptom
 
-Some emails render with their own vertical scrollbar inside the message body, separate from the thread scroll.
-
-The fit-to-width scaling effect in `EmailMessageBody.tsx` (added in #2146) sets `overflow: auto` on the shadow-DOM message wrapper whenever the content **doesn't** need to be zoomed down — i.e. on every normal-width email. That's usually invisible, but any hidden overflow inside the email turns it into a real scrollbar.
-
-Trigger case: emails sent via Streak end with a tracking-pixel div styled `max-height: 1px` containing a hidden `ᐧ` character. The character's line box overflows the 1px-tall div, and with `overflow: auto` on the wrapper those ~15px of spill-over become scrollable overflow — the whole message grows a near-full-height scrollbar with a few pixels of scroll range.
+Some email bodies showed a second vertical scrollbar inside the thread scroll area.
 
 ## Root cause
 
-_not recorded_
+The fit-to-width effect in `EmailMessageBody.tsx` set `overflow: auto` on messages that already fit. Hidden overflow inside the HTML could then become a separate scroll area.
 
 ## Fix
 
-Don't touch `overflow` when the content already fits the container. The wide-email zoom path is unchanged, and `overflow` is still reset before each re-measure (and by `clearScale`).
+The fitting branch keeps the wrapper's existing overflow styling when no scaling is needed. The width measurement and wide-message scaling still handle messages that need to shrink.
 
 ## How it was found
 
@@ -37,8 +33,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+- [#2146](https://github.com/macro-inc/macro/pull/2146): Added the fit-to-width effect whose overflow setting produced the inner scrollbar.

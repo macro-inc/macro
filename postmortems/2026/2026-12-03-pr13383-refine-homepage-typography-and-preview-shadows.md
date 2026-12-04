@@ -13,7 +13,7 @@ paths:
   - "apps/marketing/src/features/marketing/components/product-feature-section.css"
   - "apps/marketing/src/features/setup/Homepage.tsx"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(marketing): refine homepage typography and preview shadows
@@ -22,17 +22,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Homepage text was difficult to read on phones, and actions on dark screenshot previews were hard to distinguish.
 
 ## Root cause
 
-Improve homepage readability on phones and distinguish preview actions on dark screenshots.
+The hero used tight mobile typography, the founder letter defined separate prose styles, and the preview controls had a lighter shadow.
 
 ## Fix
 
-- Allow the hero description to wrap naturally and increase mobile headline line height.
-- Match the founder letter’s typography and link underline to the product introduction.
-- Deepen shadows on dark screenshot controls.
+Increase mobile hero line height and let the description wrap naturally. Share introduction typography with the founder letter and deepen controls' shadows in `homepage-screen.css`.
 
 ## How it was found
 
@@ -40,8 +38,9 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+- [#12103](https://github.com/macro-inc/macro/pull/12103): Previously adjusted website text wrapping and mobile prose widths.
+- [#12230](https://github.com/macro-inc/macro/pull/12230): Refined the palette and screenshot control styling.

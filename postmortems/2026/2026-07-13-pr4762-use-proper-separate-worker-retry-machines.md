@@ -15,7 +15,7 @@ paths:
   - "services/ai-editing-worker/src/endpoints/edit.ts"
   - "services/ai-editing-worker/src/run-edit.ts"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix: use proper separate worker retry machines
@@ -28,11 +28,11 @@ _not recorded_
 
 ## Root cause
 
-_not recorded_
+The AI editing worker passed the same coding model instance into multiple child agents.
 
 ## Fix
 
-_not recorded_
+Pass factories through `run-edit.ts`, the supervisor, and the tool dispatcher so each child can create a coding model when it starts. Simplify the worker model configuration supplied by `editing_worker_client.rs`.
 
 ## How it was found
 
@@ -40,11 +40,8 @@ _not recorded_
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `services/ai-editing-worker/src/ai-editing/agents/supervisor.test.ts`
-- `services/ai-editing-worker/src/ai-editing/tools/dispatch.test.ts`
+Update model injection in `services/ai-editing-worker/src/ai-editing/agents/supervisor.test.ts` and `tools/dispatch.test.ts`.
 
 ## Prior art
 
-_not recorded_
+None found.

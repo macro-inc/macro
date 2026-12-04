@@ -12,7 +12,7 @@ paths:
   - "apps/web/src/features/notifications-inbox/browser-test/notifications-view.tsx"
   - "apps/web/src/features/notifications-inbox/browser-test/reaction-avatar.browser.e2e.ts"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(notifications): show the newest sender's avatar when an inbox row updates
@@ -21,22 +21,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+A mounted notification row could show the latest reactor's name with the previous sender's avatar.
 
 ## Root cause
 
-When someone reacted to a message on a Notifications inbox row that was already on screen, the row named the new reactor but kept showing the previous sender's avatar. A row stays mounted while its newest notification, and so its sender, changes; the avatar did not follow.
+`NotificationSenderIcon` used a non-keyed `Match`. Its child stayed mounted while a sender remained present, even when the sender changed.
 
 ## Fix
 
-`NotificationSenderIcon` drew the single sender from a non-keyed `<Match>`, whose function child runs once while its condition stays truthy. A change from one sender to another (both truthy) never reached the `UserIcon`. The `<Match>` is now keyed, so it redraws when the sender changes, and the sender list keeps its identity while it names the same senders, so a newer notification from the same person leaves the avatar mounted.
-
-```
-row's newest notification:  teammate ──▶ new reactor
-name   (describeInboxCard)  teammate ──▶ new reactor
-avatar (before)             teammate ──▶ teammate     ✗
-avatar (after)              teammate ──▶ new reactor
-```
+The sender match is keyed on the sender identity, and the sender list is stabilized when it represents the same identities. A changed sender now reaches the icon.
 
 ## How it was found
 
@@ -44,12 +37,8 @@ _not recorded_
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `apps/web/src/features/entity/tests/notification-sender-icon.test.tsx`
-- `apps/web/src/features/notifications-inbox/browser-test/notifications-view.tsx`
-- `apps/web/src/features/notifications-inbox/browser-test/reaction-avatar.browser.e2e.ts`
+`apps/web/src/features/entity/tests/notification-sender-icon.test.tsx` and the notifications inbox's `reaction-avatar.browser.e2e.ts` cover changes to an already visible row.
 
 ## Prior art
 
-_not recorded_
+None found.

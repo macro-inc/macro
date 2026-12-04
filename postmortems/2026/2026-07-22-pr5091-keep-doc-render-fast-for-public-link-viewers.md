@@ -13,7 +13,7 @@ paths:
   - "apps/web/src/lib/queries/client.ts"
   - "apps/web/src/lib/queries/properties/tags.ts"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(tags): keep doc render fast for public-link viewers
@@ -22,15 +22,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Public-link documents containing tag mentions could take about a minute to render for signed-out viewers.
 
 ## Root cause
 
-_not recorded_
+Tag mentions attempted to provision tags without edit access. The rejected tags query then caused a Suspense remount and refetch loop.
 
 ## Fix
 
-Public-link docs with embedded tag-mention links took ~1 min to render for unauthenticated viewers: each mention fired an `ensureTagSet` 401 and the erroring tags query drove a Suspense remount/refetch loop that starved doc render. Viewers no longer provision/apply tags, `useTagsQuery` is auth-gated with `placeholderData` so it never suspense-loops (degrading to "Tags unavailable"), 401/403 aren't retried, and the tag-setup toast is suppressed on auth failure. Verified in an unauthenticated context: doc paints immediately, no loop, no toast.
+Guard tag application on edit permission in the Markdown body and title editors. Gate `useTagsQuery` on authentication, use placeholder data and show a tags-unavailable state from `EntityPropertiesSection.tsx` when the query errors.
 
 ## How it was found
 
@@ -38,8 +38,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

@@ -12,7 +12,7 @@ paths:
   - "apps/web/src/components/app/Layout.tsx"
   - "apps/web/tests/email-e2e/link-first-inbox.spec.ts"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(onboarding): set up a new user's first inbox before onboarding
@@ -21,39 +21,24 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+First-time users returning directly to the app from SSO could enter onboarding without the inbox they had just signed in with.
 
 ## Root cause
 
-A first-time user who arrives in the app without going through a login screen (single sign-on that returns straight to `/app`) relies on the app chrome to set up their first inbox. The same chrome also sends first-time web users on to `/onboarding`, which renders outside the chrome.
-
-Those were two separate effects. When the user's info arrived, the redirect could run first; its navigation runs as a router transition, and the inbox-setup effect queued behind it was disposed along with the chrome before it ran. No `POST /email/init` was sent. Phone browsers used to skip the redirect, so the setup still ran for them. Now that phone browsers take onboarding as well, the email browser suite's phone sign-up test fails on `main`. The same ordering already affected desktop browsers. Users in either case reach onboarding's email step with no inbox connected, and are asked to connect the account they just signed up with (another consent) or skip it.
+The chrome ran inbox initialization and onboarding redirect in separate effects. Navigation could unmount the initializer before `POST /email/init` ran.
 
 ## Fix
 
-One first-run effect in the app chrome now does the work in order:
-
-```
-user info ready, onboarding not done
-  ├─ agent ──────────────► /agent-setup
-  └─ otherwise ──► start email sync (once per user)
-                   ├─ native app ─► stay (no redirect, as before)
-                   └─ web ────────► /onboarding?next=…
-```
-
-Email sync is started before the navigation, in the same effect, so nothing it depends on can be torn down first. The request itself is not tied to the chrome's lifetime once it has started.
+`FirstRunSetup.ts` sequences inbox initialization before the onboarding redirect in one effect. `Layout.tsx` uses that shared setup path.
 
 ## How it was found
 
-_not recorded_
+The phone browser sign-up test failed after mobile browsers began taking the onboarding redirect.
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `apps/web/src/components/app/FirstRunSetup.test.ts`
-- `apps/web/tests/email-e2e/link-first-inbox.spec.ts`
+`apps/web/src/components/app/FirstRunSetup.test.ts` and `apps/web/tests/email-e2e/link-first-inbox.spec.ts` cover initialization and navigation order.
 
 ## Prior art
 
-_not recorded_
+None found.

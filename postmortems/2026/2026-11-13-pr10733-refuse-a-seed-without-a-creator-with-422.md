@@ -11,7 +11,7 @@ paths:
   - "crates/agent_git/src/domain/service/test.rs"
   - "crates/agent_git/src/inbound/http.rs"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(agent-git): refuse a seed without a creator with 422
@@ -20,26 +20,24 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+The internal agent repository creation endpoint returned a generic 500 when a persona seed lacked a creator.
 
 ## Root cause
 
-`POST /agent-git/internal/repos` with a persona seed that has no creator returned 500 "internal error" and logged `agent git request failed`, so a caller's mistake looked like a server failure. Found while debugging agent teammate invites on dev.
+The agent Git service mapped `RenderError::MissingCreator` to an internal template failure.
 
 ## Fix
 
-A new `AgentGitError::MissingCreator`, returned for `RenderError::MissingCreator` and mapped to 422. Other template render failures stay internal. Covered by a service test.
-
-🤖 Generated with [Claude Code](https://claude.com/claude-code)
+`agent_git/src/domain/service.rs` maps the render result to `AgentGitError::MissingCreator`. `inbound/http.rs` reports that caller error as 422.
 
 ## How it was found
 
-_not recorded_
+The failure appeared while debugging teammate invites in development.
 
 ## Prevention
 
-_not recorded_
+`agent_git/src/domain/service/test.rs` covers a seed without a creator.
 
 ## Prior art
 
-_not recorded_
+None found.

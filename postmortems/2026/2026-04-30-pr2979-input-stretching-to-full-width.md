@@ -7,7 +7,7 @@ crates: []
 paths:
   - "js/app/packages/channel/Input/ChannelInput.tsx"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(channels): input stretching to full width
@@ -16,15 +16,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+The channel input stretched to full width.
 
 ## Root cause
 
-_not recorded_
+`ChannelInput.tsx` rendered `Input.Root` inside the depth-two `Panel`.
 
 ## Fix
 
-_not recorded_
+`ChannelInput` places `Panel` inside `Input.Root`. The input root becomes the outer layout element.
 
 ## How it was found
 
@@ -32,8 +32,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

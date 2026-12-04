@@ -9,7 +9,7 @@ paths:
   - ".env-localdev.enc"
   - "rust/cloud-storage/email_service/justfile"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(email): Add gmail ops queue to sops/justfile
@@ -18,15 +18,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Local email-service setup lacked the operations and retry queues.
 
 ## Root cause
 
-_not recorded_
+The local environment files and the queue setup targets in `email_service/justfile` omitted both queue entries.
 
 ## Fix
 
-_not recorded_
+Add `GMAIL_OPS_QUEUE` and `GMAIL_OPS_RETRY_QUEUE` to both encrypted local environments. Add the matching queues to the local create and purge recipes.
 
 ## How it was found
 
@@ -34,8 +34,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

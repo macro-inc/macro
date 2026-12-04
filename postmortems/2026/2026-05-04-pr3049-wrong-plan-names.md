@@ -7,7 +7,7 @@ crates: []
 paths:
   - "js/app/packages/app/component/settings/Team.tsx"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(teams): Wrong plan names
@@ -16,15 +16,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Team Settings showed internal tier names where users expected numbered plan levels.
 
 ## Root cause
 
-_not recorded_
+`TierOption` values in `settings/Team.tsx` used the internal names as their display labels and had no descriptions.
 
 ## Fix
 
-This PR fixes the use of "Haiku", "Sonnet", and "Opus" as the plan names for team user tiers and also adds a description to them
+Label the existing tier values Level 1 through Level 3. Derive each description from the plan's agent, tool-call, and storage features and display it in `TierSelect`.
 
 ## How it was found
 
@@ -32,8 +32,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

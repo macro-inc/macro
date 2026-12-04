@@ -7,7 +7,7 @@ crates: []
 paths:
   - "js/app/packages/app/component/next-soup/soup-view/soup-view-context.tsx"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(soup): groups initialized with placeholder data causes incorrect items to show
@@ -16,15 +16,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+The list could initialize its group queries with stale placeholder groups.
 
 ## Root cause
 
-_not recorded_
+In `soup-view-context.tsx`, `SoupViewContextProvider` read groups from `itemsQuery.data` without checking whether the response was placeholder data.
 
 ## Fix
 
-_not recorded_
+Return early while `itemsQuery.isPlaceholderData` is true. Group initialization now waits for data from the active query.
 
 ## How it was found
 
@@ -32,8 +32,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

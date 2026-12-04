@@ -8,7 +8,7 @@ paths:
   - "js/app/packages/block-md/component/TitleEditor.tsx"
   - "js/app/packages/property/src/editors/selectors/PropertyEntitySelector.tsx"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(properties): menu style alignment, fix(md): reduce debounce time for rename mutation
@@ -17,15 +17,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Markdown title changes took two seconds to flush.
 
 ## Root cause
 
-_not recorded_
+`TitleEditor` configured `debouncedFlushRename` with a 2,000 ms delay.
 
 ## Fix
 
-https://macro.com/app/task/019e8aa3-7ef1-7692-800a-a117e5f9598e
+`TitleEditor.tsx` reduces the delay to 400 ms. `PropertyEntitySelector.tsx` also makes the menu's non-shrinking item wrapper a flex container.
 
 ## How it was found
 
@@ -33,8 +33,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

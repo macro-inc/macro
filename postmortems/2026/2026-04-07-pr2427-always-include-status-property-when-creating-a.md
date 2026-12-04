@@ -7,7 +7,7 @@ crates: []
 paths:
   - "js/app/packages/core/util/create.ts"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix: always include status property when creating a task
@@ -16,15 +16,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+A newly created task could have no status when the caller supplied none.
 
 ## Root cause
 
-_not recorded_
+In `core/util/create.ts`, `createTask` forwarded the caller's property values without filling in a status.
 
 ## Fix
 
-_not recorded_
+Check for `SYSTEM_PROPERTY_IDS.STATUS` in the supplied values. Add the Not Started option when the status is absent and preserve existing properties.
 
 ## How it was found
 
@@ -32,8 +32,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

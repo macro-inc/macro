@@ -19,7 +19,7 @@ paths:
   - "crates/properties/src/inbound/toolset/get_entity_properties.rs"
   - "crates/properties/src/inbound/toolset/test.rs"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(ai-tools): accept email targets and surface tool argument errors
@@ -28,30 +28,24 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+An assistant could list email threads but repeatedly fail to apply tags to them.
 
 ## Root cause
 
-_not recorded_
+`ListEntities` emitted `email`, while the property tool enums accepted `thread` and hid the rejected value behind a generic argument error.
 
 ## Fix
 
-Two changes, one at each layer of the failure.
-
-In the properties toolset, `ToolPropertyTargetEntityType::Thread` and `ToolEntityType::Thread` gain `#[serde(alias = "email", alias = "email_thread")]`. `thread` stays the canonical spelling in the schema so existing prompts and the `entity_ref` enum are unchanged; the alias just makes the spelling every listing and search tool already emits succeed. The enum's doc comment now says that tasks are targeted as `document` and email threads (type `email` in ListEntities and search results) as `thread`. That doc comment is the only description that reaches the schema: `entity_type` fields are a `$ref` to the enum, so schemars drops field-level descriptions, and documenting individual variants would turn the inline enum into a named `oneOf`. The generated tool types in `apps/web` and the docs tool reference pages are regenerated to match. The notification tool already used the same alias for its `EmailThread` variant, so this follows existing precedent.
-
-In `ai_toolset`, `ToolSetError::Deserialization` now renders as `error deserializing tool call (possible hallucination): <serde detail>`. The in-app agent dispatches through `DynToolSetAdapter`, which turns this error's `Display` into the tool result the model reads, so the model now sees `unknown variant email, expected one of ...` and can fix the call. The MCP server already forwarded the inner serde error, so its behavior is unchanged.
+The property tool enums accept `email` and `email_thread` as aliases for `thread`. `ai_toolset` includes the deserialization detail in the argument error so a caller can identify the rejected field or value.
 
 ## How it was found
 
-_not recorded_
+The PR body records inspecting tool calls after an inbox-tagging request repeatedly failed.
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `crates/agent/src/test/agent_loop/test_tool.rs`
+`properties/src/inbound/toolset/test.rs` covers the aliases, `ai_toolset/src/toolset/types/test.rs` checks the error detail, and `agent/src/test/agent_loop/test_tool.rs` checks the emitted argument error.
 
 ## Prior art
 
-_not recorded_
+None found.

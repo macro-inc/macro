@@ -15,7 +15,7 @@ paths:
   - "js/app/packages/block-unknown/component/Block.tsx"
   - "js/app/packages/block-video/component/Block.tsx"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(blocks): move modal-provider inside of main block div for all blocks
@@ -32,7 +32,9 @@ _not recorded_
 
 ## Fix
 
-_not recorded_
+The affected block components under `js/app/packages/` move `ModalsProvider` inside each
+block's outer container. The provider and its children now sit within the block's root
+element.
 
 ## How it was found
 
@@ -40,8 +42,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

@@ -23,7 +23,7 @@ paths:
   - "nix/macro-box/_vm-test.nix"
   - "nix/macro-box/files/agent-browser"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(macro-box): browse directly silently, show the network in the Computer pane
@@ -32,26 +32,19 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+A teammate could stop browsing when the direct-network fallback opened a status page. An
+exhausted proxy pool also logged repeated errors.
 
 ## Root cause
 
-When a teammate's browser fell back to its computer's own address (no residential proxy free, Macro unreachable, or a failed proxy), it opened a local "Browsing directly" page as its first tab. The agent read that page as an instruction to wait for a proxy, and stopped browsing. Proxy state must never show in the agent's browser: an empty or failing pool means browsing directly, silently.
-
-An empty or exhausted pool is expected, yet every round on every replica logged it as an error.
+The launcher inserted a local status page into the browser, where the agent interpreted
+it as an instruction, and the pool logged exhaustion on every round.
 
 ## Fix
 
-- The direct browser opens no page of its own and starts the way Chrome normally does. The `browsingDirectlyPages` derivation and the launcher's pages argument are gone. The guest journal and Macro's `direct` events still record why.
-- The teammate panel's Computer pane shows a Network row: "Residential (US)", or "Direct" with the reason. It is built from the browser network events and visible to team owners and admins.
-- The pool's state (`PoolState::of`: healthy, running low, exhausted, line not served) is logged once per replica when it changes, instead of every round:
-  - exhausted and running low are warnings;
-  - only "line not served", which is a defect, stays an error;
-  - the round span records `pool_state`, `free` and `waiting_asking`.
-  The exhausted monitor now reads the warning.
-- The VM test checks that a direct browser opens no `file://` or "Browsing directly" tab. Its helper now waits for the current browser to have started direct before checking it.
-
-The macro-box VM test is rerunning on the final commit. The previous run failed only in the test's own timing, which the last commit fixes. The result follows in a comment.
+`nix/macro-box/files/agent-browser` and `_agent.nix` launch the direct browser without
+the status page. The teammate Computer pane shows the current network from oversight
+events, and `crates/team_agents/src/domain/browser_proxies.rs` logs pool state changes.
 
 ## How it was found
 
@@ -59,11 +52,11 @@ _not recorded_
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `apps/web/src/features/teammate-sidebar/core/browser-network.test.ts`
-- `nix/macro-box/_vm-test.nix`
+`nix/macro-box/_vm-test.nix` checks that direct browsing opens without the status tab.
+`apps/web/src/features/teammate-sidebar/core/browser-network.test.ts` and
+`crates/team_agents/src/domain/browser_proxies/test.rs` cover network display and pool
+state.
 
 ## Prior art
 
-_not recorded_
+None found.

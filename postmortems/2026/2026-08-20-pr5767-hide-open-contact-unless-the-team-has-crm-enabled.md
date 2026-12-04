@@ -9,7 +9,7 @@ paths:
   - "apps/web/src/lib/core/component/UserTooltip.test.tsx"
   - "apps/web/src/lib/core/component/UserTooltip.tsx"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(crm): hide Open contact unless the team has CRM enabled
@@ -18,24 +18,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+A user could see Open contact in a hover card even when their team had CRM disabled.
 
 ## Root cause
 
-_not recorded_
+`UserTooltip` did not also require CRM enablement for the current team.
 
 ## Fix
 
-The hover-card **Open contact** action now requires both the `enable-crm` flag and `team.crm_enabled`.
-
-The team query is read inside a local `Suspense` so only that button waits, not the whole tooltip.
-
-[CRM enabled](/opt/cursor/artifacts/open_contact_visible_crm_enabled.mp4)
-[CRM disabled](/opt/cursor/artifacts/open_contact_hidden_crm_disabled.mp4)
-
-
-
-<div><a href="https://cursor.com/agents/bc-2367abc8-7765-4f96-bccb-370ba9c63dd2?cursor_ref=pr_footer&cursor_cta=open_in_web"><picture><source media="(prefers-color-scheme: dark)" srcset="https://cursor.com/assets/images/open-in-web-dark.png"><source media="(prefers-color-scheme: light)" srcset="https://cursor.com/assets/images/open-in-web-light.png"></picture></a>&nbsp;<a href="https://cursor.com/background-agent?bcId=bc-2367abc8-7765-4f96-bccb-370ba9c63dd2&cursor_ref=pr_footer&cursor_cta=open_in_cursor"><picture><source media="(prefers-color-scheme: dark)" srcset="https://cursor.com/assets/images/open-in-cursor-dark.png"><source media="(prefers-color-scheme: light)" srcset="https://cursor.com/assets/images/open-in-cursor-light.png"></picture></a>&nbsp;</div>
+`UserTooltip.tsx` gates the action on the feature flag and `team.crm_enabled`. A local Suspense boundary limits the team-query wait to that action.
 
 ## How it was found
 
@@ -43,10 +34,8 @@ _not recorded_
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `apps/web/src/lib/core/component/UserTooltip.test.tsx`
+`apps/web/src/lib/core/component/UserTooltip.test.tsx` covers a disabled flag, disabled team CRM, and no team.
 
 ## Prior art
 
-_not recorded_
+None found.

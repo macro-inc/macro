@@ -10,7 +10,7 @@ paths:
   - "js/app/packages/app/component/interactive-onboarding/MobileWebWelcome.tsx"
   - "js/app/packages/app/component/interactive-onboarding/lessons/welcome.tsx"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix[mobile]: first page splash nits
@@ -19,18 +19,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+The first onboarding screen had incorrect height and excess padding on mobile.
 
 ## Root cause
 
-_not recorded_
+`Root.tsx` set the route wrapper to `h-dvh`, and `InteractiveOnboarding.tsx` used the same padding at all widths.
 
 ## Fix
 
-- **em dash not en dash**
-- **fix height on mobile**
-- **better padding on mobile**
-- **better styling**
+`Root.tsx` uses the parent height for the route wrapper, and `InteractiveOnboarding.tsx` reduces padding at small widths. `MobileWebWelcome.tsx` and `lessons/welcome.tsx` also update the welcome copy's punctuation and styling.
 
 ## How it was found
 
@@ -38,8 +35,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

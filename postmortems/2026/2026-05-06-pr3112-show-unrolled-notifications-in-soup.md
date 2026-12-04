@@ -7,7 +7,7 @@ crates: []
 paths:
   - "js/app/packages/app/component/next-soup/soup-view/soup-view.tsx"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(soup): show unrolled notifications in soup
@@ -16,15 +16,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Unrolled notifications were missing in Soup's Inbox.
 
 ## Root cause
 
-_not recorded_
+The unrolling condition in `js/app/packages/app/component/next-soup/soup-view/soup-view.tsx` checked the Signal predicate.
 
 ## Fix
 
-_not recorded_
+Check the Inbox predicate in `SoupViewList`. Inbox now activates that notification rendering branch.
 
 ## How it was found
 
@@ -32,8 +32,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

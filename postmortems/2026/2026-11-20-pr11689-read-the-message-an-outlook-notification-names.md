@@ -51,7 +51,7 @@ paths:
   - "services/email_service/src/outlook_flags/test.rs"
   - "services/email_service/src/server.rs"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(email): read the message an Outlook notification names right away
@@ -60,21 +60,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+New Outlook mail could take minutes to appear after the provider notified the app.
 
 ## Root cause
 
-New Outlook mail reached the app minutes after Graph notified us. A notification for the `me/messages` subscription only woke every folder of its mailbox, and each folder then waited its turn in the claim line every Outlook folder of every mailbox shares on the sync loops. That line runs minutes long because the loops also poll every finished folder every two minutes. Message reads, on the other hand, take live work before import work and wait for nothing. Graph's notification already names the changed message (`resourceData.id`, an immutable id, since every Graph request asks for them), so the message can go straight to that faster queue.
+A message notification only woke mailbox folders, which waited behind the shared folder claim queue even though the notification included a specific message ID.
 
 ## Fix
 
-- The webhook parses `resourceData.id` into `WatchNotification::message`.
-- With `NotifiedMessageReads` on, `accept_notification` also queues that message as live reconciliation work in its existing transaction (`queue_notified_message`): one bounded `INSERT ... ON CONFLICT`, with `from_notification = true` and the notification's time and trace, so `outlook.notification_lag_ms` and the webhook's trace carry through.
-- The switch follows the PostHog service flag `enable-outlook-notified-message-reads`, which the API server reads once a minute through `outlook_flags::run`. The live-pass flag of the pubsub workers now reads through the same loop. A missing key or a failed read leaves the switch off.
-- A message read by id follows the folder delta's rules:
-  - Nothing is queued while any folder of the mailbox is in its import round. Its pages queue import work there, and a live read of an old, unstored message would raise a new-mail notification.
-  - A notified message in a folder the catalog does not list (hidden, or created since the last discovery) that is not stored settles as `unsynced` without being stored, since no folder page would list it. A stored one is read as its folder's page would read it.
-  - Everything else (drafts, junk, deleted items, attachments, contacts, notifications) is the same reconcile and projection path the delta's rows take.
+The Outlook webhook carries the message ID into `accept_notification`. With notified reads enabled, the transaction queues live reconciliation for that message and preserves the notification timing and trace.
 
 ## How it was found
 
@@ -82,8 +76,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+`services/email_service/src/api/outlook/test.rs` covers parsing, and `crates/email/src/outbound/mailbox_pg/test/notified_reads.rs` covers the queued read. The flag and sync worker tests are also updated.
 
 ## Prior art
 
-_not recorded_
+None found.

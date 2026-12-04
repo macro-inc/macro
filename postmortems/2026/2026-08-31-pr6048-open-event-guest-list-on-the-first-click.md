@@ -11,7 +11,7 @@ paths:
   - "apps/web/src/features/property/editors/selectors/PropertyEntitySelector.tsx"
   - "apps/web/src/features/property/editors/selectors/types.ts"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(calendar): open event guest list on the first click
@@ -20,27 +20,15 @@ source: backfilled
 
 ## Symptom
 
-Creating a new calendar event (and adding another guest after selecting one) often took two clicks to open the guest list. Combobox-specific focus and portal workarounds then clipped the dropup or left search unfocusable.
-
-The composer is a modal dialog. The old guests control was a Kobalte Combobox whose search lived in a portaled list. The first click opened the list and focused search outside the dialog; the dialog focus trap pulled focus back; Combobox treated that as focus-outside and closed.
+The calendar composer could require two clicks to open the guest picker. Portal workarounds could also clip the list or leave its search unfocusable.
 
 ## Root cause
 
-_not recorded_
+In `EventPropertyPills.tsx`, the portaled combobox search received focus outside the composer dialog. The dialog recaptured focus and the combobox treated the move as dismissal.
 
 ## Fix
 
-Use the same stack as create-task assignees:
-
-- `Property.Root` (controlled Kobalte dropdown + virtual anchor)
-- `EditorPopover` (body portal, `fitViewport`)
-- `PropertyEntitySelector` (plain search input + list, not Combobox)
-
-A modal dropdown on a body portal owns focus the way the create-task menu already does, so the dialog trap no longer closes the list. The body portal plus `fitViewport` also keeps a flipped list visible instead of clipping it inside `Panel.Body`.
-
-Custom invite emails use a new `allowCustomEmail` flag on `PropertyEntitySelector` (`Add {email}`).
-
-`Panel.Body` stays `overflow-hidden`.
+The guest pill now uses the shared property dropdown and entity selector inside a viewport-fitting popover. The selector supports adding custom email recipients through `allowCustomEmail`.
 
 ## How it was found
 
@@ -48,10 +36,8 @@ _not recorded_
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `apps/web/src/features/calendar/components/composer/EventPropertyPills.test.tsx`
+`calendar/components/composer/EventPropertyPills.test.tsx` checks that one click opens the guest list from the title field in an open dialog.
 
 ## Prior art
 
-_not recorded_
+- [#5893](https://github.com/macro-inc/macro/pull/5893): Fixed keyboard selection in the calendar guest picker.

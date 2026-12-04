@@ -7,7 +7,7 @@ crates: []
 paths:
   - "js/app/packages/app/component/next-soup/soup-view/soup-view-context.tsx"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(soup): assignee filter not working when group by active
@@ -16,15 +16,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+The assignee filter did not update grouped results in the unified list.
 
 ## Root cause
 
-_not recorded_
+The per-group query key in `soup-view-context.tsx` lacked the parent items query's data version, so a refreshed group could reuse the old cached pages.
 
 ## Fix
 
-_not recorded_
+`SoupViewContextProvider` appends `itemsQuery.dataUpdatedAt` to each grouped query key. The per-group cache is keyed to the latest parent query data.
 
 ## How it was found
 
@@ -32,8 +32,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

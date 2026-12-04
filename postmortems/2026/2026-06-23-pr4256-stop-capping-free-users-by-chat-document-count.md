@@ -11,7 +11,7 @@ paths:
   - "rust/cloud-storage/macro_middleware/src/user_permissions/mod.rs"
   - "rust/cloud-storage/macro_middleware/src/user_permissions/validate_user_quota.rs"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(paywall): stop capping free users by chat/document count (macro-1986)
@@ -20,19 +20,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Free users could hit a quota based on how many chats or documents they had.
 
 ## Root cause
 
-_not recorded_
+The creation route used `validate_user_quota` from `macro_middleware` to enforce the count-based cap.
 
 ## Fix
 
-Removes the relic count-based quota middleware so free users are no longer limited by their number of chats/documents.
-
-Resolves macro-1986.
-
-🤖 Generated with [Claude Code](https://claude.com/claude-code)
+The chat router removes quota middleware from creation. `macro_middleware` deletes `validate_user_quota` and drops its dependency on `user_quota`.
 
 ## How it was found
 
@@ -40,8 +36,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

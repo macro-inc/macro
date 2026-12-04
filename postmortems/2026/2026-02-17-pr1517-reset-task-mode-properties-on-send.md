@@ -8,7 +8,7 @@ paths:
   - "js/app/packages/block-channel/component/BaseInput.tsx"
   - "js/app/packages/block-channel/hooks/taskmode.tsx"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(channels): reset task mode properties on send
@@ -17,15 +17,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Task properties from one channel message could carry over to the next submission.
 
 ## Root cause
 
-_not recorded_
+`BaseInput` left the task-mode property values in its hook state after sending.
 
 ## Fix
 
-_not recorded_
+`useTaskMode` exposes `resetTaskProperties` to clear the property store. `BaseInput` calls it after send.
 
 ## How it was found
 
@@ -33,8 +33,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

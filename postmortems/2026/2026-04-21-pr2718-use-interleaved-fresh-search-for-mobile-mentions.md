@@ -7,7 +7,7 @@ crates: []
 paths:
   - "js/app/packages/core/component/LexicalMarkdown/component/menu/MentionsMenu/MentionsMenu.tsx"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(mentions): use interleaved fresh search for mobile mentions
@@ -16,15 +16,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Mobile mention suggestions appeared in category blocks.
 
 ## Root cause
 
-_not recorded_
+`MentionsMenuInner` concatenated results from each mention source without a shared ranking step.
 
 ## Fix
 
-_not recorded_
+`MentionsMenu.tsx` passes the combined results and search term to `mobileAllSearch`. Fuzzy match and freshness now rank the suggestions across categories.
 
 ## How it was found
 
@@ -32,8 +32,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

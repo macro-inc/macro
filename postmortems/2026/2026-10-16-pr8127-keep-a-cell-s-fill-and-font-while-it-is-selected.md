@@ -14,7 +14,7 @@ paths:
   - "apps/web/src/features/block-spreadsheet/components/SpreadsheetGrid.tsx"
   - "docs/agent-guide/documents.md"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(sheets): keep a cell's fill and font while it is selected or edited
@@ -23,44 +23,24 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Selecting or editing a styled spreadsheet cell changed its visible fill and typography.
 
 ## Root cause
 
-MACRO-3883. From the financial-spreadsheet stress test feedback: a styled cell reverts to default styling (font and fill color) as soon as it is selected or edited. Excel and Sheets keep the cell's own styling and only draw the selection.
-
-Two things caused it:
-
-- The in-cell editor painted `bg-panel` with `text-ink`, `font-normal` and `text-left` over the cell, so editing showed a plain panel cell with default ink, weight and alignment.
-- The range overlay's 10% accent tint covered the active cell too, so even a single selected cell was shaded.
-
-[Before and after: unselected, selected, range and editing states of a styled cell](https://cursor.com/agents/bc-4b839d9a-fe78-4791-83ed-bb411cc64cce/artifacts?path=%2Fopt%2Fcursor%2Fartifacts%2Fsheets-selection-styling-before-after.png)
+In `SpreadsheetGrid.tsx`, the selection tint covered the active cell and the in-cell editor painted hardcoded defaults over its style.
 
 ## Fix
 
-```
-range overlay (z-1)            active outline (z-2)
-+-----------+-----------+      +-----------+
-|  (hole)   | tint 10%  |      | 2px border|  draws the edge the hole removed
-+-----------+-----------+      +-----------+
-| tint 10%  | tint 10%  |
-+-----------+-----------+
-```
-
-The range tint gets an even-odd `clip-path` with a hole at the active cell, so other cells in a range keep a translucent tint over their own fill while the active cell is untouched. The cell editor inherits the cell's look through CSS instead of hard-coding the panel theme.
+Clip the active cell out of the range tint and inherit the cell's styling in the editor. In `FormulaInput.tsx`, hide raw glyphs behind the syntax overlay while retaining the inherited text and caret colors.
 
 ## How it was found
 
-_not recorded_
+The styling change was reported during a spreadsheet stress test.
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `apps/web/src/features/block-spreadsheet/browser-test/README.md`
-- `apps/web/src/features/block-spreadsheet/browser-test/formatting.browser.e2e.ts`
-- `apps/web/src/features/block-spreadsheet/components/FormulaInput.test.tsx`
+Add pixel and editor-style checks in `formatting.browser.e2e.ts` and inherited color checks in `FormulaInput.test.tsx`.
 
 ## Prior art
 
-_not recorded_
+None found.

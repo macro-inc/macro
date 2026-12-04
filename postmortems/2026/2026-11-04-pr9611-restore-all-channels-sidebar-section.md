@@ -14,7 +14,7 @@ paths:
   - "apps/web/src/features/channels-view/components/rail/next/build-channel-rail-rows.ts"
   - "docs/agent-guide/channels.md"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(channels): restore all channels sidebar section
@@ -23,19 +23,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Joined public and private channels were absent from a complete browse list in the redesigned sidebar.
 
 ## Root cause
 
-Joined public and private channels need a complete browse list alongside custom sections, without requiring sidebar search.
+The redesigned rail omitted the All channels section and relied on other section membership or search.
 
 ## Fix
 
-- Restore All channels at the bottom of the redesigned sidebar by default, while preserving saved section order.
-- Keep channels listed when they also belong to manual or smart sections.
-- Restore full-height scrolling when All channels is last, with saved manual heights and the usual cap when another section follows.
-- Preserve the original sidebar, mobile feed, section actions, and existing TanStack virtualization.
-- Update sidebar guidance and regression coverage for membership, ordering, sizing, and row identity.
+`build-channel-rail-rows.ts` restores All channels even when a channel also belongs to another section. The rail preserves saved ordering and lets a trailing All channels section use the full scroll area.
 
 ## How it was found
 
@@ -43,12 +39,8 @@ _not recorded_
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `apps/web/src/features/channels-view/components/rail/ChannelFavoriteRows.test.tsx`
-- `apps/web/src/features/channels-view/components/rail/ChannelsRail.test.tsx`
-- `apps/web/src/features/channels-view/components/rail/build-channel-rail-rows.test.ts`
+`build-channel-rail-rows.test.ts` and `ChannelsRail.test.tsx` update coverage for section membership and presentation.
 
 ## Prior art
 
-_not recorded_
+None found.

@@ -21,7 +21,7 @@ paths:
   - "services/sync-service/src/socket/protocol.rs"
   - "services/sync-service/tests/peer_authors.test.ts"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(sync-service): name every document history author
@@ -30,42 +30,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Document history could show “Unknown” for edits with an identifiable author.
 
 ## Root cause
 
-Document history sometimes listed an author as "Unknown" next to a real
-editor. History names each Loro peer from sync-service's `peer_user_map`, and
-that map was only written when a client sent `PeerRegisterId`. Every other way
-operations reach a document left their peers unmapped:
-
-- `/initialize`: markdown and Notion imports, uploads, and seeded documents
-  start from a snapshot built by lexical-service, with its own peer.
-- `/copy`: the copy carries the source's whole history, but none of its
-  peer mappings (they are keyed by document).
-- HTTP `/update`: never recorded a mapping.
-- WebSocket updates under a peer the client didn't register (the client
-  registers its peer once at start; a changed peer id or offline edits
-  replayed under an older one arrive unregistered).
-
-AI peers were already named from the reserved peer block, so they were not
-the cause.
-
-MACRO-019fae59-6853-7564-8b47-8449a3cf0a6c
+The sync service wrote `peer_user_map` only during explicit peer registration. Initialization, copy, HTTP updates, and WebSocket edits from unregistered peers left mappings missing.
 
 ## Fix
 
-Each write path maps the peers its operations carry, read from the update or
-snapshot blob itself (`writing_peers`), so a retried write that changes
-nothing still maps them. Implicit mappings use `INSERT OR IGNORE`: an explicit
-registration or an earlier mapping always wins.
-
-```
-WebSocket update ──┐
-HTTP /update ──────┼─ peers in blob ─► peer_user_map (user from token)
-/copy ─────────────┼─ source rows ───► peer_user_map (copied first)
-/initialize ───────┘─ peers in blob ─► peer_user_map ("system", if unmapped)
-```
+Record the peers that wrote operations on write paths and associate them with the caller or system author as appropriate. Copy source peer mappings when copying documents and display the system author in the history UI.
 
 ## How it was found
 
@@ -73,10 +46,8 @@ _not recorded_
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `services/sync-service/tests/peer_authors.test.ts`
+`services/sync-service/src/domain/document/test.rs` adds `writing_peers_are_the_peers_with_operations_in_the_blob`.
 
 ## Prior art
 
-_not recorded_
+None found.

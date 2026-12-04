@@ -8,7 +8,7 @@ paths:
   - "js/app/packages/app/component/settings/GitHub.tsx"
   - "js/app/packages/app/component/settings/Team.tsx"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(settings): change github install app copy
@@ -17,15 +17,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+The GitHub integration action was labeled “Install app” on configuration screens.
 
 ## Root cause
 
-_not recorded_
+Both settings surfaces used the installation copy for the app action.
 
 ## Fix
 
-_not recorded_
+Change the button to “Configure app” in `js/app/packages/app/component/settings/GitHub.tsx` and `Team.tsx`. Both settings surfaces now use the same wording.
 
 ## How it was found
 
@@ -33,8 +33,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

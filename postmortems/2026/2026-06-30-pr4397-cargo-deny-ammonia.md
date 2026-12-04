@@ -8,7 +8,7 @@ paths:
   - "rust/cloud-storage/Cargo.lock"
   - "rust/cloud-storage/email_service/Cargo.toml"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix: cargo deny ammonia
@@ -25,7 +25,7 @@ _not recorded_
 
 ## Fix
 
-_not recorded_
+`rust/cloud-storage/email_service/Cargo.toml` updates `ammonia` from 4.1.0 to 4.1.3.
 
 ## How it was found
 
@@ -33,8 +33,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

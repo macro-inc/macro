@@ -10,7 +10,7 @@ paths:
   - "js/app/packages/core/component/LexicalMarkdown/component/menu/MentionsMenu/utils/mobileSort.test.ts"
   - "js/app/packages/core/component/LexicalMarkdown/component/menu/MentionsMenu/utils/mobileSort.ts"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(md): update mobile mentions menu to always show 2 users if available
@@ -19,15 +19,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+In the mobile mentions menu, documents and channels could rank above the first two user suggestions.
 
 ## Root cause
 
-_not recorded_
+`sortMobileMentions` ranked all item types together without reserving positions for user candidates. The discussion Markdown editor also configured its mentions as a channel editor.
 
 ## Fix
 
-_not recorded_
+`MentionsMenu.tsx` passes user candidates to `sortMobileMentions`, which pins up to two at the top and removes duplicates from the remaining results. `configured-discussion-markdown-editor.ts` drops the channel configuration.
 
 ## How it was found
 
@@ -35,10 +35,8 @@ _not recorded_
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `js/app/packages/core/component/LexicalMarkdown/component/menu/MentionsMenu/utils/mobileSort.test.ts`
+`js/app/packages/core/component/LexicalMarkdown/component/menu/MentionsMenu/utils/mobileSort.test.ts` adds tests for pinning, deduplication, and lists with fewer than two candidates.
 
 ## Prior art
 
-_not recorded_
+- [#3158](https://github.com/macro-inc/macro/pull/3158): addressed user and group ordering in the same mobile menu.

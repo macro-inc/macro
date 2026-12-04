@@ -10,7 +10,7 @@ paths:
   - "crates/ai_usage/src/outbound/pg_usage_repo/test.rs"
   - "crates/macro_db_client/migrations/20261006165207_seed_claude_opus_5_5_pricing.sql"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(ai_usage): price claude-opus-5-5
@@ -19,34 +19,24 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Usage rows for `claude-opus-5-5` recorded null totals.
 
 ## Root cause
 
-_not recorded_
+Chat and agent sessions could use the model, but it had no row in `ai_pricing`.
 
 ## Fix
 
-`claude-opus-5-5` is offered in chat (`CHAT_MODELS`) and used by agent sessions, but `ai_pricing` had no row for it, so every one of its `ai_usage` rows recorded `total IS NULL` (seen on dev 2026-10-06).
-
-This seeds it with all four rates from https://platform.claude.com/docs/en/about-claude/pricing (checked 2026-10-06):
-
-| input | output | 5m cache write | cache read |
-| --- | --- | --- | --- |
-| $4 | $20 | $5 (1.25x) | $0.20 (**0.05x**, Opus 5.5 specific) |
-
-`ON CONFLICT DO NOTHING`, like the earlier seed migrations, so a price set via `set_pricing` wins.
+Seed its input, output, cache-read and cache-write rates in `20261006165207_seed_claude_opus_5_5_pricing.sql`. Keep any already configured row through conflict handling.
 
 ## How it was found
 
-_not recorded_
+The PR body records null totals for this model in development.
 
 ## Prevention
 
-- `cargo test -p ai_usage`: 64 passed; `seeded_pricing_is_available` now asserts the Opus 5.5 row
-- Migration applied to a fresh local DB; row reads back `4 | 20 | 0.2 | 5`
-- `just check`, `cargo fmt --all -- --check`, `cargo x deps --check`, `cargo x kafka-topics --check`
+Extend `seeded_pricing_is_available` in `crates/ai_usage/src/outbound/pg_usage_repo/test.rs` to assert the seeded rates.
 
 ## Prior art
 
-_not recorded_
+None found.

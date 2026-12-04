@@ -15,7 +15,7 @@ paths:
   - "services/search_processing_service/src/process/document/raw_document.rs"
   - "services/search_processing_service/src/process/document/raw_document/test.rs"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(search): remove the chunks a document reindex did not rewrite
@@ -24,18 +24,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Search could return removed text from older document versions or pages missing from the latest PDF.
 
 ## Root cause
 
-A reindex only ever added or overwrote chunks. Text and code files got a new chunk id on every reindex, so each version's chunk stayed beside the next, and a PDF reindexed with fewer pages (a DOCX's converted PDF overwritten in place, for example) kept the pages it no longer had. Search matched text the document no longer contained.
+Reindexing upserted new chunks but could leave obsolete chunk IDs. Raw text and code had fresh IDs on each run.
 
 ## Fix
 
-- `upsert_document`: after the write succeeds, the document's chunks other than the parent and the ones just written are deleted, for every file type (`OpensearchClient::delete_stale_document_chunks`, one delete-by-query on the document's `entity_id` with the written ids excluded).
-- Markdown, canvas and design files deleted every chunk before writing; they now get the same cleanup after the write, so a reindex no longer leaves the document absent from search while it runs, and an emptied document keeps its parent (name search) instead of disappearing.
-- A text or code file indexes as one chunk with the fixed node id `0`, like Photoshop and Illustrator files, so a new version overwrites it and two reindexes running at once (a live event and a backfill or replay on the queue) keep each other's chunk instead of deleting it.
-- Document deletes now fail when OpenSearch answers 2xx with per-document failures or a timeout, rather than reading a partial delete as done.
+After a successful write, delete stale chunks for that document while keeping its parent and newly written chunks. Use a fixed node ID for the raw text or code chunk.
 
 ## How it was found
 
@@ -43,8 +40,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+Cover stable raw document chunk IDs in `services/search_processing_service/src/process/document/raw_document/test.rs`.
 
 ## Prior art
 
-_not recorded_
+None found.

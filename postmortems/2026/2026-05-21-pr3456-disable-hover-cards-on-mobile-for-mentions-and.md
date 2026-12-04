@@ -8,7 +8,7 @@ paths:
   - "js/app/packages/core/component/HoverCard.tsx"
   - "js/app/packages/core/component/UserIcon.tsx"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix: disable hover cards on mobile for mentions and user info
@@ -17,15 +17,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Mention and user-info hover cards could get stranded on screen on touch devices.
 
 ## Root cause
 
-_not recorded_
+The shared `HoverCard` only passed through the caller's disabled prop, allowing hover-driven behavior on touch devices.
 
 ## Fix
 
-Hover-driven previews are not reachable on touch devices and end up stranded on screen. Disable the document mention, user mention, and user info hover cards when isMobile() is true, matching the existing pattern used in ItemPreview.
+Combine `props.disabled` with `isTouchDevice()` in `HoverCard.tsx`. Apply the guard centrally to consumers of the shared card.
 
 ## How it was found
 
@@ -33,8 +33,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+- [#1282](https://github.com/macro-inc/macro/pull/1282): Earlier change to use the shared hover card for item previews.

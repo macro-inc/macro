@@ -17,7 +17,7 @@ paths:
   - "crates/calendar_events/src/outbound/pg/test.rs"
   - "services/email_service/src/calendar_outbox.rs"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(calendar): dedupe occurrences and reap wedged Google backfills
@@ -26,15 +26,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Calendar backfill could hit a PostgreSQL 23505 error and stay pending indefinitely.
 
 ## Root cause
 
-_not recorded_
+`map_upsert` emitted duplicate keys for provider instances of the same occurrence. The occurrence write rejected duplicates, and stale published jobs and dead leases had no recovery path.
 
 ## Fix
 
-Google's instances feed can put two entries on one occurrence key, so `map_upsert` emitted duplicate `(event_id, occurrence_key)` rows that crashed `replace_occurrences` on 23505 and dead-lettered the whole backfill into a permanent `pending` wedge. This collapses duplicate occurrences (live over cancelled) and makes the write `ON CONFLICT DO UPDATE`, and adds a reaper that re-arms pending jobs whose outbox is published-but-stale and running jobs behind a dead lease. Once deployed the reaper self-heals the three stuck accounts, so no manual prod republish is needed.
+Deduplicate in `google.rs` with live occurrences taking precedence and upsert conflicting rows in `pg.rs`. Run a reaper to rearm stalled pending jobs and jobs with expired leases.
 
 ## How it was found
 
@@ -42,8 +42,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+`crates/calendar_events/src/outbound/google/test.rs` adds `duplicate_instances_collapse_to_one_live_occurrence`. Repository coverage in `outbound/pg/test.rs` is also updated.
 
 ## Prior art
 
-_not recorded_
+None found.

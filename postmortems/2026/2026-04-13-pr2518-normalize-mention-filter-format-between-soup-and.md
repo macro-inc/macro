@@ -10,7 +10,7 @@ paths:
   - "rust/cloud-storage/comms_db_client/src/model/mod.rs"
   - "rust/cloud-storage/search_service/src/api/search/simple/filter.rs"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(search): normalize mention filter format between soup and OpenSearch
@@ -19,19 +19,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Soup and search used different formats for the same mention filter value.
 
 ## Root cause
 
-_not recorded_
+In `create-search-state.ts`, the frontend attached the index-specific prefix before building the Soup filter.
 
 ## Fix
 
-- Moved the `user:` prefix for mention IDs from the frontend (`create-search-state.ts`) to the Rust search service (`filter.rs`)
-- The frontend now sends plain `MacroUserIdStr` values (e.g. `macro|user@example.com`), keeping the soup AST layer consistent
-- The search service prepends `user:` right before building the OpenSearch query, where the prefixed format is actually needed
-
-🤖 Generated with [Claude Code](https://claude.com/claude-code)
+Pass plain mention IDs from the frontend and add the user prefix in `rust/cloud-storage/search_service/src/api/search/simple/filter.rs`. Centralize the indexed representation in `SimpleMention`'s display implementation.
 
 ## How it was found
 
@@ -39,8 +35,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

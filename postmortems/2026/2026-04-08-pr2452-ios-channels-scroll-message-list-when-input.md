@@ -10,7 +10,7 @@ paths:
   - "js/app/packages/channel/Channel/constants.ts"
   - "js/app/packages/channel/Channel/create-main-input-keyboard-handler.ts"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix[ios channels]: scroll message list when input focused"
@@ -19,15 +19,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+On native iOS, focusing the main channel input left the message list above the bottom even if it had been near the bottom before focus.
 
 ## Root cause
 
-_not recorded_
+`Channel.tsx` had no main-input focus handler to restore the list position for this case.
 
 ## Fix
 
-on iOS we need to scroll the message list, when the user is near the bottom, when the main input is focused.
+Wire the input ref into `createMainInputKeyboardHandler`, which scrolls the message list to the bottom when it was already near it. Share `NEAR_BOTTOM_THRESHOLD` with `ThreadList.tsx`.
 
 ## How it was found
 
@@ -35,8 +35,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

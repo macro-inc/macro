@@ -7,7 +7,7 @@ crates: []
 paths:
   - "js/app/packages/block-email/component/EmailMessageBody.tsx"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(email): open links in new tab instead of navigating current tab
@@ -16,17 +16,18 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Clicking a link in an HTML email navigated the current browser tab.
 
 ## Root cause
 
-_not recorded_
+`EmailMessageBody` mounted the HTML inside a shadow DOM with the anchors' original
+navigation attributes.
 
 ## Fix
 
-- Add `target="_blank"` and `rel="noopener noreferrer"` to all anchor elements in Shadow DOM rendered email HTML
-- Clicking links in email messages now opens them in a new browser tab instead of navigating the current tab
-- The StaticMarkdown render paths (body_macro and plaintext) already handle this via the Lexical links plugin; this fixes the HTML/Shadow DOM path
+`js/app/packages/block-email/component/EmailMessageBody.tsx` applies `target="_blank"`
+and `rel="noopener noreferrer"` to links in the HTML message container. Links open in a
+new tab.
 
 ## How it was found
 
@@ -34,8 +35,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

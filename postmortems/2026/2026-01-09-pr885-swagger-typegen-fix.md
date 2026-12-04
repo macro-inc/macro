@@ -8,7 +8,7 @@ paths:
   - "rust/cloud-storage/email_service/src/api/email/drafts/add_attachment.rs"
   - "rust/cloud-storage/email_service/src/api/email/drafts/remove_attachment.rs"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(email-service): Swagger typegen fix
@@ -17,24 +17,24 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Swagger type generation failed for email draft attachments.
 
 ## Root cause
 
-_not recorded_
+The OpenAPI operations in `email_service/src/api/email/drafts/add_attachment.rs` and `remove_attachment.rs` omitted their `PathParams` declarations.
 
 ## Fix
 
-Swagger typegen fix for this error
+Both path parameter structs now derive `IntoParams`, and both OpenAPI operations register `params(PathParams)`. The generated description can now include the draft and attachment IDs where applicable.
 
 ## How it was found
 
-_not recorded_
+The PR body identifies a Swagger type-generation error.
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

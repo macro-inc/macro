@@ -12,7 +12,7 @@ paths:
   - "rust/cloud-storage/ai_tools/src/prompts/all_tools.md"
   - "rust/cloud-storage/document_cognition_service/src/api/stream/chat_message.rs"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(ai): timeouts, prompt, throbber
@@ -21,17 +21,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Chat did not consistently display its activity indicator during tool calls.
 
 ## Root cause
 
-_not recorded_
+`ChatMessages.tsx` split the indicator across generation and tool-response checks. `stream_and_save_message` also awaited the next model response without a token-idle deadline.
 
 ## Fix
 
-- Timeout based on token timer 
-- Improve prompt for code execution / DSS tools
-- Fix throbber not showing for tool calls
+`ChatMessages` uses one indicator condition for an active or awaited stream. `chat_message.rs` yields an internal stream error after three minutes without a token. `all_tools.md` clarifies when to execute code and when to create a workspace document.
 
 ## How it was found
 
@@ -39,8 +37,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

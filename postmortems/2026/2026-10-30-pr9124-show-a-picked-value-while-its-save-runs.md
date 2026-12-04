@@ -33,7 +33,7 @@ paths:
   - "apps/web/src/lib/core/component/TaskPreviewProperties.test.tsx"
   - "apps/web/src/lib/core/component/TaskPropertiesPreview.tsx"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(properties): show a picked value while its save runs
@@ -42,36 +42,24 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+After a user picked a property value, the menu closed while the chip still showed the old value.
 
 ## Root cause
 
-Picking a priority (or any property) on a task page closed the menu at once, but the chip kept the old value until the normalized cache projected the optimistic layer back to the live `EntityProperties` query. On dev with GraphQL Soup on, a build of `main` changed the chip 85–153 ms after each click; the deployed dev bundle took 264–360 ms. Every save also forced a `network-only` refetch of `EntityProperties` (editor `onRefresh`), which only read back what was just written and queued ahead of the next change.
+The chip waited for the normalized cache to project the write back to its query. The editor also issued an extra network-only refresh after saving.
 
 ## Fix
 
-`Property.Root` now owns the pick. Its context property overlays the saved values on the source property from the moment an editor saves until the save settles, then keeps it until the source emits a newer property. A failed save drops it, and an older save settling never clears a newer pick.
-
-```
-click ──► Root pending { value }            chip shows pick (same frame)
-            │ save in flight: kept through any source emission
-save ok ──► pending { value, base: source } kept until the source emits again
-save err ─► pending cleared                 chip shows the source (rolled back)
-```
+`Property.Root` overlays the new value immediately, rolls it back on failure, and clears it only when the matching save and a newer source property allow it. The list and inline consumers render the context value and drop the redundant editor refresh.
 
 ## How it was found
 
-_not recorded_
+Dev measurements showed an 85–153 ms lag on main and 264–360 ms on the deployed bundle.
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `apps/web/src/features/property/component/ListPropertyValue.test.tsx`
-- `apps/web/src/features/property/core/Root.test.tsx`
-- `apps/web/src/features/property/editors/popover/SelectEditor.test.tsx`
-- `apps/web/src/lib/core/component/TaskPreviewProperties.test.tsx`
+`apps/web/src/features/property/core/Root.test.tsx`, `apps/web/src/features/property/component/ListPropertyValue.test.tsx`, and `apps/web/src/features/property/editors/popover/SelectEditor.test.tsx` update value and editor coverage.
 
 ## Prior art
 
-_not recorded_
+None found.

@@ -9,7 +9,7 @@ paths:
   - "apps/web/src/features/block-calendar/components/EventComposerSplit.test.tsx"
   - "apps/web/src/features/block-calendar/components/EventComposerSplit.tsx"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(desktop): Ctrl+; in the calendar event composer toggles Settings
@@ -18,26 +18,24 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Ctrl+Semicolon in the event composer opened the Linux emoji picker instead of Settings.
 
 ## Root cause
 
-Fixes Desktop Factory issue df-37: Ctrl+; in the calendar event composer opens the GTK emoji picker instead of Settings, and swallows the next Escapes
+In `EventComposerSplit.tsx`, an isolated composer hotkey scope stopped the lookup before the global shortcuts.
 
 ## Fix
 
-The event composer created a detached hotkey scope (it registered no commands), so the scope walk stopped before `global` and Ctrl+; (toggle settings) never ran or claimed the key, letting WebKitGTK open its emoji picker. This drops that scope, so focus in the composer activates the popover split's scope, which reaches `global` as in the routine, project and folder composers (where single-key global shortcuts such as `c` and `g` also run from buttons).
+Remove the isolated scope and let focus use the popover split's scope. The global settings binding can then claim the key.
 
 ## How it was found
 
-_not recorded_
+A native Linux reproduction showed the keydown went unhandled, and the new component test failed before the fix.
 
 ## Prevention
 
-- **Run after the fix (passes):** `/home/eric/state/factories/desktop-factory/log/fixes/df-37/evidence/after/steps.json`: the Ctrl+; keydown is prevented with both key-ups, Settings toggles on and back off, and the first Escape closes the composer.
-- **Checks:** `just check`, `bun run check` in apps/web (type-check, biome), vitest over block-calendar, calendar, core/hotkey and split-layout (948 passed; 1 failure in `use-event-editor.test.ts` also fails without this change), new test `EventComposerSplit.test.tsx` "runs global hotkeys from its fields"
-- **CI:** `CI gate` passed on 7e2b07f after one rerun of `Web App / Browser Tests`, whose first run timed out at 60 s in an unrelated test ("only the lab origin is reachable, even with no allowlist"). `email_e2e_browser.yml` and `email_e2e.yml` pass on the branch.
+Add a global hotkey test in `features/block-calendar/components/EventComposerSplit.test.tsx`.
 
 ## Prior art
 
-_not recorded_
+None found.

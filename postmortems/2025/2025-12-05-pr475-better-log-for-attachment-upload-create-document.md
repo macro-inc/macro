@@ -7,7 +7,7 @@ crates: []
 paths:
   - "rust/cloud-storage/email_service/src/util/upload_attachment.rs"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(email-service): Better log for attachment upload create document failure
@@ -16,26 +16,24 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Attachment uploads that failed to create a document record surfaced a generic error message.
 
 ## Root cause
 
-_not recorded_
+The call in `upload_attachment.rs` supplied static context whose displayed message omitted the underlying error.
 
 ## Fix
 
-Improving log for attachment upload create document failures in email service.
-
-Needed to debug issue.
+Replace the static context in `upload_attachment.rs` with an error message that includes the original error. This exposes the reason for the document-record creation failure in the attachment upload log.
 
 ## How it was found
 
-_not recorded_
+The PR body records that more detail was needed while debugging a document-record creation failure.
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

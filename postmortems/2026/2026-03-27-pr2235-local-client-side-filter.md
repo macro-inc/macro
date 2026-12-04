@@ -7,7 +7,7 @@ crates: []
 paths:
   - "js/app/packages/app/component/app-sidebar/soup-filter-presets.ts"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(search): local client side filter
@@ -16,15 +16,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Local fuzzy search in folder views returned non-folder items.
 
 ## Root cause
 
-_not recorded_
+The relevant presets in `soup-filter-presets.ts` had empty `clientFilters` even though the backend returned folder results.
 
 ## Fix
 
-this client side filter will filter out local fuzzy matches for non-folder items, the backend response is fine though
+Add the `folders` client filter to both presets. It constrains the local matches to folders as well.
 
 ## How it was found
 
@@ -32,8 +32,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

@@ -11,7 +11,7 @@ paths:
   - "crates/email_api_client/src/outbound/outlook/drafts/test.rs"
   - "crates/email_api_client/src/outbound/outlook/transport.rs"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(email): create Outlook replies whose parent refuses createReply
@@ -20,33 +20,24 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Some Outlook replies became `INVALID_CONTENT` and could no longer be saved or sent.
 
 ## Root cause
 
-Some Outlook replies end up as INVALID_CONTENT and can never be saved or sent. Microsoft Graph refuses `createReply` for some same-mailbox parents with 400 `ErrorInvalidOperation`. Dev logs show six such refusals for one parent within an hour. The Outlook adapter mapped that refusal to a permanent error, and the draft worker then marked the draft invalid.
+`createReply` could return HTTP 400 `ErrorInvalidOperation` for a same-mailbox parent. The adapter classified this as permanent and the draft worker marked the draft invalid.
 
 ## Fix
 
-```
-create_draft(reply_to = parent)
-  POST /me/messages/{parent}/createReply
-    2xx                            -> use the native reply draft
-    400 + ErrorInvalidOperation    -> warn with graph_request_id
-                                      POST /me/messages with the same body
-    429, 5xx, 401, 403, other 4xx  -> surface the error as before
-```
-
-The standalone draft carries the same correlation property, revision and RFC reply headers (In-Reply-To and References) that cross-mailbox replies already send. Creation recovery and recipient-side threading keep working.
+`outlook/drafts.rs` handles that specific failure by creating a standalone draft with the same correlation, revision, and RFC reply headers. `outlook/transport.rs` exposes structured status and code to distinguish the fallback case.
 
 ## How it was found
 
-_not recorded_
+Development logs showed six such refusals for a single parent within an hour.
 
 ## Prevention
 
-_not recorded_
+`crates/email_api_client/src/outbound/outlook/drafts/test.rs` adds fallback coverage for the provider refusal.
 
 ## Prior art
 
-_not recorded_
+None found.

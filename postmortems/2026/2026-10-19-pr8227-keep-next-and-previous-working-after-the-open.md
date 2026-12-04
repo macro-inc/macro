@@ -16,7 +16,7 @@ paths:
   - "docs/agent-guide/email.md"
   - "docs/agent-guide/notifications.md"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(email): keep next and previous working after the open thread leaves
@@ -25,17 +25,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+After replying from Signal or Noise, the open thread could disappear from the list and disable previous and next navigation. A draft could also move the thread to the top and change which threads were skipped.
 
 ## Root cause
 
-Replying from Signal or Noise marks the thread done, which removes its row while the thread stays open. Detail navigation looked the open thread up in the list, found nothing, and disabled `j`/`k` and the previous/next buttons (on phones, the bottom arrows too). Only reminder saves had a workaround. A reply draft also lifts its thread to the top of Signal, so stepping from the thread's new position skipped the threads the user was working through.
+Detail navigation computed neighbors from the open thread's current position and had no general fallback when that row moved or disappeared.
 
 ## Fix
 
-- `components/list/use-list-detail-navigation.ts` remembers where the open entity was when it was opened, and its neighbours there. Next and previous step from that place even after the entity moves or leaves the list; a load-more row that followed it is still stepped into.
-- `email-thread/core/adjacent-email.ts` and the block host's `use-email-list-navigation.ts` do the same for email opened in a document block, and only page the mailbox when a neighbour is listed.
-- The reminder-save special case becomes an ordinary `navigate(1, { fallbackDirection: -1 })`.
+`use-list-detail-navigation.ts` saves the open entity's position and neighbors for subsequent navigation. `adjacent-email.ts` and the email hosts use that anchor when a thread moves or disappears.
 
 ## How it was found
 
@@ -43,12 +41,8 @@ _not recorded_
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `apps/web/src/features/block-email/use-email-list-navigation.test.ts`
-- `apps/web/src/features/email-thread/core/adjacent-email.test.ts`
-- `apps/web/src/features/email-view/use-email-detail-list-navigation.test.ts`
+`use-email-list-navigation.test.ts`, `adjacent-email.test.ts`, and `use-email-detail-list-navigation.test.ts` cover email navigation after list changes.
 
 ## Prior art
 
-_not recorded_
+None found.

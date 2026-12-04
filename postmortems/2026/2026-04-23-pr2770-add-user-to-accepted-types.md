@@ -9,7 +9,7 @@ paths:
   - "js/app/packages/service-clients/service-cognition/generated/tools/types.ts"
   - "rust/cloud-storage/properties/src/inbound/toolset/get_entity_properties.rs"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(properties/tools): add user to accepted types
@@ -18,15 +18,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+The entity properties tool could not accept a user entity.
 
 ## Root cause
 
-_not recorded_
+In `properties/src/inbound/toolset/get_entity_properties.rs`, `ToolEntityType` lacked a user variant and the conversion had no user mapping.
 
 ## Fix
 
-_not recorded_
+Add `ToolEntityType::User` and convert it to `EntityType::User`. Refresh the cognition client's generated tool schema and types.
 
 ## How it was found
 
@@ -34,8 +34,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

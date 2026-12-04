@@ -20,7 +20,7 @@ paths:
   - "apps/web/src/features/email-view/search/create-email-search-suggestions.ts"
   - "docs/agent-guide/email.md"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(email): hide the Inbox tabs as soon as mail search opens
@@ -29,17 +29,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+The Mail Inbox tabs stayed visible when the search field opened with no text.
 
 ## Root cause
 
-Mail's Focus, Signal and Noise tabs hid only once the search field held text (#11998), so an open, empty field still showed them. An open search field is a search, empty or not: the tabs go as soon as it opens, and come back on the tab that was open before when it closes.
+Tab visibility depended on search content because the active field owned its open state locally.
 
 ## Fix
 
-Whether the field is open was known only to the field itself (`ListHeaderSearch` on desktop, the search page on touch). The field on screen now registers with the mail view (`registerSearchField`: whether it is open, and how to close it), and `showsInboxTabs` is false for as long as it is open. A registration rather than a second copy of the state, because the touch page is open only while its flag and tab allow it.
-
-`ListHeaderSearch` takes an optional `open`, so the mail header owns that state and can close the field. A field kept that way also counts as a search for the list's Escape. Other views pass no `open` and are unchanged.
+Register the active desktop or touch search field with the Mail view and drive `showsInboxTabs` from whether it is open. Give `ListHeaderSearch` a controlled open state so Escape and view changes can close it and restore the previous tab.
 
 ## How it was found
 
@@ -47,12 +45,8 @@ _not recorded_
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `apps/web/src/components/view-shell/ListHeader.test.tsx`
-- `apps/web/src/features/email-view/email-search-navigation.test.tsx`
-- `apps/web/src/features/email-view/email-view-context.test.tsx`
+Update `ListHeader.test.tsx`, `email-search-navigation.test.tsx` and `email-view-context.test.tsx` for open, empty and closed search states.
 
 ## Prior art
 
-_not recorded_
+- [#11998](https://github.com/macro-inc/macro/pull/11998): Earlier Inbox tab visibility change that depended on typed text.

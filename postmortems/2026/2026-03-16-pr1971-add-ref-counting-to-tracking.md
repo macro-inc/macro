@@ -7,7 +7,7 @@ crates: []
 paths:
   - "js/app/packages/service-clients/service-connection/client.ts"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix: add ref counting to tracking
@@ -16,15 +16,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Closing one consumer of an entity stream could clear the stream while another consumer still used it.
 
 ## Root cause
 
-_not recorded_
+In `service-connection/client.ts`, every close action called `clearStream` without checking whether the entity had other consumers.
 
 ## Fix
 
-_not recorded_
+Count opens per entity ID and skip duplicate upstream open requests. Decrement on close and clear the stream only when its last consumer closes.
 
 ## How it was found
 
@@ -32,8 +32,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

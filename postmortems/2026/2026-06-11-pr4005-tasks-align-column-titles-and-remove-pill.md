@@ -11,7 +11,7 @@ paths:
   - "js/app/packages/entity/src/extractors-property/entity-key-properties.tsx"
   - "js/app/packages/property/src/extractors/PropertyUserStack.tsx"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(style): tasks - align column titles and remove pill outlines on i…
@@ -20,15 +20,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Task column headings did not line up with their row contents, and compact property icons still had pill styling.
 
 ## Root cause
 
-_not recorded_
+`TaskListHeader.tsx` used less horizontal inset than the rows and did not mirror the compact property alignment.
 
 ## Fix
 
-…con-only view
+Match the header grid inset to the rows and align the headers with the property content in both widths. Update compact property rendering in the task grid to center icons and remove pill styling.
 
 ## How it was found
 
@@ -36,8 +36,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

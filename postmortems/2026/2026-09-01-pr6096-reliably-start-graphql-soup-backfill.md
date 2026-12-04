@@ -9,7 +9,7 @@ paths:
   - "apps/web/src/lib/queries/soup/backfill.test.tsx"
   - "apps/web/src/lib/queries/soup/backfill.ts"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(web): reliably start GraphQL soup backfill
@@ -18,15 +18,18 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+The GraphQL Soup backfill could fail to start during initialization.
 
 ## Root cause
 
-_not recorded_
+The startup path could check for the cache host before it was initialized and skip the
+backfill.
 
 ## Fix
 
-This PR fixes a race that can occur which fails to run the backfill if the cache host is not yet initialized. We also add more telemetry to the backfill progress
+`apps/web/src/lib/queries/soup/backfill.ts` updates the startup gate so the job can
+start once its dependencies are available. It adds telemetry for backfill lifecycle
+state and page progress.
 
 ## How it was found
 
@@ -34,10 +37,9 @@ _not recorded_
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `apps/web/src/lib/queries/soup/backfill.test.tsx`
+`apps/web/src/lib/queries/soup/backfill.test.tsx` updates startup coverage and checks
+telemetry and warning behavior for a failed lane.
 
 ## Prior art
 
-_not recorded_
+None found.

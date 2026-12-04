@@ -20,7 +20,7 @@ paths:
   - "crates/opensearch_client/src/upsert/document/test.rs"
   - "crates/opensearch_query_builder/src/request/highlight.rs"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(search): make highlighting survive oversized chunks, surface shard failures
@@ -29,15 +29,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Search returned HTTP 200 with missing hits when highlighting an oversized chunk failed during fetch.
 
 ## Root cause
 
-_not recorded_
+OpenSearch's plain highlighter threw on a multi-megabyte field during `inner_hits`, dropping results from the affected shard.
 
 ## Fix
 
-A single multi-megabyte chunk made the plain highlighter throw during the inner_hits fetch phase, which fails the entire shard and silently drops every hit on it from the HTTP 200 partial response. This sets OpenSearch's request-level `max_analyzer_offset` on all highlights so oversized fields get truncated highlights instead of failing the shard, logs `_shards` failures so partial results are visible, and caps indexed chunk content at 100k chars (only whole-file plaintext chunks ever exceed it).
+The search builders cap highlight analysis at 999,999 characters and log shard failures on partial responses. `upsert/document.rs` caps indexed chunk content at 100,000 characters.
 
 ## How it was found
 
@@ -45,8 +45,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+`opensearch_client/src/search/documents/test.rs` and `search/unified/test.rs` check the highlight limit, and `src/upsert/document/test.rs` checks chunk capping.
 
 ## Prior art
 
-_not recorded_
+None found.

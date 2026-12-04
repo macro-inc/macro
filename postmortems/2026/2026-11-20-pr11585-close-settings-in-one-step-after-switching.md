@@ -10,7 +10,7 @@ paths:
   - "apps/web/src/lib/core/constant/SettingsState.test.tsx"
   - "apps/web/src/lib/core/constant/SettingsState.tsx"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(desktop): close settings in one step after switching settings pages
@@ -19,26 +19,24 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+After visiting several Settings pages, Escape or the close shortcut stepped back through each page instead of closing Settings.
 
 ## Root cause
 
-Fixes https://github.com/macro-inc/macro/issues/11582
+`closeSettings` in `SettingsState.tsx` went back one history entry, and every Settings page added one entry.
 
 ## Fix
 
-Each settings page visited pushes its own entry in the settings split's history, and `closeSettings` went back a single entry, so Ctrl+; and Escape stepped through every visited settings page. It now uses the split's `goBackTo` to jump to the nearest entry that is not settings, and still falls back to the default route when settings was the first view in the split.
+Use `goBackTo` to skip to the nearest entry outside Settings. Keep the default-route fallback when the split has no earlier non-Settings entry.
 
 ## How it was found
 
-_not recorded_
+A reported shortcut failure was reproduced before the fix.
 
 ## Prevention
 
-- **Run after the fix (passes):** `/home/eric/state/factories/desktop-factory/log/fixes/settings-close-history/evidence/after-native.log` (report `/home/eric/state/factories/desktop-factory/log/fixes/settings-close-history/evidence/after/report.json`): the same flow. The first Ctrl+; after visiting three settings pages returns to `#/mail` in both rounds, and the first Escape returns to `#/mail`. The no-page-change control is unchanged.
-- **Checks:** `just check`, `bun run type-check` (apps/web), the new `SettingsState.close.test.tsx` (real split router and layout manager; fails before, passes after: `/home/eric/state/factories/desktop-factory/log/fixes/settings-close-history/evidence/after-unit.log`), and `bunx vitest run src/lib/core/constant src/features/settings src/components/app/split-layout src/components/app/GlobalHotkeys` (106 files, 780 tests passed: `/home/eric/state/factories/desktop-factory/log/fixes/settings-close-history/evidence/after-suites.log`)
-- **CI:** `CI gate` passed on 2540ce3. The first run had one unrelated failure, `Web App / Functional Tests` › `whatsapp-linked.spec.ts:2111` (`route.fetch: socket hang up`), and the PR privacy check timed out reaching the GitHub API; both passed on one rerun of the failed jobs.
+`SettingsState.close.test.tsx` covers the split history behavior, and `SettingsState.test.tsx` updates the settings entry point checks.
 
 ## Prior art
 
-_not recorded_
+None found.

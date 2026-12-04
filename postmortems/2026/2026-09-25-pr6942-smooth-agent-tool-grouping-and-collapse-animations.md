@@ -20,7 +20,7 @@ paths:
   - "apps/web/src/features/block-agent/views/LiveToolGroup.tsx"
   - "docs/AGENT_GUIDE/ai-chat.md"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(web): smooth agent tool grouping and collapse animations
@@ -29,15 +29,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Agent tool groups could animate unevenly as tools became active or collapsed.
 
 ## Root cause
 
-_not recorded_
+The renderer inferred live state from the group's position at the end of the message and did not track the specific active tool index.
 
 ## Fix
 
-_not recorded_
+Use `LiveToolGroup` and pass the active part index from `AgentMessage.tsx`. Give rendered tool rows a stable minimum height and update disclosure and group handling.
 
 ## How it was found
 
@@ -45,14 +45,8 @@ _not recorded_
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `apps/web/src/features/block-agent/component/AgentMessage.test.tsx`
-- `apps/web/src/features/block-agent/primitives/tool-group-disclosure.test.ts`
-- `apps/web/src/features/block-agent/state/tool-groups.test.ts`
-- `apps/web/src/features/block-agent/ui/ToolGroup.test.tsx`
-- `apps/web/src/features/block-agent/views/LiveToolGroup.test.tsx`
+Add or update coverage in `AgentMessage.test.tsx`, `tool-group-disclosure.test.ts`, `tool-groups.test.ts`, `ToolGroup.test.tsx` and `LiveToolGroup.test.tsx`.
 
 ## Prior art
 
-_not recorded_
+None found.

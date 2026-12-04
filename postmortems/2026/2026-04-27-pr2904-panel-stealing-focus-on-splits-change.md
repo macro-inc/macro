@@ -7,7 +7,7 @@ crates: []
 paths:
   - "js/app/packages/core/constant/SettingsState.tsx"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(settings): panel stealing focus on splits change
@@ -16,15 +16,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+A panel could steal focus when the set of splits changed.
 
 ## Root cause
 
-_not recorded_
+`useSettingsState` exposed a plain computed accessor that read split state when consumers called it.
 
 ## Fix
 
-_not recorded_
+`SettingsState.tsx` makes `isOpen` a memo. Consumers observe the open-state result, so a split update that leaves that result unchanged does not trigger them.
 
 ## How it was found
 
@@ -32,8 +32,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

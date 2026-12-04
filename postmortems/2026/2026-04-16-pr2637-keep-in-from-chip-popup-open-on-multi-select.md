@@ -9,7 +9,7 @@ paths:
   - "js/app/packages/app/component/next-soup/soup-view/filters-bar/search-filter-controls.tsx"
   - "js/app/packages/entity/src/extractors/entity-icon.tsx"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(search): keep In/From chip popup open on multi-select
@@ -18,15 +18,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Selecting a channel or sender in a search chip closed the popup during multi-select. Channel icons in the picker could also react to clicks and hover.
 
 ## Root cause
 
-_not recorded_
+Filter updates created new objects and remounted the chips, discarding their open state. Picker entries rendered interactive entity icons by default.
 
 ## Fix
 
-channel search in/from filters multi-select stays open. also prevents hover/click state on the user icon in the in filter. also i disable click/hover state on the channel entity icon in the in: filter so you don't accidentally click the channel when you don't want to
+The chips persist open and search state across remounts and use toggle selection with `closeOnSelection={false}`. The channel picker passes click and tooltip suppression through `EntityIconWithAvatar`.
 
 ## How it was found
 
@@ -34,8 +34,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

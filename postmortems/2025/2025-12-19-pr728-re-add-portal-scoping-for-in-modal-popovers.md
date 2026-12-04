@@ -8,7 +8,7 @@ paths:
   - "js/app/packages/app/component/split-layout/components/PopoverSplitRenderer.tsx"
   - "js/app/packages/block-md/component/ComposeTask.tsx"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(task): re add portal scoping for in-modal popovers
@@ -21,11 +21,11 @@ _not recorded_
 
 ## Root cause
 
-_not recorded_
+`PopoverSplitModal` in `PopoverSplitRenderer.tsx` lacked a portal scope, and `ComposeTask.tsx` did not select a local scope for controls rendered in a popover split.
 
 ## Fix
 
-_not recorded_
+`PopoverSplitRenderer.tsx` adds `portal-scope` to `Dialog.Content`. `ComposeTask.tsx` requires a split context and passes `local` portal scope inside popover splits and `block` elsewhere.
 
 ## How it was found
 
@@ -33,8 +33,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

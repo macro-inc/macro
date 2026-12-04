@@ -11,7 +11,7 @@ paths:
   - "js/app/packages/websocket/platform/tauri-websocket.ts"
   - "js/app/tauri/src-tauri/gen/apple/app_iOS/Info.plist"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix: small tauri websocket improvements
@@ -20,34 +20,31 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Tauri WebSockets could fail to reconnect after a connection or send error, and a socket
+that was already closed could escape heartbeat cleanup.
 
 ## Root cause
 
-_not recorded_
+`TauriWebSocketWrapper` omitted the close event after failure, and its synchronous send
+error handling did not observe rejected promises. The heartbeat only checked closing
+state.
 
 ## Fix
 
-Fixes several edge cases in the Tauri WebSocket wrapper to better match native WebSocket behavior:
-- Fire close after connection error: When a Tauri WebSocket connection fails, a close event is now emitted after the error event (code 1006). Native WebSockets always follow error with close, which the upper Websocket layer relies on to schedule reconnect retries.
-- Fire close after send failure: If a .send() call rejects (e.g. the connection dropped mid-send), the socket now transitions to CLOSED and fires error + close events rather than silently failing.
-- Set wasClean: true on normal close: The close event fired on a clean server-initiated close now correctly sets wasClean: true.
-- Handle already-CLOSED socket in heartbeat: The heartbeat logic now also triggers cleanup when the underlying socket is in the CLOSED state (not just CLOSING), preventing stale connections from going undetected.
-
-A comprehensive test suite for TauriWebSocketWrapper is also added.
-
-Additionally does drive-by fixes on other things noticed in mobile sentry logs:
-- unnecessary non-null assertion in `layoutManager`
--  reduces the severity of a log from FloatingMenuContext.
+`js/app/packages/websocket/platform/tauri-websocket.ts` emits error and close events for
+failures, sets closed state on send rejection, and marks clean server closes
+accordingly. `js/app/packages/websocket/core/websocket.ts` cleans up when the underlying
+socket is already closed.
 
 ## How it was found
 
-_not recorded_
+Mobile error logs also surfaced the split lookup assertion and floating-menu warning
+fixed alongside the socket changes.
 
 ## Prevention
 
-_not recorded_
+The PR body records a test suite for `TauriWebSocketWrapper`.
 
 ## Prior art
 
-_not recorded_
+None found.

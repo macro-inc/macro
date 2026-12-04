@@ -10,7 +10,7 @@ paths:
   - "apps/web/src/features/settings/primitives.tsx"
   - "apps/web/src/features/theme/components/ThemeChipPill.tsx"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # Fix(themes): add copy/edit buttons to theme chip pills in settings
@@ -27,7 +27,7 @@ _not recorded_
 
 ## Fix
 
-+ some mobile styling
+Appearance settings add adjacent copy and edit controls for theme chips. `ThemeChipPill.tsx` truncates the label as the split narrows, and the settings styles update touch spacing.
 
 ## How it was found
 
@@ -35,8 +35,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

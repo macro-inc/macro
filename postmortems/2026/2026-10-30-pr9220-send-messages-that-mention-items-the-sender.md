@@ -12,7 +12,7 @@ paths:
   - "crates/messages/src/domain/service/test.rs"
   - "crates/messages/src/domain/service/test/event_posts.rs"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(messages): send messages that mention items the sender cannot view
@@ -21,17 +21,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+A channel message could fail to send with `Forbidden` when it contained a mention the sender could not view.
 
 ## Root cause
 
-If a message mentioned something the sender could not view, such as a channel they are not a member of, `MessageService::validate_references` rejected the whole message as `Forbidden`, so it failed to send. Mentions copied from elsewhere, like an AI chat reply, hit this easily.
+`MessageService::validate_references` rejected an inaccessible mention along with inaccessible attachments.
 
 ## Fix
 
-- A mention of an item the sender cannot view stays in the content but is not recorded. It shares, notifies, and triggers nothing; recipients see the chip only if they have their own access.
-- Attachments the sender cannot view are still rejected.
-- The `SendChannelMessage` tool's `Forbidden` text no longer mentions mentions.
+`messages/src/domain/service.rs` keeps the mention in the message body but excludes it from recorded references and their side effects. Attachments remain subject to the access check, and `send_channel_message.rs` updates the corresponding tool error.
 
 ## How it was found
 
@@ -39,8 +37,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+`crates/messages/src/domain/service/test.rs` and `test/event_posts.rs` cover inaccessible mentions and message posting behavior.
 
 ## Prior art
 
-_not recorded_
+None found.

@@ -10,7 +10,7 @@ paths:
   - "apps/web/src/features/home/components/home-press.test.tsx"
   - "docs/agent-guide/home.md"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(home): show the mention sender in channel thread rows
@@ -19,30 +19,24 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+A Home thread row for a channel mention could show the thread starter as the sender.
 
 ## Root cause
 
-A reply that @-mentions the viewer opens correctly from Home but shows the thread starter as its sender. In the reported case, Julia's mention appeared as “Valentina in #bug-reports” because the title only recognized ordinary reply notifications.
+`HomeThreadTitle` in `HomeListEntity.tsx` used notification-sender attribution only for `channel_message_reply`.
 
 ## Fix
 
-- Use the notification sender for `channel_mention` as well as `channel_message_reply`.
-- Cover a mention arriving after an older reply for human, bot, current-user, and unnamed senders.
-- Document sender attribution and the verification steps in the Home guide.
-
-Before/after browser evidence using the actual components with in-memory notification data (tailnet access required): [desktop](http://100.118.55.19:8721/desktop.png), [390px touch](http://100.118.55.19:8721/mobile.png).
+The sender branch also accepts `channel_mention`. The row uses the relevant notification sender in both cases.
 
 ## How it was found
 
-_not recorded_
+A user reported that a mention row attributed the message to the thread starter.
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `apps/web/src/features/home/components/home-press.test.tsx`
+`apps/web/src/features/home/components/home-press.test.tsx` covers newer mentions after an older reply for human, bot, self, and unnamed senders.
 
 ## Prior art
 
-_not recorded_
+- [#7295](https://github.com/macro-inc/macro/pull/7295): Addressed bot sender attribution in Home reply notifications.

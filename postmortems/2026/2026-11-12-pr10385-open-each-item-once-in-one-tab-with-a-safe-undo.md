@@ -16,7 +16,7 @@ paths:
   - "apps/web/src/lib/core/agent-session/ui-client.ts"
   - "docs/agent-guide/ai-chat.md"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(agent-navigation): open each item once in one tab, with a safe Undo
@@ -25,52 +25,24 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Agent navigation could duplicate an already visible item or open it in two copied tabs. Undo could mark the item read or leave a guarded pane invisible.
 
 ## Root cause
 
-Agent navigation (`macro.ui.open`, behind `enable-agent-navigation`) shipped with five problems left open in review on #10136, all to fix before the flag goes to anyone:
-
-1. Undo released the read hold before the pane's departure, so a read marker could mount and mark the agent-opened item read in the ~200ms before the pane went.
-2. When a leave guard (unsaved edits) refused the removal, Undo ignored it: the departure had already played with its end state held, so the pane stayed open but invisible.
-3. A view already on screen whose route has no claim (Tasks, Home, other list views) wasn't recognised, so the agent opened a second pane on it.
-4. A full layout answered `no_room` before checking what was shown, so the person got an Open notice for an item already on screen.
-5. The tab id lives in sessionStorage, which a browser copies into a tab duplicated or opened from this one: both live tabs answered to one id and both opened the pane.
+The room check preceded visible-route matching, copied tabs shared a session-storage ID, and Undo released the read hold before verifying that departure removed the pane.
 
 ## Fix
 
-Undo:
-
-```
-Undo ─▶ departure (read hold kept) ─▶ restoreLayout / remove ─▶ pane gone? ── yes ─▶ others settle
-                                                                          └─ no (guard kept it,
-                                                                             newer navigation won)
-                                                                             ─▶ departure plays back,
-                                                                                Undo offered again
-```
-
-The router call still runs after the departure, so an open landing during it counts as a layout change and Undo takes away only its own pane.
-
-Tab id: it stays in sessionStorage, so every reload keeps it, including one without `pagehide` (a crash, a discarded tab, the iOS app's web content process restarting). Live pages compare ids on a BroadcastChannel:
-
-```
-page takes id X ─▶ hello {X, when taken} ─▶ another live page holds X?
-                                               ├─ it took X earlier ─▶ it answers; this page mints its own
-                                               └─ it took X later   ─▶ it mints its own
-pagehide ─▶ leave the channel      pageshow (from bfcache) ─▶ rejoin, hello again
-```
+`apply-ui-command.ts` checks visible routes before capacity and holds reads until Undo settles. `arrival-motion.ts` can reverse the departure if a pane stays, and `ui-client.ts` reconciles duplicate live tab IDs over BroadcastChannel.
 
 ## How it was found
 
-_not recorded_
+These cases remained open in review of #10136.
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `apps/web/src/features/agent-navigation/primitives/apply-ui-command.test.tsx`
-- `apps/web/src/lib/core/agent-session/ui-client.test.ts`
+`apps/web/src/features/agent-navigation/primitives/apply-ui-command.test.tsx` and `apps/web/src/lib/core/agent-session/ui-client.test.ts` cover Undo, route matching, and tab identity.
 
 ## Prior art
 
-_not recorded_
+- [#10136](https://github.com/macro-inc/macro/pull/10136): Introduced agent UI navigation.

@@ -12,7 +12,7 @@ paths:
   - "apps/web/src/routes/Root.tsx"
   - "apps/web/vitest.config.ts"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(analytics): track user payment status
@@ -25,11 +25,11 @@ _not recorded_
 
 ## Root cause
 
-_not recorded_
+The analytics context did not expose the user's plan tier at event time.
 
 ## Fix
 
-_not recorded_
+In `analytics.ts`, customer plan properties are derived from license status via `planProperties.ts`. `Root.tsx` updates the analytics context when the user's plan changes.
 
 ## How it was found
 
@@ -37,10 +37,8 @@ _not recorded_
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `apps/web/src/lib/analytics/planProperties.test.ts`
+`apps/web/src/lib/analytics/planProperties.test.ts` covers license-to-plan conversion.
 
 ## Prior art
 
-_not recorded_
+None found.

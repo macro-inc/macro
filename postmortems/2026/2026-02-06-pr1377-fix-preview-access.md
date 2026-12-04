@@ -9,7 +9,7 @@ paths:
   - "js/app/packages/queries/preview/index.ts"
   - "js/app/packages/queries/preview/preview.ts"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(notifications): fix preview access
@@ -18,15 +18,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Notification name and block resolution could fail when fetching item previews.
 
 ## Root cause
 
-_not recorded_
+The notification resolvers in `js/app/packages/notifications/notification-resolvers.ts` called the reactive `useItemPreview` query without a query client.
 
 ## Fix
 
-- notifications was trying to use preview query without the query client. now just uses imperitive preview fetch
+Use the imperative `getItemPreview` fetch inside the existing timeout. Guard missing and inaccessible results before reading each preview.
 
 ## How it was found
 
@@ -34,8 +34,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+- [#1375](https://github.com/macro-inc/macro/pull/1375): fixed query selection in the item preview code.

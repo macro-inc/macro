@@ -9,7 +9,7 @@ paths:
   - "js/app/package.json"
   - "js/app/packages/block-channel/component/MessageList/MessageList.tsx"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix: channels blanking and weird virtua scroll bug
@@ -18,19 +18,18 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Channel message lists could go blank or scroll unexpectedly.
 
 ## Root cause
 
-_not recorded_
+`MessageList` rendered the current and old channels in reverse order and used custom
+index and offset calculations for scrolling in that layout.
 
 ## Fix
 
-- Removes the virtua patch
-- Bumps virtua to latest
-- Updates current/old channel behavior to no longer be reversed
-- Removes custom alignment logic for scrolling to message in current/old channel
-- Adds a scroll to bottom on mount handler to make sure the scroll position starts at the bottom initially
+`js/app/package.json` updates Virtua from 0.48.1 to 0.48.8 and removes its local patch.
+`js/app/packages/block-channel/component/MessageList/MessageList.tsx` uses normal
+message order and native scroll alignment, and scrolls to the bottom when mounted.
 
 ## How it was found
 
@@ -38,8 +37,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+- [#697](https://github.com/macro-inc/macro/pull/697): Also fixes Virtua list behavior and scroll restoration.

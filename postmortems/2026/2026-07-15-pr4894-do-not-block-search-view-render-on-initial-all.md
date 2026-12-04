@@ -8,7 +8,7 @@ crates:
 paths:
   - "apps/web/src/features/next-soup/soup-view/soup-view-context.tsx"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(search): do not block search view render on initial all-soup call
@@ -17,15 +17,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+On a cold load, the search bar and filters stayed blank until the initial unified-list feed loaded.
 
 ## Root cause
 
-_not recorded_
+`SoupViewContextProvider` read `itemsQuery.data` in memos while the query was loading, suspending the enclosing split panel.
 
 ## Fix
 
-On a cold load, the soup provider's memos read `itemsQuery.data` before any data exists, which suspends SplitPanel's `<Suspense>` and blanks the entire view (search bar and filters included) until the initial all-soup call resolves. Guard the read on `isLoading` so the chrome renders immediately and only the list region waits on data — the search bar is usable (and returns search-service results) while the initial feed is still in flight.
+Add a guarded data accessor in `soup-view-context.tsx` and use it for the provider's reads. This allows the search controls to render while the list waits for its feed.
 
 ## How it was found
 
@@ -33,8 +33,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

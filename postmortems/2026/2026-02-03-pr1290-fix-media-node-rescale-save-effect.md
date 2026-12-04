@@ -8,7 +8,7 @@ paths:
   - "js/app/packages/core/component/LexicalMarkdown/component/decorator/MarkdownImage.tsx"
   - "js/app/packages/core/component/LexicalMarkdown/component/decorator/MarkdownVideo.tsx"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(md): fix media node rescale save effect
@@ -17,15 +17,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Image and video resize changes could fail to persist in Markdown documents.
 
 ## Root cause
 
-_not recorded_
+The effects in `MarkdownImage.tsx` and `MarkdownVideo.tsx` read `debouncedScale` inside the Lexical editor update callback.
 
 ## Fix
 
-_not recorded_
+Declare `debouncedScale` as the Solid effect dependency via `on` in both decorators. Pass the captured value to `node.setScale` inside the editor transaction.
 
 ## How it was found
 
@@ -33,8 +33,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

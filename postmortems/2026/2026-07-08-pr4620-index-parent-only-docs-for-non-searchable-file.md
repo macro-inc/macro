@@ -11,7 +11,7 @@ paths:
   - "rust/cloud-storage/search_processing_service/src/process/document/mod.rs"
   - "rust/cloud-storage/search_processing_service/src/process/document/raw_document.rs"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(search): index parent-only docs for non-searchable file types
@@ -20,15 +20,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Files without searchable content, including images, were missing from server-side name and property-filter search. Property updates found no index entry to patch.
 
 ## Root cause
 
-_not recorded_
+The document indexing path skipped non-searchable formats and returned early for images instead of writing a parent document.
 
 ## Fix
 
-Files whose content isn't searchable (archives, audio/video, executables, fonts) previously got no doc at all in the `documents` index, making them invisible to server-side name search and tag/property filters; they now get a name-only parent doc (no chunks), which also unblocks `UpdateDocumentProperties` partial updates that used to no-op on 404. Images had the same gap — nothing indexed them anywhere — so the image early-return in the extract-text consumer is removed and they deliberately go through the same parent-only path. Existing files need a `POST /internal/backfill/documents` re-run (dev after merge, prod after release) to backfill their parents.
+Add a parent-only upsert in `opensearch_client/src/upsert/document.rs` and route files without searchable content through it in `raw_document.rs`. Include images in the extraction consumer path so their names and properties can be indexed.
 
 ## How it was found
 
@@ -36,8 +36,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+`parent_only_bulk_body_writes_parent_and_no_children` in `opensearch_client/src/upsert/document/test.rs` verifies routing, parent metadata and properties, and the absence of content fields.
 
 ## Prior art
 
-_not recorded_
+None found.

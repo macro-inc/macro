@@ -14,7 +14,7 @@ paths:
   - "services/connection_gateway/src/service/seen.rs"
   - "services/connection_gateway/src/service/seen/test.rs"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(connection_gateway): mark a connection seen before its loop runs
@@ -23,21 +23,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+A WebSocket that closed immediately could fail to record that its user was seen. An email Focus scenario could also miss a completed backfill pass.
 
 ## Root cause
 
-Review follow-ups to https://github.com/macro-inc/macro/pull/11660, which added seen times to `connection_gateway` and an away-owner scenario to the Focus end-to-end tests:
-
-- A connection's first seen mark ran on the first poll of the marking future inside the connection's `select!`. A socket whose stream or sender ended on that first poll could end the `select!` before the mark, so a short connection was never seen.
-- The comment after `axum::serve` said the gathered seen times are written before exiting. `serve` has no graceful shutdown, so that code runs only when serving fails.
-- The away-owner scenario took its log mark after `opens_macro()` returned, so a backfill pass that finished in between would not be counted and the test would time out waiting for it.
+The first seen mark was inside a future that might never be polled before the connection's select loop ended. The test only started observing logs after the app open returned.
 
 ## Fix
 
-- `SeenRecorder::mark_while_open` (`services/connection_gateway/src/service/seen.rs`) marks the user when it is called and returns the future that marks them again every hour. `handle_websocket_connection` calls it before the `select!`. The new test `a_connection_that_closes_at_once_is_still_seen` drops that future without polling it and expects a write. The hourly interval now starts from that mark rather than from the future's first poll (`the_hourly_mark_counts_from_the_open_mark_not_the_first_poll`). A connection that fails to register in DynamoDB returns before the mark and is not counted, as before; the gateway's `AGENTS.md` says so.
-- `main.rs`: the comment now says the drain after `serve` runs only when serving fails, and that a stopped instance loses at most one 30 s round of marks, which its clients' reconnects make again. The gateway's `AGENTS.md` says the same. Graceful shutdown is left out: it changes how the gateway stops for a gain of one round of marks.
-- `crates/email_e2e/tests/focus.rs`: the away scenario takes its log mark before `opens_macro()`. No pass covered the inbox while the owner was away (the test asserts that just before), so every pass counted from the mark is after the return.
+Record the opening sighting synchronously in `SeenRecorder::mark_while_open` and return the periodic future separately. Move the Focus scenario's log mark ahead of opening the app.
 
 ## How it was found
 
@@ -45,10 +39,8 @@ _not recorded_
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `crates/email_e2e/tests/focus.rs`
+Add the unpolled connection regression in `services/connection_gateway/src/service/seen/test.rs` and update `crates/email_e2e/tests/focus.rs`.
 
 ## Prior art
 
-_not recorded_
+- [#11660](https://github.com/macro-inc/macro/pull/11660): Added the gateway seen recorder and away-owner test.

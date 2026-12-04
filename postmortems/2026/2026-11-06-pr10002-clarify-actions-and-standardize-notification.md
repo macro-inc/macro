@@ -74,7 +74,7 @@ paths:
   - "docs/agent-guide/settings.md"
   - "docs/agent-guide/tasks.md"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(toasts): clarify actions and standardize notification layouts
@@ -83,28 +83,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Toast actions and dismissal controls differed across navigation, undo, setup, and recovery, and details could crowd the actions.
 
 ## Root cause
 
-Toast actions and dismissal controls were inconsistent across navigation,
-undo, setup, and recovery flows. Longer notices also crowded their actions
-and made the intended next step harder to identify.
+_not recorded_
 
 ## Fix
 
-- Keep simple single-action notices inline and place actions beneath
-  supporting details; align status and entity icons with the title.
-- Replace redundant Dismiss actions with desktop close controls for undo
-  and navigation notices, preserving mobile swipe dismissal.
-- Clarify navigation, scheduled-email, setup, and recovery actions with
-  consistent labels, icons, and button hierarchy.
-- Distinguish recovery failures from optional setup and app-update prompts
-  while keeping update surfaces neutral.
-- Preserve independent folder Retry actions and translate folder notices
-  with named placeholders.
-- Add an isolated gallery of representative production toasts and update
-  the related component and feature guidance.
+Toast layouts keep simple actions inline and place actions beneath longer details. Desktop undo and navigation notices use close controls, and navigation and recovery notices get clearer action labels. `Toast.docs.tsx` adds examples.
 
 ## How it was found
 
@@ -112,23 +99,8 @@ _not recorded_
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `apps/web/src/components/app/mobile/browser-test/fixture.tsx`
-- `apps/web/src/components/app/mobile/browser-test/stacked-sheets.browser.e2e.ts`
-- `apps/web/src/features/channel/Call/tests/full-screen-call-prompt.test.tsx`
-- `apps/web/src/features/email-compose/browser-test/draft-recovery-fixture.tsx`
-- `apps/web/src/features/email-compose/browser-test/fixture.tsx`
-- `apps/web/src/features/email-compose/primitives/compose-persistence.test.ts`
-- `apps/web/src/features/email-compose/primitives/send-schedule.test.ts`
-- `apps/web/src/features/email-compose/undo-send.test.ts`
-- `apps/web/src/features/entity/bulk-edit/moved-to-folder-toast.test.ts`
-- `apps/web/src/features/notifications/components/BrowserNotificationModal.test.tsx`
-- `apps/web/src/features/projects/project-view.test.tsx`
-- `apps/web/src/features/task-composer/primitives/taskCreatedToast.test.ts`
-- `apps/web/src/lib/core/component/ForwardToChannel.test.tsx`
-- `apps/web/src/lib/core/component/Toast/Toast.test.tsx`
+`apps/web/src/lib/core/component/Toast/Toast.test.tsx` adds toast coverage, and `features/entity/bulk-edit/moved-to-folder-toast.test.ts` updates folder-notice assertions.
 
 ## Prior art
 
-_not recorded_
+None found.

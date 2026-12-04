@@ -9,7 +9,7 @@ paths:
   - "apps/web/src/features/database/primitives/database-controller.test.ts"
   - "apps/web/src/features/database/primitives/database-controller.ts"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(database): include a column still being created when reordering
@@ -18,31 +18,24 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Moving a database column immediately after creating one could be rejected and roll back the move.
 
 ## Root cause
 
-Moving a database column right after adding one could fail with "The column order must include every column exactly once." The move was undone, and the new column stayed at the end of the table.
-
-The reorder op was built when the move was requested, from the schema read before the new column landed. The base version was read at that moment too, and the create had already advanced it once the server answered. So the request sent a current version with a column set that was missing the new column, and the server refused it. A move made before the create answered failed as a version conflict instead, for the same reason.
+`database-controller.ts` built the operation from the old column set before the pending creation landed. The operation and its base version could then describe different schemas.
 
 ## Fix
 
-- `reorder`, the formula column that replaces another, and column deletion now build their ops and base version once no column creation is pending, including creations started while they wait (`schemaApplyAfterCreates`). Column creation itself still waits only on earlier creations, so it never waits on itself.
-- Deleting a column also drops its local preview, so a column deleted before the schema showed it cannot reappear in later column orders.
-- The order comes from the columns the grid shows. That list already holds a created column before the schema re-read reflects it, so the op names every server column.
-- Controller tests hold column creations open while a reorder, a formula replacement or a deletion is requested, and add a column while a reorder waits. They assert the sent op lists every column at the version the creations left. Each failed before the fix.
+`schemaApplyAfterCreates` waits until pending column creation finishes before reading the current schema and version. Reorder, replacement formula creation, and column deletion use it.
 
 ## How it was found
 
-_not recorded_
+The server returned the missing-column order error or a version conflict depending on timing.
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `apps/web/src/features/database/primitives/database-controller.test.ts`
+`apps/web/src/features/database/primitives/database-controller.test.ts` adds cases for operations waiting on a column creation.
 
 ## Prior art
 
-_not recorded_
+None found.

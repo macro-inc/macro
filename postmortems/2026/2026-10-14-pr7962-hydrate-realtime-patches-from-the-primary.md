@@ -17,7 +17,7 @@ paths:
   - "services/document_storage_service/src/api/graphql_soup.rs"
   - "services/document_storage_service/src/server.rs"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(soup): hydrate realtime patches from the primary
@@ -26,26 +26,32 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+A DM row could show the previous message's timestamp while its unread dot already
+reflected the new message.
 
 ## Root cause
 
-`soupUpdates` patches carry only an entity id, and DSS hydrates each one through the Soup reader. That reader is replica-backed, and hydration runs about 100 ms after the write it announces, before the asynchronous streaming replica has replayed it. The patch therefore carries the pre-write row (the old `latestNonThreadMessage` and `updatedAt`). The client caches it as current and nothing re-reads it until a later write or refetch. The channel's unread notification edge reads the primary, so the dot and the row disagree.
-
-The replica lagged up to 22 s in the minute the reported message was sent. Since Oct 11 it has lagged 5–28 s during the day, which makes the notification-triggered channel-list refetch stale too and stretches the window to tens of seconds. That lag is fixed separately in #7961.
+`soupUpdates` hydrated entity IDs through a replica-backed reader immediately after the
+primary write. The replica could return the row before replaying the write.
 
 ## Fix
 
-`soupUpdates` now hydrates through a new `SoupUpdateHydrationLoader`, built on the existing primary-backed `primary_entity_soup` with the same team-access check as the ordinary loader. This follows `AgentSessionEntityLoader` and the initiative entity loader, which already read the primary for read-after-write. REST, Soup lists and ordinary GraphQL queries stay on the replica.
+`crates/graphql_soup/src/loaders.rs` adds `SoupUpdateHydrationLoader` for realtime
+patches. `services/document_storage_service/src/server.rs` wires it to the
+primary-backed Soup reader with the same access check.
 
 ## How it was found
 
-_not recorded_
+A reported message showed mismatched timestamp and unread state, and database telemetry
+measured up to 22 seconds of replica lag in the same minute.
 
 ## Prevention
 
-_not recorded_
+`crates/complete_graph/src/schema/test/soup_patches.rs` tests subscription hydration
+using separate readers and `src/schema/test.rs` updates authenticated subscription
+coverage.
 
 ## Prior art
 
-_not recorded_
+- [#7961](https://github.com/macro-inc/macro/pull/7961): Addresses the replica lag that amplified the stale hydration window.
+- [#7692](https://github.com/macro-inc/macro/pull/7692): Uses a primary-backed read for a related read-after-write requirement.

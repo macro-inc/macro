@@ -7,7 +7,7 @@ crates: []
 paths:
   - "js/app/packages/app/component/EmailAuth.tsx"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(email): Don't stall if init fails on signup
@@ -16,15 +16,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Signup could get stuck on a black screen if email link initialization failed.
 
 ## Root cause
 
-_not recorded_
+The OAuth callback in `EmailAuth.tsx` only navigated to the success path on successful initialization.
 
 ## Fix
 
-Previously if email link initialization failed on signup, the FE would freeze with a black screen and not let you use Macro. Updating it to gracefully fail if this does happen
+Rename the component to `EmailSignupCallback` and call the same success-path navigation on failure and success. Failure still surfaces a toast while signup proceeds.
 
 ## How it was found
 
@@ -32,8 +32,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+- [#392](https://github.com/macro-inc/macro/pull/392): Earlier change requiring email link initialization in the callback flow.

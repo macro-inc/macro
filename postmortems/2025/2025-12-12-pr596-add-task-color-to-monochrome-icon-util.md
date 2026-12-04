@@ -7,7 +7,7 @@ crates: []
 paths:
   - "js/app/packages/block-theme/signals/themeSignals.ts"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(tasks): add task color to monochrome icon util
@@ -24,7 +24,7 @@ _not recorded_
 
 ## Fix
 
-_not recorded_
+`themeSignals.ts` now sets `--theme-task` from `--c0` in monochrome mode and from its own hue in color mode. The change also moves the code icon hue to 180.
 
 ## How it was found
 
@@ -32,8 +32,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

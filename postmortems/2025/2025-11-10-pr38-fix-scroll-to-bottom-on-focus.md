@@ -7,7 +7,7 @@ crates: []
 paths:
   - "js/app/packages/block-md/component/MarkdownEditor.tsx"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(md): fix scroll to bottom on focus
@@ -16,15 +16,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Focusing the Markdown editor scrolled to the bottom of the document.
 
 ## Root cause
 
-_not recorded_
+The `focusin` listener in `MarkdownEditor.tsx` called `editor.focus()` without specifying a default selection.
 
 ## Fix
 
-_not recorded_
+The listener now passes `defaultSelection: 'rootStart'` to `editor.focus`. When focus needs a default selection, it starts at the document root's beginning.
 
 ## How it was found
 
@@ -32,8 +32,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

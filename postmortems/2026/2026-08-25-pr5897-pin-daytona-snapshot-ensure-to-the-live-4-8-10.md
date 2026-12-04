@@ -26,7 +26,7 @@ paths:
   - "tooling/xtask/crates/xtask_workflows/src/workflows/ensure_daytona_snapshot.rs"
   - "tooling/xtask/crates/xtask_workflows/src/workflows/ensure_daytona_snapshot/test.rs"
 severity: ci
-source: backfilled
+source: enriched
 ---
 
 # fix(ci): pin Daytona snapshot ensure to the live 4/8/10 quota
@@ -39,11 +39,11 @@ _not recorded_
 
 ## Root cause
 
-_not recorded_
+Snapshot CI and the sandbox size selector maintained repeated resource definitions.
 
 ## Fix
 
-switch to a json declaration of daytona container size definition
+Define sandbox sizes in `crates/agent_harness/sandbox_sizes.json` and use the table for runtime sizes and the selector. Set the snapshot workflow to 4 CPUs, 8 GB memory, and 10 GB disk.
 
 ## How it was found
 
@@ -51,8 +51,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+Check the resource table in `crates/agent_harness/src/domain/sandbox/test.rs` and workflow settings in `ensure_daytona_snapshot/test.rs`.
 
 ## Prior art
 
-_not recorded_
+None found.

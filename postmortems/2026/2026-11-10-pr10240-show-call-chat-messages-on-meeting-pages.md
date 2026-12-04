@@ -17,7 +17,7 @@ paths:
   - "apps/web/src/features/meetings/views/meeting-discussion-host.tsx"
   - "docs/design/call-chat-in-channel.md"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(calls): show call chat messages on meeting pages
@@ -26,17 +26,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+A meeting participant could send the first call-chat message, but their own panel stayed on “Loading chat…” while others received it.
 
 ## Root cause
 
-On a meeting page, a signed-in participant's call chat stays on "Loading chat…" after they send the first message, while the other participants receive it. The meeting page renders without the app's providers, and only a channel call's panel was wrapped in them. A call's own chat also renders app messages, and the first message threw on a missing app-state context, which left the panel stuck in its last state.
+The meeting route lacked the regular app providers. Only channel discussions used a host wrapper, so rendering the standalone call message threw on missing app state.
 
 ## Fix
 
-- Wrap both discussion kinds in the meeting's host, renamed `MeetingDiscussionHost`.
-- Have the host create the discussion, so it is built inside the providers instead of outside them.
-- Add a backend-free desktop and phone browser test that mounts only the providers a meeting page has, and document it in `apps/web/AGENTS.md`.
+`meeting-discussion-host.tsx` wraps both discussion kinds. The host creates the discussion inside the required providers.
 
 ## How it was found
 
@@ -44,13 +42,8 @@ _not recorded_
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `apps/web/src/features/channel/Call/chat/browser-test/call-chat.browser.e2e.ts`
-- `apps/web/src/features/channel/Call/chat/browser-test/call-chat.html`
-- `apps/web/src/features/channel/Call/chat/browser-test/call-chat.tsx`
-- `apps/web/src/features/channel/Call/chat/browser-test/playwright.config.ts`
+`apps/web/src/features/channel/Call/chat/browser-test/call-chat.browser.e2e.ts` covers desktop and phone rendering with only the meeting page's providers.
 
 ## Prior art
 
-_not recorded_
+None found.

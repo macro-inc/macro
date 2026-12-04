@@ -7,7 +7,7 @@ crates: []
 paths:
   - "js/app/packages/core/component/Emoji/EmojiSelector.tsx"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(chat): reset scroll on emoji selector on search input change
@@ -16,15 +16,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Searching in the emoji picker could leave the list scrolled partway down.
 
 ## Root cause
 
-_not recorded_
+`EmojiSelector.tsx` did not reset the list's scroll offset when the search changed.
 
 ## Fix
 
-_not recorded_
+`EmojiSelector` keeps a reference to the scrollable listbox and sets `scrollTop` to zero on search changes. The listbox also disables scroll anchoring.
 
 ## How it was found
 
@@ -32,8 +32,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

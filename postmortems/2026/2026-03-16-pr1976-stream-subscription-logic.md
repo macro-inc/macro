@@ -10,7 +10,7 @@ paths:
   - "rust/cloud-storage/stream/src/outbound/redis_pg/manager.rs"
   - "rust/cloud-storage/stream/src/outbound/redis_pg/test/manager.rs"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(stream): stream subscription logic
@@ -19,15 +19,20 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+A connection tracking multiple entities could lose a stream subscription or cancel the
+wrong one when it stopped tracking an entity.
 
 ## Root cause
 
-_not recorded_
+`RedisPostgresStreamManager` indexed cancellation senders only by connection ID, so
+subscriptions for different entities shared one map entry.
 
 ## Fix
 
-_not recorded_
+`rust/cloud-storage/stream/src/outbound/redis_pg/manager.rs` indexes subscriptions by
+sender ID and entity ID. The `StreamManager` trait and
+`rust/cloud-storage/connection_gateway/src/service/tracker.rs` pass both IDs on
+unsubscribe.
 
 ## How it was found
 
@@ -35,8 +40,9 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+`rust/cloud-storage/stream/src/outbound/redis_pg/test/manager.rs` supplies entity IDs in
+`test_unsub_during_stream`, `test_unsub_no_items_after`, and `test_connection_closed`.
 
 ## Prior art
 
-_not recorded_
+- [#1542](https://github.com/macro-inc/macro/pull/1542): Also changes stream subscription close behavior in the manager and gateway.

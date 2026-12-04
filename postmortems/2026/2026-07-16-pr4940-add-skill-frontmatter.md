@@ -7,7 +7,7 @@ crates: []
 paths:
   - ".agents/skills/debug-service/SKILL.md"
 severity: internal
-source: backfilled
+source: enriched
 ---
 
 # fix(debug-service): add skill frontmatter
@@ -20,12 +20,11 @@ _not recorded_
 
 ## Root cause
 
-_not recorded_
+The debug-service skill lacked the required YAML name and description.
 
 ## Fix
 
-- add required YAML frontmatter to the debug-service skill
-- add a markdown heading while preserving the existing debugging instructions
+Add the metadata and a Markdown heading to `.agents/skills/debug-service/SKILL.md`. The frontmatter now declares the skill's name and purpose.
 
 ## How it was found
 
@@ -33,9 +32,8 @@ _not recorded_
 
 ## Prevention
 
-- ruby YAML parse confirmed the frontmatter includes name and description
-- note: skill-creator quick_validate.py could not run because this environment is missing PyYAML
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

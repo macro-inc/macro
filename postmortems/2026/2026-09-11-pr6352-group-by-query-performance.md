@@ -31,7 +31,7 @@ paths:
   - "crates/soup/src/outbound/pg_soup_repo/grouping/test/sorting.rs"
   - "crates/soup/src/outbound/pg_soup_repo/grouping/test/sorting.sql"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(soup): group by query performance
@@ -40,28 +40,24 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Grouped Soup queries performed unnecessary access work on broad candidate sets.
 
 ## Root cause
 
-_not recorded_
+The grouped query enumerated accessible items before applying selective entity filters and sorted candidates before grouping.
 
 ## Fix
 
-Local synthetic benchmarks: selective tasks improved 11.60 → 3.17 ms; broad mixed queries 176.78 → 60.63 ms. These aren’t production endpoint timings.
-
-The new query’s estimated cost is ~181× lower: 311,279 → 1,723. Both returned 28 rows.
-
-What improved: Old enumerates access through 4,895 channels, builds 6,378 accessible items, then filters tasks. New filters first and performs entity-index access checks for just 76 candidates. The redundant candidate sort is also gone.
+Apply entity filters before checking access for the remaining candidates. Remove the redundant candidate sort in the grouped query path.
 
 ## How it was found
 
-_not recorded_
+Local synthetic benchmarks measured 11.60 to 3.17 ms for selective tasks and 176.78 to 60.63 ms for broad mixed queries.
 
 ## Prevention
 
-_not recorded_
+Added grouped query coverage in `expanded/dynamic/test.rs` and `grouping/test/access.rs`.
 
 ## Prior art
 
-_not recorded_
+- [#5385](https://github.com/macro-inc/macro/pull/5385): Changed the grouped Soup query path.

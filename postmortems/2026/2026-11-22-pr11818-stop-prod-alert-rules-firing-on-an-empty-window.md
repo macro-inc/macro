@@ -12,7 +12,7 @@ paths:
   - "infra/stacks/observability/nixos/grafana-provisioning/alerting.nix"
   - "infra/stacks/observability/nixos/grafana-provisioning/email-focus.nix"
 severity: internal
-source: backfilled
+source: enriched
 ---
 
 # fix(observability): stop prod alert rules firing on an empty window
@@ -21,37 +21,24 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Email Focus alerts could fire when a metric window had no samples or when a single quiet-hour call failed.
 
 ## Root cause
 
-Several Email Focus rules page while nothing is wrong:
-
-- The stale-thread rule fires about once an hour and resolves a minute later. Its metric gets one sample an hour. For a moment before the new sample is published, the rule's window holds no datapoints.
-- The event-to-classified and backfill-time rules have been firing without a break, because their metrics have no recent samples.
-- The classifier and due-date rules go critical on a single failed call in a quiet hour, since one failure out of one call is 100%.
-
-Grafana reduces a window with no datapoints to NaN, not to "no data". A comparison with NaN gives NaN, and Grafana treats NaN as firing, so the rules' `noDataState = OK` never applies. I checked this on a local Grafana 13.0.9 with the rules as provisioned. Over an empty window, every condition on main fires. With this change, every condition stays normal except the one entry that asks to fire on missing data.
-
-Every Prod rule built by `prodRulePairWith` has the same gap. All of them except the Redis evictions rule return NaN over an empty window, so the guard goes in the shared builder.
+Grafana reduced an empty window to NaN, which triggered the comparison despite the no-data policy. Error-rate checks lacked a minimum failure count.
 
 ## Fix
 
-```
-before:  C = $B > critical                    NaN > x  -> NaN -> firing
-after:   C = is_number($B) && $B > critical   NaN      -> 0   -> normal
-         noData = "Alerting":  !is_number($B) || $B > critical   (fires on NaN on purpose)
-         floor:                ... && <floor expression over the rule's inputs>
-```
+`alerting.nix` gates comparisons on numeric values. `email-focus.nix` also requires at least two failures for the classifier and due-date alerts.
 
 ## How it was found
 
-_not recorded_
+The provisioned rules were reproduced firing over an empty window in local Grafana.
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

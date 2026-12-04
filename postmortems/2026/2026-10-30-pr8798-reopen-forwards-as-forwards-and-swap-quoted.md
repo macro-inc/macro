@@ -18,7 +18,7 @@ paths:
   - "apps/web/src/features/email-message/core/message-operation.ts"
   - "docs/agent-guide/email.md"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(email-compose): reopen forwards as forwards and swap quoted threads on kind change
@@ -27,27 +27,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Switching Reply and Forward could send the previous mode's quote. A restored forward could reopen as a reply and lose its recipients on switching back.
 
 ## Root cause
 
-Switching one message's reply composer between Reply and Forward left the other kind's quoted thread in the body. After a forward failed, the reply sent from the same composer still carried the forwarded message, on Gmail and Outlook. A reply showing its quoted text, switched to Forward, sent the reply quote instead of the forwarded message.
-
-A saved forward reopened from its thread, its local copy, or Undo came back as a reply. The envelope read "Replying to", the placeholder read "Reply — @mention…", and clicking Forward cleared its recipients so Send failed. Collapsed quoted or forwarded content sat behind an unlabelled "…" button. A forward saved with its forwarded message hidden reopened as a reply.
+Drafts did not persist a reply kind, and the composer did not replace appended thread content when the kind changed.
 
 ## Fix
 
-Drafts store no reply kind, so the composer reads it from the body that the editor loads. A body whose text outside any blockquote has the forwarded-message header is a forward. A header inside a blockquote belongs to the quoted message.
-
-```
-body loaded (thread draft | local copy | undo snapshot)
-  │ forwardsMessage(html)
-  ▼
-replyType ──change──▶ appendedThreadKind(editor)
-                      other kind? remove it, append this kind's thread
-```
-
-The swap runs only on a kind change after the first run, so a loaded body is never stripped on mount.
+`reply-type.ts` detects the forwarded header outside quoted content. `reply-composer.ts` restores the kind for loaded drafts and Undo, and swaps the appended quote only when the user changes the kind.
 
 ## How it was found
 
@@ -55,12 +43,8 @@ _not recorded_
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `apps/web/src/features/email-compose/primitives/rejected-draft-inbox-switch.test.ts`
-- `apps/web/src/features/email-compose/primitives/reply-forward-kind.test.ts`
-- `apps/web/src/features/email-compose/tests/reply.ts`
+`apps/web/src/features/email-compose/primitives/reply-forward-kind.test.ts` covers restoration and quote switching. `rejected-draft-inbox-switch.test.ts` covers inbox switching for rejected drafts.
 
 ## Prior art
 
-_not recorded_
+None found.

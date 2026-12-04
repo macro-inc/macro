@@ -12,7 +12,7 @@ paths:
   - "apps/web/src/lib/core/component/AI/component/input/ModelCatalogPicker.tsx"
   - "docs/AGENT_GUIDE/ai-chat.md"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(web): focus model search when hovering an agent submenu
@@ -21,17 +21,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Hovering an agent in the new-conversation picker opened its model submenu but left typing focus on the agent row.
 
 ## Root cause
 
-_not recorded_
+The submenu could dismiss if focus moved before its layer registered. Pointer movement on the parent trigger could also steal focus back.
 
 ## Fix
 
-- `ModelCatalogMenu` accepts `autoFocusSearch` and focuses search on mount, reclaiming it if the trigger steals focus.
-- The agent picker submenu enables that and prevents the submenu’s default first-item autofocus.
-- Agent guide notes that the hovered catalog is immediately typable.
+Enable `autoFocusSearch` in `AgentPicker.tsx` and defer search focus in `ModelCatalogPicker.tsx` until the submenu is ready. Reclaim focus if it returns to the trigger.
 
 ## How it was found
 
@@ -39,19 +37,8 @@ _not recorded_
 
 ## Prevention
 
-- Vitest: catalog mount focus, blur reclaim, and NewChatPage hover-Cursor focus + filter.
-- `just check` on the changed files.
-- Browser: opened the agent picker, hovered an available agent, typed `son` without clicking the search field; the list filtered to Sonnet 5.
-
-[agent_picker_hover_focuses_model_search.mp4](https://cursor.com/agents/bc-542bc3bd-ca86-4a81-a70d-1d563fdd9224/artifacts?path=%2Fopt%2Fcursor%2Fartifacts%2Fagent_picker_hover_focuses_model_search.mp4)
-[After hover, typing son filters the model submenu](https://cursor.com/agents/bc-542bc3bd-ca86-4a81-a70d-1d563fdd9224/artifacts?path=%2Fopt%2Fcursor%2Fartifacts%2Fagent_picker_search_focused_after_hover.webp)
-
-
-<sub>To show artifacts inline, <a href="https://cursor.com/dashboard/cloud-agents#team-pull-requests">enable</a> in settings.</sub>
-
-
-<div><a href="https://cursor.com/agents/bc-542bc3bd-ca86-4a81-a70d-1d563fdd9224?cursor_ref=pr_footer&cursor_cta=open_in_web"><picture><source media="(prefers-color-scheme: dark)" srcset="https://cursor.com/assets/images/open-in-web-dark.png"><source media="(prefers-color-scheme: light)" srcset="https://cursor.com/assets/images/open-in-web-light.png"></picture></a>&nbsp;<a href="https://cursor.com/background-agent?bcId=bc-542bc3bd-ca86-4a81-a70d-1d563fdd9224&cursor_ref=pr_footer&cursor_cta=open_in_cursor"><picture><source media="(prefers-color-scheme: dark)" srcset="https://cursor.com/assets/images/open-in-cursor-dark.png"><source media="(prefers-color-scheme: light)" srcset="https://cursor.com/assets/images/open-in-cursor-light.png"></picture></a>&nbsp;</div>
+`NewChatPage.test.tsx` covers hover-to-search focus. `ModelCatalogPicker.test.tsx` covers autofocus and focus recovery.
 
 ## Prior art
 
-_not recorded_
+None found.

@@ -27,7 +27,7 @@ paths:
   - "docs/agent-guide/navigation.md"
   - "docs/agent-guide/notifications.md"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(cache): preserve notifications and batch resume refreshes
@@ -36,24 +36,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Hidden browser tabs could delay notification callbacks until visible again. Resuming could cause repeated cache-driven refreshes.
 
 ## Root cause
 
-Parking browser storage blocked notification callbacks until a tab became visible.
-On return, individual queued commits also triggered repeated refreshes of
-cache-driven views.
+Notification callbacks waited behind parked cache writes, and individual queued commits each emitted broad cache-change hints.
 
 ## Fix
 
-- Deliver live notification callbacks before persistence, with linked receipt,
-  queue-wait, and cache-application tracing. Mark listener failures without
-  interrupting other listeners or replaying alerts.
-- Coalesce broad cache-change hints across the coordinator backlog while preserving
-  individual commits, replies, reset fences, dependency updates, and mutation
-  settlements.
-- Cover client exchange ordering, parked notification delivery, trace linkage,
-  and catch-up batches; update notification and cache lifecycle guidance.
+The normalized cache exchange dispatches live notifications before persistence and traces the later cache work. The worker coordinator coalesces broad hints across its backlog while preserving individual writes and replies.
 
 ## How it was found
 
@@ -61,15 +52,8 @@ _not recorded_
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `apps/web/src/lib/graphql-cache/worker/browser-test/parking-harness.ts`
-- `apps/web/src/lib/graphql-cache/worker/browser-test/parking.browser.e2e.ts`
-- `apps/web/src/lib/graphql-cache/worker/coordinator-cache-changes.test.ts`
-- `apps/web/src/lib/service-clients/service-storage/graphql-notification-receipt.test.ts`
-- `apps/web/src/lib/service-clients/service-storage/graphql-soup-websocket.test.ts`
-- `apps/web/src/lib/service-clients/service-storage/graphql-soup.test.ts`
+`apps/web/src/lib/graphql-cache/worker/coordinator-cache-changes.test.ts` covers catch-up hints, and `apps/web/src/lib/graphql-cache/worker/browser-test/parking.browser.e2e.ts` covers parked writes.
 
 ## Prior art
 
-_not recorded_
+None found.

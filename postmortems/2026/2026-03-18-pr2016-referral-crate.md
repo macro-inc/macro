@@ -7,7 +7,7 @@ crates: []
 paths:
   - "rust/cloud-storage/referral/src/domain/service.rs"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix: referral crate
@@ -24,7 +24,7 @@ _not recorded_
 
 ## Fix
 
-_not recorded_
+Remove the trailing question-mark operator from the mapped repository result in `referral/src/domain/service.rs`. Return the `Result` with its `ReferralError::Internal` mapping directly.
 
 ## How it was found
 
@@ -32,8 +32,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

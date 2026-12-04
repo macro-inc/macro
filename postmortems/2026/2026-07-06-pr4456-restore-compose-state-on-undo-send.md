@@ -10,7 +10,7 @@ paths:
   - "js/app/packages/core/component/HoverCard.tsx"
   - "js/app/packages/core/component/RecipientSelector.tsx"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(email): restore compose state on undo send
@@ -19,15 +19,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Undoing send could reopen an empty composer. A send before autosave could also leave no draft snapshot to restore.
 
 ## Root cause
 
-_not recorded_
+The split layout's `reattach()` dropped navigation params, including `draftID`. Compose could send before the debounce saved the draft.
 
 ## Fix
 
-Undo send from the composer opened a blank compose view instead of restoring the message. Root cause: `reattach()` in the split layout strips navigation `params` by default (since #4178), so the remounted composer never received its `draftID` and the undo snapshot never matched.
+Pass `preserveParams: true` during undo's split replacement and save the draft before send. Restore signature visibility from snapshots and clear the affected thread cache on unmount. Guard recipient hover cards against synthetic pointer entry when selecting a recipient with Enter.
 
 ## How it was found
 
@@ -35,8 +35,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+- [#4178](https://github.com/macro-inc/macro/pull/4178): changed split reattachment to strip navigation parameters by default.

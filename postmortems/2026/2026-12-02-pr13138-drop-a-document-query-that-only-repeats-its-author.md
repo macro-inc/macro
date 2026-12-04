@@ -14,7 +14,7 @@ paths:
   - "crates/universal_input/src/outbound/test.rs"
   - "docs/agent-guide/navigation.md"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(universal-input): drop a document query that only repeats its author
@@ -23,26 +23,31 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+A described document search naming only its author could also search for that person's
+name in the document text and return few or no results.
 
 ## Root cause
 
-A described document search that names only its author, such as "search documents from" a lowercase name, could keep that name as the search words. Search then looked for the name as text among the author's documents and found next to nothing. It happens whenever the extraction falls back from Clairic (an error or timeout, about one draft in six in the live runs) to the agent model, which reliably keeps the name in `query`.
+The fallback extractor preserved the author phrase as query text even when it also
+supplied the author filter.
 
 ## Fix
 
-Prompt examples could not move the fallback model's query: a `from` example in the document query prompt, a whole-object example in the search prompt, and an explicit "a person named as author never stays in query" rule each still returned the name as the query, 3 of 3 runs. So the fix is a narrow deterministic rule where both extractors' results meet (`WithSearchExtraction`): a document query is cleared only when every word left after removing the extracted authors' names is `from` or `by`. A real topic beside the author ("budget", "budget from" a name) and a query with no author ("<name> notes") are kept whole; nothing is partly trimmed. Two `from <name>` examples join the author guidance, so the fallback reads that wording as the author (it already did 9 of 10 times without them).
-
-The opt-in live test `document_search_reads_its_author` now checks what users get (the production composition) and each adapter through `WithSearchExtraction`, since either can answer; a Clairic extraction error counts as handing over to the fallback, which is checked.
+`crates/universal_input/src/domain/search.rs` clears text when the extracted authors and
+their linking words account for the entire document query. It preserves genuine topic
+words and adds author examples in `prompts/search_document_author_prompt.txt`.
 
 ## How it was found
 
-_not recorded_
+Live extraction runs reproduced the author echo on the fallback path, and prompt
+variants still returned it.
 
 ## Prevention
 
-_not recorded_
+`crates/universal_input/src/domain/search/test.rs` covers normalization.
+`crates/universal_input/src/outbound/test.rs` checks the composed path and both adapters
+in the opt-in author regression.
 
 ## Prior art
 
-_not recorded_
+- [#12760](https://github.com/macro-inc/macro/pull/12760): Adds author extraction for described document searches.

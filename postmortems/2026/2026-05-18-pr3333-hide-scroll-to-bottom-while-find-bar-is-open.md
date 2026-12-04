@@ -7,7 +7,7 @@ crates: []
 paths:
   - "js/app/packages/channel/Channel/Channel.tsx"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(channel): hide scroll-to-bottom while find bar is open
@@ -16,15 +16,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+The channel find bar could collide visually with the scroll-to-bottom button.
 
 ## Root cause
 
-_not recorded_
+In `channel/Channel/Channel.tsx`, the scroll-to-bottom overlay mounted independently of the find bar.
 
 ## Fix
 
-The find bar (top-right) and the scroll-to-bottom button (top-center) both render at the top of the message list and can visually collide. Hide the scroll-to-bottom button while the find bar is open.
+The channel now gates `ScrollToBottomOverlay` on the find bar being closed. Only the find bar occupies that part of the message list while it is open.
 
 ## How it was found
 
@@ -32,8 +32,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

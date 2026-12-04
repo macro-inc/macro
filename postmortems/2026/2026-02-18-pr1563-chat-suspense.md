@@ -15,7 +15,7 @@ paths:
   - "js/app/packages/core/component/AI/signal/tabAttachments.ts"
   - "js/app/packages/core/component/AI/util/uploadToChat.ts"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix: chat suspense
@@ -28,11 +28,11 @@ _not recorded_
 
 ## Root cause
 
-_not recorded_
+The chat context read tab attachments through a hook inside each chat.
 
 ## Fix
 
-_not recorded_
+Move shared attachment data into `js/app/packages/core/component/AI/signal/globalAttachments.tsx` and initialize it from `Root.tsx`. Make `ChatContext.tsx` observe the global tab attachments and source attachable history from the global state.
 
 ## How it was found
 
@@ -40,8 +40,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

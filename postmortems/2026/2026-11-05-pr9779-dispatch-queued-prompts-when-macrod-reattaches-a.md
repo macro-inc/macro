@@ -13,7 +13,7 @@ paths:
   - "crates/agent_harness/src/domain/service/test/reattach.rs"
   - "crates/agent_session/src/domain/session/actors.rs"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(agent-harness): dispatch queued prompts when macrod reattaches a session
@@ -22,32 +22,24 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Prompts queued behind an interrupted turn could stay pending after the local agent connection reattached.
 
 ## Root cause
 
-When a macrod connection drops mid-turn, the session stops but its durable queue keeps the prompts that were waiting behind that turn. When macrod redials, the harness reattaches the session (`session/load`/`session/resume`) and reloads that queue, but only a turn end or a new prompt dispatches it. A reattached idle session gets neither, so its queued prompts sit there until someone prompts it again. Production traces for a stuck external Codex session showed exactly that: reattached on every dial, queue restored, no `dispatch_next` since the drop.
-
-Two paths that close a session as "a log entry could not be persisted" (persisting the shared initialization, and persisting a tool presentation) recorded no error, so the cause of those disconnects was invisible in telemetry.
+Reattach restored the durable queue but only a turn end or new prompt triggered dispatch. An idle restored session had neither.
 
 ## Fix
 
-- `reattach` answers whether it attached the session; the `Reattach` command dispatches the head of the queue when it did and no turn is running, as the resume path already does. Archived, managed and already-attached sessions are untouched.
-- Both silent log-failure paths now log the underlying error with the session id.
-- `crates/agent_harness/AGENTS.md` describes the drain on reattach.
-
-Not fixed here: on the same sessions, some reattaches end the ACP handshake within microseconds without sending `session/resume`; telemetry does not show why, and the new error logs are meant to name it next time.
-
-MACRO-4539
+`deliver.rs` reports whether a session was reattached, and `queue.rs` dispatches queued prompts when that session is idle. The change also adds error logging for initialization and tool-presentation persistence failures.
 
 ## How it was found
 
-_not recorded_
+Production traces showed repeated reattach and queue restoration without a subsequent dispatch.
 
 ## Prevention
 
-_not recorded_
+`crates/agent_harness/src/domain/service/test/reattach.rs` covers delivery of a queued prompt after redial.
 
 ## Prior art
 
-_not recorded_
+- [#9225](https://github.com/macro-inc/macro/pull/9225): Introduced session reattachment on reconnect.

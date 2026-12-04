@@ -8,7 +8,7 @@ paths:
   - "docs/guides/firecracker-host-provisioning.md"
   - "nix/hosts/_nixos/firecracker-host.nix"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(firecracker-host): name the host's environment the way the agent parses it
@@ -17,18 +17,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+A Firecracker host configured for production could fail to start the agent and be absent from production monitoring.
 
 ## Root cause
 
-The host module's `environment` option took `develop` or `production` and passed it straight through as the agent's `ENVIRONMENT` and the Datadog `env` tag. The agent parses `ENVIRONMENT` with `macro_env`, which accepts only `prod`, `dev` and `local`, so a host configured for production fails at start. The Firecracker monitors also filter on `env:prod`, so they would never see it.
+`firecracker-host.nix` passed `develop` or `production` to `ENVIRONMENT` and the telemetry tag. `macro_env` parses `dev`, `prod`, and `local`, and the monitors use those short tags.
 
 ## Fix
 
-- `nix/hosts/_nixos/firecracker-host.nix`: the option takes `local`, `dev` or `prod` (default `dev`), the names `macro_env` and the monitors use.
-- `docs/guides/firecracker-host-provisioning.md`: the example uses `prod`.
-
-The module parses, and the `firecracker-host` VM check evaluates. It sets `local`, which is unchanged. The repo contains no host configuration that sets `develop` or `production`.
+The host option uses `dev`, `prod`, and `local`, with `dev` as the default. `docs/guides/firecracker-host-provisioning.md` uses `prod` in the example.
 
 ## How it was found
 
@@ -36,8 +33,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

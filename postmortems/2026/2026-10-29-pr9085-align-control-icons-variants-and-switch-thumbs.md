@@ -50,7 +50,7 @@ paths:
   - "apps/web/src/lib/core/component/LexicalMarkdown/component/menu/FloatingFormatMenu.tsx"
   - "apps/web/src/lib/core/component/Lightbox/Lightbox.tsx"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(ui): align control icons, variants, and switch thumbs
@@ -59,20 +59,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Compact controls could show oversized icons, navigation and retry actions could look primary, and checked switch thumbs changed with the theme.
 
 ## Root cause
 
-Some action icons lacked explicit dimensions after the shared Button migration, allowing oversized glyphs in compact controls. A few navigation and retry actions also inherited primary emphasis, and checked switch thumbs changed color with the theme.
+The shared button migration left some glyphs without dimensions and some quiet actions without a variant. Switch thumb styling inherited theme-dependent checked colors.
 
 ## Fix
 
-- Give action and toolbar glyphs explicit sizes across composers, editors, viewers, and shared control examples without changing button hit targets or handlers.
-- Keep email Back, routine template navigation, and inline pagination retry actions visually quiet with explicit ghost variants.
-- Keep switch thumbs white in both checked and unchecked states while preserving track styling and motion.
-- Replace document-toolbar descendant SVG sizing with dimensions on each glyph.
-- Preserve square icon-only tabs when narrow channel headers collapse, without relying on percentage-height tooltip wrappers.
-- Clarify shared control guidance for action variants and icon sizing.
+The affected controls explicitly size their glyphs and use ghost styling for quiet actions. Shared switch styling keeps the thumb white and changes the track when checked.
 
 ## How it was found
 
@@ -80,8 +75,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+`.agents/rules/web/design-system.md` and `ui-primitives.md` record the button variant and switch color rules.
 
 ## Prior art
 
-_not recorded_
+None found.

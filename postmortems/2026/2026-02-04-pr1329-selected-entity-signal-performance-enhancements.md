@@ -15,7 +15,7 @@ paths:
   - "js/app/packages/core/hotkey/utils.ts"
   - "js/app/packages/core/util/debounce.ts"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix: selected entity signal performance enhancements
@@ -24,17 +24,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Changing selection in Soup drove frequent preview updates.
 
 ## Root cause
 
-_not recorded_
+In `js/app/packages/app/component/Soup.tsx`, the preview directly subscribed to `selectedEntity`.
 
 ## Fix
 
-- Throttle the selected entity signal that we feed into the Preview.
-- Simplify reactive dependencies of selectedEntity signal
-- Remove Element refs from Hotkeys.
+Pass a selection signal throttled to 100 ms into the preview. Simplify the selection dependencies and look up hotkey scope elements through `getScopeElement`.
 
 ## How it was found
 
@@ -42,8 +40,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

@@ -11,7 +11,7 @@ paths:
   - "packages/graphics/src/loro/schema.ts"
   - "packages/graphics/tests/loro-mirror.test.ts"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(graphics): tolerate canvas node kinds from newer clients
@@ -20,20 +20,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+An older client could fail to open a canvas containing a newer node kind and risk losing that node on a save.
 
 ## Root cause
 
-The canvas scene schema rejects any node kind the client does not know. One
-node of a new kind makes the whole canvas fail to open for older clients, and
-an edit from a client that skipped the node would delete it. New canvas node
-kinds need deployed clients to tolerate them before any client can create them.
+The Loro schema required known node kinds, and a projection that skipped a node would leave it out of the written scene.
 
 ## Fix
 
-Kinds are open in the Loro schema. Projection skips a kind it cannot read, with
-its subtree. Writing the scene back re-inserts those nodes untouched, after the
-sibling that preceded them.
+`loro/schema.ts` accepts nonempty kinds and object geometry. `scene-mapping.ts` validates known nodes, skips unfamiliar subtrees in projection, and preserves them when writing the scene.
 
 ## How it was found
 
@@ -41,10 +36,8 @@ _not recorded_
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `packages/graphics/tests/loro-mirror.test.ts`
+`packages/graphics/tests/loro-mirror.test.ts` covers opening and retaining newer node kinds.
 
 ## Prior art
 
-_not recorded_
+None found.

@@ -11,7 +11,7 @@ paths:
   - "crates/opensearch_client/src/date_format/test.rs"
   - "services/search_processing_service/src/process/email/upsert.rs"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(search): a zeroed message date no longer drops its whole email thread
@@ -20,36 +20,31 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+An email backfill event could exhaust retries and leave a whole thread unindexed when a
+message had a zero or old date.
 
 ## Root cause
 
-_not recorded_
+`EpochMillis::new` rejected timestamps before 2000, and email indexing propagated the
+error for an individual row to the entire batch.
 
 ## Fix
 
-`email.thread_backfilled` events are failing on prod and getting dropped after their retries:
-
-```
-error: validation failed: timestamp 0 appears to be in seconds (before year 2000)
-event_type: email.thread_backfilled
-attempts: 3 → dropping email event after processing retries were exhausted
-```
-
-Not the seconds/millis issue the message suggests — `0` is a *missing* date, and `EpochMillis::new` formats every sub-year-2000 value with that same wording. One message with `internal_date_ts` at or before the epoch fails the batch, so every message in its thread goes unindexed. Prod has ~11.7k messages dated before 2000 (3.4k exactly at epoch 0), and a single bad row in a 42.9k-message inbox is enough to lose a thread.
-
-Email timestamps now take the value only when it's plausible (`EpochMillis::plausible`); `updated_at_millis` already fell back to now for the absent case. Also split the error text so a zero/negative value reads as missing rather than mis-united.
-
-Recovering already-dropped threads needs a backfill re-emit for affected links after deploy — those events are gone from the topic. The same one-bad-row-fails-the-batch shape exists on the call, chat, project and channel paths; left alone to keep this scoped to what's actively dropping data.
+`crates/opensearch_client/src/date_format.rs` accepts historical timestamps and exposes
+`EpochMillis::plausible`.
+`services/search_processing_service/src/process/email/upsert.rs` treats rejected dates
+as absent and continues indexing the thread.
 
 ## How it was found
 
-_not recorded_
+Production logs recorded timestamp validation failures and retry exhaustion for
+`email.thread_backfilled` events.
 
 ## Prevention
 
-_not recorded_
+`crates/opensearch_client/src/date_format/test.rs` checks acceptance of zero and
+negative dates and verifies that plausibility rejects far-future input.
 
 ## Prior art
 
-_not recorded_
+None found.

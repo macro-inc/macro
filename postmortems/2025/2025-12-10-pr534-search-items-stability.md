@@ -17,7 +17,7 @@ paths:
   - "rust/cloud-storage/search_service/src/api/search/email/test.rs"
   - "rust/cloud-storage/search_service/src/api/search/project.rs"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix: search items stability
@@ -26,15 +26,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Search callers could receive entities in a different order from the original hits, and repeated calls with the same hits could return different orders.
 
 ## Root cause
 
-_not recorded_
+`construct_search_result` in the search service grouped hits by entity ID in a `HashMap` and built the response by iterating that map. Iteration did not preserve the order in which entities first appeared in the hits.
 
 ## Fix
 
-tested locally and works well
+The search result builders use `IndexMap` to group hits in insertion order. They emit each entity group in the order its first hit appeared.
 
 ## How it was found
 
@@ -42,8 +42,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+The added `test_sort_stability` tests in `rust/cloud-storage/search_service/src/api/search/channel/test.rs` and `rust/cloud-storage/search_service/src/api/search/chat/test.rs` exercise preservation of input order. The diff also adds coverage in `rust/cloud-storage/search_service/src/api/search/document/test.rs` and `rust/cloud-storage/search_service/src/api/search/email/test.rs`.
 
 ## Prior art
 
-_not recorded_
+None found.

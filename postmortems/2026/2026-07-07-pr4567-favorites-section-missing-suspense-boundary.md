@@ -7,7 +7,7 @@ crates: []
 paths:
   - "js/app/packages/app/component/app-sidebar/sidebar.tsx"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(sidebar): favorites section missing suspense boundary
@@ -20,11 +20,11 @@ _not recorded_
 
 ## Root cause
 
-_not recorded_
+`AppSidebar` rendered `FavoritesSection` without a local Suspense boundary.
 
 ## Fix
 
-_not recorded_
+Wrap `FavoritesSection` in `Suspense` in `sidebar.tsx`. Loading favorites can suspend within the sidebar section boundary.
 
 ## How it was found
 
@@ -32,8 +32,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

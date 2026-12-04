@@ -12,7 +12,7 @@ paths:
   - "rust/cloud-storage/soup/src/domain/service.rs"
   - "rust/cloud-storage/soup/src/inbound/axum_router.rs"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(notif): deserialize
@@ -21,24 +21,24 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+A communications lookup error could fail the whole Soup request.
 
 ## Root cause
 
-_not recorded_
+`soup/src/domain/service.rs` used `try_join!` to fetch the main, email, and communications results, so a communications failure aborted the combined fetch.
 
 ## Fix
 
-fix this https://us5.datadoghq.com/logs?query=service%3Anotification-service-dev&agg_m=count&agg_m_source=base&agg_t=count&cols=host%2Cservice&event=AwAAAZuZ_ktogzpe-QAAABhBWnVaX2s2MEFBQmJoQ2V0U25IVGV3QUgAAAAkZjE5Yjk5ZmUtNTE3Zi00Y2FjLTk4N2UtOTYyYjY2YzU0MDg0AAAAOw&fromUser=true&messageDisplay=inline&refresh_mode=sliding&storage=hot&stream_sort=desc&viz=stream&from_ts=1767710960004&to_ts=1767711860004&live=true
+Soup uses an empty iterator when communications fails. The patch also builds the user-name lookup URL using `set_path` in `user_repo.rs` and applies snake-case serialization names in notification `metadata.rs`.
 
 ## How it was found
 
-_not recorded_
+The PR body cites a notification-service log entry.
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+- [#427](https://github.com/macro-inc/macro/pull/427): let Soup return other sources when no email account was linked.

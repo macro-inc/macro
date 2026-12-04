@@ -7,7 +7,7 @@ crates: []
 paths:
   - "js/app/packages/channel/Mobile/ActionDrawer.tsx"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix[mobile channels]: create task in action drawer
@@ -16,15 +16,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+The mobile channel message action drawer did not offer Create task.
 
 ## Root cause
 
-_not recorded_
+`buildActionItems` in `js/app/packages/channel/Mobile/ActionDrawer.tsx` did not map the available `onCreateTask` handler into a drawer item.
 
 ## Fix
 
-_not recorded_
+The drawer adds a `create-task` action ID, a Create task menu item, and a check-square icon. The item uses `actions?.onCreateTask`.
 
 ## How it was found
 
@@ -32,8 +32,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

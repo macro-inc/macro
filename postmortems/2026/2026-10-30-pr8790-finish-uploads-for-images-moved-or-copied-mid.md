@@ -13,7 +13,7 @@ paths:
   - "apps/web/src/lib/core/component/LexicalMarkdown/plugins/media/mediaPlugin.ts"
   - "docs/agent-guide/email.md"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(editor): finish uploads for images moved or copied mid-upload
@@ -22,35 +22,24 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Email compose could still block send on a pasted image after its upload finished, particularly after moving or copying the image.
 
 ## Root cause
 
-Outlook QA found that a pasted inline image could not be sent. Compose refused with "Wait for images and videos to finish uploading, or remove them." after the upload had finished. The media plugin bound an upload to the node key that started it, in one editor. A node cut and pasted in the body, copied into a remounted body, or restored by undo kept its `blob:` URL, so the send gate stayed blocked. When a shared upload failed, only the first image heard about it. QA also asked for a toolbar way to insert an inline image.
+The Lexical media plugin associated the upload with the originating editor and node key, so a replacement node kept its local preview URL.
 
 ## Fix
 
-```
-paste -> INSERT_MEDIA_COMMAND -> uploadsByLocalUrl[blob url] = upload
-                                          |
-created image/video node, any editor -----+  (local, and its URL has an upload)
-        |
-        v
-await upload -> static file id, or FAILURE
-```
+Track pending uploads by preview URL in `mediaPlugin.ts` and bind matching nodes when they appear. Notify all bound nodes of completion or failure and add an inline image action to the compose toolbar.
 
 ## How it was found
 
-_not recorded_
+QA found that a pasted Outlook inline image could not be sent.
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `apps/web/src/features/email-compose/primitives/pasted-inline-image.test.ts`
-- `apps/web/src/features/email-compose/views/compose-toolbar-image.test.tsx`
-- `apps/web/src/lib/core/component/LexicalMarkdown/plugins/media/mediaPlugin.test.ts`
+Cover upload rebinding in `mediaPlugin.test.ts` and email behavior in `pasted-inline-image.test.ts` and `compose-toolbar-image.test.tsx`.
 
 ## Prior art
 
-_not recorded_
+None found.

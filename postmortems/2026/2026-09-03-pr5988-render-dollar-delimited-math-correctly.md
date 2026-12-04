@@ -12,7 +12,7 @@ paths:
   - "packages/lexical-core/tests/katex.test.ts"
   - "packages/lexical-core/transformers/katex.ts"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(agent): render dollar-delimited math correctly
@@ -21,19 +21,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Double-dollar equations rendered inline in static Markdown, and display math in agent transcripts could overflow its container.
 
 ## Root cause
 
-_not recorded_
+`transformers/katex.ts` created inline equation nodes for double-dollar input, and `StaticMarkdown.tsx` forced inline rendering regardless of the node flag.
 
 ## Fix
 
-- preserve the existing `$...$` and `$$...$$` math syntax
-- import single-line and multiline `$$` equations as display math instead of forcing them inline
-- make static markdown honor each equation node's inline/display flag
-- give agent transcript math the existing horizontal-overflow container
-- add focused tests for inline `$`, single-line `$$`, and multiline `$$`
+The transformer creates display equation nodes for double-dollar input and the static renderer follows each node's inline flag. `TextPart.tsx` uses the existing math overflow container.
 
 ## How it was found
 
@@ -41,11 +37,8 @@ _not recorded_
 
 ## Prevention
 
-- `bunx vitest run --project lexical-core ../../packages/lexical-core/tests/katex.test.ts` — 3 passed
-- focused Biome check — passed
-- `bun run type-check` — passed
-- CI — 22 successful, 0 failed, 0 pending
+`packages/lexical-core/tests/katex.test.ts` checks inline dollar math and single-line and multiline double-dollar math.
 
 ## Prior art
 
-_not recorded_
+None found.

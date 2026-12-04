@@ -11,7 +11,7 @@ paths:
   - "apps/web/src/lib/graphql-cache/worker/coordinator-router.test.ts"
   - "apps/web/src/lib/graphql-cache/worker/coordinator-router.ts"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(cache): confirm owner lock loss before heartbeat recovery
@@ -20,15 +20,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+A background tab could trigger persistent GraphQL cache recovery when its suspended worker missed a heartbeat.
 
 ## Root cause
 
-_not recorded_
+The coordinator treated a heartbeat deadline as evidence the owner died even if the physical owner Web Lock was still held.
 
 ## Fix
 
-Fixes an issue where a suspended worker due to inactive tab would trigger the watchdog heartbeat timeout
+Probe the Web Lock in `coordinator-router.ts` without waiting or stealing it. Retry the heartbeat if ownership remains or the probe fails, and use fenced recovery when the lock has been released.
 
 ## How it was found
 
@@ -36,11 +36,8 @@ _not recorded_
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `apps/web/src/lib/graphql-cache/worker/browser-test/coordinator.browser.e2e.ts`
-- `apps/web/src/lib/graphql-cache/worker/coordinator-router.test.ts`
+Add owner-lock heartbeat coverage in `coordinator-router.test.ts` and `browser-test/coordinator.browser.e2e.ts`.
 
 ## Prior art
 
-_not recorded_
+ [#6173](https://github.com/macro-inc/macro/pull/6173): Earlier change to bound browser GraphQL cache recovery retries.

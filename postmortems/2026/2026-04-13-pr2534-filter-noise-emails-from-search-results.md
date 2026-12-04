@@ -20,7 +20,7 @@ paths:
   - "rust/cloud-storage/search_service/src/api/search/simple/simple_email.rs"
   - "rust/cloud-storage/search_service/src/api/search/simple/simple_unified.rs"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(search): filter noise emails from search results
@@ -29,18 +29,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Newsletters and other noise appeared in default search results. Name and contact searches could return noise even with an importance filter.
 
 ## Root cause
 
-_not recorded_
+`name_search/src/email.rs` and `email_contact_search/src/lib.rs` did not apply the importance option that content search used. Default frontend search filters omitted it.
 
 ## Fix
 
-- Add importance filter to email search so noise emails (newsletters, promotions, etc.) are filtered out by default
-- Backend: thread the importance filter through PG name search and contact search paths (previously only OpenSearch content search respected it)
-- Frontend: add Signal/Noise dropdown filter when Email index is selected in search, with cached state that persists across index switches
-- Default search ("All") sends `importance: true` to filter noise; Email index allows toggling between Signal/Noise/All
+The PostgreSQL name and contact search paths apply the importance filter to thread labels. The UI defaults to signal and offers Signal, Noise, and All in the Email index, caching the choice across index switches.
 
 ## How it was found
 
@@ -48,8 +45,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+`rust/cloud-storage/email_contact_search/src/test.rs` and `rust/cloud-storage/name_search/src/email/test.rs` update search coverage for the importance parameter.
 
 ## Prior art
 
-_not recorded_
+- [#1975](https://github.com/macro-inc/macro/pull/1975): Earlier fix for how the inbox applies email importance filtering.

@@ -20,7 +20,7 @@ paths:
   - "docs/AGENT_GUIDE/surfaces.md"
   - "docs/AGENT_GUIDE/tasks.md"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(mobile): refine task views and navigation defaults
@@ -37,11 +37,7 @@ _not recorded_
 
 ## Fix
 
-- Move Reviews from mobile Tasks tabs to the feature-gated More drawer.
-- Remove the separate mobile task toolbar and retain the compact controls drawer.
-- Fall back from Board to List on mobile, preserving task state and replacing the layout URL parameter.
-- Open mobile Files on Recent and Reviews on Pull requests / All, including when reusing an existing pane.
-- Preserve desktop defaults and explicit tab links.
+Move Reviews from `TasksMobileTabs.tsx` to the flagged More drawer in `MobileDockRow.tsx` and use the compact task controls drawer. Update mobile task routing to replace Board with List and set the Files and Reviews landing tabs, including when reusing a pane.
 
 ## How it was found
 
@@ -49,11 +45,8 @@ _not recorded_
 
 ## Prevention
 
-- 127 focused tests passed.
-- `bun run type-check` passed.
-- `just check` and `git diff --check` passed.
-- Browser verification skipped by request.
+Update `apps/web/src/components/app/mobile/MobileDockRow.test.tsx`, the split layout's `stacked-panes.test.ts`, and `features/tasks-view/primitives/create-tasks-view-search.test.ts` for navigation and layout defaults.
 
 ## Prior art
 
-_not recorded_
+None found.

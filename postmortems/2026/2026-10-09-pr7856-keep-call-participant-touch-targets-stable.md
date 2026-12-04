@@ -15,7 +15,7 @@ paths:
   - "apps/web/tauri/callkit_plugin/ios/Tests/OverlayHarness/run-tests.sh"
   - "docs/AGENT_GUIDE/surfaces.md"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(ios): keep call participant touch targets stable
@@ -24,7 +24,7 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+A native iOS call overlay crash was reported in UIKit's delayed-touch handling.
 
 ## Root cause
 
@@ -32,23 +32,16 @@ _not recorded_
 
 ## Fix
 
-The native iOS call row removed touchable participant tiles as the primary speaker changed. The reported crash occurred in UIKit's delayed-touch handling (`NSInvalidArgumentException` in `_delayTouchesForEvent:`), making tile lifetime during gestures a suspected cause.
-
-Make the persistent scroll view own row touches and render participants as noninteractive tiles. Keep the primary excluded from the row, apply primary and membership changes together after interaction settles, and preserve a surviving participant's scroll position. Taps select the identity captured at touch-down only if it is still present.
-
-Includes a repeatable native test harness using the production overlay and LiveKit SDK.
+`CallVideoOverlayController.swift` applies primary and membership changes together after interaction settles. `ParticipantStripScrollView.swift` owns touch handling across tile changes and selects only a surviving participant captured at touch-down.
 
 ## How it was found
 
-_not recorded_
+The reported exception was `NSInvalidArgumentException` in `_delayTouchesForEvent:`.
 
 ## Prevention
 
-- Seven native tests passed on the iPhone Air simulator (iOS 26.2), covering hit targets, scroll anchoring, tapping, and speaker/departure changes during gestures.
-- The same gesture stress test detects primary/row inconsistencies with the original overlay and passes with this change.
-- Native layout inspected; `just check` and `git diff --check` passed.
-- The original SIGABRT was not reproduced in the simulator. Physical-iPhone validation during a live call is still needed.
+`callkit_plugin/ios/Tests/OverlayHarness/` adds native coverage for hit targets, scroll anchoring, and participant changes during gestures.
 
 ## Prior art
 
-_not recorded_
+- [#5786](https://github.com/macro-inc/macro/pull/5786): Added the native call participant bar whose touch handling changed.

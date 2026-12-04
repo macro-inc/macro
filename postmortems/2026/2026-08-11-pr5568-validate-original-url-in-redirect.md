@@ -11,7 +11,7 @@ paths:
   - "services/authentication_service/src/api/oauth/oauth_redirect.rs"
   - "services/authentication_service/src/api/oauth/oauth_redirect/tests.rs"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(auth): validate original url in redirect
@@ -24,11 +24,11 @@ _not recorded_
 
 ## Root cause
 
-_not recorded_
+The OAuth redirect handler did not apply the shared original-URL allowlist to a return URL restored from stored state.
 
 ## Fix
 
-_not recorded_
+`oauth_redirect.rs` checks the original URL against the SSO allowlist before continuing. The SSO code redacts sensitive URL components before logging.
 
 ## How it was found
 
@@ -36,11 +36,8 @@ _not recorded_
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `services/authentication_service/src/api/login/sso/tests.rs`
-- `services/authentication_service/src/api/oauth/oauth_redirect/tests.rs`
+`services/authentication_service/src/api/oauth/oauth_redirect/tests.rs` covers rejecting disallowed return URLs without side effects and accepting the app scheme. `services/authentication_service/src/api/login/sso/tests.rs` checks URL log redaction.
 
 ## Prior art
 
-_not recorded_
+None found.

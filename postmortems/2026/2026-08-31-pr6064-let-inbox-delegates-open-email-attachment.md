@@ -14,7 +14,7 @@ paths:
   - "crates/entity_access/src/outbound/pg_access_repo/queries/document_access/test.rs"
   - "crates/macro_db_client/fixtures/document_access_via_email_thread.sql"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(email): let inbox delegates open email attachment documents
@@ -23,15 +23,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+A user delegated access to an inbox could open threads but could not open their attachments.
 
 ## Root cause
 
-_not recorded_
+`get_document_access` never derived permission from the attachment's `document_email` relationship.
 
 ## Fix
 
-Delegates could open a shared inbox's threads but not their attachments: attachment documents are owned by the inbox owner and `get_document_access` never consulted the email relationship (thread→doc inheritance from #1489 was dropped in the #2418 rewrite). Adds a derived arm to the document access query for documents linked via `document_email` — Edit when the caller owns or is delegated (`macro_user_links`) the linked thread's inbox, mirroring the calendar-event delegation predicate, and View from a thread-level grant (a SHA-deduped document can back attachments in other threads, so a per-thread share must not confer write access) — so nothing is materialized and revocation stays automatic.
+Add an email-thread arm to `document_access.rs`. Inbox owners and delegates inherit Edit, while a thread-level grant inherits View to account for attachments deduplicated across threads.
 
 ## How it was found
 
@@ -39,8 +39,9 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+Update `crates/entity_access/src/outbound/pg_access_repo/queries/document_access/test.rs` and `crates/macro_db_client/fixtures/document_access_via_email_thread.sql` for attachment permission inheritance.
 
 ## Prior art
 
-_not recorded_
+- [#1489](https://github.com/macro-inc/macro/pull/1489): It introduced thread-to-document permission inheritance.
+- [#2418](https://github.com/macro-inc/macro/pull/2418): Its rewrite dropped the earlier inheritance path.

@@ -10,7 +10,7 @@ paths:
   - "apps/web/src/features/block-md/comments/commentLayout.ts"
   - "docs/AGENT_GUIDE/documents.md"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(md): keep comment cards aligned during document reflow
@@ -19,26 +19,24 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Comment cards could briefly move away from their highlights when content above the viewport resized.
 
 ## Root cause
 
-_not recorded_
+`createCommentLayout` throttled geometry reads triggered by resize and layout shifts, so the browser could paint cards with stale offsets after scroll anchoring.
 
 ## Fix
 
-_not recorded_
+Measure the mark positions immediately on margin and editor resizes and internal layout shifts. Keep ordinary editor updates throttled.
 
 ## How it was found
 
-_not recorded_
+A recording and controlled WebKit reflow showed the misalignment.
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `apps/web/src/features/block-md/comments/commentLayout.test.tsx`
+Added consecutive layout-change regressions in `block-md/comments/commentLayout.test.tsx`.
 
 ## Prior art
 
-_not recorded_
+None found.

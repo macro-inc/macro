@@ -20,7 +20,7 @@ paths:
   - "apps/web/tests/functional/whatsapp-linked/split-header-fixture.tsx"
   - "docs/agent-guide/external.md"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(whatsapp): align mobile conversation and list headers
@@ -29,18 +29,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+On touch, open external conversations used different back and action chrome from Channels. The account list also reserved empty header space.
 
 ## Root cause
 
-Open WhatsApp conversations used a padded, in-flow top bar on touch instead of the floating conversation chrome used by Channels. Back, identity and actions had different positioning and framing. The account list also reserved an unused header strip and missed safe-area spacing on tablets.
+The external chat rendered a padded in-flow top bar, and `SplitPanel` did not distinguish the account page from its nested conversation route.
 
 ## Fix
 
-- Put the open conversation's Back, provider icon/name, Share and details into `SplitHeaderLeft` / `SplitHeaderRight`, `StaticSplitLabel` and `HeaderIsland`; keep the desktop top bar.
-- Preserve the shared split header on the nested chat route, while the account list omits it. Reserve its content inset once, including while loading.
-- Cover list/chat chrome transitions, host the header slots in the functional fixture, and update the feature and interaction guides.
-- Keep the earlier account-list header fix, align its loading title, and omit the iOS edge fade over that in-flow header.
+Create touch header islands in `external-chat/components/chat-header.tsx` and keep the in-flow bar for desktop. Reserve the nested chat inset during loading and omit the split header on the account list.
 
 ## How it was found
 
@@ -48,13 +45,8 @@ _not recorded_
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `apps/web/src/components/app/split-layout/tests/SplitPanel-frame-close.test.tsx`
-- `apps/web/src/components/app/split-layout/tests/SplitPanel-header-targets.test.tsx`
-- `apps/web/tests/functional/whatsapp-linked/fixture.tsx`
-- `apps/web/tests/functional/whatsapp-linked/split-header-fixture.tsx`
+`SplitPanel-frame-close.test.tsx` and `SplitPanel-header-targets.test.tsx` cover route-specific split chrome. The linked chat fixture exercises its mobile header.
 
 ## Prior art
 
-_not recorded_
+None found.

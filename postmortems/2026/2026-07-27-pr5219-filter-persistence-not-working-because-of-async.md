@@ -10,7 +10,7 @@ paths:
   - "apps/web/src/features/next-soup/use-soup-filter-persistence.ts"
   - "apps/web/src/features/settings/Admin.tsx"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(soup): filter persistence not working because of async flag
@@ -19,16 +19,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Unified list filters did not restore when the view initialized before its remote flag resolved.
 
 ## Root cause
 
-_not recorded_
+`soup-view-context.tsx` depended on asynchronous flag state when setting initial filter values.
 
 ## Fix
 
-- This didn't work because the flag was not resolved by the time the initial states were set
-- Adds a toggle to the admin panel in settings to enable this feature instead
+The provider reads an on-device preference from `use-soup-filter-persistence.ts`. `settings/Admin.tsx` exposes a flag-gated toggle, and the provider can hydrate saved query-backed state when the preference turns on.
 
 ## How it was found
 
@@ -36,8 +35,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

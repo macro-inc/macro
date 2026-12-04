@@ -7,7 +7,7 @@ crates: []
 paths:
   - "js/app/packages/app/component/app-sidebar/channels-unread-widget.tsx"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(sidebar): unread channels not clickable
@@ -16,15 +16,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Clicking an unread channel row in the sidebar did not open the channel.
 
 ## Root cause
 
-_not recorded_
+`ChannelGroupItem` in `channels-unread-widget.tsx` was a styled `div` with no navigation handler.
 
 ## Fix
 
-_not recorded_
+The row is now an anchor-backed `Button` with a channel URL. Its click handler opens the channel through `openWithSplit` and uses Shift to request a new split.
 
 ## How it was found
 
@@ -32,8 +32,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

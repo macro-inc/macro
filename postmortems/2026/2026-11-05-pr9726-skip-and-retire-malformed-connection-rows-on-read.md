@@ -10,7 +10,7 @@ paths:
   - "services/connection_gateway/src/service/dynamodb.rs"
   - "services/connection_gateway/src/service/dynamodb/tests.rs"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(connection-gateway): skip and retire malformed connection rows on read
@@ -19,24 +19,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+A realtime notification-delete batch could return HTTP 500 because one stored connection was malformed.
 
 ## Root cause
 
-A notification-delete realtime update failed with a 500 from `POST /message/batch_send_unique`: the gateway could not deserialize a stored connection row missing `entity_type`. Lookups deserialized every row of an entity at once, so one bad row failed the whole entity, and `try_join_all` turned that into a 500 for every entity in the batch.
-
-Rows like that come from pings that once updated a row without checking it existed (DynamoDB `UpdateItem` on an absent key creates a `PK`/`SK`/`last_ping`-only row). Both ping writers have been conditional on `attribute_exists(entity_type)` since before the monorepo import, so the remaining rows are legacy ones. Nothing ever cleaned them up, because closing their connection also failed to read them.
-
-MACRO-4307
+The gateway deserialized all rows for an entity together, so a legacy row missing required fields such as `entity_type` failed the whole batch.
 
 ## Fix
 
-```
-query rows ──► read_rows: parse each row on its own
-                 ├─ parses                     → returned
-                 ├─ missing entry attributes   → conditional delete (attribute_not_exists on each missing one), skipped
-                 └─ whole but unreadable       → kept, skipped (e.g. entity type from a newer deploy)
-```
+`service/dynamodb.rs` parses entries independently and skips malformed rows. It conditionally deletes rows that are still missing required attributes and leaves complete but unrecognized records in storage.
 
 ## How it was found
 
@@ -44,10 +35,8 @@ _not recorded_
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `services/connection_gateway/src/service/dynamodb/tests.rs`
+`services/connection_gateway/src/service/dynamodb/tests.rs` covers skipping and retiring malformed rows.
 
 ## Prior art
 
-_not recorded_
+None found.

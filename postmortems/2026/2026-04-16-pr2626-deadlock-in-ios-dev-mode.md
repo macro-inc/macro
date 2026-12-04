@@ -8,7 +8,7 @@ paths:
   - "js/app/AGENTS.md"
   - "js/app/packages/core/heic/service.ts"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix deadlock in ios dev mode
@@ -17,17 +17,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+On the iOS Simulator in dev mode, app JavaScript stopped running and Safari Web Inspector failed to show a usable session.
 
 ## Root cause
 
-_not recorded_
+Eager creation of an ES module worker from the custom `tauri://` scheme could deadlock the WebKit module loader.
 
 ## Fix
 
-This PR fixes a longstanding issue with safari dev tools in the ios simulator not attaching due to a deadlock that is caused by a webkit bug when using a custom protocol + esm workers.
-
-By using a proxy to wrap over the worker it effectively lazy loads so the blocking code is deferred
+Expose `heicConversionService` through a lazy proxy in `service.ts`. The worker is constructed on first use, which defers the blocking operation during startup.
 
 ## How it was found
 
@@ -35,8 +33,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+`js/app/AGENTS.md` records the first-use construction invariant for iOS workers and documents how to diagnose a WebContent stall.
 
 ## Prior art
 
-_not recorded_
+None found.

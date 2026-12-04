@@ -11,7 +11,7 @@ paths:
   - "apps/web/src/features/notifications/use-notification-updates.ts"
   - "apps/web/src/routes/Root.tsx"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(notifications): centralize entity and query invalidation/refetching
@@ -24,11 +24,11 @@ _not recorded_
 
 ## Root cause
 
-_not recorded_
+Notification-driven query refreshes were registered inside `SoupView`, tying them to that view's lifecycle.
 
 ## Fix
 
-_not recorded_
+`use-notification-updates.ts` routes known gateway notification types to cache refreshes. `routes/Root.tsx` registers the handler on the global notification source and the Soup view drops its local invalidation callbacks.
 
 ## How it was found
 
@@ -36,8 +36,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+- [#4821](https://github.com/macro-inc/macro/pull/4821): handled another notification transport lifecycle case by invalidating queries on reconnect.

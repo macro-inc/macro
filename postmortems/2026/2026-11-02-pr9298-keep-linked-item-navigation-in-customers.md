@@ -30,7 +30,7 @@ paths:
   - "docs/agent-guide/crm.md"
   - "docs/agent-guide/navigation.md"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(crm): keep linked item navigation in customers
@@ -39,29 +39,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Opening a linked item from CRM activity or a record section left Customers and lost its navigation context.
 
 ## Root cause
 
-Opening an item from a CRM activity view or record section left the
-Customers workspace and lost its navigation context.
+Linked item navigation targeted standalone details instead of the originating CRM route.
 
 ## Fix
 
-- Add contextual entity-type routes under CRM views, records, and pipelines
-  without an intermediate `/item/` path segment.
-- Append only the item ID in Tasks, Emails, Calls, and Databases record
-  sections; infer the renderer from the section and omit task suffixes.
-- Reject redundant typed record URLs instead of retaining fallback routes.
-- Keep type metadata for workspace activity and record Files/overview notes.
-- Centralize item route selection and state lookup; restore source history
-  through merged route parameters instead of repeated route-ID checks.
-- Open linked tasks, email, notes, calls, and databases inside Customers.
-- Preserve source breadcrumbs, record names, history, and list return state.
-- Omit record-section labels and redundant preview-title separators.
-- Reuse authorized viewers, document menus, and sharing controls.
-- Retain modified-click navigation and standalone record previews.
-- Cover navigation, direct links, mobile redirects, and history regressions.
+Add contextual entity detail routes in `crm-route.ts` and centralize target selection and return state. Keep record and workspace breadcrumbs and history when opening linked items.
 
 ## How it was found
 
@@ -69,14 +55,8 @@ _not recorded_
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `apps/web/src/features/crm/crm-route.test.ts`
-- `apps/web/src/features/crm/record-tasks-adapter.test.tsx`
-- `apps/web/src/features/crm/route-adapter.test.tsx`
-- `apps/web/src/features/crm/route-views.test.tsx`
-- `apps/web/src/features/crm/views/crm-workspace.test.tsx`
+`apps/web/src/features/crm/crm-route.test.ts` and `record-tasks-adapter.test.tsx` cover contextual routing.
 
 ## Prior art
 
-_not recorded_
+- [#8344](https://github.com/macro-inc/macro/pull/8344): It introduced contextual URLs for CRM records and pipelines.

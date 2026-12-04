@@ -20,7 +20,7 @@ paths:
   - "apps/web/src/lib/queries/soup/graphql/items.test.ts"
   - "docs/agent-guide/channels.md"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(channels): recover bounded mobile section loading
@@ -29,33 +29,24 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Selecting a large channel section on mobile could block the UI. A stale cache predicate could also leave records indefinitely unhydrated.
 
 ## Root cause
 
-Mobile section selection repeatedly scans a reactive membership array for every conversation. With 20,000 channels and 10,000 matching IDs, a single pre-fix scan took 41 seconds synchronously in a headless Solid runtime, blocking the UI thread. The indexed scan took 14 ms on the same machine. Literal name matching over those 20,000 channels took about 13 ms; the expensive operation is membership filtering after matching.
-
-Separately, a cache predicate that keeps returning an older revision can prevent missing-record hydration from starting. These paths have deterministic regressions. The reported native app-wide spinner has not been reproduced on a device, so this PR does not claim to establish the complete native incident's root cause.
-
-The GraphQL scale probe also exposed repeated compilation of unchanged 500-ID filters. Memoizing each batch's arguments reduced completion of 10,000-member hydration from about 15 seconds to 4.2 seconds in the same headless composition. The probe uses fake transport/cache boundaries; these timings do not measure native IPC or production network latency.
+Section selection scanned a membership array for every conversation, and old predicate revisions could keep the query waiting forever.
 
 ## Fix
 
-Index mobile membership once and share the filtered result. Keep the existing cache-first lookup: show resolved rows, hydrate only missing identities, and let later cache changes update membership. Stop an uninterrupted stale-read loop after three attempts so the existing network fallback can run.
+The mobile section logic uses indexed membership and retains available rows during hydration. Cache predicates report an error after repeated stale reads so missing-record hydration can proceed.
 
 ## How it was found
 
-_not recorded_
+A headless Solid reproduction measured a 41-second membership scan on a large section.
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `apps/web/src/features/channels-view/components/ChannelsMobileView.test.tsx`
-- `apps/web/src/features/channels-view/queries.test.ts`
-- `apps/web/src/lib/queries/soup/graphql/create-predicate-query.test.ts`
-- `apps/web/src/lib/queries/soup/graphql/items.test.ts`
+`apps/web/src/features/channels-view/components/ChannelsMobileView.test.tsx` and `apps/web/src/lib/queries/soup/graphql/create-predicate-query.test.ts` cover loading and stale predicates.
 
 ## Prior art
 
-_not recorded_
+None found.

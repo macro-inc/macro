@@ -14,7 +14,7 @@ paths:
   - "apps/web/src/features/email-view/components/EmailSidebar.tsx"
   - "apps/web/src/features/tasks-view/components/TasksHeader.tsx"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix: new app views responsive ui issues
@@ -27,11 +27,11 @@ _not recorded_
 
 ## Root cause
 
-_not recorded_
+Several views used separate header and narrow-rail controls.
 
 ## Fix
 
-_not recorded_
+`ViewShell.tsx` adjusts top-bar spacing, and `AgentsView.tsx` and `SlimChannelsRail.tsx` update their header controls. The drive and email views also revise their layout and sidebar controls for narrow widths.
 
 ## How it was found
 
@@ -39,8 +39,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+- [#6426](https://github.com/macro-inc/macro/pull/6426): Changed the shared view headers and sidebar layouts.

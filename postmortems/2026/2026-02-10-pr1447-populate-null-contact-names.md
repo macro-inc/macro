@@ -14,7 +14,7 @@ paths:
   - "rust/cloud-storage/email_utils/src/lib.rs"
   - "rust/cloud-storage/email_utils/src/tests.rs"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(email): Populate null contact names
@@ -23,21 +23,19 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+An email contact with a missing name stayed unnamed after a later message supplied a
+name.
 
 ## Root cause
 
-_not recorded_
+`upsert_message_contacts` reused IDs for existing addresses without updating their null
+names.
 
 ## Fix
 
-**Contact name backfill**
-- When upserting message contacts, existing contacts with `NULL` names are now updated if a name is provided in the incoming data
-- Added `update_missing_contact_names` function that batch-updates contacts using a single efficient query
-- Only updates contacts where `name IS NULL` — never overwrites existing names
-
-**Generic email detection improvements**
-- Improve generic email detection
+`rust/cloud-storage/email_db_client/src/contacts/upsert_message.rs` collects incoming
+names for known contact IDs and batch-updates rows with `name IS NULL`.
+`rust/cloud-storage/email_utils/src/lib.rs` also changes automated address detection.
 
 ## How it was found
 
@@ -45,11 +43,10 @@ _not recorded_
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `rust/cloud-storage/email_db_client/src/contacts/upsert_message/tests.rs`
-- `rust/cloud-storage/email_utils/src/tests.rs`
+`rust/cloud-storage/email_db_client/src/contacts/upsert_message/tests.rs` adds null-name
+update coverage backed by `fixtures/update_missing_contact_names.sql`.
+`rust/cloud-storage/email_utils/src/tests.rs` adds generic-address detection tests.
 
 ## Prior art
 
-_not recorded_
+None found.

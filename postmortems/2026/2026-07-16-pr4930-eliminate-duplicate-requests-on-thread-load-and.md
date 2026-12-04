@@ -13,7 +13,7 @@ paths:
   - "apps/web/src/lib/queries/properties/entity.ts"
   - "apps/web/src/lib/queries/properties/keys.ts"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(email): eliminate duplicate requests on thread load and mark-done
@@ -22,15 +22,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Opening an email thread made duplicate property and thread requests. Marking it done could send two archive requests, including opposing values for a thread that was already archived.
 
 ## Root cause
 
-_not recorded_
+`useEntityPropertiesQuery` keyed duplicate requests on the metadata flag, preview fetchers loaded the thread independently, and `EmailContext.archiveThread` invoked both the archive mutation and the mark-done action.
 
 ## Fix
 
-_not recorded_
+`properties/entity.ts` shares a metadata-inclusive query and filters at selection time. `preview/fetchers.ts` reuses the open-thread query. `EmailContext.tsx` routes archive and unarchive through single request paths, and `email/thread.ts` tracks cache changes for external archive requests.
 
 ## How it was found
 
@@ -38,8 +38,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

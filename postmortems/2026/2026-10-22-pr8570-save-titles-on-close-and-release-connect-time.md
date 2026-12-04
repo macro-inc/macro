@@ -23,7 +23,7 @@ paths:
   - "rules/ast-grep/ts-no-ownerless-element-connect.yml"
   - "rules/ast-grep/tsx-no-ownerless-element-connect.yml"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(editor): save titles on close and release connect-time editor state
@@ -32,27 +32,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+A document title typed just before closing could be lost. Editor mounts also leaked plugins, observers, and input computations.
 
 ## Root cause
 
-Our Lexical editors wait for their content-editable to enter the document with `onElementConnect` from `@solid-primitives/lifecycle`. A ref runs before its element is attached, so that callback almost always arrives from a `ResizeObserver`, with no Solid owner. Inside it, `onCleanup` is silently dropped and computations are never disposed. Real consequences on `main`:
-
-- **Lost document titles.** `TitleEditor` flushed its debounced rename only from an `onCleanup` registered in the connect callback. The debounce (`@solid-primitives/scheduled`) cancels its timer on unmount, so a title typed within 400 ms of closing the document was never saved.
-- **Leaked input scopes.** `MarkdownShell` reads `autofocus` while connecting. `ChannelInput` and `DiscussionInput` pass `!isTouchDevice() && (props.autofocus ?? true)`, which Solid compiles to a memo created on each read. Created without an owner, it stays subscribed to the app-lifetime touch signal and keeps the input's whole component scope alive after unmount, once per mount.
-- **Skipped cleanups.** The task, skill and document title editors never released their Lexical plugins. `MarkdownEditor` and `InstructionsEditor` never disconnected their inner `ResizeObserver`.
-
-#8549 fixes the `MarkdownShell` instance. This applies the fix to every caller and blocks new ones.
+The element connection callback could run outside its Solid owner. That dropped cleanup registrations and left computations undisposed.
 
 ## Fix
 
-```
-before: ref(el) -> lifecycle.onElementConnect -> ResizeObserver -> callback()      Owner = null
-                                                                    onCleanup: dropped
-after:  ref(el) -> a teammate onElementConnect -> createCallback(callback)               captures ref's owner
-                   lifecycle.onElementConnect -> ResizeObserver -> runWithOwner(owner, callback)
-                                                                    onCleanup: runs on unmount
-```
+Use the owner-preserving `onElementConnect` in `apps/web/src/lib/core/util/onElementConnect.ts` across editor callers. The title cleanup can flush the pending rename and other cleanups can release their resources.
 
 ## How it was found
 
@@ -60,12 +48,8 @@ _not recorded_
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `apps/web/src/features/block-md/component/TitleEditor.test.tsx`
-- `apps/web/src/lib/core/component/LexicalMarkdown/component/decorator/browser-test/pr-mention.tsx`
-- `apps/web/src/lib/core/util/onElementConnect.test.tsx`
+Add ownership and rename coverage in `onElementConnect.test.tsx` and `TitleEditor.test.tsx`, and document the lifecycle rule in `.agents/rules/web/solid.md`.
 
 ## Prior art
 
-_not recorded_
+- [#8549](https://github.com/macro-inc/macro/pull/8549): fixed the same ownership problem in the Markdown shell.

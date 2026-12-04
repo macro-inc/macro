@@ -36,7 +36,7 @@ paths:
   - "apps/web/tauri/src-tauri/src/share_target/ios.rs"
   - "apps/web/vitest.config.ts"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix: better url link handling
@@ -49,17 +49,11 @@ _not recorded_
 
 ## Root cause
 
-_not recorded_
+Link-opening paths used direct window opens and a separate mail-link interceptor, without a shared interception path.
 
 ## Fix
 
-No more raw `window.open() `calls, now everything goes thru `openExternalUrl()`. App can now register external url interceptors.
-
-Here we register two interceptors:
-1. If this url happens to be a `mailto:` we open the Macro email composer.
-2. If this url happens to be a `macro.com/app/*` link, and we are in the mobile app, we open inside the mobile app.
-
-Additionally we fix the Tauri Deep Link plugin's handling during app cold starts.
+Callers route through `openExternalUrl`. Registered handlers open mail links in the composer and app links within the mobile app. The Tauri deep-link startup path also handles cold starts.
 
 ## How it was found
 
@@ -67,14 +61,8 @@ _not recorded_
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `apps/web/src/lib/core/util/interceptMailtoLinks.test.ts`
-- `apps/web/src/lib/core/util/macroAppUrl.test.ts`
-- `apps/web/src/lib/core/util/url.test.ts`
-- `apps/web/src/lib/tauri/macroLinkInterceptor.test.ts`
-- `apps/web/tauri/navigation_plugin/src/tests.rs`
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

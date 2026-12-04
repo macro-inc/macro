@@ -8,7 +8,7 @@ crates:
 paths:
   - "apps/web/src/lib/queries/auth/index.ts"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(web): drop an empty re-export of a missing auth module
@@ -17,24 +17,24 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+A local Vite 8 build trial failed with `UNRESOLVED_IMPORT` in the auth queries barrel.
 
 ## Root cause
 
-`apps/web/src/lib/queries/auth/index.ts` has `export {} from './mutations'`, and `./mutations` doesn't exist. The line exports nothing. Vite 6's esbuild transform drops an empty re-export, so builds pass. Rolldown, which Vite 8 uses, resolves it and fails the build with `UNRESOLVED_IMPORT`. That was seen in a local trial build, not merged.
+The barrel re-exported an empty set from a nonexistent `./mutations` module. Rolldown resolved the path even though the earlier transform dropped the export.
 
 ## Fix
 
-Remove the line. It exported no names, so no import changes. Type check and the auth query tests pass.
+Delete the empty re-export from `apps/web/src/lib/queries/auth/index.ts`. The barrel's exported API stays the same.
 
 ## How it was found
 
-_not recorded_
+The failure occurred in a local Vite 8 trial build.
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

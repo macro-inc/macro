@@ -8,7 +8,7 @@ crates:
 paths:
   - "apps/web/src/features/channel/sidebar/channels-recent-widget.tsx"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(sidebar): show unread channels even when outside the newest 100
@@ -17,15 +17,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Unread channels older than the sidebar's most recent 100 channels could be missing from the widget.
 
 ## Root cause
 
-_not recorded_
+The recent channels widget only rendered channels present in its bounded main query.
 
 ## Fix
 
-Ensures that channels with unread notifications always appear in the recent channels sidebar widget, even if they fall outside the main query's newest-RECENT_CHANNELS_LIMIT window.
+Derive a sorted list of unread IDs missing from the main query in `channels-recent-widget.tsx`. Fetch those channels by ID and merge only rows that are still missing and unread, deduplicating main-query results.
 
 ## How it was found
 
@@ -33,8 +33,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

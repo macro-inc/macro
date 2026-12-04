@@ -14,7 +14,7 @@ paths:
   - "js/app/packages/core/component/LexicalMarkdown/plugins/actions/types.ts"
   - "js/app/packages/core/signal/mention.ts"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(md): track mentions on /task create
@@ -23,15 +23,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+A task created from a Markdown action could be missing from the source document's references.
 
 ## Root cause
 
-_not recorded_
+The action menu passed only the editor to actions, leaving the task creation handler without source-document context for mention tracking.
 
 ## Fix
 
-_not recorded_
+The Markdown action menus pass an `ActionContext` with the document and block type. The task action uses that context to track the mention, and the discussion editor opts out. The Markdown side panel switches to `useAttachmentReferencesQuery`.
 
 ## How it was found
 
@@ -39,8 +39,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

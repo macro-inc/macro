@@ -15,7 +15,7 @@ paths:
   - "rust/cloud-storage/email_service/src/util/upload_attachment.rs"
   - "rust/cloud-storage/model/src/document/response/mod.rs"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(email): Don't create user_history row for auto-inserted attachments
@@ -24,15 +24,15 @@ source: backfilled
 
 ## Symptom
 
-When email attachments are automatically uploaded to the document storage service (either via the backfill job or during normal email sync), they were creating `user_history` records as if the user had viewed them. This polluted the user's view history with documents they never actually opened.
+Attachments uploaded during email sync or backfill showed up in viewed history even when the user never opened them.
 
 ## Root cause
 
-_not recorded_
+`create_document_v2.rs` hard-coded `skip_history: false` when creating the document.
 
 ## Fix
 
-Adds a `skipHistory` option to the create document endpoint to prevent automatic `viewed_at` records from being created when documents are inserted programmatically.
+Added a default-false `skip_history` option to `CreateDocumentRequest` and passed it through the create handler. The email backfill and regular attachment upload paths set it to true.
 
 ## How it was found
 
@@ -40,8 +40,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

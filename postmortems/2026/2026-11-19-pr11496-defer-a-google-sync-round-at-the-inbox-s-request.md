@@ -22,7 +22,7 @@ paths:
   - "services/calendar_service/src/calendar_backfill_adapters.rs"
   - "services/calendar_service/src/calendar_ratelimit.rs"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(calendar): defer a Google sync round at the inbox's request limit
@@ -31,24 +31,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+An inbox with many Google calendars could hit its local request limit every sync round, leaving the same calendars at the end unsynced.
 
 ## Root cause
 
-"Google Calendar API rate limit reached for this inbox" is not a Google response. It comes from Macro's own per-inbox gate in calendar-service (a Redis sliding window of 300 calls per 60 s), which refuses a call before it is sent. The Google sync treated that refusal like any one-calendar failure: it isolated the calendar and moved on to the next one, which the gate refused too.
-
-An inbox with more calendars than one window admits now hits this every round. Once its calendars are imported, a round makes one call per calendar and finishes in under a minute. So it spends the window partway through the list, and the gate refuses every calendar after that point. Calendars are always walked in Google's list order, so the same calendars at the end of the list are refused every round and never sync. Each round also badges them as failed and logs one warning per calendar. The scheduler then starts the next round five minutes later.
+The round treated the inbox-wide gate refusal as a per-calendar failure and kept walking the list. Redelivery started at the front again.
 
 ## Fix
 
-The gate refusal now follows the precedent of Outlook's request admission (`defer_outlook_calendar`): the provider error is `Deferred` with a delay, nothing is counted as failed, and the work resumes after the delay.
-
-- **Gate** (`calendar_backfill_adapters.rs`): a refusal returns `CalendarProviderError::deferred` naming the limiter's window. A refused call is not counted, so after one window every call admitted before the refusal has left it.
-- **Round** (`GoogleCalendarBackfillService::backfill`): the first `Deferred` refusal, on the calendar list or on a calendar, ends the walk with `GoogleBackfillOutcome::Deferred`. Calendars synced earlier in the walk keep their commits. The rest are not marked failed and stay due. The calendar list is not reconciled, because a partial walk would retire the calendars it never reached.
-- **Resume**: the claim now returns the job's `started_at` as `round_started_at`. A deferral keeps it, and a new round (scheduler, push, reaper) clears it as before. A later delivery of the same round skips every calendar whose `synced_at` is at or after the round's start. An inbox with more calendars than one window admits therefore finishes its round over a few deliveries a window apart, instead of re-polling the head of the list each time.
-- **Lifecycle** (`defer_google_backfill`): releases the lease, returns the job to `pending`, keeps `started_at`, and leaves the account's status and error untouched.
-- **Queue** (`calendar_backfill.rs`): a deferred delivery stays on the queue with its visibility extended by the delay (`Disposition::Defer`). The delay is clamped to 1 s through 5 min, well inside the reaper's 15-minute stall threshold. If the visibility change fails, the message still redelivers after the queue's 60 s visibility timeout.
-- **Observability**: the `backfill` span records `calendars`, `calendars_reached`, `resumed_from` (how many calendars earlier deliveries of the round synced), `outcome` (`complete` or `deferred`), `retry_after_s` and `deferred_until`. Each deferral logs one info line, `deferring a Google Calendar account round at the inbox's request limit`, with the same fields. This replaces the per-calendar warnings.
+Return `Deferred` from the request gate and stop the account round on the first refusal. Preserve the round start, release the lease, and defer the queue delivery so the next attempt can skip calendars already synced in that round.
 
 ## How it was found
 
@@ -56,8 +47,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+Calendar backfill tests cover deferral and resuming the same round without repeating finished calendars.
 
 ## Prior art
 
-_not recorded_
+None found.

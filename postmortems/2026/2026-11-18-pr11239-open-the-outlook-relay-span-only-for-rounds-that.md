@@ -8,7 +8,7 @@ crates:
 paths:
   - "crates/calendar_events/src/domain/outlook.rs"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(calendar): open the Outlook relay span only for rounds that publish
@@ -17,26 +17,24 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+The Outlook calendar projection relay emitted a root trace on every idle two-second poll.
 
 ## Root cause
 
-_not recorded_
+In `calendar_events/src/domain/outlook.rs`, `run_once` opened its span before claiming any revisions.
 
 ## Fix
 
-Since #11206, `CalendarProjectionRelay::run_once` opened its `calendar.projection_relay` root span before claiming. Every idle two-second poll was therefore a trace of its own: on dev, 5 relay spans every 10 seconds with nothing published. `services/calendar_service/AGENTS.md` says only worker rounds that do work get a root span.
-
-Now the claim runs without a span, and an empty claim returns at once. Only a batch with revisions reaches `publish_batch`, which opens `calendar.projection_relay` with `claimed`, `failed` and `refreshes`. Behavior is otherwise unchanged; a claim error still reaches the service loop's warning.
+The claim runs before instrumentation and returns immediately when empty. `publish_batch` opens the span only for a batch with work.
 
 ## How it was found
 
-_not recorded_
+Development telemetry showed five idle relay spans every ten seconds.
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+- [#11206](https://github.com/macro-inc/macro/pull/11206): Added the broad relay span.

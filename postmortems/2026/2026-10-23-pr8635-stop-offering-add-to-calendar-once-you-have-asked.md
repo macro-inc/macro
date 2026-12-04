@@ -10,7 +10,7 @@ paths:
   - "apps/web/src/features/calendar-view/components/SharedEventActions.tsx"
   - "docs/agent-guide/calendar.md"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(calendar): stop offering Add to calendar once you have asked to join
@@ -19,17 +19,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+A user could import a channel-shared event while waiting to join it. A later invitation could merge into that snapshot and still offer no RSVP.
 
 ## Root cause
 
-A member who asked to join a channel-shared event could still press Add to calendar while the request was open. If the sharer then accepted, Google folded the invitation into the snapshot Add to calendar had imported (they share the meeting's iCalendar UID), and Macro kept treating the copy as a snapshot: no RSVP, and a note that it does not update. Seen on dev with a throwaway event, and it is the state a real request on dev is in now.
+`SharedEventActions` did not consistently hide the import action during a join request. The snapshot and invitation shared an iCalendar UID.
 
 ## Fix
 
-- `SharedEventActions` hides Add to calendar while the viewer's request is pending, just sent, or accepted, and offers it again after a decline. Download .ics stays. The card is shared by the desktop hover card and the phone bottom sheet.
-- Accepted is included on purpose: until the invitation syncs, the mention still shows the card, and a snapshot added in that window would fold in the same way.
-- The calendar agent guide describes the rule.
+Hide Add to calendar while the request is pending, just sent, or accepted. Restore it if the request is declined and retain the download action.
 
 ## How it was found
 
@@ -37,10 +35,8 @@ _not recorded_
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `apps/web/src/features/calendar-view/components/SharedEventActions.test.tsx`
+`calendar-view/components/SharedEventActions.test.tsx` checks the action across pending, accepted, and declined states.
 
 ## Prior art
 
-_not recorded_
+- [#8607](https://github.com/macro-inc/macro/pull/8607): Implemented provider-compatible snapshots for the shared event import.

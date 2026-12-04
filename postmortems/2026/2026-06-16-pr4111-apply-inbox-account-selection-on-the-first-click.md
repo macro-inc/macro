@@ -7,7 +7,7 @@ crates: []
 paths:
   - "js/app/packages/app/component/next-soup/soup-view/soup-view-context.tsx"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(sidebar): apply inbox account selection on the first click
@@ -16,15 +16,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+The first click on a sidebar inbox account could navigate to mail without applying the account filter.
 
 ## Root cause
 
-_not recorded_
+`SoupViewContextProvider` in `soup-view-context.tsx` persisted across content changes, but registered the mail filter only at setup.
 
 ## Fix
 
-The mail SoupViewContextProvider persists across content swaps within a split, so the once-at-mount inbox-filter registration never ran for a split that mounted as a non-mail view — clicking a sidebar inbox row then queued a filter that was never consumed. Making the registration a reactive createEffect (un)registers as the mail list is shown and flushes the queued filter, so a sidebar inbox selection applies on the first click.
+`SoupViewContextProvider` tracks the visible content in a `createEffect`. It registers and unregisters as the split enters and leaves mail, and registration consumes any queued filter.
 
 ## How it was found
 
@@ -32,8 +32,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

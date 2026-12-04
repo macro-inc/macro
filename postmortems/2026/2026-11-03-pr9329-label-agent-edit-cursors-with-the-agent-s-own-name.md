@@ -25,7 +25,7 @@ paths:
   - "services/ai-editing-worker/src/endpoints/edit.ts"
   - "services/ai-editing-worker/src/run-edit.ts"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(agents): label agent edit cursors with the agent's own name
@@ -34,24 +34,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+A live cursor for an agent edit could show a team member's first name instead of the agent's name.
 
 ## Root cause
 
-When an agent edited a document, its live cursor could carry a team member's first name instead of the agent's. The ai-editing-worker labels cursors with the editor named in `POST /edit`. When a request named no editor, it fell back to a hardcoded list of team first names (`AI_NAMES`). Agents calling through the public MCP with an agent API token (self-hosted agents, coding agents) reached the edit tool with no name: the bot is user- or team-owned, so its name is not a compile-time constant, and the MCP host never looked it up.
+The MCP tool context did not resolve the authenticated agent's name, and the editing worker fell back to a hardcoded list when no editor was supplied.
 
 ## Fix
 
-- **Worker** (`services/ai-editing-worker`): delete `AI_NAMES`. `PeerPool` labels every writer with one editor, so two writers in the same edit can't draw different names. An edit that names nobody runs as `Macro (AI)` (`DEFAULT_EDITOR_NAME`), the same default the canvas path and the web client use.
-- **Public MCP** (`ai_tools::ToolServiceContext::for_caller`, now async): for an agent caller, read the bot's name through the bots service (`get_self`) and pass it on with `with_actor_name`, so the edit tools send the worker `editor: { name }`. First-party bots skip the lookup because their names are constants. A failed lookup logs a warning and the edit still runs, labelled `Macro (AI)`.
-
-Decisions made without review:
-- A failed name lookup does not fail the tool call. The name only labels a cursor, and blocking an edit over a label would be worse.
-- The worker keeps `editor` optional so the worker and harness can deploy in either order.
-- Agent avatars on cursors are out of scope: the cursor awareness protocol carries a name and a color, not an image.
-
-Macro tasks:
-- MACRO-4407
+`tool_context/agent_name.rs` resolves the writing agent through the bot service. The editing worker removes the hardcoded fallback and labels its peers from editor information.
 
 ## How it was found
 
@@ -59,11 +50,8 @@ _not recorded_
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `services/ai-editing-worker/src/ai-editing/awareness/awareness-source.test.ts`
-- `services/ai-editing-worker/src/ai-editing/awareness/peer-pool.test.ts`
+`crates/ai_tools/src/tool_context/agent_name/test.rs` covers name resolution, and the editing worker awareness tests cover peer labels.
 
 ## Prior art
 
-_not recorded_
+- [#6965](https://github.com/macro-inc/macro/pull/6965): added initiating-agent attribution for document edits.

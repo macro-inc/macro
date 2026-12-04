@@ -13,7 +13,7 @@ paths:
   - "apps/web/src/features/setup/flow/createFlowFinish.ts"
   - "apps/web/src/lib/service-clients/service-stripe/client.ts"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(onboarding): chg checkout flow
@@ -22,15 +22,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Onboarding checkout could return a user to Welcome rather than the unfinished plan step.
 
 ## Root cause
 
-_not recorded_
+`use-onboarding-checkout.ts` sent successful checkouts to the Welcome route. `OnboardingFlow.tsx` used one callback to start checkout and finish premium onboarding.
 
 ## Fix
 
-_not recorded_
+The checkout helper sends success and cancel back to Onboarding with distinct query parameters. `OnboardingFlow.tsx` separates starting checkout from finishing onboarding, and `PlanStep.tsx` handles the return state.
 
 ## How it was found
 
@@ -38,10 +38,8 @@ _not recorded_
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `apps/web/src/features/onboarding/use-onboarding-checkout.test.ts`
+`apps/web/src/features/onboarding/use-onboarding-checkout.test.ts` updates expectations for the checkout redirect.
 
 ## Prior art
 
-_not recorded_
+None found.

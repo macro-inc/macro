@@ -7,7 +7,7 @@ crates: []
 paths:
   - "rust/cloud-storage/soup/src/domain/service.rs"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(soup): skip returning channels for now
@@ -24,7 +24,7 @@ _not recorded_
 
 ## Fix
 
-skip returning channels for now
+Omit the communications iterator from the result chain in `soup/src/domain/service.rs`. Soup now combines the main and email results without returning channel entries.
 
 ## How it was found
 
@@ -32,8 +32,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

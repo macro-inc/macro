@@ -7,7 +7,7 @@ crates: []
 paths:
   - "js/app/packages/app/component/split-layout/components/SplitHeader.tsx"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix: split header right styling
@@ -16,17 +16,18 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+The right side of the split header left a 2px gap when the spotlight and list navigation
+controls were hidden.
 
 ## Root cause
 
-_not recorded_
+`SplitHeader` kept an empty flex group in the layout when the two controls were hidden.
 
 ## Fix
 
-https://github.com/macro-inc/macro/pull/2082 fixes a crash caused by using Show directly inside a a portal mount. This PR maintains that fix, while correctly styling the split header.
-
-Without this, there is a 2px gap on the right of Split Header Right when Spotlight and List Navigation tools are not shown.
+`js/app/packages/app/component/split-layout/components/SplitHeader.tsx` uses
+`shouldShowRightmost` for both the rightmost group's visibility and the adjacent group's
+padding. The conditional group sits outside the portal mount.
 
 ## How it was found
 
@@ -34,8 +35,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+- [#2082](https://github.com/macro-inc/macro/pull/2082): Fixes the crash caused by placing `Show` directly inside this portal mount.

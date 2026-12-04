@@ -21,7 +21,7 @@ paths:
   - "tooling/xtask/crates/xtask_local/src/local/stack.rs"
   - "tooling/xtask/crates/xtask_local/src/local/summary.rs"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix: make sdk webhooks locally work
@@ -38,7 +38,7 @@ _not recorded_
 
 ## Fix
 
-_not recorded_
+The local SDK webhook setup gains an SSH relay container and SDK recipes to configure and verify webhook forwarding. The local instance orchestration wires the relay into the stack.
 
 ## How it was found
 
@@ -46,8 +46,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+`tooling/xtask/crates/xtask_local/src/local/instance/test.rs` updates the local instance coverage for the relay.
 
 ## Prior art
 
-_not recorded_
+None found.

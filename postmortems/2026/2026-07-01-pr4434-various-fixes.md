@@ -12,7 +12,7 @@ paths:
   - "js/app/packages/core/component/Resize/Resize.tsx"
   - "js/app/packages/core/component/Resize/types.ts"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(inbox): various fixes
@@ -21,20 +21,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+The inbox list and preview stayed side by side in narrow splits.
 
 ## Root cause
 
-_not recorded_
+The inbox layout lacked a width-based direction switch, and `Resize` captured `direction` at initialization and registered panels before measurement was available.
 
 ## Fix
 
-- Moves unread dot next to title
-- Fixes copy/messages for channels
-- Updates Resize to be reactive to direction
-- Fixes Resize to register once root element being measured by `createElementSize` has > 0 size so that target is accounted for
-- Fixes icon sizes
-- Makes layout of list and preview panel vertical for inbox view on narrow splits
+`soup-view.tsx` stacks the inbox list and preview in narrow panels. `Resize.tsx` observes direction and waits for nonzero measured size before registration. The inbox card layout also moves the unread dot and adjusts copy and icons.
 
 ## How it was found
 
@@ -42,8 +37,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+- [#478](https://github.com/macro-inc/macro/pull/478): Addressed split panel registration timing.

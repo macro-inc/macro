@@ -8,7 +8,7 @@ crates:
 paths:
   - "crates/agent/src/agent_loop.rs"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(agent): raise the default turn limit from 16 to 200
@@ -17,15 +17,18 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+In-memory agent sessions could stop after 16 consecutive tool calls with a
+max-turns-exceeded error.
 
 ## Root cause
 
-In-memory harness sessions were hitting "max turns exceeded" after 16 consecutive tool calls. `AgentLoop::new` seeds `max_turns` from this constant and nothing on the harness path calls `with_max_turns`, so the default was the effective ceiling for every harness chat.
+`AgentLoop::new` initialized its turn budget from `DEFAULT_MAX_TURNS`, and the harness
+path did not override it.
 
 ## Fix
 
-`DEFAULT_MAX_TURNS` in `crates/agent/src/agent_loop.rs` goes from 16 to 200.
+`crates/agent/src/agent_loop.rs` raises the default from 16 to 200 turns. Callers that
+set an explicit budget continue to use it.
 
 ## How it was found
 
@@ -33,8 +36,8 @@ _not recorded_
 
 ## Prevention
 
-`cargo check -p agent` passes. No behavior to exercise in a browser beyond longer chats no longer terminating early.
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

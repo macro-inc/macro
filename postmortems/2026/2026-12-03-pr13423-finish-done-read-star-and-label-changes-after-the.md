@@ -10,7 +10,7 @@ paths:
   - "crates/graphql_email/src/mutation.rs"
   - "crates/graphql_email/src/mutation/test.rs"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(email): finish Done, read, star and label changes after the request is dropped
@@ -19,18 +19,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Closing Mail or losing the connection mid-request could lose a thread change. Gmail could also later revert a Done or label change that had appeared locally.
 
 ## Root cause
 
-_not recorded_
+The GraphQL resolver ran writes inline, so cancellation could interrupt them before commit or between staging a Gmail change and enqueuing it.
 
 ## Fix
 
-`setEmailThreadArchived`, `setEmailThreadsArchived`, `markEmailThreadSeen`, `markEmailThreadUnread`, `setEmailThreadState` (read, star, Trash, Spam) and `updateEmailThreadLabel` now run their service write through `run_on_own_task`. The folder writes and the draft delete already use that helper, and this follows them. Once DSS has the request, a dropped connection can't cancel the write.
-
-- Error mapping, logs and the thread reload after the write are unchanged.
-- The spawned task carries the request's span and agent correlation context, through the helper.
+Run the affected read, Done, star, trash, spam, and label mutations on their own task in `graphql_email/src/mutation.rs`. Keep response rebuilding in the request so the write can finish after the caller disconnects.
 
 ## How it was found
 
@@ -38,8 +35,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+Update `crates/graphql_email/src/mutation/test.rs` for detached mutation execution.
 
 ## Prior art
 
-_not recorded_
+- [#13381](https://github.com/macro-inc/macro/pull/13381): It moved folder writes and draft deletion to the same detached execution helper.

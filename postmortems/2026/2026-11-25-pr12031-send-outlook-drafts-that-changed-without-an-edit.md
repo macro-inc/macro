@@ -64,7 +64,7 @@ paths:
   - "docs/agent-guide/email.md"
   - "docs/runbooks/outlook-sync.md"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(email): send Outlook drafts that changed without an edit
@@ -73,52 +73,24 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+An Outlook draft could get stuck in a conflict before sending even though its content had not changed.
 
 ## Root cause
 
-Macro took any change to an Outlook draft's version for an edit by another client. It stopped the draft as a conflict, and every later send of that draft failed on the stored conflict without reaching Outlook, with only "Send failed before delivery" shown.
-
-A draft's version also moves without an edit:
-
-- On one mailbox, drafts changed about six seconds after each Macro write, with the content Macro wrote left in place. This was observed from stored versions and timestamps; what makes the change is unknown. Macro made no Graph write at those moments.
-- An archive of a draft's conversation can move the draft while its send waits, which changes its version too.
-
-Sends reach Outlook only when such a change misses the window between Macro's last check and the send.
+The draft service treated every provider version change as an outside edit, including version changes caused by mailbox operations or provider updates.
 
 ## Fix
 
-A draft now conflicts when its content was edited, or when Macro holds no baseline for its version (below). The rule is the one the attachment step already used: compare the content fingerprint of Outlook's copy with Outlook's earlier copy. It covers subject, body, recipients, From and reply-to as Graph returns them, before our sanitizer. Comparing with what Macro submitted would not work, because Outlook rewrites whitespace as it stores a body.
-
-```
-version same ─────────────────────────────► go on
-version moved ─┬─ content same ───────────► go on, adopt the new version, log it
-               ├─ content changed ────────► conflict: neither overwritten nor sent
-               └─ nothing to compare with ► conflict, as before
-```
-
-- **Inspect, update, ready, discard** use the rule. Inspect needs the content of the last sync, which a new local revision used to discard with its checkpoint, so `email_mailbox_drafts.base_content` keeps it.
-- **A write refused with 412** is read again and written at most three times. A refusal means nothing was written, and the read decides whether it was an edit.
-- **Before the send**, a moved version re-checks that every file the person approved is still attached, because the fingerprint leaves attachments out.
-- **Mailbox sync reading a draft back** adopts the version it read, as before, and now records the content of that version with it: the sync read asks Graph for the same fields a draft read does and digests them the same way.
-- **The stored content names its version** and is compared only from that version. A process from before this change (during the deploy, or after a rollback) moves `base_version` alone, which leaves no baseline, so the draft conflicts as it does today. Macro's own folder move keeps the content and moves both. An edit Macro has already shown stays editable on top of, and a draft synced before this change gets a baseline the next time sync reads it.
+`DraftChange::between` compares the draft's content against its saved baseline. The service can retry with a refreshed version for unchanged content, and the delivery UI describes the reason when a send stops.
 
 ## How it was found
 
-_not recorded_
+Stored provider versions and timestamps showed changes after app writes while the saved content stayed the same.
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `apps/web/src/features/email-compose/queued-send-status.test.tsx`
-- `apps/web/tests/email-e2e/harness/states-send2.ts`
-- `apps/web/tests/email-e2e/ledger/manifest/send.ts`
-- `apps/web/tests/email-e2e/ledger/proofs.tsv`
-- `apps/web/tests/email-e2e/send-delivery.spec.ts`
-- `apps/web/tests/email-e2e/send-outcome.spec.ts`
-- `apps/web/tests/email-e2e/send-outlook-changed.spec.ts`
+`crates/email/src/domain/mailbox/drafts/test.rs` covers provider draft change detection, and `apps/web/tests/email-e2e/send-outlook-changed.spec.ts` covers send behavior.
 
 ## Prior art
 
-_not recorded_
+None found.

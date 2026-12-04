@@ -10,7 +10,7 @@ paths:
   - "js/app/packages/app/component/split-layout/components/CollapsibleHeaderItem.tsx"
   - "js/app/packages/block-channel/component/Top.tsx"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix:  cmd+f hotkey for collapsed search state
@@ -19,15 +19,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Command-F did not expand collapsed search in the list view.
 
 ## Root cause
 
-_not recorded_
+`SoupView` did not register a split-level shortcut for the collapsed state.
 
 ## Fix
 
-_not recorded_
+Track the collapsed search state and register Command-F to expand the narrow search UI. Render the active branch lazily in `CollapsibleHeaderItem.tsx` and register the search bar shortcut additively.
 
 ## How it was found
 
@@ -35,8 +35,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

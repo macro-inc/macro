@@ -7,7 +7,7 @@ crates: []
 paths:
   - "nix/cloud-storage.nix"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix clang for rdfkafka on darwin nix
@@ -16,15 +16,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+The native macOS build of bundled librdkafka encountered incompatible C++ headers.
 
 ## Root cause
 
-_not recorded_
+The Nix clang wrapper targeted `arm64-apple-darwin`, while the build passed an `arm64-apple-macosx` target flag.
 
 ## Fix
 
-_not recorded_
+In `nix/cloud-storage.nix`, use Apple's clang and clang++ for native Darwin compilation. Keep the Nix-provided build dependencies and cross-compilation toolchain.
 
 ## How it was found
 
@@ -32,8 +32,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

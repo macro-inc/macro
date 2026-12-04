@@ -8,7 +8,7 @@ paths:
   - "tooling/xtask/crates/xtask_ports/src/layout.rs"
   - "tooling/xtask/crates/xtask_ports/src/layout/test.rs"
 severity: internal
-source: backfilled
+source: enriched
 ---
 
 # fix(local): preserve existing instance port offsets
@@ -17,16 +17,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Adding the computer gateway changed an existing service's port address for named local instances.
 
 ## Root cause
 
-Adding the computer gateway before an existing port shifted that port's named-instance offset, changing the address used by existing local stacks.
+The new port was inserted ahead of the vault entry in the ordered port layout, shifting the named-instance offset.
 
 ## Fix
 
-- Append the computer gateway after the existing port assignments.
-- Preserve the established vault offset and pin the gateway's appended offset and fixed port.
+`xtask_ports/src/layout.rs` appends `ComputerGateway` after the existing assignments. The vault keeps its established offset.
 
 ## How it was found
 
@@ -34,8 +33,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+`tooling/xtask/crates/xtask_ports/src/layout/test.rs` pins the existing and new port assignments.
 
 ## Prior art
 
-_not recorded_
+None found.

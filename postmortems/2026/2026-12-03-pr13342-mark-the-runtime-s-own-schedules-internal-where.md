@@ -25,7 +25,7 @@ paths:
   - "packages/teammate/behavior/events/handlers/migrations.ts"
   - "packages/teammate/behavior/index.ts"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(teammate): mark the runtime's own schedules internal where they are set
@@ -34,32 +34,24 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+An agent's idle status could show an internal migrations check as its next scheduled activity.
 
 ## Root cause
 
-QA #7 came back: a new agent's idle line (and the screen footer that shows it) read "Next: migrations check, tomorrow 16:25". The status line skipped the runtime's own schedules by a hand-kept list of names, and that list missed the migrations check. Any new built-in schedule would have leaked the same way.
+The status code used a manually maintained list of internal schedule names, which omitted the migrations check.
 
 ## Fix
 
-- muppet's schedule schema takes an optional `internal` flag: the runtime's own machinery, never shown to people as what is next.
-- Every schedule the runtime sets marks it at the source: the standing ones (heartbeat, revert check, weekly reflection), the job scan and quiet checks, the migrations check, the secrets poll, the introduction and its retries, revert and fallback wakes. Retiming a schedule keeps the flag.
-- `ensureInternal` (`capabilities/heartbeat/schedules.ts`) adds a missing built-in schedule, and marks one an agent already has from before the flag, keeping its timing and pause.
-- The status line (`upcoming`) skips flagged schedules. The list of names in `behavior/index.ts` is gone.
-
-Tests: the status test now has an internal `migrations-check` that is not on any list; the heartbeat tests check every standing schedule is marked and that marking keeps an agent's timing and pause. Agents pick this up with the next teammate image.
+Add an optional `internal` field to the schedule schema and set it where runtime schedules are created or restored. Use the field when choosing the next visible schedule.
 
 ## How it was found
 
-_not recorded_
+QA reported the migrations check in a new agent's idle line.
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `packages/teammate/behavior/capabilities/heartbeat/test/schedules.test.ts`
-- `packages/teammate/behavior/capabilities/status/test/status.test.ts`
+`schedules.test.ts` and `status.test.ts` cover internal marking and exclusion.
 
 ## Prior art
 
-_not recorded_
+None found.

@@ -14,7 +14,7 @@ paths:
   - "packages/teammate/behavior/capabilities/later/task-text.ts"
   - "packages/teammate/behavior/capabilities/later/test/task-text.test.ts"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(teammate): title call hand-offs and keep raw ids out of tasks
@@ -23,21 +23,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Tasks created from call hand-offs could have truncated titles and show raw participant identifiers.
 
 ## Root cause
 
-Tasks a teammate handed itself from a call were titled with the first six words of the hand-off text, for example "Ann Lee (macro|…) asked me on". The call's brain sees people as "Name [macro|email]", so it copied raw ids into task titles and bodies. Everyone who can see the task then sees them.
+The call brain exposed raw speaker IDs, and the hand-off path derived the title from the first six words of its text.
 
 ## Fix
 
-- **Call hand-off title:** the `hand_off` tool now takes a required `title`, a short imperative about the work that names people by first name (e.g. "Ask Bo about leaving calls when alone"). It is used as written; `workLabel`'s six-word truncation is gone. An empty title is refused.
-- **No raw ids in call context:** the brain sees a speaker as their name plus a user mention, never as a bare `[macro|email]`.
-- **One path into Macro tasks:** every job's task now goes through `later/task-text.ts`, for call hand-offs and `doLater` alike.
-  - In the title, a raw id after a name is dropped and a lone id is removed.
-  - In the body, a raw id after a name is dropped and the person is listed once as a mention at the end, so the run still has their id. A lone id becomes a mention.
-- **Other paths:** `doLater` takes the label the model writes, with no truncation. Its documentation now asks for the same short imperative title.
-- **Tests:** they use the reported example, with neutral names, in both `task-text` and `handOff`, plus the updated session format.
+`calls/brain.ts` requires an explicit non-empty title and presents speakers as mentions. The shared `later/task-text.ts` helpers format task titles and bodies without exposing raw identifiers.
 
 ## How it was found
 
@@ -45,12 +39,8 @@ _not recorded_
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `packages/teammate/behavior/capabilities/calls/test/brain.test.ts`
-- `packages/teammate/behavior/capabilities/calls/test/session.test.ts`
-- `packages/teammate/behavior/capabilities/later/test/task-text.test.ts`
+`packages/teammate/behavior/capabilities/calls/test/brain.test.ts` and `session.test.ts` cover call hand-offs, and `packages/teammate/behavior/capabilities/later/test/task-text.test.ts` covers task text.
 
 ## Prior art
 
-_not recorded_
+None found.

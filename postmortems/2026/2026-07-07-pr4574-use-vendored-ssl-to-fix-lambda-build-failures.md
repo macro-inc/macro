@@ -9,7 +9,7 @@ paths:
   - "rust/cloud-storage/Cargo.lock"
   - "rust/cloud-storage/Cargo.toml"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(kafka): use vendored ssl to fix lambda build failures
@@ -18,15 +18,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Kafka-enabled Lambda cross-builds failed while compiling or linking native dependencies.
 
 ## Root cause
 
-_not recorded_
+The Zig compiler did not inherit the Nix wrapper's curl include flags. The host OpenSSL libraries also required a newer glibc than the Lambda target.
 
 ## Fix
 
-_not recorded_
+Enable the vendored SSL feature for `rdkafka` in the workspace manifest. In `nix/cloud-storage.nix`, pass curl headers explicitly, make Perl available and enable vendored OpenSSL in Lambda builds while retaining host OpenSSL for local builds.
 
 ## How it was found
 
@@ -34,8 +34,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+- [#4560](https://github.com/macro-inc/macro/pull/4560): Earlier change to statically link Kafka in these builds.

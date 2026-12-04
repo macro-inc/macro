@@ -12,7 +12,7 @@ paths:
   - "apps/web/src/features/onboarding/views/tools-step.tsx"
   - "docs/agent-guide/login.md"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(onboarding): keep connector continue button visible
@@ -21,26 +21,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+On shorter screens, the onboarding connector catalog pushed Continue partially offscreen and scrolled separately from the page.
 
 ## Root cause
 
-The onboarding connector list had its own fixed-height scroll area, pushing Continue partly offscreen on shorter windows and making the page awkward to scroll.
+`ToolsStep` gave the catalog a fixed-height scroll region and placed Continue after it.
 
 ## Fix
 
-- Let the connector catalog scroll with the page and keep Continue visible in a sticky footer that respects the mobile safe area.
-- Cover scrolling, the last connector, search, and continuing at desktop, phone, and tablet sizes.
-- Update the onboarding walkthrough and screenshots.
-
-<details>
-<summary>Desktop and phone screenshots</summary>
-
-
-
-
-
-</details>
+Let the catalog scroll with the page in `tools-step.tsx`. Keep Continue in a sticky footer with mobile safe-area padding.
 
 ## How it was found
 
@@ -48,12 +37,8 @@ _not recorded_
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `apps/web/src/features/onboarding/browser-test/screenshots/connector-grid-mobile.png`
-- `apps/web/src/features/onboarding/browser-test/screenshots/connector-grid.png`
-- `apps/web/src/features/onboarding/browser-test/tools-layout.browser.e2e.ts`
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

@@ -7,7 +7,7 @@ crates: []
 paths:
   - "js/app/packages/app/component/mobile/SwipeDownDismissKeyboard.tsx"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(mobile): preserve text selection when dismissing keyboard via ges…
@@ -16,17 +16,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Swiping down to dismiss the iOS keyboard could collapse selected text and close its contextual toolbar.
 
 ## Root cause
 
-_not recorded_
+The swipe handler in `SwipeDownDismissKeyboard.tsx` blurred the active element without checking for a selection.
 
 ## Fix
 
-…ture
-
-The iOS swipe-down gesture zone now skips dismissal when the user has text selected, since blurring would collapse the selection and close selection-anchored toolbars before the user can act on them.
+Add `hasTextSelection` to check text inputs, textareas and the window selection. Skip gesture dismissal when a nonempty selection is present.
 
 ## How it was found
 
@@ -34,8 +32,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

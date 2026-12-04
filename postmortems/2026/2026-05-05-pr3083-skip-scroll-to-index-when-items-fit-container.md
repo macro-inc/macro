@@ -7,7 +7,7 @@ crates: []
 paths:
   - "js/app/packages/app/component/command/CommandMenu.tsx"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(kommand): skip scroll-to-index when items fit container
@@ -16,15 +16,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+The search row briefly disappeared when tabbing between command menu categories.
 
 ## Root cause
 
-_not recorded_
+In `VirtualizedCommandList` in `CommandMenu.tsx`, `scrollToIndex` moved the scroll offset while the results container's height was still transitioning.
 
 ## Fix
 
-When tabbing between command menu categories, the search row briefly disappeared because `scrollToIndex` ran during the 60ms results-container height transition, shifting `scrollTop` to bring the new selection into view in the not-yet-expanded container. Skipping the scroll when all items fit avoids the transient shift; long-list arrow-key scrolling still works.
+Skip automatic scrolling when the list's total row height fits its final maximum height. Keep nearest-item scrolling for longer lists.
 
 ## How it was found
 
@@ -32,8 +32,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+- [#3075](https://github.com/macro-inc/macro/pull/3075): addressed selection across command-menu category tabs.

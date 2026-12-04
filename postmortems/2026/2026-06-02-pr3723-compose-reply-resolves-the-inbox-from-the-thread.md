@@ -9,7 +9,7 @@ paths:
   - "js/app/packages/block-email/component/compose/Compose.tsx"
   - "js/app/packages/block-email/component/createEmailFormState.ts"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(email): compose/reply resolves the inbox from the thread, not links[0]
@@ -18,15 +18,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Replying from a secondary inbox could choose the original recipient instead of the sender. The composer could also pick the wrong From inbox.
 
 ## Root cause
 
-_not recorded_
+Reply recipients in `createEmailFormState.ts` were calculated against the account email. Standalone compose and fallback logic selected the first link in the response.
 
 ## Fix
 
-Reply/compose was inbox-unaware: it computed reply recipients against the account email (so replying within a secondary inbox the account itself sent from was misread as "I sent this" and addressed the original recipient instead of the sender), and resolved the "from" inbox as `links[0]` instead of the thread's inbox. Resolve both from the thread/draft `link_id`, falling back to the primary inbox. Frontend-only; implements task 019e89fe.
+Resolve the mailbox from the thread or draft `link_id` in `BaseInput.tsx`, `compose/Compose.tsx`, and `createEmailFormState.ts`. Use its email for reply and From details, with the primary inbox as the composer fallback.
 
 ## How it was found
 
@@ -34,8 +34,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

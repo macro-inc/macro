@@ -10,7 +10,7 @@ paths:
   - "apps/web/scripts/ios-build.sh"
   - "apps/web/tauri/src-tauri/README.md"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(ios): fetch production PostHog key from Doppler
@@ -19,23 +19,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Local iOS release builds required manually supplying the analytics key.
 
 ## Root cause
 
-_not recorded_
+The build launcher had no fallback for an unset `VITE_POSTHOG_API_KEY`.
 
 ## Fix
 
-Local iOS release builds previously needed a manually configured PostHog key, leading to a separate branch with the key in `.env.production`. `just ios-build` now uses an existing `VITE_POSTHOG_API_KEY` environment variable or fetches it from Doppler `web-release/prd`, then exports it before building the frontend. Missing or empty keys stop the build with setup instructions. No env file is created.
-
-Updated the frontend and Tauri build documentation.
-
-Validation:
-- Seven stubbed launcher scenarios passed: supplied key, Doppler fallback, empty environment fallback, `--no-update` forwarding, Doppler failure, empty Doppler response, and missing CLI.
-- Real Doppler fetch returned a nonempty key without printing or saving its value.
-- `bash -n`, `git diff --check`, and `just check` passed.
-- Full Xcode build was not run.
+Have `ios-build.sh` use the existing environment value or fetch it from the configured release secret store. Export the value for the frontend build and stop with setup instructions if it is missing.
 
 ## How it was found
 
@@ -43,8 +35,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

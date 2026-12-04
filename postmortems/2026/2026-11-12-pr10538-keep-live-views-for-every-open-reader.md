@@ -15,7 +15,7 @@ paths:
   - "crates/client/cache-core/src/engine/live_query.rs"
   - "crates/client/cache-core/src/engine/live_query/test.rs"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(graphql-cache): keep live views for every open reader
@@ -24,30 +24,24 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+With several panes or tabs open, cache writes could return multi-megabyte resets and eventually exhaust renderer memory.
 
 ## Root cause
 
-The cache engine retained at most 32 live views in an LRU. Every visible reader reads its view after each cache write, in rotation. Once more readers exist than slots, each read evicts the view the next reader needs, so every read misses, rebuilds the whole view and returns every row flagged as a reset. The page then discards and rebuilds its rows.
-
-A channel pane now registers more views than the old bound, because the chat sidebar sections resolve their channels through per-section queries, and every tab of a browser profile shares one engine. The result was multi-megabyte results per write on an otherwise idle page, fast heap growth, and renderer out-of-memory crashes with several panes or tabs open.
+The live view LRU held 32 entries. With more rotating readers than slots, each read evicted another reader's view and forced a full rebuild on its next turn.
 
 ## Fix
 
-- Raise the engine's live view bound from 32 to 256, and the native host's descriptor cache to match (now exported so its test follows the constant).
-- Add an engine test with more rotating readers than the old bound; it fails before the change with a rebuild on the first read.
-- Update the cache-core guide and the cache design doc.
+The cache engine raises the live view limit to 256, and `tauri-host.ts` matches it for native descriptors. More visible readers retain their incremental views.
 
 ## How it was found
 
-_not recorded_
+The PR measured rotating readers with two channel panes and Tasks, reproducing the overflow condition.
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `apps/web/src/lib/graphql-cache/host/tauri-live-query.test.ts`
+`crates/client/cache-core/src/engine/live_query/test.rs` rotates more readers than the old limit. `apps/web/src/lib/graphql-cache/host/tauri-live-query.test.ts` uses the exported capacity.
 
 ## Prior art
 
-_not recorded_
+None found.

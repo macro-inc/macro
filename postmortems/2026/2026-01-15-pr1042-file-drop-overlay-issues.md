@@ -8,7 +8,7 @@ paths:
   - "js/app/packages/block-channel/component/BaseInput.tsx"
   - "js/app/packages/core/directive/fileDrop.ts"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(channel): file drop overlay issues
@@ -17,15 +17,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Dragging a file over the channel could show a drop overlay on a reply composer outside the pointer's target.
 
 ## Root cause
 
-_not recorded_
+`BaseInput` treated the channel-wide drag flag as sufficient for any input, and `fileDrop` did not handle `dragend` directly.
 
 ## Fix
 
-This PR changes the overlay display logic to only display the overlay when dragging over the input OR when dragging over the channel and input is not a reply input. Also, adds a `dragend` event listener to the `fileDrop` directive to avoid possible edge case where the onDragEnd is not called
+`BaseInput.tsx` limits channel-wide overlays to the main composer and shows a reply overlay only for a drag over that input. `fileDrop.ts` resets its drag counter and calls `onDragEnd` when the element receives `dragend`.
 
 ## How it was found
 
@@ -33,8 +33,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

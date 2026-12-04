@@ -11,7 +11,7 @@ paths:
   - "apps/web/src/lib/service-clients/service-storage/graphql-soup.test.ts"
   - "apps/web/src/lib/service-clients/service-storage/graphql-soup.ts"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(cache): preserve navigation cause for uncertain enqueues
@@ -20,15 +20,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Navigating away could report an expected GraphQL cache mutation cancellation as an error.
 
 ## Root cause
 
-_not recorded_
+In `worker-host.ts`, the uncertain-enqueue wrapper kept the error code but discarded the original navigation error, so the Soup reporter could not recognize it.
 
 ## Fix
 
-_not recorded_
+The wrapper now attaches the original error as its cause. `graphql-soup.ts` suppresses uncertain-enqueue reports caused by navigation while preserving the uncertainty classification.
 
 ## How it was found
 
@@ -36,11 +36,8 @@ _not recorded_
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `apps/web/src/lib/graphql-cache/host/worker-host.test.ts`
-- `apps/web/src/lib/service-clients/service-storage/graphql-soup.test.ts`
+`worker-host.test.ts` and `graphql-soup.test.ts` check cause preservation and distinguish navigation from transport failures.
 
 ## Prior art
 
-_not recorded_
+None found.

@@ -21,7 +21,7 @@ paths:
   - "packages/sdk/generated/notification/types.gen.ts"
   - "packages/sdk/specs/notification.json"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(channels): distinguish DM invitation emails from channel invites
@@ -30,15 +30,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Direct-message invitation email used the same presentation as a channel invitation.
 
 ## Root cause
 
-_not recorded_
+`ChannelInviteMetadata` built in `notification_sender.rs` lacked the channel type distinction needed by email formatting.
 
 ## Fix
 
-_not recorded_
+Populate `is_direct_message` from the channel type. Use it to distinguish the email subject and invitation content in `crates/invite_email`.
 
 ## How it was found
 
@@ -46,8 +46,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+Add invitation metadata and formatting tests in `crates/channels/src/outbound/notification_sender/test.rs` and `crates/invite_email/src/test.rs`.
 
 ## Prior art
 
-_not recorded_
+None found.

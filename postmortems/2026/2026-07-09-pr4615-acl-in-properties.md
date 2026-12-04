@@ -38,7 +38,7 @@ paths:
   - "rust/cloud-storage/properties/src/lib.rs"
   - "rust/cloud-storage/properties/src/outbound/permission_service.rs"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix acl in properties
@@ -51,13 +51,11 @@ _not recorded_
 
 ## Root cause
 
-_not recorded_
+Properties operations relied on caller-specific authorization checks at the Axum router layer, leaving domain callers responsible for enforcing access themselves.
 
 ## Fix
 
-This PR fixes a number of ACL issues with the current properties, namely that the acl checks were handled at the axum router layer rather than being a part of the service interface, which placed the responsibility on the caller to correctly perform their own access checks. 
-
-This approach brings properties closer to the "good" approach where the EntityAccessReceipt newtypes can be used as a sentinel to represent valid access, without having to perform bespoke access check as part of the properties domain. This is a much cleaner separation of concerns and prevents callers from "holding it wrong"
+The properties service interface takes typed access receipts for protected operations. Callers such as the AI tool context and CRM company tools obtain and pass receipts before reading or mutating properties.
 
 ## How it was found
 
@@ -65,8 +63,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

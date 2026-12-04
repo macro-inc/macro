@@ -12,7 +12,7 @@ paths:
   - "js/app/packages/core/comments/discussion/Discussion.tsx"
   - "js/app/packages/core/constant/featureFlags.ts"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(md): follow up on discussion changes
@@ -21,17 +21,16 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+The markdown discussion section had excess space above its header.
 
 ## Root cause
 
-_not recorded_
+`Discussion` combined a top section margin of `mt-8` with `pt-2` on the heading row.
 
 ## Fix
 
-- **chg(md): add discussion comments to all md subtypes**
-- **lint**
-- **fix(md): follow up on discussion changes**
+`js/app/packages/core/comments/discussion/Discussion.tsx` reduces the section margin to
+`mt-3`. It removes the heading row's extra top padding.
 
 ## How it was found
 
@@ -39,8 +38,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

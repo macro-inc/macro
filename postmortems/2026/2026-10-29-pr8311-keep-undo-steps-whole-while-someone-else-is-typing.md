@@ -13,7 +13,7 @@ paths:
   - "apps/web/src/lib/core/component/LexicalMarkdown/fuzz/regressions.browser.e2e.ts"
   - "packages/lexical-core/constants.ts"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(collab): keep undo steps whole while someone else is typing
@@ -22,47 +22,24 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+When collaborators typed concurrently, undo could remove only the last few characters of a local typing burst.
 
 ## Root cause
 
-While someone else is typing in the document, one **Ctrl+Z** takes back only the last character or two you typed, not the whole burst. A collaborator's activity breaks your undo history into per-keystroke steps. The history keeps 100 steps, so in a busy document "undo everything I just did" runs out early.
-
-**Reproduce** (two people on one markdown document):
-
-1. Bob types continuously anywhere in the document.
-2. Meanwhile Alice types `hello world` at a normal speed.
-3. Alice presses Ctrl+Z once.
-
-Expected: `hello world` is gone, as it is when Alice is alone. Got: **`hello wor`**, `hello w`, or similar; the result depends on when Bob's edits arrived. `regressions.browser.e2e.ts` fails without this change:
-
-```
-- "text": "Peer A:"
-+ "text": "Peer A:hello w"
-```
+Remote updates restored the caret with a selection-only update, which changed the merge state in `registerLoroHistory` and split the local undo group.
 
 ## Fix
 
-`registerLoroHistory` (`collaboration/undo.ts`) decides from each Lexical update whether to merge it into the current undo group or start a new one. Remote changes go through it too:
-
-```
-Alice: h e l l o   w  o  r  l  d
-Bob:          ▲      ▲     ▲          remote change applied (collaboration tag)
-              └ CollabProvider then restores Alice's caret: a selection-only update
-                that set prevChangeType = OTHER, so Alice's next character was
-                not "the same kind of change" and opened a new undo group
-```
+Ignore remote collaboration and selection restoration tags in `collaboration/undo.ts` when computing local history groups. Subsequent local keystrokes can remain in the same undo group.
 
 ## How it was found
 
-_not recorded_
+A collaboration fuzzer found the split undo, and a two-person browser scenario reproduced it.
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `apps/web/src/lib/core/component/LexicalMarkdown/fuzz/regressions.browser.e2e.ts`
+Add the overlapping typing case to `apps/web/src/lib/core/component/LexicalMarkdown/fuzz/regressions.browser.e2e.ts`.
 
 ## Prior art
 
-_not recorded_
+- [#8310](https://github.com/macro-inc/macro/pull/8310): added a separate tag for caret restoration after a remote edit.

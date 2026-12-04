@@ -19,7 +19,7 @@ paths:
   - "docs/agent-guide/documents.md"
   - "docs/agent-guide/tasks.md"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(access-requests): decide denied views from a fresh request state
@@ -28,21 +28,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+After access was revoked, document and project views could show stale request state or an access requests error. A deleted entity could still offer Request access.
 
 ## Root cause
 
-When a viewer loses access while a document or project is open, the denied view reads the access-request state cached before the change (the Share trigger and the access-update bridge keep it warm). The project briefly showed "Project unavailable" or a stale "Access requested" row before the right view. The stale access level also enabled the direct-grants read, whose 403 left "Could not load access requests"; Retry could not clear it, because `refresh()` skips grants once the fresh state says there is no access. A deleted entity whose state refetch 404s kept the cached denied state, so Request access stayed on screen.
+The sharing source made decisions from cached state before the mount's refetch finished. A stale access level also enabled a direct-grants read that received a 403.
 
 ## Fix
 
-The shared sharing source (`features/access-requests/queries/source.ts`) now answers three questions honestly, and the two denied screens decide from those answers:
-
-- `loading()` is true until this mount's own state refetch lands, including one paused while offline (`(isFetching || isPaused) && !isFetchedAfterMount`); `useSharedAccessUpdates` uses the same `isFetchedAfterMount` test before it trusts a level. A cached state is still served through `state()`, so the Share dialog keeps showing it while it revalidates.
-- `grants()` and `error()` report grant rows and failures only while grants are readable (access or review authority), so a viewer who lost access sees neither stale collaborators nor a stale error. `refresh()` decides whether to refetch grants from the refetch's own result rather than the store, and skips them when that refetch found the item deleted.
-- `notFound()` is new on the `SharingSource` contract: the state read failed with `NOT_FOUND`.
-
-`AccessDenied` (documents and projects) shows only "Loading access requests…" while loading, reloads on a grant only from a fresh state of an entity that still exists, and renders the existing not-found view for a deleted entity. `ProjectUnavailable` holds the project skeleton until the fresh state decides between the request view and its unavailable notice, and keeps that notice for a deleted project.
+`features/access-requests/queries/source.ts` distinguishes loading, fresh access state, and not found. `access-requests.tsx` and `project-unavailable.tsx` wait for fresh state before rendering the denied view.
 
 ## How it was found
 
@@ -50,15 +44,8 @@ _not recorded_
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `apps/web/src/features/access-requests/access-requests.test.tsx`
-- `apps/web/src/features/access-requests/primitives/direct-access-invite.test.ts`
-- `apps/web/src/features/access-requests/queries/source.test.tsx`
-- `apps/web/src/features/access-requests/tests/source.ts`
-- `apps/web/src/features/projects/project-unavailable.test.tsx`
-- `apps/web/src/lib/core/component/TopBar/ShareButton.test.tsx`
+`queries/source.test.tsx`, `access-requests.test.tsx`, and `project-unavailable.test.tsx` cover fresh state and unavailable views.
 
 ## Prior art
 
-_not recorded_
+- [#9191](https://github.com/macro-inc/macro/pull/9191): Added Request access for inaccessible projects.

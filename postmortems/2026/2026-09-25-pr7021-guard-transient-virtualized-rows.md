@@ -8,7 +8,7 @@ crates:
 paths:
   - "apps/web/src/features/reviews-view/components/ReviewsList.tsx"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(reviews): guard transient virtualized rows
@@ -17,28 +17,24 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+The Reviews page could crash when its virtualized list shrank.
 
 ## Root cause
 
-_not recorded_
+`ReviewsList.tsx` could briefly receive a stale virtualizer index and pass an undefined entity to `ListEntity`.
 
 ## Fix
 
-- Guard Reviews virtualizer output with `<Show>` when a changing list briefly exposes an out-of-range item.
-- Prevent undefined entities from reaching `ListEntity` and crashing the Reviews page.
-
-The deployed stack source map points to `isChannelEntity(props.entity)` in the shared wide list layout. The virtualizer can temporarily index past the end of its updated data during a range change.
+The virtualized row wraps its item in `Show`. It renders `ReviewRow` only after verifying the item exists.
 
 ## How it was found
 
-_not recorded_
+The deployed stack source map pointed to `isChannelEntity(props.entity)` in the shared row layout.
 
 ## Prevention
 
-- Biome formatting and `git diff --check` passed.
-- Tests and browser checks were skipped per request.
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

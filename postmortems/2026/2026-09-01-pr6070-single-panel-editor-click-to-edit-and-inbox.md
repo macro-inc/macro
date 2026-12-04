@@ -28,7 +28,7 @@ paths:
   - "apps/web/src/features/reminders/reminder-schedule.ts"
   - "apps/web/src/features/soup/createSoupEntityActions.ts"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(reminders): single-panel editor, click-to-edit, and inbox cleanup
@@ -37,15 +37,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+A reminder's Copy Link action could produce a link that did not open.
 
 ## Root cause
 
-_not recorded_
+`make-copy-link-action.ts` allowed all entity types, even though reminders have no shareable block URL.
 
 ## Fix
 
-Reworks the reminders UI. Editing a reminder now opens in its own split view that previews into the Viewer — with the entity it's about shown as a preview card — instead of a modal over the list; creating one (the inbox "New reminder" button or "Remind me" on an entity) still uses a compact modal, and both share one form. The inbox card titles with the reminder's own name and shows its firing time or recurrence cadence, and the broken Copy Link option is removed for reminders in both the hotkey and right-click menus. Mark-done-vs-delete clarity and the empty-state documentation link are left as follow-ups.
+The copy action and split file menu check whether a link is supported before exposing the action. Existing reminders open in `ReminderEditorSplit` with an entity preview, and new reminders use the shared form in a modal.
 
 ## How it was found
 
@@ -53,12 +53,8 @@ _not recorded_
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `apps/web/src/features/next-soup/actions/make-edit-reminder-action.test.ts`
-- `apps/web/src/features/reminders/reminder-composer.test.ts`
-- `apps/web/src/features/reminders/reminder-schedule.test.ts`
+`apps/web/src/features/next-soup/actions/make-edit-reminder-action.test.ts` and the reminder composer and schedule tests under `apps/web/src/features/reminders` changed with the editor flow.
 
 ## Prior art
 
-_not recorded_
+- [#5758](https://github.com/macro-inc/macro/pull/5758): moved reminders into the inbox, where this change updates editing and display.

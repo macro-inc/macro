@@ -10,7 +10,7 @@ paths:
   - "apps/web/src/components/app/tab-layout/tests/tab-hotkeys.test.tsx"
   - "crates/scheduled_action/src/domain/event_runs/admission/test.rs"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(tests): compile the GitHub admission test and mount tab hotkeys
@@ -19,31 +19,25 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Main CI failed in the scheduled-action admission test and the desktop tab hotkeys test.
 
 ## Root cause
 
-main fails CI in two tests:
-- The scheduled_action admission test builds an `IncomingEvent` without the `routine_id` field that #9991 added.
-- The tab hotkeys test from #9632 mounts `DesktopTabsController` with a layout manager that has no `getOrchestrator`.
+The Rust fixture lacked `IncomingEvent.routine_id`, and the mocked layout manager lacked the `getOrchestrator` method required by `DesktopTabsController`.
 
 ## Fix
 
-- Set `routine_id: None` in the admission test.
-- Give the hotkeys test's manager an orchestrator stub.
-
-🤖 Generated with [Claude Code](https://claude.com/claude-code)
+Set `routine_id: None` in `event_runs/admission/test.rs`. Supply a `getOrchestrator` stub in `tab-hotkeys.test.tsx` so the controller mounts.
 
 ## How it was found
 
-_not recorded_
+Main CI reported failures in both tests.
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `apps/web/src/components/app/tab-layout/tests/tab-hotkeys.test.tsx`
+The two fixtures now match the production event and manager interfaces.
 
 ## Prior art
 
-_not recorded_
+- [#9991](https://github.com/macro-inc/macro/pull/9991): Added the routine ID field.
+- [#9632](https://github.com/macro-inc/macro/pull/9632): Added the tab hotkey test.

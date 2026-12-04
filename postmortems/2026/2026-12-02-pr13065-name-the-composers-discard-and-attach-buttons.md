@@ -11,7 +11,7 @@ paths:
   - "apps/web/src/features/email-compose/views/reply-input-close.test.tsx"
   - "apps/web/src/features/email-compose/views/reply-input.tsx"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(email): name the composers' discard and attach buttons
@@ -20,15 +20,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Screen readers announced the icon-only Discard and Attach controls in email compose as unnamed buttons.
 
 ## Root cause
 
-_not recorded_
+The reply and draft toolbars supplied tooltips without accessible button labels.
 
 ## Fix
 
-The icon-only discard ("Delete draft" or "Discard") and Attach buttons in the reply and draft composer toolbars set only a tooltip, so screen readers announced them as just "button". Each now has an `aria-label` matching its tooltip, like the toolbars' other icon-only buttons (Insert image, Format, Create event, the send-time control and Send), which already had names.
+In `compose-toolbar.tsx` and `reply-input.tsx`, each control gets an `aria-label` matching its tooltip. The reply label still follows whether the draft is saved.
 
 ## How it was found
 
@@ -36,11 +36,8 @@ _not recorded_
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `apps/web/src/features/email-compose/views/compose-toolbar.test.tsx`
-- `apps/web/src/features/email-compose/views/reply-input-close.test.tsx`
+`compose-toolbar.test.tsx` and `reply-input-close.test.tsx` locate the actions by their accessible names.
 
 ## Prior art
 
-_not recorded_
+None found.

@@ -7,7 +7,7 @@ crates: []
 paths:
   - "js/app/packages/block-email/component/Email.tsx"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(email): fix top padding
@@ -16,15 +16,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+The email view had excess top padding.
 
 ## Root cause
 
-_not recorded_
+`EmailContent` combined a `pt-12` outer wrapper with a nested height-and-margin spacer.
 
 ## Fix
 
-_not recorded_
+Replace both wrappers with an `h-12` spacer in `Email.tsx`. This removes the extra nested vertical spacing.
 
 ## How it was found
 
@@ -32,8 +32,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

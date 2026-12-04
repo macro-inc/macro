@@ -24,7 +24,7 @@ paths:
   - "apps/web/src/lib/queries/notification/tests/user-notifications.test.tsx"
   - "apps/web/src/lib/queries/notification/user-notifications.ts"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(web): clear channel soup notifications on open
@@ -33,15 +33,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Opening a channel item from Soup could leave its notifications unread with the GraphQL-backed list.
 
 ## Root cause
 
-_not recorded_
+Navigation could rely on notifications attached to the row, and several opening entry points did not pass the live notification source.
 
 ## Fix
 
-fixes an issue on gql where channel notifications were not being marked as read
+Split navigation, list widgets, and Soup navigation pass the global notification source into the opening flow. The shared channel-open helper clears the corresponding notifications.
 
 ## How it was found
 
@@ -49,14 +49,8 @@ _not recorded_
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `apps/web/src/features/next-soup/actions/make-mark-done-action.test.ts`
-- `apps/web/src/features/next-soup/soup-view/use-soup-navigation-hotkeys.test.ts`
-- `apps/web/src/features/next-soup/utils.test.ts`
-- `apps/web/src/lib/queries/notification/tests/entity-mutations.test.ts`
-- `apps/web/src/lib/queries/notification/tests/user-notifications.test.tsx`
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+- [#5741](https://github.com/macro-inc/macro/pull/5741): moved notification read and done updates to dedicated endpoints.

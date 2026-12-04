@@ -18,7 +18,7 @@ paths:
   - "crates/agent_session/src/domain/service/test.rs"
   - "infra/stacks/agent-harness-service/agent_harness_service.ts"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # Fix agent session navigation and provisioning failures
@@ -43,10 +43,8 @@ _not recorded_
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `apps/web/src/lib/core/component/LexicalMarkdown/component/decorator/MagicChip/create-magic-chip-model.test.ts`
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

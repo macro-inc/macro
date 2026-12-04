@@ -11,7 +11,7 @@ paths:
   - "js/app/packages/macro-entity/src/queries/rename.ts"
   - "js/app/packages/queries/email/draft.ts"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix: replace dss query keys
@@ -24,11 +24,11 @@ _not recorded_
 
 ## Root cause
 
-_not recorded_
+Email and rename mutations targeted the legacy `queryKeys.all.dss` prefix for list cache operations.
 
 ## Fix
 
-_not recorded_
+Use `soupKeys.items._def` for list query operations in `next-soup/utils.ts`, email compose and draft code, and the entity DSS and rename helpers. The mutations now target the list's current query-key prefix.
 
 ## How it was found
 
@@ -36,8 +36,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

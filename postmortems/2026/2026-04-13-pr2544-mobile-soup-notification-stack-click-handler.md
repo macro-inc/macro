@@ -7,7 +7,7 @@ crates: []
 paths:
   - "js/app/packages/entity/src/extractors-notification/mobile-notification-stacks.tsx"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix[mobile-soup]: notification stack click handler
@@ -16,15 +16,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Tapping a mobile notification stack row did not open its latest notification.
 
 ## Root cause
 
-_not recorded_
+In `mobile-notification-stacks.tsx`, the stack row layout did not pass through a click handler.
 
 ## Fix
 
-_not recorded_
+Wire both mobile stack row layouts to open the most recent notification through the global split manager. Mark the notification read after opening it.
 
 ## How it was found
 
@@ -32,8 +32,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

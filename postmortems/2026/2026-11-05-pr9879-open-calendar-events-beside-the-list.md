@@ -19,7 +19,7 @@ paths:
   - "docs/agent-guide/navigation.md"
   - "docs/agent-guide/notifications.md"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(notifications-inbox): open calendar events beside the list
@@ -28,20 +28,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Opening a calendar reminder or join request from Notifications replaced the whole view.
 
 ## Root cause
 
-In the unified Notifications view, choosing a calendar event or a join request replaced the whole view with the Calendar. Every other kind of notification opens in the view's content area beside the list.
+Calendar rows used the general open handler instead of a route nested under Notifications.
 
 ## Fix
 
-Home already shows calendar events inline through its own `home/calendar/:period` route. Notifications now does the same:
-
-```
-/app/notifications                      list + preview pane (block preview or empty state)
-/app/notifications/calendar/week?…      list + Calendar view aimed at the event
-```
+Add `notificationsCalendarRoute` and the controller in `notifications-calendar-preview.ts`. Render the aimed calendar in the content pane, leaving the list beside it.
 
 ## How it was found
 
@@ -49,8 +44,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

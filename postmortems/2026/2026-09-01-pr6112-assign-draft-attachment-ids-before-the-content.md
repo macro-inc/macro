@@ -12,7 +12,7 @@ paths:
   - "apps/web/src/lib/queries/email/attachment.test.tsx"
   - "apps/web/src/lib/queries/email/attachment.ts"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(email): assign draft attachment ids before the content upload
@@ -21,15 +21,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Repeated draft saves during a large upload could add duplicate attachments or fail with attachment-limit errors.
 
 ## Root cause
 
-_not recorded_
+`BaseInput.tsx` skipped files only when they had an attachment ID. The upload mutation assigned that ID after the content PUT completed, leaving a window in which the next save could add the same file.
 
 ## Fix
 
-The composer's debounced draft save only skips attachments that already have an id, but the id was recorded after the whole upload mutation settled — including the slow presigned S3 PUT — so saves during a large upload re-added the same file (repeated "Failed to save attachments" 400s past the 18MB check, silent duplicates under it). Record the id as soon as the attachment record exists, and clear it when a failed content upload removes the record so the file retries on the next save.
+The attachment mutation reports the ID as soon as the draft record exists and clears it if a failed upload removes the record. `BaseInput.tsx` still waits for all in-flight content uploads before resolving a save.
 
 ## How it was found
 
@@ -37,10 +37,8 @@ _not recorded_
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `apps/web/src/lib/queries/email/attachment.test.tsx`
+`apps/web/src/lib/queries/email/attachment.test.tsx` adds coverage for early ID assignment and failed-upload handling.
 
 ## Prior art
 
-_not recorded_
+None found.

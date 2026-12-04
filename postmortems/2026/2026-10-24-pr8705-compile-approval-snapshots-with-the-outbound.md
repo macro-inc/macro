@@ -8,7 +8,7 @@ crates:
 paths:
   - "crates/email/src/domain/send_attempt.rs"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(email): compile approval snapshots with the outbound repository
@@ -17,28 +17,24 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Email and authentication service builds failed with missing send-attempt methods.
 
 ## Root cause
 
-_not recorded_
+`send_attempt.rs` compiled approval snapshots only with `inbound` and `ai_tools`, but the outbound Postgres repository called those methods.
 
 ## Fix
 
-#8696 gated `crates/email`'s `send_attempt::approval` module on `inbound` + `ai_tools`, but its only callers are in the Postgres send-attempt repository (`outbound`). email-service and authentication-service build `email` with `outbound` and without `ai_tools`, so neither compiles on main and the dev deploy fails: [Deploy on Push run 40047373536](https://github.com/macro-inc/macro/actions/runs/40047373536), `error[E0599]: no method named matches_approved_request` / `persisted_request` in "Build email-service binaries" and "Build authentication-service binaries". This gates the module on `outbound` instead. That still leaves it out of the `calendar_service` build, which #8696 was fixing.
-
-`cargo clippy -- -D warnings` passes for `email` with each feature set its consumers use: `http_client,outbound` (authentication-service), `axum,calendar_invitations,gmail_token,inbound,outbound,mailbox` (email-service), `inbound,ai_tools`, and `--all-features`, plus `calendar_service --all-features`.
-
-The binaries the deploy failed on also build, with the same flags as `nix/cloud-storage.nix` (`deployServiceBinaryPackage`, default features, dev profile): `cargo build --locked --package authentication_service --bin authentication_service` and `cargo build --locked --package email_service --bin email_service --bin pubsub_workers`.
+Gate the approval module on `outbound`. Service builds that use the repository now compile its approval methods.
 
 ## How it was found
 
-_not recorded_
+The build jobs reported missing `matches_approved_request` and `persisted_request` methods.
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+- [#8696](https://github.com/macro-inc/macro/pull/8696): Introduced the feature gate that omitted approval snapshots from outbound builds.

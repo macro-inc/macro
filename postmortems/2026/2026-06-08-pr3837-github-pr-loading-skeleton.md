@@ -7,7 +7,7 @@ crates: []
 paths:
   - "js/app/packages/block-md/component/InlineTaskGithubPullRequests.tsx"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(task): github pr loading skeleton
@@ -16,15 +16,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+A task offered no loading indicator for its inline pull request data.
 
 ## Root cause
 
-_not recorded_
+`InlineTaskGithubPullRequests.tsx` lacked a local loading fallback around the pull request query.
 
 ## Fix
 
-_not recorded_
+Split the query-backed content from its parent and mount it only for tasks. Wrap it in Suspense with an inline pull request skeleton.
 
 ## How it was found
 
@@ -32,8 +32,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

@@ -11,7 +11,7 @@ paths:
   - "rust/cloud-storage/macro_db_client/src/macro_user_links.rs"
   - "rust/cloud-storage/macro_db_client/src/macro_user_links/test.rs"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(email): notify delegated primaries of new emails in shared inboxes
@@ -20,15 +20,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+New mail in a delegated inbox did not send a WebSocket notification to its delegates.
 
 ## Root cause
 
-_not recorded_
+`send_notifications` in `upsert_message.rs` addressed the event to the inbox owner's user ID alone.
 
 ## Fix
 
-New emails arriving at a delegated (shared) inbox only notified the inbox owner's macro_id, so primaries delegated via `macro_user_links` never received the `new_email` WS event. `send_notifications` now unions the owner with every primary returned by the new `macro_user_links::get_primaries_for_child`. The companion frontend fix (`019e947b-4f71-74e6-85a8-59802c7ab161`) is still needed for the primary's inbox to update without a refresh.
+The handler calls `get_primaries_for_child` and adds the returned users to the owner in a deduplicated recipient set. It then sends the event to that set.
 
 ## How it was found
 
@@ -36,8 +36,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+`rust/cloud-storage/email_service/src/pubsub/inbox_sync/operations/upsert_message/test.rs` checks the owner with and without delegates. `rust/cloud-storage/macro_db_client/src/macro_user_links/test.rs` verifies the query returns all grantees.
 
 ## Prior art
 
-_not recorded_
+None found.

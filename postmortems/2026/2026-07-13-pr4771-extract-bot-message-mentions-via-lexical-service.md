@@ -39,7 +39,7 @@ paths:
   - "services/lexical-service/src/index.ts"
   - "services/mcp_service/src/context.rs"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(channels): extract bot message mentions via lexical service
@@ -48,15 +48,18 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+References in bot-authored channel messages were not tracked as mentions.
 
 ## Root cause
 
-_not recorded_
+The bot channel service had no extractor to derive structured mentions from message
+content.
 
 ## Fix
 
-Adds a lexical-service /mentions endpoint and uses it to derive the mention list for bot-authored channel messages so references created by AI are tracked (macro-2366).
+`crates/channels/src/domain/ports.rs` defines a mention extraction port. Bot channel
+tool wiring in `crates/ai_tools/src/tool_context.rs` uses `LexicalMentionExtractor`,
+which calls the new lexical-service mentions endpoint.
 
 ## How it was found
 
@@ -64,10 +67,10 @@ _not recorded_
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `packages/lexical-core/tests/channel-mentions.test.ts`
+`packages/lexical-core/tests/channel-mentions.test.ts` adds coverage for extracting
+channel mentions, and `crates/channels/src/domain/service/test.rs` adds service tests
+for the extraction path.
 
 ## Prior art
 
-_not recorded_
+- [#4410](https://github.com/macro-inc/macro/pull/4410): Also addresses handling of bot mentions in channel content.

@@ -20,7 +20,7 @@ paths:
   - "apps/web/tauri/src-tauri/tauri.ios.conf.json"
   - "apps/web/tests/native/ios/README.md"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(ios): hand shares from the share sheet to Macro reliably
@@ -29,44 +29,24 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Sharing a photo or screenshot from iOS could close the system share sheet without opening the app or showing the item.
 
 ## Root cause
 
-Sharing a screenshot or photo to Macro from the iOS share sheet could end with nothing happening: the share sheet closed, Macro never opened, and the item was never seen again (task: https://macro.com/app/task/01a2093f-3fba-7cb5-bb43-a4617b4ddc5d).
-
-The handoff works on the iOS 26.2 and 27.2 simulators, but three things in it can make it fail silently on a device:
-
-- iOS has no supported API for a share extension to open its app. The extension called `UIApplication.open` (reached through the responder chain) without a completion handler and finished the extension request in the same breath, before iOS had acted on the open. When iOS refuses or drops that open, the extension's near-transparent view just goes away.
-- The files the extension saved could only be found through the `macro://share` link. If the link never arrived, they sat in the App Group container forever, and opening Macro by hand showed nothing.
-- The extension logged nothing, so a device log could not show which step stopped.
+The share extension completed before learning whether iOS opened the app. Saved items were discoverable only through the share deep link.
 
 ## Fix
 
-```
-Share sheet ─▶ ShareExtension ─ writes incoming/share_<UUID>.<ext>, stamps it, moves it to share_<UUID>.<ext>
-                   │
-                   ├─ open macro://share?files=… ──▶ wait for iOS's answer (≤ 5 s)
-                   │        opened (or host went to background / Macro took the files) ─▶ finish
-                   │        refused / no answer ─▶ "Saved. Open Macro to finish sharing." [Done]
-                   ▼
-Macro: get_pending_share_filenames = the link's files, or else share_* files from the last 24 h
-       link event ─▶ load that link's files, replacing the open share
-       share sheet mount / return to foreground (signed in) ─▶ load only if no share is open
-       one load at a time; pop_shared_files takes files out of the pending set ─▶ Share to Macro sheet
-```
+`NativeShareSheet.tsx` checks for pending shares when the signed-in sheet mounts. `ShareTargetProvider.tsx` and native `share_target/ios.rs` handle staged items even when the link is not delivered.
 
 ## How it was found
 
-_not recorded_
+A report described the share sheet closing with no visible handoff.
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `apps/web/src/lib/tauri/ShareTargetProvider.test.tsx`
-- `apps/web/tests/native/ios/README.md`
+`apps/web/src/lib/tauri/ShareTargetProvider.test.tsx` covers pending share pickup.
 
 ## Prior art
 
-_not recorded_
+None found.

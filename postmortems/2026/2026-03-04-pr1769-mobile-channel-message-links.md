@@ -9,7 +9,7 @@ paths:
   - "js/app/packages/core/util/url.ts"
   - "js/app/packages/core/util/webOrigin.ts"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix[mobile]: channel message links
@@ -18,15 +18,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+A channel message link copied in native mobile could contain the native origin instead of the web origin.
 
 ## Root cause
 
-_not recorded_
+`create-channel-message-actions.ts` used `window.location.href` as the link base.
 
 ## Fix
 
-_not recorded_
+The link builder now combines `getWebOrigin()` with the current path, query, and hash. `webOrigin.ts` provides the same Tauri-aware origin logic for channel sharing and the general URL helper.
 
 ## How it was found
 
@@ -34,8 +34,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+- [#1123](https://github.com/macro-inc/macro/pull/1123): Addressed web links and deep linking on native mobile.

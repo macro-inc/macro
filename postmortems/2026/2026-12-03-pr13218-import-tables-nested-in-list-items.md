@@ -10,7 +10,7 @@ paths:
   - "packages/lexical-core/tests/list-nested-tables.test.ts"
   - "packages/lexical-core/transformers/tables.ts"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(lexical-core): import tables nested in list items
@@ -19,26 +19,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Pipe tables nested beneath Markdown list items appeared as literal pipe text in created or replaced document content.
 
 ## Root cause
 
-A GFM pipe table indented under a list item (as agents and other tools commonly write it) imported as literal pipe text appended to the list item, both through `documents.create({markdown})` (lexical-service `/markdown-snapshot` → `markdownToSerializedEditorStateWithIds`, `ALL_TRANSFORMERS`) and through `Document.setContent` (ai-editing-worker `prepareMarkdownBody` → `isolatePipeTables` + `E_TABLE_NODE`). Lexical runs element transformers only on top-level lines and has no tables inside list items, so indented rows never reached the table importer. Top-level tables already imported fine.
+The table transformer only matched rows starting at the first column, so indented rows never reached the table importer.
 
 ## Fix
 
-The table is hoisted to the top level right after its item:
-
-```
-- item intro:            - item intro:        (list)
-                         | A | B |            (table)
-  | A | B |       →      |---|---|
-  |---|---|              | 1 | 2 |
-  | 1 | 2 |              - next item          (new list)
-- next item
-```
-
-The table ends the list; the following items start a new list, and an ordered list keeps its numbering through the new list's `start` (e.g. `3.`).
+Accept indentation in `E_TABLE_NODE` and `isolatePipeTables` in `packages/lexical-core/transformers/tables.ts`. Import the table after the containing item and retain ordered-list numbering for items that follow.
 
 ## How it was found
 
@@ -46,10 +35,8 @@ _not recorded_
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `packages/lexical-core/tests/list-nested-tables.test.ts`
+`packages/lexical-core/tests/list-nested-tables.test.ts` covers both import paths and list continuation.
 
 ## Prior art
 
-_not recorded_
+None found.

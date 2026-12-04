@@ -11,7 +11,7 @@ paths:
   - "js/app/packages/block-email/constants.ts"
   - "js/app/packages/core/component/RecipientSelector.tsx"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(email): autofocus To and align body placeholder in mobile compose
@@ -20,17 +20,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+On iOS, opening email compose from Create did not bring up the keyboard for the To field. The body placeholder also sat below the caret.
 
 ## Root cause
 
-_not recorded_
+The prior delayed focus happened outside the create gesture. The placeholder in `ComposeBody.tsx` retained an offset and paragraph margins.
 
 ## Fix
 
-Two mobile email-compose nits. The To field now autofocuses when compose opens via the create button: `triggerFocusInput` runs in `runCreateAction('email')` so the iOS keyboard opens within the gesture, then focus transfers to the To input once it mounts (the old `setTimeout` focus never opened the keyboard on iOS). The "Use `@` to reference files" hint is also aligned to the caret instead of sitting ~6px below it.
-
-Verified on the iOS simulator and in Chrome mobile emulation.
+`runCreateAction` requests focus during the email create gesture and uses the stable To input ID supplied through `ComposeRecipients` and `RecipientSelector`. `ComposeBody` removes the placeholder's left offset and paragraph margins.
 
 ## How it was found
 
@@ -38,8 +36,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

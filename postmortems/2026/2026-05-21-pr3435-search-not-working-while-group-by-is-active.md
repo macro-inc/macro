@@ -7,7 +7,7 @@ crates: []
 paths:
   - "js/app/packages/app/component/next-soup/soup-view/soup-view-context.tsx"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(soup): search not working while group by is active
@@ -16,15 +16,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Soup search did not show the expected results while Group by was active.
 
 ## Root cause
 
-_not recorded_
+The grouped-row branch of `SoupViewContextProvider` continued to supply grouped items while search was running.
 
 ## Fix
 
-_not recorded_
+`js/app/packages/app/component/next-soup/soup-view/soup-view-context.tsx` also checks `search.isSearching()` before returning grouped items. Active search uses the ungrouped path.
 
 ## How it was found
 
@@ -32,8 +32,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

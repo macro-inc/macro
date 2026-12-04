@@ -7,7 +7,7 @@ crates: []
 paths:
   - "rust/cloud-storage/email/src/inbound/toolset/update_thread_labels.rs"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(email): drop unused Gmail token fetch from UpdateThreadLabels tool
@@ -16,15 +16,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+The AI email label tool failed with “Gmail token provider not configured” for primary and delegated inboxes.
 
 ## Root cause
 
-_not recorded_
+`UpdateThreadLabels` called the no-op token provider in the tool context even though the queued label worker fetches its own token.
 
 ## Fix
 
-`UpdateThreadLabels` fetched a Gmail access token via the tool context's token provider before applying labels, but the AI tool context wires a no-op provider, so it always failed with "Gmail token provider not configured" — on every inbox, primary or delegated. The token is unused: label changes are persisted to the DB and the actual Gmail API calls are enqueued to the `gmail_ops` worker, which fetches its own token. The tool now skips the fetch and works on any inbox. The HTTP route is unchanged.
+Remove the token lookup in `update_thread_labels.rs`. Call the label service directly so it can persist the label update and enqueue provider work.
 
 ## How it was found
 
@@ -32,8 +32,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

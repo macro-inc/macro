@@ -10,7 +10,7 @@ paths:
   - "js/app/tauri/callkit_plugin/ios/Sources/IncomingCallCoordinator.swift"
   - "js/app/tauri/callkit_plugin/ios/Sources/NativeLiveKitCallSession.swift"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(ios): native swift livekit stability
@@ -23,11 +23,11 @@ _not recorded_
 
 ## Root cause
 
-_not recorded_
+In `use-callkit.ts`, the native call-ended callback returned without refreshing active calls if no handler was registered.
 
 ## Fix
 
-_not recorded_
+Invalidate active call queries in that fallback. Update `CallVideoOverlayController.swift` to track pinned participants and resynchronize the strip, alongside changes to the native call coordinator and session.
 
 ## How it was found
 
@@ -35,8 +35,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

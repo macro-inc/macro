@@ -10,7 +10,7 @@ paths:
   - "apps/web/src/features/block-chat/component/Chat.tsx"
   - "apps/web/src/features/home/home-chat-input.tsx"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix: unify chat input with new home style
@@ -23,11 +23,15 @@ _not recorded_
 
 ## Root cause
 
-_not recorded_
+The Agents workspace used a separate composer and new-session handler, while the chat
+block used separate input layout styling.
 
 ## Fix
 
-_not recorded_
+`apps/web/src/features/agents-view/views/AgentsView.tsx` uses `HomeChatInput` and
+supplies an open callback to keep the resulting conversation in the workspace.
+`apps/web/src/features/home/home-chat-input.tsx` adds that callback option, and the chat
+block adjusts its composer layout.
 
 ## How it was found
 
@@ -35,8 +39,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

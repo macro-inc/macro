@@ -7,7 +7,7 @@ crates: []
 paths:
   - "js/app/packages/block-pdf/component/Block.tsx"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(pdf): move modal wrapper to hotfix pdfs
@@ -24,7 +24,7 @@ _not recorded_
 
 ## Fix
 
-_not recorded_
+In `block-pdf/component/Block.tsx`, move `ModalsProvider` into the non-nested branch. The PDF document and tabs are rendered outside the provider.
 
 ## How it was found
 
@@ -32,8 +32,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

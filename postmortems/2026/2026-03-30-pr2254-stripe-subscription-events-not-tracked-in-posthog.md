@@ -15,7 +15,7 @@ paths:
   - "rust/cloud-storage/authentication_service/src/config.rs"
   - "rust/cloud-storage/authentication_service/src/main.rs"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(analytics): stripe subscription events not tracked in posthog
@@ -24,17 +24,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Stripe subscription events were missing from PostHog analytics.
 
 ## Root cause
 
-_not recorded_
+The backend analytics client had no PostHog provider in the subscription-tracking path.
 
 ## Fix
 
-This PR adds posthog as a provider to the analytics client on the backend and updates the stripe subscription tracking to send the events to posthog as well.
-
-Note: If we want to use posthog for feature flags on the backend in the future, we'll want to make a standalone posthog client probably.
+`analytics_client/src/providers/posthog.rs` implements the provider and the authentication service sends Stripe subscription events through it. The authentication infrastructure passes in the provider configuration.
 
 ## How it was found
 
@@ -42,8 +40,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

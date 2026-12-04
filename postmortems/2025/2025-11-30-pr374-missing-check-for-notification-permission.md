@@ -7,7 +7,7 @@ crates: []
 paths:
   - "js/app/packages/notifications/components/BrowserNotificationModal.tsx"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(notifications): missing check for notification permission explicitly denied
@@ -16,15 +16,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+The browser notification modal could appear after notifications had already been denied.
 
 ## Root cause
 
-_not recorded_
+The show condition in `useBrowserNotificationModal` had no explicit check for `Notification.permission` being `denied`.
 
 ## Fix
 
-- We where missing an explicit check for if the notificaiton permission is already denied.
+`BrowserNotificationModal.tsx` adds `permission !== 'denied'` to the show condition. An explicit browser denial now suppresses the modal.
 
 ## How it was found
 
@@ -32,8 +32,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

@@ -8,7 +8,7 @@ crates:
 paths:
   - "services/authentication_service/src/api/oauth/passwordless_callback.rs"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(passwordless): require email param
@@ -21,11 +21,11 @@ _not recorded_
 
 ## Root cause
 
-_not recorded_
+The passwordless callback treated the email parameter as optional.
 
 ## Fix
 
-_not recorded_
+In `authentication_service/src/api/oauth/passwordless_callback.rs`, the handler requires the email parameter and checks the passwordless code. A code mismatch returns unauthorized.
 
 ## How it was found
 
@@ -33,8 +33,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

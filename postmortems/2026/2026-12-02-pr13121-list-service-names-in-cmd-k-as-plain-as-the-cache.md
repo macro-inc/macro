@@ -10,7 +10,7 @@ paths:
   - "apps/web/src/features/command/queries/service-search.ts"
   - "docs/agent-guide/navigation.md"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(search): list service names in Cmd+K as plain as the cache's
@@ -19,15 +19,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+A name result in Command K or phone Search could briefly highlight the typed term and then lose the highlight when the cache replaced it.
 
 ## Root cause
 
-_not recorded_
+`serviceResultItem` preserved search metadata for the service's name hits, while equivalent cache rows had no such metadata.
 
 ## Fix
 
-While the local cache is late to answer, Cmd+K and phone Search's name list also show names from the search service. Those rows kept the service's search block, so they showed the typed word highlighted, while rows from the cache never highlight. When a late cache answer took over a row both sources listed, the highlight vanished as the person watched it. `serviceResultItem` now lists the entity without its search block, so a row looks the same whichever source listed it, following the cache rows' precedent. Opening a row is unchanged: a name match carries no content location. A unit test feeds a service result with a highlighted name and expects the plain entity back; the agent guide notes it.
+`service-search.ts` returns a plain entity for the name result. Its presentation stays consistent when the cache result arrives.
 
 ## How it was found
 
@@ -35,10 +35,8 @@ _not recorded_
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `apps/web/src/features/command/queries/service-search.test.ts`
+`apps/web/src/features/command/queries/service-search.test.ts` verifies that a highlighted service name becomes a plain item.
 
 ## Prior art
 
-_not recorded_
+- [#13097](https://github.com/macro-inc/macro/pull/13097): Added the fallback search service results when the cache is late.

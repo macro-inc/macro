@@ -19,7 +19,7 @@ paths:
   - "infra/stacks/monitoring/routing.test.ts"
   - "infra/stacks/observability/README.md"
 severity: internal
-source: backfilled
+source: enriched
 ---
 
 # fix(monitoring): stop alerting on normal load and keep dev monitors out of on-call
@@ -28,33 +28,24 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+The on-call queue filled with production alerts on normal traffic and alerts from dev and staging monitors.
 
 ## Root cause
 
-After every alert started going through GoAlert, it filled with alerts nobody needed to act on: monitors firing on ordinary traffic, and dev and staging monitors opening alerts next to prod ones.
+Some thresholds were below normal peaks, ECS CPU summed tasks across scale-out, and the common notification routing included non-production environments.
 
 ## Fix
 
-- **ECS CPU**: average per task instead of summing a service's tasks. The sum crossed its threshold whenever a service scaled out. Thresholds are 80/90%; per-task averages peaked near 50%.
-- **DynamoDB read capacity**: 40/60 units instead of 10/20. The busiest table peaks near 27 without throttling.
-- **Gateway ALB processed bytes**: 6/8 GB per 15 minutes. The week to 2026-10-29 averaged 0.7 GB and peaked at 4.1 GB.
-- **Internal span error anomaly**: excludes web-app, whose browser spans swing with users' networks. Browser errors have their own RUM monitors.
-- **Dev and staging monitors notify no one**: `notify()` takes the monitor's environment. They stay visible in Datadog.
-- **Docs**: GoAlert's `Macro notify` policy posts once; only pages repeat hourly.
-
-The web app's draft-check fix stays in #9117.
+Use per-task average CPU and retune CPU, DynamoDB read capacity, and gateway byte thresholds. Exclude browser spans from the internal error anomaly and make the monitoring notification helper suppress dev and staging alerts.
 
 ## How it was found
 
-_not recorded_
+The PR body compares observed CPU, reads, and processed bytes with the previous alert thresholds.
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `infra/stacks/monitoring/routing.test.ts`
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

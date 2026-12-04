@@ -7,7 +7,7 @@ crates: []
 paths:
   - ".github/workflows/release-production.yml"
 severity: ci
-source: backfilled
+source: enriched
 ---
 
 # fix(ci): remove broken dependencies in release workflow
@@ -16,15 +16,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+The production release workflow had broken job dependencies on its web deploy job.
 
 ## Root cause
 
-_not recorded_
+In `.github/workflows/release-production.yml`, `Deploy Web App` listed `typecheck`, `lint`, `test`, and `build` under `needs`.
 
 ## Fix
 
-_not recorded_
+Set the web deploy job's `needs` to `build` alone. This removes the broken dependency references.
 
 ## How it was found
 
@@ -32,8 +32,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

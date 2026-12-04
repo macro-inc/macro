@@ -12,7 +12,7 @@ paths:
   - "crates/universal_input/src/outbound/test.rs"
   - "docs/agent-guide/navigation.md"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(universal-input): drop type words echoed beside a document author
@@ -21,24 +21,24 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Author-only document searches could return few matches because the fallback extraction added the word documents as a text query.
 
 ## Root cause
 
-_not recorded_
+`DocumentSearchSuggestions::without_author_echo` removed author-only echoes but did not recognize generic document type words.
 
 ## Fix
 
-The fallback extraction model answers a draft like "search for documents from Person B" with the query "documents" beside the author, so the search looked for that word among the author's documents and found few of them. Document, documents, doc, docs, file and files now count as echo words alongside the author's names and from/by, still all or nothing, so "budget documents" is searched as written. The live author test gains two such drafts; it failed 10 of 10 runs before this change, on the fallback's "documents", and passes 10 of 10 after.
+Treat document, doc, and file and their plurals as echo words in `universal_input/src/domain/search.rs`. Clear the query only when all words are echoes so topical queries still work.
 
 ## How it was found
 
-_not recorded_
+The live author test reproduced the generic term in all ten baseline runs.
 
 ## Prevention
 
-_not recorded_
+Extend document search unit and live author cases for generic type words beside an author.
 
 ## Prior art
 
-_not recorded_
+- [#12760](https://github.com/macro-inc/macro/pull/12760): added author extraction and the original author echo filter.

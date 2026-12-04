@@ -7,7 +7,7 @@ crates: []
 paths:
   - "rust/cloud-storage/authentication_service/src/api/user/post_get_names_with_email.rs"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix: remove type safety for get user email names
@@ -16,15 +16,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Callers of the user names and email lookup could receive a 502 when request decoding failed.
 
 ## Root cause
 
-_not recorded_
+`post_get_names_with_email.rs` used `Vec<MacroUserIdStr>` in the request type, validating each ID during request decoding.
 
 ## Fix
 
-This PR removes the type safety around enforcing you pass in MacroUserId as there is currently an issue with serialization failures causing a 502 in axum
+The handler accepts strings and parses each ID with `MacroUserId::parse_from_str`. It lowercases the valid IDs, drops invalid IDs, and returns a bad request when none remain.
 
 ## How it was found
 
@@ -32,8 +32,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

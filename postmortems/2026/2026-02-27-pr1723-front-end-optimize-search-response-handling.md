@@ -8,7 +8,7 @@ paths:
   - "js/app/packages/core/util/searchHighlight.tsx"
   - "js/app/packages/entity/src/composed/ListEntity.tsx"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix: front end optimize search response handling
@@ -17,16 +17,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Search response rendering did extra work for both narrow and wide entity rows and for highlighted email snippets.
 
 ## Root cause
 
-_not recorded_
+`ListEntity.tsx` prepared both layouts together and used `StaticMarkdown` for snippets whose highlighting was represented by `<macro_em>` tags.
 
 ## Fix
 
-- don't preload both narrow/wide layouts at once, only do one or the other
-- use an optimized HighlightRender for email snippet so there's a lot less overhead than StaticMarkdown because we're just find macro_em regex and adding css styles
+`ListEntity.tsx` observes row width and renders the matching layout. `searchHighlight.tsx` adds `HighlightRender` to style matched text directly from the highlight tags.
 
 ## How it was found
 
@@ -34,8 +33,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

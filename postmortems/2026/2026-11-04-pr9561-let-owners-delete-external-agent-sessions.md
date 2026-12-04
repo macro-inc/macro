@@ -9,7 +9,7 @@ paths:
   - "crates/agent_harness/src/outbound/routing.rs"
   - "crates/agent_harness/src/outbound/routing/test.rs"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(agents): let owners delete external agent sessions
@@ -18,18 +18,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Deleting an externally hosted agent session returned “container unavailable” and left the session in the list.
 
 ## Root cause
 
-Deleting a session served by an external (macrod) agent failed with "container unavailable". Container teardown refused the external kind, so the delete stopped before removing the session row, and the session could not be deleted.
+`routing.rs` rejected teardown for an external runtime before the delete path removed its session row.
 
 ## Fix
 
-- `routing.rs`: teardown is a no-op for external sessions, because their operator hosts the runtime and no provider holds anything to release. Every other provider operation still refuses them.
-- `routing/test.rs`: adds a routing test for this behavior.
-
-🤖 Generated with [Claude Code](https://claude.com/claude-code)
+Teardown returns success for this runtime kind without contacting a container provider. The delete operation can then remove the session row.
 
 ## How it was found
 
@@ -37,8 +34,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+`crates/agent_harness/src/outbound/routing/test.rs` adds external-session teardown coverage.
 
 ## Prior art
 
-_not recorded_
+None found.

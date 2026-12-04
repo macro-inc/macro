@@ -8,7 +8,7 @@ paths:
   - "infra/stacks/bulk-upload/index.ts"
   - "infra/stacks/bulk-upload/upload-extractor-lambda-handler.ts"
 severity: internal
-source: backfilled
+source: enriched
 ---
 
 # fix: rename bulk upload env var
@@ -21,11 +21,11 @@ _not recorded_
 
 ## Root cause
 
-_not recorded_
+The bulk-upload stack and its Lambda handler configuration still declared the authentication environment variable as `DSS_AUTH_KEY`.
 
 ## Fix
 
-updated the dev lambda already but this is for ci
+Use `INTERNAL_API_SECRET_KEY` in `infra/stacks/bulk-upload/index.ts` and match that key in `upload-extractor-lambda-handler.ts`. The value continues to come from the document storage service authentication secret.
 
 ## How it was found
 
@@ -33,8 +33,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

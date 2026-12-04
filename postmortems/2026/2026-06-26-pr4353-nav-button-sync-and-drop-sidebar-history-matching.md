@@ -10,7 +10,7 @@ paths:
   - "js/app/packages/app/component/split-layout/history.ts"
   - "js/app/packages/app/component/split-layout/layoutManager.ts"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(split-layout): nav button sync and drop sidebar history matching
@@ -19,15 +19,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Back and Forward buttons could become stale after a URL-driven layout rebuild. Sidebar navigation could also jump over entries in a split's history.
 
 ## Root cause
 
-_not recorded_
+The button state read a split handle captured before the rebuild, and `navigateToSidebarView` jumped to a matching earlier history entry.
 
 ## Fix
 
-Two split-layout navigation fixes. The in-app back/forward buttons no longer go stale after a URL-driven layout rebuild — `canGoBack`/`canGoForward` re-resolve the current split instead of reading a handle captured at creation. And the sidebar no longer jumps to a prior matching history entry (which scrambled per-split back/forward); it always pushes a fresh entry. Persisting search/filter state across browser back/forward is deferred.
+Resolve the current split when reading `canGoBack` and `canGoForward`. Sidebar navigation now pushes a fresh entry.
 
 ## How it was found
 
@@ -35,8 +35,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

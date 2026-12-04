@@ -14,7 +14,7 @@ paths:
   - "apps/web/src/lib/queries/properties/entity.test.tsx"
   - "apps/web/src/lib/queries/properties/entity.ts"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(properties): show custom select option names instead of their ids
@@ -23,20 +23,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Custom single- and multi-select fields showed raw option IDs in title pills, side panels, and record details.
 
 ## Root cause
 
-Every one of those surfaces reads an item's properties through `useEntityPropertiesQuery`. Its GraphQL branch maps `GraphqlProperty`, which carries a select's option IDs and no options. `soupPropertyToProperty` attaches Status and Priority options from the built-in table, so only those got names; every other select fell through `formatOptionValueById` to the ID. The hook's REST branch was never affected, because the properties service returns each select's options with it.
+The GraphQL property response included IDs without option definitions. `soupPropertyToProperty` supplied options for built-ins but had none for custom selects.
 
 ## Fix
 
-`useEntityPropertiesQuery` now gives a custom select its definition's options, the same way Status and Priority get theirs where they are mapped. The options come from the list of every definition the viewer can see (`useListPropertiesQuery`, `scope: 'all'`, options included, no entity type). Item actions, hotkeys and the activity feed already keep that query and cache key loaded on every task page, so it normally costs no new request.
-
-- `withDefinitionOptions` (in `property/utils/select-options.ts`, beside the Project status precedent) adds options only to selects that have none, and returns the same array when nothing changes, so rows keep their identity.
-- The definitions list is read only when an item has such a select, and only on the GraphQL branch.
-- Tags are stored as select properties too, but they take their names from the tag sets, not from options. `soupPropertyToProperty` now marks them (`isTag`, set only for TAG definitions), and the hook leaves them out, so a tagged item never reads the list or waits for it.
-- Until that list first answers, the hook keeps the item's properties back (`data` undefined, `isLoading` true). Otherwise a cold open would show the IDs for a moment before the names; the list isn't persisted across reloads. If the list read fails, the values show as they are rather than not at all.
+Load property definitions for custom selects that need options in `queries/properties/entity.ts`. Merge those options into the properties and let tags keep resolving their names through tag sets.
 
 ## How it was found
 
@@ -44,11 +39,8 @@ _not recorded_
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `apps/web/src/features/entity/extractors-property/property-helpers.test.ts`
-- `apps/web/src/lib/queries/properties/entity.test.tsx`
+`queries/properties/entity.test.tsx` covers waiting for names, skipping unnecessary requests, tags, and failed reads. `property-helpers.test.ts` covers mapping.
 
 ## Prior art
 
-_not recorded_
+None found.

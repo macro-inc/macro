@@ -13,7 +13,7 @@ paths:
   - "services/sync-service/src/durable_object.rs"
   - "services/sync-service/tests/cors.test.ts"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix: cors due to otel broke history
@@ -22,15 +22,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Markdown history could fail to load and still display “No history yet.”
 
 ## Root cause
 
-_not recorded_
+The sync service CORS headers omitted the trace context headers the web client sent, and the history panel used the empty fallback for request failures.
 
 ## Fix
 
-_not recorded_
+`durable_object.rs` allows the tracing headers. `HistoryContext.tsx` retains query errors and `MarkdownSidePanelSections.tsx` shows a load error when appropriate.
 
 ## How it was found
 
@@ -38,10 +38,8 @@ _not recorded_
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `services/sync-service/tests/cors.test.ts`
+`services/sync-service/tests/cors.test.ts` asserts that the preflight allows W3C trace context headers.
 
 ## Prior art
 
-_not recorded_
+- [#4877](https://github.com/macro-inc/macro/pull/4877): addressed an earlier failure to load document history.

@@ -7,7 +7,7 @@ crates: []
 paths:
   - "js/app/packages/app/index.html"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix: include inter italic
@@ -16,15 +16,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+The app's font request did not provide an italic Inter face.
 
 ## Root cause
 
-_not recorded_
+`index.html` requested only the weight axis for Inter.
 
 ## Fix
 
-_not recorded_
+`index.html` requests both upright and italic variants. Both use the existing 100–900 weight range.
 
 ## How it was found
 
@@ -32,8 +32,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

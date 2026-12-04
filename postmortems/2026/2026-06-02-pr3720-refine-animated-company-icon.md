@@ -7,7 +7,7 @@ crates: []
 paths:
   - "js/app/packages/icon/wide-company.tsx"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(icon): refine animated company icon
@@ -16,15 +16,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+The animated company icon's buildings grew around a point above their bases.
 
 ## Root cause
 
-_not recorded_
+The building transforms in `icon/wide-company.tsx` used origins above the bottom points.
 
 ## Fix
 
-_not recorded_
+The animation now anchors each building at its lower point so scaling grows upward. It also adjusts the translation for both buildings.
 
 ## How it was found
 
@@ -32,8 +32,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

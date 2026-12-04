@@ -10,7 +10,7 @@ paths:
   - "crates/email_db_client/src/links/update.rs"
   - "crates/email_db_client/src/links/update/test.rs"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(email): skip no-op email_links sync-status updates
@@ -19,15 +19,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+A redelivered email link-delete message could block behind the database row lock held by the original deletion.
 
 ## Root cause
 
-_not recorded_
+`update_link_sync_status` updated the row even when `is_sync_active` already had the requested value.
 
 ## Fix
 
-update_link_sync_status now guards with IS DISTINCT FROM so a redelivered link-delete message returns immediately instead of blocking on the row lock held by the first delivery's cascading DELETE FROM email_links.
+Add an `IS DISTINCT FROM` predicate in `email_db_client/src/links/update.rs`. An unchanged status now skips the update.
 
 ## How it was found
 
@@ -35,8 +35,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+`crates/email_db_client/src/links/update/test.rs` adds `update_sync_status_skips_row_when_already_set`.
 
 ## Prior art
 
-_not recorded_
+None found.

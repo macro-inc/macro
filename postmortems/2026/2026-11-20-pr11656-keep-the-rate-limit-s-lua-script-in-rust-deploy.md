@@ -7,7 +7,7 @@ crates: []
 paths:
   - "nix/cloud-storage.nix"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(deploy): keep the rate limit's Lua script in Rust deploy builds
@@ -16,24 +16,24 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Rust deployment builds for services depending on `rate_limit` failed because an embedded source asset was missing.
 
 ## Root cause
 
-_not recorded_
+The Nix `assetFilter` excluded `token_bucket.lua`, which the crate reads using `include_str!`.
 
 ## Fix
 
-Deploy builds of every service that depends on `rate_limit` have failed since #11620, because the nix source filter drops `crates/rate_limit/src/outbound/redis/token_bucket.lua`, which `rate_limit` embeds with `include_str!`. This adds `lua` to `assetFilter`, the same way `.sh`, `.mjs` and `.proto` were added for the files their crates embed.
+`nix/cloud-storage.nix` adds `lua` to the source asset filter. The embedded token bucket script is now available when those services compile.
 
 ## How it was found
 
-_not recorded_
+Deployment builds failed after the rate-limit crate was introduced.
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+- [#11620](https://github.com/macro-inc/macro/pull/11620): Introduced the dependency on the embedded Lua script.

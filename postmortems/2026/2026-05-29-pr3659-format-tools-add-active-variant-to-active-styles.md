@@ -8,7 +8,7 @@ paths:
   - "js/app/packages/block-md/component/FormatTools.tsx"
   - "js/app/packages/ui/components/Button.tsx"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(md): format tools - add active variant to active styles
@@ -17,15 +17,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Markdown formatting controls could omit or inconsistently show the current format, and inline tooltips used the command-menu shortcut.
 
 ## Root cause
 
-_not recorded_
+The active inline style was a class override on a ghost button and the toolbar used a generic shortcut token.
 
 ## Fix
 
-_not recorded_
+Use selection-aware active variants in `FormatTools.tsx` and expose active state in the format menus. Give the inline formatting actions human-readable labels and their own shortcuts.
 
 ## How it was found
 
@@ -33,8 +33,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

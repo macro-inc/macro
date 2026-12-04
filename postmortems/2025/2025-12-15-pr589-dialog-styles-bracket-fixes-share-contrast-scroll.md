@@ -17,7 +17,7 @@ paths:
   - "js/app/packages/core/component/ScrollContainer.tsx"
   - "js/app/packages/core/component/TopBar/ShareButton.tsx"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(styles): dialog styles, bracket fixes, share contrast, scroll container
@@ -26,7 +26,7 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+The share button had more contrast than intended.
 
 ## Root cause
 
@@ -34,12 +34,7 @@ _not recorded_
 
 ## Fix
 
-new styling for konsole and participant dialogs
-
-
-less contrast on share button
-bracket tweaks
-testing scroll container
+`Konsole.tsx` and `ParticipantManager.tsx` use `ClippedPanel`, and `KonsoleFilter.tsx` uses `SegmentedControl` with the active category names. The diff also updates bracket and share-button styles and adds `js/app/packages/core/component/ScrollContainer.tsx`.
 
 ## How it was found
 
@@ -47,8 +42,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

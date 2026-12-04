@@ -8,7 +8,7 @@ paths:
   - "js/app/packages/block-channel/component/Top.tsx"
   - "js/app/packages/channel/Call/ChannelCallButton.tsx"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix[channel]: squish tabs to icons when narrow
@@ -17,15 +17,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Text tabs took up space in a narrow channel header.
 
 ## Root cause
 
-_not recorded_
+`ChannelTopLeft` lacked an icon-only variant for collapsed header tabs.
 
 ## Fix
 
-_not recorded_
+`block-channel/component/Top.tsx` supplies icons for the message, attachment, participant, and call tabs. It uses `CollapsibleHeaderItem` to adapt the header to available width.
 
 ## How it was found
 
@@ -33,8 +33,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

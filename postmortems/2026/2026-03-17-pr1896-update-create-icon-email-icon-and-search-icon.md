@@ -13,7 +13,7 @@ paths:
   - "js/app/packages/macro-icons/wide/animating/search.tsx"
   - "js/app/packages/macro-icons/wide/plus.svg"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(icon): Update create icon, email icon, and search icon
@@ -30,9 +30,7 @@ _not recorded_
 
 ## Fix
 
-- Make create icon square aspect ratio and add to sidebar
-- Center search icon better visually
-- Massage email icon animation to reverse more intuitively when hover ends
+`sidebar.tsx` renders `AnimatedPlusIcon` and passes hover state to the create control. The icon changes also update the search alignment and email hover reversal, and `channels-unread-widget.tsx` uses `ChannelIcon`.
 
 ## How it was found
 
@@ -40,8 +38,9 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+- [#1875](https://github.com/macro-inc/macro/pull/1875): Updated animated icons used by the same sidebar surfaces.
+- [#1816](https://github.com/macro-inc/macro/pull/1816): Changed placement of the sidebar create and search controls.

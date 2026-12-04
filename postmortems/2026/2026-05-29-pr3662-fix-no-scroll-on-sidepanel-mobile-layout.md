@@ -7,7 +7,7 @@ crates: []
 paths:
   - "js/app/packages/app/component/side-panel/SidePanel.tsx"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(sidepanel): fix no scroll on sidepanel mobile layout
@@ -16,15 +16,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+The side panel content could not scroll in the mobile layout.
 
 ## Root cause
 
-_not recorded_
+The mobile branch of `SidePanelLayoutInner` rendered `SidePanelOutlet` inside a plain div with no scroll wrapper.
 
 ## Fix
 
-_not recorded_
+Wrap the mobile outlet in `Scroll` in `side-panel/SidePanel.tsx`. Keep the inner width constraints inside the scrollable area.
 
 ## How it was found
 
@@ -32,8 +32,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

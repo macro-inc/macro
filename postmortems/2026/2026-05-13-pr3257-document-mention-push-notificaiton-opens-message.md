@@ -21,7 +21,7 @@ paths:
   - "rust/cloud-storage/model_notifications/src/metadata.rs"
   - "rust/cloud-storage/notification_service/src/api/user_notification/test.rs"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(notif): document mention push notificaiton opens message
@@ -30,28 +30,24 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Opening a document-mention push notification tried to load a channel ID as a markdown document and returned 401.
 
 ## Root cause
 
-_not recorded_
+The `document_mention` handler in `notification-navigation.ts` used document navigation with `notification.entity_id`, which referred to the source channel. The payload lacked the message coordinates.
 
 ## Fix
 
-a teammate correctly identified that the document_mention notification type attempts to open /md/{channel_uuid} which results in a 401.
-
-The best behaviour for this notification imo is to open the message where the document was mentioned. This PR augments the existing `DocumentMentionMetadata` payload to be composed with the `ChannelMentionMetadata` which sends the required data to the frontend to correctly open the channel message. From there the user can both see the message in context as well as open the document. 
-
-We need to add a migration to delete all the existing `document_mention` notifications because they now become invalid to deserialize. We also add an index on the typename to make this easier in the future
+Include channel mention metadata in `DocumentMentionMetadata` and send the source message and optional thread IDs. Route the notification to the channel message. The `20260513193557_delete_outdated_notifs.sql` migration removes old payloads and adds a notification type index.
 
 ## How it was found
 
-_not recorded_
+A teammate reproduced the 401 by opening the push notification.
 
 ## Prevention
 
-_not recorded_
+Update the document mention fixture in `mockEntityData.ts` and the notification model tests for the new metadata.
 
 ## Prior art
 
-_not recorded_
+None found.

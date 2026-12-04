@@ -7,7 +7,7 @@ crates: []
 paths:
   - "js/app/packages/ui/components/Avatar.tsx"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(ui): avatar background anti-aliasing
@@ -16,15 +16,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Image avatars could show a background fringe around the circular edge.
 
 ## Root cause
 
-_not recorded_
+`Avatar.tsx` gave the wrapper a background and rounded both the wrapper and the image.
 
 ## Fix
 
-_not recorded_
+The wrapper background is transparent when it contains an image. The wrapper supplies the rounded clipping for the image.
 
 ## How it was found
 
@@ -32,8 +32,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

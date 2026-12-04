@@ -18,7 +18,7 @@ paths:
   - "js/app/packages/entity/src/utils/buildEntityData.ts"
   - "js/app/packages/entity/tests/buildEntityData.test.ts"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(core): kill split modal, use entity edit modal for operations
@@ -31,11 +31,11 @@ _not recorded_
 
 ## Root cause
 
-_not recorded_
+Split operations used separate modal state and UI in `SplitModal.tsx` and `SplitModalContext.tsx`.
 
 ## Fix
 
-_not recorded_
+`SplitFileMenu.tsx` uses `buildEntityData` to send the selected entity to the shared entity edit modal. The bulk move and rename views forward mutation errors to the modal caller, and the split-specific modal and context are removed.
 
 ## How it was found
 
@@ -43,10 +43,8 @@ _not recorded_
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `js/app/packages/entity/tests/buildEntityData.test.ts`
+`js/app/packages/entity/tests/buildEntityData.test.ts` adds coverage for building entity data.
 
 ## Prior art
 
-_not recorded_
+None found.

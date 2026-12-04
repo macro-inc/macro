@@ -12,7 +12,7 @@ paths:
   - "js/app/packages/app/util/updateCookie.ts"
   - "js/app/packages/core/util/cookies.ts"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(auth): only clear login cookie when auth state is actually known
@@ -21,16 +21,18 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+An error from the user-info query could clear the login cookie.
 
 ## Root cause
 
-_not recorded_
+`ConfiguredGlobalAppStateProvider` skipped writes while loading, then treated missing
+authentication data as unauthenticated even after a query error.
 
 ## Fix
 
-- cleand up login cookie setting
-- fixes bug where cookie gets unset if query errors out.
+`js/app/packages/app/component/Root.tsx` uses `useSyncLoginCookie` to update the cookie
+only when the user-info query succeeds. Cookie options and update logic live in
+`js/app/packages/core/util/cookies.ts`.
 
 ## How it was found
 
@@ -38,8 +40,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+- [#1072](https://github.com/macro-inc/macro/pull/1072): Also fixes auth query and effect sequencing in the root component.

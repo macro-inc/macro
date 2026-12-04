@@ -9,7 +9,7 @@ paths:
   - "crates/import/src/outbound/document_properties.rs"
   - "crates/import/src/outbound/document_properties/test.rs"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(import): reuse system properties during document import
@@ -18,17 +18,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Document import could reject or duplicate an incoming property whose name matched a system property.
 
 ## Root cause
 
-_not recorded_
+`DocumentPropertiesApplicator` did not consider system definitions during normal document definition lookup and could stop at an incompatible same-name definition.
 
 ## Fix
 
-- Prefer compatible same-name definitions, including system definitions, before rejecting incompatible collisions.
-- Skip inapplicable reserved system-property names instead of creating invalid custom definitions.
-- Add resolver-level regression coverage and reuse existing system select options without mutating global definitions.
+Prefer a compatible same-name definition, including system definitions, in `document_properties.rs`. Skip inapplicable reserved names and reuse existing system select options.
 
 ## How it was found
 
@@ -36,8 +34,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+`crates/import/src/outbound/document_properties/test.rs` adds resolver coverage for compatible system matches and incompatible reserved names.
 
 ## Prior art
 
-_not recorded_
+None found.

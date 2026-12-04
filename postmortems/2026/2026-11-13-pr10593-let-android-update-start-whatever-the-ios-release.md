@@ -18,7 +18,7 @@ paths:
   - "tooling/xtask/crates/xtask_workflows/src/workflows/scripts/release_wait_for_checks.sh"
   - "tooling/xtask/crates/xtask_workflows/src/workflows/scripts/release_wait_for_checks.test.ts"
 severity: ci
-source: backfilled
+source: enriched
 ---
 
 # fix(ci): let android-update start, whatever the iOS release is doing
@@ -27,26 +27,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+`android-update` could report CI has not run even after CI had completed, and the other store's release could block it.
 
 ## Root cause
 
-`android-update` could not start a release on any PR. The Android release preconditions check that CI has run by reading the description of the check named "CI gate". `gh pr checks` lists two entries with that name, the PR CI job and the commit status, and only the status says what CI did. The Android script read the first, which has no description, and stopped with "CI has not run". The iOS script had been corrected; the two drifted because each carried its own copy of the same loop.
-
-Each release also ignored only its own checks when deciding whether the PR was ready:
-
-- a release in flight on the other store held this one for thirty minutes and then refused it;
-- a failed drift check or `android-play/*` status on the other platform blocked it outright.
-
-The other store's release is not this one's gate. An upload that failed there, or is still in flight, should not hold this release back.
+The Android workflow used the first check named CI gate, which could be a job without the commit status description. The two release workflows carried separate readiness filters.
 
 ## Fix
 
-- `release_wait_for_checks.sh`: the wait for the PR's other checks, as one script that both release workflows run, with the lookup that finds the gate's status. `RELEASE_LABEL` names the label in its messages.
-- The checks a release does not wait on now include both platforms' release and drift checks and the `android-play/*` statuses. The native checks and what aggregates them stay ignored, as before. Every other check still counts.
-- `android_release_preconditions.sh` and `ios_release_preconditions.sh` lose their copies of the loop. The generated workflow YAML follows.
-- `release_wait_for_checks.test.ts` runs the script against listings of checks: either release starts although the other failed or is in flight; a release is refused when another check fails or stays pending, or when CI has not run.
-- The Android and iOS release guides say which checks do not count.
+The Android and iOS workflows use a shared check-wait script. It reads the descriptive CI status and excludes the other platform's release-only checks.
 
 ## How it was found
 
@@ -54,10 +43,8 @@ _not recorded_
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `tooling/xtask/crates/xtask_workflows/src/workflows/scripts/release_wait_for_checks.test.ts`
+`release_wait_for_checks.test.ts` covers duplicate CI gate entries and cross-platform checks, and `android_play_release/test.rs` covers workflow wiring.
 
 ## Prior art
 
-_not recorded_
+None found.

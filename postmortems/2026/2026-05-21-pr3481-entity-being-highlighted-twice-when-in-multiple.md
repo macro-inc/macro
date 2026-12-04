@@ -8,7 +8,7 @@ paths:
   - "js/app/packages/app/component/next-soup/create-soup-state.ts"
   - "js/app/packages/app/component/next-soup/soup-view/soup-view.tsx"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(soup): Entity being highlighted twice when in multiple groups
@@ -17,15 +17,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+An entity appearing in multiple groups could have two rows highlighted at once.
 
 ## Root cause
 
-_not recorded_
+`createSoupState` keyed focus by entity ID, which could be shared by multiple visible rows.
 
 ## Fix
 
-_not recorded_
+`create-soup-state.ts` tracks the focused row by index and remembers its ID across row updates. `soup-view.tsx` passes row indexes when it can identify the exact row.
 
 ## How it was found
 
@@ -33,8 +33,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

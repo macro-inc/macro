@@ -7,7 +7,7 @@ crates: []
 paths:
   - "js/app/packages/block-channel/component/MessageList/MessageList.tsx"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix: scroll to bottom of channel on new top level message
@@ -16,15 +16,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Posting a new top-level channel message could leave the list above the bottom even when the reader was already near it.
 
 ## Root cause
 
-_not recorded_
+The scroll effect in `MessageList.tsx` watched the last message's reaction state and reply count. A new top-level message could leave both values unchanged.
 
 ## Fix
 
-the fix i had before only applied to channel thread replies, now this applies to new threads too
+`MessageList` now tracks the last top-level message's thread as a dependency alongside its reply count and reaction state. The effect still scrolls only when the reader is near the bottom.
 
 ## How it was found
 
@@ -32,8 +32,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+- [#533](https://github.com/macro-inc/macro/pull/533): Earlier fix for scroll jumping in the channel message list.

@@ -7,7 +7,7 @@ crates: []
 paths:
   - "rust/cloud-storage/document_storage_service/src/api/channel/update_channel_share_permission.rs"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(dss): update UserItemAccess for user who shared item
@@ -16,15 +16,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+A channel participant who shared a public item by link could be left without a per-item access record after the share permission update.
 
 ## Root cause
 
-_not recorded_
+The handler in `rust/cloud-storage/document_storage_service/src/api/channel/update_channel_share_permission.rs` excluded the sharing user from the participants selected for access updates.
 
 ## Fix
 
-We shouldn't filter out the user who sent the item because they may have shared a public item via a link so it could potentially not be in their user item access.
+Select participants using their `left_at` field in the share permission handler. This includes the sender when still in the channel and excludes departed participants.
 
 ## How it was found
 
@@ -32,8 +32,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

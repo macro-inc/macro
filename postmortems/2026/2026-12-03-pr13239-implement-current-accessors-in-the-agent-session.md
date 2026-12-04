@@ -8,7 +8,7 @@ crates:
 paths:
   - "crates/soup_realtime/src/inbound/kafka_consumer/test/agent_session_events.rs"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(soup-realtime): implement current_accessors in the agent session event test
@@ -17,24 +17,24 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+The `soup_realtime` test suite did not compile, failing the Rust test job.
 
 ## Root cause
 
-The soup_realtime test suite no longer compiles on main, which fails the Rust test job on every pull request.
+The agent session test double in `agent_session_events.rs` still implemented `current_channel_members` after the `UserAccessExpander` method was renamed.
 
 ## Fix
 
-The agent session event test's access expander now implements `current_accessors`, the method the `UserAccessExpander` trait was renamed to while that test was in review.
+The test double implements `current_accessors` to match the current trait. This restores compilation of the agent session event tests.
 
 ## How it was found
 
-_not recorded_
+`cargo test -p soup_realtime` failed with E0407 and E0046 at the test implementation.
 
 ## Prevention
 
-`cargo test -p soup_realtime` passes locally (94 tests).
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

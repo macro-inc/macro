@@ -12,7 +12,7 @@ paths:
   - "apps/web/src/features/property/tags/tag-sets-context.test.tsx"
   - "docs/agent-guide/tasks.md"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(tags): preserve picker drafts across live updates
@@ -21,21 +21,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+A live tag refresh could discard staged edits or close a picker when sorted insertion pushed its chip past the visible limit.
 
 ## Root cause
 
-Live tag refreshes can erase staged selections or unmount an open picker
-when a sorted insertion moves its chip beyond the visible limit.
+Remote tag reconciliation replaced draft intent, and the visibility cutoff could remove the chip hosting the picker.
 
 ## Fix
 
-- Reconcile remote tag updates with staged additions and removals, keeping
-  draft intent intact if an optimistic tag deletion rolls back.
-- Keep the active chip within the visible limit until the picker closes,
-  while retaining cleanup when the chip is deleted.
-- Cover live updates, sorted insertions, and deletion rollback with
-  regression tests, and update property and task editing guidance.
+Reconcile remote tags with staged additions and removals. Keep the active chip visible until its picker closes or the chip is deleted.
 
 ## How it was found
 
@@ -43,10 +37,8 @@ _not recorded_
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `apps/web/src/features/property/tags/tag-sets-context.test.tsx`
+Cover live insertion and deletion rollback in `apps/web/src/features/property/tags/tag-sets-context.test.tsx`.
 
 ## Prior art
 
-_not recorded_
+- [#9400](https://github.com/macro-inc/macro/pull/9400): previously stabilized the live tag UI during refreshes.

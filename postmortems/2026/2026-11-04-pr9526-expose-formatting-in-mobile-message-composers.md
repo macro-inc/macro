@@ -18,7 +18,7 @@ paths:
   - "apps/web/src/lib/i18n/locales/en/channel-composer.ts"
   - "docs/agent-guide/channels.md"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(channels): expose formatting in mobile message composers
@@ -27,19 +27,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Mobile users could not open the channel formatting ribbon to remove formatting while editing a message.
 
 ## Root cause
 
-Mobile channel composers had no way to open the formatting ribbon, so formatting such as strikethrough could not be removed while editing a message.
+The mobile add drawer omitted the formatter action and was missing from edit composers.
 
 ## Fix
 
-- Add **Format text** beneath **Mention** in the mobile add drawer to toggle the existing formatting ribbon.
-- Expose the same drawer in mobile message and reply edits.
-- Keep ribbon controls reachable with horizontal scrolling and preserve the editor selection when applying formatting.
-- Route the add-menu labels and accessible names through the translation catalog.
-- Update the channel guide and cover partial-selection preservation, ribbon-padding taps, and saving the edit on phones.
+Add Format text to the drawer and use it on mobile message and reply edits. Keep the ribbon scrollable and preserve the selection while applying formatting.
 
 ## How it was found
 
@@ -47,12 +43,8 @@ _not recorded_
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `apps/web/src/features/channel/Input/browser-test/README.md`
-- `apps/web/src/features/channel/Input/browser-test/draft.tsx`
-- `apps/web/src/features/channel/Input/browser-test/formatting.browser.e2e.ts`
+Cover partial selections and saving edits in `apps/web/src/features/channel/Input/browser-test/formatting.browser.e2e.ts`.
 
 ## Prior art
 
-_not recorded_
+None found.

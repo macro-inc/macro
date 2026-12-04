@@ -32,7 +32,7 @@ paths:
   - "packages/sdk/src/utils/activity.ts"
   - "packages/sdk/tests/pipeline-entries.test.ts"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(code-mode): hide the direct tools the SDK already covers
@@ -41,27 +41,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Coding models kept calling direct tools for operations already covered by the code SDK.
 
 ## Root cause
 
-Code-mode sessions still saw 22 direct tools whose work the SDK already does: CRM companies and contacts, pipelines, initiatives, agents, `CreateDocument`, `UpdateSharing` and `SaveDatabaseQuery`. Models kept calling them directly instead of using `ExecuteCode`.
+The code-mode tool filter omitted 22 SDK-covered tools from `covered_by_code_sdk`.
 
 ## Fix
 
-- `covered_by_code_sdk` ([service.rs](https://github.com/macro-inc/macro/blob/wolf/hide-covered-tools/crates/agent_code_mode/src/domain/service.rs)) now lists them, each next to the SDK method that replaces it. I checked each tool's arguments against its method in `packages/sdk`.
-- Four tools stay direct:
-  - `CreatePipeline`: the SDK's `macro.crm.pipelines.create()` takes no `stages` or `fields`.
-  - `ListAgentUpdates`: its result renders the answer cards the user responds on.
-  - `RenderCanvas`: an `ExecuteCode` result cannot carry an image to the model.
-  - `CreateAgentSession`: `macro.agents.createManaged()` refuses a prompt for an agent that runs on its operator's machine.
-- The code-mode prompt no longer names the Word and PowerPoint tools as direct tools. Code mode already hides them.
-- The `ai_tools` tests check that the new tools are hidden in code mode and still offered in direct mode, and that the four exceptions stay offered.
-- Tool descriptions, the ConfigureAgent skill and the agent guide name the SDK replacement where a direct tool is absent.
-- The SDK pipeline entry writes (`addRecords`, `updateEntries`, `removeRecords`) read the pipeline before writing, so a failed read cannot hide a committed write that a retry would repeat.
-
-
-- In code mode, an SDK call made without options (`macro.crm.pipelines.list()`, `macro.crm.settings()`) threw `Cannot read properties of undefined (reading 'headers')` while adding the verb header ([activity.ts](https://github.com/macro-inc/macro/blob/wolf/hide-covered-tools/packages/sdk/src/utils/activity.ts)). `pipelines.list()` replaces `ListPipelines`, which this PR hides, so missing options now count as empty.
+The filter in `agent_code_mode/src/domain/service.rs` includes the covered operations. Direct mode and tools with behavior the SDK cannot supply remain available, and the instructions direct code mode to corresponding SDK methods.
 
 ## How it was found
 
@@ -69,11 +57,8 @@ _not recorded_
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `packages/sdk/src/utils/activity.test.ts`
-- `packages/sdk/tests/pipeline-entries.test.ts`
+`ai_tools/src/test.rs` checks mode-specific visibility and the four exceptions.
 
 ## Prior art
 
-_not recorded_
+None found.

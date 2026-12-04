@@ -8,7 +8,7 @@ paths:
   - "js/app/packages/core/component/DocumentPreview.tsx"
   - "js/app/packages/core/component/UserTooltip.tsx"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(user-card): fix dm btn, style user card and document preview popovers
@@ -17,15 +17,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+The user card DM interaction closed the card before the channel lookup finished. Document popups also lacked the updated corner and shadow styling.
 
 ## Root cause
 
-_not recorded_
+`openDM` in `UserTooltip.tsx` called `onClose` before starting the callback-based mutation.
 
 ## Fix
 
-_not recorded_
+Await `mutateAsync`, open the returned channel, and run card close handling after the attempt. Update the DM control styling and add rounded corners and a shadow to `PopupPreview` in `DocumentPreview.tsx`.
 
 ## How it was found
 
@@ -33,8 +33,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

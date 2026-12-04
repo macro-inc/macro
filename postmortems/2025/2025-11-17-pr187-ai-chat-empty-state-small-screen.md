@@ -7,7 +7,7 @@ crates: []
 paths:
   - "js/app/packages/core/component/AI/component/AIChatEmptyState.tsx"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix (ai): chat empty state small screen
@@ -16,15 +16,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+The AI chat empty state did not fit narrow screens.
 
 ## Root cause
 
-_not recorded_
+The empty-state grid in `js/app/packages/core/component/AI/component/AIChatEmptyState.tsx` sized both columns to their max-content widths.
 
 ## Fix
 
-_not recorded_
+Change `AiChatEmptyState` to use `max-content` for the first column and `auto` for the second. This lets the second column shrink with the available width.
 
 ## How it was found
 
@@ -32,8 +32,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

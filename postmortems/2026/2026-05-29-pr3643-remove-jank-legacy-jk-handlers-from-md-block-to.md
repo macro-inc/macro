@@ -8,7 +8,7 @@ paths:
   - "js/app/packages/app/component/useNavigatedFromJK.ts"
   - "js/app/packages/block-md/component/Notebook.tsx"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(md): remove jank legacy jk handlers from md block to fix focus bug
@@ -21,11 +21,11 @@ _not recorded_
 
 ## Root cause
 
-_not recorded_
+`Notebook.tsx` conditioned both title and body editor autofocus on `useNavigatedFromJK`.
 
 ## Fix
 
-_not recorded_
+The notebook removes the navigation condition, enables title autofocus, and stops requesting body autofocus. `useNavigatedFromJK.ts` also recognizes start-of-list step and selection hotkeys.
 
 ## How it was found
 
@@ -33,8 +33,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

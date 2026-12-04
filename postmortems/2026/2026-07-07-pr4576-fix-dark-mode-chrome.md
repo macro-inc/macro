@@ -7,7 +7,7 @@ crates: []
 paths:
   - "js/app/packages/ui/components/Layer.tsx"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(mobile): fix dark mode chrome
@@ -20,11 +20,11 @@ _not recorded_
 
 ## Root cause
 
-_not recorded_
+`Layer` did not provide a local value for the chrome color token.
 
 ## Fix
 
-_not recorded_
+`Layer.tsx` sets `--color-chrome` from the theme's chrome token or a blend of menu and active colors.
 
 ## How it was found
 
@@ -32,8 +32,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

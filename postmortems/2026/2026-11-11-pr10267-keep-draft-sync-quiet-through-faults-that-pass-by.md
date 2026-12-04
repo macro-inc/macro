@@ -29,7 +29,7 @@ paths:
   - "docs/agent-guide/email.md"
   - "docs/architecture/email.md"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(email): keep draft sync quiet through faults that pass by themselves
@@ -38,68 +38,24 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Drafts could show failure banners during brief storage restarts or retryable server faults. A successful retry could also leave its banner visible.
 
 ## Root cause
 
-Email drafts still showed failure UI when nothing needed the user's action,
-and one real failure state could not be dismissed:
-
-- A draft save the server answered with `INTERNAL` was failed at once, with a
-  toast and a banner, until the user pressed Retry. Three saves failed this way
-  in the last week, all after a server database pool timed out.
-- Whenever the local cache was restarting, the composer showed an alert with
-  Retry, although the cache retries by itself. 95% of restarts in the last week
-  finished within 4 seconds.
-- Pressing Retry or Retry discard could leave the banner on screen after the
-  write went through. The client logged the underlying error once in the last
-  week on the compose surface; the retry path does not log it, so that is a
-  floor.
-
-Draft sync has also regressed repeatedly without a test noticing, because each
-piece was only tested alone.
+`draft-sync-status.ts` treated transient cache unavailability as actionable, and `DraftSyncStatus` read a conditional accessor that could throw during banner removal. Draft writes treated `INTERNAL` as terminal immediately.
 
 ## Fix
 
-```text
-draft write fails
-  ├─ transport / HTTP 5xx ........ retried by the queue (unchanged)
-  ├─ INTERNAL .................... retried twice in a row, then failed
-  └─ any other refusal ........... failed at once (unchanged)
-
-local cache not ready
-  ├─ restarting, under 15 s ...... nothing shown
-  ├─ restarting, 15 s or more .... quiet "waiting to sync" notice with Retry
-  └─ needs a reload .............. alert with Reload (unchanged)
-```
-
-Both draft writes are safe to send again: a save is a full-state upsert under
-its own handle and a delete is idempotent. The retry budget is small because
-the head of the mutation queue blocks every write behind it.
+Draft mutations retry `INTERNAL` twice, and the draft status delays UI for temporary cache restarts. `draft-sync-status.tsx` reads current state directly, letting recovered banners unmount cleanly.
 
 ## How it was found
 
-_not recorded_
+Recent draft failures followed database pool timeouts, and telemetry showed most cache restarts finished within four seconds.
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `apps/web/src/features/email-compose/browser-test/fixture.tsx`
-- `apps/web/src/features/email-compose/browser-test/sync-status-fixture.tsx`
-- `apps/web/src/features/email-compose/browser-test/sync-status.browser.e2e.ts`
-- `apps/web/src/features/email-compose/primitives/draft-sync-status.test.ts`
-- `apps/web/src/features/email-compose/views/draft-sync-banner.test.tsx`
-- `apps/web/src/features/email-compose/views/email-compose.test.tsx`
-- `apps/web/src/lib/graphql-cache/exchange/normalized-cache-exchange.test.ts`
-- `apps/web/src/lib/queries/email/draft-sync.fuzz.test.ts`
-- `apps/web/src/lib/queries/email/draft-sync.scenarios.test.ts`
-- `apps/web/src/lib/queries/email/tests/draft-sync-queue.ts`
-- `apps/web/src/lib/queries/email/tests/draft-sync-server.ts`
-- `apps/web/src/lib/queries/email/tests/draft-sync-shared.ts`
-- `apps/web/src/lib/queries/email/tests/draft-sync-world.ts`
-- `apps/web/src/lib/service-clients/service-storage/graphql-mutation-retry.test.ts`
+`apps/web/src/features/email-compose/browser-test/sync-status.browser.e2e.ts`, `apps/web/src/lib/queries/email/draft-sync.scenarios.test.ts`, and `draft-sync.fuzz.test.ts` exercise the sync flow, including recovery.
 
 ## Prior art
 
-_not recorded_
+None found.

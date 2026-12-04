@@ -7,7 +7,7 @@ crates: []
 paths:
   - "js/.zed/settings.json"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(zed/conf): add zed conf to unchud biome
@@ -24,7 +24,7 @@ _not recorded_
 
 ## Fix
 
-_not recorded_
+`js/.zed/settings.json` tells Zed's Biome language server to use `app/biome.jsonc`. It requires that configuration file before starting Biome.
 
 ## How it was found
 
@@ -32,8 +32,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

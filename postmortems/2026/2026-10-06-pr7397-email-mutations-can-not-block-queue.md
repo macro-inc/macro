@@ -112,7 +112,7 @@ paths:
   - "crates/client/cache-wasm/src/shell.rs"
 paths_total: 118
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(gql): email mutations can not block queue
@@ -121,15 +121,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+An email draft write could block other mutations behind it in the durable queue.
 
 ## Root cause
 
-_not recorded_
+Draft persistence coupled local acceptance to remote autosave without a separate path for handling a failed sync.
 
 ## Fix
 
-_not recorded_
+`compose-adapter.ts` tracks local draft and attachment state and checks draft queue availability. `draft-sync-status.tsx` reports autosave status in the composer, and `queries/email/draft-queue.ts` changes how draft mutations enter the queue.
 
 ## How it was found
 
@@ -137,29 +137,8 @@ _not recorded_
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `apps/web/src/features/email-compose/components/draft-sync-status.test.tsx`
-- `apps/web/src/features/email-compose/core/local-draft.test.ts`
-- `apps/web/src/features/email-compose/primitives/attachment-persistence.test.ts`
-- `apps/web/src/features/email-compose/primitives/compose-persistence.test.ts`
-- `apps/web/src/features/email-compose/primitives/draft-autosave.test.ts`
-- `apps/web/src/features/email-compose/primitives/draft-identity.test.ts`
-- `apps/web/src/features/email-compose/primitives/draft-session-scenarios.test.ts`
-- `apps/web/src/features/email-compose/primitives/draft-sync-status.test.ts`
-- `apps/web/src/features/email-compose/views/email-compose.test.tsx`
-- `apps/web/src/features/email-compose/views/reply-input.test.tsx`
-- `apps/web/src/features/email-thread/core/thread-messages.test.ts`
-- `apps/web/src/features/email-thread/email-thread.test.tsx`
-- `apps/web/src/features/email-thread/primitives/email-thread-state.test.ts`
-- `apps/web/src/features/email-thread/primitives/optimistic-send.test.ts`
-- `apps/web/src/features/email-thread/queries/offline-reply.test.ts`
-- `apps/web/src/features/email-thread/views/thread-reply-input.test.tsx`
-- `apps/web/src/lib/core/auth/logout.test.ts`
-- `apps/web/src/lib/graphql-cache/exchange/normalized-cache-exchange.test.ts`
-- `apps/web/src/lib/graphql-cache/host/tauri-host.test.ts`
-- `apps/web/src/lib/graphql-cache/host/worker-host.test.ts`
+`queries/email/draft-queue.test.ts` adds draft queue coverage.
 
 ## Prior art
 
-_not recorded_
+None found.

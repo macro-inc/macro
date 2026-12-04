@@ -7,7 +7,7 @@ crates: []
 paths:
   - "js/app/packages/app/component/settings/Settings.tsx"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(settings): make settings sidebar flexible width
@@ -24,7 +24,7 @@ _not recorded_
 
 ## Fix
 
-_not recorded_
+`Settings.tsx` sets the settings `SideNav` width to 22% within a range of 168 to 220 pixels. This lets the navigation adjust to the panel width.
 
 ## How it was found
 
@@ -32,8 +32,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

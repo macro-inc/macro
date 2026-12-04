@@ -8,7 +8,7 @@ paths:
   - "js/app/packages/app/component/mobile/MobileDrawer.tsx"
   - "js/app/packages/app/component/next-soup/soup-view/soup-view.tsx"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix: soup long press issue
@@ -17,15 +17,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Long-pressing a Soup row could select text on mobile.
 
 ## Root cause
 
-_not recorded_
+The list container in `SoupViewList` did not disable selection on its descendants.
 
 ## Fix
 
-_not recorded_
+`soup-view.tsx` adds `no-select-children`. `MobileDrawer.tsx` sets the drawer's default breakpoint to 0.8.
 
 ## How it was found
 
@@ -33,8 +33,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

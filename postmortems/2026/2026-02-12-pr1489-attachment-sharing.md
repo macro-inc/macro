@@ -34,7 +34,7 @@ paths:
   - "rust/cloud-storage/macro_db_client/src/share_permission/access_level/thread.rs"
   - "rust/cloud-storage/macro_db_client/src/share_permission/access_level/thread_tests.rs"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(email): Attachment sharing
@@ -43,15 +43,15 @@ source: backfilled
 
 ## Symptom
 
-Previously, attachment access was tied to the email link owner. When a user shared an email thread with someone else, the recipient couldn't access attachments because the system required ownership of the email account to fetch them.
+A user with access to a shared email thread could not view or download its attachments.
 
 ## Root cause
 
-_not recorded_
+Attachment access depended on ownership of the email link, and the document permission lookup did not inherit access from the parent thread.
 
 ## Fix
 
-Fixes email attachment sharing by allowing users with shared thread access to view and download attachments from that thread, even if they don't own the email account.
+`get_highest_access_level_for_document` accounts for permissions inherited from an attachment's email thread. The email service's `get_document_id` handler can return existing documents for shared users and coordinates uploads through a lock and a second existence check.
 
 ## How it was found
 
@@ -59,12 +59,8 @@ _not recorded_
 
 ## Prevention
 
-Added new test cases covering:
-- Thread access granting document access
-- No thread access meaning no document access  
-- Thread access combined with direct access (highest wins)
-- Non-attachment documents unaffected by thread permissions
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

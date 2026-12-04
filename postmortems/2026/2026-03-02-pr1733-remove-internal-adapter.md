@@ -17,7 +17,7 @@ paths:
   - "rust/cloud-storage/document_storage_service/src/api/context.rs"
   - "rust/cloud-storage/document_storage_service/src/main.rs"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(comms): remove internal adapter
@@ -30,11 +30,11 @@ _not recorded_
 
 ## Root cause
 
-_not recorded_
+The comms user lookup used the internal HTTP `UserRepoImpl` adapter.
 
 ## Fix
 
-removes the internal api endpoint adapter in favor of using a real db adapter
+Wire the comms service to `PgUserRepo` in `ai_tools/src/tool_context.rs` and the affected service contexts. Remove the HTTP adapter and the comms crate's `reqwest` dependency.
 
 ## How it was found
 
@@ -42,8 +42,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

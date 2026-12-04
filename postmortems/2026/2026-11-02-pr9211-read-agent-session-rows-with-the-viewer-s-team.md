@@ -15,7 +15,7 @@ paths:
   - "docs/guides/add-graphql-field.md"
   - "services/document_storage_service/src/server.rs"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(graphql): read agent session rows with the viewer's team
@@ -24,25 +24,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+An agent session's known pull request state could turn gray after a turn, rename, or archive refreshed the row.
 
 ## Root cause
 
-PR status in agent sessions is often grey: the sidebar row's PR icon shows no state.
-
-Macro tasks:
-- MACRO-4331
-
-Task: https://macro.com/app/task/01a1884f-1242-7a17-b6b0-b2cb9907a12d
-
-The list query reads each session's linked PR with the viewer's team, because GitHub PR entities are stored for the team: on dev, every session's linked PR is team-stored and none are user-stored. The web client then refreshes a session's row through `agentSession` (`AgentSessionRow`) whenever the session reports a change: a turn starting or ending, a rename, an archive. DSS built that loader with `soup_item_loader`, which never looks up the viewer's team. Each refresh therefore came back with `pullRequestState: null` and replaced the list's known state in the normalized cache. Any session that had run since the list loaded turned grey.
+The primary `agentSession` loader lacked viewer team context, so it returned a null status for the team's PR and overwrote the normalized row.
 
 ## Fix
 
-- `graphql_soup::AgentSessionEntityLoader` and `PrimarySoupItemLoader` get `::new` constructors that always recheck team access, and their fields are no longer public, so a loader without the viewer's team can't be wired in again.
-- DSS (`server.rs`) builds both through the constructors. `PrimarySoupItemLoader` already had team access; the agent-session loader did not.
-- `complete_graph` test: an `agentSession` read must reach Soup with the viewer's team receipt. It failed against the old wiring. The fake access service now grants the team receipt.
-- Docs: `docs/guides/add-graphql-field.md` now says `soupUpdates` hydration reads the primary (it said replica) and documents the team-access rule. `crates/graphql_soup/AGENTS.md` adds the same gotcha.
+Build the primary Soup and session loaders with access-aware team resolution. Session row refreshes can now read linked pull requests scoped to the viewer's team.
 
 ## How it was found
 
@@ -50,8 +40,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+`crates/complete_graph/src/schema/test.rs` adds `agent_session_read_carries_the_viewer_team_for_its_linked_pr`.
 
 ## Prior art
 
-_not recorded_
+- [#7692](https://github.com/macro-inc/macro/pull/7692): It introduced the primary session loader whose team scope was missing.

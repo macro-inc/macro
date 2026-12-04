@@ -15,7 +15,7 @@ paths:
   - "docs/agent-guide/ai-chat.md"
   - "docs/development/database.md"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(import): keep reviewed plans in a stable order
@@ -24,17 +24,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Import plan rows staged together could change relative order between review, writing, and completion.
 
 ## Root cause
 
-Rows staged together share one creation timestamp. Sorting only by that timestamp lets siblings move between review, writing and completion when their ledger rows are updated.
+The ledger ordered rows only by their creation timestamp, which was shared by siblings staged in one transaction.
 
 ## Fix
 
-- Mint UUIDv7 IDs for newly staged plan rows and use ID ascending to break timestamp ties in SQL and the final owner/team merge. Existing IDs remain unchanged; tied legacy rows gain a stable but arbitrary order rather than reconstructing their original order.
-- Bound the existing owner/team ledger list with a local 15-second statement timeout. No migration, index, API or query-scope change.
-- Cover 128 non-alphabetical siblings staged in one transaction across review, writing and completion, including IDs spanning a millisecond boundary. Update the import guide and database preparation safety steps.
+`pg_import_repo/plan.rs` assigns UUIDv7 IDs and uses ID as a timestamp tie-breaker in SQL and the merged list. `pg_import_repo.rs` also bounds the ledger list with a local statement timeout.
 
 ## How it was found
 
@@ -42,8 +40,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+`pg_import_repo/plan/test.rs` checks stable order for 128 sibling rows across the plan lifecycle.
 
 ## Prior art
 
-_not recorded_
+None found.

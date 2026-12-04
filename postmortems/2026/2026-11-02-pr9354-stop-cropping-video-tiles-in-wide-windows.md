@@ -10,7 +10,7 @@ paths:
   - "apps/web/src/features/channel/Call/tests/call-overlay-muted.test.tsx"
   - "docs/agent-guide/calls.md"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(calls): stop cropping video tiles in wide windows
@@ -19,19 +19,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Camera video could be cropped to a zoomed-in strip in wide call windows.
 
 ## Root cause
 
-Participant tiles stretched to fill the whole call area and cameras render with `object-fit: cover`, so on a wide window a 16:9 camera was cropped to a zoomed-in strip.
+`ParticipantTileWrapper` stretched across the available width while the video used `object-fit: cover`.
 
 ## Fix
 
-- `ParticipantTileWrapper` now fills its grid cell but caps the tile at 16:9 width using a size container query (`w-[min(100cqw,calc(100cqh*16/9))]`), centering it in wide cells. Taller cells (phones, multi-person grids) keep filling, as before.
-- The 120px minimum moves to the cell, since size containment ignores content.
-- The local PIP and solo tile go through the same wrapper; callers no longer pass `size-full`.
-- A mute-badge test now finds the PIP with `closest()` instead of a fixed DOM depth.
-- Updated `docs/agent-guide/calls.md`.
+`CallOverlay.tsx` centers tiles and caps their width at 16:9 relative to cell height. The cell retains the minimum height, and local picture-in-picture and solo layouts share the wrapper.
 
 ## How it was found
 
@@ -39,10 +35,8 @@ _not recorded_
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `apps/web/src/features/channel/Call/tests/call-overlay-muted.test.tsx`
+`apps/web/src/features/channel/Call/tests/call-overlay-muted.test.tsx` updates badge assertions to tolerate the new wrapper structure.
 
 ## Prior art
 
-_not recorded_
+None found.

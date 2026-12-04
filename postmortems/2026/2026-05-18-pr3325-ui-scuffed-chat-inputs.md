@@ -16,7 +16,7 @@ paths:
   - "js/app/packages/ui/components/Button.tsx"
   - "js/app/packages/ui/components/Tooltip.tsx"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(ui) scuffed chat inputs
@@ -33,7 +33,7 @@ _not recorded_
 
 ## Fix
 
-_not recorded_
+`BaseInput.tsx` and `ComposeToolbar.tsx` update email send controls to use a paper-plane icon, and `BaseInput.tsx` uses the shared `Button`. `SoupChatInput.tsx` removes the separate background shortcut hint and its focus tracking.
 
 ## How it was found
 
@@ -41,8 +41,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

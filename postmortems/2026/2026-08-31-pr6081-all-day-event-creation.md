@@ -13,7 +13,7 @@ paths:
   - "apps/web/src/features/calendar/utils/fullcalendar-multi-day-selection.ts"
   - "apps/web/src/lib/core/component/VerticalScrollIndicators.tsx"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(calendar): all day event creation
@@ -22,18 +22,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+An all-day event creation preview could appear under existing events, and expanding the all-day row could push the calendar grid.
 
 ## Root cause
 
-_not recorded_
+The calendar's selection rendering and row sizing did not handle an all-day preview as a separately stacked chip in the grid.
 
 ## Fix
 
-- Fixes calendar event hover styling
-- Fixes all day new event previews showing under existing all day events
-- Updates the all day row to resize in height without pushing the rest of the calendar grid
-- Updates scroll indicators component to support color prop and update calendar to use proper color for scroll indicators
+Render all-day and month selections as preview chips with updated layering in `calendar.css` and `fullcalendar-multi-day-selection.ts`. Update all-day row sizing, event hover styling and calendar scroll indicator colors.
 
 ## How it was found
 
@@ -41,8 +38,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

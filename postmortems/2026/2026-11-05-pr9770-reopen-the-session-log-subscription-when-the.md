@@ -17,7 +17,7 @@ paths:
   - "crates/complete_graph/src/schema.rs"
   - "docs/agent-guide/ai-chat.md"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(agents): reopen the session log subscription when the server ends it
@@ -26,40 +26,24 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+An open agent session could stop receiving live events, leaving model or configuration changes waiting for a later log reread.
 
 ## Root cause
 
-Follow-up to #9310, which made an unconfirmed model or config change reread the log after 10 s and 60 s. Over the last week in production, `agent.session.confirm_control` settled by reread 3 times in 34 (plus one more that waited on its reread and then reached 18.5 s). That is not rare, so the live feed was dropping the runtime's answer.
-
-Traces of those sessions show the harness published the answer and DSS received it and fanned it out. The browser was no longer subscribed. Two things in the web watch cause this:
-
-- When the `agentSessionLogAppended` subscription ends with an error, `followAppended` refetches once and never subscribes again. The server ends it by design when a subscriber falls behind (a wake's `session/load` replay is a burst of runs). The transport also ends it on auth closes and Soup client swaps.
-- When the subscription ends *without* an error, nothing notices at all.
-
-Either way the open session hears nothing more until it is reopened, so a control answered after that only settles through the reread. In one affected tab, an earlier prompt's first text also arrived through a refetch, 88 s late.
-
-MACRO-4578
+`followAppended` refetched once after a subscription error without resubscribing and did not handle clean completion.
 
 ## Fix
 
-```
-before:  subscription ends ──> gap() ──> one refetch ──> (no live feed until reopened)
-after:   subscription ends ──> reopen (0s, then 1/3/10/30s while it keeps ending)
-                                 └─> gap() ──> refetch overlapping the new subscription
-```
+`agent-session/log.ts` reopens the subscription with bounded backoff and overlaps recovery reads. `confirm-session-control.ts` distinguishes a confirmation delivered during a reread from one delivered by the live feed.
 
 ## How it was found
 
-_not recorded_
+Production traces showed the harness publishing events after the browser had stopped following them.
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `apps/web/src/features/block-agent/context/confirm-session-control.test.ts`
-- `apps/web/src/lib/queries/agent-session/log.test.ts`
+`apps/web/src/lib/queries/agent-session/log.test.ts` and `apps/web/src/features/block-agent/context/confirm-session-control.test.ts` cover subscription recovery and confirmation attribution.
 
 ## Prior art
 
-_not recorded_
+- [#9310](https://github.com/macro-inc/macro/pull/9310): Added the fallback rereads that exposed the missing live events.

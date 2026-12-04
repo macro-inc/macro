@@ -14,7 +14,7 @@ paths:
   - "apps/web/src/lib/core/util/dateSearch/useDateSearch.test.ts"
   - "apps/web/src/lib/core/util/dateSearch/useDateSearch.ts"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(reminders): add comprehensive shorthand support for date parsing
@@ -23,28 +23,24 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+In Remind me, shorthand such as “tmrw 8p” could leave the future-time hint instead of producing a reminder option.
 
 ## Root cause
 
-_not recorded_
+`parseTime.ts` required full meridiems and did not treat bare hours after date words as times. Tomorrow and weekday aliases were incomplete across the date parser and search presets.
 
 ## Fix
 
-Fixes the Remind me modal so shorthand inputs like `TMRW`, `tmrw 8`, and `tmrw 8p` resolve to a real future time instead of the empty-state hint.
+Accept short and compact time forms and recognize bare hours in date contexts. Add tomorrow and weekday aliases in the parser and presets, and score those keywords in `useDateSearch.ts`.
 
 ## How it was found
 
-_not recorded_
+Screenshots showed shorthand input leaving the modal in its empty state.
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `apps/web/src/features/reminders/components/email-reminder-form.test.tsx`
-- `apps/web/src/features/reminders/primitives/create-reminder-time-options.test.ts`
-- `apps/web/src/lib/core/util/dateSearch/useDateSearch.test.ts`
+`useDateSearch.test.ts`, `create-reminder-time-options.test.ts`, and `email-reminder-form.test.tsx` cover shorthand in parsing, options, and the email form.
 
 ## Prior art
 
-_not recorded_
+None found.

@@ -11,7 +11,7 @@ paths:
   - "rust/cloud-storage/email/src/outbound/email_pg_repo/dynamic/query.rs"
   - "rust/cloud-storage/email/src/outbound/email_pg_repo/dynamic/tests.rs"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(soup): email dynamic query safety
@@ -24,13 +24,11 @@ _not recorded_
 
 ## Root cause
 
-_not recorded_
+`build_message_email_filter` in `email_pg_repo/dynamic.rs` interpolated email filter values into SQL.
 
 ## Fix
 
-Bind params for requests.
-
-Refactor dynamic.rs into different files
+Split the dynamic email query code into modules and represent conditions with `SqlFragment`. Pass request values through bind parameters when adding fragments to `QueryBuilder`.
 
 ## How it was found
 
@@ -38,10 +36,8 @@ _not recorded_
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `rust/cloud-storage/email/src/outbound/email_pg_repo/dynamic/tests.rs`
+Update `email/src/outbound/email_pg_repo/dynamic/tests.rs` for the parameterized query builder.
 
 ## Prior art
 
-_not recorded_
+- [#1654](https://github.com/macro-inc/macro/pull/1654): It changed dynamic email query construction for Soup.

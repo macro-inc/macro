@@ -12,7 +12,7 @@ paths:
   - "apps/web/src/features/projects/project-unavailable.tsx"
   - "docs/agent-guide/tasks.md"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(projects): offer Request access on a project without access
@@ -21,17 +21,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+A viewer without project access saw Project unavailable and Try again, with no request action.
 
 ## Root cause
 
-_not recorded_
+The project detail error state did not consult the access-request state used by denied document routes.
 
 ## Fix
 
-Opening a project without access showed only "Project unavailable" and Try again, while documents offer Request access. When the project read fails, the detail view now loads the project's access-request state and, for a live project the viewer has no access to, shows the same denied view documents use (`AccessDenied`, now shared with `DocumentAccessDenied`); a deleted project, whose request state 404s, keeps the unavailable notice. A granted request reloads the project in place, falling back to the notice if that reload still fails, and Try again retries both the project and its request state.
-
-The shared sharing source still serves state cached before an access change, so losing access while a project is open can briefly show the notice or a stale grants error; that source backs every entity's Share flow and is left to a separate change.
+The detail view uses `project-unavailable.tsx` to load sharing state and offer a request for a live project with denied access. Deleted projects retain the retry state.
 
 ## How it was found
 
@@ -39,10 +37,8 @@ _not recorded_
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `apps/web/src/features/projects/project-unavailable.test.tsx`
+`projects/project-unavailable.test.tsx` checks the denied-project view.
 
 ## Prior art
 
-_not recorded_
+None found.

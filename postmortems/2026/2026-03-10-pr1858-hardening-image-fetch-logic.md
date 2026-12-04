@@ -11,7 +11,7 @@ paths:
   - "rust/cloud-storage/image_proxy_service/src/api/proxy/test.rs"
   - "rust/cloud-storage/image_proxy_service/src/main.rs"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(image_proxy_service): Hardening image fetch logic
@@ -24,11 +24,11 @@ _not recorded_
 
 ## Root cause
 
-_not recorded_
+The image proxy used string-prefix URL checks and relied on the response's declared length for its size cap.
 
 ## Fix
 
-Hardens the image proxy endpoint against security and reliability issues.
+`image_proxy_service/src/api/proxy/mod.rs` parses HTTP and HTTPS URLs, checks resolved destination addresses, and caps bytes as the upstream response streams in. `src/main.rs` configures an upstream request timeout.
 
 ## How it was found
 
@@ -36,10 +36,8 @@ _not recorded_
 
 ## Prevention
 
-- URL validation (scheme enforcement, fragment stripping, invalid input)
-- `is_private_ip` coverage for loopback, private ranges, link-local, unspecified, broadcast, IPv6-mapped IPv4, and public IPs
-- `assert_not_internal` integration tests for loopback, AWS metadata endpoint, and public domains
+`rust/cloud-storage/image_proxy_service/src/api/proxy/test.rs` covers accepted URL schemes, malformed URLs, fragment stripping, and internal-address classification.
 
 ## Prior art
 
-_not recorded_
+None found.

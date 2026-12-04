@@ -12,7 +12,7 @@ paths:
   - "apps/web/src/lib/fullcalendar-solid/FullCalendar.test.tsx"
   - "docs/agent-guide/calendar.md"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(calendar): align weekday headers with local event dates
@@ -21,18 +21,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Calendar month weekday headers could shift back a day in negative UTC offsets, placing dates and events under the wrong weekday labels.
 
 ## Root cause
 
-Month headers formatted FullCalendar's synthetic UTC weekday markers as local dates. In negative UTC offsets, every label moved back one day: Thursday dates and events appeared under Wednesday, and a Sunday-first month began with a Saturday label. The underlying event dates and week-start ranges were already correct.
+The grid formatted FullCalendar's synthetic UTC weekday markers as local dates.
 
 ## Fix
 
-- Use FullCalendar's shared date formatter for weekday and day labels, with the interface locale and the existing Sunday-zero week-start setting.
-- Preserve local date arithmetic instead of shifting events or applying a second week-start offset.
-- Cover Month, Week, Day, Three Day, Agenda, and the mini calendar across both supported week starts, month boundaries, DST transitions, negative and positive UTC offsets, and interface-language changes.
-- Document the UTC-marker boundary in the calendar guidance.
+In `CalendarGrid.tsx`, weekday headers use FullCalendar's own date formatter and existing week-start setting. Date arithmetic remains local for the range and event columns.
 
 ## How it was found
 
@@ -40,11 +37,8 @@ _not recorded_
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `apps/web/src/features/calendar/core/page-range.test.ts`
-- `apps/web/src/lib/fullcalendar-solid/FullCalendar.test.tsx`
+`calendar/core/page-range.test.ts` and `fullcalendar-solid/FullCalendar.test.tsx` cover week starts, time zones, DST, and labels across views.
 
 ## Prior art
 
-_not recorded_
+None found.

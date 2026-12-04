@@ -7,7 +7,7 @@ crates: []
 paths:
   - "js/app/packages/app/component/auth/LoginOptions.tsx"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(login): login button options cleanup, better hitbox
@@ -16,15 +16,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Clicking some of the visible login option row did not start sign-in.
 
 ## Root cause
 
-_not recorded_
+`LoginOptions` styled outer rows as clickable but placed the click handlers on nested elements.
 
 ## Fix
 
-https://github.com/user-attachments/assets/e41c177c-5811-44f2-8a75-843fc424df32
+`LoginOptions.tsx` renders the choices through `LoginOption`, which attaches the handler to the full padded row. The icon, label, and surrounding padding share the same click target.
 
 ## How it was found
 
@@ -32,8 +32,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

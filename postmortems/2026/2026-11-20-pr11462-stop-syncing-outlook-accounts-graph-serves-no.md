@@ -97,7 +97,7 @@ paths:
   - "services/email_service/src/outbound/mailbox_init/test.rs"
   - "static_assets/schema.graphql"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(email): stop syncing Outlook accounts Graph serves no mailbox for
@@ -106,19 +106,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+An Outlook account without an available mailbox could show Syncing indefinitely while the service repeatedly retried mailbox calls.
 
 ## Root cause
 
-When Microsoft serves no mailbox for an Outlook account (no Exchange Online licence, an inactive or deleted mailbox, one hosted on premises), Graph answers 404 to every mailbox call: the folders, categories, contact folders and subscription creation. Sync treated each answer as an ordinary failure of that one unit of work and retried it on its own backoff, so such a link kept every Outlook loop busy around the clock: folder discovery every 5 minutes, subscription upkeep, settings, contacts, a steady stream of refused Graph requests for an account that cannot sync. Its owner saw the inbox as "Syncing…" forever, with nothing saying why.
+Folder, subscription, settings, and contact loops treated provider 404s as independent retryable failures.
 
 ## Fix
 
-- **Detection.** Folder discovery now reads the well-known Inbox first (`OutlookApiClientRepository::folders`). Every mailbox has an Inbox, so a 404 there means the account has no mailbox Graph serves. `folders` returns it as `MailFolderCatalog::NoMailbox` with Graph's error code, a typed result like `ContactFolderCatalog`, not a new `EmailApiError` variant. Any other failure at the Inbox, 5xx included, stays the provider error it was and is retried as before.
-- **The mark.** Discovery records it on the link (`email_links.mailbox_unavailable_at`, a new nullable column). Every Outlook claim except the folder catalog's skips a marked link (`l.mailbox_unavailable_at IS NULL`, beside the existing `needs_reauth` filters): folder streams, message reads, contacts and photos, drafts, commands, settings and subscription upkeep.
-- **The probe.** Discovery stays claimed and looks again after waiting as long as the link has been marked: 30 s at first, at most 12 h, the subscription renewal cadence. Probes double apart without a counter column.
-- **Clearing.** The catalog commit that finds the mailbox clears the mark. It also makes the link's folder and contacts streams, settings work and subscription upkeep due at once, with the upkeep's failure count reset and its revision bumped, so an upkeep run that held its lease meanwhile can't put its old wait back. A reconnect clears the mark too. When it keeps the same grant, which starts no new generation, it also makes that work and discovery due in its own transaction.
-- **Settings.** The inbox's sync status is the new `MAILBOX_UNAVAILABLE` (REST `SyncStatus`, GraphQL `GraphqlEmailSyncStatus`, the domain's `EmailSyncStatus`), ranked after `NEEDS_REAUTH`. Settings › Email shows "No Outlook mailbox for this account" in the failure colour, and the Integrations row asks for attention, as for reauthorization. Reconnect stays for reauthorization only: reconnecting cannot give the account a mailbox.
+Folder discovery checks the well-known Inbox and records `mailbox_unavailable_at` when the mailbox is unavailable. Other sync work pauses while discovery probes with backoff, and Settings displays `MAILBOX_UNAVAILABLE`.
 
 ## How it was found
 
@@ -126,8 +122,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+`mailbox_pg/test/no_mailbox.rs`, `mailbox_init/test.rs`, and Outlook emulator `test/faults.rs` cover unavailable mailbox handling.
 
 ## Prior art
 
-_not recorded_
+None found.

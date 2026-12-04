@@ -27,7 +27,7 @@ paths:
   - "crates/calendar_events/src/inbound/toolset/test.rs"
   - "crates/calendar_events/src/inbound/toolset/update_calendar_event.rs"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(calendar): reachable events from AI tools, and copyable event links
@@ -36,15 +36,21 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Calendar events produced by AI tools were hard to open, and copied event links from the
+inbox or preview could fail to navigate.
 
 ## Root cause
 
-_not recorded_
+Event rows and toasts lacked open actions. The inbox used the generic single-entity
+route for a calendar event, even though calendar navigation targets the singleton
+calendar.
 
 ## Fix
 
-Calendar events returned by the AI tools are now reachable: the event row on a create/update tool card opens the calendar, and the created-event toast gets an Open action. Copying an event produces a working link everywhere — the preview card and inbox rows wrote plain text (and rows wrote `/app/calendar_event/<id>`, which routes nowhere), so both now write the singleton calendar's deep link with the mention flavor behind it, matching what the calendar grid already did. `UpdateCalendarEvent` also gains `reminders` and `rsvp`, the last two things the calendar UI can change through the API that the tool could not.
+`apps/web/src/features/block-calendar/copy-event-mention.ts` builds the calendar deep
+link and clipboard mention. The inbox and preview use that path, and the AI tool cards
+and creation toast open the event in the calendar. The update tool also accepts
+reminders and RSVP.
 
 ## How it was found
 
@@ -52,11 +58,10 @@ _not recorded_
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `apps/web/src/features/block-calendar/copy-event-mention.test.ts`
-- `apps/web/src/lib/core/component/AI/component/tool/calendar/open-tool-event.test.ts`
+`apps/web/src/features/block-calendar/copy-event-mention.test.ts` covers copying events,
+the calendar `open-tool-event.test.ts` covers tool navigation, and
+`crates/calendar_events/src/inbound/toolset/test.rs` adds update-tool coverage.
 
 ## Prior art
 
-_not recorded_
+- [#5728](https://github.com/macro-inc/macro/pull/5728): Also corrects how tool updates target calendar event occurrences.

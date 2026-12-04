@@ -16,7 +16,7 @@ paths:
   - "crates/email_db_client/src/messages/delete.rs"
   - "services/email_service/src/pubsub/inbox_sync/operations/delete_message.rs"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(email): stop bulk Gmail deletes from queuing on one CRM cleanup row
@@ -25,31 +25,24 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Bulk Gmail deletes sharing contacts could serialize and deadlock. A 300-delete local benchmark took about 300 seconds and recorded 640 deadlocks.
 
 ## Root cause
 
-When a Gmail mailbox permanently deletes many messages, inbox sync runs one delete transaction per message. Since #8386, each transaction upserted the message's `crm_cleanup_candidates` `(link_id, contact_email)` rows first and held those row locks through the message delete and the thread recompute. Deletes of mail that shares a contact, such as a bulk delete of one sender's mail, then ran one at a time and deadlocked with each other. In production, about 120 Postgres connections waited on these locks, deletes took up to two minutes, and the upsert failed with `deadlock detected` 237 times in under two hours.
-
-A local benchmark of 300 concurrent deletes for one mailbox (120 workers, ~3 ms round trips) reproduces this on `main`: about 300 s and 640 deadlocks. With this change it takes 1.3 s with none.
-
-MACRO-4547
+Each message transaction locked CRM cleanup candidate rows before deleting the message and recomputing the thread. Candidate lock order could differ between transactions.
 
 ## Fix
 
-- `delete_message` (inbox sync) upserts the candidates as the last statement before commit, still in the same transaction, so a delete holds a candidate row only while it commits.
-- `insert_candidates` writes rows in email order, so deletes that share contacts lock them in the same order.
-- `delete_message_in_thread` locks the thread row after deleting the message. The shared candidate row used to be what made deletes of the last messages in a thread wait for each other; without a thread lock, each could see the other's message and leave the emptied thread behind.
-- `reconcile_deferred_deletion` reads its recipients before the delete and upserts them last through `insert_candidates`, so every delete locks the message, then the thread, then candidate rows.
+Insert cleanup candidates last and order them consistently in `crm_cleanup/candidates.rs`. Lock the affected thread when recomputing or removing it, and use the same lock order for deferred deletes.
 
 ## How it was found
 
-_not recorded_
+A local concurrent-delete benchmark reproduced the lock contention and deadlocks.
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

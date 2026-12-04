@@ -12,7 +12,7 @@ paths:
   - "crates/macro_db_client/migrations/20261103174124_rename_relevant_documents_to_relevant_docs.sql"
   - "crates/system_properties/src/domain/model/constants/system_property_key.rs"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(tasks): shorten Relevant Documents label to Relevant Docs
@@ -21,17 +21,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+The task side panel's Add button for Relevant Documents did not align with the neighboring property controls.
 
 ## Root cause
 
-_not recorded_
+The system property's display name exceeded the available label column.
 
 ## Fix
 
-"Relevant Documents" was wider than the task side panel's label column, so its Add button sat out of line with Depends On and Subtasks. A migration renames the system property to "Relevant Docs", which fits the column; the Rust constant and the properties doc match it.
-
-Macro agent session: https://macro.com/app/agent/af2157d5-cb87-5455-9ea0-9602875bf895
+Rename the property to Relevant Docs in `20261103174124_rename_relevant_documents_to_relevant_docs.sql`. Update `system_property_key.rs` and the properties documentation to match.
 
 ## How it was found
 
@@ -39,8 +37,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

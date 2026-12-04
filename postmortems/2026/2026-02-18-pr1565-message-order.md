@@ -8,7 +8,7 @@ paths:
   - "rust/cloud-storage/document_cognition_service/src/api/stream/chat_message.rs"
   - "rust/cloud-storage/stream/src/domain/ext.rs"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix-message-order
@@ -25,7 +25,7 @@ _not recorded_
 
 ## Fix
 
-_not recorded_
+Route response streaming and persistence through `stream_and_save_message` in `document_cognition_service/src/api/stream/chat_message.rs`. Remove the caller's oneshot and separate save task. Update `StreamRepoExt::from_async_stream` to stop returning a join handle.
 
 ## How it was found
 
@@ -33,8 +33,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

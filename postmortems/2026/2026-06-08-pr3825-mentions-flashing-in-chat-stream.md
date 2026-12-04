@@ -9,7 +9,7 @@ paths:
   - "js/app/packages/queries/preview/index.ts"
   - "js/app/packages/queries/preview/preview.ts"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(ai): mentions flashing in chat stream
@@ -18,15 +18,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Mentions could flash while a chat response streamed.
 
 ## Root cause
 
-_not recorded_
+`LazyDecorator` in `StaticMarkdown.tsx` did not use cached item previews when deciding how to render mentions.
 
 ## Fix
 
-correctly use cached mentions in LazyDecorator
+`StaticMarkdown.tsx` consults cached preview data during lazy rendering. `queries/preview/preview.ts` exposes `getCachedItemPreview` for that lookup.
 
 ## How it was found
 
@@ -34,8 +34,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

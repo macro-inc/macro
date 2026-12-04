@@ -11,7 +11,7 @@ paths:
   - "rust/cloud-storage/model/src/document/file_type/mod.rs"
   - "rust/cloud-storage/scribe/src/document/types.rs"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix (ai): jpeg dss images fail
@@ -20,16 +20,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+JPEG attachments failed in AI requests.
 
 ## Root cause
 
-_not recorded_
+In `model/src/document/file_type/mod.rs`, `FileType::is_image` recognized `Jpg` but omitted the separate `Jpeg` variant. The attachment fetcher selected the image URL branch using that predicate.
 
 ## Fix
 
-- **remove unused**
-- **add jpeg to image + debug impl on attachment content**
+Add `FileType::Jpeg` to `is_image` so the fetcher returns an image URL for either JPEG extension. Remove the unused AI attachment helper and make the `Debug` implementation in `scribe/src/document/types.rs` report content lengths.
 
 ## How it was found
 
@@ -37,8 +36,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

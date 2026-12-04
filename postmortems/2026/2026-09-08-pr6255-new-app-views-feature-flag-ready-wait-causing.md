@@ -8,7 +8,7 @@ crates:
 paths:
   - "apps/web/src/components/app/split-layout/componentRegistry.tsx"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix: new app views feature flag ready wait causing infinite loading
@@ -17,15 +17,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+The app could keep showing a loading block while waiting for the new-views feature flag.
 
 ## Root cause
 
-_not recorded_
+The legacy-or-new registry in `componentRegistry.tsx` waited for flag readiness without a deadline.
 
 ## Fix
 
-Adds a timeout for the ready state and falls back to the legacy views
+The registry treats the flag as ready after five seconds. If the flag is still unavailable, it can render the legacy views.
 
 ## How it was found
 
@@ -33,8 +33,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

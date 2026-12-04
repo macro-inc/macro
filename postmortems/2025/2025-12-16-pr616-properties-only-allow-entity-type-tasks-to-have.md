@@ -16,7 +16,7 @@ paths:
   - "rust/cloud-storage/properties_service/src/api/properties/definitions/list.rs"
   - "rust/cloud-storage/properties_service/src/api/properties/entities/set.rs"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix [properties] - only allow entity type tasks to have parent and subtask properties
@@ -25,19 +25,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+The Add Properties modal offered Parent Task and Subtasks for non-task items, and the properties API accepted those assignments.
 
 ## Root cause
 
-_not recorded_
+The property definition list lacked an entity-type filter, and the entity property setter did not reject task-only definitions on other types.
 
 ## Fix
 
-fix [properties] - only allow entity type tasks to have parent and subtask properties
-
-- Backend rejects setting Parent Task/Subtasks properties on non-task entities (400 error)
-- New for_entity_type filter on list properties API hides inapplicable properties
-- Frontend passes entity type when fetching properties for "Add Properties" modal
+`SelectPropertyModal` passes the entity type through `usePropertySelection` to the new `for_entity_type` query parameter. The properties service applies the filter in `definitions/list.rs` and returns 400 for invalid assignments in `entities/set.rs`.
 
 ## How it was found
 
@@ -45,8 +41,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

@@ -9,7 +9,7 @@ paths:
   - "apps/web/src/features/projects/project-detail.tsx"
   - "docs/agent-guide/tasks.md"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(projects): offer Cmd+K Copy link and Copy ID on a project page
@@ -18,15 +18,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Cmd+K on a project page did not offer Copy link or Copy ID.
 
 ## Root cause
 
-_not recorded_
+`project-detail.tsx` did not register the shared entity commands for the open project.
 
 ## Fix
 
-A project page registered no entity commands, so Cmd+K listed no Copy link or Copy ID for the open project; they were only in its title menu. The project detail now registers them with `useBlockEntityCommands` on the split panel's hotkey scope while its Overview shows, as task and document pages do, so they are there as soon as the page opens; the Tasks section is left out because its task list registers the same command tokens for its rows there, and in Home the panel's scope is the preview's own (`PreviewFrame`), so Home's list keeps its keys. Copy link writes the same URL as the title menu's Copy Link, and the generic set also brings the tag and notification commands Home's project rows already offer.
+The project Overview registers commands with `useBlockEntityCommands` in its panel scope. The Tasks section keeps its row commands, and a Home preview uses its own scope.
 
 ## How it was found
 
@@ -34,8 +34,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

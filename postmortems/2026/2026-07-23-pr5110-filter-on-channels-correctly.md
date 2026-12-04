@@ -8,7 +8,7 @@ crates:
 paths:
   - "crates/search_service/src/api/search/channel.rs"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(search): filter on channels correctly
@@ -17,15 +17,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Channel search could ignore filters used to determine the matching channel set.
 
 ## Root cause
 
-_not recorded_
+`channel.rs` passed the request's `filters.channel_ids` directly to the search query.
 
 ## Fix
 
-_not recorded_
+The handler first resolves matching IDs with `simple_channel::filter_channels`. It returns an empty response for an empty set and searches only the resolved IDs otherwise.
 
 ## How it was found
 
@@ -33,8 +33,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

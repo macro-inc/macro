@@ -10,7 +10,7 @@ paths:
   - "js/app/packages/lexical-core/nodes/MediaNode.ts"
   - "js/app/packages/lexical-core/transformers/image.ts"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(md): fix image copy caused by unchecked nulls
@@ -19,15 +19,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Copying an image in the Markdown editor could fail when its size constraints contained null values.
 
 ## Root cause
 
-_not recorded_
+`MediaNode.ts` and the constrained-image transformer in `transformers/image.ts` treated only `undefined` as a missing dimension.
 
 ## Fix
 
-_not recorded_
+`MediaNode` now omits null dimensions, and `I_IMAGE_CONSTRAINED` treats either nullish value as absent and normalizes null on import. The Markdown image and video decorators also allow dragging and tint the loading overlay.
 
 ## How it was found
 
@@ -35,8 +35,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

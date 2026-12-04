@@ -11,7 +11,7 @@ paths:
   - "apps/web/src/lib/queries/email/send-queue.ts"
   - "apps/web/src/lib/queries/email/send-telemetry.ts"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(analytics): record email sends from the queued outbox
@@ -20,28 +20,24 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Email send analytics stopped recording events after sends moved to the outbox.
 
 ## Root cause
 
-`email_message_sent` hasn't fired since Oct 23. #8386 made every send go through the queued outbox, and the only `track` call lived in the old send mutation, which production no longer uses. So email sends drop out of engaged users, the Email area and send rates.
+The `email_message_sent` call lived in the old mutation that queued production sends bypassed.
 
 ## Fix
 
-- Count each send once where the outbox accepts it (`sendEmailQueued`). Compose, reply, universal input and any future surface go through there.
-- The event carries one flag, `isReply`. No content, subjects or addresses.
-- It fires when a send is accepted, not when it's delivered. Undo doesn't retract it, which matches the old behaviour. Send Later is not counted, as before.
+`send-queue.ts` records the event once when `sendEmailQueued` accepts a send. `send-telemetry.ts` sends the event with the reply indicator.
 
 ## How it was found
 
-_not recorded_
+The PR body records that the event stopped firing after the outbox rollout.
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `apps/web/src/lib/queries/email/send-queue.test.ts`
+`send-queue.test.ts` covers event emission for queued sends.
 
 ## Prior art
 
-_not recorded_
+- [#8386](https://github.com/macro-inc/macro/pull/8386): Moved send paths to the queued outbox.

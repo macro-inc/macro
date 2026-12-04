@@ -10,7 +10,7 @@ paths:
   - "rust/cloud-storage/model/src/document/file_type/tests.rs"
   - "rust/cloud-storage/model_file_type/src/lib.rs"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix: lower file association cardinality [TEMPORARY]
@@ -19,15 +19,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+File association cursors could hit the load balancer size limit. The reported cursor size was about 16 KB.
 
 ## Root cause
 
-_not recorded_
+Filter cursors expanded associations into individual file types, so large type lists inflated the serialized cursor.
 
 ## Fix
 
-brought cursor length from 16k to 2-3k because we were hitting the alb limit. the true fix is to not expand into file types in the cursor and use the association. that can come later though
+Reduce the supported association and extension lists in `model_file_type/src/lib.rs` and remove matching parser branches in `item_filters/src/ast/document.rs`. The PR body reports smaller cursors of about 2–3 KB.
 
 ## How it was found
 
@@ -35,11 +35,8 @@ _not recorded_
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `rust/cloud-storage/item_filters/src/ast/tests.rs`
-- `rust/cloud-storage/model/src/document/file_type/tests.rs`
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+- [#780](https://github.com/macro-inc/macro/pull/780): Earlier fix to the file-association cursor mechanism.

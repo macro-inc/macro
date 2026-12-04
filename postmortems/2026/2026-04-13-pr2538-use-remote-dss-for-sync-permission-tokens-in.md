@@ -8,7 +8,7 @@ paths:
   - "js/app/packages/core/constant/servers.ts"
   - "js/app/packages/service-clients/service-storage/client.ts"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(sync): use remote DSS for sync permission tokens in local dev
@@ -17,20 +17,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Markdown documents could fail to load in local development when document storage was local and sync was remote.
 
 ## Root cause
 
-_not recorded_
+The storage client requested sync permission tokens from local DSS, whose signing secret differed from remote sync. `selectLocalServers` also mutated the remote host map used for host selection.
 
 ## Fix
 
-- When running DSS locally against the remote sync service, markdown documents failed to load because permission tokens were signed with the local JWT secret which doesn't match the remote sync service's secret
-- Sync-related permission token requests now always route through the remote DSS when the sync service is remote, ensuring JWT signatures match
-- Added `SYNC_PERMISSION_TOKEN_DSS_HOST` constant that correctly resolves the remote DSS URL (working around `selectLocalServers()` mutating `serverHostRemote` in-place)
-
-
-🤖 Generated with [Claude Code](https://claude.com/claude-code)
+Copy the remote host map in `servers.ts` before applying local overrides and derive `SYNC_PERMISSION_TOKEN_DSS_HOST` from the selected sync host. Use that host for permission token requests in `service-storage/client.ts`.
 
 ## How it was found
 
@@ -38,8 +33,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

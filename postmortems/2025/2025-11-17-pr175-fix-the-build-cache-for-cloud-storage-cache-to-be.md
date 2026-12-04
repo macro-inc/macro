@@ -7,7 +7,7 @@ crates: []
 paths:
   - ".github/workflows/build-cloud-storage-cache.yml"
 severity: ci
-source: backfilled
+source: enriched
 ---
 
 # fix(ci): fix the build cache for cloud-storage-cache to be a different tag
@@ -20,11 +20,11 @@ _not recorded_
 
 ## Root cause
 
-_not recorded_
+In `.github/workflows/build-cloud-storage-cache.yml`, both the registry cache exporter and the published image wrote to the `latest` tag.
 
 ## Fix
 
-_not recorded_
+The workflow reads and writes BuildKit cache data under `buildcache`. The image continues to publish under `latest`, so the two outputs use separate registry references.
 
 ## How it was found
 
@@ -32,8 +32,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

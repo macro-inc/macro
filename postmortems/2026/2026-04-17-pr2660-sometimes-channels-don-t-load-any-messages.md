@@ -7,7 +7,7 @@ crates: []
 paths:
   - "js/app/packages/channel/Channel/create-target-message-controller.ts"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(channels): sometimes channels don't load any messages
@@ -16,15 +16,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Opening a channel sometimes loaded no messages.
 
 ## Root cause
 
-_not recorded_
+The restored-cache check in `create-target-message-controller.ts` relied on the first page's previous cursor and could miss a stale page parameter left by pagination.
 
 ## Fix
 
-_not recorded_
+In `clearStaleRestoredChannelData`, treat either a previous cursor or a non-null first page parameter as stale. Clear that restored cache so the channel can load from the latest page.
 
 ## How it was found
 
@@ -32,8 +32,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+- [#2447](https://github.com/macro-inc/macro/pull/2447): Earlier fix for the channel's initial scroll race.

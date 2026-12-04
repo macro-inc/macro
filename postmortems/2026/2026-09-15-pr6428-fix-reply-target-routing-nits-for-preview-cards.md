@@ -20,7 +20,7 @@ paths:
   - "docs/AGENT_GUIDE/documents.md"
   - "docs/AGENT_GUIDE/navigation.md"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(channel): fix reply target routing, nits for preview cards, disallow same block in preview and split
@@ -29,16 +29,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Reply targets could open another split within the same channel. A block could also be mounted in both its inline preview and a split.
 
 ## Root cause
 
-_not recorded_
+`ReplyTarget` unconditionally used the cross-channel hint when opening its link, and layout creation did not check for a managed instance already mounted in a preview.
 
 ## Fix
 
-- **chg to ask macro**
-- **fix(channel): fix reply target routing, nits for preview cards, disallow same block in preview and split**
+`ReplyTarget.tsx` checks the current block and channel. `PreviewPanel.tsx` reuses matching instances, and `layoutManager.ts` checks mount state through the orchestrator before opening a duplicate. `DocumentPreview.tsx` also uses a blocking dropdown backdrop.
 
 ## How it was found
 
@@ -46,13 +45,8 @@ _not recorded_
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `apps/web/src/components/app/split-layout/tests/layoutManager.test.ts`
-- `apps/web/src/components/app/split-layout/tests/layoutUrlSync.test.ts`
-- `apps/web/src/components/app/split-layout/tests/splitFocusTracker.test.ts`
-- `apps/web/src/lib/core/orchestrator.test.tsx`
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

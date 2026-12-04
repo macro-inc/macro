@@ -7,7 +7,7 @@ crates: []
 paths:
   - "js/app/packages/app/component/next-soup/filters/query-filters.ts"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(soup): missing call exclusion query filters
@@ -16,15 +16,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Call entities could appear in list presets that were meant to exclude them.
 
 ## Root cause
 
-_not recorded_
+`QUERY_FILTERS` omitted call exclusions in several preset definitions.
 
 ## Fix
 
-_not recorded_
+`query-filters.ts` adds `call_filters: { channel_ids: EXCLUDE }` to the affected presets. Their queries now request call exclusion explicitly.
 
 ## How it was found
 
@@ -32,8 +32,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

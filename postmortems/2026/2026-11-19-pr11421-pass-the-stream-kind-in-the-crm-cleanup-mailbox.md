@@ -8,7 +8,7 @@ crates:
 paths:
   - "crates/email/src/outbound/mailbox_pg/test/crm_cleanup.rs"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(email): pass the stream kind in the CRM cleanup mailbox test
@@ -17,24 +17,24 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+The email crate's tests failed to compile after merging main.
 
 ## Root cause
 
-_not recorded_
+`claim_stream` gained a stream-kind argument, but the CRM cleanup test still passed only the lease ID.
 
 ## Fix
 
-The Outlook live pass change gave `claim_stream` a stream kind argument, and a CRM cleanup test that merged the same evening still called it with the lease id alone, so the email crate's tests stopped compiling on main and every pull request's test job fails on its merge with main. The test now claims a `MailFolder` stream, as the other mailbox tests do.
+`mailbox_pg/test/crm_cleanup.rs` passes `StreamKind::MailFolder`. The test matches the updated signature and claims the intended stream.
 
 ## How it was found
 
-_not recorded_
+The email test build caught the arity mismatch.
 
 ## Prevention
 
-_not recorded_
+`crates/email/src/outbound/mailbox_pg/test/crm_cleanup.rs` updates the existing cleanup test.
 
 ## Prior art
 
-_not recorded_
+- [#11378](https://github.com/macro-inc/macro/pull/11378): Added the affected CRM cleanup test.

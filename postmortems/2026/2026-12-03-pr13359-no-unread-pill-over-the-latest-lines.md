@@ -13,7 +13,7 @@ paths:
   - "apps/web/src/features/channel/Channel/tests/unread-thread-navigation.test.ts"
   - "apps/web/src/features/channel/Channel/unread-thread-navigation.ts"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(channel): no unread pill over the latest lines
@@ -22,18 +22,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+At the bottom of a DM, an unread pill could point down at nothing and cover the latest message.
 
 ## Root cause
 
-In a DM scrolled to the bottom, the channel's **Unread notification** pill (`UnreadNotificationsOverlay`, the channel's own unread navigation, not the teammate notifications) floated over the last message, just above the composer. A thread disclosure counts as below once its bottom edge passes the composer's edge, so one sitting a pixel past it at the very bottom made the pill point down at nothing, over the conversation's last lines.
+The unread thread geometry treated disclosure content extending slightly below the composer as a below-viewport target even at the end of the timeline.
 
 ## Fix
 
-- Scrolled to the latest with nothing newer to load, nothing is below: the pill never points down there (`unreadNotificationChip`, new `atLatest`, from the thread list's `isNearBottom` and the timeline having no newer page). Pointing up still works.
-- While the pill points down, the thread list reserves its room at the end (`BELOW_PILL_RESERVE_PX` added to the list's end inset), so it sits below the last line instead of over it.
-
-Tests: a unit case for `atLatest`; the unread navigation test now checks that a disclosure behind the composer shows no pill at the bottom and does once scrolled up.
+Suppress downward pills when the list is near bottom and there is no newer page. Reserve end inset space in `Channel.tsx` while a valid downward pill is visible.
 
 ## How it was found
 
@@ -41,11 +38,8 @@ _not recorded_
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `apps/web/src/features/channel/Channel/tests/create-channel-unread-navigation.test.tsx`
-- `apps/web/src/features/channel/Channel/tests/unread-thread-navigation.test.ts`
+`apps/web/src/features/channel/Channel/tests/unread-thread-navigation.test.ts` and `create-channel-unread-navigation.test.tsx` cover latest-state direction and navigation.
 
 ## Prior art
 
-_not recorded_
+- [#7827](https://github.com/macro-inc/macro/pull/7827): It changed the channel's unread notification pill.

@@ -31,7 +31,7 @@ paths:
   - "docs/agent-guide/channels.md"
   - "docs/agent-guide/documents.md"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(channels): say which day a message was sent on
@@ -40,32 +40,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Thread messages displayed a clock time without a day, making activity across multiple days look like one conversation on a single day.
 
 ## Root cause
 
-A message only said what time it was sent, not which day. The timeline has a line between days, but threads don't, so a thread that ran for two weeks read like one afternoon: `3:02 PM`, `10:23 AM`, `10:27 AM`, `11:58 PM`.
+Timestamp components chose their own display formats, and threads had no date separators.
 
 ## Fix
 
-Every message now says its day:
-
-| Sent | Shows |
-| --- | --- |
-| Today | `2:33 PM` |
-| Yesterday | `Yesterday at 11:47 PM` |
-| Earlier | `11/6/26, 2:33 PM` |
-
-- The date order and the 12 or 24-hour clock are the browser's own: the last one is `06.11.26, 14:33` in German.
-- It applies wherever a message shows its time: the timeline, thread replies, the toolbar over a grouped message, system rows, standalone threads, comments, call chat, and external chat. The `format` and `compact` props that let each place pick its own are gone.
-- Hovering a time shows the whole date, in the shared tooltip instead of a native `title`.
-- Times and day lines move on at midnight while the app stays open (`useCurrentDay`).
-- The day lines stay. They say Yesterday now, and the same weekday last week is named by its date: it could be named by the weekday today has.
-- A message no longer joins the previous one's group across midnight, because a grouped message shows no time. In a standalone thread preview that counts as a new group.
-
-Routines use the same day names for past runs and keep their words; only the last-week fix reaches them.
-
-Created with Claude Opus 5.5 in Claude Code.
+Use a shared message timestamp format with relative-day context and full-date tooltips. Refresh day labels at midnight and stop grouping messages across a day boundary.
 
 ## How it was found
 
@@ -73,12 +56,8 @@ _not recorded_
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `apps/web/src/features/channel/Channel/tests/message-grouping-meta.test.ts`
-- `apps/web/src/features/channel/components/tests/message-time.test.tsx`
-- `apps/web/src/lib/core/tests/message-time.test.ts`
+Cover dates and grouping in `message-time.test.ts`, `message-time.test.tsx`, and `message-grouping-meta.test.ts`.
 
 ## Prior art
 
-_not recorded_
+None found.

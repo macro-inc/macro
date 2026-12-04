@@ -27,7 +27,7 @@ paths:
   - "services/agent_harness_service/src/computers/claude.rs"
   - "services/agent_harness_service/src/computers/claude/test.rs"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(computers): say when a computer refuses the account, and show Retry trying
@@ -36,37 +36,24 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Guided computer setup gave a generic failure when the account was outside the rollout. Retry appeared to do nothing.
 
 ## Root cause
 
-When a computer's runtime refused the account with 403 (the account wasn't in the computers rollout yet), guided setup on Macro credits stopped on "Couldn't finish setting up" with no reason. Retry did send the Claude sign-out again, but it failed at once and the screen came back unchanged, so it looked like Retry did nothing. That second request is the repeated `claude-sign-out` in the traces. Connect Claude said only "Couldn't get a sign-in link from the computer."
+The harness returned an undifferentiated 403, and the sign-in flow mapped that refusal and unrelated failures to generic messages.
 
 ## Fix
 
-- The harness puts `code: rollout_disabled` on its rollout 403; a caller without manage rights still gets a bare 403. The Claude client maps the code to `ROLLOUT_DISABLED` on sign-in and sign-out, and a bare 403 stays `FORBIDDEN`.
-- `ROLLOUT_DISABLED` reads "Computers aren't available for this account yet." in guided setup's finish step, in the Claude sign-in alert, and in the switch-to-credits failure toasts. Before a link exists the sign-in offers Try again; after a code was pasted the sign-in still waits, so the same code can be pasted again.
-- `FORBIDDEN` reads "You can't change this computer. Ask a team owner or admin." with no Retry in guided setup and no action in the sign-in alert, since retrying can't grant the right.
-- Retry shows **Retrying…** and is disabled while its attempt runs, then shows the reason again or finishes setup.
-- The computers browser fixture can make Claude sign-out answer either 403. The computers and team-agents suites cover both refusals on both surfaces.
-- Unrelated test fix: the team-agents Members fixture now answers `POST /channels/get_or_create_dm`, which Message <name> calls since an earlier change; without it "the inviter hears when the agent is ready" fails on main and would block this PR's CI.
+The harness gives rollout denials a distinct code. The client and settings dialog explain rollout and permission failures, and surface the actual result of a retry.
 
 ## How it was found
 
-_not recorded_
+Traces showed the retry did issue another sign-out request, which the runtime refused immediately.
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `apps/web/src/features/settings/browser-test/team-agents/team-agents.browser.e2e.ts`
-- `apps/web/src/features/settings/computers/browser-test/buy-flow.browser.e2e.ts`
-- `apps/web/src/features/settings/computers/browser-test/stubs/claude.ts`
-- `apps/web/src/features/settings/computers/browser-test/stubs/fixture-state.ts`
-- `apps/web/src/features/settings/computers/core/claude-sign-in-failure.test.ts`
-- `apps/web/src/features/settings/computers/core/computer-display.test.ts`
-- `apps/web/src/lib/service-clients/service-agent-harness/computer-claude.test.ts`
+`services/agent_harness_service/src/computers/claude/test.rs` and the computers sign-in failure and browser tests cover the denial and UI response.
 
 ## Prior art
 
-_not recorded_
+None found.

@@ -78,7 +78,7 @@ paths:
   - "packages/collaboration/src/websocket/tests/websocket-auto-connect.test.ts"
   - "packages/collaboration/src/websocket/tests/websocket-test-utils.ts"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(auth): restore public document access with preview session discovery
@@ -87,19 +87,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+A fresh preview origin could skip validating a signed-in session. Opening a public document also needed to work without private account services.
 
 ## Root cause
 
-_not recorded_
+The preview shared development session cookies but could not see the host-only login hint. The startup gate treated the missing hint as a reason to skip identity checks.
 
 ## Fix
 
-Why:
-The login hint is host-only, while preview authentication uses shared HttpOnly dev cookies. Requiring that hint disabled every identity check on a fresh preview after #8296, prompting its revert in #8333.
-
-What:
-Restore the public viewer and authenticated account-service gates from #8296. Probe identity on preview origins without treating the hostname as authentication. Cover missing hints and rejected sessions, and document the preview verification flow.
+Preview origins probe identity without the hint and gate account services on confirmed authentication. Public Drive routes use the shared document viewer independently of those private services.
 
 ## How it was found
 
@@ -107,29 +103,9 @@ _not recorded_
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `apps/web/src/features/block-md/component/DocumentDiscussion.test.tsx`
-- `apps/web/src/features/channel/Input/tests/input-slots.test.tsx`
-- `apps/web/src/features/drive-view/route-views.test.tsx`
-- `apps/web/src/features/drive-view/views/signed-out-drive-workspace.test.tsx`
-- `apps/web/src/features/meetings/queries/meeting-teammates.test.ts`
-- `apps/web/src/features/notifications/tests/notification-source-auth.test.ts`
-- `apps/web/src/lib/core/auth/session-websockets.test.ts`
-- `apps/web/src/lib/core/component/AI/signal/globalAttachments.test.ts`
-- `apps/web/src/lib/core/component/TopBar/shareModal.test.tsx`
-- `apps/web/src/lib/core/context/channels.test.tsx`
-- `apps/web/src/lib/core/context/quickAccess/QuickAccessProvider.test.tsx`
-- `apps/web/src/lib/core/context/quickAccess/QuickAccessSource.test.ts`
-- `apps/web/src/lib/core/context/user-info-gate.test.ts`
-- `apps/web/src/lib/core/internal/BlockLoader.test.tsx`
-- `apps/web/src/lib/queries/auth/preview-user-info.test.tsx`
-- `apps/web/src/lib/queries/auth/user-info-gate.test.tsx`
-- `apps/web/src/lib/queries/email/link-selection.test.tsx`
-- `apps/web/src/lib/queries/email/link.test.tsx`
-- `apps/web/src/lib/queries/favorites/favorites.test.tsx`
-- `apps/web/src/lib/queries/favorites/graphql.test.tsx`
+`apps/web/src/features/drive-view/views/signed-out-drive-workspace.test.tsx` covers the public viewer and `apps/web/src/lib/core/auth/session-websockets.test.ts` checks authenticated WebSocket gating.
 
 ## Prior art
 
-_not recorded_
+- [#8296](https://github.com/macro-inc/macro/pull/8296): added public document loading without account services.
+- [#8333](https://github.com/macro-inc/macro/pull/8333): reverted that change after preview authentication regressed.

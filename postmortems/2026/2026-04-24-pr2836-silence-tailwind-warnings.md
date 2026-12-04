@@ -38,7 +38,7 @@ paths:
   - "js/app/tsconfig.json"
   - "js/app/vitest.config.ts"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(ui): silence tailwind warnings
@@ -47,15 +47,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+The editor reported CSS warnings in Tailwind stylesheets.
 
 ## Root cause
 
-_not recorded_
+The CSS language-server configuration did not exclude the standard CSS checker for those styles.
 
 ## Fix
 
-_not recorded_
+Enable the Tailwind CSS language server and disable the standard VS Code CSS server for CSS in `js/.zed/settings.json`. The patch also relocates the theme package and updates consumers and the Biome path.
 
 ## How it was found
 
@@ -63,11 +63,8 @@ _not recorded_
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `js/app/packages/core/email/tests/email-rendering.pw.ts`
-- `js/app/packages/theme/utils/__tests__/themeValidation.test.ts`
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

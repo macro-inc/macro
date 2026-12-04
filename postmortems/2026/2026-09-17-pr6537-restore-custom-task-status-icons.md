@@ -9,7 +9,7 @@ paths:
   - "apps/web/src/features/next-soup/soup-view/views/tasks/TaskListHeader.tsx"
   - "apps/web/src/features/property/component/propertyValue/PropertyValueIcon.tsx"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(icons): restore custom task status icons
@@ -18,15 +18,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Task status appeared with generic icons in the task header and property controls.
 
 ## Root cause
 
-_not recorded_
+`TaskListHeader.tsx` and `PropertyValueIcon.tsx` imported generic Phosphor glyphs for task statuses.
 
 ## Fix
 
-_not recorded_
+The two components switch the relevant imports to the custom task status assets. The task sort header uses the same in-progress glyph as property values.
 
 ## How it was found
 
@@ -34,8 +34,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

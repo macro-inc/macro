@@ -9,7 +9,7 @@ paths:
   - "crates/email_api_client/src/outbound/gmail/convert/payload.rs"
   - "crates/email_api_client/src/outbound/gmail/convert/payload/test.rs"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(email): preserve UTF-8 in misdeclared Gmail bodies
@@ -18,17 +18,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Bullets and other characters appeared garbled in Gmail messages containing UTF-8 bytes labeled as a legacy single-byte charset.
 
 ## Root cause
 
-Some Gmail message parts contain valid UTF-8 bytes while declaring a legacy single-byte charset. The payload converter always trusted that declaration, so the UTF-8 bytes for a bullet were decoded as Windows-1252 and rendered as `â€¢`.
+The payload converter's `decode_part_text` trusted the single-byte declaration and decoded the UTF-8 bytes with that encoding.
 
 ## Fix
 
-- prefer valid UTF-8 body bytes over conflicting legacy single-byte charset declarations
-- retain declared charset decoding when the body is not valid UTF-8
-- add a regression test for Windows-1252-labeled HTML that previously rendered bullets as mojibake
+Prefer valid UTF-8 when the declared encoding is single-byte. In `payload.rs`, keep using the declared encoding for invalid UTF-8 and for supported multibyte encodings.
 
 ## How it was found
 
@@ -36,8 +34,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+Add `prefers_valid_utf8_over_a_misdeclared_single_byte_charset` in `email_api_client/src/outbound/gmail/convert/payload/test.rs` to check that the bullet survives parsing.
 
 ## Prior art
 
-_not recorded_
+None found.

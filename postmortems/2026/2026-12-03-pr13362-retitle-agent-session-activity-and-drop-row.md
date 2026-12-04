@@ -19,7 +19,7 @@ paths:
   - "packages/teammate/behavior/capabilities/about/context.ts"
   - "packages/teammate/behavior/index.ts"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(agents): retitle agent session activity and drop row counts and live dot
@@ -28,31 +28,24 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+The agent activity side panel showed a step count, expand affordance, and Live indicator; the teammate package also referenced a removed schedule-name list.
 
 ## Root cause
 
-The agent session side panel's activity section should read as agent activity and show less chrome per row.
+The activity row and section retained their expandable timeline state, and the teammate about context passed the stale list.
 
 ## Fix
 
-Retitle the section "Agent Activity (N)", drop each row's step count and the timeline it opened (rows keep icon, title, latest step like "Edited (x3)", and time), and remove the pulsing Live indicator. Also unbreaks the teammate package on main, whose about context still passed a removed schedule-name list, by filtering on the schedules' `internal` mark.
+`agent-activity-section.tsx` uses the Agent Activity title and removes the Live indicator. `activity-row.tsx` drops the expandable timeline, and teammate schedule filtering uses the `internal` marker.
 
 ## How it was found
 
-_not recorded_
+The activity panel was inspected in a shipped screenshot and the feature browser harness.
 
 ## Prevention
 
-Updated the section's unit tests (title, no per-row expander) and its Playwright browser test, both passing on desktop and mobile; `bun run check` passes in packages/teammate and packages/starter-agent. Before/after screenshots from the feature's browser-test harness, desktop and phone, light and dark, are below.
-
-| | Before | After |
-| --- | --- | --- |
-| Desktop, light |  |  |
-| Desktop, dark |  |  |
-| Phone, light |  |  |
-| Phone, dark |  |  |
+`agent-activity-section.test.tsx` updates the title and row expansion expectations.
 
 ## Prior art
 
-_not recorded_
+- [#13281](https://github.com/macro-inc/macro/pull/13281): Filtered internal schedules from agent status presentation.

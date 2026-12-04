@@ -11,7 +11,7 @@ paths:
   - "packages/sdk/src/entities/tasks/task.ts"
   - "packages/sdk/tests/tasks.test.ts"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(sdk): refuse unknown task options and name the expected keys
@@ -20,18 +20,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+An agent's duplicate task search could fail when it provided create-task option names to `findSimilar`.
 
 ## Root cause
 
-Code-mode agents call `macro.tasks.findSimilar({ name, markdown })`, the shape `tasks.create` takes and the old direct tool used. `findSimilar` takes `{ title, body }`, so it dropped both keys and searched with no title. The call failed and the agent skipped its duplicate check before creating the task.
+The task SDK ignored unknown option keys and forwarded the resulting search without a title.
 
 ## Fix
 
-- `tasks.findSimilar` and `tasks.create` refuse unknown keys with `rejectUnknownOptions`. The error names the keys each takes, e.g. `tasks.findSimilar does not take \`name\`, \`markdown\`; its options are \`title\`, \`body\`.`
-- Both refuse a missing or blank title (`title` for `findSimilar`, `name` for `create`) before sending a request.
-- `findSimilar`'s doc says it takes `title` and `body`, not `create`'s `name` and `markdown`.
-- Behaviour change: a blank `name` used to create an untitled task, and a blank `title` used to search on nothing; both now throw before any request. A call with no options object throws a `MacroError` naming the expected shape instead of a `TypeError`.
+`task.ts` rejects unknown options for similarity search and creation and names the expected keys. Both methods validate their required title before sending requests.
 
 ## How it was found
 
@@ -39,10 +36,8 @@ _not recorded_
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `packages/sdk/tests/tasks.test.ts`
+`packages/sdk/tests/tasks.test.ts` covers valid similarity requests and option rejection.
 
 ## Prior art
 
-_not recorded_
+None found.

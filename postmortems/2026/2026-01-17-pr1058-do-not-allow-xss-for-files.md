@@ -7,7 +7,7 @@ crates: []
 paths:
   - "infra/stacks/static-file-service/distribution.ts"
 severity: internal
-source: backfilled
+source: enriched
 ---
 
 # fix(sfs): do not allow xss for files
@@ -20,11 +20,11 @@ _not recorded_
 
 ## Root cause
 
-_not recorded_
+The static file distribution lacked the restrictive Content Security Policy added by this fix.
 
 ## Fix
 
-_not recorded_
+`StaticFileCloudFront` in `infra/stacks/static-file-service/distribution.ts` sets a policy that blocks resources by default and permits inline styles and data images. The distribution overrides the origin policy.
 
 ## How it was found
 
@@ -32,8 +32,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

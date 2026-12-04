@@ -55,7 +55,7 @@ paths:
   - "packages/sdk/specs/storage.json"
   - "static_assets/schema.graphql"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(crm): list tasks linked through custom properties on a record
@@ -64,31 +64,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+A task linked through a custom entity property was missing from the associated CRM record's Tasks tab.
 
 ## Root cause
 
-A CRM record's Tasks tab lists the tasks associated with the record. It read the built-in Companies and Contacts properties and references only, so a task linked to a contact through a property someone had created themselves (an entity property named "Contact", say) showed its contact on the task and was missing from the contact's record.
-
-That look-alike property is easy to create by accident. The task composer keeps Companies and Contacts behind its Customer / Contact pill, so searching "contact" under Add property there offers only `Create property "contact"`.
+The CRM association query followed built-in Companies and Contacts fields and references only.
 
 ## Fix
 
-```
-record Tasks tab ── crmAssociation ──▶ Soup: authorize the record, expand a company to its contacts
-                                              │ company ids, contact ids
-                                              ▼  one statement, 15 s statement timeout
-                     property_edges(ids, custom_task_properties)
-                       ├─ Companies property       idx_ep_companies_value_gin
-                       ├─ Contacts property        idx_ep_contacts_value_gin
-                       ├─ database row cells       idx_ep_database_row_references_gin
-                       └─ task custom properties   idx_ep_crm_record_references_gin   ← new
-                                              │ entity ids
-                                              ▼
-                     each source query restricted to those ids, then its own access check
-```
-
-The new arm starts from each requested record and probes a new partial GIN index for values holding `{entity_type, entity_id}`. It keeps tasks only, and keeps a value only when its definition is a custom entity definition, one a team or a person owns. A company scope already passes the company and its contacts, so a task that names one of the company's contacts lists on the company, the same rule as the built-in properties.
+Add indexed lookup for custom task property links in `pg_soup_repo/crm_association.rs`. Refresh those task lists when custom links change, and suggest the built-in properties when creating similarly named fields.
 
 ## How it was found
 
@@ -96,15 +80,8 @@ _not recorded_
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `apps/web/src/features/block-md/component/InlineTaskProperties.test.tsx`
-- `apps/web/src/features/block-md/util/taskComposerProperties.test.ts`
-- `apps/web/src/features/property/utils/builtInSuggestion.test.ts`
-- `apps/web/src/features/tasks-view/queries/use-tasks-query.test.ts`
-- `apps/web/src/lib/queries/properties/entity.test.tsx`
-- `crates/soup/src/domain/service/tests/crm_association.rs`
+Added custom association coverage in `crm_association/test.rs` and `domain/service/tests/crm_association.rs`, and frontend property coverage.
 
 ## Prior art
 
-_not recorded_
+None found.

@@ -17,7 +17,7 @@ paths:
   - "docs/agent-guide/crm.md"
   - "docs/agent-guide/documents.md"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(discussion): land on a linked message that loads after the wait
@@ -26,31 +26,24 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+A linked Discussion message could highlight without scrolling into view when it loaded late.
 
 ## Root cause
 
-A link to a Discussion message gave up its scroll ten seconds after the link opened, whether or not the message had rendered by then. A Discussion that loaded slowly therefore showed the message highlighted but left the page where it was, even when the reader had touched nothing. On dev, a cold first open of a person's page on a phone took 12–30 s to load its Discussion; warm opens land in under 1.5 s.
+The scroll helper and host readiness waits started a deadline before the message or preceding layout existed.
 
 ## Fix
 
-- `scrollToRenderedTarget` waits for the message however long it takes to render. Its ten-second deadline now starts when the message first renders, and bounds only the landing: a smooth scroll that layout keeps interrupting.
-- The waits a host runs before the helper, for its own layout above the Discussion, no longer time out: `EntityDiscussion`'s `scrollReady` wait (a record's header and Pipelines cards, a document's editor) and the project discussion's wait for its description.
-- What ends a wait is unchanged: the reader scrolling, typing or pressing (`USER_SCROLL_EVENTS`), the message landing, or the view going away.
+Wait for rendering in `scrollToRenderedTarget` and start the deadline when the target appears. Remove readiness timeouts in the hosts while maintaining cancellation on user input or navigation.
 
 ## How it was found
 
-_not recorded_
+A cold mobile Discussion load in development reproduced the delay beyond the previous deadline.
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `apps/web/src/features/block-md/component/DocumentDiscussion.test.tsx`
-- `apps/web/src/features/projects/project-collaboration.test.tsx`
-- `apps/web/src/lib/core/messages/EntityConversation.test.tsx`
-- `apps/web/src/lib/core/messages/scroll-to-rendered-target.test.ts`
+Extend `scroll-to-rendered-target.test.ts`, `EntityConversation.test.tsx`, `DocumentDiscussion.test.tsx` and `project-collaboration.test.tsx` for late readiness.
 
 ## Prior art
 
-_not recorded_
+None found.

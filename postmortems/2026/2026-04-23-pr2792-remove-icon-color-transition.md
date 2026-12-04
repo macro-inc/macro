@@ -7,7 +7,7 @@ crates: []
 paths:
   - "js/app/packages/app/component/app-sidebar/sidebar.tsx"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(sidebar): remove icon color transition
@@ -24,7 +24,7 @@ _not recorded_
 
 ## Fix
 
-_not recorded_
+In `sidebar.tsx`, simplify the `SidebarActionButton` icon wrapper classes. Remove the conditional accent color and the CSS color transition.
 
 ## How it was found
 
@@ -32,8 +32,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

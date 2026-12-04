@@ -11,7 +11,7 @@ paths:
   - "apps/web/src/features/channel/Channel/ChannelLoading.tsx"
   - "docs/agent-guide/channels.md"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(channels): restore the Macro loading indicator
@@ -20,23 +20,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Channel loading displayed message-shaped skeletons in the middle of the viewport even when messages would appear elsewhere.
 
 ## Root cause
 
-The channel loading state displayed message-shaped skeletons in the middle of the viewport, where the eventual messages may not appear.
+In `ChannelLoading.tsx`, the loading fallback rendered simulated message geometry before the final positions were known.
 
 ## Fix
 
-- Restore the shared three-block Macro loading animation across channel loading boundaries.
-- Preserve the accessible loading status, mobile chrome insets, and message-target navigation gates.
-- Require skeleton placeholders to match the final content geometry and update the channel walkthrough.
-
-[Before/after browser proof](https://gab-dev.tail90e751.ts.net/channel-loader/) renders the actual shared channel fallback with app styles at phone size.
-
-| Before | After |
-| --- | --- |
-|  |  |
+Use the shared loading animation for channel fallback states. Keep the loading status and target positioning behavior.
 
 ## How it was found
 
@@ -44,8 +36,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+Record the skeleton geometry and loading spinner convention in `.agents/rules/web/ui.md`.
 
 ## Prior art
 
-_not recorded_
+None found.

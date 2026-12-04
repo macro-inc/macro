@@ -102,7 +102,7 @@ paths:
   - "services/agent_harness_service/src/routine_drafts.rs"
   - "services/agent_harness_service/src/scheduling.rs"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(routines): draft in a hidden agent session that checks its routine
@@ -111,76 +111,24 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Draft it could fail with HTTP 413 in large workspaces. Drafts with smaller requests could still miss named entities.
 
 ## Root cause
 
-**Draft it** on a new routine failed for people with large workspaces with
-"Couldn’t draft that routine. Please try again." The web composer posted the
-person's whole workspace (labels, tags, channels, projects, people, agents)
-with each draft, and the draft route refused bodies over axum's 2 MB limit
-with 413. When the body did fit, the drafter showed the model only the first
-60 items of each kind, so the channel a description named could be missing.
-A minimal hotfix already stopped the web from sending the workspace (#10074);
-this replaces how the drafter finds what the words name.
+The old composer sent the whole workspace with each request, while the drafter passed only a limited initial slice of each entity type to the model.
 
 ## Fix
 
-The draft runs in an ordinary hidden agent session of the in-process Macro
-agent, as the person, with its usual tools, on the model their Ask AI steps
-use (the web sends the plan's default, so the free plan drafts on the free
-model). It is the person's own session (source `user`, origin `requested`),
-hidden: a background session that notifies nobody and isn't a routine's run.
-
-The rules for writing a routine live in one place, the SDK's routines guide
-(`@agent` on `RoutineNamespace`), which every code-mode session reads when it
-sets up a routine in chat. It covers the following:
-
-1. find each item the request names with SDK search, paging and refining
-   until it finds the item whose name is exactly the one used, never one
-   that only contains it;
-2. watch items through the event filter's `entities` handles, never ids;
-3. create only what the routine needs to exist before it runs and uses by id
-   (a database "a new database called Bug log" asks for), nothing else;
-4. never do the routine's own work while setting it up ("every Monday make a
-   task" makes no task today);
-5. name cron weekdays (`MON`), since weekday numbers start at 1 = Sunday;
-6. check with `macro.routines.check` before creating.
-
-The drafter's prompt (the brief) embeds that same guide and adds only what is
-particular to drafting. The session can't ask the person, so it leaves out a
-name that matches nothing or several items, and the review shows the usual
-picker. It hands the routine back by checking it with `macro.routines.check`,
-which runs saving's checks and saves nothing, naming what it created, until
-the check passes.
-
-```
-drafts route (replica A)              session turn (any replica)
-  begin draft row (session id)
-  prepare + prompt hidden session ──►  search, create setup items, write
-                                       routine, macro.routines.check(...)
-                                          │  POST /scheduled-actions/check
-                                          ▼  (replica B)
-                                       code-mode invocation → session id
-                                       → keep check + created on the row
-  read turn status until it ends  ◄──  turn ends
-  (or 15 s after a passing check)
-  stop session, wait 2 s, read its agent activity (Created rows)
-
-_Truncated; see [the PR](https://github.com/macro-inc/macro/pull/10041)._
+The drafting route runs an unlisted agent session that can resolve named items with workspace tools and validate the proposed routine. The web routines flow stores the created-item details and shows them alongside the draft.
 
 ## How it was found
 
-_not recorded_
+The oversized draft requests hit Axum's body limit.
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `apps/web/src/features/routines/draft-storage.test.ts`
-- `apps/web/src/features/routines/queries/compose-routine.test.ts`
-- `apps/web/src/features/routines/queries/compose-step.test.ts`
+`scheduled_action/src/domain/drafts/test.rs` and `scheduled_action/src/inbound/draft_router/test.rs` cover the draft flow. `features/routines/draft-storage.test.ts` and `queries/compose-routine.test.ts` cover the web contract.
 
 ## Prior art
 
-_not recorded_
+- [#10074](https://github.com/macro-inc/macro/pull/10074): Hotfix that stopped including the full workspace in draft requests.

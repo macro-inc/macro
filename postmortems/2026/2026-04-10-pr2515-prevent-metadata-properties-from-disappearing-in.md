@@ -8,7 +8,7 @@ paths:
   - "js/app/packages/queries/properties/entity.ts"
   - "js/app/packages/queries/properties/keys.ts"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(properties): prevent metadata properties from disappearing in task view
@@ -17,17 +17,20 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Mentioning a task in a channel input could make Owner and timestamp properties disappear
+from the task sidebar.
 
 ## Root cause
 
-_not recorded_
+`PropertiesView` and `InlineTaskProperties` shared a query key despite using different
+values of `includeMetadata`. The inline refetch could overwrite the sidebar's
+metadata-bearing result.
 
 ## Fix
 
-- The entity properties query key did not include `includeMetadata`, so `PropertiesView` (`includeMetadata=true`) and `InlineTaskProperties` (`includeMetadata=false`) shared the same cache entry. When a task mention was inserted in a channel input, `InlineTaskProperties` triggered a refetch with `includeMetadata=false`, overwriting the cache and dropping metadata properties (Owner, Created At, Last Updated) from the task sidebar.
-- Include `includeMetadata` in the query key so both variants are cached independently. When omitted (for invalidation), the key acts as a prefix matching both variants.
-- Spread full entity data in optimistic updates to prevent field loss during soup cache merges.
+`js/app/packages/queries/properties/keys.ts` and `entity.ts` include `includeMetadata`
+in the fetch key while retaining a shared invalidation prefix. Optimistic updates also
+spread the full cached entity so unrelated fields survive.
 
 ## How it was found
 
@@ -35,12 +38,8 @@ _not recorded_
 
 ## Prevention
 
-- [ ] Open a task with properties panel visible (Owner, Created At, etc.)
-- [ ] Open the Channels split for that task
-- [ ] Insert the task as a mention in a channel input box
-- [ ] Verify Owner and other metadata properties remain visible in the task sidebar
-- [ ] Verify editing task properties (Status, Priority, Assignees) still works correctly with optimistic updates
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

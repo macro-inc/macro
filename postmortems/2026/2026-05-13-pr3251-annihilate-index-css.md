@@ -33,7 +33,7 @@ paths:
   - "js/app/packages/core/component/Toast/Toast.tsx"
   - "js/app/packages/theme/components/ThemeList.tsx"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(ui): annihilate index.css
@@ -50,7 +50,7 @@ _not recorded_
 
 ## Fix
 
-_not recorded_
+`js/app/packages/app/index.css` reduces its global utilities and declares inline Tailwind sources for dynamic classes. Callers such as `Launcher.tsx`, `SplitTabs.tsx`, and `SelectionRenderer.tsx` replace removed utilities with standard transitions, styles, and cursor values.
 
 ## How it was found
 
@@ -58,8 +58,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

@@ -15,7 +15,7 @@ paths:
   - "apps/web/src/lib/i18n/locales/en/calls.ts"
   - "docs/agent-guide/calls.md"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(calls): preserve session-scoped waiting-room outcomes
@@ -24,24 +24,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+A call waiting room could show an error from another session, lose an error after remount, or obscure a successful join.
 
 ## Root cause
 
-Follow up to #12507. Waiting-room failures could belong to a different
-session, disappear on remount, or obscure a successful join from another
-control.
+The waiting-room error and active media state were not consistently keyed to the selected call. Retry errors could outlive the attempted selection.
 
 ## Fix
 
-- Scope shared join failures to the selected session and restore them when
-  the same waiting room remounts.
-- Keep retry errors local to their attempted session and prefer the live
-  view once that selected session connects.
-- Keep another active session out of the selected waiting room's media.
-- Distinguish active-call conflicts and pending joins from ended sessions
-  and connection failures, without requesting replacement tokens.
-- Extend existing call regressions and update the call navigation guide.
+Associate persisted and local join failures with the call ID in `ChannelCallTab.tsx` and `use-call.ts`. Prefer connected media for the selected call and distinguish conflicts and pending joins from ended calls.
 
 ## How it was found
 
@@ -49,12 +40,8 @@ _not recorded_
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `apps/web/src/features/channel/Call/tests/call-lifecycle.test.ts`
-- `apps/web/src/features/channel/Call/tests/channel-call-auto-join.test.tsx`
-- `apps/web/src/features/channel/Call/tests/use-call.test.ts`
+Extend `call-lifecycle.test.ts`, `channel-call-auto-join.test.tsx`, and `use-call.test.ts`.
 
 ## Prior art
 
-_not recorded_
+- [#12507](https://github.com/macro-inc/macro/pull/12507): Introduced opening sidebar live calls in the waiting room.

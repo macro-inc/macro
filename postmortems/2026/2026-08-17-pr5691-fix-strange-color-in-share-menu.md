@@ -9,7 +9,7 @@ paths:
   - "apps/web/src/lib/core/component/ForwardToChannel.tsx"
   - "apps/web/src/lib/core/component/TopBar/ShareButton.tsx"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(colors): fix strange color in share menu
@@ -18,15 +18,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Share menu and channel forwarding controls displayed unintended background colors.
 
 ## Root cause
 
-_not recorded_
+The share panels in `ShareButton.tsx` and the forwarding control wrapper in `ForwardToChannel.tsx` lacked explicit background classes for their surfaces.
 
 ## Fix
 
-_not recorded_
+`ShareButton.tsx` uses `bg-dialog` for the affected panels. `ForwardToChannel.tsx` applies `bg-surface` to the control wrapper.
 
 ## How it was found
 
@@ -34,8 +34,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

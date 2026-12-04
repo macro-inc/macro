@@ -15,7 +15,7 @@ paths:
   - "docs/agent-guide/media/share-images/desktop.png"
   - "docs/agent-guide/media/share-images/mobile.png"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(sharing): remove paperclip from share composers
@@ -24,19 +24,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+The Share dialog displayed a paperclip beside its optional message.
 
 ## Root cause
 
-The Share dialog does not need a paperclip action beside its optional message. Images should remain attachable by pasting them into the message.
+`ForwardMessageComposer.tsx` rendered `Input.AttachFilesAction` for the shared composer.
 
 ## Fix
 
-- Remove the paperclip from the shared Share composer on desktop and mobile for every entity type.
-- Preserve image paste, file drop, upload guards, attachment previews, and removal.
-- Adapt existing upload tests to use clipboard paste and update the sharing guides.
-
-Composer fixture screenshots: [desktop](https://github.com/macro-inc/macro/blob/gab/agent-share-attachment-button/docs/agent-guide/media/share-images/desktop.png) · [phone](https://github.com/macro-inc/macro/blob/gab/agent-share-attachment-button/docs/agent-guide/media/share-images/mobile.png).
+The Share composer removes the attach action from its layout for desktop and mobile. Existing paste and drop handlers still accept images for the optional message.
 
 ## How it was found
 
@@ -44,11 +40,8 @@ _not recorded_
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `apps/web/src/lib/core/component/ForwardMessageComposer/browser-test/README.md`
-- `apps/web/src/lib/core/component/ForwardMessageComposer/browser-test/images.browser.e2e.ts`
+`apps/web/src/lib/core/component/ForwardMessageComposer/browser-test/images.browser.e2e.ts` exercises attachments through clipboard paste and drops.
 
 ## Prior art
 
-_not recorded_
+None found.

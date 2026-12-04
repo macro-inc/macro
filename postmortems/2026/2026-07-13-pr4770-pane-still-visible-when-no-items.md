@@ -8,7 +8,7 @@ crates:
 paths:
   - "apps/web/src/features/next-soup/soup-view/use-preview-pane-visibility.ts"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(inbox): pane still visible when no items
@@ -17,15 +17,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+The Inbox preview pane could stay visible when the list had no rows.
 
 ## Root cause
 
-_not recorded_
+`usePreviewPaneVisiblity` checked mobile state, split width, and preview state without checking the result count.
 
 ## Fix
 
-_not recorded_
+`use-preview-pane-visibility.ts` reads the list rows from the view. It now requires at least one row before showing the pane.
 
 ## How it was found
 
@@ -33,8 +33,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

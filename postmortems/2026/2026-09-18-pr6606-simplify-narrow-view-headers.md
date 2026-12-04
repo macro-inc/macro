@@ -9,7 +9,7 @@ paths:
   - "apps/web/src/features/email-view/components/EmailHeader.tsx"
   - "apps/web/src/features/tasks-view/components/TasksHeader.tsx"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(web): simplify narrow view headers
@@ -22,11 +22,11 @@ _not recorded_
 
 ## Root cause
 
-_not recorded_
+The narrow email and task headers each built their own dropdown-based controls.
 
 ## Fix
 
-_not recorded_
+`EmailHeader.tsx` and `TasksHeader.tsx` use `SidebarCreateButton` for their narrow headers. The two views share the same create control.
 
 ## How it was found
 
@@ -34,8 +34,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+- [#6482](https://github.com/macro-inc/macro/pull/6482): Adjusted responsive headers in the same views.

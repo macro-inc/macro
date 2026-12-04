@@ -21,7 +21,7 @@ paths:
   - "apps/web/src/features/command/queries/mobile-full-text-search.ts"
   - "docs/agent-guide/search.md"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(search): open phone Search on what its opener picked
@@ -30,30 +30,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Opening mobile Search from a selected tag or the universal input ignored the supplied query and filters.
 
 ## Root cause
 
-On a phone, opening Search from something that picks what to search ignored the pick. That covers a tag mention, a tag's **Filter by**, the tags card, and the universal input's search. Search opened on whatever the dock session held, or empty, while desktop opens it on the tag or the draft's query.
-
-Touch Search started its session from its own `mobileSearch.session` snapshot or from the open dock session. It never read the opener's `search.text` / `search.bindings` entry state or the `initialQuery` / `initialBindings` route params that desktop Search reads.
+Touch Search initialized from its saved snapshot or dock session without reading the opener's entry state or route parameters.
 
 ## Fix
 
-```
-opener ──► Search entry ──► snapshot? ── yes ──► restore it
-                                │
-                                no
-                                ▼
-                        opener text? ── yes ──► session(text, bindings, as a search)
-                                │
-                                no ──► open dock session, or empty
-```
-
-The phone session now carries the opener's bindings, as desktop's `search.bindings` does, and reads them with the same `searchQueryParts`:
-- bound tokens leave the service's text and go with the request as filters by id;
-- a bound token alone lists through the feed by id;
-- editing a bound token lets go of it (`searchBindingsIn`).
+Read the opener query and bindings when creating the mobile search entry and use them when there is no saved entry to restore. Pass bound operators through `universal-input-mode.ts`.
 
 ## How it was found
 
@@ -61,14 +46,8 @@ _not recorded_
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `apps/web/src/features/command/core/universal-input-mode.test.ts`
-- `apps/web/src/features/command/mobile/MobileSearchResults.test.tsx`
-- `apps/web/src/features/command/mobile/mobileSearchState.test.ts`
-- `apps/web/src/features/command/mobile/search-starters.test.ts`
-- `apps/web/src/features/command/queries/mobile-full-text-search.test.ts`
+`MobileSearchResults.test.tsx`, `mobileSearchState.test.ts`, and `search-starters.test.ts` cover mobile entry and starter behavior.
 
 ## Prior art
 
-_not recorded_
+None found.

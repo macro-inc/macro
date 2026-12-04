@@ -7,7 +7,7 @@ crates: []
 paths:
   - "rust/cloud-storage/authentication_service/src/api/webhooks/user/stripe_webhook.rs"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(stripe): webhook for new price id
@@ -16,15 +16,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+A subscription event with a new price ID was assigned the legacy fallback tier.
 
 ## Root cause
 
-_not recorded_
+`handle_customer_subscription_event` in `stripe_webhook.rs` matched only legacy price IDs and assigned `ProductTier::Haiku` to unmatched prices.
 
 ## Fix
 
-_not recorded_
+Replace the legacy price-to-tier match with `ProductTier::Opus`. Subscription events handled by this path now receive that tier.
 
 ## How it was found
 
@@ -32,8 +32,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

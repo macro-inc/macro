@@ -8,7 +8,7 @@ paths:
   - "js/app/packages/app/component/next-soup/create-sort-state.ts"
   - "js/app/packages/app/component/next-soup/soup-view/views/tasks/TaskListHeader.tsx"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(soup-task-view): add single click header logic
@@ -17,15 +17,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Clicking the active task table sort header did not toggle its direction.
 
 ## Root cause
 
-_not recorded_
+In `TaskListHeader.tsx`, each click called `setAll([id])`, and the sort state did not track a reversed comparator.
 
 ## Fix
 
-single-click-to-change-task-table-sort-order-macro-cA2C14DXGQujjqTK2DRTU
+The header now flips the direction when its field is active and selects the field when it is inactive. `create-sort-state.ts` tracks the reversed flag and applies it to the comparator, and the header reflects it in the arrow.
 
 ## How it was found
 
@@ -33,8 +33,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

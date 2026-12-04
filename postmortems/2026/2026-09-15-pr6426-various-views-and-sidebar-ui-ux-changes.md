@@ -30,7 +30,7 @@ paths:
   - "apps/web/src/features/tasks-view/components/TasksSidebar.tsx"
   - "docs/AGENT_GUIDE/channels.md"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(new-layout): various views and sidebar ui/ux changes
@@ -47,12 +47,7 @@ _not recorded_
 
 ## Fix
 
-- Removes split navigation from the header of each view
-- Adds sort controls for channels and dms
-- Updates slim rail for channels to not have separate sections for channels and dms
-- Unifies UI around expand/collapsing sections
-- Adds expand/collapse to the recent chats section
-- Adds timestamps to the chats and channel items
+The channels view adds independent sort controls and combines channels and direct messages in the slim rail. `AgentsSidebar.tsx` adds collapsible recent chats and timestamps, and `ViewShell.tsx` and `CollapsibleSection.tsx` update the shared view chrome.
 
 ## How it was found
 
@@ -60,8 +55,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

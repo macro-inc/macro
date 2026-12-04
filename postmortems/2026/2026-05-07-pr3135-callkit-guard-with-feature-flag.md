@@ -8,7 +8,7 @@ paths:
   - "js/app/packages/channel/Call/use-callkit.ts"
   - "js/app/packages/core/constant/featureFlags.ts"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix[callkit]: guard with feature flag
@@ -21,11 +21,11 @@ _not recorded_
 
 ## Root cause
 
-_not recorded_
+`use-callkit.ts` ran iOS CallKit registration without a feature toggle.
 
 ## Fix
 
-_not recorded_
+The setup and event-handler paths check `ENABLE_CALLKIT` before registering. `featureFlags.ts` defaults the flag to false.
 
 ## How it was found
 
@@ -33,8 +33,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

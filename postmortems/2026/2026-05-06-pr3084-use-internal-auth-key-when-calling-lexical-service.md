@@ -11,7 +11,7 @@ paths:
   - "rust/cloud-storage/search_processing_service/src/config.rs"
   - "rust/cloud-storage/search_processing_service/src/main.rs"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(sps): use internal_auth_key when calling lexical-service
@@ -24,11 +24,11 @@ _not recorded_
 
 ## Root cause
 
-_not recorded_
+Search processing had a separate sync-service authentication key wired into its stack and runtime configuration.
 
 ## Fix
 
-_not recorded_
+Search processing uses the internal authentication key for lexical service calls. Its `config.rs` and Pulumi stack remove the dedicated sync-service key wiring.
 
 ## How it was found
 
@@ -36,8 +36,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

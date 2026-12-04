@@ -7,7 +7,7 @@ crates: []
 paths:
   - "js/app/packages/app/component/next-soup/filters/filters.ts"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(soup): emailViews and importance
@@ -16,15 +16,15 @@ source: backfilled
 
 ## Symptom
 
-A regression was causing excessive pagination when fetching emails in some inboxes. The frontend was fetching emails for both `Inbox` and `Other` views simultaneously and filtering client-side, resulting in poor performance.
+Signal and Noise inboxes paginated through emails outside the active view, slowing loads in some inboxes.
 
 ## Root cause
 
-_not recorded_
+In `js/app/packages/app/component/next-soup/filters/filters.ts`, `buildDssFiltersRequest` requested the all-mail view for both filters. Filtering happened on the client after fetching.
 
 ## Fix
 
-Updates `Inbox` and `Other` macro views to use the `inbox` emailView and the new `importance` parameter introduced in #1316.
+Request the inbox email view for Signal and Noise, passing `importance: true` for Signal and `false` for Noise. Other views keep the all-mail request without an importance filter.
 
 ## How it was found
 
@@ -32,8 +32,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+- [#1316](https://github.com/macro-inc/macro/pull/1316): introduced the importance parameter used by the request.

@@ -22,7 +22,7 @@ paths:
   - "docs/agent-guide/documents.md"
   - "docs/agent-guide/navigation.md"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(mentions): separate CRM records from people
@@ -31,20 +31,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+CRM contacts appeared with users in the mention menu's People section.
 
 ## Root cause
 
-CRM contact records appeared alongside Macro users in People, obscuring the distinction between mentioning a person and linking a CRM record.
+The menu grouped contact records with people and kept companies as a separate mention source.
 
 ## Fix
 
-- Group contacts and companies under **Contacts & Companies**, leaving People for Macro users and groups.
-- Preserve contact links when a contact shares an email with a Macro user, and keep user-only and company-only pickers restricted.
-- Page company and contact results together and expose View all whenever another page is available.
-- Keep the mobile list and Macro-user pinning, with browser coverage for contact insertion and pagination.
-
-Desktop and phone captures use synthetic data:
+`MentionsMenu.tsx` and its controller use a CRM source for Contacts & Companies. The menu keeps CRM links distinct from matching user identities and pages contact and company results together.
 
 ## How it was found
 
@@ -52,15 +47,8 @@ _not recorded_
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `apps/web/src/features/channel/Input/browser-test/README.md`
-- `apps/web/src/features/channel/Input/browser-test/crm-mentions.browser.e2e.ts`
-- `apps/web/src/features/channel/Input/browser-test/mention-ranking.tsx`
-- `apps/web/src/lib/core/component/LexicalMarkdown/component/menu/MentionsMenu/MentionsMenu.test.tsx`
-- `apps/web/src/lib/core/component/LexicalMarkdown/component/menu/MentionsMenu/MentionsMenuController.test.ts`
-- `apps/web/src/lib/core/component/LexicalMarkdown/component/menu/MentionsMenu/utils/people-mentions.test.ts`
+`crm-mentions.browser.e2e.ts` covers contact insertion and paging, and the mention menu and controller tests update their source expectations.
 
 ## Prior art
 
-_not recorded_
+None found.

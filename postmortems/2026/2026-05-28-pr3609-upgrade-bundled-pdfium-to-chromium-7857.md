@@ -10,7 +10,7 @@ paths:
   - "rust/cloud-storage/search_processing_service/pdfium-lib/linux/libpdfium.so"
   - "rust/cloud-storage/search_processing_service/pdfium-lib/macos/libpdfium.dylib"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(search): upgrade bundled pdfium to chromium/7857
@@ -19,24 +19,24 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+PDF processing failed with a `DlSym` error at `Pdfium::bind_to_library`.
 
 ## Root cause
 
-_not recorded_
+The bundled PDFium libraries lacked `FPDFFormObj_RemoveObject`, which `pdfium-render` 0.8.28 requires during binding.
 
 ## Fix
 
-Refreshes the bundled PDFium binaries (Linux x64 + macOS arm64, used by `search_processing_service` and `document_text_extractor`) to bblanchon `chromium/7857`. The old binaries did not export `FPDFFormObj_RemoveObject`, which `pdfium-render` 0.8.28 requires, so every PDF was failing at `Pdfium::bind_to_library` with a `DlSym` error.
+The `pdfium-lib` folders in `document_text_extractor` and `search_processing_service` update the Linux and macOS binaries to Chromium build 7857. The updated libraries supply the required symbol.
 
 ## How it was found
 
-_not recorded_
+The binding failure surfaced as a `DlSym` error.
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

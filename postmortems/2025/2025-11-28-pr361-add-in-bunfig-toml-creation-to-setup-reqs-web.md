@@ -12,7 +12,7 @@ paths:
   - ".github/workflows/web-app-check-main.yml"
   - "js/app/.gitignore"
 severity: ci
-source: backfilled
+source: enriched
 ---
 
 # fix(ci): add in bunfig.toml creation to setup-reqs-web action
@@ -21,15 +21,19 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Web check and release jobs lacked the registry authentication needed by `bun install` to
+download private packages.
 
 ## Root cause
 
-_not recorded_
+The shared `.github/actions/setup-reqs-web/action.yml` action did not create the app's
+Bun registry configuration or accept a registry credential.
 
 ## Fix
 
-This PR adds in the generation of the `bunfig.toml` to the `setup-reqs-web` job so that when bun install is run the token is present to download private npm packages.
+The action now accepts the registry credential and writes a scoped registry entry to
+`js/app/bunfig.toml`. The affected workflows pass the credential and `js/app/.gitignore`
+excludes the generated file.
 
 ## How it was found
 
@@ -37,8 +41,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

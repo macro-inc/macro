@@ -29,7 +29,7 @@ paths:
   - "services/document_storage_service/src/api/graphql_soup.rs"
   - "services/document_storage_service/src/server.rs"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(email): open CRM-shared threads from the GraphQL thread lookup
@@ -38,60 +38,24 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Opening a CRM-shared email from a company's Emails tab returned 404 with GraphQL soup enabled.
 
 ## Root cause
 
-Opening a CRM-shared email thread from a company's Emails tab 404s when the
-GraphQL soup transport is on (`enable-graphql-soup`). The row is badged
-SHARED and the list shows it, but `/app/mail/<thread id>` renders "Whoops!
-It doesn't look like a file exists at this link" and the breadcrumb stays a
-skeleton. Repro on dev: thread `01a1458b-8341-78a2-9cf1-5e99e1804ea5` lives
-in a teammate's inbox; the viewer and the owner are both admins of a
-CRM-enabled team, the thread has an external participant, and no
-`entity_access` row exists. Access comes purely from the team-CRM grant.
-
-The CRM list reads teammates' threads through Soup's CRM scope, and the REST
-route `GET /email/threads/{id}` authorizes through `get_thread_access`, whose
-query includes that grant. The GraphQL `emailThread` lookup went through the
-Soup item loader instead, whose email leg scoped threads to the viewer's own
-inbox links plus `entity_access` shares, so the thread resolved to nothing
-and the client mapped it to `NOT_FOUND`.
+The GraphQL thread lookup used inbox-scoped soup results, which could omit threads authorized through CRM or other sharing grants.
 
 ## Fix
 
-The loader no longer sends email threads through Soup. It mints view
-receipts through entity access, the single rule the REST route and the other
-GraphQL email edges (`messages`, `cacheProjection`, metadata) already use,
-and hydrates the authorized threads through a receipt-gated preview read in
-the email domain. Other entities keep hydrating through one filtered Soup
-request per user.
-
-```
-before   emailThread ─► SoupItemLoader ─► Soup email leg
-                        (viewer link ids + entity_access shares) ─► None ─► 404
-
-after    emailThread ─► SoupItemLoader ─► EntityAccessEmailThreadReader
-                          ├─ generate_email_thread_view_access_receipts
-                          │    (owner, share, project, team-CRM grant)
-                          └─ EmailThreadPreviewService
-                               ::get_email_thread_previews_by_receipts
-                               (preview in the owning inbox's view,
-                                exact id filter)                   ─► thread
-```
-
-The preview renders in the view of the inbox that owns the thread, the same
-way the CRM list renders teammates' threads, so the row and the detail agree.
-The receipts settle who may read; the preview query only renders.
+Have the GraphQL soup loader obtain view receipts using email thread authorization and read previews by those receipts. Partition email lookups out of the general soup request and use the same reader for realtime patch hydration.
 
 ## How it was found
 
-_not recorded_
+The PR body records a dev repro with a visible shared list row whose detail failed to load.
 
 ## Prevention
 
-_not recorded_
+Update the GraphQL loader and `complete_graph/src/schema/test.rs` coverage for authorized threads outside the inbox, mixed batches, and receipt ordering.
 
 ## Prior art
 
-_not recorded_
+None found.

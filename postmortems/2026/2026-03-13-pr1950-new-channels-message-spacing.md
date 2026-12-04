@@ -9,7 +9,7 @@ paths:
   - "js/app/packages/channel/Message/Layout.tsx"
   - "js/app/packages/channel/Thread/ThreadRepliesContainer.tsx"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix[new-channels]: message spacing
@@ -18,15 +18,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Grouped channel messages had excess vertical spacing.
 
 ## Root cause
 
-_not recorded_
+`Message/Layout.tsx` gave every message vertical padding. `GroupedMessageLayout` added more padding and a content margin.
 
 ## Fix
 
-_not recorded_
+`js/app/packages/channel/Message/Layout.tsx` uses horizontal padding only. `ChannelMessage.tsx` sets top padding for regular messages and removes the extra grouped-message spacing, while `ThreadRepliesContainer.tsx` sets vertical padding around replies.
 
 ## How it was found
 
@@ -34,8 +34,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

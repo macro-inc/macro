@@ -10,7 +10,7 @@ paths:
   - "apps/web/src/features/settings/primitives.tsx"
   - "docs/agent-guide/settings.md"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(agents): hide empty card when advanced settings collapse
@@ -19,18 +19,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Collapsing Advanced in the agent editor left an empty padded card below the heading.
 
 ## Root cause
 
-Collapsing Advanced in the agent editor leaves its empty padded card visible beneath the heading.
+The controls were conditionally shown inside a `SettingsSection` whose surface always rendered.
 
 ## Fix
 
-- Hide the section surface together with its controls when Advanced is collapsed, keeping the heading, summary, and Show action visible.
-- Preserve selected options through Hide → Show and document the collapsed state.
-
-Screenshots use the real editor with test data: [desktop](https://gab-dev.tail90e751.ts.net/agent-settings-empty-row/desktop.png) · [phone](https://gab-dev.tail90e751.ts.net/agent-settings-empty-row/phone.png).
+`Agents.tsx` passes the expansion state through `AgentFormSection`. `settings/primitives.tsx` renders the section surface only when expanded while retaining the heading.
 
 ## How it was found
 
@@ -38,8 +35,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

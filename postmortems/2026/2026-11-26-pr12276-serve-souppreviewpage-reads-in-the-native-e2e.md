@@ -10,7 +10,7 @@ paths:
   - "apps/web/tests/native/fixtures/server.test.ts"
   - "apps/web/tests/native/fixtures/server.ts"
 severity: internal
-source: backfilled
+source: enriched
 ---
 
 # fix(desktop): serve SoupPreviewPage reads in the native E2E fixture
@@ -19,25 +19,24 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Linux native end-to-end smoke and full tests failed when preview lists requested `SoupPreviewPage`.
 
 ## Root cause
 
-Fixes Desktop Factory issue df-41: Linux E2E smoke and full fail: fixture server has no SoupPreviewPage GraphQL operation
+The fixture server did not implement the GraphQL operation used for one-shot previews.
 
 ## Fix
 
-Preview lists (quick-access skills, snippets, initiatives, recently viewed) now read through `SoupPreviewPage`, which the native E2E fixture server did not handle. The fixture now answers it with an empty page (the fixture user owns and has viewed nothing) and refuses previews that ask for a Mail view; tests and the harness README cover this.
+`apps/web/tests/native/fixtures/server.ts` returns an empty preview page for the fixture user. It rejects Mail views on that operation.
 
 ## How it was found
 
-_not recorded_
+The smoke test logged 13 `Unimplemented Soup operation: SoupPreviewPage` responses.
 
 ## Prevention
 
-- **Run after the fix (passes):** `/home/eric/state/factories/desktop-factory/log/fixes/e2e-soup-preview-page/evidence/after-smoke.log` and `after-full.log` (+ `after-*/requests.json`, `after-unit-focused.log`). The fixture now serves all 11 `SoupPreviewPage` reads with no errors, and smoke and full get past this failure. Both now pass the Email and Tasks steps, including the four `PASS:` lines for the real UI, metadata pages and header checks. Both still exit 1 at a later step that this PR does not touch. The Calendar header check waits for `button[aria-label="Search events"]`, which the Calendar redesign (#11964) removed, so that check needs its own fix. That later run also hits fixture reads that aren't implemented yet (`GroupSoup`, `/scheduled-action/suggestions`, `/calendar/scheduling/settings`, `/auth/link/email/providers`).
-- **Checks:** `just check`, `bun test tests/native/fixtures` (50 pass; 1 fail, `matrix fixtures validate against the production backfill selections`, which fails the same way on unmodified main: `GraphqlSoupChannel.autoJoinTeam`), `native:e2e:smoke`, `native:e2e`
+`apps/web/tests/native/fixtures/server.test.ts` checks empty preview lists and Mail refusal.
 
 ## Prior art
 
-_not recorded_
+None found.

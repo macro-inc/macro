@@ -21,7 +21,7 @@ paths:
   - "apps/web/src/lib/i18n/locales/en/passwords.ts"
   - "docs/agent-guide/passwords.md"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(passwords): align headers and retry folder creation
@@ -30,18 +30,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Passwords showed an empty desktop header in some states, and failed folder creation offered no recovery action.
 
 ## Root cause
 
-Passwords reserved an empty desktop header and hid failed folder creation.
+_not recorded_
 
 ## Fix
 
-- Reuse the composable split frame across loading, error, empty, and loaded states.
-- Keep New focused on items and create folders through folder navigation.
-- Offer a one-shot Retry that preserves the original name and parent, and clears the failure toast.
-- Keep one active folder editor on touch layouts.
+Reuse the composable split frame across loading, error, empty, and loaded states. Offer a one-shot folder creation retry that preserves the name and parent, and limit touch layouts to one active folder editor.
 
 ## How it was found
 
@@ -49,13 +46,8 @@ _not recorded_
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `apps/web/src/features/passwords/browser-test/vault.browser.e2e.ts`
-- `apps/web/src/features/passwords/browser-test/vault.tsx`
-- `apps/web/src/features/passwords/tests/source.test.ts`
-- `apps/web/src/features/passwords/tests/vault.test.tsx`
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

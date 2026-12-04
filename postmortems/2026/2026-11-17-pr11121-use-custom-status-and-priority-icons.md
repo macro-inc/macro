@@ -10,7 +10,7 @@ paths:
   - "apps/web/src/features/projects/components/project-row-menu.tsx"
   - "apps/web/src/features/soup/createSoupEntityActions.ts"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(menus): use custom status and priority icons
@@ -19,17 +19,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Task and project menus showed generic check and flag icons beside status and priority actions.
 
 ## Root cause
 
-Status and priority menu triggers use generic check and flag glyphs instead of the custom property icons.
+Their action triggers used generic glyphs in place of the property glyphs.
 
 ## Fix
 
-- Use the In Progress status glyph and High priority glyph for task and project menu triggers.
-- Inherit monochrome menu text color without changing picker options or behavior.
-- Document the canonical status and priority action icons.
+Use the In Progress and High property glyphs for the respective triggers. The icons inherit the menu text color.
 
 ## How it was found
 
@@ -37,8 +35,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

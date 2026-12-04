@@ -9,7 +9,7 @@ paths:
   - "apps/web/tests/native/fixtures/server.test.ts"
   - "apps/web/tests/native/fixtures/server.ts"
 severity: internal
-source: backfilled
+source: enriched
 ---
 
 # fix(desktop): answer the calendar delta read in the native E2E fixture
@@ -18,25 +18,24 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+The full native Linux end-to-end run failed when the app requested a calendar delta with an empty watermark.
 
 ## Root cause
 
-Fixes Desktop Factory issue df-57: Linux E2E full fails: fixture server has no GraphqlUser.calendarChanges for the app's CalendarChanges query
+The fixture server did not resolve `GraphqlUser.calendarChanges`, which the calendar controller can request when no calendar is linked.
 
 ## Fix
 
-The calendar sync controller sends `CalendarChanges` with `since: []` by design once a calendar page has stored an empty watermark (rows cached while no calendar is linked), but the native fixture server did not resolve `GraphqlUser.calendarChanges`. The fixture now answers with an empty change set, an empty watermark and no reset, and a fixture test covers that read.
+`apps/web/tests/native/fixtures/server.ts` returns an empty delta and watermark without requesting a reset. This covers the no-linked-calendar fixture case.
 
 ## How it was found
 
-_not recorded_
+The native nightly run recorded two failing CalendarChanges requests with an empty watermark.
 
 ## Prevention
 
-- **Run after the fix (passes):** `/home/eric/state/factories/desktop-factory/log/fixes/df-57-calchanges/evidence/after-full.log` (build plus `bun run native:e2e` on this branch: every full-suite check passes, including the no-errored-request assertion; the one `CalendarChanges` request, `since: []`, is answered without error; artifacts in `evidence/after-full-artifacts/`)
-- **Checks:** `just check`; `bun test tests/native/fixtures/server.test.ts` (the new calendar delta test passes; the one other failure, "matrix fixtures validate against the production backfill selections" on `autoJoinTeam`, fails the same way on unchanged main and is unrelated)
+`apps/web/tests/native/fixtures/server.test.ts` adds a calendar delta read test.
 
 ## Prior art
 
-_not recorded_
+None found.

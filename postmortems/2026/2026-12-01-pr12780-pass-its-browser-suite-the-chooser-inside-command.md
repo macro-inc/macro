@@ -12,7 +12,7 @@ paths:
   - "apps/web/src/features/universal-input/browser-test/composer.browser.e2e.ts"
   - "apps/web/src/features/universal-input/browser-test/global-search.browser.e2e.ts"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(universal-input): pass its browser suite: the chooser inside Command K, results paging, current UI
@@ -21,27 +21,24 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Screen readers could miss the agent and model chooser inside Command K. Result pagination could also stop before the list became scrollable.
 
 ## Root cause
 
-_not recorded_
+The body-level chooser portal sat outside the modal's accessible tree, and the pagination check read a stale virtualizer viewport measurement.
 
 ## Fix
 
-_not recorded_
+Mount the chooser inside the command dialog and recheck pagination after viewport growth. Update browser expectations for intended UI changes.
 
 ## How it was found
 
-_not recorded_
+The universal input browser suite had eight failures, including these two defects.
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `apps/web/src/features/universal-input/browser-test/composer.browser.e2e.ts`
-- `apps/web/src/features/universal-input/browser-test/global-search.browser.e2e.ts`
+Updated the suite under `features/universal-input/browser-test/` for chooser access and paging.
 
 ## Prior art
 
-_not recorded_
+None found.

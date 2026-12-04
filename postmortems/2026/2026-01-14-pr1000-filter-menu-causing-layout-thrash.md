@@ -7,7 +7,7 @@ crates: []
 paths:
   - "js/app/packages/app/component/UnifiedListView.tsx"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(unified-list): filter menu causing layout thrash
@@ -16,15 +16,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Opening the unified list filter menu could cause layout thrashing.
 
 ## Root cause
 
-_not recorded_
+In `UnifiedListView.tsx`, `PropertyFilterControl` could suspend without a boundary local to its section.
 
 ## Fix
 
-_not recorded_
+`UnifiedListView.tsx` wraps the property filter section in `Suspense`. A suspension in that control is handled within the filter menu.
 
 ## How it was found
 
@@ -32,8 +32,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

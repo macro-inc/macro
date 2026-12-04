@@ -10,7 +10,7 @@ paths:
   - "js/app/packages/channel/Thread/ChannelThread.tsx"
   - "js/app/packages/channel/Thread/create-thread-hotkeys.ts"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(new-channels): prevent enter reply hotkey from triggering while editing
@@ -19,15 +19,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Pressing Enter while editing a selected channel message could trigger the reply hotkey.
 
 ## Root cause
 
-_not recorded_
+The selection hotkeys used selection and ownership conditions without checking whether the message editor was active.
 
 ## Fix
 
-_not recorded_
+`Channel.tsx` passes editor state to `create-channel-hotkeys.ts`, and the thread components apply the corresponding condition. The reply and edit checks require no active edit, and editing still requires ownership.
 
 ## How it was found
 
@@ -35,8 +35,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

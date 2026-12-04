@@ -17,7 +17,7 @@ paths:
   - "apps/web/src/lib/core/component/LexicalMarkdown/fuzz/fixture.tsx"
   - "docs/agent-guide/documents.md"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(comments): stop commenter sessions writing the shared document
@@ -26,19 +26,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Posting an inline comment as a commenter could spin and fail, then leave a stale draft highlight and an unusable composer.
 
 ## Root cause
 
-Commenters could not post inline comments on many documents. Pressing **Comment** opened the composer, but posting spun and failed, and the draft highlight stayed. Selecting other text and pressing **Comment** again then did nothing, because the failed draft still held the composer.
-
-A commenter's editor syncs state it derives on its own into Loro, such as the document metadata or the search text that no editor has stored yet. The sync service accepts only comment marks from a commenter, so it never acknowledges that update. The WAL stays dirty, and every comment publication flushes first, so every one of them fails. Documents that no editor has opened since they were created (agent-made, imported, or server-created ones) are affected every time.
+A commenter session wrote derived document state to Loro. The sync service rejected those writes, leaving the WAL dirty and preventing the publish path from flushing.
 
 ## Fix
 
-- `CollabProvider` treats any session without edit access as read-only and writes nothing from it to Loro. Comment marks already publish from a separate staged peer (#9479). The `canComment` prop it no longer reads is removed from its callers.
-- Only an editor's session removes a deleted comment's mark. Other sessions already hide the highlight, and an editor's session removes the mark when it next loads.
-- The collaboration browser fixture now refuses a commenter's non-comment updates, as sync-service does. Its commenter cases failed before this change and pass with it.
+The collaboration provider makes sessions without edit access read-only for Loro writes. The comment flow avoids depending on commenter WAL writes when publishing.
 
 ## How it was found
 
@@ -46,11 +42,8 @@ _not recorded_
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `apps/web/src/features/block-md/comments/browser-test/collab.tsx`
-- `apps/web/src/lib/core/component/LexicalMarkdown/collaboration/browser-test/large-undo.tsx`
+The document comments browser collaboration fixture in `comments/browser-test/collab.tsx` is updated for the read-only model.
 
 ## Prior art
 
-_not recorded_
+- [#9479](https://github.com/macro-inc/macro/pull/9479): Staged inline anchors before comment publication.

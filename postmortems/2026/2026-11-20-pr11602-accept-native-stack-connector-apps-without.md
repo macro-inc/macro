@@ -15,7 +15,7 @@ paths:
   - "crates/bots/src/domain/service.rs"
   - "services/document_storage_service/src/server.rs"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(agents): accept native-stack connector apps without Pipedream
@@ -24,15 +24,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Saving an agent with a specific native connector app could return HTTP 503 on a host without Pipedream configuration.
 
 ## Root cause
 
-https://macro.com/app/task/01a1f989-4575-7650-97e5-6c761ec0459e
+The app catalog verified every selected slug against Pipedream, including native connector overlays.
 
 ## Fix
 
-The agent MCP app check now accepts a slug listed in `mcp_overlays` (apps served by the native MCP stack, such as `github`) without asking Pipedream, and only asks Pipedream's directory for the rest. Document storage (Settings → Agents) and the ConfigureAgent tool both build the catalog with the overlay table.
+Check the overlay catalog first in `mcp_app_catalog.rs` and verify remaining slugs through Pipedream. Wire the overlay lookup into document storage and the ConfigureAgent tool.
 
 ## How it was found
 
@@ -40,8 +40,8 @@ _not recorded_
 
 ## Prevention
 
-Added `ai_tools` unit tests: an overlaid slug is accepted with no Pipedream client, a non-overlay slug is still refused, and an unreadable overlay table refuses rather than storing the slug unverified.
+Add native overlay, missing provider and failed overlay read cases in `crates/ai_tools/src/mcp_app_catalog/test.rs`.
 
 ## Prior art
 
-_not recorded_
+None found.

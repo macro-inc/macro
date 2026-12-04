@@ -8,7 +8,7 @@ crates:
 paths:
   - "apps/web/src/features/next-soup/filters/predicates.ts"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(soup): read for notifications throwing error
@@ -17,15 +17,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Notification filtering in search could throw when reading attached notifications.
 
 ## Root cause
 
-_not recorded_
+The predicate called `attachedNotifications` as a function, but search's quick-access entities can supply an array.
 
 ## Fix
 
-Caused by search using quick access entities which have notifications attached to them but are not functions like the soup. Ideally we'll move to the no function approach eventually for soup as well
+In `getPredicateNotifications`, call accessor values and return array values directly. Keep the existing fallback for other inputs.
 
 ## How it was found
 
@@ -33,8 +33,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

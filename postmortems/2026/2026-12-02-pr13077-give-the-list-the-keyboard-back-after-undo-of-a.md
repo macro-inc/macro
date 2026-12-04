@@ -10,7 +10,7 @@ paths:
   - "apps/web/src/features/next-soup/actions/make-delete-action.ts"
   - "apps/web/tests/email-e2e/organise-state.spec.ts"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(email): give the list the keyboard back after Undo of a Trash
@@ -19,15 +19,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Using Undo on Mail's Moved to Trash notice could leave focus on the page, so list navigation shortcuts stopped responding.
 
 ## Root cause
 
-_not recorded_
+The toast action took focus as it closed, and the restore operation did not refocus the list or the row the user had been on.
 
 ## Fix
 
-Pressing Undo in Mail's "Moved to Trash" notice took focus out of the list and left it on the page body, so j/k and # did nothing until the list was clicked. A click on Undo now leaves the keyboard where it was (the notice action's `keepFocus`, as Mark done's Undo has), and Undo gives the list the keyboard back at once and, once the row it was on before the Trash is listed again, focuses that row, unless the list or the keyboard was moved on meanwhile. Desktop click and Enter, the only row and phone (no focus ring) were checked in a browser, and the new unit tests and the extended e2e test fail without the change.
+Use `keepFocus` on the Undo action and refocus the list in `make-delete-action.ts`. Restore the previous row when it returns if focus and selection have not moved on.
 
 ## How it was found
 
@@ -35,11 +35,8 @@ _not recorded_
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `apps/web/src/features/next-soup/actions/make-delete-action.test.ts`
-- `apps/web/tests/email-e2e/organise-state.spec.ts`
+Add undo focus coverage in `features/next-soup/actions/make-delete-action.test.ts`.
 
 ## Prior art
 
-_not recorded_
+- [#13026](https://github.com/macro-inc/macro/pull/13026): Earlier change to return the trashed email immediately on Undo.

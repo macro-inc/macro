@@ -8,7 +8,7 @@ paths:
   - "js/app/packages/block-channel/component/Attachment.tsx"
   - "js/app/packages/core/component/ItemPreview.tsx"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(preview): fix no icon wrapper width
@@ -17,15 +17,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+An inline preview's icon slot did not reserve a consistent width when no icon rendered.
 
 ## Root cause
 
-_not recorded_
+`DEFAULT_ICON_CLASS` in `js/app/packages/core/component/ItemPreview.tsx` specified a height without a width.
 
 ## Fix
 
-_not recorded_
+The icon wrapper sets both dimensions and `InlineItemPreview` renders the icon at fill size. `Attachment.tsx` also applies the close icon's dimensions with `size-3`.
 
 ## How it was found
 
@@ -33,8 +33,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

@@ -7,7 +7,7 @@ crates: []
 paths:
   - "js/app/packages/app/component/next-soup/actions/use-block-entity-commands.ts"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(command): no more solo-mode for command k from block
@@ -16,15 +16,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Pressing Command-K in a block could open a command menu restricted to that entity.
 
 ## Root cause
 
-_not recorded_
+The block-scoped handler in `use-block-entity-commands.ts` opened `CommandState.openForEntityAction` when it found a current entity.
 
 ## Fix
 
-_not recorded_
+Remove the block-specific Command-K registration and its disposal logic. The block no longer intercepts that shortcut to open entity-only mode.
 
 ## How it was found
 
@@ -32,8 +32,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

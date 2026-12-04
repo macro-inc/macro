@@ -15,7 +15,7 @@ paths:
   - "apps/web/tauri/src-tauri/gen/apple/project.yml"
   - "apps/web/tauri/src-tauri/tauri.ios.conf.json"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(calls): stop the native call drawer crashing on a participant tap
@@ -24,63 +24,24 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Touching a participant row in the native iOS call drawer crashed the app.
 
 ## Root cause
 
-Touching the participant row in the native iOS call drawer closes the app,
-every time. Device crash reports from the current App Store build are all
-identical: `SIGABRT`, `-[__NSArrayM insertObject:atIndex:]: object cannot be
-nil`, thrown from `-[UIGestureRecognizer _delayTouchesForEvent:inPhase:]`
-under `-[UIWindow sendEvent:]`, with no app frames in the touch path. The
-device log puts the abort 2–6 ms after touch-down on the row.
-
-#7856 assumed the cause was tile views changing under an in-flight touch. It
-never reproduced the crash, and the crash kept happening after it shipped.
+In `CallKitPlugin.swift`, the overlay controller was constructed before `UIApplicationMain`. Its gesture recognizers registered before the application could supply a delayed-touch dispatcher.
 
 ## Fix
 
-Tauri constructs iOS plugins in `Builder::build`, before `run()` enters
-`UIApplicationMain`. `CallKitPlugin` built `CallVideoOverlayController` in a
-stored-property default, so every view and gesture recognizer in the drawer
-was created while no application existed.
-
-Disassembling UIKitCore for the affected iOS build shows what that does. When
-a recognizer is added to a view, UIKit registers it with the application and
-stores the application's delayed-touch dispatcher on it. With no application,
-that dispatcher is nil. When such a recognizer later delays a touch, UIKit
-asks the nil dispatcher for a delayed-touch record and inserts the resulting
-nil into an array, which aborts.
-
-```
-before                                    after
-Builder::build                            Builder::build
-  CallKitPlugin()                           CallKitPlugin()        (no UIKit)
-    CallVideoOverlayController()          UIApplicationMain
-      recognizers: dispatcher = nil         load(webview:)
-UIApplicationMain                             CallVideoOverlayController()
-touch-down on row                               recognizers: dispatcher set
-  scroll view delays the touch            touch-down on row: delayed normally
-  [nil delayedTouchForTouch:] -> abort
-```
-
-#7856 also removed `delaysContentTouches = false` from the row's scroll view,
-so its built-in delay recognizer now delays every touch-down. That turned a
-crash that could only happen while the row was still scrolling after a flick
-into one on every touch.
-
-The overlay harness never caught it because it builds the overlay after
-launch. Built before `UIApplicationMain` instead, the same harness crashes on
-a row tap with a frame-for-frame identical stack.
+Create `CallVideoOverlayController` in `load(webview:)`, after application startup. Update the iOS release build metadata.
 
 ## How it was found
 
-_not recorded_
+Device crash logs showed a UIKit delayed-touch abort immediately after touch-down.
 
 ## Prevention
 
-_not recorded_
+Add the UIKit initialization rule to `.agents/rules/native/ios-plugins.md`.
 
 ## Prior art
 
-_not recorded_
+- [#7856](https://github.com/macro-inc/macro/pull/7856): Earlier attempt to address the same native call drawer crash.

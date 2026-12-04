@@ -7,7 +7,7 @@ crates: []
 paths:
   - "js/app/packages/channel/Input/attachment-tracker.ts"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(channels): don't serialize or deserialize pending attachments
@@ -16,15 +16,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Reloading persisted channel input could restore an attachment whose upload was still pending when it was saved.
 
 ## Root cause
 
-_not recorded_
+`createInputAttachmentTracker` persisted the raw attachment list without filtering on `pending`.
 
 ## Fix
 
-- Don't serialize or deserialize pending attachments to the persisted input snapshot storage.
+Add a serializer and deserializer in `attachment-tracker.ts` that both filter out pending attachments. This also drops pending entries from older snapshots.
 
 ## How it was found
 
@@ -32,8 +32,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

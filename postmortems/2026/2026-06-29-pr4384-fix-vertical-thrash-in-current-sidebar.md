@@ -11,7 +11,7 @@ paths:
   - "js/app/packages/ui/components/NavRow.tsx"
   - "js/app/packages/ui/components/Tooltip.tsx"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(ui): fix vertical thrash in current sidebar
@@ -20,7 +20,7 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+The sidebar jumped vertically as its controls changed.
 
 ## Root cause
 
@@ -28,9 +28,7 @@ _not recorded_
 
 ## Fix
 
-- **wip**
-- **fix(ui): fix all sidebar vertical thrashing**
-- **diagnostics**
+Give the sidebar shortcuts and action buttons a consistent height and full-width layout. In `Button.tsx` and `Tooltip.tsx`, support full-width wrappers and controlling tooltip activation without changing the button layout.
 
 ## How it was found
 
@@ -38,8 +36,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

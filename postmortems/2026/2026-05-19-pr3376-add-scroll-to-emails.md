@@ -10,7 +10,7 @@ paths:
   - "js/app/packages/block-email/component/compose/ComposeBody.tsx"
   - "js/app/packages/block-email/component/compose/ComposeToolbar.tsx"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(ui): add scroll to emails
@@ -27,7 +27,7 @@ _not recorded_
 
 ## Fix
 
-_not recorded_
+`BaseInput.tsx` and `ComposeBody.tsx` use the shared `Scroll` component for email editor content. `Compose.tsx` hides overflow at the outer compose container so the body owns scrolling.
 
 ## How it was found
 
@@ -35,8 +35,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

@@ -13,7 +13,7 @@ paths:
   - "apps/web/src/features/channel/Call/tests/livekit-js-call-controller.test.ts"
   - "apps/web/src/lib/core/util/url.ts"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(calls): stay in the call when a navigation doesn't leave the page
@@ -22,28 +22,24 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+An active call could disconnect during navigation even though the page stayed open. Call diagnostics also understated loss and included muted intervals in concealment.
 
 ## Root cause
 
-Macro task: audio cuts in and out on Macro calls.
+LiveKit and the app listened for `beforeunload`, which can precede a cancelled navigation. Receiver stats read incomplete counters and treated muted intervals as speech.
 
 ## Fix
 
-Calls no longer end on `beforeunload` (LiveKit's `disconnectOnPageLeave` off; the controller disconnects on `pagehide`), so a navigation the page never completes keeps the call. A page leave is recorded as `call.connection.page_leave`, and the receiver audio summary (`statsVersion: 2`) rates only audible concealment over audible playout and reports real packet loss.
+Disable LiveKit's automatic leave behavior and disconnect in `LivekitJsCallController.ts` on `pagehide`. Trace actual page leaves and improve loss and concealment measurements using receiver data and voiced intervals.
 
 ## How it was found
 
-_not recorded_
+Production traces showed client-initiated drops without a leave or reload, followed by rejoins.
 
 ## Prevention
 
-- New controller tests: a `beforeunload` leaves the room connected, `pagehide` disconnects it, and a disposed controller stops listening; the Room is built with `disconnectOnPageLeave: false`.
-- New receiver-stats test: a fully muted interval is not rated; 0.3 s of dropout in 3 s of speech after 27 s muted rates 10%, and 10% packet loss is reported.
-- New controller assertion: `pagehide` records `call.connection.page_leave` with the call id.
-- `vitest --project channel` on the Call tests (358 passing), `bun run type-check`, `just check`.
-- Not run in a live call: the drop needs a real navigation the native layer cancels mid-call; the unit tests cover the handler that ended the call.
+Add page-event and telemetry coverage in `features/channel/Call/tests/livekit-js-call-controller.test.ts` and audible interval coverage in `call-audio-receiver-stats.test.ts`.
 
 ## Prior art
 
-_not recorded_
+None found.

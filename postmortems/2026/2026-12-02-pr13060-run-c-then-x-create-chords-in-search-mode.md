@@ -11,7 +11,7 @@ paths:
   - "apps/web/src/features/command/Launcher.tsx"
   - "docs/agent-guide/navigation.md"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(desktop): run C-then-X create chords in search mode
@@ -20,25 +20,24 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+A C-then-item create shortcut could leave the launcher open with the second key in its search field.
 
 ## Root cause
 
-Fixes Desktop Factory issue df-8: Create-menu chord shortcuts (C then E, C then T, ...) type into the create menu search instead of creating the item
+Per-item bindings only ran outside search mode, which was enabled by default.
 
 ## Fix
 
-The create menu's per-item shortcuts only ran with search mode off, and search mode is on by default, so the key after `c` went into the search box. The `c` shortcut now marks a chord as pending until the next key, which lets that one key run its item in either mode; later keys and menus opened another way still type into search.
+Start a pending chord only from the actual C key shortcut and let the next eligible key invoke its create action in either mode. Clear that state so later typing and menus opened another way preserve normal search.
 
 ## How it was found
 
-_not recorded_
+A failing launcher regression reproduced C then E leaving the menu open without creating an email.
 
 ## Prevention
 
-- **Run after the fix (passes):** `/home/eric/state/factories/desktop-factory/log/fixes/df-8/evidence/after-chord-test.txt`: all 5 chord tests pass (C then E creates in search mode; a later key, a menu not opened with `c`, and an auto-repeated key still type into search; the chord works again after a menu closed without a key).
-- **Checks:** `just check`, `bun run type-check`, vitest over `src/features/command/`, `src/lib/core/hotkey/` and `src/components/app/` (108 files, 922 tests).
+Add chord handling and reset cases in `apps/web/src/features/command/Launcher.chord.test.tsx`.
 
 ## Prior art
 
-_not recorded_
+None found.

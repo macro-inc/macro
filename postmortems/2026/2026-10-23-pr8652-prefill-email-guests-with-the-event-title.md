@@ -9,7 +9,7 @@ paths:
   - "apps/web/src/features/calendar-view/components/use-open-event-email.ts"
   - "docs/agent-guide/calendar.md"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(calendar): prefill Email guests with the event title
@@ -18,15 +18,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Calendar's Email guests action opened a composer with recipients but an empty subject.
 
 ## Root cause
 
-_not recorded_
+`use-open-event-email.ts` passed the guest list without an event title.
 
 ## Fix
 
-Email guests opened the composer with the event's guests but an empty subject, while Forward by email and Google Calendar's own email-guests action fill in the event title. It now prefills the subject with the same title Forward by email uses, on desktop and in the phone's full-screen composer.
+The compose action sets its subject with `eventDisplayTitle`, the same title used for forwarding by email. Both desktop and mobile compose surfaces receive it.
 
 ## How it was found
 
@@ -34,8 +34,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+- [#8562](https://github.com/macro-inc/macro/pull/8562): changed how Email guests opens its composer.

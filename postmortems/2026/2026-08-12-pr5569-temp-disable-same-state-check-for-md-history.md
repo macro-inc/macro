@@ -8,7 +8,7 @@ crates:
 paths:
   - "apps/web/src/features/block-md/history/HistoryContext.tsx"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(md): temp disable same state check for md history
@@ -21,11 +21,11 @@ _not recorded_
 
 ## Root cause
 
-_not recorded_
+`HistoryProvider` checked out the editor state at both ends of each history session and serialized both states to decide which sessions to hide.
 
 ## Fix
 
-_not recorded_
+Temporarily remove same-state filtering in `block-md/history/HistoryContext.tsx`. Return the sessions directly from `sessionize(events)`.
 
 ## How it was found
 
@@ -33,8 +33,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

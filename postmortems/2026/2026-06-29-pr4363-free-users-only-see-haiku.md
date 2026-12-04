@@ -7,7 +7,7 @@ crates: []
 paths:
   - "js/app/packages/core/component/AI/component/input/ChatInput.tsx"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(chat): free users only see Haiku
@@ -20,11 +20,11 @@ _not recorded_
 
 ## Root cause
 
-_not recorded_
+`ChatInput` used separate visible model lists for paid and free plans.
 
 ## Fix
 
-Restricts the AI chat model selector to Haiku only for free-tier users (paid users still see all models), matching the backend entitlement gate. (macro-2091)
+`ChatInput.tsx` lists every model and derives its availability from `modelsForPlan`. Locked premium entries route free users to the paywall.
 
 ## How it was found
 
@@ -32,8 +32,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

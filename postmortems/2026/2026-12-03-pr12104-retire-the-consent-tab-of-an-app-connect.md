@@ -12,7 +12,7 @@ paths:
   - "apps/web/src/lib/queries/connectors/connect.test.ts"
   - "apps/web/src/lib/queries/connectors/connect.ts"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(connectors): retire the consent tab of an app connect
@@ -21,24 +21,24 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+A catalog app's consent tab could remain on the provider page after the connection timed out.
 
 ## Root cause
 
-MACRO-6638: https://macro.com/app/task/01a21051-fb1c-7978-b766-124d1919aa3f
+`reserveOauthPopup` dropped the opener. Once the tab reached another origin, the browser refused the navigation attempted by `finishTab`.
 
 ## Fix
 
-`reserveOauthPopup` takes `keepOpener`, and `connectConnector` passes it for catalog apps (`app/` keys), so `finishTab` can still send the tab on the vendor's page to the self-closing callback; servers added by URL keep a cut-off tab, since they pick their own authorization page. `finishTab` swallows the browser's refusal, which used to throw out of the connect.
+`oauth-popup.ts` lets catalog app connections retain their opener, and `connect.ts` uses that option for catalog app keys. `finishTab` catches navigation refusal so it does not fail the connection flow.
 
 ## How it was found
 
-_not recorded_
+An end-to-end run left the tab open, and a Chromium reproduction recorded `SecurityError` when the opener had been removed.
 
 ## Prevention
 
-New tests in `connect.test.ts` and `oauth-popup.test.ts` fail on main and pass here: the tab keeps its opener for an app and not for a server, and a refused navigation still records the connection or ends quietly at the deadline. All 35 connector and popup tests pass, `just check` and the web type-check pass. Not run against a real vendor's consent page; the Chromium check above covers the browser rule that decides it.
+`apps/web/src/lib/core/pipedream/oauth-popup.test.ts` and `apps/web/src/lib/queries/connectors/connect.test.ts` cover opener selection and tab retirement.
 
 ## Prior art
 
-_not recorded_
+- [#9603](https://github.com/macro-inc/macro/pull/9603): Introduced callback-based retirement for page-based connection tabs.

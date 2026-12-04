@@ -9,7 +9,7 @@ paths:
   - "apps/web/src/lib/queries/calendar/graphql/backfill.ts"
   - "apps/web/src/lib/queries/calendar/graphql/tests/backfill.test.ts"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(desktop): retry calendar backfill windows instead of stopping the lane
@@ -18,28 +18,24 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+A superseded native cache hydration stopped calendar backfill and left later months unfetched until reload.
 
 ## Root cause
 
-_not recorded_
+`runCalendarBackfill` awaited each window without handling a rejected fetch.
 
 ## Fix
 
-`runCalendarBackfill` awaited each gap window with no error handling, so one native cache hydration rejected with "superseded by a foreground write" ended the whole backfill and left the remaining months unfetched until reload. Each window is now retried with backoff (respecting the abort signal), and a window that keeps failing is skipped so the remaining months still fill.
-
-Fixes https://github.com/macro-inc/macro/issues/10805
+Retry each window up to three times with abort-aware backoff in `backfill.ts`. Skip a window that still fails so the remaining months can load.
 
 ## How it was found
 
-_not recorded_
+The PR body records a test reproduction using a hydration superseded by a foreground write.
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `apps/web/src/lib/queries/calendar/graphql/tests/backfill.test.ts`
+`backfill.test.ts` checks retrying a superseded window and continuing after permanent window failure.
 
 ## Prior art
 
-_not recorded_
+None found.

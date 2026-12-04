@@ -34,7 +34,7 @@ paths:
   - "packages/sdk/src/events/receiver.ts"
   - "packages/sdk/tests/events.test.ts"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(sdk,muppet): an agent keeps hearing its DMs after a backend restart
@@ -43,26 +43,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+An agent stopped receiving DMs after a backend restart even though its process remained running.
 
 ## Root cause
 
-After the backend services restarted, an agent teammate stopped answering DMs and never recovered. Its process kept running, so nothing restarted it. Every deploy restarts those services, so every agent would go deaf after a deploy.
-
-The restart ends the SSE event stream cleanly, and the generated SSE client retried only *failed* connections. On a clean end it left its loop, so `macro.events.listen()` went silent with no error. Reconnecting alone isn't enough. The server replays missed events (`Last-Event-ID` with `resume=true`) only from a short window kept by the same process, so after a deploy whatever was posted during the gap has to be read from history.
+The generated SSE retry loop exited on a clean server close. The process-local replay buffer also could not recover events lost across a restart.
 
 ## Fix
 
-```
-server restart ─▶ stream ends cleanly
-  SDK (template patch): not aborted ⇒ treat as a failed connection ⇒ backoff ⇒ reconnect
-      backoff restarts only once an event arrives, so a stream that ends at once backs off
-  listen({ onDrop, onOpen }): onDrop once per drop (not per failed attempt), onOpen on every open
-      optional resume: replay the server's short window from the last id (onEventId reports ids)
-  muppet chat: on a reopen after a drop ⇒ read the channels' history from a minute before the newest delivered
-      ⇒ deliver unseen messages and thread replies, oldest first, once each
-      one bad channel, thread or message is skipped and reported; a failed pass is retried
-```
+Treat a server-ended stream as retryable in the SSE generator patch and expose reconnect and resume hooks in `packages/sdk/src/events/receiver.ts`. On reconnect, catch up from history and deduplicate by message ID in the muppet chat source.
 
 ## How it was found
 
@@ -70,11 +59,8 @@ _not recorded_
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `packages/muppet/utilities/macro/chat/test/incoming.test.ts`
-- `packages/sdk/tests/events.test.ts`
+`packages/sdk/tests/events.test.ts` and `packages/muppet/utilities/macro/chat/test/incoming.test.ts` cover stream recovery and history catch-up.
 
 ## Prior art
 
-_not recorded_
+- [#11298](https://github.com/macro-inc/macro/pull/11298): Addressed event-stream termination for a caller-requested abort.

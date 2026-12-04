@@ -7,7 +7,7 @@ crates: []
 paths:
   - "js/app/packages/core/component/References.tsx"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(references): go to target message on reference click in one click
@@ -16,17 +16,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+A channel-message reference in a document side panel took two clicks to reach the message. The first click opened the channel at the bottom.
 
 ## Root cause
 
-_not recorded_
+`References.tsx` opened the split without message parameters and started a separate location call that could run before the channel was ready.
 
 ## Fix
 
-Clicking a channel-message reference in a document's side panel required two clicks — the first opened the channel at the bottom, the second scrolled to the target message. It now lands on the target message in a single click by reusing the `navigateToChannelMessage` helper (the same approach as PR #3897), which passes the message params into `openWithSplit` and then awaits `goToLocationFromParams`, instead of opening the channel without params and racing a separate scroll call.
-
-Closes MACRO-1827.
+`References` uses `navigateToChannelMessage` to pass the target with the split open and then wait for `goToLocationFromParams`. One click supplies the message to the opening split and the loaded channel.
 
 ## How it was found
 
@@ -34,8 +32,9 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+- [#3897](https://github.com/macro-inc/macro/pull/3897): Used the same channel target-navigation path for search-tool results.
+- [#1034](https://github.com/macro-inc/macro/pull/1034): Corrected channel message parameters in the references panel.

@@ -11,7 +11,7 @@ paths:
   - "apps/web/src/features/notifications-inbox/views/notifications-view.tsx"
   - "docs/agent-guide/notifications.md"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(notifications): keep the preview when the keyboard lands on its row
@@ -20,15 +20,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+In Notifications, pressing Home or End while a thread control had focus could drop keyboard focus on the next keypress.
 
 ## Root cause
 
-_not recorded_
+Keyboard selection of the already shown row re-aimed its preview in the same way as a click, disturbing focus inside the thread.
 
 ## Fix
 
-In Notifications, Home on the first row (or End on the last) with a thread's button focused, then n, dropped the keyboard to the page until a click, because the keyboard follow re-selected the row the preview already showed and re-aimed it as a click does. A keyboard follow onto the shown row and notification now leaves the preview as it is, while a click or Enter still re-aims it, the same rule as Home's fix (#13302), kept in Notifications' own selection rather than the shared preview frame. New cases in the existing inbox-selection test cover the selection, and the first fails without the fix; the view's part (only a click or Enter passes the focus yield) has no unit seam and the backend-free harness has no thread to press n in, so it was walked on the preview instead. A calendar event's preview still re-aims on a keyboard follow, as on Home.
+`inbox-selection.ts` suppresses a new aim request when keyboard following lands on the same row and notification. `notifications-view.tsx` still re-aims on click or Enter.
 
 ## How it was found
 
@@ -36,10 +36,8 @@ _not recorded_
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `apps/web/src/features/notifications-inbox/primitives/inbox-selection.test.ts`
+`apps/web/src/features/notifications-inbox/primitives/inbox-selection.test.ts` adds cases for follow behavior on the displayed row.
 
 ## Prior art
 
-_not recorded_
+- [#13302](https://github.com/macro-inc/macro/pull/13302): Applied the same keyboard-follow behavior in Home.

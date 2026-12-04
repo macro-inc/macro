@@ -9,7 +9,7 @@ paths:
   - "apps/web/src/lib/core/constant/featureFlags.ts"
   - "apps/web/src/lib/core/tests/featureFlags.test.ts"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(web): turn new app views on without waiting for PostHog
@@ -18,31 +18,24 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Production could show the old app shell on first paint and switch the sidebar and views mid-load.
 
 ## Root cause
 
-Production still flashes on load after #6897. `enable-new-app-views` is at 100% in PostHog, but prod waits for PostHog's answer, which lands after first paint. When it arrives, the sidebar and the Inbox, Tasks, Channels, Drive, and Mail views swap mid-load. Local development and dev.macro.com never waited (`default: DEV_MODE_ENV || undefined`), which is why only prod flashed.
+`enableNewAppViews` had a development-only default and waited for the analytics provider in production.
 
 ## Fix
 
-`enableNewAppViews` now defaults to `true` everywhere, so the first render is the final one in prod too. It stays a PostHog-keyed flag, so no readers change. `VITE_ENABLE_NEW_APP_VIEWS=false` still disables it locally.
-
-This is the fast fix. Root-cause work continues separately. During every local load, including dev mode, the whole app root is briefly cleared and re-inserted (`cleanChildren` sets `#root.textContent = ""` three times). That is being traced next.
+`featureFlags.ts` defaults the flag to `true` in every environment. The first render can use the new views without waiting, and the local environment override still works.
 
 ## How it was found
 
-_not recorded_
+The PR records that the production flash remained after #6897.
 
 ## Prevention
 
-- `featureFlags.test.ts` asserts that production resolves the flag to `true` without calling PostHog, and that the env override can still turn it off.
-- Vitest on `src/lib/core/tests/featureFlags.test.ts`, `src/lib/analytics`, and `src/components/app/split-layout` passes (165 tests).
-- `just check` passes.
-
-
-<div><a href="https://cursor.com/agents/bc-82d2aad7-ebc3-49bc-8d9e-e113628e46bb?cursor_ref=pr_footer&cursor_cta=open_in_web"><picture><source media="(prefers-color-scheme: dark)" srcset="https://cursor.com/assets/images/open-in-web-dark.png"><source media="(prefers-color-scheme: light)" srcset="https://cursor.com/assets/images/open-in-web-light.png"></picture></a>&nbsp;<a href="https://cursor.com/background-agent?bcId=bc-82d2aad7-ebc3-49bc-8d9e-e113628e46bb&cursor_ref=pr_footer&cursor_cta=open_in_cursor"><picture><source media="(prefers-color-scheme: dark)" srcset="https://cursor.com/assets/images/open-in-cursor-dark.png"><source media="(prefers-color-scheme: light)" srcset="https://cursor.com/assets/images/open-in-cursor-light.png"></picture></a>&nbsp;</div>
+`apps/web/src/lib/core/tests/featureFlags.test.ts` verifies the production default without a provider call and the override to disable it.
 
 ## Prior art
 
-_not recorded_
+- [#6897](https://github.com/macro-inc/macro/pull/6897): Preceded this follow-up for the production load flash.

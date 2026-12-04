@@ -7,7 +7,7 @@ crates: []
 paths:
   - "js/app/packages/block-md/component/MarkdownEditor.tsx"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(md): no debug pink
@@ -16,15 +16,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+A Markdown editor container showed a pink debug tint.
 
 ## Root cause
 
-_not recorded_
+A `bg-[pink]/20` utility remained on the container in `js/app/packages/block-md/component/MarkdownEditor.tsx`.
 
 ## Fix
 
-_not recorded_
+Remove the debug background class. The container no longer gets the pink tint.
 
 ## How it was found
 
@@ -32,8 +32,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

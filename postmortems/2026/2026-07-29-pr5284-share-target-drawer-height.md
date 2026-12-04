@@ -12,7 +12,7 @@ paths:
   - "apps/web/src/lib/service-clients/service-connection/websocket-payload.ts"
   - "apps/web/src/lib/service-clients/service-connection/websocket.ts"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(ios): share target drawer height
@@ -29,7 +29,7 @@ _not recorded_
 
 ## Fix
 
-_not recorded_
+Set `targetHeight={80}` on the drawer in `IosShareSheet.tsx`. Move WebSocket payload parsing into `websocket-payload.ts` and keep the original module's re-export.
 
 ## How it was found
 
@@ -37,10 +37,8 @@ _not recorded_
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `apps/web/src/features/channel/Call/tests/call-events.test.ts`
+Update `apps/web/src/features/channel/Call/tests/call-events.test.ts` to mock the WebSocket effect.
 
 ## Prior art
 
-_not recorded_
+None found.

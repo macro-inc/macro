@@ -13,7 +13,7 @@ paths:
   - "apps/web/src/lib/core/internal/BlockLoader.tsx"
   - "docs/agent-guide/calendar.md"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(email): preserve expanded invitations across access refreshes
@@ -22,33 +22,24 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+“View original email” on a calendar invitation could repeatedly collapse right after being expanded.
 
 ## Root cause
 
-Expanding **View original email** on a calendar invitation could collapse again every second. Email's lightweight loader defaults to `view`, while the access endpoint confirms `owner`; each refresh cleared and remounted the entire email block. Debugging the reported invitation showed the retry counter reaching 199.
+The lightweight email loader supplied no access level, so `BlockLoader.tsx` treated its fallback view access as conflicting with the server's owner confirmation and remounted the block.
 
 ## Fix
 
-- Distinguish the first confirmed permission from a later permission change. Adopt the first confirmation in place only after a successful load that supplies no permissions.
-- Preserve confirmed access when a lightweight load completes, including confirmations received while loading.
-- Keep reloads and sync-source cleanup for actual permission changes, revocation, regrant, and stale permission-bearing loads.
-- Preserve document permission loading and failure behavior, including loaders that return an explicitly undefined permission; early access responses cannot enable document share controls before the content loads.
-- Add regression coverage for disclosure continuity and permission timing, and document the expected behavior.
-
-[Private browser screenshots: desktop and mobile](http://100.118.55.19:8714/index.html) (Tailscale required). The same disclosure stayed open through repeated real permission responses and window refocus.
+Apply the first access confirmation in place after a successful permissionless load, including a confirmation that arrives during loading. Preserve reload behavior for actual access changes through `access-updates.ts` and `BlockLoader.tsx`.
 
 ## How it was found
 
-_not recorded_
+Debugging the reported invitation showed the refresh retry counter reaching 199.
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `apps/web/src/features/access-requests/queries/access-updates.test.tsx`
-- `apps/web/src/lib/core/internal/BlockLoader.test.tsx`
+Add permission timing and disclosure continuity coverage in `BlockLoader.test.tsx` and `access-updates.test.tsx`.
 
 ## Prior art
 
-_not recorded_
+None found.

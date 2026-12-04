@@ -9,7 +9,7 @@ paths:
   - "js/app/packages/core/component/AI/component/input/useChatInput.tsx"
   - "js/app/packages/core/component/AI/signal/tabAttachments.ts"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix (chat): auto attachments fix channels, images, projects
@@ -18,15 +18,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Chat's automatic attachments could be wrong for open images or projects, and closing a tab could leave its attachment behind.
 
 ## Root cause
 
-_not recorded_
+The converter in `tabAttachments.ts` treated history entries as documents, emitted image-specific attachment metadata, and lacked project handling. `useChatInput.tsx` compared and removed attachments by tab ID.
 
 ## Fix
 
-_not recorded_
+The converter uses typed history entries, emits document metadata for image files, and handles project attachments. The composer compares and removes previous automatic attachments by `attachmentId`.
 
 ## How it was found
 
@@ -34,8 +34,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+- [#624](https://github.com/macro-inc/macro/pull/624): previously changed chat's automatic tab attachments.

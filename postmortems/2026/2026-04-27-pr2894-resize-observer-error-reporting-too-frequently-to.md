@@ -7,7 +7,7 @@ crates: []
 paths:
   - "js/app/packages/app/lib/analytics/analytics.ts"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(analytics): resize observer error reporting too frequently to posthog
@@ -16,24 +16,24 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+A frequent `ResizeObserver` warning flooded analytics exception reporting.
 
 ## Root cause
 
-_not recorded_
+The analytics setup in `analytics.ts` forwarded the recurring observer warning as an exception.
 
 ## Fix
 
-This error isn't actually an issue but it posts so frequently that it's flooding our posthog error tracking
+Add a `before_send` filter in `initializePosthog`. Drop exception events whose `$exception_values` include the specific observer warning.
 
 ## How it was found
 
-_not recorded_
+The PR body reports repeated occurrences in analytics error tracking.
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

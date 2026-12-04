@@ -10,7 +10,7 @@ paths:
   - "apps/web/src/features/notifications/notification-platform.ts"
   - "apps/web/src/features/notifications/tests/notification-platform.test.ts"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(notifications): name bot senders and channels in browser notifications
@@ -19,17 +19,19 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+A browser notification for a bot's channel reply could show generic placeholders for
+both the sender and channel.
 
 ## Root cause
 
-A bot's channel reply produced a browser notification titled "Someone <Something>". Bot messages carry no user sender, and channel notifications ignored the sender and channel names the server already sends in their metadata.
+The platform notification composer depended on a human sender or separate target lookup
+and ignored the sender and channel names already in channel metadata.
 
 ## Fix
 
-- Read `senderDisplayName` from any notification metadata as the actor, so bot messages are named after the bot.
-- Take the channel name from channel notification metadata (`channelName`) instead of resolving it separately.
-- Leave an unresolved target out of the title rather than showing a "Something" placeholder.
+`apps/web/src/features/notifications/notification-platform.ts` uses `senderDisplayName`
+for the actor. `notification-metadata.ts` exposes the channel name from metadata, and
+the title omits an unresolved target.
 
 ## How it was found
 
@@ -37,10 +39,9 @@ _not recorded_
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `apps/web/src/features/notifications/tests/notification-platform.test.ts`
+`apps/web/src/features/notifications/tests/notification-platform.test.ts` covers a named
+bot reply and a notification with an unnamed target.
 
 ## Prior art
 
-_not recorded_
+None found.

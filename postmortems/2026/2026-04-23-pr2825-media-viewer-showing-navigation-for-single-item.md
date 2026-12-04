@@ -8,7 +8,7 @@ paths:
   - "js/app/packages/channel/Media/MediaViewerDialog.tsx"
   - "js/app/packages/core/component/Lightbox.tsx"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(channel): media viewer showing navigation for single item
@@ -17,15 +17,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+The channel media viewer showed previous and next arrows for a single item.
 
 ## Root cause
 
-_not recorded_
+`MediaViewerDialog.tsx` did not pass collection size to its navigation controls, so absent navigation callbacks could disable the buttons without hiding them.
 
 ## Fix
 
-_not recorded_
+`MediaViewerDialog` passes `navigationHidden` when there is only one item. `VideoViewerContent` and `Lightbox.tsx` omit the navigation buttons in that case.
 
 ## How it was found
 
@@ -33,8 +33,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+- [#2596](https://github.com/macro-inc/macro/pull/2596): Earlier update to the same media viewer controls.

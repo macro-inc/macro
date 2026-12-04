@@ -10,7 +10,7 @@ paths:
   - "js/app/packages/entity/src/extractors-notification/notification-description.tsx"
   - "js/app/packages/entity/tests/notification-description.test.ts"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(github): use senderGithubLogin as backup for github notifications
@@ -19,15 +19,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+A pull request notification could omit the actor's name, including in task rows, when the sender had no app user ID.
 
 ## Root cause
 
-_not recorded_
+The renderers relied on `sender_id` and skipped the account login available in notification metadata.
 
 ## Fix
 
-_not recorded_
+`notification-description-helpers.ts` extracts the login and deduplicates logins for a notification stack. `notification-description.tsx` and `task.tsx` display that fallback when the app sender ID is unavailable.
 
 ## How it was found
 
@@ -35,10 +35,8 @@ _not recorded_
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `js/app/packages/entity/tests/notification-description.test.ts`
+`js/app/packages/entity/tests/notification-description.test.ts` adds coverage for extracting and deduplicating sender logins.
 
 ## Prior art
 
-_not recorded_
+None found.

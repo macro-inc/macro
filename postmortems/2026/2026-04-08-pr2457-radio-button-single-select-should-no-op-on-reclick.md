@@ -7,7 +7,7 @@ crates: []
 paths:
   - "js/app/packages/app/component/next-soup/soup-view/filters-bar/filter-primitives.tsx"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix: radio button single select should no-op on reclick
@@ -16,15 +16,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Clicking the selected radio option again cleared the filter.
 
 ## Root cause
 
-_not recorded_
+`FilterSelect` in `filter-primitives.tsx` forwarded a missing selection as an empty array.
 
 ## Fix
 
-_not recorded_
+Return early when the select callback has no selected value. Pass the selected option to `onChange` when one exists.
 
 ## How it was found
 
@@ -32,8 +32,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

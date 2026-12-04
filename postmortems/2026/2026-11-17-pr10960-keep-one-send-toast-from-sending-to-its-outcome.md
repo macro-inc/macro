@@ -17,7 +17,7 @@ paths:
   - "apps/web/src/lib/core/component/Toast/toast.css"
   - "docs/agent-guide/email.md"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(email-compose): keep one send toast from sending to its outcome
@@ -26,35 +26,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+An email send's progress toast could disappear and reappear several times before its outcome.
 
 ## Root cause
 
-Sending an email made its "Sending…" toast leave and come back several times
-([task](https://macro.com/app/task/01a1cb95-fb6b-7b2f-aea5-967ef1ebbd50)).
-`announceQueuedSend`, which both the reply and new-message composers use,
-dismissed its toast and opened a new one at every send-progress step:
-
-```
-before                                  after
-submit    open  A "Sending…" [Undo]     open   A "Sending…" [Undo]  (stays)
-accepted  close A, open B (identical)   -
-deadline  B expires: nothing on screen  update A "Sending…"
-SENDING   -                             -
-sent      open  C "Email sent"          update A "Email sent"  (4.5 s)
-```
-
-If acceptance took longer than 4.5 s, A had already expired before B appeared.
-Polling (#10638) does not re-create toasts: `watchEmailSendProgress` already
-drops repeated states.
+The queued send notice dismissed and reopened a toast for successive updates rather than retaining a toast ID.
 
 ## Fix
 
-The shared toast API gains `replace: <id>`: while that toast is open, the new
-call changes its content and keeps its id; otherwise it opens a new toast.
-Kobalte's close timer does not follow a change to `persistent`, so a change of
-timing (persistent "Sending…" to timed "Email sent") remounts the toast's frame
-without the entrance animation.
+Update an existing toast in place from `queued-send-notice.ts` using the replacement support in `Toast.tsx`. Retain undo and update the same notice to the final result when it remains open.
 
 ## How it was found
 
@@ -62,12 +42,8 @@ _not recorded_
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `apps/web/src/features/email-compose/primitives/send-outcome.test.ts`
-- `apps/web/src/features/email-compose/tests/notices.ts`
-- `apps/web/src/lib/core/component/Toast/Toast.test.tsx`
+`email-compose/primitives/send-outcome.test.ts` covers send notice progression, and `Toast/Toast.test.tsx` covers in-place replacement and dismissal.
 
 ## Prior art
 
-_not recorded_
+- [#8802](https://github.com/macro-inc/macro/pull/8802): Introduced following queued sends through their final result.

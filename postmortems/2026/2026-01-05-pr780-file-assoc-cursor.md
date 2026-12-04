@@ -16,7 +16,7 @@ paths:
   - "rust/cloud-storage/soup/src/inbound/axum_router.rs"
   - "rust/cloud-storage/soup/src/inbound/axum_router/tests.rs"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(soup): file assoc cursor
@@ -25,25 +25,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+A large file-association filter cursor could fail to deserialize at the JSON recursion limit.
 
 ## Root cause
 
-_not recorded_
+The pagination extractor in `rust/cloud-storage/models_pagination/src/axum.rs` relied on the default JSON recursion limit when decoding nested filter expressions.
 
 ## Fix
 
-This PR fixes a recursion depth limit when deserializing large cursor values.
-
-To prevent DOS attacks we set an upper size limit of 16kb for deserializing cursors with an unbounded recursion depth.
-
-We also greatly reduce the json key sizes for cursors which is a non-breaking change because they are opaque to the client.
-
-There are new errors to tell the client if the cursor is too big, and there is a unit test to assert the assoc:other filter cursor deserializes
-
-
-- **fix filter deserialize with large values**
-- **update tests**
+`CursorExtractor` applies an input size limit and uses a cursor-specific JSON deserializer that accepts deeper filter expressions. The filter AST uses shorter serialized keys to reduce cursor size.
 
 ## How it was found
 
@@ -51,12 +41,8 @@ _not recorded_
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `rust/cloud-storage/item_filters/src/ast/tests.rs`
-- `rust/cloud-storage/item_filters/src/ast/tests/other.json`
-- `rust/cloud-storage/soup/src/inbound/axum_router/tests.rs`
+The extractor in `models_pagination/src/axum.rs` rejects oversized cursors. `item_filters/src/ast/tests.rs` updates the serialized filter expectations, and the PR body records unit coverage for deserializing an `assoc:other` filter cursor.
 
 ## Prior art
 
-_not recorded_
+- [#64](https://github.com/macro-inc/macro/pull/64): Earlier fix to Soup cursor deserialization in the same pagination code.

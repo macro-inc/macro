@@ -24,7 +24,7 @@ paths:
   - "crates/outlook_emulator/src/mailbox.rs"
   - "docs/runbooks/outlook-sync.md"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(email): recheck deleted Outlook folders' mail once, not every round
@@ -33,37 +33,24 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Outlook folder discovery repeatedly rechecked messages from deleted folders, including reads Graph had already refused or reported gone.
 
 ## Root cause
 
-Outlook message reads that Graph refuses with 403 are abandoned after three tries. Most of the abandoned reads in production came from one loop, not from distinct messages:
-
-- Folder discovery runs about every five minutes. It queued a live recheck of every stored message whose folder had **ever** been deleted, on every run (`f.deleted_at IS NOT NULL` in `commit_catalog_lease`).
-- A message Graph answers 404 for was read three times and settled as gone again on every round.
-- A message Graph refuses with 403 was abandoned, then revived by the next round's enqueue (`available_at = now()`), so it was read three times and abandoned every 15 minutes, forever.
-
-Every 403 seen in production is the first request of a live read (`GET /me/messages/{id}`) that follows a change; imports, which read every message of every folder, never got one. So this is not protected mail or folders outside the grant: Graph refuses these messages once a change takes them out of their folder. Where the loop above produced them, the message was already stored, and its stored copy stays as it was: mail the user deleted for good is still shown.
-
-Graph's error code for those 403s was not recorded: reads kept only their status, and only writes logged the code. So it is still unknown whether these messages sit in Recoverable Items.
+`commit_catalog_lease` selected every previously deleted folder on every discovery pass, re-enqueuing the same messages and reviving abandoned work.
 
 ## Fix
 
-```
-discovery N   folder F missing from Graph's listing
-              UPDATE ... SET deleted_at = now() RETURNING provider_id   -> [F]
-              recheck stored mail of [F] + folders that moved in/out of Deleted Items
-discovery N+1 F already deleted: RETURNING gives nothing, no recheck
-```
+`catalog.rs` queues reconciliation only for folders newly deleted or moved into or out of Deleted Items during the current discovery. It leaves completed and abandoned work alone on later rounds without a folder change.
 
 ## How it was found
 
-_not recorded_
+Production traces tied repeated live message 403s to reconciliation rather than initial folder import.
 
 ## Prevention
 
-_not recorded_
+`crates/email/src/outbound/mailbox_pg/test/outlook_import.rs` adds a regression for deleted-folder mail being checked once even when Graph refuses it.
 
 ## Prior art
 
-_not recorded_
+- [#10107](https://github.com/macro-inc/macro/pull/10107): Added the limit on unrecoverable per-message Outlook retries.

@@ -22,7 +22,7 @@ paths:
   - "apps/web/src/lib/core/component/Toast/Toast.tsx"
   - "docs/agent-guide/ui-conventions.md"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(icons): remove interface icon motion
@@ -31,19 +31,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Interface icons moved on hover or press, including scaling, rotating, or lifting.
 
 ## Root cause
 
-Interface icons scaled, turned, or lifted when their control was pressed, and the search, settings, and add icons also throbbed as the pointer moved over them. Icons should never animate on press or hover.
+The app root installed shared `installIconMotion` handling for interactive glyphs.
 
 ## Fix
 
-- Delete the shared `icon-motion` module and its test, and stop installing it in the root frame.
-- Remove the `data-icon-motion` opt-outs and `data-icon-motion-target` wrappers that only that module read, and the icon gallery copy that described the motion.
-- Update the icon system README, the web agent guide, and the UI conventions guide: interface glyphs stay still on press and hover. Disclosure carets and loading spinners are unchanged.
-
-Refs MACRO-5151
+Remove the installation from `Layout.tsx` and delete the shared icon-motion module and its attributes. Keep disclosure and spinner motion driven by their own state.
 
 ## How it was found
 
@@ -51,10 +47,8 @@ _not recorded_
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `apps/web/src/components/icon/system/icon-motion.test.ts`
+The icon README and web guidance document that interface glyphs stay still on press and hover.
 
 ## Prior art
 
-_not recorded_
+None found.

@@ -10,7 +10,7 @@ paths:
   - "js/app/packages/core/component/Properties/component/propertyValue/SelectValue.tsx"
   - "js/app/packages/core/component/Properties/component/propertyValue/ValueComponents.tsx"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(tasks): update property delete buttons to use subtle X style
@@ -19,18 +19,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Delete controls for status, priority, date, and link properties used a red background that differed from the assignee control.
 
 ## Root cause
 
-_not recorded_
+`DateValue.tsx`, `LinkValue.tsx`, and `SelectValue.tsx` used `PropertyValueDeleteButton` for removal.
 
 ## Fix
 
-- Replace the red background delete buttons on property values (status, priority, date, links) with the subtle X icon style matching the assignee property
-- Remove unused `PropertyValueDeleteButton` and `PropertyValueEditButton` components
-
-🤖 Generated with [Claude Code](https://claude.com/claude-code)
+Those components use the subtle X icon treatment for removal. `ValueComponents.tsx` drops the unused delete and edit button components.
 
 ## How it was found
 
@@ -38,8 +35,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

@@ -7,7 +7,7 @@ crates: []
 paths:
   - "js/app/packages/app/component/split-layout/layoutManager.ts"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix: not able to create duplicate block splits with hotkey
@@ -16,15 +16,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Callers could not explicitly open a duplicate block in a new split.
 
 ## Root cause
 
-_not recorded_
+`createSplitLayout` in `js/app/packages/app/component/split-layout/layoutManager.ts` always ran the duplicate check for new splits.
 
 ## Fix
 
-_not recorded_
+`CreateNewSplitOptions` adds `allowDuplicate`, and the layout code forwards it to split creation. The duplicate check is skipped for callers that opt in.
 
 ## How it was found
 
@@ -32,8 +32,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

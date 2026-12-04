@@ -10,7 +10,7 @@ paths:
   - "infra/stacks/openbao/index.ts"
   - "infra/stacks/openbao/server-config.ts"
 severity: internal
-source: backfilled
+source: enriched
 ---
 
 # fix(infra): load the AWS KMS seal plugin OpenBao 2.7 requires
@@ -19,24 +19,24 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+The first development OpenBao deployment crash-looped with an unknown AWS KMS seal wrapper error.
 
 ## Root cause
 
-The first dev deploy of the OpenBao stack crash-looped. Every task exited at startup with `Error configuring seal "awskms": unknown wrapper: awskms`, because OpenBao 2.7 removed the built-in AWS KMS seal. It now ships as an external KMS plugin in openbao/openbao-plugins.
+OpenBao 2.7 removed the built-in AWS KMS seal, and the stack config still expected it to be available.
 
 ## Fix
 
-At startup the server downloads the `kms-aws` plugin into `plugins/`, next to the Raft `data/` directory on the same EFS access point. It registers the plugin as `kms` type `awskms`, and the existing `seal "awskms"` stanza binds to it by that name. The plugin process inherits the task's environment, so it uses the task role's credentials, and the KMS key policy is unchanged.
+`infra/stacks/openbao/server-config.ts` downloads and registers the external `kms-aws` plugin under the configured seal name. The download pins the image digest and binary checksum.
 
 ## How it was found
 
-_not recorded_
+The first development deployment logged the unknown wrapper error on startup.
 
 ## Prevention
 
-_not recorded_
+The plugin configuration in `server-config.ts` pins the published artifact and its checksum.
 
 ## Prior art
 
-_not recorded_
+None found.

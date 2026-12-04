@@ -19,7 +19,7 @@ paths:
   - "tooling/xtask/crates/xtask_workflows/src/workflows/scripts/ci_gate.test.ts"
   - "tooling/xtask/crates/xtask_workflows/src/workflows/scripts/ci_gate.ts"
 severity: ci
-source: backfilled
+source: enriched
 ---
 
 # fix(ci): say why the run-ci label can't start PR CI
@@ -28,27 +28,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Adding the run-ci label could start nothing and provide no explanation for PRs with conflicts or old merge commits.
 
 ## Root cause
 
-`pull_request` runs take their workflow files from the PR's merge commit with
-`main`. GitHub rebuilds that commit when the PR is pushed, not when `main` moves,
-and makes none while the PR conflicts. On a PR last pushed before `PR CI`
-existed, or on a conflicting one, adding `run-ci` started nothing and left no
-explanation. Of 248 open PRs into `main`, 67 had a merge commit without
-`pr-ci.yml`, even after GitHub reported them mergeable, and 150 had no merge
-commit.
+GitHub loads the pull-request workflow from the PR merge commit, which may be absent or lack `pr-ci.yml`.
 
 ## Fix
 
-```
-label run-ci ─┬─ pull_request        → PR CI (only if the merge commit has pr-ci.yml)
-              └─ pull_request_target → CI Gate Label Check (always main's copy)
-                    mergeable == false            → CI gate failure: conflicts
-                    merge commit lacks pr-ci.yml  → CI gate failure: predates PR CI
-                    either way, remove the label so adding it again fires
-```
+Add a label check using the base branch's workflow to inspect mergeability and workflow availability. Fail the CI gate with the reason and remove the label so it can be reapplied.
 
 ## How it was found
 
@@ -56,10 +44,8 @@ _not recorded_
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `tooling/xtask/crates/xtask_workflows/src/workflows/scripts/ci_gate.test.ts`
+Cover the label check in `tooling/xtask/crates/xtask_workflows/src/workflows/scripts/ci_gate.test.ts`.
 
 ## Prior art
 
-_not recorded_
+- [#9932](https://github.com/macro-inc/macro/pull/9932): previously added diagnostic CI gate handling for fork workflow changes.

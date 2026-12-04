@@ -11,7 +11,7 @@ paths:
   - "packages/lexical-core/tests/tables.test.ts"
   - "packages/lexical-core/transformers/tables.ts"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(editor): keep date mentions in table cells
@@ -20,15 +20,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Date and time chips disappeared from table cells during markdown import or export.
 
 ## Root cause
 
-_not recorded_
+The table-cell transformer lists in `packages/lexical-core/transformers/tables.ts` omitted `I_DATE_MENTION`.
 
 ## Fix
 
-_not recorded_
+Add `I_DATE_MENTION` to table-cell conversion. Date mentions now round-trip through both internal tables and pipe tables.
 
 ## How it was found
 
@@ -36,15 +36,8 @@ _not recorded_
 
 ## Prevention
 
-- [x] `packages/lexical-core/tests/tables.test.ts` — date mention import/export in `m-table` and pipe-table cells
-- [x] `tableCellContent.test.ts` — cell transform keeps an appended date mention (wrapped in a paragraph)
-- [x] `just check`
-
-Review `tables.ts` with ignore-whitespace; Biome reformatted the file when it was touched.
-
-
-<div><a href="https://cursor.com/agents/bc-5c1c4336-421c-4497-84a6-ca9db01e752a?cursor_ref=pr_footer&cursor_cta=open_in_web"><picture><source media="(prefers-color-scheme: dark)" srcset="https://cursor.com/assets/images/open-in-web-dark.png"><source media="(prefers-color-scheme: light)" srcset="https://cursor.com/assets/images/open-in-web-light.png"></picture></a>&nbsp;<a href="https://cursor.com/background-agent?bcId=bc-5c1c4336-421c-4497-84a6-ca9db01e752a&cursor_ref=pr_footer&cursor_cta=open_in_cursor"><picture><source media="(prefers-color-scheme: dark)" srcset="https://cursor.com/assets/images/open-in-cursor-dark.png"><source media="(prefers-color-scheme: light)" srcset="https://cursor.com/assets/images/open-in-cursor-light.png"></picture></a>&nbsp;</div>
+`packages/lexical-core/tests/tables.test.ts` adds round-trip coverage and `tableCellContent.test.ts` checks a date mention appended to a cell.
 
 ## Prior art
 
-_not recorded_
+None found.

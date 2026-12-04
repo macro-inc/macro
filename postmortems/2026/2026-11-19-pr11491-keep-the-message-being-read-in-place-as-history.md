@@ -12,7 +12,7 @@ paths:
   - "apps/web/src/lib/core/util/scrollAnchor.ts"
   - "apps/web/tests/functional/whatsapp-linked.spec.ts"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(external-chat): keep the message being read in place as history loads above
@@ -21,34 +21,24 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+In a linked conversation, loading older history could push the message being read down by the height of the inserted rows.
 
 ## Root cause
 
-In a WhatsApp chat on the web, a reader scrolled up saw the message they were reading move down by the height of any older rows that arrived above it: imported phone history landing in batches, or an earlier page. Task: https://macro.com/app/task/01a1f4f3-5961-74a3-9ddc-3172c6818ff9
-
-The view corrected for rows added above from an effect that ran before `<For>` had inserted them. Logged in the functional fixture, the effect saw 32 rows in the DOM against 42 in the data, and a scrollHeight of 1528 that was 1974 a microtask later, so `scrollHeight - clientHeight - fromBottom` changed nothing.
+The scroll correction effect read `scrollHeight` before Solid's `<For>` inserted the new rows.
 
 ## Fix
 
-The view now does what scroll anchoring would. While the reader is scrolled up, it takes the first message (or system line) in view as they scroll. The ResizeObserver that already pins the bottom restores that row after layout and before paint, whenever the content or viewport changes size. The scroller keeps `overflow-anchor: none`, so following the bottom works the same everywhere, and WebKit has no scroll anchoring anyway, so every engine gets the same JS anchoring. This uses the shared `@core/util/scrollAnchor` primitives that the split layout and documents use.
-
-```
-reader scrolls ─► capture first row in view (only once content is the height the observer last saw)
-rows land/grow ─► layout ─► ResizeObserver ─► following? pin bottom : restore captured row
-```
+`external-chat-view.tsx` records the first visible message while the reader is scrolled up and uses a `ResizeObserver` to restore its position after layout. `scrollAnchor.ts` supplies the shared anchor helpers.
 
 ## How it was found
 
-_not recorded_
+A functional fixture measured 32 rendered rows when the data already contained 42, with the height increasing after the effect.
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `apps/web/src/lib/core/util/scrollAnchor.test.ts`
-- `apps/web/tests/functional/whatsapp-linked.spec.ts`
+`apps/web/src/lib/core/util/scrollAnchor.test.ts` and `apps/web/tests/functional/whatsapp-linked.spec.ts` exercise anchoring while rows are added.
 
 ## Prior art
 
-_not recorded_
+None found.

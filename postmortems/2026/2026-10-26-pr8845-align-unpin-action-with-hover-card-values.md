@@ -14,7 +14,7 @@ paths:
   - "docs/agent-guide/documents.md"
   - "docs/agent-guide/tasks.md"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(properties): align unpin action with hover-card values
@@ -23,19 +23,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+The Unpin action used a full row below the inline property value.
 
 ## Root cause
 
-Unpin takes a full menu row below the property value. Keep the action compact without squeezing column-layout keys, values, or dividers.
+_not recorded_
 
 ## Fix
 
-- Move Unpin to a filled icon-only button, with a 16px gap beside the value in single-row cards.
-- Align Unpin with the key in column cards, keeping the divider and value area full-width.
-- Retain the Unpin tooltip and accessible name, edit permissions, and pending-delete lock.
-- Keep Delete from item in the footer and preserve protected task properties.
-- Update the document and task agent guides.
+Render Unpin as a compact icon button beside the value in row layouts and beside the key in column layouts. Keep the edit permission and pending-removal checks in `InlinePropertyValue.tsx`, and retain the delete action in the footer.
 
 ## How it was found
 
@@ -43,10 +39,8 @@ _not recorded_
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `apps/web/src/features/block-md/component/InlinePropertyValue.test.tsx`
+Update `apps/web/src/features/block-md/component/InlinePropertyValue.test.tsx` for the inline action.
 
 ## Prior art
 
-_not recorded_
+None found.

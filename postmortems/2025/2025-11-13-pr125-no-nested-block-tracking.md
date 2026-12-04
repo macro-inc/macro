@@ -7,7 +7,7 @@ crates: []
 paths:
   - "js/app/packages/core/internal/BlockLoader.tsx"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix: no nested block tracking
@@ -16,15 +16,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Loading nested blocks triggered block tracking.
 
 ## Root cause
 
-_not recorded_
+In `core/internal/BlockLoader.tsx`, `BlockLoader` entered the tracking branch whenever it received data, including in a nested block.
 
 ## Fix
 
-_not recorded_
+The loader reads `useIsNestedBlock()`. It runs the data-dependent tracking branch only for non-nested blocks.
 
 ## How it was found
 
@@ -32,8 +32,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

@@ -11,7 +11,7 @@ paths:
   - "js/app/packages/macro-entity/src/queries/search.ts"
   - "js/app/packages/macro-entity/src/types/entity.ts"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix: show parent project breadcrumb for folders too
@@ -20,15 +20,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Folder rows could omit their parent project breadcrumb.
 
 ## Root cause
 
-_not recorded_
+The containment check in `queries/project.ts` only accepted chat and document entities, while folder data represented its containing project as `parentId`.
 
 ## Fix
 
-also standardizes projectId for entity data so we don't need to special case on parentid for type === 'project'
+Map the parent project to `projectId` for folder entities from DSS and search. Use `getEntityProjectId` for containment and pass the ID into `createProjectQuery`, which runs only when authentication and an ID are available.
 
 ## How it was found
 
@@ -36,8 +36,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

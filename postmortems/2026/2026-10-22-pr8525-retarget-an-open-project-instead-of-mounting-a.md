@@ -14,7 +14,7 @@ paths:
   - "apps/web/src/lib/core/component/LexicalMarkdown/component/decorator/ReplyTarget.test.tsx"
   - "apps/web/src/lib/core/component/LexicalMarkdown/component/decorator/ReplyTarget.tsx"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(projects): retarget an open project instead of mounting a second pane
@@ -23,17 +23,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Opening a comment on a project that was already on screen could leave an extra pane stuck on Loading project.
 
 ## Root cause
 
-_not recorded_
+The legacy `initiative-view` route mounted a redirect component separate from the open project's claimed split.
 
 ## Fix
 
-Opening a project through the legacy `initiative-view` component route while that project was already on screen mounted a redirect shim beside it: the shim's navigation landed on the pane holding the project's claim, so the comment was targeted there, but the shim pane stayed on "Loading project". The References comment row from #8480, reply targets to project comments, and the agent prompt origin all hit this.
-
-`openProject` now opens the Tasks-hosted project route as `initiative` content carrying its route and search, so an open project split is found and retargeted to the requested section or comment in place, and a closed project opens once. Reply targets to project comments go through the same helper. Verified on dev with the project open beside the document (retargeted, still two panes) and with the project closed (opens once at the comment).
+Build Tasks-hosted `initiative` content in `projects/open-project.ts` and use its project identity to find and retarget the open split. Route project reply targets through the same helper.
 
 ## How it was found
 
@@ -41,13 +39,8 @@ _not recorded_
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `apps/web/src/features/projects/open-project.test.ts`
-- `apps/web/src/features/projects/project-attachment.test.tsx`
-- `apps/web/src/lib/core/component/AI/component/tool/Initiatives.test.tsx`
-- `apps/web/src/lib/core/component/LexicalMarkdown/component/decorator/ReplyTarget.test.tsx`
+`projects/open-project.test.ts`, `project-attachment.test.tsx`, and `ReplyTarget.test.tsx` cover native project identity and target routing.
 
 ## Prior art
 
-_not recorded_
+- [#8480](https://github.com/macro-inc/macro/pull/8480): Added the References comment entry point that encountered the shim.

@@ -9,7 +9,7 @@ paths:
   - "packages/lexical-core/tests/katex.test.ts"
   - "packages/lexical-core/transformers/katex.ts"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(md): render mid-sentence $$…$$ as inline math
@@ -18,38 +18,24 @@ source: backfilled
 
 ## Symptom
 
-Inline math in agent sessions rendered a full line above the surrounding prose (reported in the channel with a screenshot of a Namespace invoice review).
-
-The agent's reply wrapped amounts in double dollars mid-sentence, e.g. `includes $$750{,}000$$ unit-minutes`. `E_BLOCK_EQUATION_NODE` matches any `$$…$$` and creates a display-mode equation node, so KaTeX rendered `.katex-display` (a centred block with `margin: 1em 0`) inside the inline-block sitting in the middle of a text line. The inline-block grew to two lines tall with the equation at the top, which is exactly the misalignment in the screenshot. Single-dollar `$…$` math was never affected.
+Double-dollar math embedded in an agent sentence could rise above and misalign the surrounding text.
 
 ## Root cause
 
-_not recorded_
+The transformer in `katex.ts` treated any double-dollar expression as display math, even between prose fragments.
 
 ## Fix
 
-`$$…$$` is now display math only when nothing but whitespace shares its line (scanning siblings up to the nearest line break, after `@lexical/markdown` has split the match into its own text node). Otherwise the transformer creates an inline equation node. Standalone `$$…$$` lines and multi-line `$$` blocks are unchanged.
-
-This lives in `packages/lexical-core`, so it applies to agent sessions, AI chat, channel messages and the markdown editor alike.
+The transformer checks the surrounding line before choosing display mode. Double-dollar math in prose stays inline, while standalone equations still render as display math.
 
 ## How it was found
 
-_not recorded_
+A screenshot in a user report showed the formula on a separate visual line above the surrounding sentence.
 
 ## Prevention
 
-- Added cases to `packages/lexical-core/tests/katex.test.ts` (embedded, multiple on one line, trailing punctuation, whitespace-only surroundings stays display). Full `lexical-core` suite: 266 passed.
-- `just check` passes.
-- Reproduced in the browser with a temporary agent-ui gallery fixture using the exact markdown from the reported session (fixture removed before commit), then re-rendered after the fix.
-
-Before:
-
-[Before: $$ amounts float a line above the text](https://cursor.com/agents/bc-9ae890dd-8831-4e64-80d9-3d2d0753c67a/artifacts?path=%2Fopt%2Fcursor%2Fartifacts%2Finline-math-before.png)
-
-After:
-
-[After: $$ amounts sit on the text baseline; standalone $$ lines remain display math](https://cursor.com/agents/bc-9ae890dd-8831-4e64-80d9-3d2d0753c67a/artifacts?path=%2Fopt%2Fcursor%2Fartifacts%2Finline-math-after.png)
+`packages/lexical-core/tests/katex.test.ts` adds inline and standalone double-dollar cases.
 
 ## Prior art
 
-_not recorded_
+- [#5988](https://github.com/macro-inc/macro/pull/5988): enabled display rendering for double-dollar equations.

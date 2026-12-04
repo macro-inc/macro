@@ -13,7 +13,7 @@ paths:
   - "apps/web/src/features/notifications/row-notification.ts"
   - "docs/agent-guide/calendar.md"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(calendar): say who asked to join in the join request notification row
@@ -22,18 +22,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Home displayed calendar join requests as plain event titles, so the recipient could not identify the request or requester.
 
 ## Root cause
 
-Home listed a request to join a calendar event under the event's title alone, with a calendar glyph, so the sharer could not tell it was a request or who made it. Comment rows already read `<sender> commented on <document>`, and the phone's Home cards already say `<requester> asked to join`.
+The Home calendar row did not resolve a join-request notification for its title.
 
 ## Fix
 
-- A calendar event row whose newest outstanding notification is a join request reads `<requester> asked to join <event>` with a person-plus glyph, like a comment row. A reminder or a done request leaves the plain title, and Home's cutoff still stops newer own activity from borrowing an older request's label.
-- `notifications/row-notification.ts` holds the newest-outstanding-notification rule both row kinds use; `getDocumentCommentNotification` now calls it and behaves as before.
-- The row title component is shared and renamed from `HomeCommentTitle` to `HomeNotificationTitle`.
-- The calendar agent guide and `apps/web/AGENTS.md` describe the label.
+Share the newest outstanding notification rule in `row-notification.ts` and use it for calendar joins and comments. Render the requester and person-plus icon in `HomeListEntity.tsx` when the join request qualifies.
 
 ## How it was found
 
@@ -41,10 +38,8 @@ _not recorded_
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `apps/web/src/features/home/components/home-press.test.tsx`
+Update `apps/web/src/features/home/components/home-press.test.tsx` for notification-based calendar row titles.
 
 ## Prior art
 
-_not recorded_
+None found.

@@ -16,7 +16,7 @@ paths:
   - "crates/soup/src/domain/service.rs"
   - "crates/soup/src/domain/service/tests.rs"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(email): backfill not working and block not loading from cache data
@@ -25,18 +25,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Email data backfill failed in the GraphQL flow, and the email block could open without loading thread data.
 
 ## Root cause
 
-_not recorded_
+The block derived its fetch ID from loaded thread data. The imperative fetch used the REST query even with GraphQL enabled, and the minimum preview fetch size was too high for batched loading.
 
 ## Fix
 
-- Updates backfill query for email thread and messages
-- Update block to use block id as the thread id to fetch data
-- Updates the `fetchAndCacheThread` function to use graphql when the feature flag is active
-- Reduces the backend min fetch limit to support being able to fetch multiple email threads and their messages while still fitting in the email content loader limit
+Use the block ID as the thread ID in `Block.tsx` and route `fetchAndCacheThread` through GraphQL when enabled. Update the backfill queries and reduce the backend preview fetch minimum.
 
 ## How it was found
 
@@ -44,10 +41,8 @@ _not recorded_
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `crates/soup/src/domain/service/tests.rs`
+Update `crates/soup/src/domain/service/tests.rs` alongside the changed backfill fetch limits.
 
 ## Prior art
 
-_not recorded_
+None found.

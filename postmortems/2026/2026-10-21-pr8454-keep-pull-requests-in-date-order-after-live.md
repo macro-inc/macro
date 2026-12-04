@@ -9,7 +9,7 @@ paths:
   - "apps/web/src/features/reviews-view/reviews-filter.test.ts"
   - "apps/web/src/features/reviews-view/reviews-filter.ts"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(reviews): keep pull requests in date order after live updates
@@ -18,31 +18,24 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Reviews showed repeated date headings after pull requests updated live.
 
 ## Root cause
 
-The Reviews list repeats its date headings: Today, Yesterday, Today, Yesterday, Today, Last 7 days, Today… Every misplaced row is a pull request updated in the minutes before the screenshot, sitting in the slot its *previous* `updatedAt` would occupy.
-
-[Involves me list with repeated date headings](https://cursor.com/agents/bc-472d0b30-f616-4e6b-9967-d0f5510a9698/artifacts?path=%2Fopt%2Fcursor%2Fartifacts%2Freviews-grouping-before.png)
-
-GitHub pull requests have no sort facts in the local GraphQL cache's Soup projection (`project_soup_item` returns `None` for `ForeignEntity`). Local reconciliation therefore treats them as unknown and keeps the sort value from the fetched server page snapshot, while the row it renders is the live cache record with the new `updatedAt`. `buildReviewsRows` starts a heading whenever the bucket changes, so each out-of-place row opens a new group.
+The local Soup projection did not produce sort facts for foreign entities. Rows displayed the new timestamps while reconciliation retained the fetched page's old order.
 
 ## Fix
 
-- `applyReviewLinks` (`reviews-filter.ts`) now orders loaded rows by the timestamp the selected sort uses (`updatedAt` or `createdAt`, in either direction). The priority sort runs after it, so equal priorities are ordered by recency. The list, board, and date headings all follow current timestamps.
-- Tests cover each date sort and a row updated after load.
+`apps/web/src/features/reviews-view/reviews-filter.ts` sorts loaded rows by the selected mode's current timestamps before grouping. Priority sorting keeps recency as the tie order.
 
 ## How it was found
 
-_not recorded_
+A screenshot showed repeated date sections with recently updated rows sitting in their prior positions.
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `apps/web/src/features/reviews-view/reviews-filter.test.ts`
+`reviews-filter.test.ts` covers resorting updated rows and preserving server order for rows that lack timestamps.
 
 ## Prior art
 
-_not recorded_
+None found.

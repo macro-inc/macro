@@ -11,7 +11,7 @@ paths:
   - "js/app/packages/app/component/UnifiedListEmptyState.tsx"
   - "js/app/packages/app/component/UnifiedListView.tsx"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix: search has different empty state
@@ -20,15 +20,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+An empty search in the unified list showed the default view's empty state.
 
 ## Root cause
 
-_not recorded_
+`UnifiedListView.tsx` passed only the current view ID to `EmptyState`, leaving it unable to distinguish search results from the view's ordinary contents.
 
 ## Fix
 
-_not recorded_
+`UnifiedListView` passes a search flag when the query contains text. `UnifiedListEmptyState.tsx` uses that flag to display “No results.” before view-specific cases can open the help drawer.
 
 ## How it was found
 
@@ -36,8 +36,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

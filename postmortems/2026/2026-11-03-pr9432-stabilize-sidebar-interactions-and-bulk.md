@@ -106,7 +106,7 @@ paths:
   - "services/notification_service/src/api/unsubscribe/items.rs"
   - "services/notification_service/src/api/unsubscribe/unsubscribe_item.rs"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(channels): stabilize sidebar interactions and bulk notifications
@@ -115,23 +115,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Sidebar rows could change under a click during refresh, and section-wide notification changes issued separate requests for each channel.
 
 ## Root cause
 
-Sidebar refreshes could replace rows during clicks, and long section lists
-needed reliable scrolling without rendering every conversation. Section-wide
-notification actions also sent a separate request for each channel.
+The redesigned sidebar did not retain stable interaction targets through hydration. Its bulk actions wrote preferences one channel at a time.
 
 ## Fix
 
-Use TanStack Virtual for the redesigned section stack, channel lists, and
-search results, with stable row identities and retained drag/focus targets.
-An unsized final All channels section shares the outer scroll viewport.
-The original sidebar and mobile retain their existing virtualizers.
-
-Section notification actions resolve complete membership, submit atomic item
-preference batches, and update the client cache once with confirmed results.
+The redesigned rail uses virtualized sections with stable row identities and retained drag and focus targets. Section notification actions resolve complete membership and submit an atomic preference batch before updating the client cache.
 
 ## How it was found
 
@@ -139,20 +131,8 @@ _not recorded_
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `apps/web/src/components/drag-drop/create-distance-pointer-sensor.test.ts`
-- `apps/web/src/features/channels-view/components/rail/ChannelFavoriteRows.test.tsx`
-- `apps/web/src/features/channels-view/components/rail/ChannelsRail.test.tsx`
-- `apps/web/src/features/channels-view/components/rail/build-channel-rail-rows.test.ts`
-- `apps/web/src/features/channels-view/components/rail/next/ChannelRailVirtualizer.test.ts`
-- `apps/web/src/features/channels-view/core/smart-tags.test.ts`
-- `apps/web/src/features/notifications/tests/snooze-controller.test.ts`
-- `apps/web/src/features/settings/SnoozeMobileDialog.test.tsx`
-- `apps/web/src/lib/queries/channel-labels/channel-labels.test.tsx`
-- `apps/web/src/lib/queries/notification/tests/unsubscribes.test.tsx`
-- `apps/web/src/lib/service-clients/service-notification/client.test.ts`
+Tests in `features/channels-view/components/rail/` cover row stability and virtualization. `lib/queries/notification/tests/unsubscribes.test.tsx` and snooze tests cover preference updates.
 
 ## Prior art
 
-_not recorded_
+- [#9393](https://github.com/macro-inc/macro/pull/9393): Earlier fixes to the redesigned sidebar section interactions.

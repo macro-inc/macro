@@ -15,7 +15,7 @@ paths:
   - "apps/web/src/features/settings/BotSettingsList.tsx"
   - "docs/agent-guide/settings.md"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(bots): simplify setup and collapse advanced options
@@ -24,18 +24,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+The bot setup UI made it hard to identify the basic token and SDK workflow.
 
 ## Root cause
 
-Bot setup mixes the basic token-and-SDK workflow with agent and ownership options, making it unclear what a bot is or how to use one.
+The creation and detail surfaces exposed agent and ownership controls alongside the core setup controls.
 
 ## Fix
 
-- Explain that a bot is an account a program uses to read and send channel messages: create it, add it to channels, and use its token with the Macro SDK.
-- Keep Profile and Channels visible and put Agent and Ownership under a collapsed **Advanced** section. Existing bots also keep their Agent control under Advanced.
-- Label team sharing **Mentionable**, explain teammate @mentions and team ownership, and describe Agent as **Show in model selector**.
-- Label the generated credential **Bot token** and update the web guide and Bots walkthrough.
+Keep Profile and Channels visible and move Agent and Ownership into `BotAdvancedSection.tsx`. Clarify the bot token, team sharing, and model selector labels in the bot setup and settings surfaces.
 
 ## How it was found
 
@@ -43,8 +40,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

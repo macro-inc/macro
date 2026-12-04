@@ -7,7 +7,7 @@ crates: []
 paths:
   - "js/app/packages/app/component/Layout.tsx"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix: restore dock
@@ -16,15 +16,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+The dock was absent from the app layout.
 
 ## Root cause
 
-_not recorded_
+`Layout.tsx` did not render `Dock`.
 
 ## Fix
 
-_not recorded_
+Import and mount `Dock` in `Layout.tsx`. Gate it with `isNativeMobilePlatform` so it appears outside the native mobile app.
 
 ## How it was found
 
@@ -32,8 +32,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

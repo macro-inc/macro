@@ -21,7 +21,7 @@ paths:
   - "docs/agent-guide/media/crm-removal/company-desktop.png"
   - "docs/agent-guide/media/crm-removal/contact-phone.png"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(crm): make manual record removal discoverable
@@ -30,19 +30,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Company and person removal was hard to discover because it was buried in the information panel's Sharing controls.
 
 ## Root cause
 
-_not recorded_
+CRM Overview pages offered no direct visibility action even though the reversible hidden mutations already existed.
 
 ## Fix
 
-Removing CRM records was buried in the information panel's Sharing controls. Company and person Overview pages now expose **Remove from CRM** and **Restore to CRM**, with admin/owner gating and confirmation that explains the contact cascade and email-sync effects. The existing reversible hide operations are reused, and the CRM guide documents removal and recovery.
-
-| Desktop company confirmation | Phone person confirmation |
-| --- | --- |
-|  |  |
+Add `RecordVisibilityAction` to company and person Overview pages. Gate remove and restore on ownership or administration and explain the company contact cascade and email sync effects before confirmation.
 
 ## How it was found
 
@@ -50,13 +46,8 @@ _not recorded_
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `apps/web/src/features/crm/browser-test/visibility.browser.e2e.ts`
-- `apps/web/src/features/crm/browser-test/visibility.html`
-- `apps/web/src/features/crm/browser-test/visibility.tsx`
-- `apps/web/src/features/crm/views/record-detail.test.tsx`
+Add removal and restoration coverage in `features/crm/views/record-detail.test.tsx`.
 
 ## Prior art
 
-_not recorded_
+None found.

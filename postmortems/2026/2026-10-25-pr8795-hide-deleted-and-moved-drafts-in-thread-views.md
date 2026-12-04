@@ -16,7 +16,7 @@ paths:
   - "crates/email/src/outbound/email_pg_repo/thread.rs"
   - "crates/email_db_client/src/messages/get_parsed.rs"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(email): hide deleted and moved drafts in thread views
@@ -25,20 +25,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Deleted or moved Outlook drafts resurfaced in thread views and blocked available message actions.
 
 ## Root cause
 
-Deleted or moved Outlook drafts came back in thread views. The ghost draft carried a `DELETED` operation, so it blocked Reply, Forward, Delete, and Send in that thread.
-
-Deleting an Outlook draft, or moving a draft to another inbox, keeps the row as a tombstone marked `mailbox_state.provider_missing`, so a delayed sync page cannot bring it back. Thread metadata already treats these rows as absent. The two thread page queries still returned them, and the web then chose the deleted draft as the reply draft.
+The two paginated thread readers included provider-missing draft tombstones. Cached snapshots could also include drafts with a `DELETED` operation.
 
 ## Fix
 
-- `messages_by_thread_id_paginated` in `crates/email` and `get_paginated_parsed_messages_by_thread_id` in `crates/email_db_client` skip drafts marked `provider_missing`. Both need it, because `email_service` calls the `email_db_client` query directly. Received and sent messages are unchanged. Only thread reads use these queries. Sync and reconciliation do not.
-- `selectThreadMessages` drops messages whose operation is `DELETED` before it builds the reply draft map. A cached thread snapshot can still hold such a draft after the server stops returning it.
-- A sqlx test drives the real delete and transfer writers on an Outlook thread and checks both queries. The Gmail destination thread keeps its live draft. A web test checks that a deleted draft never becomes the reply draft.
-- The `.sqlx` entries for the two queries are regenerated.
+The backend readers in `email_pg_repo/thread.rs` and `messages/get_parsed.rs` filter out missing drafts. `thread-messages.ts` excludes deleted operations before building its draft map.
 
 ## How it was found
 
@@ -46,10 +41,8 @@ _not recorded_
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `apps/web/src/features/email-thread/core/thread-messages.test.ts`
+`email_pg_repo/draft_transfer/test.rs` checks both backend readers after deletion and transfer, and `thread-messages.test.ts` checks cached deleted drafts.
 
 ## Prior art
 
-_not recorded_
+None found.

@@ -23,7 +23,7 @@ paths:
   - "apps/web/src/lib/queries/storage/databases.ts"
   - "docs/AGENT_GUIDE/databases.md"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(database): open drafts immediately and avoid refresh races
@@ -32,44 +32,24 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Database creation could wait on a refresh and a slash action could insert at a moved caret. Database reads could also show a refresh warning.
 
 ## Root cause
 
-_not recorded_
+Create awaited discovery after committing, and the slash action loaded its module before anchoring. Cache probes shared an urql operation key with network refreshes.
 
 ## Fix
 
-Creating a database could wait on a slow discovery refresh before returning its already-committed ID. The slash action also downloaded its creation module before showing or anchoring a placeholder, allowing a moved caret to change the insertion point.
-
-Show and anchor “Creating database…” before loading the creation module. Cancel if the user removes that placeholder during loading; preserve the insertion point if they move the caret. Return the committed database ID immediately and refresh discovery in the background. New question drafts also bypass the saved-answer viewport gate.
-
-Fix the frequent “The latest data could not be refreshed” error: cache-only and cache-first probes previously shared an urql operation key with network refreshes. A refresh could join a probe and never fetch. Read those probes directly from the normalized cache host, preserving independent network operations. Clear old warnings after successful background reads, protect newer successes from older failures, and include retained-row loading/errors in the read state.
-
-Validation:
-- Focused frontend suites and TypeScript checking passed; `just check` passed.
-- Three real cache-exchange concurrency regressions fail against the original implementation and pass with the fix; an after-write refresh also lands while the initial cache probe is pending.
-- A real browser on an isolated local stack loaded 12 database rows and created a column without a refresh warning.
-- A real browser held the slash action’s module download, verified the placeholder appeared before any create request, moved the caret, and confirmed creation stayed at the original insertion point.
-
-No database writes are automatically retried.
+Anchor a placeholder before loading and return the database ID before discovery refresh. Read cache probes directly from the normalized cache host and protect newer successes from older failures.
 
 ## How it was found
 
-_not recorded_
+A browser reproduction held the creation module load, and concurrency regressions reproduced the joined refresh.
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `apps/web/src/features/block-database/queries/table-rows.test.tsx`
-- `apps/web/src/features/database/primitives/table-controller.test.ts`
-- `apps/web/src/lib/core/component/LexicalMarkdown/component/decorator/DatabaseQuery.test.tsx`
-- `apps/web/src/lib/core/component/LexicalMarkdown/plugins/actions/insert-database.test.ts`
-- `apps/web/src/lib/queries/database-sql/create-database-sql-query.test.ts`
-- `apps/web/src/lib/queries/database-sql/graphql-source.test.ts`
-- `apps/web/src/lib/queries/storage/databases.test.ts`
+Cover insertion in `insert-database.test.ts` and read races in `apps/web/src/lib/queries/database-sql/` tests and `table-rows.test.tsx`.
 
 ## Prior art
 
-_not recorded_
+None found.

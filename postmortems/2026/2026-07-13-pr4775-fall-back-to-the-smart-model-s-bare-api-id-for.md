@@ -9,7 +9,7 @@ paths:
   - "crates/agent/src/model/router.rs"
   - "crates/agent/src/test/test_router.rs"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(ai): fall back to the Smart model's bare api id for unroutable model ids
@@ -18,15 +18,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Automations using unroutable legacy model IDs could fail with a model-not-found response.
 
 ## Root cause
 
-_not recorded_
+The fallback in `crates/agent/src/model/router.rs` used the provider-qualified routing string as the native API model name.
 
 ## Fix
 
-Unroutable model ids (bare legacy ids like `claude-opus-4-6` or `smart`, stored by automations created before dynamic model routing) now fall back to the Smart model with its bare api id on the wire, instead of a provider-qualified `anthropic/claude-opus-4-8` string that the Anthropic API 404s on.
+Construct the fallback from `PredefinedModel::Smart` using the model conversion. It supplies the bare API ID expected by the native provider.
 
 ## How it was found
 
@@ -34,10 +34,8 @@ _not recorded_
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `crates/agent/src/test/test_router.rs`
+Update router coverage in `crates/agent/src/test/test_router.rs`.
 
 ## Prior art
 
-_not recorded_
+None found.

@@ -9,7 +9,7 @@ paths:
   - "apps/web/src/lib/core/component/Resize/solver.test.ts"
   - "apps/web/src/lib/core/component/Resize/solver.ts"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(split-layout): hold last layout when the resize zone measures zero
@@ -18,15 +18,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Opening the task compose popover over a freshly loaded single split could blank the split behind it.
 
 ## Root cause
 
-_not recorded_
+`createResizeSolver` in `Resize/solver.ts` computed new shares from a stale zero-size measurement and collapsed the panel to zero width.
 
 ## Fix
 
-Opening the task-compose popover over a freshly-loaded single-split view could blank the split behind it: the resize solver ran against a stale ResizeObserver measurement of 0 for the zone, collapsed the only panel to width 0, and with no further measurement it stuck. The solver now keeps the last good layout until the zone reports a real size again. The mention in the title is a red herring — the trigger is the popover mounting on a cold load.
+The solver returns without changing the last layout or consuming the pending solve when the zone size is nonpositive. It uses the new measurement once the zone reports a positive size.
 
 ## How it was found
 
@@ -34,10 +34,8 @@ _not recorded_
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `apps/web/src/lib/core/component/Resize/solver.test.ts`
+`apps/web/src/lib/core/component/Resize/solver.test.ts` checks that a single split holds its width at zero measurement and resizes after a valid reading.
 
 ## Prior art
 
-_not recorded_
+None found.

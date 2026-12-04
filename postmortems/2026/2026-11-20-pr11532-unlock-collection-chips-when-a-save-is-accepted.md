@@ -15,7 +15,7 @@ paths:
   - "apps/web/src/lib/queries/properties/graphql/entity.test.ts"
   - "apps/web/src/lib/queries/properties/graphql/entity.ts"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(property): unlock collection chips when a save is accepted locally
@@ -24,24 +24,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Saving a collection property kept its chips spinning and the row locked through the server commit and reread.
 
 ## Root cause
 
-Adding or removing a value on a side-panel collection property (Contacts, Companies, Depends On, Relevant Docs, Subtasks) kept the new chip's spinner and the whole row locked until the server had committed the write and a network reread had finished. Writes go through the durable client mutation queue, which sends them strictly in order, so a write queued behind an older stuck one is not sent until that one clears. The row then spun for as long as the queue was held: tens of seconds to minutes, with the row's Add and remove controls disabled. Select properties such as Status and Priority never had this problem because they show the optimistic value and do not lock.
+The collection row's save promise settled only after the mutation and refresh, even when the cache had already accepted the write.
 
 ## Fix
 
-The bulk property save already knows the moment each write is accepted locally (written to the cache and placed in the queue). Its input gains an optional `onAccepted` callback that fires once at that point; without a cache it fires when the requests finish.
-
-`EntityCollectionProperty` uses it to settle the row:
-
-- The spinner and row lock last only until acceptance. The accepted values stay on screen through the existing confirmed-values overlay until the query reflects them.
-- The promise the row returns to `Property.Root` settles at acceptance too, so an open picker closes then and does not keep its own copy of the values while the write waits. The commit and what follows it run in the background.
-- A save that fails after acceptance puts the stored values back and rereads them from the server. It does not touch the row lock, which by then may belong to a later save or a row removal. The existing failure toast and cache rollback are unchanged.
-- A later save of the same row owns the row's state; an older save finishing does nothing to it. Saves of one property already coalesce in the queue by a stable id.
-
-After a committed save the row no longer rereads the server when the normalized cache maintains it: the cache's own write is current, and a network read can return a lagging replica's older value. Rows the cache does not maintain (REST-backed properties, uncached clients) reread as before.
+The bulk mutation exposes `onAccepted` and `EntityCollectionProperty.tsx` settles its row and picker at acceptance. The overlay keeps accepted values visible until the query reflects them, with a reread when needed.
 
 ## How it was found
 
@@ -49,11 +40,8 @@ _not recorded_
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `apps/web/src/features/property/side-panel/properties/EntityCollectionProperty.test.tsx`
-- `apps/web/src/lib/queries/properties/graphql/entity.test.ts`
+`EntityCollectionProperty.test.tsx` and `queries/properties/graphql/entity.test.ts` cover local acceptance and settlement.
 
 ## Prior art
 
-_not recorded_
+- [#9124](https://github.com/macro-inc/macro/pull/9124): Kept picked property values visible while saving.

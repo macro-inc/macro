@@ -7,7 +7,7 @@ crates: []
 paths:
   - "js/app/packages/block-chat/component/Chat.tsx"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(chat): don't autofocus chat input when in preview
@@ -16,15 +16,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Opening a chat preview while typing in search could move the search caret to the start.
 
 ## Root cause
 
-_not recorded_
+`ChatInner` autofocused its composer on mount. The preview panel then refocused the search bar, collapsing its contenteditable selection.
 
 ## Fix
 
-Chat block in preview was autofocusing its input on mount, stealing focus from the search bar mid-typing. The PreviewPanel then redirected focus back via DOM `.focus()`, which collapsed the contenteditable selection and dropped the cursor to position 0. Same fix as #2420 did for channels: gate `autoFocusOnMount` on `useMaybePreviewPanel()`.
+`block-chat/component/Chat.tsx` uses `useMaybePreviewPanel()` to disable composer autofocus inside previews. Full chat blocks retain autofocus.
 
 ## How it was found
 
@@ -32,8 +32,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+- [#2420](https://github.com/macro-inc/macro/pull/2420): applied the same preview autofocus guard to channels.

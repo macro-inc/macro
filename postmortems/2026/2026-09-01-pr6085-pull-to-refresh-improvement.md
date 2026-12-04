@@ -11,7 +11,7 @@ paths:
   - "apps/web/src/features/next-soup/soup-view/soup-view-context.tsx"
   - "apps/web/src/features/soup/search/create-search-state.ts"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(mobile): pull to refresh improvement
@@ -20,7 +20,7 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Mobile pull-to-refresh could report an inaccurate outcome or fail to refresh search results.
 
 ## Root cause
 
@@ -28,7 +28,7 @@ _not recorded_
 
 ## Fix
 
-_not recorded_
+`PullToRefresh.tsx` consults native network state and changes how it handles completion. Soup refresh now refetches the relevant items or search data, and the search refetch propagates errors to its caller.
 
 ## How it was found
 
@@ -36,8 +36,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

@@ -12,7 +12,7 @@ paths:
   - "apps/marketing/src/features/marketing/views/SalesPage.tsx"
   - "apps/marketing/src/features/marketing/views/sales-page.css"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(marketing): book demos inline on /tour
@@ -21,19 +21,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+The tour replaced inline demo booking with a link, and its primary booking buttons opened a dialog.
 
 ## Root cause
 
-#7991 moved demo booking from cal.com to Macro booking links and dropped the inline cal.com booker from `/tour` (the Instagram ad landing page). The booking section became a single "Pick a time" link, and the hero and calculator "Book a demo" CTAs opened the site dialog instead of scrolling to the booker.
+The booking move in #7991 removed the inline embed and routed page interactions through the global booking dialog.
 
 ## Fix
 
-- `DemoBookingInline`: frames the Macro demo booking page (`DEMO_BOOKING_URL`'s path) in the `#book` section. Like the old embed, it loads only once the visitor nears it. Bookings fire `handleDemoBooked` (same `macro:booking-made` message the dialog listens for). A refused frame falls back to a "Pick a time" link.
-- `SalesPage`: the hero and calculator CTAs scroll to the inline booker again. They cancel the click, so `DemoBookingDialog` doesn't open. They stay links to the booking page, so new-tab clicks still work.
-- `DemoBookingDialog`: exports `BOOKING_PATH`, `BOOKING_MADE` and the refused-frame check for reuse. The dialog's behaviour is unchanged.
-
-Works with or without #8053 (standalone booking page): URLs, the embedded check and the booking message are unchanged there, and that PR makes the framed page much lighter.
+The tour adds `DemoBookingInline`, a lazy frame that falls back to a booking link if embedding fails. `SalesPage.tsx` and `SalesCalculator.tsx` direct page clicks to the inline section.
 
 ## How it was found
 
@@ -41,15 +37,8 @@ _not recorded_
 
 ## Prevention
 
-- Local dev server (Playwright, desktop 1440px and phone 390px): CTAs scroll to `#book` without opening the dialog; the frame loads with the booking path; layout fits at both widths. The dev server doesn't serve `/app`, so the real booker can't render locally.
-- Production: injected the same frame into macro.com/tour. The Macro Demo booker rendered inline with available dates.
-- `tsc --noEmit` for apps/marketing passes; biome (apps/web config) clean.
-- Marketing vitest: all pass except `DummyWorkspace.test.tsx` (a ~340s timeout in a test this change doesn't touch).
-
-Note: the closing section's `tour_closing_book_demo` click event goes away with its button; completed bookings are still tracked.
-
-🤖 Generated with [Claude Code](https://claude.com/claude-code)
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+- [#7991](https://github.com/macro-inc/macro/pull/7991): The booking migration removed the tour embed.

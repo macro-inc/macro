@@ -9,7 +9,7 @@ paths:
   - "apps/web/src/features/home/components/HomeSetupPromotion.test.tsx"
   - "apps/web/src/features/home/components/HomeSetupPromotion.tsx"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(home): open the integrations settings tab
@@ -18,26 +18,24 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+The Home setup promotion broke the web TypeScript check.
 
 ## Root cause
 
-The Home setup promotion still referenced the removed `Connections` settings tab, breaking web TypeScript checks.
+`HomeSetupPromotion.tsx` passed the removed `Connections` tab ID to `openSettings`.
 
 ## Fix
 
-Open the existing `Connected` tab, which displays Integrations, and update the adjacent comment.
+The promotion opens the `Connected` tab, which displays Integrations. Its comment describes the current tab.
 
 ## How it was found
 
-_not recorded_
+The stale tab ID surfaced in the web TypeScript check.
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `apps/web/src/features/home/components/HomeSetupPromotion.test.tsx`
+`apps/web/src/features/home/components/HomeSetupPromotion.test.tsx` expects the promotion to open `Connected` and `Team`.
 
 ## Prior art
 
-_not recorded_
+None found.

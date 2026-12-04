@@ -12,7 +12,7 @@ paths:
   - "apps/web/src/lib/i18n/locales/en/team-agents.ts"
   - "docs/agent-guide/settings.md"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(team-agents): call the last setup step Load agent brain
@@ -21,15 +21,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+The final agent teammate setup step was labeled Says hello, even while setup was still running.
 
 ## Root cause
 
-The last step of an agent teammate's setup read **Says hello**, naming what the agent does once it is up rather than the step it is on.
+`agentSetupStages` used a `hello` stage and the `setupSaysHello` label for the initialization step.
 
 ## Fix
 
-That step now reads **Load agent brain** everywhere it shows: the DM's setup checklist, a failed setup ("Its computer is set up and connected." under it), and the phone layout. The key is `teamAgents.setupLoadBrain` and the stage id is `brain`. The agent's hello in the DM is unchanged. Docs: `docs/agent-guide/settings.md`.
+`team-agent-setup.ts` renames the stage to `brain`, and the English locale labels it Load agent brain. The checklist and failure state use that wording.
 
 ## How it was found
 
@@ -37,11 +37,8 @@ _not recorded_
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `apps/web/src/features/settings/browser-test/team-agents/team-agents.browser.e2e.ts`
-- `apps/web/src/features/settings/core/team-agent-setup.test.ts`
+`apps/web/src/features/settings/core/team-agent-setup.test.ts` and `browser-test/team-agents/team-agents.browser.e2e.ts` update the step expectations.
 
 ## Prior art
 
-_not recorded_
+None found.

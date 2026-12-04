@@ -13,7 +13,7 @@ paths:
   - "apps/web/src/lib/core/constant/settingsSplitUrl.test.ts"
   - "apps/web/src/lib/core/constant/settingsSplitUrl.ts"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(settings): preserve url params when opening and closing settings
@@ -22,23 +22,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Closing fullscreen settings or moving it into a split dropped query and hash state. Preview pairs lost their controller and viewer links.
 
 ## Root cause
 
-_not recorded_
+The desktop settings return snapshot saved only `location.pathname`, although preview associations are encoded in the `preview` query parameter.
 
 ## Fix
 
-Opening settings on desktop collapses the layout to a solo settings split and remembers only `location.pathname` as the "Back to app" target. Controller/Viewer Preview Pairs live in the `preview` query param, so closing settings restored the splits but severed their Controller/View links (any other query/hash state was dropped too). Moving settings from fullscreen into a docked split lost the params the same way.
-
-**Fix**
-
-- The settings return-to snapshot now captures the full base-relative URL — path, query, and hash — and closing settings navigates back to it, so the URL→layout sync re-links the Preview Pairs.
-- New `settingsSplitUrl.ts` helpers own the URL surgery: `stripSettingsSplitFromUrl` removes the settings pair from a captured URL and remaps `preview` indices, since removing a URL pair shifts the pair indices after it (a pair referencing the settings split itself is dropped); `appendSettingsSplitToUrl` appends `settings/<tab>` at the end — which keeps existing indices valid — while carrying the query/hash along for move-to-split.
-- `previewPersistence.ts` gains `remapPreviewQueryForRemovedSplit`, keeping the index-shift semantics next to the existing parse/serialize logic. Both helpers are unit-tested.
-
-Session: https://claude.ai/code/session_01KKM2NiGdsVZYgH3Z7hDFAp
+`settingsSplitUrl.ts` preserves the full base-relative URL and handles adding or stripping a settings split. `previewPersistence.ts` removes preview pairs referencing the deleted split and shifts later indices.
 
 ## How it was found
 
@@ -46,12 +38,8 @@ _not recorded_
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `apps/web/src/components/app/split-layout/tests/layoutUrlSync.test.ts`
-- `apps/web/src/components/app/split-layout/tests/previewPersistence.test.ts`
-- `apps/web/src/lib/core/constant/settingsSplitUrl.test.ts`
+`apps/web/src/lib/core/constant/settingsSplitUrl.test.ts` covers appending and stripping settings splits. `apps/web/src/components/app/split-layout/tests/previewPersistence.test.ts` and `layoutUrlSync.test.ts` cover preview index remapping and URL sync.
 
 ## Prior art
 
-_not recorded_
+None found.

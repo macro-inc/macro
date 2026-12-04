@@ -7,7 +7,7 @@ crates: []
 paths:
   - "js/app/packages/block-channel/component/MessageList/MessageList.tsx"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(channel): List is reversed for a small number of messages
@@ -16,17 +16,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+A channel with only a few messages displayed its message list in reverse order.
 
 ## Root cause
 
-_not recorded_
+The `VList` in `MessageListImpl` used `fit-content` height, leading to viewport and scroll measurements that made the virtualizer detect the reversed layout incorrectly.
 
 ## Fix
 
-Changes the `height` of the `VList` to be 100% so that viewport size and `scrollTop` is correctly calculated by `virtua`. Adds `margin-bottom: auto` to the internal div child of `VList` so that the content still starts from the top, otherwise because of `flex-direction: column-reverse` the content would start from the bottom of the viewport.
-
-The bug was caused by `virtua` calculating whether the list is reversed or not incorrectly. The closed PR #787 contains another solution to the bug by patching `virtua` to solve the incorrect measurement
+Set `VList` height to 100% in `MessageList.tsx`. Add an automatic bottom margin to its inner div so short lists remain top-aligned in the reversed flex layout.
 
 ## How it was found
 
@@ -34,8 +32,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+- [#787](https://github.com/macro-inc/macro/pull/787): Closed alternative that patched the virtualizer measurement for the same reversal bug.

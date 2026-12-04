@@ -8,7 +8,7 @@ paths:
   - "infra/stacks/notification-service/Pulumi.dev.yaml"
   - "infra/stacks/notification-service/index.ts"
 severity: internal
-source: backfilled
+source: enriched
 ---
 
 # fix(iac): APNS_SANDBOX for dev
@@ -17,15 +17,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+The development notification stack targeted the production APNS platform.
 
 ## Root cause
 
-_not recorded_
+`notification-service/index.ts` hard-coded `APNS` when constructing the SNS platform application.
 
 ## Fix
 
-_not recorded_
+Select `APNS_SANDBOX` for nonproduction stacks and `APNS` for production. Update the development bundle ID and encrypted credential configuration in `Pulumi.dev.yaml`.
 
 ## How it was found
 
@@ -33,8 +33,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

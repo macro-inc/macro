@@ -15,7 +15,7 @@ paths:
   - "js/app/packages/app/component/split-layout/layoutManager.ts"
   - "js/app/packages/core/constant/SettingsState.tsx"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(settings): have settings use the split layout
@@ -24,23 +24,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Navigation and creation shortcuts, creation modals, and the new split command did not work normally from Settings.
 
 ## Root cause
 
-_not recorded_
+`Root.tsx` mounted Settings through a separate route outside the standard split context.
 
 ## Fix
 
-Settings now opens within the normal app split context. This allows for
-- hotkeys for nav and creation to work within settings
-- new split command to work within settings (moves settings to a normal split)
-- creation modals (like for tasks) work within settings
-Some behavior notes:
-- When a user opens settings, it clobbers existing splits and opens in "solo settings" mode which hides the app nav sidebar and split header. Previous split state is preserved in case the user hits "move to split", which adds settings as a split alongside their open splits.
-- "Solo settings" mode will activate even if a user has multiple splits open, including settings, and closes out of all the splits except for settings. (do we want this? if not, what's the right behavior?)
-- cmd+. does not work when settings is in "solo settings" mode
-- settings splits use a different URL path: `/settings/<settings panel>` instead of `/component/settings/...`
+Settings opens in a regular split context, with a solo mode that hides app chrome. `Settings.tsx` selects the solo or split presentation, and moving Settings to a split restores the previous layout alongside it.
 
 ## How it was found
 
@@ -48,8 +40,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+- [#4596](https://github.com/macro-inc/macro/pull/4596): previously addressed navigation and command-menu shortcuts in Settings.

@@ -14,7 +14,7 @@ paths:
   - "crates/mention_utils/src/tests.rs"
   - "crates/model_notifications/src/metadata/test.rs"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(notifications): show nameless mentions as their kind in alert text
@@ -23,24 +23,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Push alerts and digests could omit nameless mentions or display their markup.
 
 ## Root cause
 
-Mobile push alerts showed Macro mentions badly. #9379 stopped agent-session alerts from showing raw `<m-document-mention>{…}` markup, but agents write document mentions with an empty `documentName` (or none at all), because the app fills in the live name. The plain-text formatter printed that empty name, so an agent reply like "I made <doc> from <database>." arrived as `I made  from .`. A tag with no `documentName` failed to parse and still showed raw markup. Bot messages posted in channels have the same problem, and so do email digests, which build their text the same way.
-
-MACRO-4852: https://macro.com/app/task/01a1ada3-d9ad-795e-900f-382e39764d6e
+`PlainTextFormatter` printed the empty name, and the parser did not accept payloads that omitted it.
 
 ## Fix
 
-`PlainTextFormatter` writes a nameless document mention as its kind in angle brackets, taken from `blockName`. A real `documentName` still wins.
-
-```
-"I made <m-document-mention>{…"documentName":"","blockName":"md"…}</m-document-mention>
- from <m-document-mention>{…"documentName":"","blockName":"database"…}</m-document-mention>."
-  before: "I made  from ."
-  after:  "I made <document> from <database>."
-```
+`crates/mention_utils/src/parse.rs` defaults absent cached names and formats unnamed mentions using their block kind in angle brackets. Real names still take precedence.
 
 ## How it was found
 
@@ -48,10 +39,8 @@ _not recorded_
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `crates/mention_utils/src/tests.rs`
+`mention_utils/src/tests.rs` and `model_notifications/src/metadata/test.rs` cover nameless mention text. `email_formatting/src/test.rs` checks escaping in digests.
 
 ## Prior art
 
-_not recorded_
+- [#9379](https://github.com/macro-inc/macro/pull/9379): Switched agent session alerts from mention markup to plain-text names.

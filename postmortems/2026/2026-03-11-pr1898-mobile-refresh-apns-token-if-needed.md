@@ -7,7 +7,7 @@ crates: []
 paths:
   - "js/app/packages/tauri/src/PushNotification.tsx"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix[mobile]: refresh apns token if needed
@@ -16,15 +16,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+An iOS device could stop receiving push notifications after its APNs token rotated.
 
 ## Root cause
 
-_not recorded_
+The launch flow in `PushNotification.tsx` reused its stored registration result without checking for a rotated token.
 
 ## Fix
 
-_not recorded_
+After notification permission settles, ask iOS for a fresh registration if permission is granted and a token is stored. On rotation, best-effort unregister the old token and update the registration result so the existing resource sends the new token.
 
 ## How it was found
 
@@ -32,8 +32,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

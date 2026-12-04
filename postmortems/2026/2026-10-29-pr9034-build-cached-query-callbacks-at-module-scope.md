@@ -49,7 +49,7 @@ paths:
   - "rules/ast-grep/ts-no-inline-query-callbacks.yml"
   - "rules/ast-grep/tsx-no-inline-query-callbacks.yml"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(web): build cached query callbacks at module scope
@@ -58,35 +58,24 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+On iOS, closed views could remain in memory until WebContent exceeded its limit.
 
 ## Root cause
 
-TanStack Query keeps a query's last observer options after the view that set them unmounts. They stay for `gcTime` (10 minutes by default), and indefinitely on a query that other views still observe. A `queryFn`, `select` or `refetchInterval` created inside a hook keeps that hook's scope alive. Through the scope, it keeps the accessors, Solid owner and DOM of the closed view. #9020 fixed the holders found by tracing the heap on iOS, where this memory growth gets WebContent killed for exceeding its memory limit. This PR converts the remaining sites and adds a rule so new ones fail CI.
-
-Many of these callbacks also read the hook's accessors at fetch time, rather than the values in their own query key.
+TanStack Query retained the last observer options, and callbacks declared inside hooks retained the Solid owner, accessors, and detached DOM through their closure.
 
 ## Fix
 
-Each hook resolves its reactive inputs in the options accessor and passes plain values to a module-scope options factory, as `.agents/rules/web/data.md` already asked:
-
-```
-before: useQuery(() => ({ queryKey: k(id()), queryFn: () => get(id()) }))
-                                              └ closes over the hook scope
-after:  function itemQueryOptions(id: string) { return queryOptions({ ..., queryFn: () => get(id) }) }
-        useQuery(() => itemQueryOptions(id()))
-```
+Build cached query callbacks in module-scope option factories and pass resolved inputs into them. Migrate the remaining query sites and add a rule against inline cached callbacks.
 
 ## How it was found
 
-_not recorded_
+iOS heap tracing for the earlier fix identified query options retaining closed views.
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `apps/web/src/features/block-database/queries/starter-database.test.ts`
+The TS and TSX `no-inline-query-callbacks` rules under `rules/ast-grep/` flag inline query callbacks. `block-database/queries/starter-database.test.ts` covers the changed provisioning path.
 
 ## Prior art
 
-_not recorded_
+- [#9020](https://github.com/macro-inc/macro/pull/9020): Fixed the initial retention sites identified by heap tracing.

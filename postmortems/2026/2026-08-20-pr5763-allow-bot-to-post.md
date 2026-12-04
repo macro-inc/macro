@@ -8,7 +8,7 @@ paths:
   - ".github/workflows/cla.yml"
   - "tooling/xtask/crates/xtask_workflows/src/workflows/cla.rs"
 severity: ci
-source: backfilled
+source: enriched
 ---
 
 # fix: allow bot to post
@@ -17,15 +17,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+The CLA bot could receive HTTP 403 when posting its invitation comment on a pull request.
 
 ## Root cause
 
-_not recorded_
+The workflow granted `pull-requests: read`. The comment call required write permission on the target pull request.
 
 ## Fix
 
-_not recorded_
+Set pull request permission to write in the workflow generator's `cla_job`. Apply the same setting in `.github/workflows/cla.yml`.
 
 ## How it was found
 
@@ -33,8 +33,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

@@ -34,7 +34,7 @@ paths:
   - "tooling/xtask/crates/xtask_local/src/local/local_env.rs"
   - "tooling/xtask/crates/xtask_local/src/local/local_env/test.rs"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(link): sign link state
@@ -47,11 +47,11 @@ _not recorded_
 
 ## Root cause
 
-_not recorded_
+The account-link provider adapters serialized state as plain JSON without the signed and expiring representation introduced by the fix.
 
 ## Fix
 
-_not recorded_
+`authentication_service/src/account_link_state.rs` adds signed, expiring state for account linking. The provider authorization URL helpers now take an already-encoded opaque state string for the callback.
 
 ## How it was found
 
@@ -59,10 +59,8 @@ _not recorded_
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `crates/github/src/domain/service/link_test.rs`
+The diff adds tests in `services/authentication_service/src/account_link_state/test.rs` and updates `services/authentication_service/src/api/oauth2/test.rs` and the provider link tests.
 
 ## Prior art
 
-_not recorded_
+None found.

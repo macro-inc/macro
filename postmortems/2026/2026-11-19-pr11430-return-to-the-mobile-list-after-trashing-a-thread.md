@@ -14,7 +14,7 @@ paths:
   - "apps/web/tests/email-e2e/states-organise-title.spec.ts"
   - "docs/agent-guide/email.md"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(email): return to the mobile list after trashing a thread
@@ -23,38 +23,24 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+On phones, deleting a thread from its title menu moved it to Trash but left it open instead of returning to Mail or Search.
 
 ## Root cause
 
-On a phone, Delete in a thread's title menu moved the message to Trash
-while leaving the thread open. On the `a342fad8bcd` web bundle, the
-Outlook Mail case failed 96/96 times and the Gmail and Outlook Search
-cases failed 24/24 times at the return-to-list assertion. The provider
-Trash assertion passed in each run. On `95e7d9ba9c3`, Mail passed 96/96
-and Search passed 24/24, with zero retries.
+`EmailBlockAdapter` did not provide the delete handler with the Back callback for a thread opened from its list.
 
 ## Fix
 
-The touch email block supplies Delete's existing Back callback when
-the current entry records the list that Back will expose. Mobile web
-uses the preceding history entry. Native panels receive the mobile
-stack's Back handle and compare the source with the pane behind them.
+`EmailBlockAdapter.tsx` checks the list navigation source against the preceding history entry on web or the pane behind the current one on native. It passes the existing Back callback when the destination matches.
 
 ## How it was found
 
-_not recorded_
+Repeated browser tests passed the provider Trash assertion but failed the return-to-list assertion.
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `apps/web/src/features/block-email/EmailBlockAdapter.test.tsx`
-- `apps/web/tests/email-e2e/ledger/manifest/organise.ts`
-- `apps/web/tests/email-e2e/ledger/proofs.tsv`
-- `apps/web/tests/email-e2e/states-elsewhere-surfaces.spec.ts`
-- `apps/web/tests/email-e2e/states-organise-title.spec.ts`
+`EmailBlockAdapter.test.tsx` covers matching and missing list sources, and the email end-to-end tests cover Mail and Search return paths.
 
 ## Prior art
 
-_not recorded_
+None found.

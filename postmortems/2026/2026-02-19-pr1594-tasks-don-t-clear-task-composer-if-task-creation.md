@@ -7,7 +7,7 @@ crates: []
 paths:
   - "js/app/packages/block-md/component/ComposeTask.tsx"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix[tasks]: don't clear task composer if task creation fails
@@ -16,15 +16,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+If task creation failed, the composer cleared the draft and form, leaving the user to reenter the task.
 
 ## Root cause
 
-_not recorded_
+In `js/app/packages/block-md/component/ComposeTask.tsx`, the submit handler started `createTaskWithProperties` and cleared the form without waiting for a successful result.
 
 ## Fix
 
-_not recorded_
+Await `createTaskWithProperties` and check for a document ID before clearing the draft. A failed creation leaves the draft available for retry.
 
 ## How it was found
 
@@ -32,8 +32,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

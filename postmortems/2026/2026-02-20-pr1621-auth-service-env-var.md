@@ -7,7 +7,7 @@ crates: []
 paths:
   - ".env-localdev.enc"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix: auth service env var
@@ -24,7 +24,7 @@ _not recorded_
 
 ## Fix
 
-_not recorded_
+Update the encrypted `AUTHENTICATION_SERVICE_URL` entry in `.env-localdev.enc`. The diff also refreshes the file's encryption metadata.
 
 ## How it was found
 
@@ -32,8 +32,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

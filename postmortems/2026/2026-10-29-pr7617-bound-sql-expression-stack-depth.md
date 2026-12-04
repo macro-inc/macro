@@ -15,7 +15,7 @@ paths:
   - "crates/database_sql/src/split/pushdown.rs"
   - "docs/agent-guide/databases.md"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(databases): bound SQL expression stack depth
@@ -24,18 +24,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+SQL requests within the request size limit could overflow the stack.
 
 ## Root cause
 
-SQL within the 256 KiB request limit could overflow the process stack: deeply nested conditions recurse through the parser, and long flat filters build deeply nested binary expressions.
+The parser recursed through nested conditions, and flat boolean filters produced deeply nested binary pushdown expressions.
 
 ## Fix
 
-- Reject more than 64 structural parenthesis levels before parsing, returning a parse error at the first excessive opening parenthesis.
-- Build balanced AND, OR, and IN pushdown expressions so long valid filters serialize, clone, and drop safely.
-- Cover nesting boundaries, quoted parentheses, malformed input, and 10,000-term filters with regression tests.
-- Document the limit and the shared engine's stack-safety constraints.
+The parser checks structural nesting before descent and returns a parse error above 64 levels. `split/pushdown.rs` builds balanced AND, OR, and IN expressions.
 
 ## How it was found
 
@@ -43,8 +40,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+`database_sql/src/parse/test/nesting.rs` and `src/engine/test/limits.rs` cover nesting boundaries, quoted parentheses, and long flat filters.
 
 ## Prior art
 
-_not recorded_
+None found.

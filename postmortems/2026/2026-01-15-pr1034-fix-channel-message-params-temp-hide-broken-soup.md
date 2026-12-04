@@ -9,7 +9,7 @@ paths:
   - "js/app/packages/core/util/channels.ts"
   - "js/app/packages/macro-entity/src/components/EntityWithEverything.tsx"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(referencium): fix channel message params, temp hide broken soup doc shared notifications
@@ -18,24 +18,24 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Channel links could fail to target the intended message or thread. Sharing an item in a channel could also produce a duplicate notification without a message target.
 
 ## Root cause
 
-_not recorded_
+`References.tsx` and `channels.ts` built links with hard-coded query keys. The patch notes that document-share notifications were associated with the channel and lacked a message ID.
 
 ## Fix
 
-_not recorded_
+The link builders now use the channel constants for message and thread query keys. `EntityWithEverything.tsx` temporarily filters the `channel_message_document` event from Soup notifications.
 
 ## How it was found
 
-_not recorded_
+A code comment in the diff records the duplicate notifications and missing message IDs.
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

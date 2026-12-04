@@ -17,7 +17,7 @@ paths:
   - "packages/collaboration/src/sync-service/source.test.ts"
   - "packages/collaboration/src/sync-service/source.ts"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(collab): convergance + preserve params
@@ -26,16 +26,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Collaborative documents could fail to converge with the server on startup.
 
 ## Root cause
 
-_not recorded_
+The `SyncEngine` startup path subscribed to the live source without running the new server convergence flow or managing old listeners across lifecycles.
 
 ## Fix
 
-- **fix(collaboration): restore startup convergence**
-- **fix(collab): convergence, preserveParams**
+Run convergence on start, manage listener teardown, and use generation tracking to fence stale work. Adjust the manager, snapshot store and sync source to support startup recovery, and remove `preserveParams` from launcher create calls.
 
 ## How it was found
 
@@ -43,12 +42,8 @@ _not recorded_
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `packages/collaboration/src/collab/engine.test.ts`
-- `packages/collaboration/src/collab/manager-integration.test.ts`
-- `packages/collaboration/src/sync-service/source.test.ts`
+Add coverage in `packages/collaboration/src/collab/engine.test.ts`, `manager-integration.test.ts` and `packages/collaboration/src/sync-service/source.test.ts` for the changed startup and sync behavior.
 
 ## Prior art
 
-_not recorded_
+None found.

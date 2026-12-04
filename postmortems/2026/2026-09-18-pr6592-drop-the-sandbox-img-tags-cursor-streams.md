@@ -11,7 +11,7 @@ paths:
   - "crates/cursor_cloud_agents/src/domain/journal/test.rs"
   - "crates/cursor_cloud_agents/src/domain/mod.rs"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(cursor): drop the sandbox <img> tags Cursor streams
@@ -20,28 +20,30 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Agent transcripts showed literal screenshot markup in the answer and later showed the
+actual uploaded image.
 
 ## Root cause
 
-_not recorded_
+`ReplayMachine` forwarded sandbox-local image tags as prose deltas even though the
+artifact collector separately rehosted the images.
 
 ## Fix
 
-Cursor agents stream `` in their prose when they take a screenshot: Cursor's own `walkthrough-artifacts` skill says to "include HTML-tag references to the artifacts inline", and our MCP instructions say to refer to files "by file name only". The file lives in Cursor's sandbox, so the transcript renders the tag as literal `` text — and then shows the real image anyway, because the artifact pull re-hosts it and appends `` at the end of the turn.
-
-This drops that tag as it streams. `InlineImageFilter` (new, `domain/inline_image.rs`) holds text from a `<` while it could still become ``; a tag whose `src` has no scheme is dropped, a hosted one is kept, and prose is released unchanged. Held text is flushed on `result`, a terminal `status`, and `step-started`, so an unclosed tag can never swallow the answer.
-
-It lives in `ReplayMachine`, so live capture and `session/load` replay project the same way, no journal frame changes, and it cannot error (no new poison path). `RunState.text` — the answer of record used for the restatement check — stays the raw stream.
+`crates/cursor_cloud_agents/src/domain/inline_image.rs` buffers potential image tags
+spanning chunks and drops sandbox-local sources. `domain/journal.rs` applies the filter
+to streaming and replay, flushing held prose at turn boundaries.
 
 ## How it was found
 
-_not recorded_
+A development journal showed a literal image tag arriving in 15 deltas before the
+corresponding hosted artifacts arrived.
 
 ## Prevention
 
-_not recorded_
+`crates/cursor_cloud_agents/src/domain/journal/test.rs` covers a screenshot tag split
+across deltas and release of an unclosed tag when the run ends.
 
 ## Prior art
 
-_not recorded_
+None found.

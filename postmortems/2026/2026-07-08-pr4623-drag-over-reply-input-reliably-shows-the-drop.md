@@ -7,7 +7,7 @@ crates: []
 paths:
   - "js/app/packages/core/directive/fileFolderDrop.ts"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(channel): drag over reply input reliably shows the drop overlay
@@ -16,15 +16,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Dragging a file over the channel reply editor often failed to display the drop overlay or attach the file.
 
 ## Root cause
 
-_not recorded_
+`fileFolderDrop` stopped propagation even when `MarkdownShell` passed no drop options, so drag events did not reach the enclosing `DropZone`.
 
 ## Fix
 
-MarkdownShell applies `use:fileFolderDrop` with undefined options on editors without a file drop config (channel and reply inputs included), and the directive still stopped propagation of every drag event, so drags entering over the editor content never reached the input's DropZone and the drop overlay only triggered when the drag happened to cross the thin padding or footer band around the editor. The directive is now passive when no options are provided: it keeps cancelling the default drop navigation but lets drag events propagate to ancestor drop zones, so the reply (and main) input overlay shows reliably across the full input area and drops attach.
+`fileFolderDrop.ts` takes a passive path when it has no options. It still prevents the browser's default drop navigation and lets the enclosing input receive the events.
 
 ## How it was found
 
@@ -32,8 +32,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+- [#1743](https://github.com/macro-inc/macro/pull/1743): Earlier drag handling fix for channels.

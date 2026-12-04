@@ -9,7 +9,7 @@ paths:
   - "js/app/packages/lexical-core/transformers/index.ts"
   - "js/app/packages/lexical-core/transformers/transformers.ts"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(md): fix space on empty line – add conversionOnly flag to appropriate markdown transformers
@@ -18,15 +18,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Pressing Space on an empty Markdown line could be intercepted by the shortcut plugin.
 
 ## Root cause
 
-_not recorded_
+`markdownShortcutsPlugin.ts` registered transformers that were intended only for markdown conversion as typing shortcuts.
 
 ## Fix
 
-_not recorded_
+`lexical-core/transformers/transformers.ts` marks conversion-only transformers, including `BR_TAG_TO_SPACE`. The shortcut plugin filters those transformers out when it registers typing shortcuts.
 
 ## How it was found
 
@@ -34,8 +34,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

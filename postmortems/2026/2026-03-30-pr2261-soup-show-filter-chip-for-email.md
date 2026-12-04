@@ -7,7 +7,7 @@ crates: []
 paths:
   - "js/app/packages/app/component/next-soup/soup-view/filters-bar/use-filter-refinements.ts"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix[soup]: show filter chip for email
@@ -16,15 +16,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+The email filter did not appear as a chip in the unified list.
 
 ## Root cause
 
-_not recorded_
+`use-filter-refinements.ts` included `email` in `TAB_ONLY_FILTERS`.
 
 ## Fix
 
-_not recorded_
+Remove `email` from the tab-only filter set. The refinement builder can now include it as a chip.
 
 ## How it was found
 
@@ -32,8 +32,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

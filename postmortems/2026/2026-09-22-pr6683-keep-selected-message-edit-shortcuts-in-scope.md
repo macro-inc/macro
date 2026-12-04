@@ -11,7 +11,7 @@ paths:
   - "apps/web/src/features/channel/Thread/create-thread-hotkeys.ts"
   - "docs/AGENT_GUIDE/channels.md"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(channel): keep selected message edit shortcuts in scope
@@ -20,28 +20,24 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Pressing E on a selected incoming channel message could mark its channel done in Home. On an incoming reply it could instead edit the user's selected root message.
 
 ## Root cause
 
-_not recorded_
+When the selected message's Edit action was disabled, nested hotkey dispatch continued into the parent scope.
 
 ## Fix
 
-_not recorded_
+Register hidden E handlers after the actual edit commands in the channel and thread hotkey modules. Consume the key when a message is selected but cannot be edited, preserving the edit path for owned messages.
 
 ## How it was found
 
-_not recorded_
+The PR body documents a local browser reproduction and a failing nested-dispatch test for the reply case.
 
 ## Prevention
 
-- 33 focused tests pass across six files, including seven new real nested-dispatch tests; three failed on the original implementation.
-- Covers incoming and own root/reply selections, parent action with no selection, Escape, and composer typing.
-- Full web TypeScript check and `just check` pass.
-- Browser after-video confirms both incoming-selection protection and own-message editing.
-- Updated the channel browser guide.
+Add nested shortcut dispatch tests in `features/channel/Channel/tests/selection-hotkeys.test.tsx` for owned and incoming messages, replies, selection clearing and input focus.
 
 ## Prior art
 
-_not recorded_
+None found.

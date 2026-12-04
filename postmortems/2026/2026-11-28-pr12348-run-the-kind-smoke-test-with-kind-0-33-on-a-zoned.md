@@ -8,7 +8,7 @@ paths:
   - "infra/k8s/observability/cluster/scripts/default.nix"
   - "infra/k8s/observability/cluster/scripts/kind-smoke.sh"
 severity: internal
-source: backfilled
+source: enriched
 ---
 
 # fix(observability): run the kind smoke test with kind 0.33 on a zoned node
@@ -17,30 +17,24 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+The kind smoke test could fail to create its Kubernetes node, then leave zone-spread workloads pending even after bootstrap.
 
 ## Root cause
 
-The kind smoke test (`nix run .#kind-smoke`) can't pass as shipped:
-
-- The flake's kind 0.31 can't create the test's v1.37 node, because kubeadm no longer reads the v1beta3 config that kind writes.
-- The node has no zone label, so derived-metrics replicas, which spread across zones with `DoNotSchedule`, stay Pending until the test times out.
+The bundled kind wrote an unsupported kubeadm configuration version for the test node. The node also lacked the topology zone label required by scheduling.
 
 ## Fix
 
-- `cluster/scripts/default.nix`: the smoke app builds kind 0.33.0.
-- `cluster/scripts/kind-smoke.sh`: the kind node gets a zone label before bootstrap. A comment names which workloads the label lets schedule, and says the backends stay Pending regardless: their spread needs three zones, and their volumes need gp3. Both are already in `expected_unhealthy`.
-
-With these, the smoke test passes on this branch. Every application syncs the commit, and derived-metrics becomes Healthy.
+`infra/k8s/observability/cluster/scripts/default.nix` uses kind 0.33.0. `kind-smoke.sh` labels the node with a zone before bootstrap so derived metrics and other zone-spread workloads can schedule.
 
 ## How it was found
 
-_not recorded_
+The smoke test exposed the kubeadm incompatibility and pending workloads.
 
 ## Prevention
 
-_not recorded_
+`kind-smoke.sh` now provisions the topology label required by the existing smoke test.
 
 ## Prior art
 
-_not recorded_
+None found.

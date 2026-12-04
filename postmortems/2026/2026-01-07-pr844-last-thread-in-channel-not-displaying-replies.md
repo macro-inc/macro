@@ -7,7 +7,7 @@ crates: []
 paths:
   - "js/app/packages/block-channel/component/MessageList/MessageList.tsx"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(channel): Last thread in channel not displaying replies
@@ -16,7 +16,7 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Replies failed to render for the last thread in a channel.
 
 ## Root cause
 
@@ -24,7 +24,7 @@ _not recorded_
 
 ## Fix
 
-This is a temporary fix
+`MessageListImpl` in `MessageList.tsx` adds a tiny empty fallback element for the last message, at index zero. The change uses that element as a temporary workaround for the missing replies.
 
 ## How it was found
 
@@ -32,8 +32,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

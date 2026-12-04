@@ -27,7 +27,7 @@ paths:
   - "crates/agent_session/src/outbound/postgres/test.rs"
   - "crates/agent_session/src/outbound/postgres/test/list_activity.rs"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(agents): keep unused sessions from looking recently used
@@ -36,24 +36,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Unused agent sessions appeared recently used in the Agents list.
 
 ## Root cause
 
-Unused agent sessions in Agents view were showing a recent age (described as "2 mins ago" / `2m`) even when nobody had opened or used them. The list reads Soup `updatedAt`, which is `agent_session.modified_at`. Harness claim/release, stale recovery, ACP session id writes, and system events (`acp_ready`, `disconnected`) all stamped that column, so a replica reclaim or idle disconnect made many idle rows look just-used.
-
-MACRO-3964
+Harness bookkeeping and system events updated `agent_session.modified_at`, which Soup exposes as row recency.
 
 ## Fix
 
-List recency stays on `modified_at`. Only open turn work moves it:
-
-```
-starting | running | stopping | blocked  → bump
-idle | disconnected | claim | release | recovery | acp_ready  → leave alone
-```
-
-That matches the existing working-branch rule: repeated infrastructure facts must not reorder the session list. A new `last_activity_at` column was rejected; Soup and Home already sort on `modified_at`.
+The session domain and persistence layer reserve recency updates for user-visible turn work or explicit metadata changes. Claiming, releasing, recovering, and other bookkeeping leave the timestamp alone.
 
 ## How it was found
 
@@ -61,8 +52,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+`crates/agent_session/src/outbound/postgres/test/list_activity.rs` and `crates/agent_session/src/domain/turn_state/test.rs` cover list recency and turn states.
 
 ## Prior art
 
-_not recorded_
+None found.

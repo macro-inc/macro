@@ -7,7 +7,7 @@ crates: []
 paths:
   - "js/app/packages/app/component/split-layout/components/SplitHeader.tsx"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(ios): align header chrome
@@ -16,15 +16,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+The mobile split header was misaligned with the safe area.
 
 ## Root cause
 
-_not recorded_
+`SplitHeader` was absolutely positioned on mobile without a top safe-area offset.
 
 ## Fix
 
-_not recorded_
+`js/app/packages/app/component/split-layout/components/SplitHeader.tsx` sets the mobile top offset to `--safe-top`. The header aligns with the safe-area boundary.
 
 ## How it was found
 
@@ -32,8 +32,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

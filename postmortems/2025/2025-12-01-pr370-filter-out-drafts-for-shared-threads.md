@@ -7,7 +7,7 @@ crates: []
 paths:
   - "rust/cloud-storage/email_service/src/api/email/threads/get.rs"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(email-service): Filter out drafts for shared threads
@@ -16,15 +16,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+A recipient opening a shared email thread could see the owner's drafts.
 
 ## Root cause
 
-_not recorded_
+`get_thread_handler` in `email_service/src/api/email/threads/get.rs` included all fetched messages in the shared response.
 
 ## Fix
 
-When viewing a thread that was shared with you, we should not include the thread owner's draft emails.
+After resolving shared access, `get_thread_handler` retains messages where `is_draft` is false. The filtering runs in the shared access branch.
 
 ## How it was found
 
@@ -32,8 +32,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

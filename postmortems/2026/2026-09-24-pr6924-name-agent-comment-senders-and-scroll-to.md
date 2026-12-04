@@ -23,7 +23,7 @@ paths:
   - "apps/web/src/lib/core/messages/scroll-to-rendered-target.test.ts"
   - "apps/web/src/lib/core/messages/scroll-to-rendered-target.ts"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(notifications): name agent comment senders and scroll to Discussion targets
@@ -32,15 +32,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Agent comment notifications omitted the sender name or avatar. Discussion links could highlight without scrolling, and clicking the same inbox preview again did not repeat navigation.
 
 ## Root cause
 
-_not recorded_
+Notification renderers relied on `sender_id`, which is absent for agent comments. The existing reply scroller required a channel scroll container. Preview navigation was keyed to selection alone.
 
 ## Fix
 
-_not recorded_
+Resolve agent names and avatars from comment metadata in `notification-sender.ts`. Add a rendered-target scroller for document discussions and pass an explicit repeat-navigation count from the inbox context to `PreviewPanel`.
 
 ## How it was found
 
@@ -48,15 +48,9 @@ _not recorded_
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `apps/web/src/components/app/PreviewPanel.test.tsx`
-- `apps/web/src/features/block-md/component/MessageDocumentDiscussion.test.tsx`
-- `apps/web/src/features/entity/tests/notification-agent-sender.test.tsx`
-- `apps/web/src/features/inbox-view/components/home-press.test.tsx`
-- `apps/web/src/features/inbox-view/inbox-view-context.test.tsx`
-- `apps/web/src/lib/core/messages/scroll-to-rendered-target.test.ts`
+Add coverage in `PreviewPanel.test.tsx`, `MessageDocumentDiscussion.test.tsx`, `inbox-view-context.test.tsx`, and `scroll-to-rendered-target.test.ts`.
 
 ## Prior art
 
-_not recorded_
+- [#6869](https://github.com/macro-inc/macro/pull/6869): Earlier comment-notification work followed up by these fixes.
+- [#6917](https://github.com/macro-inc/macro/pull/6917): Earlier comment-notification work followed up by these fixes.

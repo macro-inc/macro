@@ -8,7 +8,7 @@ crates:
 paths:
   - "apps/web/src/lib/core/agent-session/AgentSession.test.ts"
 severity: internal
-source: backfilled
+source: enriched
 ---
 
 # fix(web): use the batched agent_session_log event shape in the turn-state test
@@ -17,32 +17,25 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+The main branch web type-check failed on a call to `AgentSession.ingest` in a test.
 
 ## Root cause
 
-_not recorded_
+The fixture in `AgentSession.test.ts` spread a single log row into the event even though `AgentSessionLogEvent` now required a batch in `entries`.
 
 ## Fix
 
-One-line fix for main's red Typecheck.
-
-#6633 (`fb84e63c5e`) added `AgentSession.ingest({ agentSessionId, ...row(2) })` in `AgentSession.test.ts` while #6655 changed `AgentSessionLogEvent` to carry `entries: [...]`. They merged without a textual conflict, so `tsc` fails on main at line 391.
-
-Verified: `vitest` agent-session 23 passed, `tsc --noEmit` 0 errors.
-
-Unblocks #6658, which has no web changes and fails only on this.
+Wrap `row(2)` in the event's `entries` array. The test now exercises ingestion with the new event shape.
 
 ## How it was found
 
-_not recorded_
+The two changes merged without a textual conflict, and the TypeScript check failed at the ingest call.
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `apps/web/src/lib/core/agent-session/AgentSession.test.ts`
+`apps/web/src/lib/core/agent-session/AgentSession.test.ts` now sends a batched log event in the existing test.
 
 ## Prior art
 
-_not recorded_
+- [#6633](https://github.com/macro-inc/macro/pull/6633): Added the original test call.
+- [#6655](https://github.com/macro-inc/macro/pull/6655): Changed the log event to carry batched entries.

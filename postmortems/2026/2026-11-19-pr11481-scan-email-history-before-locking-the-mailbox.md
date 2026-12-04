@@ -23,7 +23,7 @@ paths:
   - "crates/crm/src/outbound/companies_repo/test/population_locks.rs"
   - "docs/CRM_EMAIL_PRIVACY.md"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(crm): scan email history before locking the mailbox
@@ -32,31 +32,24 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+CRM contact population could make exclusive mailbox writers wait while connections remained occupied.
 
 ## Root cause
 
-Contact population held a shared mailbox row lock across its address-history scan. Overlapping populations made exclusive mailbox writers wait for those scans while occupying pooled connections. In a private PostgreSQL 14 fixture, four concurrent populations made a `FOR UPDATE` writer wait 870 ms; with the scan moved ahead of the lock, it acquired the row in 0.73 ms while all four scans remained active.
+The CRM repository held mailbox and membership row locks while scanning address history.
 
 ## Fix
 
-```
-before:  privacy + contact locks → mailbox/member row locks → history scan ───────→ CRM writes → commit
-after:   privacy + contact locks → admission (no row lock) → history scan (no row lock)
-                                 → mailbox/member row locks → consent recheck → evidence recheck → CRM writes → commit
-                                                                                  └ changed: Contended, job deferred, next attempt scans again unlocked
-```
-
-The scan returns its result together with the two messages that result comes from. Once the row locks are held, those two messages are read again by primary key. If either no longer says what the scan read, nothing is written and the job is deferred.
+`companies_repo.rs` checks admission and scans history before locking those rows. Once locked, it rechecks consent and the message evidence, and defers the task if that evidence changed.
 
 ## How it was found
 
-_not recorded_
+In a PostgreSQL fixture, four concurrent scans delayed an exclusive writer by 870 ms before the change.
 
 ## Prevention
 
-_not recorded_
+`crates/crm/src/outbound/companies_repo/test/population_lifecycle.rs` and `population_locks.rs` cover evidence and lock behavior.
 
 ## Prior art
 
-_not recorded_
+- [#10214](https://github.com/macro-inc/macro/pull/10214): Addressed CRM backfill contention on domain locks in the same pipeline.

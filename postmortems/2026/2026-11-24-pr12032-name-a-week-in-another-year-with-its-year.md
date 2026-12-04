@@ -18,7 +18,7 @@ paths:
   - "apps/web/src/features/time-tracking/views/tasks-time.tsx"
   - "docs/agent-guide/tasks.md"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(time-tracking): name a week in another year with its year
@@ -27,15 +27,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Week headings outside the current year omitted the year in My week, Team, and project periods.
 
 ## Root cause
 
-_not recorded_
+The week formatter displayed only its start and end days.
 
 ## Fix
 
-A week whose days fall outside the current year now shows its year (`Jan 4 – 10, 2027`), in My week and Team and in a project's week periods, the way month names already do; weeks in this year stay `Nov 23 – 29`. The My week grid's day columns now read weekday first (`Mon 23`), the order the calendar's week view uses.
+`time-period.ts` and `week.ts` include the year for a week outside the current year. `week-grid.tsx` puts the weekday before the day number.
 
 ## How it was found
 
@@ -43,12 +43,8 @@ _not recorded_
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `apps/web/src/features/time-tracking/core/time-period.test.ts`
-- `apps/web/src/features/time-tracking/core/week.test.ts`
-- `apps/web/src/features/time-tracking/views/tasks-time.test.tsx`
+`time-period.test.ts`, `week.test.ts`, and `tasks-time.test.tsx` update date label coverage.
 
 ## Prior art
 
-_not recorded_
+None found.

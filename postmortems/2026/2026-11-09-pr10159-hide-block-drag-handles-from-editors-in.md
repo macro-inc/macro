@@ -9,7 +9,7 @@ paths:
   - "apps/web/src/lib/core/component/LexicalMarkdown/plugins/draggable-block/draggableBlockPlugin.test.ts"
   - "apps/web/src/lib/core/component/LexicalMarkdown/plugins/draggable-block/draggableBlockPlugin.ts"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(markdown): hide block drag handles from editors in background tabs
@@ -18,18 +18,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+An editor's block drag handle could appear over unrelated UI in the foreground desktop tab.
 
 ## Root cause
 
-In the desktop app, block drag handles (⋮⋮) appeared over unrelated UI, such as channel messages. The drag-handle plugin tracks mouse moves on the whole document and only checks whether the cursor falls inside its editor's rect. Desktop tabs keep background tabs mounted in an inert, `content-visibility:hidden` layer. So a document open in another tab still reports its layout, and its handle drew over whatever the visible tab shows in that area.
+`draggableBlockPlugin.ts` listened for document-wide pointer movement and used the editor rectangle even when its background tab was inert.
 
 ## Fix
 
-- Skip hover tracking for editors inside an inert subtree.
-- Add a plugin test: the handle shows for a normal editor and stays hidden for one inside an inert layer.
-
-Macro agent session: https://macro.com/app/agent/4176819e-4e9d-562b-a7af-59cd83a051d8
+In `registerDraggableBlock`, clear hover and return when the editor root is inside an inert subtree. Parked editors no longer render their handles over the active tab.
 
 ## How it was found
 
@@ -37,10 +34,8 @@ _not recorded_
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `apps/web/src/lib/core/component/LexicalMarkdown/plugins/draggable-block/draggableBlockPlugin.test.ts`
+`draggableBlockPlugin.test.ts` compares a visible editor with one inside an inert layer.
 
 ## Prior art
 
-_not recorded_
+None found.

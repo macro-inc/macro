@@ -8,7 +8,7 @@ paths:
   - "js/app/packages/block-channel/component/Message/MessageContainer.tsx"
   - "js/app/packages/block-channel/component/MessageList/MessageList.tsx"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix: channel message go to click from soup not working
@@ -17,17 +17,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Using Go to from a Soup channel-message result could miss the target message. An older target could lose its highlight before it came into view.
 
 ## Root cause
 
-_not recorded_
+The channel `MessageList` relied on the virtualizer's estimated positions for the scroll, and its highlight timer started when the target changed.
 
 ## Fix
 
-there is some complicated interplay between the message list height and the virtualizer's own inner height estimations. my guess is the image preview suspense loading affects things, but even if you try to listen for size changes the virtualizer doesn't update its internals.
-
-this fix uses `scrollIntoView` api on the target element. i also ensure that the active target highlight starts after the element is scrolled into view so that it doesn't flash too quickly for an older message. also do a bunch of code cleanup.
+The list uses the target message element's ref to finish scrolling with `scrollIntoView`. `MessageContainer.tsx` receives the target state from the list, which starts the highlight after the scroll.
 
 ## How it was found
 
@@ -35,8 +33,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

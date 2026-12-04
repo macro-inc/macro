@@ -8,7 +8,7 @@ paths:
   - "infra/stacks/opensearch/helpers/constants.ts"
   - "infra/stacks/opensearch/helpers/scripts/create_indices.ts"
 severity: internal
-source: backfilled
+source: enriched
 ---
 
 # fix(search): use icu_folding for channel content analyzer
@@ -17,28 +17,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Searching channel messages with a straight apostrophe missed contractions stored with a curly apostrophe.
 
 ## Root cause
 
-_not recorded_
+The standard analyzer in `create_indices.ts` kept the original apostrophe codepoint inside the token, so the two spellings produced different terms.
 
 ## Fix
 
-Channel content search treats `'` (U+0027) and `’` (U+2019) as distinct tokens because the `standard` analyzer keeps the original codepoint inside the contraction token. A message indexed with smart quotes ("can’t") can't be found by a keyboard query ("can't"). Swap the content analyzer to a custom one that runs `icu_folding`, which folds U+2019 → U+0027 (and applies case folding) at both index and query time.
-
-Rollout (per `infra/stacks/opensearch/helpers/README.md`):
-
-```sh
-cd infra/stacks/opensearch/helpers
-DRY_RUN=false bun scripts/create_indices.ts                          # create channels_v2 with new mapping
-bun scripts/reindex_with_alias_swap.ts channels channels_v2          # dry-run, review
-DRY_RUN=false bun scripts/reindex_with_alias_swap.ts channels channels_v2
-# backfill the reindex write window via search_processing_service
-DRY_RUN=false bun scripts/delete_indices.ts channels_v1              # after a few hours of healthy traffic
-```
-
-Doesn't change the case of "ai cant" matching "ai can't" — that needs an apostrophe-stripping char_filter, which can be a follow-up if it comes up.
+The channel content field uses a custom analyzer with the standard tokenizer and `icu_folding` at index and query time. `constants.ts` selects the new version of the channel index.
 
 ## How it was found
 
@@ -46,8 +33,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

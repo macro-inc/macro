@@ -9,7 +9,7 @@ paths:
   - "apps/web/src/features/block-md/component/DocumentAiEditBar.tsx"
   - "apps/web/src/features/block-md/component/Notebook.tsx"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(web): remove 'Edit with AI' document button
@@ -26,9 +26,7 @@ _not recorded_
 
 ## Fix
 
-- Deleted `DocumentAiEditBar.tsx` component
-- Removed the component's usage from `Notebook.tsx`
-- Cleaned up unused imports (`useFeatureFlag`, `enableInlineAiEditing`, `canEdit`)
+`Notebook.tsx` removes the standalone Edit with AI button above the Markdown discussion area. `DocumentAiEditBar.tsx` and the unused notebook state for that component are removed.
 
 ## How it was found
 
@@ -36,8 +34,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

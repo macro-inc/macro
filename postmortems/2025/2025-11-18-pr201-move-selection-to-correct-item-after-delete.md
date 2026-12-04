@@ -7,7 +7,7 @@ crates: []
 paths:
   - "js/app/packages/app/component/SoupContext.tsx"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(soup): move selection to correct item after delete
@@ -16,15 +16,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Deleting items from Soup could leave the wrong item selected.
 
 ## Root cause
 
-_not recorded_
+`createNavigationEntityListShortcut` in `SoupContext.tsx` updated selection from `entitiesForAction.afterEntity` in the keyboard handler rather than deriving the successor in the delete action.
 
 ## Fix
 
-_not recorded_
+The delete action identifies the last affected row in the current entity list before deletion. On success, it updates `selectedEntity` and `highlightedId` to the next row when one exists.
 
 ## How it was found
 
@@ -32,8 +32,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

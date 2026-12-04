@@ -15,7 +15,7 @@ paths:
   - "apps/web/src/lib/core/component/LexicalMarkdown/component/decorator/browser-test/system-notification.tsx"
   - "docs/agent-guide/ai-chat.md"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(agent-sessions): render GitHub notification cards like PR comments
@@ -24,41 +24,33 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+A GitHub pull request comment delivered to an agent session could show escaped HTML,
+generic metadata chips, and a duplicated pull-request label.
 
 ## Root cause
 
-A GitHub pull request comment delivered to an agent session as a Cursor event card showed as escaped raw HTML with `name: value` chips, while the PR block renders the same comment cleanly.
+ `CursorSystemNotification` decoded attributes but rendered the escaped body as a plain
+paragraph. It also used generic rendering for several GitHub metadata fields.
 
 ## Fix
 
-The card decodes Cursor's XML-escaped body and renders a GitHub body through `normalizeGithubMarkdown` and `StaticMarkdown` like the PR block, collapsing one more than 60px past 240px behind Show more. `pr` becomes a `#N` chip, `commentUrl` an Open link, and `sender` is named in the header (as the PR block names a comment's author) instead of raw chips.
+`apps/web/src/lib/core/component/LexicalMarkdown/component/decorator/CursorSystemNotification.tsx`
+decodes the body and renders GitHub comments with normalized markdown. It adds collapse
+for long comments and displays the sender, pull request, and comment link as dedicated
+elements.
 
 ## How it was found
 
-_not recorded_
+The folded notification log contained an escaped GitHub comment that the transcript
+rendered literally.
 
 ## Prevention
 
-- New backend-free browser test `system-notification.browser.e2e.ts` (desktop and phone) over the real CodeRabbit comment as Cursor delivers it, plus a long review comment and a CI result: no escaped text or HTML comments, `<details>` rendered and opening in place, sender and `#13199` chip shown, no bookkeeping chips, a long body collapsed then expanded and collapsed again, no sideways scroll, and the one-line CI card unchanged. It fails on main and passes here.
-- Unit tests for decoding, labels, chips, the status word and plain-text non-GitHub bodies (`CursorSystemNotification.test.tsx`).
-- `bun run type-check` and `just check` pass.
-- Non-GitHub bodies (Slack, Linear, timers) stay decoded plain text: Slack's mrkdwn is not markdown.
-
-Before (main):
-
-
-
-After, desktop (the CodeRabbit comment whole, a long review collapsed, the CI card unchanged):
-
-
-
-The long review expanded:
-
-
-
-After, phone (CodeRabbit comment collapsed; long review collapsed and expanded):
+`apps/web/src/lib/core/component/LexicalMarkdown/component/decorator/CursorSystemNotification.test.tsx`
+covers decoding and metadata rendering.
+`browser-test/system-notification.browser.e2e.ts` covers real comment markup and
+long-body behavior on desktop and phone.
 
 ## Prior art
 
-_not recorded_
+None found.

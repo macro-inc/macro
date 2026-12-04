@@ -39,7 +39,7 @@ paths:
   - "docs/agent-guide/observability.md"
   - "docs/architecture/email.md"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(email-compose): keep edits through lag, offline and cold starts
@@ -48,59 +48,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Slow or offline email drafting could lose recipients, hide offline save state, or steal focus. A cold composer could disable all fields, and a sent draft could briefly reappear in its thread.
 
 ## Root cause
 
-Slow requests, offline use and cold starts broke the email composer in five ways.
-
-- Clearing a draft and then editing it during slow requests showed "This draft session is no longer active". The recipients were lost.
-- Offline edits were saved on the device. Nothing said so.
-- On a busy page, typing that reached Subject or the body moved into To.
-- A compose opened from All inboxes started with Send and every field disabled. The From row stayed hidden until linked inboxes loaded.
-- After Send, the thread briefly showed the draft and "Loading draft…".
-
-The From switch, which moves a draft to another inbox, changed earlier in this stack and had no trace. A slow or failed switch could not be followed from the user's action to the transfer request.
-
-Depends on #8798, #8799, #8802 and #8803. This branch includes their commits until they merge.
+Draft save and delete could overlap, deferred recipient focus could override a user's focus, and initial inbox and queued-send state were not shared promptly across the compose and thread paths.
 
 ## Fix
 
-Emptied drafts. `remove` publishes a promise for the delete in flight, and `save` waits for it. Then the save writes to the draft the delete left. That is a fresh draft on success and the same draft on failure. A delete that fails before it is queued returns the working copy to `dirty`, so later saves are accepted.
-
-Offline status. The sync status shows "Saved on this device; waiting to sync" when the device looks offline and the server has not acknowledged the latest local revision. It is a status, not a failure, and has no action.
-
-Mount focus. `RecipientSelector` records the focused element at mount. Its deferred focus is skipped if focus has since moved to another editable field.
-
-Outbox snapshot. Every email surface reads one document-scoped snapshot of the send journal.
-
-```text
-sign-in
-  setEmailOutboxSession
-    setQueuedSendSession      reads the journal, clears it on account change
-
-compose context        ─┐
-thread compose context ─┼─ useQueuedEmailSends ── shared { intents, ready }
-send status in lists   ─┘    the first observer starts the watcher and the 5 s poll
-
-Send
-  sendEmailQueued
-    refresh                   the thread mounts with the send already present
-```
-
-From row. The composer exposes whether the accounts query is loading. The desktop From row stays rendered and busy, with a placeholder, until inboxes arrive. A draft that already names its sender shows that address.
-
-From-switch trace. The browser's zone context is lost across native `await`, so each phase is parented explicitly.
-
-```text
-email.draft_transfer                 root, with opaque ids, attachment count and outcome
-├─ email.draft_transfer.save         the save before the move; a retry skips it
-└─ email.draft_transfer.request      committed by response or recovery
-   ├─ http POST …/drafts/{id}/transfer          carries traceparent
-   ├─ email.draft_transfer.recover   only after a failed or lost response
-   │  └─ http POST …/draft-transfers/{id}/recover
-   └─ email.draft_transfer.refresh   detached cache refresh; can end after the root
-```
+Make saves wait for an in-flight delete in `draft-persistence.ts` and surface local-only edits in `draft-sync-status.tsx`. Guard deferred recipient focus and keep the From row available while inboxes load. Refresh queued-send state after sending and trace sender changes in `draft-transfer.ts`.
 
 ## How it was found
 
@@ -108,19 +64,8 @@ _not recorded_
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `apps/web/src/features/email-compose/primitives/draft-sync-status.test.ts`
-- `apps/web/src/features/email-compose/primitives/draft-transfer.test.ts`
-- `apps/web/src/features/email-compose/primitives/emptied-draft-delete.test.ts`
-- `apps/web/src/features/email-compose/primitives/send-outcome.test.ts`
-- `apps/web/src/features/email-compose/views/compose-focus.test.tsx`
-- `apps/web/src/features/email-compose/views/compose-layout.test.tsx`
-- `apps/web/src/features/email-compose/views/compose-offline.test.tsx`
-- `apps/web/src/lib/queries/email/local-drafts.test.ts`
-- `apps/web/src/lib/queries/email/outbox-session.test.ts`
-- `apps/web/src/lib/queries/email/queued-sends.test.ts`
+The PR body records regression coverage for the Gmail and Outlook compose paths and propagation of the sender-switch trace.
 
 ## Prior art
 
-_not recorded_
+None found.

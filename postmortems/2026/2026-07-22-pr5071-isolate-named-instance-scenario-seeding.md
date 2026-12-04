@@ -30,7 +30,7 @@ paths:
   - "tooling/xtask/crates/xtask_local/src/local/seed_env/test.rs"
   - "tooling/xtask/crates/xtask_local/src/local/validate.rs"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(local): isolate named-instance scenario seeding
@@ -39,18 +39,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Scenario seeding against a named local instance could target the wrong services or miss the local authentication tenant header.
 
 ## Root cause
 
-_not recorded_
+Host-side seeding assumed default service endpoints, and local tenant header selection was inferred from the auth endpoint.
 
 ## Fix
 
-- add a typed `xtask_local seed-scenario --instance` wrapper, keeping the root just recipe to one-line delegation
-- route host-side sync and lexical seed traffic through the selected instance's proxy
-- make `seed_cli` explicitly construct a local FusionAuth client that sends the tenant header, without inferring service identity from named-instance ports
-- separate FusionAuth's internal API URL from its browser-facing authorization URL, generating the latter from each local instance's host port
+Add a typed named-instance wrapper in `xtask_local` and use the selected instance's proxy for host-side sync and lexical traffic. Make `seed_cli` explicitly use local FusionAuth behavior and generate a separate browser-facing authorization URL.
 
 ## How it was found
 
@@ -58,14 +55,8 @@ _not recorded_
 
 ## Prevention
 
-- `cargo test -p fusionauth`
-- `cargo test -p xtask_local`
-- `DATABASE_URL=postgres://user:password@localhost:28000/macrodb cargo test -p seed_cli`
-- `SQLX_OFFLINE=true cargo check -p authentication_service -p mcp_service`
-- `just seed-scenario --instance 2508 status --file seed/scenarios/team-perms.json`
-
-A worktree-derived default can build on the centralized instance resolver in a follow-up shared with `run_local`; this PR keeps explicit selection and avoids silently targeting a different stack.
+Add local client coverage in `crates/fusionauth/src/test.rs` and instance routing coverage in the `xtask_local/src/local/` test modules.
 
 ## Prior art
 
-_not recorded_
+None found.

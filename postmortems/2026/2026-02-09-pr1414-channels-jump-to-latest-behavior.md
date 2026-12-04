@@ -7,7 +7,7 @@ crates: []
 paths:
   - "js/app/packages/block-channel/component/MessageList/MessageList.tsx"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix[channels]: Jump to Latest behavior
@@ -16,15 +16,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+The channel's Jump to Latest control could appear while scrolling up to read older messages.
 
 ## Root cause
 
-_not recorded_
+`MessageListImpl` in `MessageList.tsx` used `!isNearBottom()` as its scroll condition, without checking direction.
 
 ## Fix
 
-Jump to Latest now only appears when you're far from the bottom and scrolling down.
+`MessageListImpl` requires an offset over 2,000 pixels and at least 100 pixels of cumulative downward scrolling. Upward scrolling resets the directional state immediately.
 
 ## How it was found
 
@@ -32,8 +32,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

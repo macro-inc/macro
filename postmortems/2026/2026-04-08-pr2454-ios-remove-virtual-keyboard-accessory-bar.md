@@ -16,7 +16,7 @@ paths:
   - "js/app/tauri/src-tauri/Cargo.toml"
   - "js/app/tauri/src-tauri/src/lib.rs"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix[ios]: remove virtual keyboard accessory bar
@@ -25,15 +25,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+On iOS, text inputs showed a toolbar above the keyboard with Done and previous and next controls.
 
 ## Root cause
 
-_not recorded_
+`WKWebView` supplied its default input accessory view.
 
 ## Fix
 
-_not recorded_
+The iOS `input_accessory_plugin` removes the accessory view at webview startup. `src-tauri/src/lib.rs` registers the plugin for iOS.
 
 ## How it was found
 
@@ -41,8 +41,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

@@ -13,7 +13,7 @@ paths:
   - "js/app/packages/core/component/LexicalMarkdown/plugins/shared/utils.ts"
   - "js/app/packages/core/hotkey/tokens.ts"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(md): improve md find and replace highlight logic and responsiveness
@@ -22,18 +22,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Find and Replace was disabled in the Markdown block.
 
 ## Root cause
 
-_not recorded_
+In `block-md/component/Block.tsx`, the visibility condition always evaluated to false. The search update path also lacked a dirty-node check for content changes.
 
 ## Fix
 
-- **[wip]**
-- **[wip]**
-- **[wip]**
-- **fix(md): improve md find and replace highlight logic and responsiveness**
+Enable the control for ordinary Markdown and update `FindAndReplace.tsx` to scroll the current result into view. Refresh highlights only after content mutations in `MarkdownEditor.tsx` and skip publishing unchanged match offsets in `findAndReplacePlugin.ts`.
 
 ## How it was found
 
@@ -41,8 +38,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

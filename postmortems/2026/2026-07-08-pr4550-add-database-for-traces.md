@@ -50,7 +50,7 @@ paths:
   - "rust/cloud-storage/tools/xtask/crates/xtask_workflows/src/workflows/mod.rs"
   - "rust/cloud-storage/tools/xtask/crates/xtask_workflows/src/workflows/vars.rs"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix: add database for traces
@@ -67,7 +67,7 @@ _not recorded_
 
 ## Fix
 
-_not recorded_
+`ai-editing-worker/migrations/` adds a D1 table for editing traces and changes its payload column to structured JSON. The worker tooling adds a trace reader, and Compose lets the local trace database persist on the host.
 
 ## How it was found
 
@@ -75,12 +75,8 @@ _not recorded_
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `js/ai-editing-worker/src/ai-editing/agents/coder-prompt.test.ts`
-- `js/ai-editing-worker/src/ai-editing/runtime.test.ts`
-- `js/ai-editing-worker/src/ai-editing/tools/dispatch.test.ts`
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

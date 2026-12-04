@@ -13,7 +13,7 @@ paths:
   - "crates/soup/src/outbound/pg_soup_repo/attention.rs"
   - "docs/agent-guide/home.md"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(work-feed): keep agent-made items out of Home's own work
@@ -22,25 +22,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+An agent-created task or document appeared in the user's Home work feed, and an agent edit could move an existing item to the top.
 
 ## Root cause
 
-When an agent session creates a task or a document for someone, the item showed up in that person's Home feed as something they had just made. An agent's later edit to an item the person had worked on also moved that item to the top of Home.
-
-Home's work feed treats the viewer's "own work" as any non-view row in `activity_events` whose subject is the viewer. Agent writes are recorded with the person as the subject, so they counted. The rows still identify the agent: the actor is the session's bot, and code-mode writes also carry an `agent_correlation_id` that maps to the agent session.
+The Home attention query counted activity by subject alone. Agent actions could name the user as subject while a bot was the actor.
 
 ## Fix
 
-```
-activity_events row (subject = viewer)      Home own work
-person as actor, no correlation              yes
-system bot as actor (signup content)         yes
-other bot as actor (agents, imports)         no (was yes)
-agent_correlation_id set, any actor          no (was yes)
-```
-
-A notification still brings an agent-made item into Home, as for any other item. The agent session's own row stays in Home. Signup's starter documents and support channel are written by the system bot acting for the new account, and they stay in Home as before.
+`crates/soup/src/outbound/pg_soup_repo/attention.rs` excludes agent-attributed writes from the user's own-work recency. It uses the stored bot principal prefix from `bot_id`.
 
 ## How it was found
 
@@ -48,8 +38,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

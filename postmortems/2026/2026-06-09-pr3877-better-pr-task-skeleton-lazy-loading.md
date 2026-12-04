@@ -8,7 +8,7 @@ paths:
   - "js/app/packages/queries/storage/github-pull-requests.test.ts"
   - "js/app/packages/queries/storage/github-pull-requests.ts"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(github): better pr task skeleton lazy loading
@@ -17,15 +17,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Pull-request details in the task UI could stay behind the loading skeleton while further enrichment ran.
 
 ## Root cause
 
-_not recorded_
+In `queries/storage/github-pull-requests.ts`, the query did not expose intermediate storage-enriched data while waiting for auth enrichment.
 
 ## Fix
 
-_not recorded_
+The fetcher can emit an initial response, and the query hook writes it into the cache with `setQueryData`. The full fetch continues to supply the final enriched result.
 
 ## How it was found
 
@@ -33,10 +33,8 @@ _not recorded_
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `js/app/packages/queries/storage/github-pull-requests.test.ts`
+`queries/storage/github-pull-requests.test.ts` checks that storage-enriched records are emitted before auth enrichment resolves and that shallow records are withheld.
 
 ## Prior art
 
-_not recorded_
+None found.

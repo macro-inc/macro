@@ -7,7 +7,7 @@ crates: []
 paths:
   - "infra/stacks/web-app/index.ts"
 severity: internal
-source: backfilled
+source: enriched
 ---
 
 # fix archive s3 path
@@ -24,7 +24,7 @@ _not recorded_
 
 ## Fix
 
-_not recorded_
+Change the S3 archive object key in `infra/stacks/web-app/index.ts` to `app/app-archive.zip`. The object is now placed under the `app/` prefix.
 
 ## How it was found
 
@@ -32,8 +32,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

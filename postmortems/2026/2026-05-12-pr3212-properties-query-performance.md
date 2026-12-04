@@ -8,7 +8,7 @@ paths:
   - "rust/cloud-storage/macro_db_client/migrations/20260511131825_properties_performance.sql"
   - "rust/cloud-storage/soup/src/outbound/pg_soup_repo/expanded/dynamic.rs"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(soup): properties query performance
@@ -17,22 +17,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Soup queries spent extra database work on task property filtering and access checks.
 
 ## Root cause
 
-_not recorded_
+The whole-column JSON GIN index did not support predicates on `values->'value'`. Dynamic SQL also built branches that could not match and materialized and deduplicated accessible items.
 
 ## Fix
 
-This PR lands a number of performance improvements for dynamic soup queries.
-
-Most notably this includes avoiding doing full row scans on properties json objects and pruning nil branches
-
-- **Add property filter performance indexes**
-- **Prune impossible soup query branches**
-- **Use semi-joins for soup access checks**
-- **Fix conditional document join ordering**
+Add partial expression GIN indexes for assignee and status plus a composite access index in `20260511131825_properties_performance.sql`. In `pg_soup_repo/expanded/dynamic.rs`, prune impossible branches, use semi-joins for access checks and order conditional document joins correctly.
 
 ## How it was found
 
@@ -40,8 +33,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+- [#1366](https://github.com/macro-inc/macro/pull/1366): Earlier performance work on the same dynamic Soup query.

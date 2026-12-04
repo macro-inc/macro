@@ -7,7 +7,7 @@ crates: []
 paths:
   - "js/app/packages/block-md/component/TaskDuplicateList.tsx"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix: fix task dedup soup query
@@ -20,11 +20,11 @@ _not recorded_
 
 ## Root cause
 
-_not recorded_
+The similar-task query in `TaskDuplicateList.tsx` omitted the common unified-list filters.
 
 ## Fix
 
-_not recorded_
+Spread `QUERY_FILTERS_BASE` into the query built by `SimilarTasksInner`. The dedup view now requests its results with the shared filter defaults.
 
 ## How it was found
 
@@ -32,8 +32,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+- [#3745](https://github.com/macro-inc/macro/pull/3745): Previously fixed the task dedup frontend in the same component.

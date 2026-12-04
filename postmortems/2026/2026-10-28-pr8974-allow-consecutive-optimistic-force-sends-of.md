@@ -20,7 +20,7 @@ paths:
   - "apps/web/src/features/block-agent/ui/QueuedPrompts.tsx"
   - "docs/agent-guide/ai-chat.md"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(agents): allow consecutive optimistic force-sends of queued prompts
@@ -29,29 +29,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+With several agent prompts queued, the first force-send temporarily disabled or blocked subsequent force-sends.
 
 ## Root cause
 
-With several prompts queued, force-sending them one after another did not work: once the first Steer or Send next showed its prompt as sent, the turn read `starting`, so Steer was hidden, Send next was disabled, and any press that got through was dropped until the log confirmed the first prompt. Three force-sends needed three waits.
-
-MACRO-01a1792e-e148-7fe9-8a93-b0504b00277a
+The individual Steer and Send next handlers treated the first optimistic send's starting state as a reason to reject another request. The server's front-of-queue insertion also required requests to be serialized.
 
 ## Fix
 
-Steer and Send next now share one client-side pipeline (`context/steer.ts`). Each press applies at once and its steer request waits its turn:
-
-```
-press A ─ expect(A) ─ row gone, A pending ─┐
-press B ─ expect(B) ─ row gone, B pending  │  backlog [A, B, C]
-press C ─ expect(C) ─ row gone, C pending ─┘
-                                            POST steer A
-            A leaves the server queue ───▶  POST steer B
-            B leaves the server queue ───▶  POST steer C
-steer refused ─▶ retract + row back as "Not sent" (still queued); the next one steers
-```
-
-The server's steer moves an entry to the front and cancels the running turn. Sending B's steer before A has left the queue would put B ahead of A and run the transcript backwards, so the client holds each steer until the previous entry is no longer in the server queue (the gateway's queue snapshot is the reconciliation signal).
+`context/steer.ts` combines both paths in `createSteering`. Each action updates the UI optimistically, but dispatch waits for the preceding queued entry to leave the server queue, and rejected requests restore their row.
 
 ## How it was found
 
@@ -59,11 +45,8 @@ _not recorded_
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `apps/web/src/features/block-agent/component/AgentComposer.test.tsx`
-- `apps/web/src/features/block-agent/context/steer.test.ts`
+`apps/web/src/features/block-agent/context/steer.test.ts` covers the serialized optimistic backlog, and `component/AgentComposer.test.tsx` updates composer coverage.
 
 ## Prior art
 
-_not recorded_
+- [#6710](https://github.com/macro-inc/macro/pull/6710): Addressed duplicate queue flushing from another agent prompt action.

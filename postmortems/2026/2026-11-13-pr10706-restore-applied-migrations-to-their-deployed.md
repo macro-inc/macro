@@ -10,7 +10,7 @@ paths:
   - "crates/macro_db_client/migrations/20261109212700_unify_suggestion_generation.sql"
   - "crates/macro_db_client/migrations/20261110011716_delete_suggestions_with_their_kind_rows.sql"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(db): restore applied migrations to their deployed contents
@@ -19,24 +19,24 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Development deployments failed SQLx migration checksum validation.
 
 ## Root cause
 
-_not recorded_
+Two applied migrations changed after deployment, one through an edited comment and the other through an added lock timeout.
 
 ## Fix
 
-Two already-applied migrations were edited, causing SQLx checksum validation to fail during dev deploys; restore both files byte for byte to their deployed contents. The later scope comment is left out, and the lock timeout added to the second migration is dropped because an applied migration cannot change. Strengthen the migration-review skill to reject changes to historical comments, whitespace, and timeout settings, and require exact verification of checksum repairs.
+The patch restores `20261109212700_unify_suggestion_generation.sql` and `20261110011716_delete_suggestions_with_their_kind_rows.sql` to the deployed bytes. It removes the later comment and timeout edits.
 
 ## How it was found
 
-_not recorded_
+SQLx reported checksum failures during deployment.
 
 ## Prevention
 
-_not recorded_
+`.agents/skills/migration-review/SKILL.md` requires byte-for-byte migration immutability and checksum comparison when repairing applied migrations.
 
 ## Prior art
 
-_not recorded_
+None found.

@@ -7,7 +7,7 @@ crates: []
 paths:
   - "js/app/packages/app/component/settings/Settings.tsx"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix: channel going blank when viewing settings modal
@@ -16,15 +16,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+A channel could go blank while the settings modal was open.
 
 ## Root cause
 
-_not recorded_
+The `Account` panel in `Settings.tsx` had no local suspense boundary to contain its loading state.
 
 ## Fix
 
-_not recorded_
+Wrap `Account` in `Suspense` in `Settings.tsx`. The settings panel now contains its own suspended rendering.
 
 ## How it was found
 
@@ -32,8 +32,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

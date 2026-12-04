@@ -9,7 +9,7 @@ paths:
   - "js/app/packages/block-email/component/EmailInput.tsx"
   - "js/app/packages/block-email/component/createEmailFormState.ts"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix: email forwarding behavior
@@ -18,15 +18,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Selecting Forward in the email composer did not insert the original message. The composer also blocked sends with a blank body.
 
 ## Root cause
 
-_not recorded_
+`createEmailFormState.ts` switched the reply type without sending an append command to the editor. `BaseInput.tsx` guarded sending with a trimmed-body length check.
 
 ## Fix
 
-setting an email reply type to forward now automatically appends the forwarded email into your input reply. additionally, we allow you to send blank emails, to match gmail behavior.
+Capture the editor in `createEmailFormState` and dispatch `APPEND_PREVIOUS_EMAIL_COMMAND` when the reply type becomes Forward. Keep quote state in the form and initialize it from the draft HTML. In `BaseInput`, remove the empty-body guard and keep the pending-send and upload guards.
 
 ## How it was found
 
@@ -34,8 +34,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

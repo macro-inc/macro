@@ -9,7 +9,7 @@ paths:
   - "rust/cloud-storage/opensearch_client/src/search/emails/test.rs"
   - "rust/cloud-storage/opensearch_client/src/search/unified/test.rs"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(search): prefix-match text fields for email search
@@ -18,37 +18,24 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Email searches using an incomplete word returned no matches even when the corresponding complete word matched the subject, body or a display name.
 
 ## Root cause
 
-_not recorded_
+The same exact-term and address-local-part expression was used across keyword and analyzed text fields in `search/emails.rs`.
 
 ## Fix
 
-- Email search emitted a single `simple_query_string` of `(term | term@*)` across both keyword address fields and text-analyzed fields. The `@*` branch needed a literal `@`, so partial-word queries like `scri` couldn't match the token `script` in `subject` / `content` / display-name fields.
-- Split the SQS into two clauses joined by `bool.should`/`minimum_should_match: 1`:
-  - **Keyword address fields** (`sender`, `reply_to`, `recipients`, `cc`, `bcc`) keep the explicit `(term | term@*)` — local-parts still have to match exactly, no leakage across addresses.
-  - **Text fields** (`subject`, `content`, `sender_name`, `recipient_names`, `cc_names`, `bcc_names`) use `term*` so prefixes match tokens.
-- Terms shorter than 3 chars skip the `*` to cap `max_clause_count` expansion.
+Split keyword addresses and analyzed text into two alternative query clauses. Keep exact local-part matching for addresses and apply prefix matching to eligible text terms of at least three characters.
 
 ## How it was found
 
-_not recorded_
+The PR body records a side-by-side OpenSearch comparison where a prefix returned zero results before the change and five after with the importance filter enabled.
 
 ## Prevention
 
-Ran old vs. new against prod OpenSearch for a real user's `emails_v2` mailbox with the `importance=true` filter applied:
-
-| query | old | new |
-|---|:-:|:-:|
-| `script` (importance=true) | 5 | 5 |
-| `scri` (importance=true) | **0** (bug) | **5** |
-| `script` (no filter) | 7 | 8 |
-| `scri` (no filter) | 0 | 9 |
-
-No regression on the working case; prefix bug resolved.
+Update tests in `opensearch_client/src/search/emails/test.rs` for the keyword and prefix query builders and update the unified search tests in `search/unified/test.rs`.
 
 ## Prior art
 
-_not recorded_
+- [#2628](https://github.com/macro-inc/macro/pull/2628): Earlier change to exact address matching and highlighting in the same email search query.

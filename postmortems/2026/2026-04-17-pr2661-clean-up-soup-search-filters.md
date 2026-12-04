@@ -9,7 +9,7 @@ paths:
   - "js/app/packages/app/component/next-soup/soup-view/filters-bar/active-filter-chips.tsx"
   - "js/app/packages/app/component/next-soup/soup-view/filters-bar/unified-filter-dropdown.tsx"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(filters): clean up soup/search filters
@@ -18,15 +18,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Soup could crash on mount if an entity preview was already open.
 
 ## Root cause
 
-_not recorded_
+`SoupChatInputInner` attached focus listeners in `onMount` although its container only rendered when no preview was open.
 
 ## Fix
 
-some nit cleanups and also fixes an app crash bug for attaching a focus listener to an unavailable container ref (the container div lives inside Show when={!soup.previewEntity()}, so when a preview is active on first mount the div doesn't exist yet and onMount crashed trying to call addEventListener on an undefined ref )
+`SoupChatInput.tsx` moves listener and hotkey attachment to the container's ref callback. Cleanup removes the listeners from that element.
 
 ## How it was found
 
@@ -34,8 +34,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

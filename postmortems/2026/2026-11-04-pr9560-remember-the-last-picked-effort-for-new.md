@@ -12,7 +12,7 @@ paths:
   - "apps/web/src/features/agents-view/views/NewChatPage.tsx"
   - "docs/agent-guide/ai-chat.md"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(agents): remember the last picked effort for new conversations
@@ -21,19 +21,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+New conversations lost the selected reasoning effort after sending or switching modes.
 
 ## Root cause
 
-The New conversation composer dropped the chosen reasoning effort after every send and on every mode switch, so each new conversation started back on the runtime's or plan's default.
+In `NewChatPage.tsx`, effort was treated as a one-shot composer override and cleared on those transitions.
 
 ## Fix
 
-```
-pick effort -> saved per user, per runtime and model
-new conversation -> use the saved effort while the model still offers it
-                    otherwise fall back to the default
-```
+The composer stores effort per signed-in user, runtime, and model through `preferred-effort.ts`. It restores a saved value only while the model offers it.
 
 ## How it was found
 
@@ -41,11 +37,8 @@ _not recorded_
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `apps/web/src/features/agents-view/primitives/preferred-effort.test.ts`
-- `apps/web/src/features/agents-view/views/NewChatPage.test.tsx`
+`preferred-effort.test.ts` and `NewChatPage.test.tsx` check saved effort and its reuse.
 
 ## Prior art
 
-_not recorded_
+None found.

@@ -9,7 +9,7 @@ paths:
   - "rust/cloud-storage/memory/src/domain/service.rs"
   - "rust/cloud-storage/teams/src/inbound/toolset/list_team_members.rs"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(ai): improve memory prompt + disambiguate team tool with job title
@@ -18,15 +18,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Generated memory could contain process narration or infer someone's corporate title from their team permissions.
 
 ## Root cause
 
-_not recorded_
+The memory generator accepted free-form output, and `list_team_members` returned roles without distinguishing workspace permissions from job titles.
 
 ## Fix
 
-_not recorded_
+Require tagged memory output in `memory/src/domain/service.rs`, extract only the tagged content, and reject missing tags. Require explicit evidence for corporate titles and clarify the permission roles in `teams/src/inbound/toolset/list_team_members.rs`.
 
 ## How it was found
 
@@ -34,8 +34,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+`extract_memory_body` and the generation handler require a delimited memory body.
 
 ## Prior art
 
-_not recorded_
+None found.

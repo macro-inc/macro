@@ -8,7 +8,7 @@ paths:
   - "js/app/packages/app/component/next-soup/soup-view/create-search-state.ts"
   - "js/app/packages/core/util/compareUtils.ts"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix: channel navigation broken for search preview mode
@@ -17,25 +17,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Keyboard navigation in Soup search preview could jump back to the first result.
 
 ## Root cause
 
-_not recorded_
+Preview fetches updated the entity pool, and `featuredIds` in `create-search-state.ts` returned a fresh array even when the result IDs were unchanged. The focus effect reran on that reference change.
 
 ## Fix
 
-macro-cyPWwCCv2JHKXmhbmYKww-channel-navigation-broken-for-search-preview-mode
-
-had to stabilize the featured ids reference
-
-In preview mode, navigating to a new item renders a preview panel that loads data for that    
-entity. This data fetch updates the reactive entityPool (from useQuickAccessEntities), which  
-triggers the chain:                                                                           
-                                                                                              
-entityPool updates → localFuzzyResults recomputes → filteredLocalFuzzyResults recomputes →    
-featuredIds returns a new array reference (same IDs, different object) → the effect fires → 
-focusFirstEntity() resets to index 0
+The memo compares the ID arrays by value with `arrayEquals`. It retains the existing result when the ordered IDs match, so preview data loading does not retrigger the focus reset.
 
 ## How it was found
 
@@ -43,8 +33,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

@@ -12,7 +12,7 @@ paths:
   - "apps/web/src/lib/core/component/Toast/ToastRegion.tsx"
   - "docs/agent-guide/settings.md"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(notifications): keep the phone prompt off email threads and search
@@ -21,27 +21,25 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+On phones, the browser notification prompt could cover the last email attachment or the bottom search results.
 
 ## Root cause
 
-After #8707 the Enable Browser Notifications prompt steps aside for dialogs, popovers, drawers and the touch new-email composer. On a 390px phone it still covered the bottom of two full-frame views. On an email thread it sat over the last attachment: the forwarded event's `.ics` pill at y 584–600, where a tap hit the prompt instead. On search results it sat over everything below the fifth result, and the list cannot scroll its last rows above it, because the list's bottom padding covers the dock and search bar but not the prompt.
+The full-frame email thread and mobile search roots did not expose the hold marker used by prompt regions.
 
 ## Fix
 
-- The email thread view's root carries `data-holds-prompts` on touch devices, and the phone search results root carries it always (it only renders on touch). Both prompt regions already honor the marker since #8707. A thread or search pane behind the presented pane is inert, so it doesn't hold the prompt.
-- The mobile rule (`.agents/rules/web/mobile.md`) now says when to mark a full-frame touch view: when its last controls sit right above the dock. The notifications walkthrough (`docs/agent-guide/settings.md`) lists the views the prompt waits for.
-
-Precedent: #8707's touch composer. I rejected reserving space under the prompt. It would mean adding the prompt's height to `--mobile-content-inset-bottom`, which the prompt region itself is positioned from, and it would shift every touch view whenever a prompt is queued.
+Add `data-holds-prompts` to the touch email thread and mobile search results, and use it in the toast region so prompts wait while those panes are active.
 
 ## How it was found
 
-_not recorded_
+A 390 px viewport check showed the prompt intercepting taps on an attachment and covering search rows.
 
 ## Prevention
 
-_not recorded_
+Document when to mark full-frame touch views in `.agents/rules/web/mobile.md`.
 
 ## Prior art
 
-_not recorded_
+- [#8707](https://github.com/macro-inc/macro/pull/8707): Introduced prompt holding for the touch email composer and popovers.
+- [#8641](https://github.com/macro-inc/macro/pull/8641): Earlier fix for the prompt covering phone drawers.

@@ -7,7 +7,7 @@ crates: []
 paths:
   - "rust/cloud-storage/email_service/src/api/email/drafts/add_attachment.rs"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(email): Keep file type suffix on draft attachments
@@ -16,15 +16,18 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Adding a file to an email draft could drop its filename extension.
 
 ## Root cause
 
-_not recorded_
+`add_attachment.rs` assigned the basename returned by `FileType::split_suffix_match` to
+the stored filename.
 
 ## Fix
 
-_not recorded_
+`rust/cloud-storage/email_service/src/api/email/drafts/add_attachment.rs` still infers
+the file type from the extension. It stores the original request filename with the
+suffix intact.
 
 ## How it was found
 
@@ -32,8 +35,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

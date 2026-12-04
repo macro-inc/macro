@@ -28,7 +28,7 @@ paths:
   - "js/app/packages/queries/preview/preview.ts"
   - "js/app/packages/queries/preview/types.ts"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix: preview rename non existent query
@@ -37,15 +37,19 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+An entity preview could keep its old name after a rename.
 
 ## Root cause
 
-_not recorded_
+The chat rename handlers in the right bar and chat top bar wrote names through
+`setPreviewData`, which targeted a preview query that did not exist for the item.
 
 ## Fix
 
-ensures that renaming correctly works with previews. cleans up a bunch of stuff around previews as well
+`js/app/packages/app/component/rightbar/Rightbar.tsx` and the chat top bar remove their
+direct preview-cache writes. The right bar calls `useWaitChatRename` from
+`js/app/packages/macro-entity/src/queries/rename.ts`, and preview callers pass the
+entity ID and type through the updated preview interface.
 
 ## How it was found
 
@@ -53,8 +57,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

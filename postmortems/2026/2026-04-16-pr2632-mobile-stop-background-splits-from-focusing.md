@@ -7,7 +7,7 @@ crates: []
 paths:
   - "js/app/packages/app/component/split-layout/SplitLayout.tsx"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix[mobile]: stop background splits from focusing
@@ -16,15 +16,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Opening a background split on mobile could take keyboard focus.
 
 ## Root cause
 
-_not recorded_
+The `SplitEvent.Insert` handler in `createSplitFocusTracker` focused the inserted split even when the event explicitly disabled activation.
 
 ## Fix
 
-_not recorded_
+`SplitLayout.tsx` skips the insertion focus path when `event.activate` is false. Background insertion can leave focus with the current split.
 
 ## How it was found
 
@@ -32,8 +32,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+- [#26](https://github.com/macro-inc/macro/pull/26): changed the split focus tracker and focus restoration.

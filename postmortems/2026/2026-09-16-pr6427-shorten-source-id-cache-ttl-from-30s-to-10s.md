@@ -11,7 +11,7 @@ paths:
   - "crates/macro_db_client/src/item_access/get_accessible_items.rs"
   - "crates/macro_db_client/src/item_access/validate_accessible_items.rs"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(entity_access): shorten source-id cache TTL from 30s to 10s
@@ -20,15 +20,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Channel and team access could continue to reflect a removed member's old membership during the cache window.
 
 ## Root cause
 
-_not recorded_
+The source-ID and related item access caches used 30-second lifetimes.
 
 ## Fix
 
-Channel and team-derived access is cached per user. Reduce the stale-read window after a member is removed.
+Set those caches to 10 seconds in `pg_access_repo/queries.rs` and the accessible-item lookup and validation modules. This shortens the stale membership window.
 
 ## How it was found
 
@@ -36,8 +36,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

@@ -13,7 +13,7 @@ paths:
   - "crates/agent/src/test/test_hook.rs"
   - "crates/memory/src/domain/service.rs"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(ai): coerce non-object tool_use input and stop logging previous_memory
@@ -22,15 +22,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+The model provider rejected tool calls whose input was not a JSON object. A memory-generation trace could also contain the user's full prior memory.
 
 ## Root cause
 
-_not recorded_
+The agent hook could parse bad or empty tool arguments into a non-object, and `convert_assistant` replayed stored inputs as-is. The memory service included `previous_memory` in span fields.
 
 ## Fix
 
-Anthropic rejects a `tool_use.input` that isn't a JSON object, which a malformed/empty tool-call-args string could produce as `null`; this coerces it to `{}` at the source (`crates/agent::hook`) and as a replay backstop (`crates/agent::convert`), and stops the `generate_memory` tracing span from capturing the user's full `previous_memory` content.
+Coerce non-object tool arguments to an empty object in `crates/agent/src/hook.rs` and again when replaying messages in `convert.rs`. Exclude `previous_memory` from the memory-generation span.
 
 ## How it was found
 
@@ -38,11 +38,8 @@ _not recorded_
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `crates/agent/src/test/test_convert.rs`
-- `crates/agent/src/test/test_hook.rs`
+Add argument normalization coverage for live and replayed tool calls in `crates/agent/src/test/test_hook.rs` and `test_convert.rs`.
 
 ## Prior art
 
-_not recorded_
+None found.

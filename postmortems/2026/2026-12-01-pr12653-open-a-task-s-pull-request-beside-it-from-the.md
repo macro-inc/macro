@@ -10,7 +10,7 @@ paths:
   - "apps/web/src/features/block-md/component/sidepanel/GithubSidePanelSection.tsx"
   - "apps/web/src/features/block-md/component/sidepanel/MarkdownSidePanelSections.tsx"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(tasks): open a task's pull request beside it from the side panel
@@ -19,15 +19,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Clicking a pull request in a task's GitHub side panel could replace the task, even with Shift held.
 
 ## Root cause
 
-_not recorded_
+The side-panel action did not share the task header PR pill's split navigation and mouse-down handling.
 
 ## Fix
 
-The pull request title in a task's side panel opened the PR view in the task's own pane, so a click or a shift-click replaced the task. It now opens the way the header PR pill does, with the same options and mousedown handling: beside the task on desktop, reusing a split that already shows the PR, and in place on touch. The GitHub section moves to its own file so the behavior has a test, and its PR list now goes through `queryReadyGate`, so cached PRs stay on screen after a failed refetch and a paused query no longer suspends the panel.
+`GithubSidePanelSection.tsx` uses the header pill's navigation options, opening beside the task on desktop or reusing a split already showing the PR. Its `queryReadyGate` also keeps cached PRs available on a failed refetch.
 
 ## How it was found
 
@@ -35,10 +35,8 @@ _not recorded_
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `apps/web/src/features/block-md/component/sidepanel/GithubSidePanelSection.test.tsx`
+`apps/web/src/features/block-md/component/sidepanel/GithubSidePanelSection.test.tsx` covers the PR section behavior.
 
 ## Prior art
 
-_not recorded_
+None found.

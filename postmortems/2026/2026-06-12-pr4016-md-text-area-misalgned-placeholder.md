@@ -7,7 +7,7 @@ crates: []
 paths:
   - "js/app/packages/core/component/LexicalMarkdown/component/core/MarkdownTextarea.tsx"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(md): md text area misalgned placeholder
@@ -16,15 +16,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+The placeholder in an empty Markdown textarea was vertically misaligned.
 
 ## Root cause
 
-_not recorded_
+The placeholder paragraph in `MarkdownTextarea.tsx` had no vertical margin class.
 
 ## Fix
 
-_not recorded_
+Add `my-1.5` to the placeholder paragraph in `js/app/packages/core/component/LexicalMarkdown/component/core/MarkdownTextarea.tsx`. This adjusts its vertical spacing.
 
 ## How it was found
 
@@ -32,8 +32,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

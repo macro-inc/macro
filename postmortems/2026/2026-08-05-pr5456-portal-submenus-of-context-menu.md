@@ -8,7 +8,7 @@ crates:
 paths:
   - "apps/web/src/lib/core/component/ContextMenu.tsx"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(context-menu): portal submenus of context menu
@@ -21,11 +21,11 @@ _not recorded_
 
 ## Root cause
 
-_not recorded_
+`ContextMenuContent` rendered submenu content in place while the main menu used the portal path.
 
 ## Fix
 
-_not recorded_
+`ContextMenu.tsx` wraps `ContextMenu.SubContent` in `ContextMenu.Portal` and attaches `contentRef`. The submenu now renders through the context menu portal.
 
 ## How it was found
 
@@ -33,8 +33,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

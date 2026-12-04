@@ -15,7 +15,7 @@ paths:
   - "apps/web/src/lib/core/component/DocumentPreview.tsx"
   - "apps/web/src/lib/core/component/LexicalMarkdown/theme.ts"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(web): restore ordinary hyperlink colors
@@ -24,17 +24,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Ordinary links used surrounding text colors and were difficult to distinguish from prose.
 
 ## Root cause
 
-Ordinary hyperlinks inherited the surrounding text color, making them harder to distinguish from prose.
+Markdown styles and individual link components used inherited or ink colors in place of the theme link tokens.
 
 ## Fix
 
-- Restore existing link colors in Markdown renderers and editors, calendar descriptions and previews, invitation cards, and external text links in PR details and web-fetch results.
-- Preserve mention decorator styling, neutral icon actions, and the current underlines.
-- Document the distinction between ordinary hyperlinks and mention styling.
+Restore link, hover and visited colors where applicable in Markdown, event details, invitation cards, PR details and web-fetch results. Keep mention decorators on their separate styling.
 
 ## How it was found
 
@@ -42,8 +40,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+- [#9459](https://github.com/macro-inc/macro/pull/9459): Earlier change that made reading links match adjacent text.

@@ -7,7 +7,7 @@ crates: []
 paths:
   - "js/app/packages/macro-entity/src/components/UnifiedInfiniteList.tsx"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix: sort channel first iff name match
@@ -16,24 +16,24 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Channels could outrank other search results even when the query matched only message content.
 
 ## Root cause
 
-_not recorded_
+The `channelsFirst` comparator in `sortEntitiesForSearch` prioritized channel type without checking `search.nameHighlight`.
 
 ## Fix
 
-note that battlefield/hang channels are on the bottom whereas channels with teo in name are at the top
+`UnifiedInfiniteList.tsx` promotes a channel ahead of a non-channel only if the channel has a name highlight. The local-first comparator handles ties.
 
 ## How it was found
 
-_not recorded_
+The PR body describes checking the order of name matches and other channel matches.
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+- [#316](https://github.com/macro-inc/macro/pull/316): Fixed search result ordering in the same unified list.

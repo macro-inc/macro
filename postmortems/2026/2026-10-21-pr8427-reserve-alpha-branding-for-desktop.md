@@ -20,7 +20,7 @@ paths:
   - "apps/web/tauri/src-tauri/tauri.android.conf.json"
   - "docs/agent-guide/settings.md"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(mobile): reserve alpha branding for desktop
@@ -29,19 +29,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Mobile settings, signup downloads, and Android launcher assets still showed Alpha branding.
 
 ## Root cause
 
-Alpha branding is intended for the desktop app, but Android and the mobile download screens still carry it. This follows up on #8100 and #8351.
+The mobile labels and Android product metadata and artwork retained the desktop designation.
 
 ## Fix
 
-- Remove Alpha from the mobile settings and signup download copy.
-- Restore Android's app name to Macro and remove the badge from both adaptive and legacy launcher icons.
-- Remove the unused mobile Alpha artwork and update the settings guide and native icon documentation.
-- Preserve the desktop Alpha icons, download page, and settings labels.
-- Bump Android's version code from 7 to 8 for the launcher changes. Use the documented `skip-android-update` and `skip-ios-update` labels: this cosmetic change does not change the native/web contract, so it can ship with the next native release.
+`MobileApp.tsx` and `RouteMobileSignupSent.tsx` remove the designation from mobile copy. The Android configuration restores the app name and bumps the version code alongside unbadged launcher art.
 
 ## How it was found
 
@@ -49,10 +45,8 @@ _not recorded_
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `apps/web/src/features/settings/MobileApp.test.tsx`
+`apps/web/src/features/settings/MobileApp.test.tsx` updates coverage for the mobile download screen.
 
 ## Prior art
 
-_not recorded_
+None found.

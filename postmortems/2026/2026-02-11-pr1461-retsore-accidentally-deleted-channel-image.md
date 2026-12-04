@@ -7,7 +7,7 @@ crates: []
 paths:
   - "js/app/packages/block-channel/component/Attachment.tsx"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(channel): retsore (accidentally) deleted channel image attachments [bbb896f]
@@ -16,15 +16,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Static image attachments were missing from the channel attachment preview.
 
 ## Root cause
 
-_not recorded_
+`Attachment.tsx` lacked a branch for static media attachment blocks.
 
 ## Fix
 
-_not recorded_
+Handle static images and videos in `Attachment.tsx` with `ImagePreview` and `VideoPreview`. The branch displays pending state and offers removal when the caller supplies a callback.
 
 ## How it was found
 
@@ -32,8 +32,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

@@ -9,7 +9,7 @@ paths:
   - "apps/web/src/features/channel/Message/ReactionChip.tsx"
   - "apps/web/src/features/channel/Message/tests/reactions.test.tsx"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(channel): use semantic button state for reaction chips
@@ -18,26 +18,18 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+A selected reaction chip used fixed colors that could ignore the active color in a
+custom theme.
 
 ## Root cause
 
-_not recorded_
+ `ReactionChip` used hardcoded black color mixes for light and dark themes and did not
+expose its pressed state.
 
 ## Fix
 
-Reaction chips for reactions you added used hardcoded black mixes with different percentages for light and dark modes. This bypassed the theme’s semantic interaction colors.
-
-Set `aria-pressed` from reaction membership and let the shared `Button` apply its existing `overlay-active` and `text-ink` styles over `bg-control`. Remove the chip-specific color formulas and mode branching. The pressed treatment now follows the theme’s `active` token, including custom overrides, and exposes the toggle state to assistive technology.
-
-Replace the hardcoded CSS assertion with coverage for current-user membership and reactive pressed-state updates.
-
-Validation:
-- Reaction suite: 10 tests passed.
-- `just check` passed.
-- Rendered the actual component and app CSS in a temporary browser fixture with Macro Light, Macro Dark, Flora, and a custom `active` override; verified computed colors, selecting/deselecting, disabled selection, mouse and keyboard activation. Removed the fixture afterward.
-
-Follow-up to c584f05797840b252a516d89588cd7c98c8936ea (#7066).
+`apps/web/src/features/channel/Message/ReactionChip.tsx` sets `aria-pressed` from
+reaction membership. The shared button supplies the theme's semantic pressed style.
 
 ## How it was found
 
@@ -45,10 +37,9 @@ _not recorded_
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `apps/web/src/features/channel/Message/tests/reactions.test.tsx`
+`apps/web/src/features/channel/Message/tests/reactions.test.tsx` checks pressed state
+for the current user's reactions and updates it when membership changes.
 
 ## Prior art
 
-_not recorded_
+- [#7066](https://github.com/macro-inc/macro/pull/7066): Introduces the reaction styling this change follows up on.

@@ -8,7 +8,7 @@ paths:
   - "js/app/packages/channel/Call/CallOverlay.tsx"
   - "js/bun.lock"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(call): use profile overlay
@@ -17,15 +17,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Remote call tiles without video used initials even when the participant had a profile picture.
 
 ## Root cause
 
-_not recorded_
+`ParticipantTile` in `CallOverlay.tsx` rendered its own initials fallback and did not use the profile avatar component.
 
 ## Fix
 
-_not recorded_
+`CallOverlay.tsx` shares `ParticipantAvatar` between local and remote tiles. The remote tile looks up the profile picture and keeps an initials fallback where a picture is unavailable.
 
 ## How it was found
 
@@ -33,8 +33,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

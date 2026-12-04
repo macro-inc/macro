@@ -15,7 +15,7 @@ paths:
   - "docs/AGENT_GUIDE/ai-chat.md"
   - "docs/AGENT_GUIDE/channels.md"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(agents): remove Macro Coding Agent from mention suggestions
@@ -24,22 +24,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+The removed coding agent still appeared in mention suggestions and could launch a session.
 
 ## Root cause
 
-_not recorded_
+The shared mention path added a synthetic entry and could retain entries from the existing bot or participant list.
 
 ## Fix
 
-Macro Coding Agent remained available in the shared mention menu after it was removed from the agent picker, allowing mentions to launch Daytona sessions. Remove its synthetic suggestion and filter its bare and principal IDs from existing participant/bot entries regardless of rollout state. The shared task agent selector also excludes it.
-
-Update the mention documentation and regression coverage for rollout states, stale entries, and disabled agent suggestions.
-
-Validation:
-- 33 tests passed across mention users, task agent assignees, and composer input slots.
-- `nix develop --command just check` passed.
-- Browser verification blocked: this checkout has no saved login or refresh token.
+Remove the synthetic suggestion and filter both forms of the coding agent ID from mention results and task assignee choices. Apply the filters across rollout states.
 
 ## How it was found
 
@@ -47,11 +40,8 @@ _not recorded_
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `apps/web/src/features/channel/use-agent-mention-users.test.ts`
-- `apps/web/src/features/property/queries/agent-assignees.test.ts`
+Added rollout and stale-entry coverage in `channel/use-agent-mention-users.test.ts` and `property/queries/agent-assignees.test.ts`.
 
 ## Prior art
 
-_not recorded_
+None found.

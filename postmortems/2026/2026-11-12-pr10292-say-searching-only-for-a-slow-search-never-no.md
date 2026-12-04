@@ -11,7 +11,7 @@ paths:
   - "apps/web/src/lib/core/util/steady-flag.test.ts"
   - "apps/web/src/lib/core/util/steady-flag.ts"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(mentions): say "Searching…" only for a slow search, never "No results" before sources answer
@@ -20,21 +20,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+The mentions menu said “No results” while the query was still debouncing or sources were loading.
 
 ## Root cause
 
-The mentions menu showed "No results" whenever its list was empty, including while the typed term was still debounced and while the people, contact, and email sources were loading. The message appeared before the search had finished.
-
-Showing a searching label for every such moment would flash instead: sources usually answer within tens of milliseconds of a keystroke.
+`MentionsMenu.tsx` used an empty result list as a final result without checking that the sources had answered the typed term.
 
 ## Fix
 
-- Add `createSteadyFlag`: a flag that turns on only after its source has stayed on for 300 ms and then stays on for at least 500 ms.
-- The empty state shows the searching label through it, so it appears only for a search that is really taking a while and never for a few frames. While sources are loading and the label is not yet due, the label already shown for this run of empty lists stays; a run starts blank, and ends when rows are listed or the menu closes.
-- "No results" appears once the list matches the typed term and the sources have answered.
-- Both labels use the existing translated messages.
-- Unit tests cover the flag (bursts shorter than the delay, the hold time, gaps between keystrokes); a component test covers the quick answer, the slow search, and the hold.
+The menu waits for the current term and its sources before showing “No results.” `steady-flag.ts` delays the searching label by 300 ms and holds it for at least 500 ms to avoid flashing on quick answers.
 
 ## How it was found
 
@@ -42,11 +36,8 @@ _not recorded_
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `apps/web/src/lib/core/component/LexicalMarkdown/component/menu/MentionsMenu/MentionsMenu.test.tsx`
-- `apps/web/src/lib/core/util/steady-flag.test.ts`
+`apps/web/src/lib/core/util/steady-flag.test.ts` covers delay, minimum hold, and gaps. `apps/web/src/lib/core/component/LexicalMarkdown/component/menu/MentionsMenu/MentionsMenu.test.tsx` covers quick and slow searches.
 
 ## Prior art
 
-_not recorded_
+- [#7198](https://github.com/macro-inc/macro/pull/7198): Earlier stabilization of mention results while typing.

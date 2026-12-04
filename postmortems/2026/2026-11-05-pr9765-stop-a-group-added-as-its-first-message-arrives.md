@@ -11,7 +11,7 @@ paths:
   - "crates/whatsapp_linked/src/outbound/pg/adoptions.rs"
   - "crates/whatsapp_linked/src/outbound/pg/test/concurrency.rs"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(whatsapp): stop a group added as its first message arrives waiting
@@ -20,33 +20,24 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Adding a WhatsApp group as its first message arrived could leave it waiting for a message until another one came.
 
 ## Root cause
 
-`backfill_waits_for_an_offline_phone_and_never_duplicates_live_messages` failed PR test jobs at about 3% on CI. Every failure shows the same state: the chat has an anchor, and the group is stuck in `waiting_for_message`.
-
-This is a product race, not a test problem. Adding a group decides its backfill state from whether the chat list has an anchor, and a chat-list update moves waiting groups to `waiting_for_phone`. Both held the account row in share mode, so when they overlapped neither saw the other's uncommitted write. A group added just as its first message arrived showed as waiting for a message until the next one came, even though one already had.
+The add and chat-list update transactions both held share locks on the account row. Each could miss the other's uncommitted write.
 
 ## Fix
 
-`add` now takes the account row `FOR NO KEY UPDATE`, which conflicts with the replica's share-mode fence, so the two run one after the other:
-
-```
-update commits first  ->  add's INSERT sees the anchor          ->  waiting_for_phone
-add commits first     ->  update's UPDATE sees the new group    ->  waiting_for_phone
-```
-
-`begin_lookup` already takes this lock on the same row. Every other path takes the account before chat rows or never takes the account, so this adds no lock cycle. Other work on the account waits for the add's short transaction.
+Take a conflicting account row lock during add. This serializes add and update so either the add sees the anchor or the update sees the new group.
 
 ## How it was found
 
-_not recorded_
+An intermittent CI failure showed a group stuck in `waiting_for_message` despite a recorded anchor.
 
 ## Prevention
 
-_not recorded_
+Add a deterministic contention regression in `crates/whatsapp_linked/src/outbound/pg/test/concurrency.rs`.
 
 ## Prior art
 
-_not recorded_
+- [#9250](https://github.com/macro-inc/macro/pull/9250): previously changed the linked chat history backfill flow.

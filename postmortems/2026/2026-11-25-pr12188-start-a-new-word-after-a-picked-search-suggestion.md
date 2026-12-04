@@ -12,7 +12,7 @@ paths:
   - "apps/web/src/features/next-soup/soup-view/filters-bar/soup-view-search-bar.tsx"
   - "apps/web/src/features/universal-input/browser-test/operator-suggestions.browser.e2e.ts"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(search): start a new word after a picked search suggestion
@@ -21,17 +21,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Typing after selecting a desktop search operator value could join the next word to it and break the query.
 
 ## Root cause
 
-_not recorded_
+The search bar inserted the suggestion without a separator, and its whitespace style collapsed a trailing space.
 
 ## Fix
 
-Picking a suggestion in the Search field (the Search view's and the universal input's **Search for**) wrote its operator with no space after it, so the next word typed joined onto it (`type:taskbudget`) and the search broke. A picked value is now followed by a space, as Mail's field and the phone's already do, while a picked operator name such as `status:` still takes its value directly. The field's single line was drawn with `white-space: nowrap`, which collapsed that space and put the caret before it, so `soup-view-search-bar.tsx` now uses `white-space: pre`. Browser tests in `operator-suggestions.browser.e2e.ts` type right after a click pick and an Enter pick, in the field and in Cmd+K.
-
-Unrelated: removes `completeSearchOperator` from `search-operator-completions.ts`, which nothing but its own test used.
+`soup-view-search-bar.tsx` appends a space after completed values and preserves it with `white-space: pre`. Selecting a bare operator still leaves the caret ready for its value.
 
 ## How it was found
 
@@ -39,11 +37,8 @@ _not recorded_
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `apps/web/src/features/next-soup/core/search-operator-completions.test.ts`
-- `apps/web/src/features/universal-input/browser-test/operator-suggestions.browser.e2e.ts`
+`operator-suggestions.browser.e2e.ts` types after click and Enter selections in Search and Cmd+K.
 
 ## Prior art
 
-_not recorded_
+None found.

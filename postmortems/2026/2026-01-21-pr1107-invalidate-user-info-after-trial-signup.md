@@ -7,7 +7,7 @@ crates: []
 paths:
   - "js/app/packages/app/component/Root.tsx"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(subscription): Invalidate user info after trial signup
@@ -16,15 +16,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+The subscription panel continued to show the old trial status after trial signup completed.
 
 ## Root cause
 
-_not recorded_
+`BasePathComponent` in `Root.tsx` handled `subscriptionSuccess=true` without invalidating the cached user info query.
 
 ## Fix
 
-After completing trial signup via Stripe, the subscription panel UI wasn't updating to reflect the new trial status. Added invalidateUserInfo() call when subscriptionSuccess=true to trigger a query refetch and update the UI with current subscription state.
+Call `invalidateUserInfo()` in the subscription success handler. Refetching user info lets the panel display the updated trial status.
 
 ## How it was found
 
@@ -32,8 +32,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

@@ -15,7 +15,7 @@ paths:
   - "rust/cloud-storage/mcp_service/src/context.rs"
   - "rust/cloud-storage/memory/src/context.rs"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(ai): task properties
@@ -24,15 +24,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+AI task operations could run without the real task properties service.
 
 ## Root cause
 
-_not recorded_
+The tool context set `task_properties_service` to `NoOpTaskProperties`, even though it had access to a database-backed properties service.
 
 ## Fix
 
-_not recorded_
+Build the shared properties service and task adapter in `ai_tools/src/build_context.rs` before assembling the task tool context. Wire the adapter in place of the no-op and reuse the properties service for the properties tools.
 
 ## How it was found
 
@@ -40,8 +40,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

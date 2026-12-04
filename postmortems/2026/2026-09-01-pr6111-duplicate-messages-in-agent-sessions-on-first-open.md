@@ -9,7 +9,7 @@ paths:
   - "apps/web/src/lib/queries/agent-session/session-fold.test.ts"
   - "apps/web/src/lib/queries/agent-session/session-fold.ts"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # Fix duplicate messages in agent sessions on first open
@@ -18,27 +18,15 @@ source: backfilled
 
 ## Symptom
 
-When an agent session is created and opened, the user's message appears twice in the agent session UI. Refreshing the page fixes the issue, but this is a poor user experience.
+The user's message could appear twice when a newly created agent session first opened.
 
 ## Root cause
 
-The bug was in the `acquireAgentSessionFold` function in `session-fold.ts`. The sequence of events that caused duplicates:
-
-1. `onChange` callback is registered as a sink **before** opening starts
-2. During `open()`, if any realtime entries arrive and get buffered, they're replayed via `push()` which calls all registered sinks
-3. The `onChange` callback receives those messages and inserts them into the UI
-4. Then `sessionMessages()` returns a snapshot with ALL messages (including the buffered ones just pushed)
-5. The caller processes the snapshot again, causing duplicate messages in the UI
+In `acquireAgentSessionFold`, the subscriber was registered before buffered realtime entries replayed. The subscriber then received those entries again in the initial snapshot.
 
 ## Fix
 
-Moved sink registration to **after** the fold opening completes and the snapshot is retrieved. Now the flow is:
-
-1. Opening starts with no sinks registered
-2. Buffered entries update the worker machine but don't notify any sinks (none registered yet)
-3. Snapshot is retrieved (includes all messages including replayed ones)
-4. Sinks are registered for future updates
-5. Snapshot is returned to caller - messages appear exactly once
+Register the sinks after opening the fold and capturing the snapshot in `session-fold.ts`. Buffered entries arrive once in the snapshot and later updates still reach the sink.
 
 ## How it was found
 
@@ -46,10 +34,8 @@ _not recorded_
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `apps/web/src/lib/queries/agent-session/session-fold.test.ts`
+`apps/web/src/lib/queries/agent-session/session-fold.test.ts` checks buffered replay is in the initial snapshot without a duplicate sink callback.
 
 ## Prior art
 
-_not recorded_
+None found.

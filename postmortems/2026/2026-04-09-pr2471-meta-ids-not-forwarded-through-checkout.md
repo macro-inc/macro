@@ -17,7 +17,7 @@ paths:
   - "rust/cloud-storage/authentication_service/src/api/user/stripe.rs"
   - "rust/cloud-storage/authentication_service/src/api/webhooks/user/stripe_webhook.rs"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(analytics): meta ids not forwarded through checkout
@@ -26,15 +26,20 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Checkout did not carry the Meta browser and click IDs through to subscription events.
 
 ## Root cause
 
-_not recorded_
+The checkout clients and `CreateCheckoutSessionRequest` only forwarded a Google
+Analytics client ID.
 
 ## Fix
 
-_not recorded_
+`js/app/packages/service-clients/service-stripe/client.ts` reads the Meta IDs and passes
+them through the auth client as checkout metadata.
+`rust/cloud-storage/authentication_service/src/api/user/stripe.rs` copies those fields
+into subscription metadata, and `src/api/webhooks/user/stripe_webhook.rs` reads them for
+subscription events.
 
 ## How it was found
 
@@ -42,8 +47,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+- [#2254](https://github.com/macro-inc/macro/pull/2254): Also fixes tracking of Stripe subscription events.

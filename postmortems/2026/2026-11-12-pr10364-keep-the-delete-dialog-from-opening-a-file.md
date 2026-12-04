@@ -9,7 +9,7 @@ paths:
   - "apps/web/src/features/entity/bulk-edit/BulkEditEntityModal.focus.test.tsx"
   - "apps/web/src/features/entity/bulk-edit/BulkEditEntityModal.tsx"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(entity): keep the delete dialog from opening a file preview on open
@@ -18,28 +18,24 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Opening the delete item dialog could immediately display a file preview.
 
 ## Root cause
 
-_not recorded_
+The dialog's initial focus landed on an item chip whose hover card opens on focus.
 
 ## Fix
 
-The item delete dialog autofocused its first tab stop, an item chip whose hover card opens on focus, so the file preview appeared without a hover and closed on the next mouse move. The delete view now focuses the dialog itself when it opens.
-
-Fixes https://github.com/macro-inc/macro/issues/7569
+Handle opening autofocus in `BulkEditEntityModal.tsx` for the delete view. Focus the dialog content itself so the chip does not open its preview.
 
 ## How it was found
 
-_not recorded_
+A user report was reproduced in a component test using the real dialog and hover card.
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `apps/web/src/features/entity/bulk-edit/BulkEditEntityModal.focus.test.tsx`
+Add `BulkEditEntityModal.focus.test.tsx` to assert dialog focus and absence of the preview.
 
 ## Prior art
 
-_not recorded_
+None found.

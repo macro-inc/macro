@@ -13,7 +13,7 @@ paths:
   - "apps/web/src/features/drive-view/views/drive-workspace.tsx"
   - "docs/agent-guide/files.md"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(drive): show nested folders on touch
@@ -22,25 +22,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Touch users could only browse a flat folder list when the Drive sidebar was off screen. Open folders had no parent breadcrumb.
 
 ## Root cause
 
-On a touch device the Drive sidebar never opens, so Folders was a flat list sorted by last modified, created, or viewed. Nested folders could not be browsed as a hierarchy, and an open folder had no path back to its parent.
+The folder hierarchy lived in the sidebar, and the touch content header did not render the path.
 
 ## Fix
 
-When the device is primarily touch and the sidebar is off screen (collapsed or an overlay), the folder overview renders the same name-ordered tree the sidebar uses. Tapping a name opens that folder. The expand control reveals child folders without leaving the overview. Inside a folder, a path under the pills lists Folders and each ancestor.
-
-```
-Folders pill
-  └─ name-ordered tree (search)
-       tap name → folder contents
-       expand   → children stay in the tree
-       path     → Folders / parent / current
-```
-
-A docked sidebar keeps the date-sorted folder list beside the tree.
+`drive-folder-hierarchy.tsx` supplies the shared searchable tree on the touch overview and displays a folder path inside open folders. `drive-header.tsx` renders that path and uses name ordering for the hierarchy.
 
 ## How it was found
 
@@ -48,8 +38,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

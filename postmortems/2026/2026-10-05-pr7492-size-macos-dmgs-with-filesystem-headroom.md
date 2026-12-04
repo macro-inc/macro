@@ -7,7 +7,7 @@ crates: []
 paths:
   - "nix/tauri-desktop.nix"
 severity: ci
-source: backfilled
+source: enriched
 ---
 
 # fix(ci): size macOS DMGs with filesystem headroom
@@ -16,15 +16,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+macOS packaging intermittently ran out of space while copying the app into its disk image.
 
 ## Root cause
 
-_not recorded_
+Automatic APFS image sizing could underestimate the required space, including sparse file logical sizes and filesystem overhead.
 
 ## Fix
 
-Size macOS DMGs from logical app bytes with explicit APFS headroom to prevent intermittent packaging failures, validated with three signed-app builds and a sparse-file fixture.
+Measure logical app bytes in `nix/tauri-desktop.nix`, round up to MiB and add 25% plus 64 MiB of headroom. Pass the calculated APFS image size explicitly to `hdiutil`.
 
 ## How it was found
 
@@ -32,8 +32,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

@@ -8,7 +8,7 @@ paths:
   - "js/app/packages/app/component/PropertyDisplayControl.tsx"
   - "js/app/packages/macro-entity/src/components/Sort.tsx"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix [properties-fe] - fixes for sort and display properties components
@@ -17,19 +17,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+The display-properties control let individual selections exceed its four-property limit and reported a limit of six.
 
 ## Root cause
 
-_not recorded_
+`PropertyDisplayControl` hardcoded six in the individual-add guard and in both limit messages.
 
 ## Fix
 
-fix [properties-fe] - fixes for sort and display properties components
-
-- remove vertical gap in display properties search
-- add search icon
-- fix max display properties constant
+Both selection paths in `PropertyDisplayControl.tsx` enforce `MAX_DISPLAY_PROPERTIES` and report a maximum of four. The display and sort controls also add magnifying-glass icons and adjust the search input layout.
 
 ## How it was found
 
@@ -37,8 +33,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+Both selection paths in `PropertyDisplayControl.tsx` now share the same selection-limit constant.
 
 ## Prior art
 
-_not recorded_
+None found.

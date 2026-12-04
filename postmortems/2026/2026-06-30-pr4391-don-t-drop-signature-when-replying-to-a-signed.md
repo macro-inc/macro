@@ -8,7 +8,7 @@ paths:
   - "rust/cloud-storage/email/src/domain/service/signature.rs"
   - "rust/cloud-storage/email/src/domain/service/signature/test.rs"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(email): don't drop signature when replying to a signed message
@@ -17,19 +17,15 @@ source: backfilled
 
 ## Symptom
 
-`has_signature` — the idempotency guard for server-side signature injection — matched `.macro-email-signature` *anywhere* in the email body, including inside the quoted/forwarded thread (`.macro_quote`).
-
-When replying to a message that already carried a signature, the quoted copy of that signature made the new reply look "already signed", so `maybe_inject_signature` short-circuited and the reply went out **without** the sender's signature — even with "add to replies & forwards" enabled. Compose was unaffected (it has no quote).
+A reply to a signed message could go out without the replying user's signature even when signatures were enabled for replies.
 
 ## Root cause
 
-_not recorded_
+`has_signature` matched signatures inside `.macro_quote`, so `maybe_inject_signature` treated the new reply as already signed.
 
 ## Fix
 
-`has_signature` now ignores any `.macro-email-signature` nested under a `.macro_quote`; only a signature in the reply's *own* content gates idempotency. A signature baked in above the quote (an old client, or a re-send) is still detected, so the cutover/re-send protection is intact.
-
-Added a regression test (`ignores_signature_inside_quoted_thread`).
+`email/src/domain/service/signature.rs` ignores signatures inside quoted content when checking whether to inject one. A signature in the reply itself still makes injection idempotent.
 
 ## How it was found
 
@@ -37,8 +33,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+`ignores_signature_inside_quoted_thread` in `email/src/domain/service/signature/test.rs` covers a reply quoting an existing signature.
 
 ## Prior art
 
-_not recorded_
+None found.

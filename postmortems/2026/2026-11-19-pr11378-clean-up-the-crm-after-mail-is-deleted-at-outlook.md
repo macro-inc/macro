@@ -36,7 +36,7 @@ paths:
   - "crates/email_e2e/coverage/proofs.tsv"
   - "crates/email_e2e/tests/crm.rs"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(email): clean up the CRM after mail is deleted at Outlook
@@ -45,52 +45,24 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+A correspondent could remain in team CRM after all their Outlook mail was deleted.
 
 ## Root cause
 
-When mail is deleted from a Gmail inbox, the nightly CRM cleanup takes
-out the correspondents nothing else ties to that mailbox. On an Outlook
-inbox it never did: a correspondent whose only mail was deleted at
-Outlook stayed in the team's CRM with that mailbox as a source.
-
-Two things were missing. Outlook keeps a message deleted at the provider
-as a row marked `provider_missing` (a recoverable tombstone), where Gmail
-deletes the row, and:
-
-- the Outlook deletion path (`MailboxIngest::absent`) left the cleanup
-  job no candidate, so the job never looked at those contacts;
-- the checks that decide whether a mailbox still has mail with an
-  address counted tombstones, so even with a candidate the job would
-  have kept the source, and a later population could restore it.
-
-The Outlook end-to-end scenario for this
-(`outlook_a_correspondent_leaves_the_crm_with_their_mail`) was kept as a
-known bug; it now runs and passes.
+`MailboxIngest::absent` marked mail `provider_missing` without creating cleanup candidates. The remaining-mail checks also counted the tombstoned rows.
 
 ## Fix
 
-```
-Outlook delete ──> absent(): mark provider_missing
-                     └─ same tx, last: crm_cleanup_candidates
-                        (sender of received mail, recipients of sent
-                         mail, never a draft's; first report only)
-nightly job ──> candidate ──> link_has_any_message_with  (tombstones left out)
-                                └─ crm depopulate_contact
-                                     └─ other_address_mail.sql (tombstones left out)
-population ──> interactions.sql matching mail (tombstones left out)
-```
+The Outlook deletion transaction queues CRM cleanup candidates when it first marks mail missing. The remaining-mail and population paths exclude provider-missing messages so they do not retain or recreate the source.
 
 ## How it was found
 
-_not recorded_
+The Outlook correspondent-removal E2E scenario was tracked as a known failure.
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `crates/email_e2e/tests/crm.rs`
+`crates/email_e2e/tests/crm.rs` enables the Outlook scenario. `crates/email/src/outbound/mailbox_pg/test/crm_cleanup.rs` and the contact and privacy tests cover tombstone exclusion.
 
 ## Prior art
 
-_not recorded_
+None found.

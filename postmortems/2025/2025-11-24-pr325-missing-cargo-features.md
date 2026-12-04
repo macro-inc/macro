@@ -7,7 +7,7 @@ crates: []
 paths:
   - "rust/cloud-storage/email/Cargo.toml"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix: missing cargo features
@@ -16,24 +16,24 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+The `email` crate failed to compile because of a missing Cargo feature.
 
 ## Root cause
 
-_not recorded_
+`email/Cargo.toml` omitted the `chrono` and `uuid` features of the `doppleganger` dependency.
 
 ## Fix
 
-Fixes a compilation error for a missing cargo feature
+Enabled both features in `email/Cargo.toml`. This enables dependency support for both types.
 
 ## How it was found
 
-_not recorded_
+A compilation error identified the missing feature.
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

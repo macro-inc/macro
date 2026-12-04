@@ -7,7 +7,7 @@ crates: []
 paths:
   - "js/app/packages/core/component/AI/component/message/AssistantMessage.tsx"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix ai rendering
@@ -20,11 +20,11 @@ _not recorded_
 
 ## Root cause
 
-_not recorded_
+`AssistantMessageParts` captured the current part as a value instead of retaining a reactive read of `part()`.
 
 ## Fix
 
-_not recorded_
+In `AssistantMessage.tsx`, read the current part through an accessor. The tool-call, response, and text branches now dereference the part through that accessor.
 
 ## How it was found
 
@@ -32,8 +32,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

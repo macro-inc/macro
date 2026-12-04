@@ -8,7 +8,7 @@ paths:
   - "js/app/packages/block-email/component/BaseInput.tsx"
   - "js/app/packages/block-email/component/compose/Compose.tsx"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(email): shorten send toast and show error on failed undo
@@ -17,15 +17,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+A failed Undo Send could still reopen the email composer or remove the sent reply from the thread, while reporting that sending was cancelled.
 
 ## Root cause
 
-_not recorded_
+`undoSend` relied on catch handling, but `unscheduleMessage` returns an error result for non-success HTTP responses.
 
 ## Fix
 
-Two changes to the "Email sent" toast (with the **Undo** button) shown after sending an email.
+`Compose.tsx` and `BaseInput.tsx` check `isErr()` before reverting the UI and show a failure toast for an error. The new-thread send toast now lasts eight seconds.
 
 ## How it was found
 
@@ -33,8 +33,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

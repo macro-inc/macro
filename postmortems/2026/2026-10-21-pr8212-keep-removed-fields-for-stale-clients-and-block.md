@@ -43,7 +43,7 @@ paths:
   - "tooling/xtask/crates/xtask_workflows/src/workflows/code_check_cloud_storage/test.rs"
   - "tooling/xtask/src/main.rs"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(graphql): keep removed fields for stale clients and block breaking schema changes
@@ -52,38 +52,24 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Older app bundles showed “Try again” in views backed by Soup because their GraphQL documents failed validation.
 
 ## Root cause
 
-Deployed clients keep sending the GraphQL documents they were built with: the bundle embedded in each App Store build (until the bundle updater replaces it), cached web tabs, and desktop OTA bundles. GraphQL rejects a whole document that names a type or field the server no longer has. When #7536 removed reminders and #7193 removed `GraphqlSoupInitiative.descriptionDocumentId`, every Soup document from those clients failed validation. Soup, Inbox, Mail, Channels, and Calendar showed "Try again", even on fresh iOS installs.
-
-Validating the documents of `v2026.9.30.0` and the commit before the reminder removal against main's schema reproduces it:
-
-- `Unknown type "GraphqlSoupReminder"` (shared Soup fragment)
-- `Cannot query field "descriptionDocumentId" on type "GraphqlSoupInitiative"`
-- `reminderFilter`, sent in Soup variables, fails the same way
-
-Nothing stopped a PR from making this kind of change.
+The server removed fields and types still named in deployed clients' shared query documents and variables.
 
 ## Fix
 
-```
-PR schema.graphql ──┐
-                    ├─ cargo x graphql-schema-compat ──> fail: removed / narrowed / required
-merge-base schema ──┘        (Remove after YYYY-MM-DD, date passed -> allowed)
-```
+Restore deprecated compatibility definitions for reminders and the initiative description field. Add a schema compatibility command and CI check for breaking changes before their documented removal dates.
 
 ## How it was found
 
-_not recorded_
+Validation of older release documents against the new schema showed unknown-type and unknown-field errors.
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `crates/complete_graph/src/sdl_test.rs`
+Add stale query execution coverage in `crates/complete_graph/src/schema/test/stale_client.rs` and compatibility rules in `xtask_graphql_schema_compat/src/test.rs`.
 
 ## Prior art
 
-_not recorded_
+- [#7536](https://github.com/macro-inc/macro/pull/7536): removed the reminder definitions older documents still referenced.

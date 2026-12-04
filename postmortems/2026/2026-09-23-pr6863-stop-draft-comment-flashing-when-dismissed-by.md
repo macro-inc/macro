@@ -9,7 +9,7 @@ paths:
   - "apps/web/src/lib/core/comments/MinimizedThreads.tsx"
   - "apps/web/src/lib/core/comments/Thread.test.tsx"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(md): stop draft comment flashing when dismissed by clicking outside
@@ -18,15 +18,19 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Clicking outside a new comment's narrow-margin popover could flash its badge and
+highlight after the composer closed.
 
 ## Root cause
 
-_not recorded_
+`MinimizedThread` only toggled expansion on close. The active draft was cleared later by
+an editor selection change.
 
 ## Fix
 
-In the narrow comment margin, a new inline comment's composer lives in a popover next to its minimized badge. When you click outside the composer, the popover closes right away. The draft thread and its highlight only went away later, when the editor's selection change cleared the active thread. That left one painted frame showing the yellow highlight and a "1" comment badge. Now the popover's close handler clears the active thread for a draft, so the draft is removed in the same tick the popover closes.
+`apps/web/src/lib/core/comments/MinimizedThreads.tsx` clears the active thread on close
+when the comment is a new, active draft. The badge and highlight disappear with the
+popover.
 
 ## How it was found
 
@@ -34,10 +38,8 @@ _not recorded_
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `apps/web/src/lib/core/comments/Thread.test.tsx`
+`apps/web/src/lib/core/comments/Thread.test.tsx` adds coverage for draft dismissal.
 
 ## Prior art
 
-_not recorded_
+None found.

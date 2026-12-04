@@ -7,7 +7,7 @@ crates: []
 paths:
   - "rust/cloud-storage/authentication_service/src/api/oauth2/google.rs"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(auth): free in_progress_user_link slot on failed Gmail OAuth callback
@@ -16,15 +16,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Repeated failed attempts to link an email account could exhaust the five in-progress link slots until cleanup.
 
 ## Root cause
 
-_not recorded_
+`link_user` errors in `api/oauth2/google.rs` returned before reaching the successful redirect and downstream deletion of `in_progress_user_link`.
 
 ## Fix
 
-A failed OAuth callback in `/oauth2/google/callback` leaks its `in_progress_user_link` row. The row is only deleted downstream by `/email/init`, which is only reached when the callback succeeds and redirects with `?link_id=…`. Any `link_user` error (token exchange, cross-user account-merge guard, non-alreadyLinked FA errors) orphans the row, and orphans accumulate against the 5-per-user cap in `init_gmail_link_handler` until the 24h sweep. Best-effort delete on the error path so a failed attempt frees its own slot.
+Attempt to delete the row immediately when `link_user` fails. Log cleanup failures and still return the original link error.
 
 ## How it was found
 
@@ -32,8 +32,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+- [#3597](https://github.com/macro-inc/macro/pull/3597): It handled a different error path in the same account-link callback.

@@ -8,7 +8,7 @@ paths:
   - "rust/cloud-storage/soup/src/outbound/pg_soup_repo/expanded/dynamic.rs"
   - "rust/cloud-storage/soup/src/outbound/pg_soup_repo/expanded/tests.rs"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(soup): project parent filter
@@ -17,21 +17,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+The expanded Soup project filter returned the selected project itself and could omit child projects.
 
 ## Root cause
 
-_not recorded_
+In `soup/src/outbound/pg_soup_repo/expanded/dynamic.rs`, `build_project_filter` compared the input ID with `p.id`.
 
 ## Fix
 
-NB: This doesn't yet fix the behaviour for frecency priority sort, this behaviour would make that query much more complex. This will be done at a later time
-
-Closes: https://linear.app/macro-eng/issue/M-5263/project-block-should-use-a-soup-query-with-filter-of-in-project-id-=
-
-
-- **fix project parent filter**
-- **fix tests**
+The expanded query now compares the input with `p.parentId`. That comparison selects child projects of the requested parent.
 
 ## How it was found
 
@@ -39,10 +33,8 @@ _not recorded_
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `rust/cloud-storage/soup/src/outbound/pg_soup_repo/expanded/tests.rs`
+In `soup/src/outbound/pg_soup_repo/expanded/tests.rs`, `test_filter_by_project_ids` expects the child of the selected project, and `test_combined_entity_filters` expects zero projects for a parent with no children.
 
 ## Prior art
 
-_not recorded_
+None found.

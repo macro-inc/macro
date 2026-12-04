@@ -36,7 +36,7 @@ paths:
   - "packages/sdk/generated/email/types.gen.ts"
   - "packages/sdk/specs/email.json"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(calendar): preserve per-occurrence RSVP state and scope event responses
@@ -45,17 +45,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Occurrences in a recurring calendar event could show the series RSVP even when one occurrence had a different response.
 
 ## Root cause
 
-_not recorded_
+`CalendarEventOverride` lacked an attendee list, so exception-specific attendee responses were discarded during projection.
 
 ## Fix
 
-Google records an instance-scoped RSVP — including OOO auto-declines — on exception instances, never on the series master; overrides had no attendee model and were write-only, so those responses were dropped and every occurrence showed the series answer. This stores exception attendee lists per occurrence, resolves them in the occurrence projection with fallback to the series list, and scopes the RSVP mutation to this-event (default) or the whole series behind a picker for recurring events.
-
-Tradeoffs: no this-and-following scope — the provider API has no range field on exceptions, so a forward response would have to be emulated by enumerating instances and would silently expire past the synced window (tracked separately); this-event RSVPs resolve the instance id via /instances (one extra GET) instead of constructing it, since instance id formats aren't a contract.
+Calendar overrides carry attendee lists and the projection falls back to series attendees when needed. `EventRsvpSection.tsx` offers occurrence or series scope, and the mutation resolves the target instance for an occurrence-only response.
 
 ## How it was found
 
@@ -63,10 +61,8 @@ _not recorded_
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `apps/web/src/lib/queries/calendar/tests/mutations.test.tsx`
+`calendar_events/src/domain/mutations/test.rs` updates the fake provider to accept the recurrence scope and master event ID.
 
 ## Prior art
 
-_not recorded_
+None found.

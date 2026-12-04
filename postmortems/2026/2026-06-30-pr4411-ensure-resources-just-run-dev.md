@@ -7,7 +7,7 @@ crates: []
 paths:
   - "rust/cloud-storage/tools/xtask/src/local/mod.rs"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(local): ensure resources just run_dev
@@ -20,11 +20,11 @@ _not recorded_
 
 ## Root cause
 
-_not recorded_
+In `tools/xtask/src/local/mod.rs`, `run_stack` ensured external resources only when the selected mode ran local infrastructure.
 
 ## Fix
 
-_not recorded_
+Ensure the external resources for every stack mode. The dev runner now runs that setup even when it skips local infrastructure.
 
 ## How it was found
 
@@ -32,8 +32,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

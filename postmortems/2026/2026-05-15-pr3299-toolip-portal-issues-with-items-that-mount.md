@@ -7,7 +7,7 @@ crates: []
 paths:
   - "js/app/packages/ui/components/Tooltip.tsx"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(ui): toolip portal issues with items that mount / onmount on hover
@@ -24,7 +24,7 @@ _not recorded_
 
 ## Fix
 
-stupid, but good
+`ui/components/Tooltip.tsx` now sets `ignoreSafeArea`, uses a 400 ms open delay, and closes with no delay. Remove the controlled open value based on `tooltipsEnabled`.
 
 ## How it was found
 
@@ -32,8 +32,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

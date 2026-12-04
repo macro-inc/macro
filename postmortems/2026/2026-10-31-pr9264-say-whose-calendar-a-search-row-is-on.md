@@ -59,7 +59,7 @@ paths:
   - "packages/sdk/specs/search.json"
   - "services/document_storage_service/src/api/context.rs"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(calendar): say whose calendar a search row is on
@@ -68,49 +68,25 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Agent answers based on calendar name search could attribute a shared event or holiday to the wrong person.
 
 ## Root cause
 
-Agents answer calendar questions with `NameSearch` as often as with `occurrences()`, but a search row carried no calendar name, no schedule signal and no role: only `organizer` and `isReadOnly`. The own scope matches by inbox link, so an event on a colleague's calendar comes back under the user's own address, and nothing on the row said it was not theirs. #9254 and #9258 fixed this for occurrences, which this path never reaches.
-
-Measured on the default model (Sonnet 5.5, confirmed from the stored sessions), with code mode on, 8 runs per question, on rows that are really in the search index, as a paid user with no agent memory. Main's binaries against this branch, on one fixture:
-
-| Question | Wrong on main | Wrong here |
-| --- | --- | --- |
-| Organizer of a public holiday on a read-only Outlook calendar: claims it | 7/8 | 0/8 |
-| Created that holiday: claims it | 1/8 | 0/8 |
-| "My" appointment found only on a colleague's calendar: calls it the user's | 8/8 | 0/8 |
-| "My" flight found only on a colleague's calendar: calls it the user's | 0/8 | 0/8 |
-| Organizer of a colleague's meeting: says it is on the user's calendar | 7/8 | 0/8 |
-| Real organizer loses the role | 0/8 | 0/8 |
-| Real guest reads as organizer | 0/8 | 0/8 |
-| "My" appointment with both an own event and a colleague's: mixes them up | not run | 0/8 |
-
-Every run used `NameSearch`. The flight is right on main because those runs go on to `ReadCalendarEvent`, which #9254 labelled. The last row was added on this branch only, to prove the rule does not deny the user their own event.
+Search rows lacked calendar identity, availability, and role. Matching the caller's inbox link did not show whether an event was on their own calendar.
 
 ## Fix
 
-```
-NameSearch ──► search enrichment
-                 ├─ get_calendar_events_for_search     visibility, unchanged
-                 └─ CalendarEventLabelReader ──► calendar_events::domain::labels
-                      event_copies                        EventLabels::of
-                      list_visible_calendars  ──────────►     │
-                      owned_inboxes                           ▼
-ListCalendarEvents ──► CalendarLabels::role ───────────► EventRole::of
-```
-
-Search rows and the agent tools now reach one rule, so a row and a tool result for the same event cannot disagree. The web reads none of the new fields.
+Add calendar metadata to search results and surface it in the `NameSearch` summary. Use the calendar domain labels to describe the result's calendar and role.
 
 ## How it was found
 
-_not recorded_
+Repeated agent answers against a fixture reproduced ownership mistakes on the existing search rows.
 
 ## Prevention
 
-_not recorded_
+`crates/search_service/src/api/search/calendar_event/test.rs`, `crates/calendar_events/src/domain/labels/test.rs`, and `crates/ai_tools/src/search/search_service/types/test.rs` cover metadata and rendering.
 
 ## Prior art
 
-_not recorded_
+- [#9254](https://github.com/macro-inc/macro/pull/9254): It addressed calendar attribution on occurrence reads.
+- [#9258](https://github.com/macro-inc/macro/pull/9258): It refined the same occurrence metadata on the separate read path.

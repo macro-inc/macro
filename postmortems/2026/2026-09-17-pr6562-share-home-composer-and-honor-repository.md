@@ -82,7 +82,7 @@ paths:
   - "packages/sdk/specs/agent-harness.json"
   - "services/agent_harness_service/src/main.rs"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(agents): share Home composer and honor repository selections
@@ -91,7 +91,7 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+The Home agent composer did not honor repository and branch selections when starting Cursor sessions.
 
 ## Root cause
 
@@ -99,7 +99,7 @@ _not recorded_
 
 ## Fix
 
-Use the shared composer on Home under the existing Agent V3 flag, honor selected Cursor repositories and branches, and standardize the session actions menu.
+Use the shared `ChatComposer` on Home behind the Agent V3 flag. Carry repository and branch selection through the session model and Cursor manager. Use the shared split title menu for session actions.
 
 ## How it was found
 
@@ -107,15 +107,8 @@ _not recorded_
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `apps/web/src/features/agents-view/components/Topbar.test.tsx`
-- `apps/web/src/features/agents-view/views/NewChatPage.test.tsx`
-- `apps/web/src/features/block-agent/context/resolve-session-id.test.ts`
-- `apps/web/src/features/home/home-agent-composer.test.tsx`
-- `apps/web/src/features/home/home-chat-input.test.tsx`
-- `apps/web/src/features/home/queries/home-agent-prompt.test.ts`
+Update branch and repository coverage in `crates/agent_session/src/domain/repository_branch/test.rs` and `crates/agent_harness/src/outbound/cursor/repository_chooser/test.rs`, plus Home composer and new chat tests.
 
 ## Prior art
 
-_not recorded_
+None found.

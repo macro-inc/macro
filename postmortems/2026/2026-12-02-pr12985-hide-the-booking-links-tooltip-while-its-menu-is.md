@@ -8,7 +8,7 @@ crates:
 paths:
   - "apps/web/src/features/scheduling/calendar-actions.tsx"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(scheduling): hide the Booking links tooltip while its menu is open
@@ -17,15 +17,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+The Booking links tooltip could cover the first item in its open calendar menu.
 
 ## Root cause
 
-_not recorded_
+`calendar-actions.tsx` allowed the tooltip to stay visible while the menu was open.
 
 ## Fix
 
-The calendar's Booking links button kept its "Booking links" tooltip up while its menu was open, covering the first item. It now hides the tooltip while the menu is open, as the call controls and the saved-view sharing button already do.
+The booking actions track the menu's open state and suppress its tooltip while open. The menu items remain visible.
 
 ## How it was found
 
@@ -33,8 +33,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

@@ -17,7 +17,7 @@ paths:
   - "apps/web/src/features/next-soup/soup-view/filters-bar/mobile-filter-drawer.tsx"
   - "apps/web/src/index.css"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(mobile): nav chrome sizing
@@ -26,15 +26,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Changing the phone's text size changed the dimensions of the mobile dock.
 
 ## Root cause
 
-_not recorded_
+Dock sizing was coupled to the root font scale.
 
 ## Fix
 
-Maintains the mobile dock sizing even when user's have changed their phone text sizes. We refactor `MobileTouchMenu` to be more composable.
+Use shared mobile chrome size properties for dock controls and icons. Refactor `MobileTouchMenu` into composable triggers, content, and items so callers can apply those dimensions.
 
 ## How it was found
 
@@ -42,8 +42,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+- [#5239](https://github.com/macro-inc/macro/pull/5239): It addressed root font scaling effects in the app.

@@ -9,7 +9,7 @@ paths:
   - "apps/web/src/features/email-compose/primitives/provider-rejected-draft.test.ts"
   - "apps/web/src/features/email-message/core/message-operation.ts"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(email): block sending an Outlook draft the provider rejected
@@ -18,28 +18,24 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+An Outlook draft rejected by the provider could still be submitted and show a success toast before delivery failed.
 
 ## Root cause
 
-When Outlook refuses to save a draft, its operation is FAILED with INVALID_CONTENT and the composer shows "Your mail provider could not save this draft". Send stayed enabled in that state. QA saw "Email sent" and then "Send failed before delivery" on Outlook forwards. Dev logs show the refused save is `POST /me/messages/{parent}/createReply` answered with 400 `ErrorInvalidOperation`.
+`operationBlocksSending` in `message-operation.ts` did not block an operation with `INVALID_CONTENT`.
 
 ## Fix
 
-- `operationBlocksSending` in `message-operation.ts` now also blocks INVALID_CONTENT. Editing stays allowed. The next saved edit resets the operation to pending, which re-enables Send.
-- Gmail drafts carry no mailbox operation, so they are unaffected.
-- `provider-rejected-draft.test.ts` drives both composers. A rejected draft still saves edits but never reaches delivery. Gmail drafts and synchronized Outlook drafts still send.
+Block send for the rejected content issue while retaining editability. A saved correction can replace the failed operation and allow sending again.
 
 ## How it was found
 
-_not recorded_
+QA observed the conflicting toasts, and dev logs showed the provider rejecting the draft save with a 400.
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `apps/web/src/features/email-compose/primitives/provider-rejected-draft.test.ts`
+`provider-rejected-draft.test.ts` drives both composers and covers save/edit behavior without delivery for rejected drafts.
 
 ## Prior art
 
-_not recorded_
+None found.

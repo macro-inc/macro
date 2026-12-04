@@ -11,7 +11,7 @@ paths:
   - "services/authentication_service/src/outbound/team_owned_entity_cleanup.rs"
   - "services/authentication_service/src/outbound/team_owned_entity_cleanup/test.rs"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(auth): let team cleanup's constructor take its eight clients
@@ -20,24 +20,24 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Cloud Storage CI failed clippy with `too_many_arguments` on the team cleanup constructor.
 
 ## Root cause
 
-`main` fails `Cloud Storage / check`: clippy's `too_many_arguments` (8/7) fires on `TeamOwnedEntityCleanup::new` since it gained a computers client, so every PR that merges `main` fails CI.
+Adding a computers client made `TeamOwnedEntityCleanup::new` take eight arguments, above the lint threshold.
 
 ## Fix
 
-Expect the lint on that constructor with a reason (`#[expect(..., reason)]`, per CS-41).
+The constructor adds a reasoned `#[expect]` for one client per cleanup service. The cleanup and worker tests also update their fixtures for the current types.
 
 ## How it was found
 
-_not recorded_
+The Cloud Storage check reported the lint on the default branch.
 
 ## Prevention
 
-_not recorded_
+`team_owned_entity_cleanup/test.rs` adds a no-computers fixture, and `coding_agent_worker/src/service/test.rs` fills new fixture fields.
 
 ## Prior art
 
-_not recorded_
+None found.

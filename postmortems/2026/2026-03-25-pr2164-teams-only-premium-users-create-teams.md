@@ -12,7 +12,7 @@ paths:
   - "rust/cloud-storage/teams/src/inbound/axum_router/create_team.rs"
   - "rust/cloud-storage/teams/src/inbound/axum_router/middleware.rs"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(teams) only premium users create teams
@@ -21,15 +21,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Users without the professional-features permission could create teams.
 
 ## Root cause
 
-_not recorded_
+The team creation endpoint had no `ReadProfessionalFeatures` permission check.
 
 ## Fix
 
-_not recorded_
+Expose user permissions through the roles and permissions repository and service. Check `CREATE_TEAM_PERMISSION` in the teams creation flow, which now rejects requests lacking `ReadProfessionalFeatures`.
 
 ## How it was found
 
@@ -37,8 +37,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

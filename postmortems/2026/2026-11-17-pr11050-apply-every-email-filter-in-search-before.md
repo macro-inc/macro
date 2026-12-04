@@ -58,7 +58,7 @@ paths:
   - "packages/sdk/specs/search.json"
   - "packages/sdk/specs/storage.json"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(search): apply every email filter in search before pagination
@@ -67,60 +67,24 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Email search ignored some active Mail filters, producing irrelevant matches and short or empty pages after client filtering.
 
 ## Root cause
 
-Email search ignored most of the filters the Email view sends with it. The
-search service copied senders, recipients, inboxes, labels and importance into
-the OpenSearch query and dropped `shared`, `email_thread_ids`, `calendar_only`,
-`is_read` and `notification_filters`. On dev, searching a token that matches
-four of the viewer's threads and two threads shared with them:
-
-| Tab or facet | Sent | Server returned | Shown |
-| --- | --- | --- | --- |
-| Shared | `shared: only` | the viewer's own 4 threads | "No results" (the client drops the viewer's own) |
-| Calendar | `calendar_only: true` | all 4 | all 4, 3 of them without an invitation |
-| Unread | `is_read: false` | all 4 | the unread one, after the client re-filters; in a large mailbox, short or empty pages |
-| Done | `notification_filters: [done]` | all 4 | the done one, after the client re-filters |
-| Read-admission lookup | `email_thread_ids: [...]` | all 4 | – |
-
-The Done facet also sent the wrong filter: the list's Done is the thread being
-out of the inbox (`InboxVisible`), not its notification state. All four
-threads above held an unseen notification, the archived one included, so
-honouring the request as sent would have shown nothing.
+The search service forwarded only some email filters to OpenSearch and dropped scope and state predicates such as shared, thread IDs, calendar-only, and unread.
 
 ## Fix
 
-Each filter now means what the Email list query means by it, and is applied
-before pagination:
-
-```
-request email_filters
-  ├─ shared (include/only) ── entity_access grants to the caller's user,
-  │                           channels and teams, outside their own inboxes
-  │                           → thread id allowlist (≤ 10,000)
-  ├─ email_thread_ids ─────── required thread ids (AND)
-  ├─ calendar_only ────────── idx_email_threads_calendar_view per inbox
-  │                           → thread id allowlist (≤ 10,000, else per hit)
-  └─ is_read / done /         can each cover most of a mailbox:
-     notification states      OpenSearch page → check its threads in Postgres
-                              by id → next page, until 100 hits kept,
-                              the results end, or 5 pages
-```
+`domain/email_search.rs` resolves the eligible threads before indexing the search request, and OpenSearch applies the required thread IDs before pagination. The web sends the thread-level Done filter for Archive and Done views.
 
 ## How it was found
 
-_not recorded_
+Dev queries comparing requested filters with returned and displayed rows exposed the mismatch.
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `apps/web/src/features/email-view/queries/email-query.test.ts`
-- `apps/web/src/features/email-view/queries/use-email-query.test.ts`
-- `crates/item_filters/src/ast/tests.rs`
+`crates/email_db_client/src/threads/search_filters/test.rs` and `crates/item_filters/src/ast/tests.rs` cover filter resolution. `apps/web/src/features/email-view/queries/email-query.test.ts` covers client filters.
 
 ## Prior art
 
-_not recorded_
+None found.

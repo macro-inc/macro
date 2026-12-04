@@ -12,7 +12,7 @@ paths:
   - "rust/cloud-storage/channels/src/inbound/axum_router.rs"
   - "rust/cloud-storage/channels/src/inbound/axum_router/test.rs"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(channels): load_around_message_id returning previous_cursor when it shouldn't
@@ -21,22 +21,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Newly sent channel messages could fail to appear live after opening the channel around a message near the newest end.
 
 ## Root cause
 
-_not recorded_
+The around-message response supplied a `previous_cursor` even when no newer messages existed. `channel-messages.ts` treated that cursor as evidence that the newest page was absent.
 
 ## Fix
 
-When receiving a new channel message through `connection_gateway` we optimistically insert the newest message into the channel-messages query data in the last page.
-
-Before this pr (https://github.com/macro-inc/macro/commit/aadb4de8badd91d93809fd991aac6a801b116d9d), there was an issue when optimistically inserting new incoming messages, even when we didn't have the last page loaded. 
-To fix this I added a check to ensure that we only optimistically insert new messages when the `previous_page` is undefined, meaning that we have the "newest message".
-
-However, this fix was breaking live updating for your own sent messages when you loaded a channel using `load_around_message_id`, because `load_around` was not providing the correct `previous_cursor`. It was returning a `previous_cursor` even when there where no newer messages below.
-
-This pr fixes that.
+`channels/src/domain/service.rs` returns the centered page with `has_more_newer`. `channels/src/inbound/axum_router.rs` uses that flag to emit a previous cursor only when newer rows exist.
 
 ## How it was found
 
@@ -44,8 +37,9 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+`channels/src/domain/service/test.rs` checks `has_more_newer` for centered windows near both edges and in small channels. `channels/src/inbound/axum_router/test.rs` updates coverage for the resulting cursors.
 
 ## Prior art
 
-_not recorded_
+- [#2814](https://github.com/macro-inc/macro/pull/2814): Added the guard against inserting live messages into a page that does not reach the newest edge.
+- [#1627](https://github.com/macro-inc/macro/pull/1627): Earlier fix for the previous cursor on around-message loads.

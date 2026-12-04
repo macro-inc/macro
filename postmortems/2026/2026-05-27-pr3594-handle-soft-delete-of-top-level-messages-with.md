@@ -8,7 +8,7 @@ paths:
   - "js/app/packages/queries/channel/sync.ts"
   - "js/app/packages/queries/channel/tests/sync.test.ts"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(channels): handle soft-delete of top-level messages with replies
@@ -17,15 +17,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+A channel delete event from another client could remove a top-level message with replies from the local cache.
 
 ## Root cause
 
-_not recorded_
+`handleCommsMessage` in `queries/channel/sync.ts` removed every deleted message from its target caches, regardless of cached reply count.
 
 ## Fix
 
-This PR updates the message deletion logic to distinguish between top-level messages with and without replies. Messages with replies are now soft-deleted (marked with `deleted_at`), while messages without replies are completely removed from the cache.
+The event handler uses `topLevelMessageHasReplies` to keep a top-level parent with replies and mark its `deleted_at`. Other deleted messages are removed from the caches.
 
 ## How it was found
 
@@ -33,10 +33,8 @@ _not recorded_
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `js/app/packages/queries/channel/tests/sync.test.ts`
+`js/app/packages/queries/channel/tests/sync.test.ts` exercises external delete events for parents with and without replies.
 
 ## Prior art
 
-_not recorded_
+- [#2188](https://github.com/macro-inc/macro/pull/2188): Earlier handling of incoming deleted-message updates.

@@ -9,7 +9,7 @@ paths:
   - "apps/web/src/features/entity/composed/list-entity/calendar.test.tsx"
   - "apps/web/src/features/entity/composed/list-entity/calendar.tsx"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(calendar): name a shared calendar organizer instead of its address
@@ -18,15 +18,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Search and Soup rows could display a shared calendar's raw address instead of its provided organizer name.
 
 ## Root cause
 
-_not recorded_
+The profile lookup used the email address as a fallback, and the calendar row treated that nonempty fallback as a resolved profile name.
 
 ## Fix
 
-A calendar row shows its organizer as the Macro profile name when the address resolves to one, otherwise the name the source supplied, otherwise the email. The profile lookup returns the email itself for an address without a profile, so a shared calendar's organizer, a `c_…@group.calendar.google.com` address whose display name is the calendar's, rendered as the raw address in search and soup rows. The fallback no longer counts as a resolved profile, so those rows read `Macro Vacation`.
+`calendar.tsx` treats a result equal to the email address as unresolved. It prefers a real profile name, then the organizer name from the event, then the address.
 
 ## How it was found
 
@@ -34,10 +34,8 @@ _not recorded_
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `apps/web/src/features/entity/composed/list-entity/calendar.test.tsx`
+`apps/web/src/features/entity/composed/list-entity/calendar.test.tsx` covers all three name sources.
 
 ## Prior art
 
-_not recorded_
+None found.

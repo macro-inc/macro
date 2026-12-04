@@ -7,7 +7,7 @@ crates: []
 paths:
   - "js/app/packages/app/component/next-soup/soup-view/soup-view.tsx"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(soup): group header styling when highlighted and icon for not set group
@@ -16,15 +16,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Highlighted Soup group headers lacked distinct styling, and groups with no value lacked an appropriate icon.
 
 ## Root cause
 
-_not recorded_
+`SoupSectionHeader` did not expose its highlighted state to the styling rules, and the group renderer shared the property-icon branch for absent values.
 
 ## Fix
 
-_not recorded_
+`soup-view.tsx` adds `data-highlighted` and uses it for group header ring and background styles. The no-value branch shows a dashed circle and the group label.
 
 ## How it was found
 
@@ -32,8 +32,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

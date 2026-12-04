@@ -35,7 +35,7 @@ paths:
   - "services/agent_harness_service/src/routine_code.rs"
   - "services/agent_harness_service/src/routine_code/test.rs"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(agents): link to the environment on dev and stop offering to send held reviews
@@ -44,27 +44,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Development agents linked to production pages, and email review could end with a send offer despite an explicit request to draft only.
 
 ## Root cause
 
-On dev, agents linked items they made or found to prod (`https://macro.com/app/...`), for example forms and canvases. Code-mode programs build the SDK client from the token and service hosts only, so the SDK fell back to its prod default for `webAppUrl`, and every `webUrl()` pointed at macro.com.
-
-After presenting an email review, agents also ended with "Should I kick it off?" right after saying they wouldn't send it (e.g. "draft it, don't send"). The review guidance told them to ask that after every review.
-
-MACRO-4965
+Code-mode `RunEnvironment` provided service hosts without `webAppUrl`, so SDK links used the production default. Review guidance instructed agents to offer sending after every review.
 
 ## Fix
 
-```
-macro_service_urls ──► sdk_endpoints() ──► RunEnvironment.endpoints { hosts, webAppUrl }
-                                              │ (stdin, once)
-                                              ▼
-                       bootstrap.mjs: new Macro({ token, hosts, webAppUrl })
-                                              │  main({ token, hosts, webAppUrl, macro, ... })
-                                              ▼
-                                   webUrl() → https://dev.macro.com/app/...
-```
+The code execution context and Deno bootstrap carry `SdkEndpoints`, including the web origin, into the SDK client and `main`. The review rules stop requesting a send follow-up when the user explicitly ruled it out.
 
 ## How it was found
 
@@ -72,8 +60,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+`crates/code_execution/src/outbound/deno/test.rs` checks links from supplied and manually built clients. `crates/agent_code_mode/src/inbound/reviews/test.rs` and `crates/prompt/src/user_tools/test.rs` cover the review instructions.
 
 ## Prior art
 
-_not recorded_
+None found.

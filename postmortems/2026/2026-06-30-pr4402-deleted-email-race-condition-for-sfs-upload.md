@@ -8,7 +8,7 @@ paths:
   - "rust/cloud-storage/.sqlx/query-576221b6d3f191b995698d851ced4332fd14b911132220d622990149d33a533d.json"
   - "rust/cloud-storage/email_db_client/src/attachments/sfs/mod.rs"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # Fix deleted email race condition for sfs upload
@@ -17,15 +17,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Saving the storage mapping for an email attachment could fail when the email was deleted during upload.
 
 ## Root cause
 
-_not recorded_
+The insert in `email_db_client/src/attachments/sfs/mod.rs` always wrote the supplied attachment ID, even if the inbox sync delete had cascaded to its attachment row.
 
 ## Fix
 
-Fix race condition that happens when email gets deleted during sfs upload process
+Insert through a select that checks the attachment still exists when an ID is supplied. Keep insertion for a null attachment ID and skip the write if the referenced row is gone.
 
 ## How it was found
 
@@ -33,8 +33,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

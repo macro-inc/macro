@@ -13,7 +13,7 @@ paths:
   - "apps/web/src/features/channels-view/queries/mobile-channel-search.ts"
   - "docs/AGENT_GUIDE/channels.md"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(web): connect mobile dock search to channel results
@@ -22,7 +22,7 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Mobile dock search did not search the active Recent, Channels, or DMs tab.
 
 ## Root cause
 
@@ -30,9 +30,7 @@ _not recorded_
 
 ## Fix
 
-- Connect the mobile dock search to the active Recent, Channels, or DMs tab.
-- Merge instant local name matches with debounced, participant-only server search and pagination; suppress stale results and show a dedicated empty state.
-- Keep search pagination independent of background browse refetches, and restore browse fetching state when search is cleared.
+`channels-view.tsx` connects the dock search state to `useMobileChannelSearch` for the active tab. The hook combines local name matches with debounced participant-only search and keeps its pagination independent of browse refetches.
 
 ## How it was found
 
@@ -40,10 +38,8 @@ _not recorded_
 
 ## Prevention
 
-- 56 channel-view tests pass, including regression tests for concurrent browse refetches, search pagination, debounce, short queries, and clearing search.
-- TypeScript checking and `just check` pass (two pre-existing style warnings).
-- Browser verification of the review fix was blocked by the shared browser profile being in use.
+`apps/web/src/features/channels-view/channels-view.test.tsx` and `queries/mobile-channel-search.test.ts` cover dock integration, concurrent browse and search pagination, debounce, short queries, and clearing search.
 
 ## Prior art
 
-_not recorded_
+None found.

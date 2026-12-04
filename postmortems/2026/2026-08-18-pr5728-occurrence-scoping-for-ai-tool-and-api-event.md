@@ -39,7 +39,7 @@ paths:
   - "packages/sdk/specs/email.json"
   - "services/email_service/src/api/swagger.rs"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(calendar): occurrence scoping for AI-tool and API event updates
@@ -48,15 +48,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+An AI request to edit one recurring calendar occurrence could change the entire series.
 
 ## Root cause
 
-_not recorded_
+The calendar update path lacked an explicit occurrence scope and patched the provider's series master.
 
 ## Fix
 
-UpdateCalendarEvent now requires a scope: `this_event` patches one occurrence as a provider exception (resolved by originalStartTime, the same primitive RSVP and delete already use) while `all` edits the series master — so a single-occurrence intent can no longer silently rewrite a whole series. A `this_event` target Google no longer has writes nothing, persists Google's fresh series echo so stale phantom occurrences self-heal out of listings, and surfaces a new `occurrence_not_found` error telling the model to re-list; the HTTP PATCH route gains optional `scope`/`recurrenceId` with unchanged defaults for existing callers.
+Require `all` or `this_event` in the tool and accept optional scope and recurrence ID in the HTTP route. Resolve single occurrences by original start time, patch the provider exception, and refresh local series state when the occurrence has disappeared.
 
 ## How it was found
 
@@ -64,8 +64,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+Tests under `crates/calendar_events/src/` cover mutation behavior, router and tool input, provider instance updates, and missing occurrence handling.
 
 ## Prior art
 
-_not recorded_
+- [#5533](https://github.com/macro-inc/macro/pull/5533): Established per-occurrence RSVP scope and the same provider targeting primitive.

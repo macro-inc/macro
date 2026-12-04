@@ -11,7 +11,7 @@ paths:
   - "apps/web/src/lib/core/component/FileDownload/browser-test/download.browser.e2e.ts"
   - "docs/agent-guide/channels.md"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(channels): focus video playback when opening the viewer
@@ -20,19 +20,19 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Pressing Space just after opening the expanded video viewer downloaded the file instead
+of controlling playback.
 
 ## Root cause
 
-Opening the expanded video viewer focused Download, so pressing Space downloaded the file instead of pausing playback.
+Dialog autofocus reached Download because that action appeared before the video in tab
+order.
 
 ## Fix
 
-- Put the video first in the dialog's tab order so native playback receives the initial keyboard input.
-- Cover Space pause/resume after opening and reopening, plus focus restoration on close.
-- Keep the download test's cleanup independent of download-confirmation dismissal, and document the playback behavior.
-
-[Agent session](https://macro.com/app/agent/4d59c8a2-768e-5635-bce6-e07662701719)
+`apps/web/src/features/channel/Media/MediaViewerDialog.tsx` places the video first in
+the dialog's focus order. The native player receives Space immediately and focus returns
+to the opener on close.
 
 ## How it was found
 
@@ -40,10 +40,9 @@ _not recorded_
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `apps/web/src/lib/core/component/FileDownload/browser-test/download.browser.e2e.ts`
+`apps/web/src/lib/core/component/FileDownload/browser-test/download.browser.e2e.ts`
+tests pause and resume on open and reopen and focus restoration.
 
 ## Prior art
 
-_not recorded_
+None found.

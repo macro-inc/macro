@@ -8,7 +8,7 @@ paths:
   - "js/app/tauri/src-tauri/gen/android/app/build.gradle.kts"
   - "js/app/tauri/src-tauri/gen/android/build.gradle.kts"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(android): firebase install
@@ -25,7 +25,7 @@ _not recorded_
 
 ## Fix
 
-_not recorded_
+The PR title records an Android Firebase installation fix. Its metadata lists the Android app and project `build.gradle.kts` files as changed.
 
 ## How it was found
 
@@ -33,8 +33,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

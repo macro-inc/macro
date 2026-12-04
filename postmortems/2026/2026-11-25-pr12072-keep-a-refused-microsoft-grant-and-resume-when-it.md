@@ -31,7 +31,7 @@ paths:
   - "services/authentication_service/src/outbound/microsoft/repository.rs"
   - "services/authentication_service/src/outbound/microsoft/repository/test.rs"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(email): keep a refused Microsoft grant and resume when it works
@@ -40,16 +40,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+An Outlook mailbox could stay disconnected after Microsoft stopped refusing its refresh.
 
 ## Root cause
 
-One refused Microsoft refresh revoked an Outlook grant for good. A refusal can clear on its own, for example a sign-in policy applied to a brand-new grant's first refresh, yet the mailbox then needed a reconnect. Nothing would have noticed it clearing anyway: every Outlook sync claim skips a link flagged `needs_reauth`, so no token was asked for again.
+A refusal permanently revoked the grant and all claims skipped links marked as needing reauthorization.
 
 ## Fix
 
-1. **Keep the grant.** A refusal (`ReauthorizationRequired` or `MissingPermissions`) now records `refresh_refused_at` on the grant instead of `revoked_at`. While the refusal is less than an hour old (`REFUSED_REFRESH_RETRY`), the token route answers 401 without asking Microsoft, forced refreshes included. After that it refreshes once more, and a refresh that works clears the column. Disconnects and replacing grants still revoke (`revoke_released_grant`).
-2. **Probe the flagged mailbox.** The `folder_catalog` claim no longer skips `needs_reauth` links, the same probe-by-discovery the no-mailbox mark already uses. A token refusal releases discovery for an hour (`REAUTHORIZATION_PROBE_SECONDS`), the same pace as the sign-in service. The first token that works clears `needs_reauth` through the existing credential health (`credentials.rs`), and the link's other claims resume.
+Record a temporary refusal instead of revocation and allow refresh again after an hour. Have folder catalog discovery probe the affected mailbox and clear reauthorization state when it recovers.
 
 ## How it was found
 
@@ -57,8 +56,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+Cover grant retry in `services/authentication_service/src/domain/microsoft/test.rs` and mailbox discovery in `crates/email/src/outbound/mailbox_pg/test/reauthorization.rs`.
 
 ## Prior art
 
-_not recorded_
+None found.

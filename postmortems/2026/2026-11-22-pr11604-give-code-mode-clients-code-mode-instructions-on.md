@@ -12,7 +12,7 @@ paths:
   - "services/agent_harness_service/src/public_mcp/tool_service.rs"
   - "services/agent_harness_service/src/public_mcp/tool_service/test.rs"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(mcp): give code-mode clients code-mode instructions on server/discover
@@ -21,24 +21,24 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Code-mode public MCP clients received instructions for direct tools the server did not list for them.
 
 ## Root cause
 
-Code-mode MCP clients on the 2026-07-28 protocol were told to call direct tools (ReadContent, ContentSearch, ...) that the server doesn't list for them.
+`server/discover` returned generic direct-tool text from `get_info()` instead of using the authenticated client's mode.
 
 ## Fix
 
-`initialize` and `server/discover` now take the server instructions from one function of the caller's mode, discover's answer is private to the caller, and supported protocol revisions are capped at `NEWEST_PROTOCOL_VERSION` so an rmcp upgrade can't add an untested handshake. The internal MCP drops "even when code mode is disabled", which sent agents looking for a code-mode switch.
+`public_mcp/tool_service.rs` uses the same mode-specific instruction function for `initialize` and `server/discover`. Discovery is private to the caller, and the supported protocol versions are capped.
 
 ## How it was found
 
-_not recorded_
+A logging proxy recorded a client starting with discovery and receiving direct instructions followed by a code-mode tool list.
 
 ## Prevention
 
-New `every_handshake_describes_the_listed_tools` runs every handshake (`initialize` at each supported revision, `server/discover` at 2026-07-28) for API-key, agent, MCP-client, ChatGPT and nameless callers through the streamable HTTP service, and checks the instructions name exactly the tools that caller is listed (code mode) or only real direct tools (ChatGPT). It fails without the `discover` override (code-mode caller told about ReadContent, ContentSearch, ...) and passes with it. `cargo test -p agent_harness_service` passes. No test against a real client, by design.
+`services/agent_harness_service/src/public_mcp/tool_service/test.rs` adds `every_handshake_describes_the_listed_tools` across caller types and protocol versions.
 
 ## Prior art
 
-_not recorded_
+- [#8950](https://github.com/macro-inc/macro/pull/8950): Restricted the public code-mode tool list to the code-mode entrypoints.

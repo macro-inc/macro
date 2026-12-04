@@ -15,7 +15,7 @@ paths:
   - "apps/web/src/lib/core/pipedream/ConnectedAppIcon.tsx"
   - "apps/web/src/lib/queries/pipedream-connectors.ts"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(settings): show the catalog logo on connected app rows
@@ -24,23 +24,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Connected apps without bundled icons showed a generic plug, even though their catalog entries showed a logo.
 
 ## Root cause
 
-_not recorded_
+Connection records exposed only the slug, and connected rows used the fallback icon without looking up the catalog.
 
 ## Fix
 
-Connected apps with no bundled icon show the generic plug in Integrations, the agent composer, and the app picker, while the same app shows its real logo once disconnected. Connection records carry only a slug, so these rows had no logo to show. You can see it on dev as `connect@`: Airtable, Calendly, ClickUp and the rest are all plugs.
-
-`ConnectedAppIcon` looks the slug up in the catalog and falls back to today's icon when it finds nothing. It reads one 50-entry catalog page, because the default page of 20 is smaller than Macro Connect's 24 slugs. That covers all of Connect's catalog and Pipedream's most popular apps.
-
-This also changes rows for people without the Connect flag: Pipedream apps in that first page now show their logos instead of a plug.
-
-Checked: `vitest` on `lib/core/pipedream`, `features/settings`, and `ComposerAddMenu` (378 pass); `tsc` clean. I have not seen this change running in a browser, since it needs a dev deploy.
-
-🤖 Generated with [Claude Code](https://claude.com/claude-code)
+`ConnectedAppIcon.tsx` resolves the slug through a shared 50-item catalog query and falls back when no logo is available. Integrations, the app picker, and `ComposerAddMenu.tsx` use the shared component.
 
 ## How it was found
 
@@ -48,12 +40,8 @@ _not recorded_
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `apps/web/src/features/agents-view/views/ComposerAddMenu.test.tsx`
-- `apps/web/src/features/settings/Agents.test.tsx`
-- `apps/web/src/lib/core/pipedream/ConnectedAppIcon.test.tsx`
+`ConnectedAppIcon.test.tsx`, `ComposerAddMenu.test.tsx`, and `Agents.test.tsx` cover logo resolution and the updated callers.
 
 ## Prior art
 
-_not recorded_
+None found.

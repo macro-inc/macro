@@ -7,7 +7,7 @@ crates: []
 paths:
   - "js/app/packages/macro-entity/src/components/EntityWithEverything.tsx"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix: show *attached items* for empty string
@@ -16,15 +16,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+A notification with empty message content displayed a blank preview in place of the attached items label.
 
 ## Root cause
 
-_not recorded_
+`NotificationRow` in `EntityWithEverything.tsx` returned early for any falsy `metadata.messageContent`.
 
 ## Fix
 
-we only want the undefined case to return empty string, empty string should show "attached items"
+Changed the guard to check for `undefined`. Empty strings reach the branch that renders the attached items label.
 
 ## How it was found
 
@@ -32,8 +32,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

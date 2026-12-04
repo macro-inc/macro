@@ -9,7 +9,7 @@ paths:
   - "apps/web/src/features/block-calendar/components/SidePanelSections.tsx"
   - "apps/web/src/features/calendar/hooks/use-team-ooo.ts"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(calendar): distinguish failed team OOO fetch from empty result
@@ -18,15 +18,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Calendar's Team out of office panel displayed the empty message when loading failed.
 
 ## Root cause
 
-_not recorded_
+`use-team-ooo.ts` collapsed absent query data into an empty list without returning query status to the panel.
 
 ## Fix
 
-The calendar side panel's "Team out of office" section showed "No time off in the next 90 days" whether the request returned nothing or failed. It now renders a loading skeleton while pending and "Couldn't load time off" on error, keeping the empty copy only for a genuine empty result. The grid overlay keeps degrading to no events on failure since its own state is driven by the occurrences query.
+`SidePanelSections.tsx` renders a loading skeleton, an error message, or an empty result based on the query status. `use-team-ooo.ts` reads overlay data only on success.
 
 ## How it was found
 
@@ -34,8 +34,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

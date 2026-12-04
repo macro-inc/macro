@@ -10,7 +10,7 @@ paths:
   - "apps/web/src/features/channels-view/core/channel-sort.ts"
   - "apps/web/src/features/channels-view/queries.ts"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(channels): keep unread channels in place in the rail
@@ -19,22 +19,19 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+An already-unread channel could jump above other unread channels on each new message,
+with no visible change to its unread dot.
 
 ## Root cause
 
-The Channels and Direct messages sections of the rail sort by latest activity
-(`updated_at`) and show unread only as a dot. When two channels were already
-unread, a new message in the lower one moved it above the other with no visible
-change, so the list looked like it was jumping around for no reason.
+The Channels rail always sorted by the latest `updated_at`, even for rows that were
+already unread.
 
 ## Fix
 
-In the `updated_at` sort, an unread channel's sort date is its oldest unseen
-notification (or its `updatedAt`, if earlier). It holds the place it took when
-it first went unread; further messages don't move it. Once read, it goes back
-to sorting by latest activity. A channel going from read to unread still moves
-up, because its dot appears at the same time.
+`apps/web/src/features/channels-view/core/channel-sort.ts` uses the earlier of the
+oldest unseen notification and channel activity for unread rows. Read channels keep the
+usual latest-activity order.
 
 ## How it was found
 
@@ -42,10 +39,9 @@ _not recorded_
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `apps/web/src/features/channels-view/core/channel-sort.test.ts`
+`apps/web/src/features/channels-view/core/channel-sort.test.ts` covers stable unread
+ordering, promotion on first unread, and sorting read rows by latest activity.
 
 ## Prior art
 
-_not recorded_
+None found.

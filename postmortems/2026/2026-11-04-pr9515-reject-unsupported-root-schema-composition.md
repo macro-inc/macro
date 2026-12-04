@@ -16,7 +16,7 @@ paths:
   - "crates/ai_toolset/src/schema/validate.rs"
   - "crates/ai_toolset/src/schema/validate/test.rs"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(ai-tools): reject unsupported root schema composition
@@ -25,20 +25,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+A tool provider could reject a request before running any tool.
 
 ## Root cause
 
-Tool schemas with root-level composition passed shared validation and caused provider requests to fail before any tool could run.
+The shared tool schema validator accepted root-level `oneOf`, `anyOf`, and `allOf` even though providers reject them at that level.
 
 ## Fix
 
-- Reject `oneOf`, `anyOf`, and `allOf` at the tool input root while retaining supported nested unions.
-- Cover each rejected keyword, generated flattened enums, and supported nested alternatives with regression tests.
-- Build the complete review toolset during tests so its schemas pass the same shared validation as other tools.
-- Document the schema constraint and review-toolset validation coverage.
-
-[Agent session](https://macro.com/app/agent/ebc6b1f9-59ff-56fc-9957-11aa7db5e9d6)
+`ai_toolset` rejects root composition and keeps supported nested alternatives. Tests construct the full review toolset through the same validation.
 
 ## How it was found
 
@@ -46,8 +41,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+`crates/ai_toolset/src/schema/generate/test.rs` and `validate/test.rs` cover composition, and `crates/agent_code_mode/src/inbound/reviews/test.rs` builds the review toolset.
 
 ## Prior art
 
-_not recorded_
+None found.

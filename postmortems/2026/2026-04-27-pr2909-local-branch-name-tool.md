@@ -7,7 +7,7 @@ crates: []
 paths:
   - "js/app/packages/app/vite.base.ts"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(dev): local branch name tool
@@ -20,11 +20,13 @@ _not recorded_
 
 ## Root cause
 
-_not recorded_
+`gitBranchHmrPlugin` used a Chokidar polling watcher for Git HEAD and had separate event
+code for file updates and socket connections.
 
 ## Fix
 
-_not recorded_
+`js/app/packages/app/vite.base.ts` uses Node's `watchFile` and a shared branch update
+callback. The plugin unregisters the file watcher when the dev server closes.
 
 ## How it was found
 
@@ -32,8 +34,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+- [#2793](https://github.com/macro-inc/macro/pull/2793): Also changes how the Vite branch-name plugin reads Git state.

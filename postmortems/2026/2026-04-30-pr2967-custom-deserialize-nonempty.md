@@ -11,7 +11,7 @@ paths:
   - "rust/cloud-storage/non_empty/src/lib.rs"
   - "rust/cloud-storage/non_empty/src/test.rs"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix: custom deserialize NonEmpty
@@ -20,15 +20,17 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Deserializing an empty collection or string could construct a `NonEmpty` value.
 
 ## Root cause
 
-_not recorded_
+`NonEmpty<T>` derived `Deserialize`, which populated the inner value without enforcing
+the constructor's emptiness check.
 
 ## Fix
 
-Prevent deserialize from breaking invariant
+`rust/cloud-storage/non_empty/src/lib.rs` implements `Deserialize` by decoding `T` and
+validating it via the `IsEmpty` bound. Empty values now return a deserialization error.
 
 ## How it was found
 
@@ -36,8 +38,9 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+`rust/cloud-storage/non_empty/src/test.rs` adds rejection tests for empty vectors and
+strings, successful deserialization tests for nonempty values, and a round-trip test.
 
 ## Prior art
 
-_not recorded_
+None found.

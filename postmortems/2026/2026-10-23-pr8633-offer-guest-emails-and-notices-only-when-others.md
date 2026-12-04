@@ -12,7 +12,7 @@ paths:
   - "apps/web/src/features/calendar-view/components/SelectedEventDetails.tsx"
   - "docs/agent-guide/calendar.md"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(calendar): offer guest emails and notices only when others are invited
@@ -21,15 +21,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+The event details could offer Copy Guest Emails when the viewer was the only guest. The delete prompt could also promise notification of guests even when nobody else was invited.
 
 ## Root cause
 
-_not recorded_
+`EventGuests.tsx` did not apply the other-guest condition to Copy Guest Emails, and `SelectedEventDetails.tsx` did not base the delete notice on eligible recipients.
 
 ## Fix
 
-A snapshot lists you as its only guest, so its details offered Copy guest emails (which copied only your own address), and deleting an event nobody else is on still promised "Guests will be notified." Copy guest emails now follows the existing Email guests rule and hides when you are the only guest, which a snapshot always is. The delete prompt mentions notifications only when someone besides you is on the event; snapshots keep their "Delete your copy" wording. Both decisions came from Gab's coordinating session, and the agent guide is updated to match.
+Copy follows the existing Email Guests condition. The delete dialog checks `eventEmailRecipients` and includes the notification notice only when another guest is on the event.
 
 ## How it was found
 
@@ -37,11 +37,8 @@ _not recorded_
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `apps/web/src/features/calendar-view/components/EventGuests.test.tsx`
-- `apps/web/src/features/calendar-view/components/SelectedEventDetails.test.tsx`
+`apps/web/src/features/calendar-view/components/EventGuests.test.tsx` and `apps/web/src/features/calendar-view/components/SelectedEventDetails.test.tsx` cover the copy control and delete notice.
 
 ## Prior art
 
-_not recorded_
+None found.

@@ -8,7 +8,7 @@ crates:
 paths:
   - "apps/web/src/lib/queries/soup/graphql/grouped-local-projection.ts"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(web): give the local soup grouping match a fallback
@@ -17,24 +17,24 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+The FE-35 query code check rejected the Soup grouping matcher.
 
 ## Root cause
 
-`localSoupGroupKeys` in `grouped-local-projection.ts` matches on the grouping field with a bare `.exhaustive()`. The FE-35 ast-grep rule rejects that in query code (a bare `.exhaustive()` throws at runtime on a field a newer server adds), so since #8298 landed every PR fails the **Conventions Status Check** on this line.
+In `grouped-local-projection.ts`, `localSoupGroupKeys` used bare `.exhaustive()`, which throws when a newer server introduces an unknown grouping field.
 
 ## Fix
 
-`.exhaustive(() => undefined)`: an unknown grouping field keeps the server's group key, the same conservative answer the function already gives for groupings it cannot evaluate locally. `just check`, the ast-grep rule on the file, and the web type check pass.
+The matcher returns undefined for an unknown field. The projection then keeps the grouping key supplied by the server.
 
 ## How it was found
 
-_not recorded_
+The ast-grep rule reported the bare matcher.
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

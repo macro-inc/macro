@@ -8,7 +8,7 @@ paths:
   - "js/app/packages/app/component/auth/Login.tsx"
   - "js/app/packages/app/component/auth/LoginNew.tsx"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(email): stop double email init on login
@@ -17,15 +17,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Login sent two email initialization requests and could start duplicate backfills.
 
 ## Root cause
 
-_not recorded_
+The login-method handlers called `initEmailLink`, and `PostLoginRedirect` called it again on mount.
 
 ## Fix
 
-Login fired `initEmailLink()` from both the per-method handlers (the session-token `createEffect` / `onComplete`) and `PostLoginRedirect`'s `onMount` — which mounts the instant auth completes — so every login double-POSTed `/ni` and could start duplicate backfills. Make the per-method handlers the sole init owner and have `PostLoginRedirect` only navigate (in both `LoginNew` and the flag-fallback `LoginOld`). Signup is unaffected — `PostSignupRedirect` is its only init, so there was never a duplicate there.
+`Login.tsx` and `LoginNew.tsx` remove the initialization from the redirect. The per-method handlers continue to own email initialization.
 
 ## How it was found
 
@@ -33,8 +33,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

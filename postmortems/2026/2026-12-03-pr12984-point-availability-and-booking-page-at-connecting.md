@@ -15,7 +15,7 @@ paths:
   - "apps/web/src/lib/i18n/locales/en/calendar.ts"
   - "docs/agent-guide/calendar.md"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(scheduling): point Availability and Booking page at connecting a calendar
@@ -24,15 +24,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Without a connected calendar, Availability offered an unusable create action and Booking page saves displayed raw HTTP 400 errors.
 
 ## Root cause
 
-_not recorded_
+Those settings tabs still showed setup controls when the backend could not create a personal booking page.
 
 ## Fix
 
-For someone with no calendar connected, a personal booking page can't be started (#12792). The Availability tab still invited them to "Create a schedule" with no way to do it, and saving the Booking page showed a raw "HTTP error! status: 400". Both tabs now show the same "Connect your calendar" prompt as the Booking links tab, moved into a shared `ConnectCalendarPrompt`. Pages saved before keep their tabs, and the customer docs and agent guide say which tabs wait for a calendar.
+Extract `ConnectCalendarPrompt` and show it in the affected scheduling tabs when calendar setup is required. Keep tabs for existing saved pages.
 
 ## How it was found
 
@@ -40,11 +40,8 @@ _not recorded_
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `apps/web/src/features/scheduling/browser-test/booking.browser.e2e.ts`
-- `apps/web/src/features/scheduling/views/settings-view.test.tsx`
+Add settings and browser coverage in `features/scheduling/views/settings-view.test.tsx` and `browser-test/booking.browser.e2e.ts`.
 
 ## Prior art
 
-_not recorded_
+- [#12792](https://github.com/macro-inc/macro/pull/12792): Made a connected calendar a prerequisite for the personal booking link.

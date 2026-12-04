@@ -7,7 +7,7 @@ crates: []
 paths:
   - "rust/cloud-storage/email_service/src/pubsub/link_manager/process.rs"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(email): don't fail link teardown when FA IdP unlink fails
@@ -16,17 +16,20 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Email link teardown could retry indefinitely and leave the email link in the database
+after the authentication account was removed.
 
 ## Root cause
 
-_not recorded_
+In `handle_delete`, failure to unlink the identity provider propagated via `?` and
+aborted cleanup. Removing an already absent account's provider link could fail
+permanently.
 
 ## Fix
 
-In the email link teardown path (`link_manager/process.rs`), removing the Google/Gmail FusionAuth IdP link was a hard requirement — a failure propagated via `?`, failing the message and causing it to be retried.
-
-But the FusionAuth user may legitimately already be gone (e.g. the account was deleted before we get around to deleting their email link). In that case `remove_link` errors permanently, and the message retries forever while the `email_links` row never gets cleaned up.
+`rust/cloud-storage/email_service/src/pubsub/link_manager/process.rs` warns when
+provider unlinking fails and continues the teardown. Subsequent cleanup no longer
+depends on the provider link still existing.
 
 ## How it was found
 
@@ -34,8 +37,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+- [#3814](https://github.com/macro-inc/macro/pull/3814): Also corrects identity-provider unlinking during email link teardown.

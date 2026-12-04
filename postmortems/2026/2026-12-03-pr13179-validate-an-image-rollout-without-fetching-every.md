@@ -9,7 +9,7 @@ paths:
   - "tooling/xtask/crates/xtask_workflows/src/workflows/firecracker_image_rollout.rs"
   - "tooling/xtask/crates/xtask_workflows/src/workflows/scripts/firecracker_image_rollout_validate.sh"
 severity: ci
-source: backfilled
+source: enriched
 ---
 
 # fix(ci): validate an image rollout without fetching every branch
@@ -18,26 +18,24 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+The Firecracker rollout validation job timed out during checkout, blocking the development image build.
 
 ## Root cause
 
-The Firecracker image rollout's validate job checked out the full history of every branch (about 3000). It hit its 10-minute timeout inside `actions/checkout` twice in a row, so the dev image couldn't be built.
+`firecracker_image_rollout.rs` requested a full checkout of every branch's history even though validation only needed ancestry on `main`.
 
 ## Fix
 
-- The validate job checks out one commit.
-- Its script fetches main's whole history as commits only (`--filter=tree:0`, unshallowing a shallow checkout). That is all its three ancestry checks read. From scratch it takes about 16 s.
-- Regenerated with `cargo x workflows`.
+The workflow checks out one commit. `firecracker_image_rollout_validate.sh` fetches `main` with `--filter=tree:0` and unshallows only when needed.
 
 ## How it was found
 
-_not recorded_
+The validation job hit its ten-minute timeout inside checkout twice.
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

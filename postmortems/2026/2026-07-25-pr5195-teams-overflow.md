@@ -8,7 +8,7 @@ crates:
 paths:
   - "apps/web/src/features/setup/flow/TeamStep.tsx"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(onboarding): teams overflow
@@ -17,15 +17,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Adding several invite fields could overflow the team setup form.
 
 ## Root cause
 
-_not recorded_
+`CreateTeamForm` rendered the invitation fields without a bounded scroll container.
 
 ## Fix
 
-_not recorded_
+Wrap the invite fields in a scrollable list in `TeamStep.tsx`. Adding a field scrolls the list to its bottom after the new field renders.
 
 ## How it was found
 
@@ -33,8 +33,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

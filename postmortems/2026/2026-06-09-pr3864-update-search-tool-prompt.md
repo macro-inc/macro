@@ -10,7 +10,7 @@ paths:
   - "rust/cloud-storage/ai_tools/src/search/search_service/content.rs"
   - "rust/cloud-storage/ai_tools/src/search/search_service/name.rs"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix: update search tool prompt
@@ -19,16 +19,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+The AI sent semantic-style requests to keyword search tools.
 
 ## Root cause
 
-_not recorded_
+The name and content search tool descriptions did not sufficiently distinguish literal lookup from semantic search.
 
 ## Fix
 
-- AI trying to use search like semantic search
-- Add docs.macro.com to prompt
+`search/search_service/content.rs` and `name.rs` revise the descriptions to guide literal term lookup. `prompts/base.md` adds the product documentation as a reference.
 
 ## How it was found
 
@@ -36,8 +35,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+- [#3773](https://github.com/macro-inc/macro/pull/3773): Earlier change clarifying which tool to use for activity summaries.

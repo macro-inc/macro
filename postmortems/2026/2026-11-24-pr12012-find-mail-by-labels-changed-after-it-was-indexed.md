@@ -57,7 +57,7 @@ paths:
   - "services/email_service/src/outbound/thread_reindex/test.rs"
   - "services/search_processing_service/README.md"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(search): find mail by labels changed after it was indexed
@@ -66,44 +66,33 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Mail search by label could miss messages whose Gmail label names or assignments changed
+after indexing.
 
 ## Root cause
 
-Searching Mail for `label:<name>` or `in:<name>` missed mail whose labels changed after it was indexed. The index stores each message's label names, and three kinds of change never reached it:
-
-- **A renamed label.** The label catalog sync stored the new name and nothing reindexed the mail carrying it. In a test mailbox a label renamed in Gmail found 0 of its 35 threads under the new name; 32 were still indexed under the old one.
-- **A label that arrived with a re-sync.** Gmail often reports a label added moments after a message arrived as another upsert of that stored message. The upsert stored the labels and published nothing. Mail sent from Macro misses Gmail's `SENT`, `INBOX` and `UNREAD` labels the same way.
-- **A change of only `IMPORTANT`, `SENT`, `DRAFT` or `CATEGORY_*` labels**, at Gmail or through Macro's label routes. These have no event of their own, and the importance filter reads the category labels from the index.
-
-Outlook was not affected: its projection already requests a reindex for every message change it stores.
+Label catalog renames and label changes during stored-message upserts updated the
+database without asking search to refresh. Some system and category label changes also
+lacked a semantic event.
 
 ## Fix
 
-```
-Gmail change ──▶ inbox sync
-  re-sync changed stored labels ─┐
-  label diff without an event ───┼─▶ email.threads_reindex_requested (Kafka, live email lane)
-  label route without an event ──┘        └─▶ thread reread, its documents rewritten
-  label renamed (catalog sync) ──▶ search event queue (bulk lane) ─▶ threads reread, rewritten
-```
-
-The fix reuses the thread reindex request that Outlook's projection and contact renames already publish. No index path, mapping or event variant is new.
-
-**Rename routing.** Reindexing a label's threads is bulk work, so it goes to the search event queue, where backfills run: 50 threads per message, under the in-flight cap (20 per task by default) that all backfills share and the pause operators can set. The live email lane stays free for new mail. Contact renames are unchanged.
-
-**Order.** The threads are queued before the new name is stored, delivered after 60 seconds, so workers read the stored name. If reading or queueing them fails, that label keeps its old name and the next sync finds the rename again; the mailbox's sync goes on. Until the bulk work runs, at least a minute, a search for the new name finds none of the mail.
+`crates/email/src/domain/events.rs` exposes the thread reindex request for live label
+changes lacking another event. Gmail sync, label writes, and catalog sync request
+reindexing, with renamed labels sending affected threads through the bulk queue.
 
 ## How it was found
 
-_not recorded_
+After a test mailbox label was renamed, search found none of its 35 threads under the
+new name and still found 32 under the old name.
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `crates/email_e2e/tests/search.rs`
+`crates/email/src/domain/events/test.rs`, inbox-sync tests, and
+`crates/email/src/domain/message_labels/test.rs` cover reindex triggers.
+`crates/email_e2e/tests/search.rs` and
+`services/email_service/src/outbound/thread_reindex/test.rs` cover the indexing flow.
 
 ## Prior art
 
-_not recorded_
+None found.

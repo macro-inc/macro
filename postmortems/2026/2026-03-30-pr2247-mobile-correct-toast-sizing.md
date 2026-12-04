@@ -8,7 +8,7 @@ paths:
   - "js/app/packages/core/component/Toast/Toast.tsx"
   - "js/app/packages/core/component/Toast/ToastRegion.tsx"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix[mobile]: correct toast sizing
@@ -17,15 +17,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Toast sizing and bottom spacing were incorrect on mobile.
 
 ## Root cause
 
-_not recorded_
+The toast content used a fixed desktop width at every breakpoint, and the mobile region used a smaller bottom offset.
 
 ## Fix
 
-_not recorded_
+Make the fixed content width in `Toast.tsx` apply at the small breakpoint and above. Set each mobile toast list to 90 viewport-width units, tighten its padding, and raise the region in `ToastRegion.tsx`.
 
 ## How it was found
 
@@ -33,8 +33,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

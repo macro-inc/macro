@@ -9,7 +9,7 @@ paths:
   - "rust/cloud-storage/email_db_client/src/threads/update.rs"
   - "rust/cloud-storage/email_service/src/api/email/threads/seen.rs"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(email-service): Slow `/seen` endpoint
@@ -18,24 +18,24 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+The email thread `/seen` request took about 400 ms in frontend testing.
 
 ## Root cause
 
-_not recorded_
+The handler in `email_service/src/api/email/threads/seen.rs` waited for Gmail to remove the `UNREAD` label before responding.
 
 ## Fix
 
-`/seen` endpoint is slow because it hits gmail api to remove the `UNREAD` label on messages in the thread that we are marking as seen. We had [similar issues](https://github.com/macro-inc/macro-api/pull/2248) with the`/archived` endpoint. Making the same fix here, which is calling the gmail-api async after the endpoint returns a response. If the call to gmail API fails, we then rollback the changes we made to the message labels in the database. In my testing this reduces response times from ~400ms to ~100ms when calling from the FE.
+The handler applies the database read-state changes and moves the Gmail call off the response path. If the background call fails, it rolls back the local label changes. The PR reports around 100 ms after the change.
 
 ## How it was found
 
-_not recorded_
+Frontend timing measured the endpoint before and after moving the provider request off the response path.
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

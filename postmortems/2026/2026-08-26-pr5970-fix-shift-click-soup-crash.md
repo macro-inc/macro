@@ -8,7 +8,7 @@ crates:
 paths:
   - "apps/web/src/features/next-soup/soup-view/soup-view.tsx"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(soup): fix shift click soup crash
@@ -17,15 +17,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Shift-clicking the Soup selection anchor itself could freeze the view.
 
 ## Root cause
 
-_not recorded_
+`SoupViewListContent` used a range loop whose increment was zero when the anchor and clicked index matched. A stale anchor could also index beyond the current rows.
 
 ## Fix
 
-_not recorded_
+Toggle the item directly for a zero-length range. Check that a row exists before inspecting its selection status.
 
 ## How it was found
 
@@ -33,8 +33,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

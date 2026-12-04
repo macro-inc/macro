@@ -7,7 +7,7 @@ crates: []
 paths:
   - "js/app/packages/app/component/app-sidebar/soup-filter-presets.ts"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(search): exclude foreign entities from search soup view
@@ -16,15 +16,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+The Soup search view showed foreign-entity rows even though full-text search did not support them.
 
 ## Root cause
 
-_not recorded_
+The search preset in `soup-filter-presets.ts` left its feed unfiltered for foreign entities.
 
 ## Fix
 
-Foreign entities (today only GitHub PRs) surface as rows in the search soup view, but search has no full-text match over them yet, so showing them is misleading and noisy. This filters the search view's soup feed on a foreign-entity record id that matches nothing, excluding all foreign entities — current and future — from search. Single line in the search preset. Temporary: remove it once search supports foreign entities (e.g. real PR search).
+The preset filters on a foreign record ID that matches no records. Foreign-entity rows are excluded until they have search support.
 
 ## How it was found
 
@@ -32,8 +32,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

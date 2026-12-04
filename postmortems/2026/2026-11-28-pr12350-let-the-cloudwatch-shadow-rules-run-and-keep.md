@@ -9,7 +9,7 @@ paths:
   - "infra/k8s/observability/cluster/manifests/prod/grafana/Deployment-grafana.yaml"
   - "infra/stacks/observability/nixos/grafana-provisioning/datadog/default.nix"
 severity: internal
-source: backfilled
+source: enriched
 ---
 
 # fix(observability): let the CloudWatch shadow rules run, and keep their errors out of Macro Alerts
@@ -18,27 +18,24 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Five monitoring shadow rules failed on every evaluation, and some sent notifications with no value.
 
 ## Root cause
 
-Five Datadog shadow rules failed on every evaluation with `query must have either statistic or statistics field`: Grafana's CloudWatch datasource refuses a query without a statistic, even a metric math (`SEARCH`) or Metrics Insights query that never uses it. They were the cache memory rules (warning and critical), RDS proxy connections, and ALB healthy hosts in us-east-1 and us-east-2. Their `execErrState` was `Error`, so three of them notified Macro Alerts with "Value [no value]" right after they were provisioned.
+Grafana required a statistic even on CloudWatch expression and Metrics Insights queries that did not use it. Shadow rules treated execution errors as alerts.
 
 ## Fix
 
-- The `cloudwatchMath` and `metricsInsights` query models set `statistic`.
-- Shadow rules keep their last state on an execution error (`KeepLast`) instead of alerting: a shadow rule only notifies, and a broken one shows as an error in Grafana's rule health and in the comparison with Datadog. Rules promoted to paging will need their own choice.
-
-The five queries, run as-is against CloudWatch, return what the console shows: cache memory 18.5%, proxy connections 47, healthy hosts at least 1 in both regions.
+The Grafana provisioning in `datadog/default.nix` sets a statistic on both query models and switches shadow rules to `KeepLast` for execution errors. The generated ConfigMap and deployment checksum are updated.
 
 ## How it was found
 
-_not recorded_
+Rule evaluations returned `query must have either statistic or statistics field`.
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

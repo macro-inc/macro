@@ -10,7 +10,7 @@ paths:
   - "js/app/packages/queries/soup/items.ts"
   - "js/app/packages/queries/soup/normalized-cache/operations.ts"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix: insert soup optimistic filters (type + id only)
@@ -19,15 +19,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Optimistic Soup inserts could appear in lists whose item type or ID filters excluded them.
 
 ## Root cause
 
-_not recorded_
+The cache operation in `queries/soup/normalized-cache/operations.ts` inserted items without applying the active request filters.
 
 ## Fix
 
-_not recorded_
+Pass an insert predicate through `useSoupItemsQuery` and apply it in the normalized cache insertion path. Use `filterSoupItemByRequestBody` to match the requested IDs for each entity type.
 
 ## How it was found
 
@@ -35,8 +35,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

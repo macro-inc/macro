@@ -13,7 +13,7 @@ paths:
   - "js/app/packages/ui/components/TabbedControl.tsx"
   - "js/app/packages/ui/index.ts"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(code): fix jank remounts on code preview iframe, improve top bar styles
@@ -22,7 +22,7 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+The code preview iframe visibly remounted.
 
 ## Root cause
 
@@ -30,9 +30,7 @@ _not recorded_
 
 ## Fix
 
-- **new buttons in the share btn**
-- **[wip]**
-- **tweak mix render mode ui html**
+Give `HtmlPreview` its own Suspense boundary in `Block.tsx` and memoize its document text. Replace the render-mode control with `TabbedControl` and update the share dialog buttons.
 
 ## How it was found
 
@@ -40,8 +38,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

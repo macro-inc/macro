@@ -7,7 +7,7 @@ crates: []
 paths:
   - "js/app/packages/app/component/next-soup/create-soup-state.ts"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(soup): performance regression when selecting in preview mode
@@ -16,15 +16,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Selection in the Soup preview became slower.
 
 ## Root cause
 
-_not recorded_
+`peekOffset` called `navigateBy` and then restored focus, notifying focus readers twice just to look up a position.
 
 ## Fix
 
-This changes the way `peekOffset` was calculating the next position to not use `navigateBy` because it sets the focus signal which triggers any readers over and over again. Now, it just uses a helper to do the calculation
+Extract `calculateFocusItem` in `create-soup-state.ts` and use it from `peek` without writing focus. Keep the signal write in `setFocus` for actual navigation.
 
 ## How it was found
 
@@ -32,8 +32,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

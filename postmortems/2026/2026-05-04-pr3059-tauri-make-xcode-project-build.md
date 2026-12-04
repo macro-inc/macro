@@ -8,7 +8,7 @@ paths:
   - "js/app/tauri/src-tauri/gen/apple/app.xcodeproj/project.pbxproj"
   - "js/app/tauri/src-tauri/gen/apple/project.yml"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix[tauri]: make xcode project build
@@ -17,15 +17,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+The generated Tauri Xcode project failed to build.
 
 ## Root cause
 
-_not recorded_
+The generated project listed `libapp.a` as a resource, and the project definition included all files under `Externals`.
 
 ## Fix
 
-_not recorded_
+`project.yml` excludes static archives under `Externals`. `project.pbxproj` drops the archive resource reference and updates source file references.
 
 ## How it was found
 
@@ -33,8 +33,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

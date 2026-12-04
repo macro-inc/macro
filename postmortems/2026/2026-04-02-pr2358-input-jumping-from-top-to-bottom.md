@@ -7,7 +7,7 @@ crates: []
 paths:
   - "js/app/packages/queries/channel/channel-messages.ts"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(new-channel): input jumping from top to bottom
@@ -16,7 +16,7 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+The channel input jumped from the top to the bottom.
 
 ## Root cause
 
@@ -24,7 +24,7 @@ _not recorded_
 
 ## Fix
 
-_not recorded_
+In `queries/channel/channel-messages.ts`, the effect that rebuilds the message lookup and index now uses `createRenderEffect`. That runs the update during rendering.
 
 ## How it was found
 
@@ -32,8 +32,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

@@ -7,7 +7,7 @@ crates: []
 paths:
   - "js/app/packages/app/component/split-layout/mobile/MobileSwipeBackContainer.tsx"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(mobile): swipe back gesture fixes
@@ -16,15 +16,18 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+The mobile back gesture could start from an interactive control.
 
 ## Root cause
 
-_not recorded_
+The swipe start handler accepted touches originating on buttons and links. The gesture
+rendering condition also checked the animation accessor itself without calling it.
 
 ## Fix
 
-_not recorded_
+`js/app/packages/app/component/split-layout/mobile/MobileSwipeBackContainer.tsx` ignores
+gesture starts on buttons, anchors, and button roles. It reads the current animation
+state through `isAnimatingOut()`.
 
 ## How it was found
 
@@ -32,8 +35,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

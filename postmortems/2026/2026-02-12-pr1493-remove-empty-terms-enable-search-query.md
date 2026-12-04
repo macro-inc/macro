@@ -7,7 +7,7 @@ crates: []
 paths:
   - "js/app/packages/queries/soup/search.ts"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix: remove empty terms enable search query
@@ -16,15 +16,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+The Soup search query could run with no search terms.
 
 ## Root cause
 
-_not recorded_
+`useSearchSoupQuery` returned `true` from its enabled check when the term list was empty, bypassing the search flag and validation.
 
 ## Fix
 
-_not recorded_
+`js/app/packages/queries/soup/search.ts` removes the empty-term shortcut. The search-service flag and `validSearchTerms()` now decide whether the query runs after the explicit enabled check.
 
 ## How it was found
 
@@ -32,8 +32,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

@@ -12,7 +12,7 @@ paths:
   - "js/app/packages/theme/components/ThemeTools.tsx"
   - "js/app/packages/ui/components/Panel.tsx"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(ui): make appearance editor more cohesive
@@ -29,7 +29,7 @@ _not recorded_
 
 ## Fix
 
-_not recorded_
+Rearrange `Appearance.tsx` into a top panel for tools and basic editing and separate panels for the theme list and advanced editor. Use a responsive grid for the lower panels and update the theme component styling.
 
 ## How it was found
 
@@ -37,8 +37,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

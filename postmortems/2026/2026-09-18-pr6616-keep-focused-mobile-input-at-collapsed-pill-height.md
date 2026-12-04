@@ -8,7 +8,7 @@ crates:
 paths:
   - "apps/web/src/features/channel/Input/Layout.module.css"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(channel): keep focused mobile input at collapsed pill height
@@ -17,30 +17,24 @@ source: backfilled
 
 ## Symptom
 
-On mobile, tapping the collapsed channel input (a 50px pill) swapped in the real composer at ~60px. The single-row compact layout on touch still used the desktop compact padding (7.5px around the row plus vertical editor padding) on top of the empty paragraph's 36px line box, which pushed the row to 60px.
+Tapping the 50 px collapsed channel input on mobile grew it to about 60 px.
 
 ## Root cause
 
-_not recorded_
+The compact touch composer inherited desktop row and editor padding on top of the paragraph line box.
 
 ## Fix
 
-`Layout.module.css` now gives the compact (single-row) layout a touch-specific block that mirrors the `CollapsedInput` pill it replaces: `h-12.5`, `px-2`, `gap-1.5`, a centered row, and zero vertical editor padding. The single line is shorter than the row, so the row centers it instead of padding around it.
-
-Multi-line and reply/attachment layouts (`data-composer-compact="false"`) are untouched.
-
-Measured in mobile Chromium (390px, coarse pointer) before/after: collapsed pill 50px; expanded row 60.38px → 50px; caret line and placeholder sit at the same x/y as the collapsed preview text.
-
-Task: cEbtKn8f1QpH9mT45oL5H
+Add a touch-specific compact rule in `features/channel/Input/Layout.module.css` that matches the collapsed pill's height, gutters, and gap. Center the row and remove vertical editor padding.
 
 ## How it was found
 
-_not recorded_
+The PR records measurements of the collapsed and focused rows in mobile Chromium.
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

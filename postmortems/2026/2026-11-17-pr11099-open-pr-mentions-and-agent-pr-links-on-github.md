@@ -18,7 +18,7 @@ paths:
   - "docs/agent-guide/documents.md"
   - "docs/agent-guide/pull-requests.md"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(web): open PR mentions and agent PR links on GitHub
@@ -27,20 +27,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Clicking a pull request mention or agent session PR button opened the in-app split instead of the GitHub pull request.
 
 ## Root cause
 
-Clicking a pull request mention, or the PR button in an agent session's header, opened Macro's own PR view in a split. For now these should take people straight to the pull request on GitHub.
+The synced pull request actions used the app's entity navigation path.
 
 ## Fix
 
-- `PullRequestMention.tsx`: an inline PR mention opens its GitHub URL through `openExternalUrl`. On the web that is a new tab; in the desktop app it is the system browser. This covers messages, documents and every other place the chip renders. The URL comes from the mention node, then from the synced PR: its recorded URL, or one built from its `owner/repo/pull/N` key. The PR link in an agent's Magic Chip (`PullRequestEntityLink`) opens the same way.
-- `AgentPullRequestChip.tsx`: the session header's PR chip opens the synced PR's GitHub URL. Before the PR syncs, the chip was already a GitHub link. The hover preview and live status stay.
-- `AgentSessionListItem.tsx`: a session row's `#N` in the Agents and Home sidebars opens GitHub too, and its label says so.
-- `pr-github-url.ts`: `pullRequestGithubUrl` gives a synced PR's GitHub URL. A mention's own URL is used only when it is a GitHub pull request URL.
-- The in-app PR view is unchanged, and Reviews still opens it. A mention opens the PR split only while its GitHub URL is still unknown.
-- The documents, pull-requests and AI chat agent guides say where these clicks go.
+The mention, header chip, and session row now use the resolved GitHub URL through external navigation. `pr-github-url.ts` supplies the URL for synced PRs, and a mention can still open its split while the external URL is unknown.
 
 ## How it was found
 
@@ -48,12 +43,8 @@ _not recorded_
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `apps/web/src/features/agents-view/components/AgentsSidebar.test.tsx`
-- `apps/web/src/features/block-agent/component/AgentPullRequestChip.test.tsx`
-- `apps/web/src/lib/core/component/LexicalMarkdown/component/decorator/PullRequestMention.test.tsx`
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+- [#6641](https://github.com/macro-inc/macro/pull/6641): Changed the same sidebar PR link to open the synced entity.

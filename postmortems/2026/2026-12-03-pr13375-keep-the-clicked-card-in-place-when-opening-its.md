@@ -10,7 +10,7 @@ paths:
   - "apps/web/src/lib/core/util/scrollAnchor.test.ts"
   - "apps/web/src/lib/core/util/scrollAnchor.ts"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(splits): keep the clicked card in place when opening its session beside it
@@ -19,17 +19,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Clicking the text of Open Session on an agent card opened a neighboring split and could scroll the channel hundreds of pixels away from the card.
 
 ## Root cause
 
-_not recorded_
+`captureElementScrollAnchor` tracked the label under the pointer. The narrower channel hid that label via a container query, and its zero-size rectangle was mistaken for movement while the resize hold was active.
 
 ## Fix
 
-The element anchor still measures the clicked element while it has a box, at any position, including the scroller's top edge. Only when the element has lost its box (a zero-size rect) does it follow the nearest ancestor that still has one, at the offset between them recorded when the click was captured. For the card that is the button itself, so the button stays where it was clicked. Every other case measures exactly as before; the case that changes always produced a wrong scroll write before.
-
-Where a session opens is unchanged and already matches the mention links in a message: a new split on desktop, the existing split focused when the session is already open, in place on phones.
+`scrollAnchor.ts` measures the clicked element while it still has a box. When the box vanishes, it follows the nearest captured ancestor that still has one and preserves the recorded offset.
 
 ## How it was found
 
@@ -37,10 +35,8 @@ _not recorded_
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `apps/web/src/lib/core/util/scrollAnchor.test.ts`
+`apps/web/src/lib/core/util/scrollAnchor.test.ts` updates the lost-box and ancestor-anchor regression coverage.
 
 ## Prior art
 
-_not recorded_
+- [#6950](https://github.com/macro-inc/macro/pull/6950): Introduced holding the clicked element in view while a neighboring split opens.

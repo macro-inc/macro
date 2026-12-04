@@ -10,7 +10,7 @@ paths:
   - "js/app/packages/app/component/interactive-onboarding/InteractiveOnboarding.tsx"
   - "js/app/packages/core/auth/email.ts"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(auth): add corrent idp param to app gmail login bttns
@@ -19,15 +19,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+The Google buttons in the app's login flow selected the generic Google identity provider.
 
 ## Root cause
 
-_not recorded_
+`LoginOptions` in `LoginOptions.tsx` passed the literal `google` to `startSsoLogin`.
 
 ## Fix
 
-_not recorded_
+Pass `GOOGLE_GMAIL_IDP`, defined as `google_gmail` in `auth/email.ts`. Reuse `LoginOptions` in signup mode with the signup-specific label and options.
 
 ## How it was found
 
@@ -35,8 +35,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

@@ -9,7 +9,7 @@ paths:
   - "apps/marketing/README.md"
   - "apps/marketing/src/features/setup/Homepage.tsx"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(website): break the desktop homepage subhead after connected
@@ -18,15 +18,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+The desktop homepage subheading could occupy one long line.
 
 ## Root cause
 
-The desktop homepage subheading can wrap onto one long line.
+`Homepage.tsx` left the break position to natural wrapping.
 
 ## Fix
 
-Give the desktop subheading a fixed break after “connected” and document the two-line layout.
+The desktop subheading inserts a line break after “connected.” `apps/marketing/README.md` documents the two-line layout.
 
 ## How it was found
 
@@ -34,8 +34,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

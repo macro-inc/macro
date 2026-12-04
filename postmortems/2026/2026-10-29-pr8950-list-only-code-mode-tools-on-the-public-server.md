@@ -18,7 +18,7 @@ paths:
   - "services/agent_harness_service/src/public_mcp/tool_service.rs"
   - "services/agent_harness_service/src/public_mcp/tool_service/test.rs"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(mcp): list only code mode tools on the public server
@@ -27,24 +27,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Code-mode clients of the public MCP server saw native tools alongside the code-mode entrypoints in `tools/list`.
 
 ## Root cause
 
-Flagged public MCP clients were advertised **code mode plus the native Macro tools the SDK does not cover**. The intended external experience is code mode instead of that catalog: `tools/list` should expose only the code-mode entrypoints.
-
-`tool_definitions_for` chained the reduced native set (`tools_for_mcp_code_mode()`) with `user_toolset()`. The old HTTP test used an empty native collection, so it never caught it.
-
-MACRO-4189
+`AuthenticatedToolService::tool_definitions_for` chained the reduced native collection with `user_toolset()` for code mode. Its old HTTP test used an empty native collection.
 
 ## Fix
 
-```
-before: tools/list(Code) = reduced native catalog ∪ {ExecuteCode, DescribeCodeTools, ReadCodeDocs}
-after:  tools/list(Code) = {DescribeCodeTools, ExecuteCode, ReadCodeDocs}
-```
-
-For flagged users, `initialize` replaces the standard tool-catalog instructions with code-mode instructions (no "direct tools remain…"). Execution is unchanged: hidden native tools stay callable on `tools/call` if a client already knows their names. Unflagged users and agent-session code mode (`tools_for_agent_code_mode`) are untouched.
+`tool_definitions_for` lists only the code-mode toolset on that surface and initialization supplies code-mode instructions. `ai_tools` removes the unused `tools_for_mcp_code_mode` helper.
 
 ## How it was found
 
@@ -52,8 +43,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+`services/agent_harness_service/src/public_mcp/tool_service/test.rs` exercises code-mode discovery with a nonempty native tool collection.
 
 ## Prior art
 
-_not recorded_
+None found.

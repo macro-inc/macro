@@ -7,7 +7,7 @@ crates: []
 paths:
   - "js/app/packages/app/component/PreviewPanel.tsx"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(preview): only re-target the previewed channel when the selection changes
@@ -16,15 +16,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+A previewed channel could jump back to a message the user had dismissed when unrelated notifications changed.
 
 ## Root cause
 
-_not recorded_
+The render effect in `PreviewPanel.tsx` tracked the live selected entity and the notification accessor read during navigation.
 
 ## Fix
 
-The preview panel's navigation effect tracked the live selected entity object and its `notifications()` accessor, so unrelated notification churn (e.g. opening an email in another split) re-ran it and re-targeted the previewed channel at a message the user had already dismissed. Key the effect on the selected entity's id via an equality-gated memo — `on` untracks the navigation body, and same-row re-activation is already handled imperatively by the soup click path.
+`PreviewPanelContent` keys the effect on a memoized selected entity ID and uses `on` to untrack the navigation body. Same-row click handling remains imperative.
 
 ## How it was found
 
@@ -32,8 +32,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+- [#4711](https://github.com/macro-inc/macro/pull/4711): Added target activation for channel notifications in the same preview panel.

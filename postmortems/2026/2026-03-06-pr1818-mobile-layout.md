@@ -7,7 +7,7 @@ crates: []
 paths:
   - "js/app/packages/app/index.css"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix: mobile layout
@@ -16,7 +16,7 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+The mobile layout broke after sidebar changes.
 
 ## Root cause
 
@@ -24,7 +24,7 @@ _not recorded_
 
 ## Fix
 
-Somehow the new sidebar changes caused mobile layout to break. This fixes it.
+The mobile layout rule in `js/app/packages/app/index.css` adds `overflow: hidden`. This clips content extending past that container.
 
 ## How it was found
 
@@ -32,8 +32,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

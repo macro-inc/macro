@@ -10,7 +10,7 @@ paths:
   - "js/app/packages/core/component/AI/component/input/SendMessageButton.tsx"
   - "js/app/packages/core/component/AI/component/input/useChatInput.tsx"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(ai): auto attach on create new chat
@@ -19,16 +19,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Creating a new chat from the right bar dropped the automatically attached context.
 
 ## Root cause
 
-_not recorded_
+The new-chat path in `RightbarWrapper` explicitly cleared the attachment state and initialized the chat with an empty attachment array.
 
 ## Fix
 
-- **kill**
-- **auto attach on new chat**
+Capture `attachments()` and reuse it in the right bar state and new chat payload. The diff also updates the new-chat tooltip and simplifies the chat empty state.
 
 ## How it was found
 
@@ -36,8 +35,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+- [#666](https://github.com/macro-inc/macro/pull/666): Earlier fixes for the automatic chat attachment flow.

@@ -10,7 +10,7 @@ paths:
   - "js/app/packages/app/component/command/useSearchItems.ts"
   - "js/app/packages/macro-entity/src/queries/search.ts"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix: hide search results with no metadata
@@ -19,50 +19,24 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Search showed hard-deleted documents whose entries were still in the search index.
 
 ## Root cause
 
-_not recorded_
+The command item builders and `useMapSearchResponseItem` tested `metadata?.deleted_at`. Hard-deleted index hits had null metadata, so that check let them through.
 
 ## Fix
 
-this is an issue with older docs that haven't been removed from the search index and are hard deleted so they don't have deleted at or any metadata at all for that matter. e.g. 
-
-```
-     {
-            "type": "document",
-            "metadata": null,
-            "id": "64d19af1-02f3-4c5a-add8-8475f6538288",
-            "name": "2 DP Compare ",
-            "owner_id": "macro|user@example.com",
-            "document_id": "64d19af1-02f3-4c5a-add8-8475f6538288",
-            "document_name": "2 DP Compare ",
-            "file_type": "docx",
-            "document_search_results": [
-                {
-                    "node_id": "3",
-                    "highlight": {
-                        "content": [
-                            " <macro_em>CREDIT</macro_em> <macro_em>AGREEMENT</macro_em>\r\nTHIS <macro_em>AGREEMENT</macro_em> is made as of August 22nd, 2022\r\nBETWEEN :\r\nALVAREZ & MARSAL"
-                        ]
-                    },
-                    "raw_content": null,
-                    "updated_at": 1763492297,
-                    "score": 852650.06
-                }
-            ]
-        },
-```
+ `useChatItems.ts`, `useDocumentItems.ts`, `useSearchItems.ts`, and the entity mapper in `queries/search.ts` now skip results with missing metadata. They also continue to skip results with a deletion timestamp.
 
 ## How it was found
 
-_not recorded_
+The PR body recorded a document search response containing a hard-deleted hit with null metadata.
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

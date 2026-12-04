@@ -24,7 +24,7 @@ paths:
   - "docs/agent-guide/calendar.md"
   - "docs/agent-guide/settings.md"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(scheduling): retry booking page loads; no notification card there
@@ -33,39 +33,24 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+A transient load failure could leave a valid public booking page unavailable until reload. The notification permission card could also cover its time slots on a phone.
 
 ## Root cause
 
-A public booking page read its booking profile once, with `retry: false`, and had no way to read it again. A single dropped connection or server fault left the guest on "This booking page is unavailable." until they reloaded, although the link was fine. It turned up on dev as 1 of 20 signed-out opens of a working link.
-
-Separately, a signed-in visitor on a phone-width booking page got the **Enable notifications** card over the lower rows of the booking calendar, hiding times they could pick. The card was mounted at the app's root, so it reached every page, including pages without the app's chrome.
+The public booking profile query disabled retry and offered no manual retry. The permission card mounted at the app root and reached routes without app chrome.
 
 ## Fix
 
-The profile read now follows the booking receipt's read policy, which already handled this:
-
-| Failure | Retried by itself | Then shows |
-| --- | --- | --- |
-| Network error, 5xx, gateway timeout | up to 3 times (1, 2, 4 s) | "We could not load this booking page." with **Try again** |
-| 404, 400, 401, 403, 410 (the link itself is refused) | no | "This booking page is unavailable." at once |
-| Anything else (429, unreadable answer) | no | **Try again** |
-
-The notification card moves into `AppChrome` beside the other app prompts (calendar permission, Gmail and GitHub reconnect), which never reached booking pages. Its trigger now dismisses the card when it unmounts, so navigating from the app to a page without its chrome takes the card away, and it comes back on returning.
+The booking query retries transient errors, and the page offers Try again for a recoverable failure. `Layout.tsx` mounts the notification prompt within the app layout.
 
 ## How it was found
 
-_not recorded_
+A development reproduction hit an unavailable page on one of twenty signed-out opens of a valid link.
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `apps/web/src/features/scheduling/browser-test/booking.browser.e2e.ts`
-- `apps/web/src/features/scheduling/browser-test/fixture.tsx`
-- `apps/web/src/features/scheduling/public-booking.test.tsx`
-- `apps/web/src/features/scheduling/queries/public.test.ts`
+`apps/web/src/features/scheduling/public-booking.test.tsx` and `browser-test/booking.browser.e2e.ts` cover failure and retry.
 
 ## Prior art
 
-_not recorded_
+None found.

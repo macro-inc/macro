@@ -62,7 +62,7 @@ paths:
   - "tooling/platform-compat/tsconfig.json"
   - "tooling/xtask/crates/xtask_workflows/src/workflows/web_app_check_main.rs"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(web): support the Safari 16.4 webview floor and guard compatibility
@@ -71,76 +71,24 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+On WebKit 16.4, inbox and Home requests could fail before being sent and pending email send status did not refresh. Other paths could fail on unavailable media, selection, or notification APIs.
 
 ## Root cause
 
-The web build targeted `esnext`, but the app also runs in Safari and in the iOS
-app's WKWebView, which follows the device's iOS version. Code assumed APIs that
-only Safari 17.4 has:
-
-- `AbortSignal.any` (Safari 17.4) builds the signal for every Soup list request
-  and for the server send-status reader. Below 17.4 it throws before the
-  request is sent: mail and Home show "couldn't be loaded" and send status never
-  refreshes. Reproduced with the production bundle in WebKit 16.4: the inbox
-  list and `PendingEmailSends` requests are never sent on `main`, and are sent
-  and rendered on this branch.
-- `Promise.withResolvers` (Safari 17.4) is used by the split router, the
-  collaboration sync source and email draft removal. Today zone.js, loaded by
-  the observability package, replaces the window's `Promise` with one that has
-  `withResolvers`, which hides the problem; the code should not depend on that.
-- A webview without camera and microphone permission has no
-  `navigator.mediaDevices`; call setup then said "Microphone is unavailable.
-  Check the device" instead of naming the cause.
-- The markdown caret code called `getRangeAt(0)` when the DOM selection had no
-  range (iOS clears it when focus leaves the editor), which throws
-  `IndexSizeError`.
-- `new Notification()` throws "Illegal constructor" on Chrome for Android.
-- The macOS notification permission request can fail with `UNErrorDomain 1`
-  ("Notifications are not allowed"), which left the user with no guidance.
+The web build targeted `esnext` and runtime code directly used APIs above the supported browser floor, including `AbortSignal.any` and `Promise.withResolvers`.
 
 ## Fix
 
-`apps/web/package.json` `browserslist` is the single list of supported
-browsers. Vite builds to it, and a lint checks source against it:
-
-```
-browserslist (safari/ios 16.4, chrome 111, firefox 128)
-   ├─ vite.base.ts  → esbuild build.target
-   └─ tooling/platform-compat
-        ├─ ESLint rule platform-compat/browser-floor  (MDN browser-compat-data)
-        └─ native permission check (Info.plist usage strings + macOS entitlements)
-              ↑ run by `just check` and the Web App Check CI job
-```
-
-The floor is Safari/iOS 16.4: startup chunks contain regex lookbehind literals
-(`@pierre/diffs`, the KaTeX transformer), which older WebKit cannot parse, so
-the app cannot start below it.
+Use compatible signal and deferred promise helpers and guard unavailable browser and native APIs. Derive the Vite build target from the supported browser list and add the platform compatibility tooling.
 
 ## How it was found
 
-_not recorded_
+The PR body records a production-bundle reproduction in WebKit 16.4.
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `apps/web/src/features/email-compose/primitives/draft-persistence.test.ts`
-- `apps/web/src/features/meetings/browser/meeting-media.test.ts`
-- `apps/web/src/features/meetings/primitives/meeting-media.test.ts`
-- `apps/web/src/features/notifications/tests/browser-notification.test.ts`
-- `apps/web/src/features/slack-import/queries/import-source.test.ts`
-- `apps/web/src/lib/core/component/LexicalMarkdown/utils.test.ts`
-- `apps/web/src/lib/core/util/abort-signal.test.ts`
-- `apps/web/src/lib/graphql-cache/exchange/normalized-cache-exchange.test.ts`
-- `apps/web/src/lib/queries/email/server-sends.test.ts`
-- `apps/web/src/lib/queries/soup/request-timeout.test.ts`
-- `apps/web/src/lib/split-router/tests/router.test.ts`
-- `apps/web/src/lib/tauri/notification.test.ts`
-- `packages/collaboration/src/sync-service/source.test.ts`
-- `tooling/platform-compat/test/browser-floor-rule.test.ts`
-- `tooling/platform-compat/test/native-permissions.test.ts`
+`tooling/platform-compat` adds checks for the browser API floor and native permissions, invoked from the web app check workflow.
 
 ## Prior art
 
-_not recorded_
+None found.

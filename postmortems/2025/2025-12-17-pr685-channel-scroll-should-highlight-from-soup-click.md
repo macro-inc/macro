@@ -8,7 +8,7 @@ paths:
   - "js/app/packages/app/component/UnifiedListView.tsx"
   - "js/app/packages/block-channel/component/MessageList/MessageList.tsx"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(channels): channel scroll should highlight from soup click + not highlight unwanted target message on message send
@@ -17,15 +17,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+A new channel message could flash the previous target again. Clicking the same Soup result also failed to flash its target in a channel that was already open in another split.
 
 ## Root cause
 
-_not recorded_
+`MessageList.tsx` mixed list updates with target-driven scrolling. `UnifiedListView.tsx` relied exclusively on block parameters to deliver the target to the destination channel.
 
 ## Fix
 
-i introduced a bug where if you had an active target and then added a new message it would re-flash the target. also you wouldn't be able to re-highlight a target from soup if you had the channel open in a separate split. this fixes both of these. there's still some wonkiness around the channel fetch invalidation causing some full re-layouts when you respond in a thread (the attached video shows some of this jankiness) but that's a separate issue to this
+`UnifiedListView.tsx` also sends the target through `goToLocationFromParams` on the channel handle. `MessageList.tsx` updates its scroll effects so message-list changes do not replay the existing highlight.
 
 ## How it was found
 
@@ -33,8 +33,9 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+- [#644](https://github.com/macro-inc/macro/pull/644): Earlier change to scrolling from Soup into a channel.
+- [#669](https://github.com/macro-inc/macro/pull/669): Earlier change to channel opening and the stability of its target location.

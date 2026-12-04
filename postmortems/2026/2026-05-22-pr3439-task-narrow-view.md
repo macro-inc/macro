@@ -9,7 +9,7 @@ paths:
   - "js/app/packages/entity/src/composed/list-entity/narrow-layout.tsx"
   - "js/app/packages/entity/src/extractors-property/entity-key-properties.tsx"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(soup): task narrow view
@@ -18,15 +18,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+The narrow task row showed individual assignee avatars and property-edit carets in limited space.
 
 ## Root cause
 
-_not recorded_
+`NarrowLayout` used common property rendering defaults, with two visible assignee avatars and a caret.
 
 ## Fix
 
-_not recorded_
+`narrow-layout.tsx` passes `maxUserStackUsers={0}` and `showCaret={false}`. `entity-key-properties.tsx` forwards both options to the property row and adjusts narrow empty-state rendering.
 
 ## How it was found
 
@@ -34,8 +34,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

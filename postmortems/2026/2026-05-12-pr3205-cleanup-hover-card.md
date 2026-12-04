@@ -18,7 +18,7 @@ paths:
   - "js/app/packages/ui/components/HoverCard.tsx"
   - "js/app/packages/ui/index.ts"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(ui): cleanup hover card
@@ -35,7 +35,7 @@ _not recorded_
 
 ## Fix
 
-_not recorded_
+`MockAppChrome.tsx`, `list-property-value.tsx`, `BaseInput.tsx`, and `ReactionChip.tsx` move hover cards to explicit `HoverCard.Trigger` and `HoverCard.Content` children. The new structure lets each caller declare its trigger, content, and placement directly.
 
 ## How it was found
 
@@ -43,8 +43,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

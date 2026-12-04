@@ -15,7 +15,7 @@ paths:
   - "infra/stacks/observability/nixos/goalert/test_macro_alerts_relay.py"
   - "services/bots/goalert-bot/test/format.test.ts"
 severity: internal
-source: backfilled
+source: enriched
 ---
 
 # fix(monitoring): include the SQL in the long-running transaction alert
@@ -24,25 +24,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+A long-running transaction alert gave the host and age without identifying the statement.
 
 ## Root cause
 
-The long-running transaction notification named only the host and age, so
-the next step was always opening Database Monitoring to see which
-statement was holding the transaction.
-
-MACRO-4522
+The host-level `postgresql.activity.xact_start_age` metric had no SQL statement tag.
 
 ## Fix
 
-`postgresql.activity.xact_start_age` is a host-level max and has no SQL
-tag, so a metric monitor cannot interpolate the statement. This monitor
-now reads Database Monitoring activity samples grouped by host and
-`@db.statement`. The notification includes the normalized SQL.
-
-The dashboard graph still plots `xact_start_age` with the same 1800s /
-600s markers.
+Use Database Monitoring activity samples grouped by host and normalized SQL in `infra/stacks/monitoring/monitors/macrodb.ts`. Include the statement in notification text and keep the host-age metric for the dashboard graph.
 
 ## How it was found
 
@@ -50,12 +40,8 @@ _not recorded_
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `infra/stacks/monitoring/routing.test.ts`
-- `infra/stacks/observability/nixos/goalert/test_macro_alerts_relay.py`
-- `services/bots/goalert-bot/test/format.test.ts`
+Update routing and formatting coverage in `infra/stacks/monitoring/routing.test.ts` and `services/bots/goalert-bot/test/format.test.ts`.
 
 ## Prior art
 
-_not recorded_
+None found.

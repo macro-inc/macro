@@ -15,7 +15,7 @@ paths:
   - "tooling/xtask/crates/xtask_workflows/src/workflows/build_cef_codecs/test.rs"
   - "tooling/xtask/crates/xtask_workflows/src/workflows/scripts/build_cef_codecs.sh"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(desktop): play H.264, HEVC, and AAC video in the macOS app
@@ -24,17 +24,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+H.264, HEVC, and AAC media failed to play in the macOS desktop app.
 
 ## Root cause
 
-The macOS app renders with CEF, and the prebuilt CEF distributions it downloads are built without proprietary codecs. H.264, HEVC, and AAC media (most uploaded videos, including screen and phone recordings) fail to play.
+The app consumed a prebuilt CEF distribution without proprietary codecs.
 
 ## Fix
 
-- `desktop-cef/cef-codecs.json` pins the CEF version and the published codec-enabled distribution.
-- A generated `Build CEF with codecs` workflow builds that CEF version from source with `proprietary_codecs=true` and `ffmpeg_branding=Chrome` on the large macOS runner and publishes the minimal distribution as a prerelease asset. It runs when the manifest changes on a PR, and skips versions already published.
-- The Nix DMG build fetches the pinned distribution and lays it out where `cef-dll-sys` and the CEF Tauri CLI read it, instead of downloading from the CEF CDN.
+Pin a codec-enabled CEF artifact in `desktop-cef/cef-codecs.json` and build it with the generated `build_cef_codecs.yml` workflow. Fetch and lay it out for the DMG build in `nix/tauri-desktop.nix`.
 
 ## How it was found
 
@@ -42,8 +40,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

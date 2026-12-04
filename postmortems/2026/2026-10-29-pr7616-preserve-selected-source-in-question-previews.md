@@ -12,7 +12,7 @@ paths:
   - "apps/web/src/features/database-query/queries/question-capabilities.ts"
   - "docs/agent-guide/databases.md"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(databases): preserve selected source in question previews
@@ -21,17 +21,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+A draft question preview could fail with an ambiguous table even after the user selected a database.
 
 ## Root cause
 
-Draft database questions discarded the selected database ID before executing SQL. Previewing a question could fail as ambiguous when accessible databases shared the same database and table names, even though saved questions already retained their source.
+The question capabilities did not forward the read context, so the browser SQL adapter lost the explicit database ID before lookup.
 
 ## Fix
 
-- Forward the read context through question capabilities and pass the explicit database ID to the browser SQL engine.
-- Keep the full authorized viewer catalog, existing result-source validation, and unscoped Automatic questions.
-- Add adapter regression coverage and document source selection in question previews.
+`question-capabilities.ts` forwards the read context and `app-query-source.ts` passes the selected ID to the SQL engine. Automatic questions retain unscoped lookup.
 
 ## How it was found
 
@@ -39,11 +37,8 @@ _not recorded_
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `apps/web/src/features/database-query/queries/app-query-source.test.ts`
-- `apps/web/src/features/database-query/queries/question-capabilities.test.ts`
+`apps/web/src/features/database-query/queries/app-query-source.test.ts` and `question-capabilities.test.ts` cover source selection and forwarding.
 
 ## Prior art
 
-_not recorded_
+- [#7615](https://github.com/macro-inc/macro/pull/7615): made the SQL engine prefer the selected database during table resolution.

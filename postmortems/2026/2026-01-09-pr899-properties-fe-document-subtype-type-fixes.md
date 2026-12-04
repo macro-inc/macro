@@ -14,7 +14,7 @@ paths:
   - "js/app/packages/core/util/getItemBlockName.ts"
   - "js/app/packages/macro-entity/src/queries/dss.ts"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix [properties-fe] - document subtype type fixes
@@ -23,15 +23,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+The frontend type check flagged document subtype handling.
 
 ## Root cause
 
-_not recorded_
+The command item preview used `BasicDocumentSubType` for data represented by the generated `BasicDocumentSubTypeProperty` type.
 
 ## Fix
 
-fix [properties] - document subtype typecheck fixes
+Use the generated property type and narrow absent subtypes explicitly in `js/app/packages/app/component/command/KonsoleItem.tsx`. Adjust subtype handling in `ItemPreview.tsx` and `mentionsUtils.ts` and use the file type when a subtype is absent.
 
 ## How it was found
 
@@ -39,8 +39,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

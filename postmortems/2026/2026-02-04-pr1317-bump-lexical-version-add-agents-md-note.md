@@ -8,7 +8,7 @@ paths:
   - "js/app/AGENTS.md"
   - "js/app/packages/core/component/LexicalMarkdown/version.ts"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(md): bump lexical version, add agents.md note
@@ -25,7 +25,7 @@ _not recorded_
 
 ## Fix
 
-_not recorded_
+`LexicalMarkdown/version.ts` increments `MARKDOWN_VERSION_COUNTER` to 1.2 for the theme mention node. The version history records that node addition.
 
 ## How it was found
 
@@ -33,8 +33,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+`js/app/AGENTS.md` requires incrementing the version counter when adding a Lexical node or making a breaking change to one.
 
 ## Prior art
 
-_not recorded_
+None found.

@@ -17,7 +17,7 @@ paths:
   - "apps/web/src/lib/service-clients/service-storage/graphql-soup.test.ts"
   - "apps/web/src/lib/service-clients/service-storage/graphql-soup.ts"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(web): bound GraphQL cache recovery retries
@@ -26,15 +26,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+The GraphQL cache could remain stuck recovering when it could not acquire the write-ahead log lock.
 
 ## Root cause
 
-_not recorded_
+The coordinator recovery protocol kept retrying without a terminal failure state.
 
 ## Fix
 
-Create a bounded limit of retires to acquire WAL lock with exponential backoff. Fallback to no-op normalized cache with error toast
+Bound the lock recovery attempts and use exponential backoff. Propagate terminal failure through the worker protocol and have `graphql-soup.ts` show an error and fall back to a no-op cache.
 
 ## How it was found
 
@@ -42,14 +42,8 @@ _not recorded_
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `apps/web/src/lib/graphql-cache/worker/coordinator-core.test.ts`
-- `apps/web/src/lib/graphql-cache/worker/coordinator-page-adapter.test.ts`
-- `apps/web/src/lib/graphql-cache/worker/coordinator-protocol.test.ts`
-- `apps/web/src/lib/graphql-cache/worker/coordinator-router.test.ts`
-- `apps/web/src/lib/service-clients/service-storage/graphql-soup.test.ts`
+Add recovery failure coverage in the GraphQL cache coordinator core, protocol, router, and page-adapter tests, and fallback coverage in `graphql-soup.test.ts`.
 
 ## Prior art
 
-_not recorded_
+None found.

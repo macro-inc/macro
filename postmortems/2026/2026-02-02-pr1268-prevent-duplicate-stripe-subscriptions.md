@@ -10,7 +10,7 @@ paths:
   - "rust/cloud-storage/authentication_service/src/api/user/stripe.rs"
   - "rust/cloud-storage/authentication_service/src/api/webhooks/user/stripe_webhook.rs"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix: prevent duplicate stripe subscriptions
@@ -19,17 +19,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+A user could end up with multiple active subscriptions.
 
 ## Root cause
 
-_not recorded_
+The checkout handler created sessions without checking existing active or trialing subscriptions. The webhook lacked duplicate handling and could revoke permissions when a duplicate ended.
 
 ## Fix
 
-- Add subscription check in create_checkout_session to reject if user already has active subscription
-- Cancel duplicate subscriptions in webhook handler, keeping the oldest one
-- Skip permission revocation when deleting duplicate subscription if another active subscription exists
+Return HTTP 409 from `create_checkout_session` when an active or trialing subscription already exists. In `stripe_webhook.rs`, keep the oldest active subscription, cancel newer duplicates, and preserve permissions while another active subscription exists.
 
 ## How it was found
 
@@ -37,8 +35,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

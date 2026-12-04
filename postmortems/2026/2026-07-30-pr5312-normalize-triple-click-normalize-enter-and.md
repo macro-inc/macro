@@ -20,7 +20,7 @@ paths:
   - "apps/web/src/lib/queries/channel/tests/channel-messages.test.ts"
   - "apps/web/src/lib/queries/soup/normalized-cache/operations.test.ts"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(md): normalize triple click, normalize enter and headings
@@ -29,15 +29,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Triple-click selection and Enter at the start of headings behaved inconsistently in Markdown editing.
 
 ## Root cause
 
-_not recorded_
+The classic Lexical plugin registration did not wire triple-click selection normalization. `normalizeEnterPlugin.ts` lacked a start-of-nonempty-heading case.
 
 ## Fix
 
-_not recorded_
+`pluginManager.ts` registers `normalizeTripleClickPlugin` to normalize the selection. The Enter plugin inserts a paragraph above a nonempty heading when the caret is at its start and lets an empty heading use the default conversion.
 
 ## How it was found
 
@@ -45,15 +45,8 @@ _not recorded_
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `apps/web/src/features/entity/tests/buildEntityData.test.ts`
-- `apps/web/src/features/settings/teamMemberPermissions.test.ts`
-- `apps/web/src/lib/analytics/planProperties.test.ts`
-- `apps/web/src/lib/core/component/LexicalMarkdown/plugins/normalize-triple-click/normalizeTripleClickPlugin.test.ts`
-- `apps/web/src/lib/queries/channel/tests/channel-messages.test.ts`
-- `apps/web/src/lib/queries/soup/normalized-cache/operations.test.ts`
+`apps/web/src/lib/core/component/LexicalMarkdown/plugins/normalize-triple-click/normalizeTripleClickPlugin.test.ts` adds coverage for triple-click normalization.
 
 ## Prior art
 
-_not recorded_
+None found.

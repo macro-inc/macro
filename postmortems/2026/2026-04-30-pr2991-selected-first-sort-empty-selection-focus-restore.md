@@ -10,7 +10,7 @@ paths:
   - "js/app/packages/core/component/Properties/component/modal/shared/PropertyEntitySelector.tsx"
   - "js/app/packages/core/util/useSelectedFirst.ts"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(search): selected-first sort + empty-selection + focus restore for In/From filters
@@ -19,15 +19,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Soup's In and From menus did not pin selected items on open. Clearing the selection could close the popup and leave list navigation without focus.
 
 ## Root cause
 
-_not recorded_
+The search filter menus lacked the selected-first ordering used by the property selector and did not restore split focus on close.
 
 ## Fix
 
-Match the In/From search filter menus to the task assignee menu: selected items pin to the top on (re)open, empty selection is allowed without the menu closing, and closing the popup with no selection restores focus to the split so j/k keep working. Sort logic extracted to a shared `useSelectedFirst` hook used by both menus.
+`searchable-multi-select.tsx` uses the shared `js/app/packages/core/util/useSelectedFirst.ts` hook, also adopted by `PropertyEntitySelector.tsx`. The filter menus allow empty selections, and `use-filter-refinements.tsx` queues focus back to the split panel when the popup closes.
 
 ## How it was found
 
@@ -35,8 +35,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+- [#2643](https://github.com/macro-inc/macro/pull/2643): Earlier keyboard navigation work for the same In and From submenus.

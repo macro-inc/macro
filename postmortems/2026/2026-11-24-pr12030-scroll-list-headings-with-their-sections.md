@@ -15,7 +15,7 @@ paths:
   - "apps/web/src/features/agents-view/views/archived-conversations/archived-conversations.tsx"
   - "docs/agent-guide/ai-chat.md"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(agents): scroll list headings with their sections
@@ -24,15 +24,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Sticky collection headings obscured nearby rows while scrolling the Agents phone list.
 
 ## Root cause
 
-Sticky collection headings obscured neighboring list content. Grouping headings with their rows improves ownership, but the headings do not need to remain pinned while the list scrolls.
+Each section heading used its own sticky positioning and offset.
 
 ## Fix
 
-Waiting, Favorites, Conversations, and Archived remain section containers with normal in-flow headings. One measured floating-island height supplies the list scroller's top padding. Headings scroll with their section and have no separate positioning offset.
+Group headings and rows in `phone-list-section.tsx` and keep them in normal flow. Use one measured floating-island height for the list's top padding.
 
 ## How it was found
 
@@ -40,11 +40,8 @@ _not recorded_
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `apps/web/src/features/agents-view/phone-list.test.tsx`
-- `apps/web/src/features/agents-view/views/AgentsView.test.tsx`
+Updated `phone-list.test.tsx` and `views/AgentsView.test.tsx`.
 
 ## Prior art
 
-_not recorded_
+None found.

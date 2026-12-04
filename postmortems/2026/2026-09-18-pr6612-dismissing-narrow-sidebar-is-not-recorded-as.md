@@ -10,7 +10,7 @@ paths:
   - "apps/web/src/components/view-shell/ViewShell.tsx"
   - "docs/AGENT_GUIDE/navigation.md"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(viewshell): dismissing narrow sidebar is not recorded as preference at wider view
@@ -19,15 +19,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Dismissing a narrow inner sidebar did not persist as a desktop collapse preference.
 
 ## Root cause
 
-_not recorded_
+`ViewShell` kept narrow overlay state separately from the persisted wide collapse preference.
 
 ## Fix
 
-_not recorded_
+Use a writable memo for narrow sidebar state in `ViewShell.tsx` and derive the visible collapsed state from the current breakpoint. Keep the wide preference distinct so an explicit desktop collapse persists.
 
 ## How it was found
 
@@ -35,10 +35,8 @@ _not recorded_
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `apps/web/src/components/view-shell/ViewShell.test.tsx`
+`ViewShell.test.tsx` covers restoring automatic collapse while preserving an explicit desktop collapse.
 
 ## Prior art
 
-_not recorded_
+None found.

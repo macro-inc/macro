@@ -25,7 +25,7 @@ paths:
   - "apps/web/vite.base.ts"
   - "docs/agent-guide/login.md"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(email): end desktop inbox connects on a Macro page
@@ -34,15 +34,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+After desktop Gmail or Outlook sign-in, the browser could remain on the provider's last page even as the desktop app resumed.
 
 ## Root cause
 
-_not recorded_
+The desktop inbox connection returned directly to a custom-scheme callback with no browser completion page.
 
 ## Fix
 
-A desktop Gmail or Outlook connect redirected the browser straight to `macro:///inbox-link-callback`, so the browser handed the link to the app and kept the provider's last page (Microsoft's spinning account picker) on screen, which looked unfinished. The consent now returns to `/app/inbox-link-return.html` on the web origin, which, like the connector flow's browser page, says how the connect ended (finished, canceled, expired, needs admin approval, email permissions not granted, or failed), opens the app itself with the same callback query, and keeps **Return to Macro** for a browser that blocks or dismisses the hand-off; the app ignores that callback when it arrives a second time, so a later click only brings the app forward. Web and phone connects are unchanged, and the auth service accepts the page through its existing return URL check for the app's own origins.
+The flow first opens `inbox-link-return.html`, which launches the native callback and provides a manual Return to Macro action. The app records handled link IDs so a repeated callback only brings it forward.
 
 ## How it was found
 
@@ -50,16 +50,8 @@ _not recorded_
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `apps/web/src/features/auth/EmailAuth.test.tsx`
-- `apps/web/src/features/auth/tests/inbox-link-deep-link.test.tsx`
-- `apps/web/src/lib/core/email-link/desktop-return-page.test.ts`
-- `apps/web/src/lib/core/email-link/native-link.test.ts`
-- `apps/web/src/lib/core/email-link/return-layout.test.ts`
-- `apps/web/tests/email-e2e/ledger/manifest/settings.ts`
-- `apps/web/tests/email-e2e/ledger/waivers.tsv`
+`desktop-return-page.test.ts`, `native-link.test.ts`, and `inbox-link-deep-link.test.tsx` cover the return route and native handling.
 
 ## Prior art
 
-_not recorded_
+- [#8172](https://github.com/macro-inc/macro/pull/8172): Established the desktop Gmail return path.

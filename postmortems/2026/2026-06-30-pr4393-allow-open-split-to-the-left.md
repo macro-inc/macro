@@ -11,7 +11,7 @@ paths:
   - "js/app/packages/app/component/split-layout/tests/layoutManager.test.ts"
   - "js/app/packages/icon/wide-newSplit.svg"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(split): allow open split to the left
@@ -20,15 +20,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+The split header's open-left action needed to create and activate a split at a specific position.
 
 ## Root cause
 
-_not recorded_
+`SplitHeaderContextMenu` rebuilt the content array, reconciled the whole layout, and looked up the new split by index.
 
 ## Fix
 
-_not recorded_
+`layoutManager.ts` adds optional indexed insertion and carries it through `layout.ts`. `SplitHeader.tsx` directly creates and activates the split at the requested index with duplicates enabled for that action.
 
 ## How it was found
 
@@ -36,10 +36,8 @@ _not recorded_
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `js/app/packages/app/component/split-layout/tests/layoutManager.test.ts`
+`js/app/packages/app/component/split-layout/tests/layoutManager.test.ts` adds indexed insertion tests covering order, duplicates, and activation.
 
 ## Prior art
 
-_not recorded_
+None found.

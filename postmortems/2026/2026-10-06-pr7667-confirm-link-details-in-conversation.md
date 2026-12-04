@@ -43,7 +43,7 @@ paths:
   - "crates/prompt/src/user_tools/test.rs"
   - "docs/AGENT_GUIDE/ai-chat.md"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(booking): confirm link details in conversation
@@ -52,25 +52,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+The booking-link workflow opened a separate review form for approval.
 
 ## Root cause
 
-_not recorded_
+Create and edit used a booking composer and elicitation path instead of accepting an explicit approval in conversation.
 
 ## Fix
 
-Booking links now follow conversational confirmation: the agent explains the complete proposal, waits for the user's reply, and saves directly using that reply in `userConfirmation`. Both create and edit reject missing/blank approval and resolve account identities through tools instead of asking for team IDs or JSON.
-
-Removes the booking composer and its execution path. Saved results remain readable, including historical reviewed results; older pending requests can be dismissed without exposing the generic schema form. Authorization, validation, revision fencing and idempotency remain in the scheduling domain service.
-
-Validation:
-- 33 calendar_scheduling tests and 24 prompt tests.
-- AI host registration and PostgreSQL-to-public-booking integration tests against a fresh isolated local database, with SQLX_OFFLINE unset.
-- Scheduling/result and agent elicitation tests; TypeScript checking; generated tool schemas; `just check`.
-- Chromium checks: saved URL renders, failures show no form or editable inputs, and no page errors.
-
-The confirmation quote uses the same first-pass gate as confirmed email/calendar tools; it is required and checked for blank text, but is not verified against conversation history.
+The booking tools accept `userConfirmation` and reject blank approval. `LiveElicitation.tsx` removes the booking composer route and lets users dismiss historical pending reviews. The generated tool renderer handles stored booking results.
 
 ## How it was found
 
@@ -78,15 +68,8 @@ _not recorded_
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `apps/web/src/features/block-agent/component/parts/ElicitationPart.test.tsx`
-- `apps/web/src/features/scheduling/browser-test/booking-ai.html`
-- `apps/web/src/features/scheduling/browser-test/booking-ai.tsx`
-- `apps/web/src/features/scheduling/components/booking-link-draft-composer.test.tsx`
-- `apps/web/src/lib/core/component/AI/component/tool/BookingLinks.test.tsx`
-- `apps/web/src/lib/core/component/AI/component/tool/booking-link/DraftComposer.test.tsx`
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

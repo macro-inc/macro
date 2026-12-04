@@ -11,7 +11,7 @@ paths:
   - "apps/web/src/lib/service-clients/service-auth/fetch.test.ts"
   - "apps/web/src/lib/service-clients/service-auth/fetch.ts"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(web): recover expired Macro API token cache
@@ -20,25 +20,15 @@ source: backfilled
 
 ## Symptom
 
-JWT `exp` is expressed in seconds.
-
-In `client.ts`, `getExpiresAt()` stored `payload.exp` directly, while `getAccessToken()` compares it with `Date.now()` in milliseconds. That makes a freshly issued access token appear expired immediately and causes unnecessary refresh attempts.
-
-In `fetch.ts`, `isExpired()` multiplied `exp` by 1000 but compared it against `Date.now() / 1000`, mixing milliseconds and seconds in the opposite direction. That lets an expired Macro API token appear valid far longer than intended.
-
-Separately, `getMacroApiToken()` caches the in-flight request promise globally. If that promise rejects, it stays cached, so every later caller receives the same rejection. This is particularly visible when a backgrounded tab wakes and the connection-gateway websocket needs to reconnect.
+A long-lived tab could fail to reconnect after a token expired or a token fetch failed.
 
 ## Root cause
 
-_not recorded_
+`client.ts` and `fetch.ts` compared JWT expiry and wall-clock time in mismatched units. A rejected `macroApiTokenPromise` stayed cached.
 
 ## Fix
 
-Fix three auth-token lifecycle bugs that can leave a long-lived web tab unable to reconnect after token expiry or a token fetch failure:
-
-- store persisted access-token expiry in milliseconds so a freshly issued token is not treated as expired immediately;
-- compare Macro API JWT expiry against `Date.now()` in the same unit;
-- evict a rejected `macroApiTokenPromise` so later callers can retry instead of re-awaiting the same rejection forever.
+Normalize expiration to milliseconds in the auth client and compare it with `Date.now()`. Evict the rejected in-flight request so later calls can retry.
 
 ## How it was found
 
@@ -46,15 +36,8 @@ _not recorded_
 
 ## Prevention
 
-Focused Vitest coverage for:
-
-- unexpired-token reuse;
-- expired-token refresh;
-- malformed array-valued `exp` refresh;
-- concurrent empty-cache request deduplication;
-- concurrent expired-cache refresh deduplication;
-- recovery after a rejected token request.
+`client.test.ts` and `fetch.test.ts` cover expiry parsing, expired-token refresh, and concurrent request deduplication.
 
 ## Prior art
 
-_not recorded_
+None found.

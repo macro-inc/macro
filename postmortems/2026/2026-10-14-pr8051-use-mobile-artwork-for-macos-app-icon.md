@@ -16,7 +16,7 @@ paths:
   - "apps/web/tauri/src-tauri/tauri.macos.conf.json"
   - "nix/tauri-desktop.nix"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(desktop): use mobile artwork for macOS app icon
@@ -25,7 +25,7 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+macOS Tahoe could add an extra enclosure around the desktop app icon at some display scales.
 
 ## Root cause
 
@@ -33,7 +33,7 @@ _not recorded_
 
 ## Fix
 
-Use the mobile artwork in a macOS Icon Composer asset with a legacy fallback to prevent Tahoe’s extra icon enclosure at different display scales.
+Package the mobile icon artwork as the macOS Icon Composer asset and its legacy ICNS fallback. Wire the assets and plist through `tauri.macos.conf.json` and include that config in `nix/tauri-desktop.nix`.
 
 ## How it was found
 
@@ -41,8 +41,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

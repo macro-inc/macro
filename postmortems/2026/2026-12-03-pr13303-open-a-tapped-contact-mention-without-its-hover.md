@@ -14,7 +14,7 @@ paths:
   - "apps/web/src/lib/i18n/locales/en/crm.ts"
   - "docs/agent-guide/documents.md"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(crm): open a tapped contact mention without its hover card
@@ -23,15 +23,19 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Tapping a contact or company mention on a touch screen could open its desktop hover
+card, sometimes leaving it over the page when no record opened.
 
 ## Root cause
 
-_not recorded_
+ `ContactMention` opened its card on mouse enter, including mouse events synthesized
+from a touch tap.
 
 ## Fix
 
-A finger's tap on a contact or company mention chip also fired its mouseenter, so the chip's desktop hover card opened along with the record. When the tap opened nothing (an address no CRM record has), the card stayed over the page. This happened on phones and on touchscreen laptops. The card now opens from pointer events and ignores a touch pointer, as the hover card for user mentions does. Its "Click to view … details" line also comes from the CRM locale now, where it was hardcoded English.
+`apps/web/src/lib/core/component/LexicalMarkdown/component/decorator/ContactMention.tsx`
+uses pointer events and ignores touch pointers for hover. The detail hint comes from the
+CRM translations.
 
 ## How it was found
 
@@ -39,10 +43,9 @@ _not recorded_
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `apps/web/src/lib/core/component/LexicalMarkdown/component/decorator/browser-test/contact-mention.browser.e2e.ts`
+`apps/web/src/lib/core/component/LexicalMarkdown/component/decorator/browser-test/contact-mention.browser.e2e.ts`
+checks that touch taps do not show the hover card.
 
 ## Prior art
 
-_not recorded_
+- [#13259](https://github.com/macro-inc/macro/pull/13259): Changes how CRM mention taps resolve and open records.

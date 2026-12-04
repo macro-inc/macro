@@ -9,7 +9,7 @@ paths:
   - "apps/web/src/lib/core/util/platformFetch.test.ts"
   - "apps/web/src/lib/core/util/platformFetch.ts"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(tauri): route native fetches by service and origin, not by name
@@ -18,35 +18,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Tauri service requests on loopback skipped the native cookie jar, and unrelated remote URLs with “localhost” could take the wrong transport.
 
 ## Root cause
 
-The Tauri global fetch override sent any URL containing "localhost" to the
-webview before the transport's own routing ran. That check existed to keep
-Tauri's invoke and local-file endpoints in the webview, but it also matched:
-
-- service URLs on loopback in desktop development, which then skipped the
-  native cookie jar that service requests require;
-- remote URLs with "localhost" anywhere in them, such as an image URL with
-  `?localhost=true`, which left the native transport;
-- every request in the native end-to-end fixture, which serves the app from
-  localhost, so that suite never exercised native HTTP.
+The global fetch proxy in `platformFetch.ts` short-circuited any URL containing that substring before transport selection.
 
 ## Fix
 
-```
-before: fetch ─▶ Proxy ─┬─ href has "localhost" ─▶ webview
-                        └─ else ─▶ createPlatformFetch ─▶ webview | native
-
-after:  fetch ─▶ Proxy ─▶ createPlatformFetch ─▶ webview | native
-```
-
-`createPlatformFetch` is now the only place that chooses a transport. It
-keeps Tauri's `ipc` and `asset` endpoints in the webview by matching the
-exact protocol and host that `convertFileSrc` returns, which covers both
-`<name>://localhost` (Apple, Linux) and `http(s)://<name>.localhost`
-(Windows, Android).
+Route all requests through `createPlatformFetch`, which matches the exact local IPC and asset endpoints for webview routing. Forward a Request's abort signal when no init signal is supplied.
 
 ## How it was found
 
@@ -54,10 +34,8 @@ _not recorded_
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `apps/web/src/lib/core/util/platformFetch.test.ts`
+Add global proxy tests for service, asset, and remote URLs and cancellation in `lib/core/util/platformFetch.test.ts`.
 
 ## Prior art
 
-_not recorded_
+- [#9506](https://github.com/macro-inc/macro/pull/9506): Earlier fix to native app request routing in the same fetch implementation.

@@ -12,7 +12,7 @@ paths:
   - "packages/sdk/src/entities/documents/namespace.ts"
   - "packages/sdk/src/utils/options.ts"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(sdk): reject unknown options on document creation
@@ -21,29 +21,24 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+An untyped SDK program could pass `content` to `documents.create` and create an empty document without an error.
 
 ## Root cause
 
-Code-mode programs call the SDK as plain JavaScript, with no type check. A program that called `macro.documents.create({ name, content })` had `content` dropped silently: the document was created empty while the agent reported it had written the content. `content` is the option name of `documents.upload`, so the mix-up is easy to make.
+The create methods ignored unknown object keys at runtime. `content` belongs to upload, while creation reads `markdown`.
 
 ## Fix
 
-- A small `rejectUnknownOptions` helper (`src/utils/options.ts`) throws a `MacroError` naming the unknown keys and the accepted ones, e.g. ``documents.create does not take `content`; its options are `name`, `markdown`, `project`.``
-- The documents create family calls it: `create`, `createSnippet`, `createSkill` (in the public `Document` statics, so both entry points are covered), `createCanvas`, `createSpreadsheet`, `upload` and `createUpload`. A rejected call is a rejected promise.
-- The accepted keys are a map typed `Record<keyof Options, true>`, so a map that misses an option of the method's type fails to compile.
-- Tests: `documents.create` with `content` rejects and sends no request; with `markdown` it creates the document.
+`packages/sdk/src/utils/options.ts` adds `rejectUnknownOptions`, which reports unknown and accepted keys. The document create and upload entry points call it using maps checked against their option types.
 
 ## How it was found
 
-_not recorded_
+An SDK program passed `content` and reported success even though its created document was empty.
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `packages/sdk/src/entities/documents/create.test.ts`
+`packages/sdk/src/entities/documents/create.test.ts` verifies that `content` rejects before a request and `markdown` creates the document.
 
 ## Prior art
 
-_not recorded_
+None found.

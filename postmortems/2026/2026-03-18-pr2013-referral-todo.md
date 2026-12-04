@@ -7,7 +7,7 @@ crates: []
 paths:
   - "rust/cloud-storage/referral/src/domain/service.rs"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix: referral todo
@@ -16,15 +16,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+A successful referral service operation could panic before returning.
 
 ## Root cause
 
-_not recorded_
+The implementation in `referral/src/domain/service.rs` still reached `todo!()` after the awaited call succeeded.
 
 ## Fix
 
-_not recorded_
+The referral implementation removes the placeholder panic. It returns the result of the existing service work.
 
 ## How it was found
 
@@ -32,8 +32,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

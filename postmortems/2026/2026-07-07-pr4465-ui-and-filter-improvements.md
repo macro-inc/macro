@@ -21,7 +21,7 @@ paths:
   - "js/app/packages/app/component/next-soup/soup-view/views/inbox/utils.ts"
   - "js/app/packages/entity/src/components/MultiSelectCheckbox.tsx"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(inbox): ui and filter improvements
@@ -30,15 +30,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Inbox filters could omit channel-thread state when applying read or done criteria.
 
 ## Root cause
 
-_not recorded_
+The Soup filter definitions and sidebar presets supplied state for other item types without setting the corresponding channel-thread fields.
 
 ## Fix
 
-_not recorded_
+`filters/configs/general.ts` adds seen and done criteria for channel threads. `soup-filter-presets.ts` also excludes done threads from inbox presets and adds date grouping to affected tabs.
 
 ## How it was found
 
@@ -46,8 +46,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

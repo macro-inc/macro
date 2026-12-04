@@ -7,7 +7,7 @@ crates: []
 paths:
   - "js/app/packages/block-md/history/HistoryContext.tsx"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix: make documents open fast again
@@ -16,15 +16,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Markdown documents opened slowly while their history panel was closed.
 
 ## Root cause
 
-_not recorded_
+`HistoryProvider` supplied the document ID to history and peer queries even while the panel was closed.
 
 ## Fix
 
-_not recorded_
+In `block-md/history/HistoryContext.tsx`, pass the document ID only while history is open. Supply disabled-query sentinel values when closed so the requests wait for the panel.
 
 ## How it was found
 
@@ -32,8 +32,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

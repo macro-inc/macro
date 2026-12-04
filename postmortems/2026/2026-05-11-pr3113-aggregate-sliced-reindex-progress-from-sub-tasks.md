@@ -7,7 +7,7 @@ crates: []
 paths:
   - "infra/stacks/opensearch/helpers/scripts/reindex_with_alias_swap.ts"
 severity: internal
-source: backfilled
+source: enriched
 ---
 
 # fix(search): aggregate sliced reindex progress from sub-tasks
@@ -16,26 +16,24 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+The reindex script reported `0/0 (?)` throughout sliced reindex runs even as documents were copied.
 
 ## Root cause
 
-_not recorded_
+`waitForTask` read progress from the parent task's `status`, but slices keep their counts in child tasks. The polling code also looked for elapsed time under `status` instead of on the task.
 
 ## Fix
 
-The reindex script's progress meter printed `0/0 (?)` on every poll during sliced reindex (i.e. every production run, since `slices=auto` is the default) — OpenSearch keeps the parent task's `status` empty while the per-shard sub-tasks carry the real numbers, and `running_time_in_nanos` lives on the task itself rather than under `status`. The fix queries `tasks.list({parent_task_id})` each poll, sums `total/created/updated/conflicts` across the children, and falls back to the parent's status when there are no children (non-sliced case).
-
-Discovered while running the prod migration today: the reindex was making real progress but the script kept saying `[0s] 0/0 (?)`. Confirmed by hitting the OpenSearch task API directly. Existing 7 unit tests still pass; this is a wiring change in the polling path so it doesn't introduce new branches that warrant another test.
+`reindex_with_alias_swap.ts` lists child tasks per poll and sums their totals, creates, updates, and conflicts. It uses the parent status for an unsliced task and reads elapsed time from the task node.
 
 ## How it was found
 
-_not recorded_
+The progress discrepancy appeared during a migration and was confirmed by querying the OpenSearch task API.
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

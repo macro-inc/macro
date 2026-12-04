@@ -10,7 +10,7 @@ paths:
   - "apps/web/src/features/crm/views/import-companies.tsx"
   - "docs/agent-guide/crm.md"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(crm): align CSV file picker with app conventions
@@ -19,24 +19,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+The company CSV import dialog showed a browser-default file input and inconsistent spacing. A failed read could also prevent choosing the same file again.
 
 ## Root cause
 
-The companies import dialog showed a browser-default file input that did not match the app's controls, with inconsistent spacing.
+The native input was displayed directly and retained its selection state across attempts.
 
 ## Fix
 
-- Replace the native picker UI with the shared upload button and show the selected filename, with a **Change file** action.
-- Use standard panel header, body, and footer spacing; wrap controls and filenames on narrow screens.
-- Allow selecting the same file again after a failed read, with regression coverage.
-- Update the CRM guide with picker behavior.
-
-[Desktop and mobile screenshots](https://gab-dev.tail90e751.ts.net/crm-import-picker/), captured with the real dialog and shared UI components using a stub importer and sample data.
-
-| Desktop | Mobile |
-| --- | --- |
-|  |  |
+Use the shared upload button in `import-companies.tsx` and show the filename with a Change file action. Use standard panel sections, wrap controls on narrow panes and clear the native input for repeated selection.
 
 ## How it was found
 
@@ -44,10 +35,8 @@ _not recorded_
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `apps/web/src/features/crm/views/import-companies.test.tsx`
+Add file retry coverage in `features/crm/views/import-companies.test.tsx`.
 
 ## Prior art
 
-_not recorded_
+None found.

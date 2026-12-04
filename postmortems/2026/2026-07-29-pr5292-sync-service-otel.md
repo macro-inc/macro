@@ -17,7 +17,7 @@ paths:
   - "services/sync-service/wrangler.toml"
   - "tooling/xtask/crates/xtask_workflows/src/workflows/deploy_web_app.rs"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix: sync service otel
@@ -30,11 +30,11 @@ _not recorded_
 
 ## Root cause
 
-_not recorded_
+`pass_to_durable_object` in `cf_worker.rs` tried to set headers on the inbound request. The sync service also read deployed secret bindings as plain environment variables.
 
 ## Fix
 
-_not recorded_
+`cf_worker.rs` clones the request into a mutable copy before setting `traceparent`. `dss_internal.rs` and `secrets.rs` prefer secret bindings with a variable fallback. The Worker and deployment configuration also set the OTLP endpoints and web exporter environment.
 
 ## How it was found
 
@@ -42,8 +42,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

@@ -7,7 +7,7 @@ crates: []
 paths:
   - "js/app/packages/app/component/split-layout/SplitLayout.tsx"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix: Add suspense boundaries
@@ -16,17 +16,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Virtual lists in blocks could go blank. Closing a split could also leave a split panel with an undefined handle.
 
 ## Root cause
 
-_not recorded_
+`SplitLayoutContainer` in `js/app/packages/app/component/split-layout/SplitLayout.tsx` asserted that `getSplit(id)` returned a handle during panel rendering. The dynamic block mount and panel also lacked local suspense boundaries.
 
 ## Fix
 
-This seems to fix the issue with `VList` in Blocks going blank
-
-Also, adds a `Show` for rendering a `SplitPanel` because otherwise the `handle` passed to `SplitPanel` could be undefined after closing a split. I think it's a weird `Suspense` bug
+`SplitLayoutContainer` gates panel creation on a live split handle and wraps the panel in `Suspense`. `SplitPanel` puts its dynamic block mount inside another `Suspense` boundary.
 
 ## How it was found
 
@@ -34,8 +32,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+The render guard in `SplitLayout.tsx` requires a split handle before creating a panel.
 
 ## Prior art
 
-_not recorded_
+None found.

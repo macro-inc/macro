@@ -10,7 +10,7 @@ paths:
   - "apps/web/src/components/ui/components/RadioGroup.tsx"
   - "apps/web/src/components/ui/components/ToggleSwitch.tsx"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(ui): keep hidden switch and checkbox inputs inside their control
@@ -19,15 +19,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Clicking a calendar settings switch or checkbox could blank the settings pane.
 
 ## Root cause
 
-_not recorded_
+Focusing Kobalte's absolutely positioned hidden input scrolled an outer split wrapper because the control lacked a positioned ancestor.
 
 ## Fix
 
-Clicking the "Show team calendars" switch or a teammate checkbox in Calendar settings blanked the whole settings pane. Kobalte's hidden input is absolutely positioned, and with no positioned ancestor inside the settings scroller, focusing it scrolled an outer `overflow-hidden` split wrapper by 1000+px instead. Making the `ToggleSwitch`, `Checkbox` and `RadioGroup.Item` roots `relative` keeps the input inside its own control everywhere these primitives are used.
+Set the roots of `Checkbox.tsx`, `RadioGroup.tsx`, and `ToggleSwitch.tsx` to relative positioning. The hidden input stays within the control.
 
 ## How it was found
 
@@ -35,8 +35,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

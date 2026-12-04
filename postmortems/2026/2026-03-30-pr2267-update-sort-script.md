@@ -7,7 +7,7 @@ crates: []
 paths:
   - "rust/cloud-storage/opensearch_client/src/search/builder.rs"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(search): update sort script
@@ -20,11 +20,11 @@ _not recorded_
 
 ## Root cause
 
-_not recorded_
+`updated_at_sort` in `opensearch_client/src/search/builder.rs` used the date value's `.millis` access in the sort script before the version bump.
 
 ## Fix
 
-need to do this for the version bump
+Convert sent and updated date values with `toInstant().toEpochMilli()`. The sort keys remain epoch milliseconds.
 
 ## How it was found
 
@@ -32,8 +32,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

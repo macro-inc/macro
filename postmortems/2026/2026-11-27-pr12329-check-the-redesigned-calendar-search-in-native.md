@@ -15,7 +15,7 @@ paths:
   - "apps/web/tests/native/runner.ts"
   - "docs/agent-guide/calendar.md"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(desktop): check the redesigned Calendar search in native E2E and let clicks through hidden popups
@@ -24,25 +24,24 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Native Linux calendar tests waited for a Search events button that no longer existed. On narrow layouts, hidden search UI could intercept calendar header clicks.
 
 ## Root cause
 
-Fixes Desktop Factory issue df-44: Linux E2E smoke and full fail: Calendar header has no 'Search events' button on desktop since the calendar redesign
+The redesign replaced the button with a labeled field and added requests without fixtures. Hidden popup content and its tooltip positioner still accepted pointer events.
 
 ## Fix
 
-The calendar redesign replaced the wide desktop Search events button with a labelled field, so the harness waited for a button that no longer renders; it now finds the search by its label, and the four requests the app newly makes get fixtures. With the narrow checks running again, they caught a regression: the hidden, empty results popup and the Search button's tooltip both sat over the month picker and New and took their clicks (Kobalte sets inline `pointer-events: auto` on the content and wraps it in a same-sized positioner), so the hidden popup and all tooltips now let clicks through.
+Find the field by its label and add the missing request fixtures. Let clicks pass through hidden results and tooltip wrappers in `CalendarSearch.tsx` and `Tooltip.tsx`.
 
 ## How it was found
 
-_not recorded_
+Native smoke and full failures exposed the stale locator, and the updated narrow checks exposed blocked clicks.
 
 ## Prevention
 
-- **Run after the fix (passes):** factory log directory, `fixes/e2e-cal-search/evidence/after-smoke.log` (on the PR's head commit): smoke passes, including `PASS: Calendar header fits 440px to 320px windows` and the end-of-run check for no unimplemented fixture requests; `after-full.log`: the full suite passes too.
-- **Checks:** `just check`, `bunx vitest run src/features/calendar-view/components src/components/ui/components/Tooltip.test.tsx` (133 passed), `bun run native:e2e:smoke`, `bun run native:e2e`. `native:e2e:fixtures` (1 matrix test, a channel's `autoJoinTeam`) and `native:e2e:check` (TS2367 in `developmentProxy.ts`) fail the same way without this change.
+Update `apps/web/tests/native/runner.ts`, `driver.ts`, and the bootstrap and server fixtures for the redesigned search and narrow header.
 
 ## Prior art
 
-_not recorded_
+None found.

@@ -19,7 +19,7 @@ paths:
   - "crates/notification/src/outbound/entity_notifications/test.rs"
   - "docs/agent-guide/channels.md"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(channels): count unseen invites as unread in the Chat sidebar
@@ -28,24 +28,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Unseen channel invites lit the Chat badge without marking the channel row unread. Opening the channel did not clear the invite.
 
 ## Root cause
 
-Being added to a channel creates an invite notification. The notifications inbox lists an unseen invite on the channel's top-level row, so it lights the Chat icon's unread dot. The Chat sidebar never marked that channel unread, though, not even in a collapsed section with **Unread when collapsed** on, and opening the channel never marked the invite seen. The dot stayed on with no channel to explain it until the invite was cleared from Notifications. One affected account held over a hundred unseen invites, a third of them on channels opened after the invite arrived.
+Sidebar unread filtering and open-time read marking excluded invite notifications that the Notifications inbox counted.
 
 ## Fix
 
-Three places disagreed about whether an unseen invite is unread:
-
-```
-                                   before   after   drives
-notifications inbox (row rules)    yes      yes     the Chat unread dot
-topLevelMessagesOnly filter        no       yes     the sidebar row's unread state
-Chat's open-time read marking      skips    marks   whether visiting clears it
-```
-
-The inbox is the reference: the Chat dot is defined to match what Notifications lists as unread, so the sidebar's unread evidence and the open path move to it.
+Include unseen invites in the sidebar's top-level notification evidence and mark them on channel open. Align sidebar and global Chat unread state.
 
 ## How it was found
 
@@ -53,12 +44,8 @@ _not recorded_
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `apps/web/src/features/next-soup/utils.test.ts`
-- `apps/web/src/features/notifications/top-level-channel-notification.test.ts`
-- `apps/web/src/lib/queries/channel/unread-cache.test.ts`
+Cover notification eligibility and read marking in `top-level-channel-notification.test.ts`, `next-soup/utils.test.ts`, `unread-cache.test.ts`, and `crates/notification/src/outbound/entity_notifications/test.rs`.
 
 ## Prior art
 
-_not recorded_
+None found.

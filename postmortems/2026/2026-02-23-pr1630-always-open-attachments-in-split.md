@@ -8,7 +8,7 @@ paths:
   - "js/app/packages/block-email/component/AttachmentPill.tsx"
   - "js/app/packages/block-email/component/MessageContainer.tsx"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(email): Always open attachments in split
@@ -17,15 +17,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Clicking an email attachment without holding Shift did not request a new split.
 
 ## Root cause
 
-_not recorded_
+`MessageContainer.tsx` assigned `preferNewSplit` from the click event's `shiftKey` property.
 
 ## Fix
 
-Better UX
+The attachment click handler always requests a new split. `AttachmentPill.tsx` now passes only the detected file type to the callback.
 
 ## How it was found
 
@@ -33,8 +33,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+- [#1416](https://github.com/macro-inc/macro/pull/1416): previously addressed which actions open in the same split or a new split.

@@ -8,7 +8,7 @@ crates:
 paths:
   - "apps/web/src/features/settings/Appearance.tsx"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(settings): swap theme action button order
@@ -17,15 +17,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Theme action pills in Appearance showed Copy before Edit.
 
 ## Root cause
 
-_not recorded_
+The render order in `ThemePillActions` placed `CopyThemeButton` first.
 
 ## Fix
 
-_not recorded_
+Render `EditThemeButton` before `CopyThemeButton` in `features/settings/Appearance.tsx`. This reverses their display order.
 
 ## How it was found
 
@@ -33,8 +33,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+- [#4768](https://github.com/macro-inc/macro/pull/4768): Added the Copy and Edit buttons to the theme pills.

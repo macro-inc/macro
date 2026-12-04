@@ -9,7 +9,7 @@ paths:
   - "js/app/packages/block-md/component/FrontMatterProperties.tsx"
   - "js/app/packages/block-md/component/InlineProperties.tsx"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix [tasks] - bunch of bug fixes
@@ -18,15 +18,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Mark as Done treated task rows as documents. The front-matter properties panel also used the document entity type for tasks.
 
 ## Root cause
 
-_not recorded_
+`createNavigationEntityListShortcut` in `SoupContext.tsx` keyed property types by `entity.type`, but task entities are documents with a task subtype. `FrontMatterProperties` independently hardcoded `DOCUMENT`.
 
 ## Fix
 
-fix [task] - bunch of bug fixes
+Use `isTaskEntity` to resolve `TASK` before the document case in `SoupContext.tsx`, and reuse that mapping for the completion action. Pass the computed `entityType` into `PropertiesProvider` in `FrontMatterProperties.tsx` and remove `InlineProperties.tsx`.
 
 ## How it was found
 
@@ -34,8 +34,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

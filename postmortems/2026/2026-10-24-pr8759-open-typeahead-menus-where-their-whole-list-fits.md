@@ -20,7 +20,7 @@ paths:
   - "apps/web/src/lib/core/component/LexicalMarkdown/directive/browser-test/playwright.config.ts"
   - "apps/web/src/lib/core/component/LexicalMarkdown/directive/floatWithSelection.ts"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(composer): open typeahead menus where their whole list fits
@@ -29,46 +29,24 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+On phones, typeahead menus could open over the dock and shrink to show only a row or two.
 
 ## Root cause
 
-On phones some composer menus opened below the caret, over the dock, and shrank instead of opening above the composer. The DM composer's `/` menu showed about one row ("Normal Text" and the top of "Heading 1"). The agent composer's `/` and `:` menus covered the composer's own toolbar, and a one-row "No results" `@` menu landed below too. The `@` and `:` menus usually opened above, as they should.
-
-Traced on dev at 390×844 with touch:
-
-- `floatWithSelection` picks the side once, when a menu mounts, by flipping only if the menu overflows below at that moment.
-- The `/` menu mounts before its list is right. It filters from a debounced copy of the search term, which still holds the previous session's term, so its first render is one "No results" row (31px). That row fits in the roughly 70px under the caret, so the menu stays below.
-- When the full list arrives, the size middleware shrinks it to that space instead of flipping (44px of content).
-- The menus keep the last available height in component state, so the next open starts capped at 44px and stays below as well.
+The positioning helper chose a side from the initial measured height. A short temporary result fit below the caret, then the size middleware constrained the full list there.
 
 ## Fix
 
-`floatWithSelection` takes an optional `fullHeight`: the menu's height with its whole list. The menu opens below the caret when that height fits there, and above when there's more room above. If the menu renders taller than that (the `@` menu's grouped desktop view), its rendered height is used instead. The two sides are measured with floating-ui's `size` middleware and the same keyboard- and safe-area-aware padding the flip already used.
-
-The side therefore no longer depends on whatever a menu happens to render first. It also stays put while typing narrows the list, as the `@` menu already did. The composer menus that shrink to fit pass their content cap plus panel padding:
-
-| Menu | `fullHeight` |
-| --- | --- |
-| `/` actions, `@` mentions, snippets, tags | 256 + 18 |
-| Skills and agent commands | 256 or 384 + 58 |
-| `:` emoji | 7 rows + 12 |
-
-The selection toolbars, the link, table and equation menus, the GIF picker and the tags follow-up picker (both full at mount and never shrinking) keep the old flip.
+The shared `floatWithSelection.ts` accepts the full menu height and chooses a side from available space. Actions, Emoji, Mentions, Skills, Snippets, and Tags supply their intended heights.
 
 ## How it was found
 
-_not recorded_
+A touch viewport trace showed the actions menu first measuring a no-results row, then shrinking after filtering settled.
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `apps/web/src/lib/core/component/LexicalMarkdown/directive/browser-test/composer-menu.browser.e2e.ts`
-- `apps/web/src/lib/core/component/LexicalMarkdown/directive/browser-test/composer-menu.html`
-- `apps/web/src/lib/core/component/LexicalMarkdown/directive/browser-test/composer-menu.tsx`
-- `apps/web/src/lib/core/component/LexicalMarkdown/directive/browser-test/playwright.config.ts`
+The Lexical Markdown directive's `browser-test/playwright.config.ts` runs coverage for placement above and below the caret.
 
 ## Prior art
 
-_not recorded_
+None found.

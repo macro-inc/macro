@@ -16,7 +16,7 @@ paths:
   - "apps/web/src/features/crm/views/pipeline.tsx"
   - "docs/AGENT_GUIDE/surfaces.md"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(crm): align mobile navigation and pipeline layout
@@ -25,15 +25,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+CRM mobile navigation and pipeline tables did not fit the mobile shell consistently.
 
 ## Root cause
 
-_not recorded_
+The CRM views used separate header and inset table layouts without sizing for the measured dock and top safe area.
 
 ## Fix
 
-CRM now uses the same scrollable mobile navigation tabs as Tasks. Pipeline tables fill the mobile width and stay clear of the top safe area and bottom dock.
+`crm-mobile-tabs.tsx` uses the shared scrollable tabs for CRM records and pipelines. The pipeline adapter provides mobile actions and lets the table fill the available width while reserving space for the dock.
 
 ## How it was found
 
@@ -41,10 +41,8 @@ _not recorded_
 
 ## Prevention
 
-- 88 CRM and shared mobile-tab tests passed, including permission gates, rename failures/retry, and trash confirmation.
-- `bun run type-check` and `CHECK_BASE=HEAD just check` passed.
-- Verified tab taps and horizontal swipes in the browser, plus edge-to-edge pipeline tables with simulated 44px top and 34px bottom safe areas. Verified opening and dismissing mobile actions, sharing, and trash confirmation without changing hosted data.
+The CRM patch adds mobile navigation and mobile versus desktop header regressions and updates the CRM browser guide.
 
 ## Prior art
 
-_not recorded_
+None found.

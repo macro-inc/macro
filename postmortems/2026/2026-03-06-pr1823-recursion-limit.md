@@ -8,7 +8,7 @@ paths:
   - "rust/cloud-storage/email_service/src/bin/pubsub_workers/pubsub_workers.rs"
   - "rust/cloud-storage/email_service/src/main.rs"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(email): Recursion limit
@@ -17,24 +17,24 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+The email service hit a compiler recursion error.
 
 ## Root cause
 
-_not recorded_
+Both email service binaries used the default compiler recursion limit.
 
 ## Fix
 
-Fixing unrelated recursion error (Hutch told me to)
+`email_service/src/main.rs` and `email_service/src/bin/pubsub_workers/pubsub_workers.rs` raise the crate recursion limit to 256.
 
 ## How it was found
 
-_not recorded_
+The PR body records a recursion error.
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

@@ -8,7 +8,7 @@ crates:
 paths:
   - "apps/web/src/features/calendar/components/composer/EventPropertyPills.tsx"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(calendar): stop Tab from adding a hovered guest
@@ -17,15 +17,19 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Pressing Tab in the calendar guests picker could add the contact under the pointer, even
+when that contact did not match the typed prefix.
 
 ## Root cause
 
-The guests pill remapped Tab to Enter. Opening the list shows every contact. Hover moves the highlighted row. Tab then committed that contact even when the typed prefix did not match them.
+The open guests pill canceled Tab and dispatched an Enter key event to the input. Enter
+committed the highlighted row.
 
 ## Fix
 
-_not recorded_
+`apps/web/src/features/calendar/components/composer/EventPropertyPills.tsx` removes the
+Tab-to-Enter mapping from `EditableEventComposerGuestsPill`. Tab leaves the picker
+through its normal keyboard behavior, and Escape still closes it.
 
 ## How it was found
 
@@ -33,15 +37,8 @@ _not recorded_
 
 ## Prevention
 
-No guest-pill test harness exists. I did not add one for a ten-line deletion.
-
-`rg` on `EventPropertyPills.tsx` finds no Tab-to-Enter remap. `RecipientSelector.tsx` still has its Enter dispatch at line 823.
-
-I did not drive the composer in a browser. The product stack is not up, and the change is the missing key remap.
-
-
-<div><a href="https://cursor.com/agents/bc-2891aa86-4fe5-45bb-a92f-6e5a08588b74?cursor_ref=pr_footer&cursor_cta=open_in_web"><picture><source media="(prefers-color-scheme: dark)" srcset="https://cursor.com/assets/images/open-in-web-dark.png"><source media="(prefers-color-scheme: light)" srcset="https://cursor.com/assets/images/open-in-web-light.png"></picture></a>&nbsp;<a href="https://cursor.com/background-agent?bcId=bc-2891aa86-4fe5-45bb-a92f-6e5a08588b74&cursor_ref=pr_footer&cursor_cta=open_in_cursor"><picture><source media="(prefers-color-scheme: dark)" srcset="https://cursor.com/assets/images/open-in-cursor-dark.png"><source media="(prefers-color-scheme: light)" srcset="https://cursor.com/assets/images/open-in-cursor-light.png"></picture></a>&nbsp;</div>
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

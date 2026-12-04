@@ -9,7 +9,7 @@ paths:
   - "services/authentication_service/src/config.rs"
   - "services/authentication_service/src/config/test.rs"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(auth): read Cursor KMS key from process env
@@ -18,30 +18,24 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Saving a Cursor API key failed with a 404 and a browser CORS error.
 
 ## Root cause
 
-_not recorded_
+New auth tasks failed at startup because `MacroConfig` ignored the process environment once the secrets JSON was present. The required KMS key ID was only in the container environment, leaving the older binary serving requests.
 
 ## Fix
 
-Re-read the key through `CursorApiKeyKmsKeyId::new()`, which falls back to process env the same way other env-var types do. Startup still fails if neither Doppler nor the container env has a non-blank value.
+`Config::cursor_api_key_kms_key_id` prefers a nonblank config value and falls back to `CursorApiKeyKmsKeyId::new()`. Startup still requires the key in one of those sources.
 
 ## How it was found
 
-_not recorded_
+The running service's OpenAPI lacked the route, and the new tasks reported missing KMS configuration at startup.
 
 ## Prevention
 
-- [x] Unit tests for config vs process-env resolution
-- [ ] `cargo test -p authentication_service` for the config tests
-- After deploy, `OPTIONS https://auth-service-dev.macro.com/cursor-api-key` should return CORS headers (and 401 without a cookie, not 404)
-
-
-
-<div><a href="https://cursor.com/agents/bc-704c2be9-a24f-4e14-88fe-c251b6cc1934?cursor_ref=pr_footer&cursor_cta=open_in_web"><picture><source media="(prefers-color-scheme: dark)" srcset="https://cursor.com/assets/images/open-in-web-dark.png"><source media="(prefers-color-scheme: light)" srcset="https://cursor.com/assets/images/open-in-web-light.png"></picture></a>&nbsp;<a href="https://cursor.com/background-agent?bcId=bc-704c2be9-a24f-4e14-88fe-c251b6cc1934&cursor_ref=pr_footer&cursor_cta=open_in_cursor"><picture><source media="(prefers-color-scheme: dark)" srcset="https://cursor.com/assets/images/open-in-cursor-dark.png"><source media="(prefers-color-scheme: light)" srcset="https://cursor.com/assets/images/open-in-cursor-light.png"></picture></a>&nbsp;</div>
+`services/authentication_service/src/config/test.rs` covers config precedence, fallback, blank values, and missing values.
 
 ## Prior art
 
-_not recorded_
+- [#5849](https://github.com/macro-inc/macro/pull/5849): added the API key route absent from the running service.

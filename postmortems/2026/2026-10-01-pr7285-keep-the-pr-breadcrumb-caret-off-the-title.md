@@ -9,7 +9,7 @@ paths:
   - "apps/web/src/components/view-shell/ViewBreadcrumbs.test.tsx"
   - "apps/web/src/components/view-shell/ViewBreadcrumbs.tsx"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(web): keep the PR breadcrumb caret off the title
@@ -18,31 +18,24 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+On a narrow Reviews header, the breadcrumb caret overlapped the Involving Me label and merge icon.
 
 ## Root cause
 
-_not recorded_
+The return crumb put its flex sizing class on the button even though the tooltip trigger was the flex item.
 
 ## Fix
 
-_not recorded_
+In `ViewBreadcrumbs.tsx`, the tooltip trigger receives the crumb's sizing classes. The return crumb keeps its width and the pull request title truncates.
 
 ## How it was found
 
-_not recorded_
+A headless layout check measured a 12 px overlap before the fix.
 
 ## Prevention
 
-- `vitest run src/components/view-shell/ViewBreadcrumbs.test.tsx`
-- Headless layout check of the same flex rules: the label overlapped the caret by 12px before, and by 0px after
-
-
-<sub>To show artifacts inline, <a href="https://cursor.com/dashboard/cloud-agents#team-pull-requests">enable</a> in settings.</sub>
-
-
-<div><a href="https://cursor.com/agents/bc-c19c9a81-ba6c-4d83-9ce3-553b5bffd771?cursor_ref=pr_footer&cursor_cta=open_in_web"><picture><source media="(prefers-color-scheme: dark)" srcset="https://cursor.com/assets/images/open-in-web-dark.png"><source media="(prefers-color-scheme: light)" srcset="https://cursor.com/assets/images/open-in-web-light.png"></picture></a>&nbsp;<a href="https://cursor.com/background-agent?bcId=bc-c19c9a81-ba6c-4d83-9ce3-553b5bffd771&cursor_ref=pr_footer&cursor_cta=open_in_cursor"><picture><source media="(prefers-color-scheme: dark)" srcset="https://cursor.com/assets/images/open-in-cursor-dark.png"><source media="(prefers-color-scheme: light)" srcset="https://cursor.com/assets/images/open-in-cursor-light.png"></picture></a>&nbsp;</div>
+`components/view-shell/ViewBreadcrumbs.test.tsx` checks the class on the tooltip trigger.
 
 ## Prior art
 
-_not recorded_
+None found.

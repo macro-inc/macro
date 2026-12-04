@@ -9,7 +9,7 @@ paths:
   - "crates/code_execution/src/outbound/deno/bootstrap.mjs"
   - "crates/code_execution/src/outbound/deno/test.rs"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(code-execution): mark requests to a trailing-dot SDK host
@@ -18,16 +18,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+A request to a configured SDK host could miss the execution marker used to enforce dry-run behavior.
 
 ## Root cause
 
-Deno's `--allow-net=gateway.macro.com:443` also lets `https://gateway.macro.com./` through, but the sandbox fetch wrapper matched URL origins, which keep the trailing dot. Such a request reached the API without `x-macro-code-execution`, and a dry run would not hold back its writes.
+The network permission check and the bootstrap wrapper used different hostname normalization rules.
 
 ## Fix
 
-- The wrapper compares origins with the hostname's trailing dot stripped (a double dot is rejected by fetch itself).
-- `a_trailing_dot_host_is_still_marked` covers it. Case variants and an explicit default port already normalise in `URL`, and IP forms of an allowed host are refused by `--allow-net`.
+`bootstrap.mjs` canonicalizes both configured origins and request origins before comparing them. Equivalent SDK hosts receive the execution marker.
 
 ## How it was found
 
@@ -35,8 +34,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+`a_trailing_dot_host_is_still_marked` in `crates/code_execution/src/outbound/deno/test.rs` covers the normalization.
 
 ## Prior art
 
-_not recorded_
+None found.

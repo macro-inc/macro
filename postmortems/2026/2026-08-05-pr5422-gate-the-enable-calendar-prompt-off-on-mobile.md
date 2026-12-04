@@ -11,7 +11,7 @@ paths:
   - "apps/web/src/features/calendar/use-calendar-ui-flag.ts"
   - "apps/web/src/lib/core/constant/featureFlags.ts"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(calendar): gate the enable-calendar prompt off on mobile
@@ -20,17 +20,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+On phones, Enable Calendar could appear as an undismissable title bar over the composer.
 
 ## Root cause
 
-_not recorded_
+The mobile custom toast layout removed the prompt body and close button, but `CalendarPermissionPrompt.tsx` still displayed it.
 
 ## Fix
 
-Hides the "Enable calendar" prompt on phones behind a new `enable-calendar-prompt-mobile` flag, off by default everywhere including dev. The mobile custom-toast layout drops the body and close button, so the prompt lands as a bare title over the composer with no way to dismiss it.
-
-Desktop is unchanged, and Settings > Email keeps a per-inbox "Enable calendar" button, so the action stays reachable while the prompt is off. Turn the flag on in PostHog once the mobile layout is fixed — #5407 is the alternative that fixes the layout instead.
+`use-calendar-ui-flag.ts` adds `useCalendarPromptAllowed`, and `CalendarPermissionPrompt.tsx` uses it to gate the prompt. On phones it requires `enable-calendar-prompt-mobile`, which defaults off.
 
 ## How it was found
 
@@ -38,10 +36,8 @@ _not recorded_
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `apps/web/src/features/calendar/use-calendar-ui-flag.test.ts`
+`apps/web/src/features/calendar/use-calendar-ui-flag.test.ts` checks desktop and phone behavior with the flag off and on.
 
 ## Prior art
 
-_not recorded_
+- [#5407](https://github.com/macro-inc/macro/pull/5407): Related change addressing the same mobile prompt layout.

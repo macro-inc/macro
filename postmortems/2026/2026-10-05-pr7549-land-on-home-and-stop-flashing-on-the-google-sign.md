@@ -28,7 +28,7 @@ paths:
   - "apps/web/src/lib/constants/defaultRoute.ts"
   - "docs/AGENT_GUIDE/login.md"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(onboarding): land on Home, and stop flashing on the Google sign-up return
@@ -37,40 +37,24 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Returning from Google sign-up could flash the signed-out slide and a loading placeholder. Completing onboarding without a deep link opened Getting Started.
 
 ## Root cause
 
-_not recorded_
+The auth view showed signed-out content while resolving the session, and the onboarding flow restored the known step after first render.
 
 ## Fix
 
-**Land on Home.** Finishing or bypassing onboarding without a `?next` deep link now goes to `/home` instead of `/getting-started`. `AFTER_SETUP_ROUTE` is removed, since nothing else used it.
-
-**Sign-up flashing.** I added cold-load latency to the harness and recorded the return from Google sign-up. On that reload the page showed three different screens in about a second:
-
-| | Before | After |
-|---|---|---|
-| Session loading | the **signed-out** "Connect your work email" slide, with a live Connect button | onboarding's own frame with the pulsing mark |
-| Session resolves | onboarding's loading placeholder for a frame | the restored work step, already painted |
-| Data lands | the work step | the same step: "Checking connection…" becomes ready |
-
-Fixes:
-- **`AuthView`:** takes a `pending` slot that renders while the session resolves. Desktop sign-up passes `OnboardingPending`, the same dark frame, so the return reads as one screen settling.
-- **The flow:** restores a known viewer's step before the first render (`createOnboardingFlow`), so it never paints the placeholder in between.
+Supply an onboarding pending slot to `AuthView` and restore the step synchronously in `createOnboardingFlow`. Default completion to Home when no next target is supplied.
 
 ## How it was found
 
-_not recorded_
+A latency-enabled browser harness reproduced the three-screen sequence on the sign-up return.
 
 ## Prevention
 
-- **Fakes:** both take a latency option (`?latency=ms` in the harnesses), and the auth harness gets `?sso=cookie`, a production-web return where cookies are already set and there's no `?token=`.
-- **Browser regression test:** a Google sign-up return at 500ms latency must never show the signed-out slide, or the placeholder once a step is visible. It fails on the previous code (`signedOut: true`) and passes now.
-- **Vitest:** `AuthView` shows the pending slot while the session loads, and the flow view paints the resumed step synchronously.
-- `vitest` (onboarding + auth): 133 passed. `just test-signup-browser`: 12 + 10 passed. Type-check clean.
-- Recorded a real email-code sign-in on dev for a `@macro.com` account that auto-joins the team. That path was already smooth, so the flashing was specific to the Google return's cold load.
+Cover cold sign-up in `auth.browser.e2e.ts` and first render in `auth-view.test.tsx` and `onboarding-flow-view.test.tsx`.
 
 ## Prior art
 
-_not recorded_
+None found.

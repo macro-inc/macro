@@ -13,7 +13,7 @@ paths:
   - "crates/email_db_client/src/attachments/provider/upload.rs"
   - "crates/email_db_client/src/attachments/provider/upload/test.rs"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(email): keep draft attachments out of the Drive auto-import
@@ -22,18 +22,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+A draft attachment could be imported into Drive and remain there as a standalone file after its draft was replaced or removed.
 
 ## Root cause
 
-New mail's document attachments are imported into Drive when their thread qualifies, and the rules didn't exclude drafts. A draft's message row is deleted when the draft is saved again under a new id, sent or discarded. `document_email` cascades with it, but the document stays, so it then lists in My Files as an ordinary file.
+The new-mail and backfill claim queries accepted draft messages, whose deletion cascaded the email link while leaving the document.
 
 ## Fix
 
-- `email_db_client/src/attachments/provider/upload.rs`: `AND NOT m.is_draft` in both new-mail claim queries, their candidate pre-check and both backfill queries, as the Outlook attachment recheck already does. The sent message's own attachments are still imported when it arrives; opening a draft attachment still creates its document on demand; media uploads to static files are unchanged.
-- The senderless-claim test from #10104 now uses a received message without a sender, since drafts no longer reach the document claims; its guarantee (every claimed row comes back) is unchanged.
-- New fixture and tests: the new-mail import, the thread backfill and the mailbox backfill each leave a draft's attachment out and still import the reply in the same thread. All three fail without the change.
-- `email_db_client/AGENTS.md` notes the rule.
+In `attachments/provider/upload.rs`, auto-import claim and candidate paths exclude draft rows. Eligible received mail attachments still reach Drive.
 
 ## How it was found
 
@@ -41,8 +38,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+`attachments/provider/upload/test.rs` and `fixtures/draft_document_attachments.sql` exercise new-mail, thread, and mailbox import.
 
 ## Prior art
 
-_not recorded_
+- [#10104](https://github.com/macro-inc/macro/pull/10104): Fixed the claim-return behavior whose senderless fixture is updated here.

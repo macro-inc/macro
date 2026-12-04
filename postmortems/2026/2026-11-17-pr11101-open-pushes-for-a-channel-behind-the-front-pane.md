@@ -11,7 +11,7 @@ paths:
   - "apps/web/src/components/app/split-layout/tests/stacked-panes.test.ts"
   - "apps/web/src/features/notifications/tests/channel-notification-navigation.test.ts"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(split-layout): open pushes for a channel behind the front pane
@@ -20,41 +20,24 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+On iOS, a push tap could fail when its channel was open behind the front pane, logging a stack overflow and showing a failure toast.
 
 ## Root cause
 
-On the native iOS app, a warm push tap for a channel that is already open in a pane behind the front one failed every time with "Failed to open notification.". Datadog logged it as `RangeError: Maximum call stack size exceeded` (`surface: notification-navigation`). In the last month this hit 10+ iOS users. A bad overflow could also leave the split layout no longer following the router. Views still switched, but no channel, agent or other item opened until the app was relaunched.
-
-Fixes https://macro.com/app/task/01a1ea9f-ffd3-7a1e-9c7d-979cae5425c8 and https://macro.com/app/task/01a1ea8b-472d-7c42-a91c-a7cc2e0a2ac0.
+`bringToFront` re-entered `activateSplit` before the router's reordered panes reached layout state. In a batch or while the router was busy, the recursive call still saw a covered split.
 
 ## Fix
 
-Stacked panes (native mobile) show only the front split. Activating a covered split moves its pane to the front through the router, then re-enters `activateSplit`. That call assumed the move had already reordered `state.splits`. The splits follow the router's pane order only when the layout's `createComputed` runs. Inside a Solid effect or `batch` it runs after the activation returns, and while the router commits another navigation `router.move` waits. The re-check then failed every time:
-
-```
-before                                   after
-activateSplit(id)                        activateSplit(id)
-  └ covered → bringToFront(id)             └ covered → bringToFront(id)
-      router.move(id, front)                   router.move(id, front)
-      activateSplit(id)                        setActiveSplit(id)
-        └ still covered → bringToFront …   splits reorder when the move lands
-          (until the stack overflows)
-```
-
-A native tap opens inside `PendingNotificationNavigationEffect`'s effect, and `navigateToChannelMessage` / `openSplitIfNotOpen` call `existing.activate()` on the open split. So every warm tap for a covered channel recursed. In-app taps run in event handlers, where the reorder is synchronous, so they didn't. Cold starts build a fresh stack.
+`layoutManager.ts` requests the router move and calls `setActiveSplit` directly. It targets the end of the current pane list so a deferred move can still land at the front.
 
 ## How it was found
 
-_not recorded_
+Production notification-navigation logs recorded `Maximum call stack size exceeded` for warm push taps.
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `apps/web/src/components/app/split-layout/tests/stacked-panes.test.ts`
-- `apps/web/src/features/notifications/tests/channel-notification-navigation.test.ts`
+`apps/web/src/components/app/split-layout/tests/stacked-panes.test.ts` covers deferred reorder cases. `apps/web/src/features/notifications/tests/channel-notification-navigation.test.ts` reproduces the warm native tap.
 
 ## Prior art
 
-_not recorded_
+None found.

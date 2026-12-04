@@ -10,7 +10,7 @@ paths:
   - "apps/web/src/components/app/sidebar-next/footer-actions.tsx"
   - "docs/agent-guide/settings.md"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(sidebar): hide the rail's Downloads button in the desktop app
@@ -19,26 +19,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+The installed desktop app showed a Downloads button in the sidebar rail even though it could only show phone download codes.
 
 ## Root cause
 
-The sidebar rail's **Downloads** button opens Settings → Downloads, whose job is the desktop installers. In the desktop app, Macro is already installed: the page there shows only the phone app's QR codes, so the rail button is noise.
-
-Task: https://macro.com/app/task/01a20f5f-7fa2-72cd-97fe-077e7225d57c
+`DownloadsButton` checked Settings tab availability without checking the native desktop platform.
 
 ## Fix
 
-- `footer-actions.tsx`: `DownloadsButton` also requires `!isDesktopPlatform()` (the existing helper in `@core/util/platform`). The gate stays in the button, not in `useSettingsTabAvailable`, because that hook also decides the Settings nav.
-- Kept on desktop, on purpose:
-  - the **Downloads** tab in Settings and its URL (`/app/settings/downloads`), which show the phone app QR codes. It is the only place in the desktop app to get the phone app.
-  - Settings search's "Get the mobile app". "Download the desktop app" was already hidden on desktop.
-- No other desktop entry point exists. The help menu and command palette have no Downloads item.
-- Browsers keep the rail button. Phones, tablets and the iOS/Android apps have no rail and no Downloads page, so they don't change.
-- `footer-actions.test.tsx`: a new test checks the button shows in a browser and opens Settings → Downloads, and stays hidden in the desktop app and on touch. The desktop case fails without the fix.
-- `docs/agent-guide/settings.md` now describes the rail button as browser-only.
-
-This is a frontend-only change. It ships to the desktop app over the air and needs no native release.
+Hide the rail action on desktop in `footer-actions.tsx`. The Downloads Settings tab remains accessible for mobile app links.
 
 ## How it was found
 
@@ -46,10 +35,8 @@ _not recorded_
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `apps/web/src/components/app/sidebar-next/footer-actions.test.tsx`
+`apps/web/src/components/app/sidebar-next/footer-actions.test.tsx` checks navigation from the browser action.
 
 ## Prior art
 
-_not recorded_
+None found.

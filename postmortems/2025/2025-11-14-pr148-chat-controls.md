@@ -11,7 +11,7 @@ paths:
   - "js/app/packages/core/component/FormControls/DropdownMenu.tsx"
   - "js/app/packages/core/component/FormControls/SegmentControls.tsx"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix chat controls
@@ -28,7 +28,7 @@ _not recorded_
 
 ## Fix
 
-_not recorded_
+`ToolsetSelector.tsx` defines Ask and Agent options and supplies tooltip descriptions to the mode controls. `SegmentControls.tsx` adds tooltip support for individual segments.
 
 ## How it was found
 
@@ -36,8 +36,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

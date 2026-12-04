@@ -7,7 +7,7 @@ crates: []
 paths:
   - "rust/cloud-storage/macro_entrypoint/src/lib.rs"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix local logging
@@ -16,15 +16,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Logging behaved unexpectedly when running a service locally outside Docker.
 
 ## Root cause
 
-_not recorded_
+The local subscriber branch in `MacroEntrypoint` had its environment filter disabled.
 
 ## Fix
 
-Removing the env filter was causing weirdness when running locally not in docker. I'll investigate and fix the docker version later
+`rust/cloud-storage/macro_entrypoint/src/lib.rs` reinstates `with_env_filter(EnvFilter::from_default_env())` in the local subscriber. This restores filtering from the environment.
 
 ## How it was found
 
@@ -32,8 +32,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

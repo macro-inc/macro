@@ -7,7 +7,7 @@ crates: []
 paths:
   - "nix/tauri-desktop.nix"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix wasm-pack cache home for nix builds
@@ -20,11 +20,11 @@ _not recorded_
 
 ## Root cause
 
-_not recorded_
+The desktop Nix build did not override the cache locations used by the WebAssembly build tools.
 
 ## Fix
 
-_not recorded_
+`nix/tauri-desktop.nix` points `HOME` and `XDG_CACHE_HOME` into the build's temporary directory in `preBuild`. This gives the build a writable cache location.
 
 ## How it was found
 
@@ -32,8 +32,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

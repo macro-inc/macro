@@ -12,7 +12,7 @@ paths:
   - "rust/cloud-storage/document_cognition_service/src/api/structured_completion.rs"
   - "rust/cloud-storage/scheduled_action/src/outbound/inprocess_executor/agent_task.rs"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix (ai): scheduled agent goofy rendering
@@ -21,7 +21,7 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Scheduled agent output rendered incorrectly.
 
 ## Root cause
 
@@ -29,7 +29,7 @@ _not recorded_
 
 ## Fix
 
-_not recorded_
+The agent crate adds `StreamAccumulator` and uses it in scheduled execution, chat streaming, and structured completion. It merges consecutive text or thinking parts for storage and returns unmerged deltas for forwarding.
 
 ## How it was found
 
@@ -37,8 +37,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+`agent/src/accumulator/test.rs` covers consecutive merging, tool-call boundaries, distinct part types, and forwarding unmerged deltas.
 
 ## Prior art
 
-_not recorded_
+- [#3564](https://github.com/macro-inc/macro/pull/3564): Addressed merging consecutive deltas before this logic was shared.

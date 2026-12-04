@@ -8,7 +8,7 @@ paths:
   - "tooling/xtask/crates/xtask_paths/src/lib.rs"
   - "tooling/xtask/crates/xtask_paths/src/test.rs"
 severity: internal
-source: backfilled
+source: enriched
 ---
 
 # fix(xtask): discover repository root at runtime
@@ -17,15 +17,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+A cached xtask binary could fail when its build checkout path no longer existed.
 
 ## Root cause
 
-_not recorded_
+`xtask_paths` derived the root from the compile-time `CARGO_MANIFEST_DIR`.
 
 ## Fix
 
-This PR changes hakari to discover the cargo manifest path at runtime instead of compile time. There was previously an issue where the manifest path could become cached leading to failures because the binary is looking for a path that does not exist
+`tooling/xtask/crates/xtask_paths/src/lib.rs` finds the root by walking ancestors of the invocation directory, with the executable directory as a fallback. Packaged callers can still provide a root override.
 
 ## How it was found
 
@@ -33,8 +33,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+`tooling/xtask/crates/xtask_paths/src/test.rs` tests nested-directory discovery, typed paths, unsafe path syntax, and missing path errors.
 
 ## Prior art
 
-_not recorded_
+None found.

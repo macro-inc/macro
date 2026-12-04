@@ -8,7 +8,7 @@ paths:
   - "js/app/packages/core/util/currentBlockDocumentName.ts"
   - "js/app/packages/queries/history/history.ts"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(block): remove memos from reactive document name hooks
@@ -25,7 +25,7 @@ _not recorded_
 
 ## Fix
 
-_not recorded_
+Return plain accessors from `useBlockDocumentName` and `useBlockDocumentDownloadName` in `currentBlockDocumentName.ts`. Do the same for `useUpdatedDssItemName` in `history.ts` and return `undefined` while history loads.
 
 ## How it was found
 
@@ -33,8 +33,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

@@ -7,7 +7,7 @@ crates: []
 paths:
   - "js/app/packages/app/component/next-soup/soup-view/soup-view.tsx"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix: disable overscroll on soup-view lists
@@ -16,15 +16,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Clicks in the virtualized Soup list could wait for the overscroll bounce to finish.
 
 ## Root cause
 
-_not recorded_
+The virtualizer in `SoupList` in `soup-view.tsx` allowed overscroll.
 
 ## Fix
 
-Prevents the overscroll bounce on the virtualized soup list, so clicks register immediately instead of waiting for the bounce animation to finish.
+`SoupList` adds `overscroll-none` to the virtualizer class. The bounce no longer delays clicking a row.
 
 ## How it was found
 
@@ -32,8 +32,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

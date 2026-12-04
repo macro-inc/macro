@@ -11,7 +11,7 @@ paths:
   - "js/app/packages/notifications/tests/notification-preview.test.ts"
   - "js/app/vitest.config.ts"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(notifications): correctly resolve sender name for emails
@@ -20,15 +20,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Browser notifications for new email displayed the sender as “Someone.”
 
 ## Root cause
 
-_not recorded_
+The new-email extractor in `notifications/notification-preview.ts` used only the metadata sender. `DefaultUserNameResolver` and `NotificationRenderer` lacked an address fallback when display-name lookup returned no name.
 
 ## Fix
 
-Fixes browser notifications for new emails showing sender as "Someone".
+Prefer `senderId`, with the metadata sender as fallback. Update `notification-resolvers.ts` and `NotificationRenderer.tsx` to fall back to an address derived from the actor ID.
 
 ## How it was found
 
@@ -36,10 +36,8 @@ _not recorded_
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `js/app/packages/notifications/tests/notification-preview.test.ts`
+Add sender precedence and fallback tests in `notifications/tests/notification-preview.test.ts` and register the notifications test project in `js/app/vitest.config.ts`.
 
 ## Prior art
 
-_not recorded_
+None found.

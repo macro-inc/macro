@@ -10,7 +10,7 @@ paths:
   - "js/app/packages/lexical-core/utils/parsers.ts"
   - "js/app/packages/lexical-core/vitest.config.ts"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(lexical): add parser for m-links in plaintext
@@ -19,18 +19,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Notifications did not render unfurled links as readable plain text.
 
 ## Root cause
 
-_not recorded_
+In `lexical-core/utils/mentions.ts`, `markdownToPlainText` replaced mention tags without parsing `m-link` tags.
 
 ## Fix
 
-- add's support for parsing out m-links from plaintext lexical content
-
-
-Notifications now support unfurled links.
+Extract the mention parsers into `lexical-core/utils/parsers.ts` and add `parseLinks` for unfurled links. Run the link parser during Markdown-to-plain-text conversion.
 
 ## How it was found
 
@@ -38,10 +35,8 @@ _not recorded_
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `js/app/packages/lexical-core/tests/mentions.test.ts`
+Add parser tests in `lexical-core/tests/mentions.test.ts` for extracting mention fields and handling malformed or incomplete payloads.
 
 ## Prior art
 
-_not recorded_
+- [#285](https://github.com/macro-inc/macro/pull/285): Added mention-tag parsing to the same browser notification text conversion.

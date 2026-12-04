@@ -7,7 +7,7 @@ crates: []
 paths:
   - "docker/docker-compose.yml"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(local): list the auth network once for agent_harness_service
@@ -16,24 +16,28 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+The Rust CI test job failed for changes to `xtask_local` when a test parsed Docker
+Compose configuration.
 
 ## Root cause
 
-#8567 and #8638 each added `auth` to `agent_harness_service.networks` in `docker/docker-compose.yml`, leaving a duplicate map key. Strict YAML parsing rejects it, so `xtask_local`'s `slack_import_worker_is_opt_in` test fails and the Rust `test` job goes red for every PR that touches `xtask_local`.
+`docker/docker-compose.yml` listed `auth` twice in the agent harness service network
+map. Strict YAML parsing rejected the duplicate key.
 
 ## Fix
 
-Keep the first `auth` entry with its comment and drop the second copy (3 lines).
+The Compose file removes the duplicate network declaration. The surviving declaration
+still connects the harness to the auth network.
 
 ## How it was found
 
-_not recorded_
+The existing `slack_import_worker_is_opt_in` test exposed the strict YAML parse error.
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+- [#8567](https://github.com/macro-inc/macro/pull/8567): Adds one of the duplicate auth network declarations.
+- [#8638](https://github.com/macro-inc/macro/pull/8638): Adds the other auth network declaration.

@@ -11,7 +11,7 @@ paths:
   - "apps/web/src/features/crm/browser-test/archive/record-actions.browser.e2e.ts"
   - "docs/agent-guide/crm.md"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(crm): close record details when another split narrows the pane
@@ -20,16 +20,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+A company or person details panel could cover the record when another split narrowed the pane below 960 px.
 
 ## Root cause
 
-On a pane at least 960px wide, a company's or person's details panel opens beside the record. When another split then narrowed that pane below 960px, the panel stayed open as an overlay on top of the record. The split (non-floating) side panel already steps aside in a narrow pane and keeps its wide state for when there is room again.
+`SidePanelLayoutInner` kept a `besideWhenWide` panel open when its presentation changed from beside the record to an overlay.
 
 ## Fix
 
-- `SidePanel.Layout` panels with `besideWhenWide` watch whether their pane is wide enough to sit beside the content (the pane width comes from the resize zone's ResizeObserver). Going narrow while open closes the panel and marks it to reopen; going wide reopens a marked panel.
-- The wrapper that pads the content for a panel beside it now wraps only `besideWhenWide` panels, so every other side panel renders its content as before #9468 added it.
+`SidePanel.tsx` closes the panel when the pane becomes narrow and remembers whether it should reopen when width returns. A panel already closed in the wide layout stays closed.
 
 ## How it was found
 
@@ -37,10 +36,8 @@ _not recorded_
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `apps/web/src/features/crm/browser-test/archive/record-actions.browser.e2e.ts`
+`apps/web/src/features/crm/browser-test/archive/record-actions.browser.e2e.ts` covers the details panel through pane narrowing and widening.
 
 ## Prior art
 
-_not recorded_
+None found.

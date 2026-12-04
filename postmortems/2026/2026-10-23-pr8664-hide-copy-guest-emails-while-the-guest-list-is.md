@@ -10,7 +10,7 @@ paths:
   - "apps/web/src/features/calendar-view/components/EventGuests.tsx"
   - "docs/agent-guide/calendar.md"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(calendar): hide Copy guest emails while the guest list is hidden
@@ -19,17 +19,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Copy guest emails could offer to copy an incomplete event guest list when the organizer hid the list.
 
 ## Root cause
 
-When the organizer hides the guest list, Google gives a guest's copy only the guests the viewer may see, so Copy guest emails in event details would copy an incomplete list as if it were everyone's. #8633 already hides it when the viewer is the only one listed, which is what dev showed on October 23. A copy that also lists the organizer would still have offered it. Gab decided, by parity with Email guests hiding itself when there is nobody else to write to, to hide Copy guest emails while the guest list is hidden.
+`EventGuestActions` checked whether another guest was present without checking whether the event exposed the full guest list.
 
 ## Fix
 
-- `EventGuestActions` (`features/calendar-view/components/EventGuests.tsx`) hides Copy guest emails while `guestListHidden` holds (a guest on their own copy whose organizer turned See guest list off; from #8643). It applies on the desktop popover and the phone drawer, which share the component.
-- Email guests keeps its own rule: it shows whenever the copy lists someone besides the viewer, so a guest can still write to an organizer the copy lists.
-- `docs/agent-guide/calendar.md` says so.
+Gate the copy action in `EventGuests.tsx` on guest-list visibility as well as the available addresses. Hidden lists do not expose the action.
 
 ## How it was found
 
@@ -37,10 +35,8 @@ _not recorded_
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `apps/web/src/features/calendar-view/components/EventGuests.test.tsx`
+Added coverage in `EventGuests.test.tsx`.
 
 ## Prior art
 
-_not recorded_
+- [#8633](https://github.com/macro-inc/macro/pull/8633): Hid guest actions when the viewer was the only guest in the returned list.

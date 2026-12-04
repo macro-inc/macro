@@ -13,7 +13,7 @@ paths:
   - "js/app/packages/macro-entity/src/queries/search.ts"
   - "js/app/packages/macro-entity/src/types/search.ts"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix: channel open jitters due to unstable location
@@ -22,15 +22,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Opening a channel at a message from Soup could cause the viewport to jitter.
 
 ## Root cause
 
-_not recorded_
+In `UnifiedListView.tsx`, the channel opened before the selected message location was sent through the block handle. In `MessageList.tsx`, `scrollToBottomOrTarget` also ran through a debounce.
 
 ## Fix
 
-this is slightly better, still not perfect because it's difficult to time well with the preview image size loading + the thread layout calculation but works decently
+Soup now passes the message and thread as block props at creation. `Channel.tsx` gives that target priority over the URL, and `MessageList.tsx` removes the debounce from the scroll helper and makes the list ref reactive.
 
 ## How it was found
 
@@ -38,8 +38,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+- [#533](https://github.com/macro-inc/macro/pull/533): Added initial channel targets from URL parameters.

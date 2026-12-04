@@ -7,7 +7,7 @@ crates: []
 paths:
   - "js/app/packages/app/component/next-soup/soup-view/soup-view.tsx"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(soup): clear stale group-by when switching views within a split
@@ -16,15 +16,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Switching from Inbox to Tasks and back within a split could leave the Inbox grouped using the Tasks setting.
 
 ## Root cause
 
-_not recorded_
+In `soup-view.tsx`, a duplicate view disabled persistence, and the fallback reset the split's shared grouping only if `initialGroupBy` was truthy.
 
 ## Fix
 
-A split's soup state is shared across every view rendered in it, so when a split went inbox → tasks → inbox the returning inbox view kept the tasks view's `activeGroupId` because the duplicate-view check disabled persistence and the else branch only reset grouping when `initialGroupBy` was truthy. Reset grouping unconditionally in that branch.
+The fallback now resets the active grouping even when the view's initial grouping is undefined. It also clears the previous collapse state in the same batch.
 
 ## How it was found
 
@@ -32,8 +32,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

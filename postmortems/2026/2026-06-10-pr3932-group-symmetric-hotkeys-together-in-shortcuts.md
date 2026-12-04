@@ -7,7 +7,7 @@ crates: []
 paths:
   - "js/app/packages/app/component/settings/Shortcuts.tsx"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix: group symmetric hotkeys together in shortcuts panel
@@ -16,15 +16,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Related shortcuts appeared apart in the Splits and Unified List settings sections.
 
 ## Root cause
 
-_not recorded_
+The arrays in `app/component/settings/Shortcuts.tsx` displayed paired actions in separated positions.
 
 ## Fix
 
-Reorder the Splits and Unified List shortcut sections so paired hotkeys sit adjacent to each other (e.g. go back/go forward in current split, focus split left/right, move up/down, select up/down, collapse/expand).
+The arrays place paired actions next to each other. The reordered entries include backward and forward navigation, left and right focus, and vertical selection.
 
 ## How it was found
 
@@ -32,8 +32,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

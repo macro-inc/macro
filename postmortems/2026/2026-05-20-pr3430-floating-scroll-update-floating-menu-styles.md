@@ -10,7 +10,7 @@ paths:
   - "js/app/packages/block-md/component/MarkdownPopup.tsx"
   - "js/app/packages/core/component/GeneralizedPopup/Popup.tsx"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(md): floating scroll, update floating menu styles
@@ -27,7 +27,7 @@ _not recorded_
 
 ## Fix
 
-_not recorded_
+`Block.tsx` moves the Markdown portal scope into an inner wrapper inside `Scroll`. `FormatTools.tsx`, `MarkdownPopup.tsx`, and `GeneralizedPopup/Popup.tsx` update the floating controls and menu styling.
 
 ## How it was found
 
@@ -35,8 +35,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+- [#2990](https://github.com/macro-inc/macro/pull/2990): Updated the styling and layer depth of floating menus.

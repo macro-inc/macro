@@ -11,7 +11,7 @@ paths:
   - "apps/web/src/features/block-md/component/InlineTaskProperties.test.tsx"
   - "apps/web/src/features/block-md/component/InlineTaskProperties.tsx"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(tasks): unlink both dates from the dates pill
@@ -20,17 +20,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Unlink on a task's date range cleared only the due date, and a start-only pill offered no Unlink action.
 
 ## Root cause
 
-_not recorded_
+`InlinePropertyValue` used only the Due Date property to determine whether Unlink was available and what to clear.
 
 ## Fix
 
-Unlink on a task's dates pill now clears what the pill shows: the start and the due date in one step, as Clear both does in the picker. It is offered whenever either date is set. Before, it cleared only the due date (a range pill turned into "Nov 23 →") and was hidden on a pill showing only a start, so a start could not be cleared from the pill.
-
-The pill belongs to the Due Date property, so `InlinePropertyValue` takes an optional `unlink` that says when Unlink is offered and what it clears. The task's title pills pass it for the dates pill while start dates are on. With the flag off, and for every other pill, Unlink is unchanged. The project header pill and the composer pill offer no Unlink, so nothing changes there.
+Give `InlinePropertyValue.tsx` an optional unlink callback and availability check. Use it in `InlineTaskProperties.tsx` to clear both task dates through the dates pill.
 
 ## How it was found
 
@@ -38,11 +36,8 @@ _not recorded_
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `apps/web/src/features/block-md/component/InlinePropertyValue.test.tsx`
-- `apps/web/src/features/block-md/component/InlineTaskProperties.test.tsx`
+`InlinePropertyValue.test.tsx` and `InlineTaskProperties.test.tsx` cover custom clearing, a date range, and a start-only pill.
 
 ## Prior art
 
-_not recorded_
+None found.

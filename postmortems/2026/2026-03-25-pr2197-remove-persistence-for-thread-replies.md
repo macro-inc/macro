@@ -8,7 +8,7 @@ paths:
   - "js/app/packages/queries/client.ts"
   - "js/app/packages/queries/persistence-scopes.ts"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(new-channels): remove persistence for thread-replies
@@ -25,7 +25,7 @@ _not recorded_
 
 ## Fix
 
-_not recorded_
+Removed thread replies, attachments, and participants from the persisted channel query prefixes in `queries/persistence-scopes.ts`. Removed the old whole-cache database cleanup from `queries/client.ts`.
 
 ## How it was found
 
@@ -33,8 +33,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

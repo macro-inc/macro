@@ -7,7 +7,7 @@ crates: []
 paths:
   - "rust/cloud-storage/opensearch_client/src/search/builder.rs"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix: remove collapse on name/name_content search
@@ -16,15 +16,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Name and combined name/content searches used result collapsing even when it was disabled.
 
 ## Root cause
 
-_not recorded_
+In `opensearch_client/src/search/builder.rs`, the collapse predicate was true for `SearchOn::Name` and `SearchOn::NameContent` regardless of `self.collapse`.
 
 ## Fix
 
-_not recorded_
+The builder now uses only `self.collapse` when deciding whether to emit a collapse clause. Name-based searches follow the same explicit setting as other search modes.
 
 ## How it was found
 
@@ -32,8 +32,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

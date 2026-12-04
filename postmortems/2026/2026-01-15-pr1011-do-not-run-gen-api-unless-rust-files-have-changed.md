@@ -7,7 +7,7 @@ crates: []
 paths:
   - ".github/workflows/web-app-check-main.yml"
 severity: ci
-source: backfilled
+source: enriched
 ---
 
 # fix(ci): do not run gen-api unless rust files have changed
@@ -16,15 +16,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+The web app CI job regenerated API types for every PR, including changes outside the Rust backend. The PR body records that generation took about ten minutes per run.
 
 ## Root cause
 
-_not recorded_
+`.github/workflows/web-app-check-main.yml` ran the generation step without a Rust source path check.
 
 ## Fix
 
-We currently run gen-api for every web-app PR even though this only changes if you are updating rust/cloud-storage files. This will save ~ 10 minutes per run as that is how long generating api types takes.
+The path filter exposes `api_changed` for changes that match `rust/cloud-storage/**/*.rs`. The workflow runs API generation only when that output is true.
 
 ## How it was found
 
@@ -32,8 +32,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

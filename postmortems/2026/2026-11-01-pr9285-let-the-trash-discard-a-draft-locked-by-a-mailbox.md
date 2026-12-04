@@ -15,7 +15,7 @@ paths:
   - "apps/web/src/features/email-message/core/message-operation.ts"
   - "docs/agent-guide/email.md"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(email-compose): let the trash discard a draft locked by a mailbox conflict
@@ -24,28 +24,20 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+The trash icon and discard shortcut did nothing in the new-email composer when a draft
+was locked by a mailbox conflict or an unconfirmed attachment write.
 
 ## Root cause
 
-Clicking the trash icon in the new-email composer did nothing on a draft whose mailbox write needs a decision. The common case is an Outlook draft with an attachment that the server marks as conflicting with the mailbox copy. Delete in the thread's … menu still worked.
-
-That state locks the composer, and the lock also covered discard. The trash button and Cmd+Shift+D were disabled, and the discard itself returned early, so nothing happened. The server already deletes such a draft: `delete_draft_message` refuses only while a worker holds the draft, once delivery has started, after an unknown send, or with an active send attempt.
+The composer used the editing and persistence gate for discard, even for draft operation
+states the server could delete.
 
 ## Fix
 
-Editing stays locked. Discard gets its own gate:
-
-```
-operation                         editing   discard (before → after)
-CONFLICT (draft conflict)         locked    locked → allowed
-UNCERTAIN (creation/attachment)   locked    locked → allowed
-UNCERTAIN (send unknown)          locked    locked
-SUBMITTING / CONFIRMING           locked    locked
-FAILED (send rejected)            locked    locked
-CANCELLED (access revoked)        locked    locked
-needs reload after "Use mailbox"  locked    locked
-```
+`apps/web/src/features/email-message/core/message-operation.ts` adds
+`operationBlocksDiscard`. The new-email composer, toolbar, and hotkeys use the separate
+discard gate while retaining edit restrictions and blocking discard during unresolved
+delivery.
 
 ## How it was found
 
@@ -53,10 +45,10 @@ _not recorded_
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `apps/web/src/features/email-compose/primitives/compose-persistence.test.ts`
+`apps/web/src/features/email-compose/primitives/compose-persistence.test.ts` checks
+discard for draft conflicts and unconfirmed attachment writes alongside blocked delivery
+states.
 
 ## Prior art
 
-_not recorded_
+None found.

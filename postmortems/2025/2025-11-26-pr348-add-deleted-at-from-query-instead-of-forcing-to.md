@@ -7,7 +7,7 @@ crates: []
 paths:
   - "rust/cloud-storage/macro_db_client/src/history/mod.rs"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(document_storage_service): add deleted_at from query instead of forcing to None
@@ -16,15 +16,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+User history returned an empty deletion timestamp for items that had been deleted.
 
 ## Root cause
 
-_not recorded_
+In `macro_db_client/src/history/mod.rs`, `get_user_history` hardcoded `None` in three result mappings after the query stopped excluding deleted items.
 
 ## Fix
 
-We used to filter out items with `"deletedAt" IS NOT NULL`. So we forced deletedAt to be None in the response objects. At some point that was removed so we need to expose the deletedAt value properly.
+Use each row's `deleted_at` in all three mappings. The history response now carries the deletion state returned by the query.
 
 ## How it was found
 
@@ -32,8 +32,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

@@ -8,7 +8,7 @@ crates:
 paths:
   - "apps/web/src/features/next-soup/soup-view/views/companies/CompanyKanban.tsx"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(crm): keep board drag-and-drop working while searching
@@ -17,20 +17,20 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Searching the Customers board could move matches out of their real stage columns and
+make drag-and-drop appear to do nothing.
 
 ## Root cause
 
-_not recorded_
+Search rows omitted CRM properties and bypassed the normalized Soup cache where the
+stage-save mutation applied optimistic updates.
 
 ## Fix
 
-On the CRM Companies board, dragging cards between stage columns stopped working whenever the search bar was used to narrow the results — drops silently did nothing, and matches lost their stage grouping.
-
-Two root causes, both stemming from how search feeds the board:
-
-1. **Search results carry no CRM properties.** The search-service company mapper builds `crm_company` entities without `properties`, so `resolveStage` resolved every match to "No stage" — cards lost their real columns, and closed-stage drag gating couldn't apply.
-2. **Search rows bypass the normalized soup cache** (`meta: { normalize: false }`). The stage-save mutation's optimistic update writes through the normalized cache, so a drop never reached the rendered search rows — the card just stayed put.
+`apps/web/src/features/next-soup/soup-view/views/companies/CompanyKanban.tsx` reads
+available stage properties from the normalized cache and keeps an immediate stage
+override for each dropped card. It clears an override after source state catches up and
+rolls back only the matching failed drop.
 
 ## How it was found
 
@@ -38,8 +38,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

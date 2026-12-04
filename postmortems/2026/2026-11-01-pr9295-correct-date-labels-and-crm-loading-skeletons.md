@@ -12,7 +12,7 @@ paths:
   - "apps/web/src/lib/queries/soup/grouped/api.ts"
   - "apps/web/src/lib/queries/soup/grouped/mail-date-groups.ts"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(views): correct date labels and crm loading skeletons
@@ -21,20 +21,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Date-grouped lists showed internal keys in headers. CRM loading rows also differed from the loaded compact rows.
 
 ## Root cause
 
-Date-grouped views displayed internal snake_case keys instead of readable
-section headings. CRM loading placeholders used oversized avatars and dense,
-two-line rows that did not match the loaded lists.
+Groups did not consistently resolve server keys through display metadata, and the CRM skeleton used large avatars and two-line rows.
 
 ## Fix
 
-- Resolve date-group labels and display order through shared bucket metadata.
-- Reuse the same metadata for cached Mail grouping.
-- Match CRM list placeholders to compact rows with small icons, varied title
-  widths, and responsive metadata columns.
+`lib/queries/soup/grouped/api.ts` shares `DATE_GROUP_BUCKETS` for labels and order, including cached Mail. `features/crm/components/list-state.tsx` uses compact single-line skeleton rows with responsive columns.
 
 ## How it was found
 
@@ -42,8 +37,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

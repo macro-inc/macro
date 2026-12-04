@@ -10,7 +10,7 @@ paths:
   - "apps/web/src/features/next-soup/utils.test.ts"
   - "apps/web/src/features/next-soup/utils.ts"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(calendar): select the reminded instance when opening a calendar notification
@@ -19,15 +19,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Opening a recurring event reminder in Inbox could show the wrong calendar day and select no occurrence.
 
 ## Root cause
 
-_not recorded_
+`inbox-preview-navigation.ts` wrote the row's series time into the URL instead of resolving the reminder's occurrence time.
 
 ## Fix
 
-Opening a reminder for a recurring event from the Inbox wrote the row's own time (the series' first instance) into the preview URL instead of the reminder's instance time, so the calendar looked for the occurrence in the wrong day and selected nothing. The Inbox preview route now resolves the time the same way the calendar focus target does, preferring the reminder's instance.
+Inbox preview navigation calls `calendarEventTimeForEntity` from `next-soup/utils.ts`. The shared resolver prefers the reminder's instance for both routing and calendar focus.
 
 ## How it was found
 
@@ -35,10 +35,8 @@ _not recorded_
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `apps/web/src/features/next-soup/utils.test.ts`
+`apps/web/src/features/next-soup/utils.test.ts` checks that the reminder's occurrence survives round-tripping through the Inbox preview route.
 
 ## Prior art
 
-_not recorded_
+None found.

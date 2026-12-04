@@ -7,7 +7,7 @@ crates: []
 paths:
   - "js/app/packages/channel/Call/CallContext.tsx"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(call): improve mic noise suppression
@@ -16,19 +16,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Call users could hear muddy audio or lose microphone noise suppression when the Krisp processor was unavailable.
 
 ## Root cause
 
-_not recorded_
+In `CallContext.tsx`, native capture processing was not consistently available as fallback, and track changes could leave stale or duplicate Krisp processors.
 
 ## Fix
 
-What changed:
- - Re-enabled native browser noiseSuppression + voiceIsolation as a fallback when Krisp is unsupported or fails to attach.
- - Applies the same mic capture options on join, unmute, and mic device switch.
- - Avoids stale/double Krisp processors and properly awaits/destroys them.
- - Switched Krisp quality from high to medium to reduce CPU overload / muddy audio while still using Krisp when available.
+Share microphone capture options across join, unmute, and device changes, and use native suppression and voice isolation as fallback. Await processor and track cleanup and use the medium Krisp quality setting.
 
 ## How it was found
 
@@ -36,8 +32,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+- [#2553](https://github.com/macro-inc/macro/pull/2553): Earlier fix for preserving noise suppression across microphone changes.

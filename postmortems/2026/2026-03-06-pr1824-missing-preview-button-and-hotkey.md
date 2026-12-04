@@ -7,7 +7,7 @@ crates: []
 paths:
   - "js/app/packages/app/component/next-soup/soup-view/soup-view.tsx"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(soup): Missing preview button and hotkey
@@ -16,15 +16,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+The list view had no preview button or Space shortcut.
 
 ## Root cause
 
-_not recorded_
+In `soup-view.tsx`, the split header did not expose a preview action, and the view did not register the corresponding hotkey.
 
 ## Fix
 
-_not recorded_
+Add a Preview button to `SplitHeaderRight` and register the Space hotkey. Route both through the same preview toggle.
 
 ## How it was found
 
@@ -32,8 +32,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

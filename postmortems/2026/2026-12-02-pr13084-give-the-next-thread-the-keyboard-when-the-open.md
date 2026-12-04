@@ -9,7 +9,7 @@ paths:
   - "apps/web/src/features/email-view/use-email-detail-list-navigation.test.ts"
   - "apps/web/src/features/email-view/use-email-detail-list-navigation.ts"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(mail): give the next thread the keyboard when the open one moves on
@@ -18,15 +18,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Advancing from a focused thread in Mail's reading pane could leave the next thread without keyboard focus.
 
 ## Root cause
 
-_not recorded_
+The list navigation replaced the thread and updated row focus without requesting focus for the new reader.
 
 ## Fix
 
-Beside Mail's reading pane, marking the open thread done from inside it (its Mark done button or E), stepping with j/k, or saving its own Remind me opens the next thread in place of the open one. The open thread's view held the keyboard and is replaced, so focus fell to the page and the arrows, E and Undo did nothing until a click. The thread's navigation (`use-email-detail-list-navigation.ts`) now asks the pane to focus the thread it opens, through the same `requestFocus` that opening a row from the list uses. It asks only when the pane accepted the thread and the reader still had the keyboard (or nothing else had it), so a step that waits, like Send and mark done or a page still loading, never pulls the keyboard back from somewhere the person moved to. Full-width threads are unchanged.
+In `use-email-detail-list-navigation.ts`, a successful replacement requests focus for the next thread when the active reader still owns the keyboard. Focus that moved to another split stays there.
 
 ## How it was found
 
@@ -34,10 +34,8 @@ _not recorded_
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `apps/web/src/features/email-view/use-email-detail-list-navigation.test.ts`
+`use-email-detail-list-navigation.test.ts` covers keeping focus in the reader and yielding when another split took it.
 
 ## Prior art
 
-_not recorded_
+None found.

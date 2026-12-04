@@ -13,7 +13,7 @@ paths:
   - "apps/web/src/features/block-spreadsheet/views/SpreadsheetEditor.tsx"
   - "docs/agent-guide/documents.md"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(spreadsheet): compact channel-style find bar in top-right
@@ -22,17 +22,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+The spreadsheet find dialog covered the sheet, and Cmd/Ctrl+F could open browser find from certain controls.
 
 ## Root cause
 
-The spreadsheet find/replace dialog was a large centered modal that blocked the sheet. Search should stay out of the way like channel find, and only grow when the user needs replace. Cmd/Ctrl+F must open the sheet find bar and never the browser find dialog.
+The find UI was a centered modal, and formula or toolbar inputs could stop the shortcut before the editor handled it.
 
 ## Fix
 
-Desktop and mobile use a floating find bar in the top-right (`absolute top-2 right-3`), matching channel find layout and styling. By default it is compact: magnifying glass, query, match count, prev/next, optional replace toggle, and close. Expanding replace reveals the replacement field, Replace / All actions, and match options (case, entire cell, formulas).
-
-Cmd/Ctrl+F is handled in the capture phase on the spreadsheet editor so formula-bar and toolbar inputs that `stopPropagation` cannot fall through to the browser. The find bar itself also `preventDefault`s the shortcut and re-selects the query.
+`SpreadsheetDialogs.tsx` renders a compact floating find bar with optional replace controls. The spreadsheet catches the shortcut in the capture phase and prevents browser find.
 
 ## How it was found
 
@@ -40,12 +38,8 @@ _not recorded_
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `apps/web/src/features/block-spreadsheet/browser-test/spreadsheet.browser.e2e.ts`
-- `apps/web/src/features/block-spreadsheet/browser-test/spreadsheet.mobile.e2e.ts`
-- `apps/web/src/features/block-spreadsheet/components/SpreadsheetWorkbookDialogs.test.tsx`
+`apps/web/src/features/block-spreadsheet/components/SpreadsheetWorkbookDialogs.test.tsx` adds find-bar coverage. Desktop and mobile spreadsheet browser tests follow the new UI.
 
 ## Prior art
 
-_not recorded_
+None found.

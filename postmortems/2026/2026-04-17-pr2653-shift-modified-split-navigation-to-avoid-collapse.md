@@ -14,7 +14,7 @@ paths:
   - "js/app/packages/app/component/split-layout/components/SplitPanel.tsx"
   - "js/app/packages/app/component/split-layout/registerSplitHotkeys.ts"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(hotkeys): shift-modified split navigation to avoid collapse/expand conflict
@@ -23,25 +23,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+The split navigation shortcuts conflicted with list expand and collapse. Shift+Escape could also fail to open Spotlight.
 
 ## Root cause
 
-_not recorded_
+Split focus and list expansion reused the same unmodified keys. The Spotlight condition captured `globalSplitManager()` before the manager was available.
 
 ## Fix
 
-- Split navigation: h/l collided with list collapse/expand, so split focus moved to shift+H/shift+L and shift+←/shift+→.
-  - Close split hotkey: temporarily swapped from cmd+esc → opt+esc to work around your Karabiner-level interception.
-  - Preview panel enter/exit: removed. Bare h/l/arrows are now purely collapse/expand, and the unused previewPanelRef plumbing was deleted.
-  - Spotlight fix: shift+esc now actually fires — globalSplitManager() was being captured eagerly (as undefined) at panel-render time; moved the call into the
-  condition closure.
-  - AI chat "Background" hint: only highlights when that specific chat input has focus, so cmd-anything elsewhere no longer flashes the hint. Listeners are
-  properly cleaned up.
-  - Sidebar "New Split" label: shows \ instead of ⌘\.
-  - Shortcuts settings panel rework: sections trimmed to Core / Unified List / Splits (dropped stale Filtering + Miscellaneous), defunct entries removed (filter
-   hotkeys, escape-closes-split, cmd+/), descriptions corrected (enter = open in current split, added shift+enter, click/shift-click, cmd+j renamed to "Focus AI
-   chat"), inline g → i Kbd example added, spacing tightened.
+The split shortcuts use Shift-modified navigation keys, while `use-soup-navigation-hotkeys.ts` leaves unmodified keys for list expansion and collapse. The Spotlight condition reads the split manager when evaluated. `SoupChatInput.tsx` also gates its background hint on focus, and `Shortcuts.tsx` updates the listed commands.
 
 ## How it was found
 
@@ -49,8 +39,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

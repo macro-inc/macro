@@ -12,7 +12,7 @@ paths:
   - "js/app/packages/block-email/component/MobileEmailComposeDrawer.tsx"
   - "js/app/packages/core/component/RecipientSelector.tsx"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(email/mobile): fix layering, height and focus issues for mobile email drawer
@@ -21,17 +21,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+The mobile email composer had layering, height, and focus problems.
 
 ## Root cause
 
-_not recorded_
+The general drawer used a fixed maximum height, while the compose drawer calculated its own snap height. Some compose overlays used the default portal scope.
 
 ## Fix
 
-- **[wip]**
-- **fmt**
-- **get rid of dropdowns and improve styles**
+`MobileDrawer.tsx` accepts viewport-relative maximum and target heights and accounts for the keyboard. `MobileEmailComposeDrawer.tsx` uses the shared drawer and focus scrolling, and `BaseInput.tsx` and `FromInboxSelector.tsx` support local compose overlays.
 
 ## How it was found
 
@@ -39,8 +37,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

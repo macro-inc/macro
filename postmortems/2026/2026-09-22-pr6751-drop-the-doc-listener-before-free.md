@@ -9,7 +9,7 @@ paths:
   - "packages/loro-mirror/src/core/mirror.ts"
   - "packages/loro-mirror/tests/core/mirror-dispose.test.ts"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(loro-mirror): drop the doc listener before free
@@ -18,31 +18,24 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Opening or leaving a document could throw an uncaught “null pointer passed to rust” error.
 
 ## Root cause
 
-_not recorded_
+In `packages/loro-mirror/src/core/mirror.ts`, `Mirror.dispose` left the root document subscription active. Freeing a document with a pending transaction flushed the callback, which called `toJSON` through the freed wrapper.
 
 ## Fix
 
-Opening or leaving a document could throw an uncaught `null pointer passed to rust` from `loro_wasm_bg.js`. The stack frame is wasm-bindgen's throw helper (`__wbindgen_throw`); the failure is a `LoroDoc` method running after `free()` has already zeroed the JavaScript wrapper.
-
-`LoroDoc.free()` drops the Rust doc, and `Drop` commits any open transaction and flushes subscribers. The mirror subscribed with `doc.subscribe` and never unsubscribed. `dispose()` only removed per-container listeners, then `LoroManager.dispose()` and `reset()` called `doc.free()`. With an uncommitted edit still open (a selection update that calls `getOrCreateContainer`, or `setState` throwing before `commit`), that flush invokes `handleLoroEvent`, which calls `doc.toJSON()` on the zeroed wrapper. Loro catches the exception inside `callPendingEvents` and rethrows it on a microtask, so it shows up as an uncaught error rather than at the `free()` call site.
-
-`Mirror.dispose()` now marks the mirror disposed, drops the root doc subscription, and ignores a callback that was already queued. `LoroManager` already disposes the mirror before freeing the doc, on both unmount and sync reset.
+Store and remove the root subscription during disposal, before the document is freed. Mark the mirror disposed so an already queued callback also exits.
 
 ## How it was found
 
-_not recorded_
+The uncaught exception pointed to the generated Loro WASM throw helper.
 
 ## Prevention
 
-- [x] `bunx vitest run tests/core/mirror-dispose.test.ts` in `packages/loro-mirror` (leaves an uncommitted edit, disposes, frees, expects no unhandled rejection)
-- [x] The same test fails with `null pointer passed to rust` if the unsubscribe is removed
-- [ ] Open a document, type, then navigate away, and confirm the console stays clear of `null pointer passed to rust`
-- [ ] Trigger a sync reset on a document with a pending local edit and confirm the same
+Add `packages/loro-mirror/tests/core/mirror-dispose.test.ts` covering disposal and freeing with a pending transaction.
 
 ## Prior art
 
-_not recorded_
+None found.

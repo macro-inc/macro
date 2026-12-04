@@ -10,7 +10,7 @@ paths:
   - "apps/web/src/features/passwords/views/vault-view.tsx"
   - "docs/agent-guide/passwords.md"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(passwords): use standard loading skeletons
@@ -19,16 +19,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+The Passwords view showed plain loading text while team and item data loaded.
 
 ## Root cause
 
-Passwords showed plain loading text while team and item data loaded.
+_not recorded_
 
 ## Fix
 
-- Reuse the shared view and list skeletons with existing shell sizing and localized status labels.
-- Preserve the existing loading gates, errors, empty states, and draft behavior.
+Use the shared view and list skeletons while keeping the existing view dimensions and localized status labels. Preserve loading gates and draft handling as described in the PR body.
 
 ## How it was found
 
@@ -40,4 +39,4 @@ _not recorded_
 
 ## Prior art
 
-_not recorded_
+None found.

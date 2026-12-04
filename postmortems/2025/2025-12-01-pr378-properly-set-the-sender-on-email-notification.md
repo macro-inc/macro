@@ -8,7 +8,7 @@ paths:
   - "rust/cloud-storage/email_service/src/pubsub/webhook/operations/upsert_message.rs"
   - "rust/cloud-storage/macro_user_id/src/user_id.rs"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(email): properly set the sender on email notification
@@ -17,17 +17,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Email notifications identified the mailbox owner as the sender.
 
 ## Root cause
 
-_not recorded_
+In `send_notifications`, `sender_id` came from `link.macro_id` even though the sender label came from the message's sender contact.
 
 ## Fix
 
-The notification `sender_id` on `new_email` notifications was being set to the id of the email link not to the person who sent the email.
-
-Further along in the notification pipeline we filter out `sender_id` from the list of notification recipients. Since normally we wouldn't want the "sender" of a notification to receive their own notification.
+`send_notifications` uses the same sender contact for the display label and sender ID. The new `MacroUserIdStr::try_from_email` in `rust/cloud-storage/macro_user_id/src/user_id.rs` converts the contact's address, and the notification omits the sender ID if the contact is absent or conversion fails.
 
 ## How it was found
 
@@ -35,8 +33,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

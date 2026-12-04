@@ -7,7 +7,7 @@ crates: []
 paths:
   - "js/app/packages/app/component/split-layout/componentRegistry.tsx"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix: old unified list component route should redirect to inbox
@@ -16,15 +16,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Opening the old unified-list route still rendered a Unified list view.
 
 ## Root cause
 
-_not recorded_
+`componentRegistry.tsx` mapped the legacy `unified-list` component ID directly to `SoupView`.
 
 ## Fix
 
-_not recorded_
+`js/app/packages/app/component/split-layout/componentRegistry.tsx` registers `RedirectSplit` for the legacy ID. On mount it replaces that split's content with the Inbox component.
 
 ## How it was found
 
@@ -32,8 +32,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

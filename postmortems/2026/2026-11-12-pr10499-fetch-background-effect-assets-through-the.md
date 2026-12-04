@@ -9,7 +9,7 @@ paths:
   - "apps/web/src/lib/core/util/platformFetch.test.ts"
   - "apps/web/src/lib/core/util/platformFetch.ts"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(calls): fetch background effect assets through the desktop webview
@@ -18,20 +18,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Call blur and image backgrounds could fail to activate in the desktop app.
 
 ## Root cause
 
-In the desktop app, call background blur and image backgrounds never turned on. The app routes cross-origin `fetch` calls through the native HTTP client, and that client's scope does not allow jsDelivr or Google Cloud Storage. `@livekit/track-processors` loads MediaPipe's WASM and its segmentation model from those two hosts, so the processor failed to start and the selection quietly reverted.
+Native HTTP scope excluded the hosts serving the MediaPipe WASM and segmentation model, preventing the background processor from starting.
 
 ## Fix
 
-- Send `cdn.jsdelivr.net` and `storage.googleapis.com` requests through the webview's fetch, like other third-party hosts that allow any origin.
-- Add tests that the MediaPipe asset URLs stay on the webview transport.
-
-MACRO-01a1d0d3-9f1f-7cef-b674-35fcf0727895
-
-Macro agent session: https://macro.com/app/agent/b82f6f59-9415-5c68-bac3-3497b5bb1bf7
+`platformFetch.ts` routes requests to those asset hosts through the webview. This allows the processor to load its cross-origin dependencies.
 
 ## How it was found
 
@@ -39,10 +34,8 @@ _not recorded_
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `apps/web/src/lib/core/util/platformFetch.test.ts`
+`apps/web/src/lib/core/util/platformFetch.test.ts` checks that both asset requests use webview fetch.
 
 ## Prior art
 
-_not recorded_
+- [#9506](https://github.com/macro-inc/macro/pull/9506): previously changed network transport routing in the native app.

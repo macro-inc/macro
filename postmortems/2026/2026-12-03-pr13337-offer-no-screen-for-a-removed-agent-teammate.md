@@ -10,7 +10,7 @@ paths:
   - "apps/web/src/features/agent-screen/core/watchable-harness.ts"
   - "apps/web/src/features/agent-screen/screen-user-action.ts"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(agent-screen): offer no Screen for a removed agent teammate
@@ -19,15 +19,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+A removed agent's DM header and member card could still offer its screen.
 
 ## Root cause
 
-A removed agent teammate's DM header still offered **Screen**, though its computer goes with it.
+The screen action chose a harness without filtering deactivated agent accounts.
 
 ## Fix
 
-The decision of which computer to offer moves into a pure function, `watchableHarnessId` (`features/agent-screen/core/watchable-harness.ts`, with a unit test). It offers none for an agent whose account is deactivated, as a removed teammate's is. That hides Screen in the DM header and View screen on the member card alike.
+`screen-user-action.ts` uses `watchableHarnessId` in `features/agent-screen/core/watchable-harness.ts`. The shared decision hides the screen action for a deactivated agent.
 
 ## How it was found
 
@@ -35,10 +35,8 @@ _not recorded_
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `apps/web/src/features/agent-screen/core/watchable-harness.test.ts`
+`watchable-harness.test.ts` covers screen eligibility for active and removed agents.
 
 ## Prior art
 
-_not recorded_
+None found.

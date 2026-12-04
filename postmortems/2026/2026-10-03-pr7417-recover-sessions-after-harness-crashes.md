@@ -34,7 +34,7 @@ paths:
   - "docs/AGENT_GUIDE/ai-chat.md"
   - "services/agent_harness_service/src/main.rs"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(databases): recover sessions after harness crashes
@@ -43,27 +43,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+A crashed harness replica could leave an agent session showing Working indefinitely, including after reopening it.
 
 ## Root cause
 
-_not recorded_
+An expired harness owner could leave its session and turn state active without a disconnect event in the authoritative log.
 
 ## Fix
 
-A crashed harness replica could leave its session showing Working indefinitely, even after reopening it. A bounded recovery sweep now revokes expired ownership, appends the existing Disconnected event, and projects the terminal turn state without replaying prompts or SQL.
-
-Recovery locks and rechecks the holder heartbeat and exact ownership fence, preserving live or newly claimed sessions and making concurrent sweeps idempotent. Session-log timestamps remain ordered across batched writes and a successor's first event. Viewers reload the authoritative log after recovery and buffer incoming events during that read, so a delayed recovery notification cannot disconnect a newly resumed session. Transient read failures get three bounded retries while live events continue; access failures and released sessions do not retry.
-
-Validation:
-- 345 agent_session tests, including heartbeat/takeover races, concurrent recovery, transcript preservation, bounded batches, and successor log ordering.
-- 35 agent_harness_service tests.
-- Workspace SQLx preparation with all features and test queries against an isolated local database.
-- 37 AgentSession frontend tests, full frontend TypeScript check, and import-cycle check.
-- Real Chromium with the real fold WASM worker and mocked harness transport: a failed first refresh retries and closes Working; a successor AcpReady arriving during refresh remains active.
-- just check and offline clippy for agent_session/agent_harness_service libraries and binaries with warnings denied.
-
-The hexagonal boundary is preserved: recovery policy lives in the session domain, PostgreSQL implements atomic persistence through its port, and the harness composition root schedules the bounded sweep. Existing authorized realtime audience resolution remains in use.
+The recovery sweep locks and rechecks the expired heartbeat and ownership fence before appending a disconnect event. `AgentSession.ts` reloads the log while buffering live events and retries transient read failures with bounded delays.
 
 ## How it was found
 
@@ -71,10 +59,8 @@ _not recorded_
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `apps/web/src/lib/core/agent-session/AgentSession.test.ts`
+`crates/agent_session/src/outbound/postgres/test/recovery.rs` covers heartbeat and takeover races, concurrent recovery, bounded batches, and log ordering. `apps/web/src/lib/core/agent-session/AgentSession.test.ts` covers resync and live events.
 
 ## Prior art
 
-_not recorded_
+- [#7024](https://github.com/macro-inc/macro/pull/7024): Addressed routing around a draining harness replica in the same ownership lifecycle.

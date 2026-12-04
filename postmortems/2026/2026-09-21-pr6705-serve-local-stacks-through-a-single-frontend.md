@@ -17,7 +17,7 @@ paths:
   - "tooling/xtask/crates/xtask_local/src/local/proxy.rs"
   - "tooling/xtask/crates/xtask_local/src/local/proxy/test.rs"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(dev): serve local stacks through a single frontend origin
@@ -26,15 +26,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Remote access to a local development stack required reaching beyond the frontend origin, and proxied websocket upgrades hung under Bun.
 
 ## Root cause
 
-_not recorded_
+The local dev setup gave the browser a separate backend address. Bun's Node HTTP compatibility did not handle the Vite websocket proxy path correctly.
 
 ## Fix
 
-Route local-stack APIs, WebSockets, AI editing, and telemetry through Vite with browser-origin HMR and Node-hosted WebSocket proxying.
+Vite proxies local APIs, WebSockets, editing, and telemetry through its browser origin, including relative trace URLs. The local frontend runner starts Vite under Node for websocket upgrades.
 
 ## How it was found
 
@@ -42,11 +42,8 @@ _not recorded_
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `apps/web/scripts/local-dev-server.integration.test.ts`
-- `apps/web/scripts/local-dev-server.test.ts`
+`xtask_local/src/local/frontend/test.rs` checks same-origin frontend settings with an instance-specific backend target.
 
 ## Prior art
 
-_not recorded_
+None found.

@@ -15,7 +15,7 @@ paths:
   - "apps/web/src/lib/core/component/Toast/ToastRegion.tsx"
   - "docs/agent-guide/tasks.md"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(toasts): simplify mobile dismissal and task actions
@@ -24,18 +24,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Phone toasts dismissed only to the left, and a task-created toast could remain after opening the task or offer an unavailable split action.
 
 ## Root cause
 
-Mobile toasts show a corner close button despite supporting swipe dismissal, accept only left swipes, and remain visible after opening a created task. The task toast also offers a split action on touch devices, which have no split layout.
+The toast swipe handler accepted one direction, and task toast actions did not dismiss before navigating or account for touch layout.
 
 ## Fix
 
-- Hide corner close buttons on mobile toasts and support swiping left or right using the existing dismissal threshold and animation.
-- Keep only “Open” on touch-device task toasts and dismiss the toast before either task-opening action navigates.
-- Cover both swipe directions, ignored short and vertical gestures, prompt actions, and dismissal callbacks in the browser suite.
-- Update the toast guidance and Tasks walkthrough.
+Allow left and right dismissal and hide mobile corner close controls. In `task-composer.ts`, keep only Open on touch devices and dismiss the toast before navigation.
 
 ## How it was found
 
@@ -43,12 +40,8 @@ _not recorded_
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `apps/web/src/components/view-shell/browser-test/creation-and-toasts.browser.e2e.ts`
-- `apps/web/src/components/view-shell/browser-test/creation-and-toasts.tsx`
-- `apps/web/src/lib/core/component/Toast/Toast.test.tsx`
+Add gesture and action coverage in `components/view-shell/browser-test/creation-and-toasts.browser.e2e.ts` and update `Toast.test.tsx`.
 
 ## Prior art
 
-_not recorded_
+None found.

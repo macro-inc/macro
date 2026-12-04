@@ -19,7 +19,7 @@ paths:
   - "apps/web/src/lib/queries/subscribe-to-visible-cache-changes.ts"
   - "docs/AGENT_GUIDE/navigation.md"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(command): prevent cache refresh bursts from starving entity results
@@ -28,15 +28,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+During cache refresh bursts, entity results could stay pending or appear empty in the command menu.
 
 ## Root cause
 
-_not recorded_
+Cache events could continually restart in-flight entity reads.
 
 ## Fix
 
-_not recorded_
+`subscribe-to-visible-cache-changes.ts` lets a refresh finish before processing a queued follow-up. Quick Access preserves an in-flight read for the same query, and `CommandMenu.tsx` shows pending status.
 
 ## How it was found
 
@@ -44,14 +44,8 @@ _not recorded_
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `apps/web/src/features/command/useCommandItems.test.ts`
-- `apps/web/src/lib/core/context/quickAccess/QuickAccessSource.test.ts`
-- `apps/web/src/lib/core/context/quickAccess/projected-list.test.ts`
-- `apps/web/src/lib/queries/history/tests/cache-refresh.test.tsx`
-- `apps/web/src/lib/queries/subscribe-to-visible-cache-changes.test.ts`
+`apps/web/src/lib/queries/subscribe-to-visible-cache-changes.test.ts`, `apps/web/src/lib/core/context/quickAccess/projected-list.test.ts`, and `apps/web/src/features/command/useCommandItems.test.ts` cover coalescing and pending reads.
 
 ## Prior art
 
-_not recorded_
+None found.

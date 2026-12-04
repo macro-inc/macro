@@ -7,7 +7,7 @@ crates: []
 paths:
   - "js/app/packages/core/component/LexicalMarkdown/component/menu/MentionsMenu/MentionsMenu.tsx"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(mentions): restore chats in mentions search
@@ -16,15 +16,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Chat results were missing from the editor's mentions search.
 
 ## Root cause
 
-_not recorded_
+`MentionsMenuInner` in `MentionsMenu.tsx` omitted `chat` from its search buckets.
 
 ## Fix
 
-_not recorded_
+The menu adds the chat bucket to the search. It also updates the results category label to include agents.
 
 ## How it was found
 
@@ -32,8 +32,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

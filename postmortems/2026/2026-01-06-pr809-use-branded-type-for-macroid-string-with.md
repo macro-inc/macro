@@ -21,7 +21,7 @@ paths:
   - "js/app/packages/macro-entity/src/components/EntityWithEverything.tsx"
   - "js/app/packages/notifications/notification-resolvers.ts"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(user): use branded type for Macroid string with validation
@@ -30,18 +30,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+The authentication service had silently failed on invalid user IDs. The PR body says that service behavior had already been fixed.
 
 ## Root cause
 
-_not recorded_
+Frontend callers could pass unvalidated strings to `useDisplayName` in `core/user/displayName.ts`.
 
 ## Fix
 
-`authentication_service` will silently fail when you pass it an invalid user_id. This is already fixed. But in general we should
-be more careful about passing around arbitrary strings and claiming that they are valid user ids.
-
-Maybe zod would be a better use case for this. But for now I think this is sufficient.
+Require a branded `MacroId` for display-name lookups. Convert IDs through `tryMacroId` at call sites such as channel attachments, composers, and notifications before calling the hook.
 
 ## How it was found
 
@@ -49,8 +46,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

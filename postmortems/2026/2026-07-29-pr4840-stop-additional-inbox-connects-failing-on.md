@@ -17,7 +17,7 @@ paths:
   - "services/email_service/src/api/email/init.rs"
   - "services/email_service/src/api/email/init/test.rs"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(email): stop additional-inbox connects failing on backfill rate limit
@@ -26,26 +26,24 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Adding a fourth Gmail inbox could return HTTP 429 and show a generic connection error.
 
 ## Root cause
 
-_not recorded_
+The email initialization path applied a connect-time backfill rate limit. Failed initialization could also leave an in-progress link counting toward the start cap.
 
 ## Fix
 
-Drops the connect-time backfill rate limit that silently 429'd a paying user's 4th Gmail inbox at `/email/init` (Gmail quota is already guarded by the worker-side limiter, and the `@macro.com` exemption hid it from internal testing). Also cleans up the `in_progress_user_link` row on failed init so failures stop counting toward the start cap, bumps that cap 5→6, and surfaces the real rate-limit/declined-scope errors client-side instead of generic toasts.
-
-NOTE: gonna wait until we have a local testing mechanism setup before merging
+Remove the connect-time backfill limiter in `services/email_service/src/api/email/init.rs`, clean up failed starts, and raise the start cap. Surface rate-limit and declined-access errors through `EmailAuth.tsx` and the email link client.
 
 ## How it was found
 
-_not recorded_
+The PR body records an additional-inbox connection that returned HTTP 429.
 
 ## Prevention
 
-_not recorded_
+Update backfill and initialization coverage in `crates/email_db_client/src/backfill/job/get/test.rs` and `services/email_service/src/api/email/init/test.rs`.
 
 ## Prior art
 
-_not recorded_
+None found.

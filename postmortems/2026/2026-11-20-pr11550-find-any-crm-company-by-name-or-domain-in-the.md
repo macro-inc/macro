@@ -14,7 +14,7 @@ paths:
   - "apps/web/src/features/property/editors/selectors/PropertyEntitySelector.tsx"
   - "apps/web/src/features/property/editors/selectors/entityUtils.ts"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(property): find any CRM company by name or domain in the Companies picker
@@ -23,34 +23,24 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+The task Companies picker could report no results for a company visible in Customers, including matches typed by domain.
 
 ## Root cause
 
-A task's Companies property picker (side panel, Companies > Add) answered "No companies found" for companies that Customers lists. Like the Contacts picker before #11525, it read only Quick Access: the 500 most recently viewed or updated companies plus whatever the local cache has backfilled. On dev, a team with about 2.9k visible companies showed the empty state for a company that was the ~2,300th most recently updated. It also missed recent companies typed by domain: Quick Access matched them by domain, and the picker's own ranking then dropped them because it compared the text with the company name only.
+The picker searched Quick Access data only and ranked matches by company name even when the source had matched a domain.
 
 ## Fix
 
-A typed search in a picker that allows companies also reads the search service's company name and domain match (`search_company_names`), the source of Cmd+K's company results. Its rows follow the local rows, as the picker already does for email threads.
-
-```
-typed text ──┬─ Quick Access (recent + cached companies), ranked locally ─┐
-             └─ 250 ms ─ unified /search, CRM companies only ─────────────┴─ local rows, then server rows not already listed
-empty text ──── Quick Access recents only (unchanged)
-```
+Add `useCrmCompanySearchSource` in `crm-search.ts` to query company names and domains beyond the local set. Merge those results in `PropertyEntitySelector.tsx` and keep domain matches in ranking.
 
 ## How it was found
 
-_not recorded_
+The PR body records reproducing the missing match against a large dev company list.
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `apps/web/src/features/crm/queries/company-search.test.ts`
-- `apps/web/src/features/property/editors/popover/EntityEditor.test.tsx`
-- `apps/web/src/features/property/editors/selectors/PropertyEntitySelector.test.tsx`
+`company-search.test.ts` covers the new company search source.
 
 ## Prior art
 
-_not recorded_
+None found.

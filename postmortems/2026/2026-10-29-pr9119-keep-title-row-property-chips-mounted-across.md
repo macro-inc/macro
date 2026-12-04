@@ -15,7 +15,7 @@ paths:
   - "apps/web/src/features/property/hooks/usePropertyEntityDisplay.test.tsx"
   - "apps/web/src/features/property/hooks/usePropertyEntityDisplay.tsx"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(tasks): keep title-row property chips mounted across refetches
@@ -24,29 +24,24 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Changing task priority could remount unrelated title chips, flashing Loading on the project and re-resolving assignees.
 
 ## Root cause
 
-_not recorded_
+`InlineTaskProperties` keyed by object identity, and optimistic and fetched updates each recreated the property objects. Equal entity identifiers could also rebuild the underlying query.
 
 ## Fix
 
-Every emission of a task's properties (the optimistic write, then the refetch) carries new `Property` objects, and the task title row keyed its chips by object identity, so one priority change rebuilt every chip twice: the project chip showed "Loading..." each time while a fresh `InitiativeIdentity` read waited on the cache worker (three requests per change), and the assignee chip re-resolved its user. The chips are now keyed by `propertyId` and the single-entity text and avatar stack by `entity_id`, so they update in place. `usePropertyEntityDisplay` also memoizes the entity id and type it is given, because its callers derive them from the property value: without that, an equal project id still rebuilt the project query (and its feature-flag read) on every emission.
+`InlineTaskProperties.tsx` keys chips by property ID, and `PropertyText.tsx` and `PropertyUserStack.tsx` use entity IDs. `usePropertyEntityDisplay.tsx` memoizes the entity ID and type inputs.
 
 ## How it was found
 
-_not recorded_
+The PR body records repeated project cache requests and loading states during a priority change.
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `apps/web/src/features/block-md/component/InlineTaskProperties.test.tsx`
-- `apps/web/src/features/property/extractors/PropertyText.test.tsx`
-- `apps/web/src/features/property/extractors/PropertyUserStack.test.tsx`
-- `apps/web/src/features/property/hooks/usePropertyEntityDisplay.test.tsx`
+Tests alongside `InlineTaskProperties.tsx`, `PropertyText.tsx`, `PropertyUserStack.tsx`, and `usePropertyEntityDisplay.tsx` cover update stability.
 
 ## Prior art
 
-_not recorded_
+None found.

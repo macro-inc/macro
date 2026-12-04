@@ -7,7 +7,7 @@ crates: []
 paths:
   - "js/app/packages/core/component/AI/component/tool/BashCodeExecution.tsx"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix: limit bash tool rendered output
@@ -16,15 +16,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+A long single line of Bash output could appear in full in the AI tool result.
 
 ## Root cause
 
-_not recorded_
+In `BashCodeExecution.tsx`, `CodeFence` checked only the number of lines when deciding whether to truncate output.
 
 ## Fix
 
-_not recorded_
+Apply `MAX_COMMAND_LENGTH` as well as the existing line limit in `CodeFence`. In `BashResult`, check stdout directly when deciding whether output exists.
 
 ## How it was found
 
@@ -32,8 +32,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

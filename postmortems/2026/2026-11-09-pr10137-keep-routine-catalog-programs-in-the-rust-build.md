@@ -7,7 +7,7 @@ crates: []
 paths:
   - "nix/cloud-storage.nix"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(nix): keep routine catalog programs in the Rust build source
@@ -16,24 +16,24 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Nix builds of services depending on `routine_program` failed because embedded TypeScript programs were missing.
 
 ## Root cause
 
-`routine_program` embeds its programs with `include_str!("catalog/*.ts")`, but the Nix source filter in `nix/cloud-storage.nix` still kept only `src/starters/*.ts`. Every Nix build of a service depending on it fails with `couldn't read crates/routine_program/src/catalog/inbox.ts`, so Deploy on Push has failed on main since the catalog change. Cargo-based PR CI doesn't use this filter, so it passed.
+The Rust crate's `include_str!` paths moved to `src/catalog`, while `nix/cloud-storage.nix` still retained TypeScript under `src/starters`.
 
 ## Fix
 
-- Point the filter at `src/catalog/` and rename it `routineCatalogFilter`.
+The source filter now includes the catalog directory. It is renamed `routineCatalogFilter` to match the embedded inputs.
 
 ## How it was found
 
-_not recorded_
+The PR records a missing-source error in Nix builds.
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

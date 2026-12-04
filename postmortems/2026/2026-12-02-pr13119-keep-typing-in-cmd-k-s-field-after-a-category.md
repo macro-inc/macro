@@ -13,7 +13,7 @@ paths:
   - "apps/web/src/features/universal-input/browser-test/command-list.browser.e2e.ts"
   - "docs/agent-guide/navigation.md"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(search): keep typing in Cmd+K's field after a category click
@@ -22,15 +22,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Clicking a Command-K category could make subsequent typing miss the search field, even when the menu still responded to arrow keys.
 
 ## Root cause
 
-_not recorded_
+A click focused the category's radio input, including when the category did not change.
 
 ## Fix
 
-Clicking a result category in Cmd+K focused that category's radio input, so whatever the person typed next was lost until they clicked back into the field (the arrow keys still moved the rows, so the menu looked live). The categories are radios, and a click focuses the one clicked whether or not it changes the category, so the fix sits on the click rather than the change: a wrapper around the category tabs notes when a pointer began the interaction and hands focus back to the search field on its clicks, the already-picked category included. A key pressed on a focused category clears that note, so arrow keys there keep moving between categories with focus on them; Tab and Shift+Tab already switched categories without leaving the field. Browser tests click the picked category and then another one and type, expecting the letters in the field and the narrowed row, and move between categories with an arrow key on a focused category, expecting focus to stay there. The agent guide, the web guide's test list and the customer Search page say a click keeps typing in the field.
+Track pointer interactions on the category wrapper in `CommandMenu.tsx` and return focus to search after clicks. Clear the pointer marker on keyboard interactions to retain radio navigation.
 
 ## How it was found
 
@@ -38,10 +38,8 @@ _not recorded_
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `apps/web/src/features/universal-input/browser-test/command-list.browser.e2e.ts`
+`apps/web/src/features/universal-input/browser-test/command-list.browser.e2e.ts` checks typing after clicking the current and another category.
 
 ## Prior art
 
-_not recorded_
+None found.

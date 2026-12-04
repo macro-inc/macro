@@ -7,7 +7,7 @@ crates: []
 paths:
   - "js/app/packages/entity/src/composed/list-entity/wide-layout.tsx"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(tags): show row tags to the left of the project breadcrumb
@@ -16,15 +16,19 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Tags on document, email, and chat rows could appear to the right of their project
+breadcrumb.
 
 ## Root cause
 
-_not recorded_
+The prior tag placement applied to project rows. `WideLayout` rendered the breadcrumb
+before the row's metadata slot for project-contained entities.
 
 ## Fix
 
-Follow-up to #4611: the tags-left-of-breadcrumb placement was only applied to project rows. Move ProjectBreadCrumb to the end of the row meta slot so document/email/chat tags render to its left too (e.g. files inside a folder).
+`js/app/packages/entity/src/composed/list-entity/wide-layout.tsx` moves
+`ProjectBreadCrumb` to the end of the row metadata. Tags now render to its left for
+contained entities.
 
 ## How it was found
 
@@ -32,8 +36,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+- [#4611](https://github.com/macro-inc/macro/pull/4611): Placed tags before the breadcrumb on project rows.

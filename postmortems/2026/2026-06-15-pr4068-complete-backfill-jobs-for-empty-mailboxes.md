@@ -9,7 +9,7 @@ paths:
   - "rust/cloud-storage/email_service/src/pubsub/backfill/init.rs"
   - "rust/cloud-storage/email_service/src/pubsub/backfill/list_threads.rs"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(email): complete backfill jobs for empty mailboxes
@@ -18,15 +18,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Backfilling an empty mailbox left it syncing indefinitely and prevented another sync.
 
 ## Root cause
 
-_not recorded_
+Backfill completion depended on a finished thread incrementing the Redis counter. An empty mailbox never reached that path.
 
 ## Fix
 
-Backfill jobs are only finalized when a finished thread bumps the Redis counter to the job total, so a mailbox with zero threads stayed `InProgress` forever — leaving the inbox syncing and blocking resyncs (one in-flight job per link). `init_backfill` now completes the job directly when `total_threads == 0`, and `list_threads` does the same when the job retrieves no threads at all (covers a stale/approximate Gmail profile count). Closes `019eb3d0-de70-758e-98aa-fbb1f4584964`.
+Call `handle_job_completed` directly from `init.rs` if the reported total is zero. In `list_threads.rs`, also complete the job if no threads were retrieved and clear its progress entry.
 
 ## How it was found
 
@@ -34,8 +34,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

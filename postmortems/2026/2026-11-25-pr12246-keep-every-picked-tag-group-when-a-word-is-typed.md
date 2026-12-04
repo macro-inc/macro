@@ -9,7 +9,7 @@ paths:
   - "apps/web/src/features/next-soup/core/search-operators.test.ts"
   - "apps/web/src/features/next-soup/core/search-operators.ts"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(search): keep every picked tag group when a word is typed beside them
@@ -18,17 +18,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Text search could return items missing a required tag when the picked tags included both an OR group and another required group.
 
 ## Root cause
 
-_not recorded_
+`searchQueryParts` put bound tags into an ID filter that can represent only one group.
 
 ## Fix
 
-The search service's request holds one tag group by id, any or all of it (`tag_option_ids`, `tag_filter_mode`). Picked tags written as `tag:A OR tag:B tag:C` and bound by id are two groups, so with a word typed beside them the request carried A or B and dropped C, and items tagged A without C came back, while the feed (no word) applied both. Now, when bound tags form more than one group and one of them holds alternatives (an `OR`, or one token bound to two same-named tags from different tag sets), `searchQueryParts` leaves those tag tokens in the service's text, which reads every tag group by name; two picked tags that must both hold, the usual "Filter by" case, still go by id as one group, and other bound tokens (channels, inboxes) are unchanged.
-
-Accepted edge: in that mix, a bound tag the service can't name (a teammate's personal tag reached through a mention, or a name of ASCII punctuation alone) finds nothing; by name, a picked tag also matches same-named tags in the person's other tag sets.
+`search-operators.ts` leaves complex tag groups in the search text for the service to parse by name. Simple bound groups continue to use IDs.
 
 ## How it was found
 
@@ -36,10 +34,8 @@ _not recorded_
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `apps/web/src/features/next-soup/core/search-operators.test.ts`
+`search-operators.test.ts` covers tags that cannot fit into a single ID filter group.
 
 ## Prior art
 
-_not recorded_
+None found.

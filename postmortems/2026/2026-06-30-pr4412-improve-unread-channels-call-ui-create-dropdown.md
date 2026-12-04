@@ -11,7 +11,7 @@ paths:
   - "js/app/packages/app/component/app-sidebar/sidebar.tsx"
   - "js/app/packages/app/constants/hotkeys.ts"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(sidebar): improve unread channels, call ui, create dropdown
@@ -28,8 +28,7 @@ _not recorded_
 
 ## Fix
 
-- **fix channel unread widget**
-- **create**
+`channels-unread-widget.tsx` switches unread entries to `NavRow` and adds size observation. `sidebar-create-menu.tsx` adds the sidebar create dropdown, and global hotkeys use its shared command scope.
 
 ## How it was found
 
@@ -37,8 +36,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

@@ -17,7 +17,7 @@ paths:
   - "tooling/xtask/crates/xtask_workflows/src/workflows/web_app_check_main/ios_native_check.rs"
   - "tooling/xtask/crates/xtask_workflows/src/workflows/web_app_check_main/test.rs"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(tauri): stop exempting desktop_update from mobile native gates
@@ -26,54 +26,24 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Changes to the native update status code could bypass iOS and Android native gates.
 
 ## Root cause
 
-Follow-up to #8441, which was validated on dev at deployed 70c8952e (Deploy on Push run https://github.com/macro-inc/macro/actions/runs/40035894822). Task: MACRO-4055 https://macro.com/app/task/01a16b27-d2bf-747f-ba57-30c0ab32dafe
-
-The native gates treat any path component starting with `desktop_` as desktop-only, on the claim that the `desktop_*` modules are `cfg(desktop)`. `desktop_update` isn't:
-
-- `lib.rs` declares `mod desktop_update;` unconditionally, and that module declares `mod state;` the same way.
-- `get_native_update_status` and `restart_native_update` are registered on every platform. Their mobile branches return `Status::Disabled`, serialized by `state.rs`, or an app-store error.
-
-At 70c8952e, an edit to `src-tauri/src/desktop_update.rs` or `desktop_update/state.rs` leaves both the iOS and the Android native hashes unchanged. The iOS Native Check path filter skips these files too. So a change to the `Status` wire format could merge without a mobile release.
+The path classifiers treated `desktop_` as desktop-only, even though `desktop_update` and its status type compile into mobile builds.
 
 ## Fix
 
-`desktop` is now exempt only as a whole path component: `desktop/`, `desktop.*` and `desktop-*`. The `desktop_` prefix no longer counts. The change applies to all of the following:
-
-- `ios_native_tree.sh`
-- `ios-app-store.mjs`
-- the Android gate (`androidExclude`)
-- the iOS Native Check path filter
-- the regenerated workflows
-
-`src/desktop/`, `desktop_update/desktop/` and `desktop-cef` stay exempt. New tests pin the classification for both gates.
-
-Hash probes at this branch:
-
-| Edited file | iOS / Android hash |
-| --- | --- |
-| `src/desktop/macrod.rs` | unchanged |
-| `desktop_update/desktop.rs` | unchanged |
-| `desktop-cef/src/main.rs` | unchanged |
-| `src/lib.rs` | changed |
-| `desktop_update.rs` | changed |
-| `desktop_update/state.rs` | changed |
-
-This PR touches no files under `apps/web/tauri`, so it trips neither gate. The iOS hash definition does change again. The next PR that changes native iOS code will need a release regardless.
+Narrow the desktop exclusion in the native hash and workflow filters to the supported desktop path forms. Include `desktop_update` in mobile gate inputs.
 
 ## How it was found
 
-_not recorded_
+Development validation found edits to the update module left both platform hashes unchanged.
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `apps/web/scripts/android-version-check.test.ts`
+Add path coverage in `apps/web/scripts/android-version-check.test.ts` and `tooling/xtask/crates/xtask_workflows/src/workflows/web_app_check_main/test.rs`.
 
 ## Prior art
 
-_not recorded_
+- [#8441](https://github.com/macro-inc/macro/pull/8441): Earlier native gate change whose follow-up validation revealed the exclusion.

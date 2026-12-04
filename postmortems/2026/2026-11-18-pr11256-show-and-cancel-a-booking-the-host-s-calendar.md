@@ -43,7 +43,7 @@ paths:
   - "packages/sdk/specs/calendar.json"
   - "packages/sdk/src/entities/calendar/booking.ts"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(calendar): show and cancel a booking the host's calendar refused
@@ -52,25 +52,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+A failed booking could still occupy its time while its receipt said the update was retrying and offered no Cancel action.
 
 ## Root cause
 
-Once recovery gives up on a booking, the booking stays failed and keeps holding its time. That happens when the host's calendar refuses it, or when its meeting time passes while the calendar keeps failing (#11207). The booker's receipt still said the calendar update was being retried, and neither the receipt nor the host's booking dialog offered Cancel on a failed booking, so nobody could release the time.
-
-Cancelling would not have freed it in the main case anyway. When a create is refused because the host has no writable calendar, the cancellation goes through `delete_created_event`, which needs that same writable calendar. So the cancellation was refused too.
+Abandonment was not represented consistently in receipts and cards. Cancellation of a refused original create could require the same writable calendar that had caused the refusal.
 
 ## Fix
 
-```
-create refused on its first attempt ─► abandoned, unsent ─► Cancel ─► cancelled, time released
-                                                                     (no calendar call)
-any other abandoned booking ─────────► abandoned ─────────► Cancel ─► calendar accepts ─► cancelled
-                                                                    └► calendar refuses ─► still abandoned,
-                                                                                           both views say so
-```
-
-A refusal is decided before anything reaches the calendar, and a first attempt has nothing before it. So a create refused on its first attempt left no event behind; #11237's first-attempt revert uses the same reasoning. Every other abandoned booking still cancels through the calendar, so lost permission still never counts as a deletion.
+The scheduling domain exposes abandonment and can release an unsent booking without deleting a provider event. Receipt and host surfaces show the failed state and allow cancellation.
 
 ## How it was found
 
@@ -78,15 +68,8 @@ _not recorded_
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `apps/web/src/features/scheduling/browser-test/fixture.tsx`
-- `apps/web/src/features/scheduling/components/reschedule-form.test.tsx`
-- `apps/web/src/features/scheduling/core/booking-list.test.ts`
-- `apps/web/src/features/scheduling/queries/receipt.test.ts`
-- `apps/web/src/features/scheduling/queries/source.test.ts`
-- `apps/web/src/features/scheduling/views/booking-receipt-view.test.tsx`
+`apps/web/src/features/scheduling/queries/receipt.test.ts`, `core/booking-list.test.ts`, and `components/reschedule-form.test.tsx` cover the changed receipt, booking actions, and refused reschedule.
 
 ## Prior art
 
-_not recorded_
+- [#11207](https://github.com/macro-inc/macro/pull/11207): stopped retrying a booking refused by the host calendar.

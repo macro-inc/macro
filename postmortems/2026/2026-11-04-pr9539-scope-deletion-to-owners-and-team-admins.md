@@ -39,7 +39,7 @@ paths:
   - "crates/channels/src/outbound/pg_channels_repo/tests.rs"
   - "docs/agent-guide/channels.md"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(channels): scope deletion to owners and team admins
@@ -48,20 +48,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Team administrators needed to delete channels for their own team while keeping other channels outside that authority.
 
 ## Root cause
 
-Team administrators need to remove team channels without gaining deletion authority over private channels or channels shared from another team.
+The deletion paths did not share an authorization rule that checked both team channel type and the actor's role in that exact team.
 
 ## Fix
 
-- Allow deletion by the channel owner, or by an admin/owner of the channel's exact team when its type is `team`.
-- Apply the domain authorization check to both REST deletion and permanent entity deletion.
-- Restore Delete in shared channel menus, mobile actions, and hotkeys, preserving team identity in title and search entities.
-- Cover ownership, exact-team administration, cross-team participation, ordinary members, and non-team channels with regression tests.
-- Preserve confirmed deletions across partial bulk failures, leaving only failed items for retry.
-- Document the permission rule and channel deletion interaction.
+The channel domain permits deletion by the owner or by an admin or owner of the exact team for a team channel. REST and permanent entity deletion share the check, and the frontend restores the supported actions and preserves partial successes.
 
 ## How it was found
 
@@ -69,14 +64,8 @@ _not recorded_
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `apps/web/src/features/entity/queries/dss.test.tsx`
-- `apps/web/src/features/next-soup/actions/make-delete-action.test.ts`
-- `apps/web/src/features/next-soup/actions/use-entity-action-hotkeys.test.ts`
-- `apps/web/src/features/soup/createSoupEntityActions.test.ts`
-- `crates/channels/src/outbound/pg_channels_repo/tests.rs`
+`channels/src/domain/service/test/deletion.rs` covers owner and exact-team authorization. `dss.test.tsx` and `make-delete-action.test.ts` cover bulk outcomes and retry.
 
 ## Prior art
 
-_not recorded_
+- [#9529](https://github.com/macro-inc/macro/pull/9529): Added channel deletion for workspace managers before this scope correction.

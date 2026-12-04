@@ -7,7 +7,7 @@ crates: []
 paths:
   - "js/app/packages/theme/constants.ts"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(ui): default dark
@@ -24,7 +24,7 @@ _not recorded_
 
 ## Fix
 
-_not recorded_
+Update the default theme definitions in `theme/constants.ts` as part of the default-dark change. The excerpt shows the Groove and light preset definitions.
 
 ## How it was found
 
@@ -32,8 +32,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

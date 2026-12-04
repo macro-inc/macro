@@ -8,7 +8,7 @@ paths:
   - "js/app/packages/ui/components/ToggleSwitch.tsx"
   - "js/app/packages/ui/components/Tooltip.tsx"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(style): apply old MiniToggleSwitch style to Kobalte toggle
@@ -17,15 +17,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+The shared switch no longer had the compact MiniToggleSwitch styling.
 
 ## Root cause
 
-_not recorded_
+`js/app/packages/ui/components/ToggleSwitch.tsx` used its own larger border-based track and thumb classes.
 
 ## Fix
 
-_not recorded_
+`ToggleSwitch` applies compact track and thumb sizes with larger touch variants. `Tooltip.tsx` also drops forced capitalization of labels.
 
 ## How it was found
 
@@ -33,8 +33,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

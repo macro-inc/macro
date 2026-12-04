@@ -7,7 +7,7 @@ crates: []
 paths:
   - "js/app/packages/app/lib/analytics/posthog.tsx"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix: posthog env var access
@@ -20,11 +20,11 @@ _not recorded_
 
 ## Root cause
 
-_not recorded_
+`PosthogProvider` read the analytics key from `import.meta.env.VITE_POSTHOG_KEY`.
 
 ## Fix
 
-_not recorded_
+`posthog.tsx` reads `VITE_POSTHOG_API_KEY` instead. The provider uses that value as its analytics configuration key.
 
 ## How it was found
 
@@ -32,8 +32,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

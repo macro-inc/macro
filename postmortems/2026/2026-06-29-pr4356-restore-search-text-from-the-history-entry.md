@@ -7,7 +7,7 @@ crates: []
 paths:
   - "js/app/packages/app/component/next-soup/soup-view/filters-bar/soup-view-search-bar.tsx"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(soup): restore search text from the history entry directly on mount
@@ -16,15 +16,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Returning to a search from split history could open an empty search field.
 
 ## Root cause
 
-_not recorded_
+`SoupSearchbar` initialized its editor once from a provider signal. The provider could outlive the view and update that signal after the editor had already mounted.
 
 ## Fix
 
-The search editor reads its initial text once at mount from the provider's `searchText()` signal, but the soup provider persists across content swaps (#3935), so on re-entry that signal can lag the per-entry restore and the editor opens empty with no recovery. Read the persisted search text off the history entry directly so the editor opens with it regardless of restore ordering.
+`soup-view-search-bar.tsx` reads `search.text` directly from `currentEntryState()` when it is a string. It falls back to the signal and initial prop when the history entry does not contain a string.
 
 ## How it was found
 
@@ -32,8 +32,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+- [#3935](https://github.com/macro-inc/macro/pull/3935): Changed the Soup provider to persist across content swaps.

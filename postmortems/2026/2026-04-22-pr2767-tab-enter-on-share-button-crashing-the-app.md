@@ -7,7 +7,7 @@ crates: []
 paths:
   - "js/app/packages/core/component/TopBar/ShareButton.tsx"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(share): tab + enter on share button crashing the app
@@ -16,7 +16,7 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Tabbing to the Share options trigger and pressing Enter could crash the app.
 
 ## Root cause
 
@@ -24,7 +24,7 @@ _not recorded_
 
 ## Fix
 
-_not recorded_
+`ShareOptions` in `js/app/packages/core/component/TopBar/ShareButton.tsx` handles Enter and Space on the dropdown trigger. It stops propagation, prevents default handling, and toggles the menu's open state directly.
 
 ## How it was found
 
@@ -32,8 +32,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

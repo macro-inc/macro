@@ -23,7 +23,7 @@ paths:
   - "rust/cloud-storage/macro_db_client/src/email.rs"
   - "rust/cloud-storage/macro_db_client/src/lib.rs"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(gmail): broken email links
@@ -32,15 +32,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+An expired Gmail authorization could interrupt email sync without prompting the user to reconnect.
 
 ## Root cause
 
-_not recorded_
+The app did not have an explicit reauthentication state for a broken Gmail link.
 
 ## Fix
 
-_not recorded_
+The authentication service exposes whether the Gmail link requires reauthentication, and the web app consumes that status through the auth client. `GmailReauthenticationPrompt.tsx` prompts the user to reconnect.
 
 ## How it was found
 
@@ -48,8 +48,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

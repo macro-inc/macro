@@ -7,7 +7,7 @@ crates: []
 paths:
   - "js/app/packages/block-email/component/BaseInput.tsx"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(email): Thread reply compose bug
@@ -16,15 +16,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Undoing an email reply could restore its draft into another thread's composer.
 
 ## Root cause
 
-_not recorded_
+In `block-email/component/BaseInput.tsx`, the undo-reply snapshot was shared across thread views and had no thread ID check when restoring.
 
 ## Fix
 
-_not recorded_
+Store the originating `threadId` with the snapshot and require a match against the current thread when reading its draft ID or restoring its contents. Record a snapshot only when both the draft and thread IDs are available.
 
 ## How it was found
 
@@ -32,8 +32,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

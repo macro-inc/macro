@@ -10,7 +10,7 @@ paths:
   - "apps/web/src/lib/core/util/platformFetch.test.ts"
   - "apps/web/src/lib/core/util/platformFetch.ts"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(tauri): restore network requests in the native apps
@@ -19,31 +19,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+After an over-the-air bundle update, the native apps could fail every API request and show Unable to connect.
 
 ## Root cause
 
-Since the latest over-the-air web bundle, the iOS and Android apps fail
-every API request and stop at "Unable to connect. Please check your
-network." The desktop Tauri app runs the same entry code.
-
-#9302 changed `platformFetch` to call `globalThis.fetch`, expecting startup
-to install the native transport through `initializePlatformFetch`. Nothing
-calls it. The entry point's Tauri override in `index.tsx` still forwarded
-every non-localhost request to `platformFetch`, which reads the global back,
-so each request re-entered the override until it threw
-`RangeError: Maximum call stack size exceeded`. The identity check then
-failed with a non-401 error, and the app showed the session-verification
-fallback. Telemetry goes through the same fetch, so the new bundle reports
-no spans or logs from mobile; web is unaffected because the override is
-Tauri-only.
+`index.tsx` overrode global fetch to call `platformFetch`, but `platformFetch` called the same global fetch again. Each request recursed until stack overflow.
 
 ## Fix
 
-```
-before: window.fetch (override) ─► platformFetch ─► globalThis.fetch (override) ─► …
-after:  window.fetch (override) ─► createPlatformFetch(webview fetch) ─► plugin-http / webview
-```
+`installPlatformFetch` captures the original webview fetch before installing the proxy. It routes native requests through the plugin and keeps the original fetch for designated browser requests.
 
 ## How it was found
 
@@ -51,10 +35,8 @@ _not recorded_
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `apps/web/src/lib/core/util/platformFetch.test.ts`
+`apps/web/src/lib/core/util/platformFetch.test.ts` exercises the installed global override and verifies requests reach both transports without recursion.
 
 ## Prior art
 
-_not recorded_
+- [#9302](https://github.com/macro-inc/macro/pull/9302): Changed `platformFetch` to delegate through global fetch.

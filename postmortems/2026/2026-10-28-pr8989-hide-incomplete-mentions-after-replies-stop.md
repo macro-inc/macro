@@ -19,7 +19,7 @@ paths:
   - "apps/web/src/features/block-agent/component/parts/hideIncompleteMacroXml.ts"
   - "docs/agent-guide/ai-chat.md"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(agents): hide incomplete mentions after replies stop
@@ -28,37 +28,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Stopping an agent reply inside a mention could expose raw XML and partial JSON in the transcript, including after reload.
 
 ## Root cause
 
-Stopping an agent reply inside a Macro mention exposed the opening XML tag
-and partial JSON in the settled transcript, including after reload.
-
-MACRO-01a18099-52a0-7dfa-8289-39605459810c
-MACRO-01a1793f-7e20-76ac-b064-cf77016cac6b
+`TextPart` hid incomplete XML only while the response was streaming.
 
 ## Fix
 
-- Keep the existing incomplete XML truncation enabled for agent-authored
-  prose after streaming ends. Apply it independently of stop reason so an
-  interrupted reply with no recorded cancellation also stays clean after
-  reload. This deliberately covers all agent turn states; user prompts
-  retain their original markup.
-- Preserve completed chips, literal mention examples in Markdown code, and
-  surrounding prose. Use the same behavior on
-  desktop and mobile, without changing stored transcript content.
-- Cover cancellation, interruption, remounting, chip preservation, and
-  unchanged markdown rendering in unit tests. Add a browser fixture that
-  exercises the real message and chip renderers through stop and reload.
-- Update the web guidance and AI browser guide with the settled-reply rule.
-
-Before and after in the real message-renderer fixture, restored as a cancelled
-turn with a completed chip followed by an unfinished document mention:
-
-| Before | After |
-| --- | --- |
-|  |  |
+`AgentMessage.tsx` enables incomplete-mention hiding for agent prose after streaming too. The helper preserves completed mentions and code examples without altering stored text.
 
 ## How it was found
 
@@ -66,16 +44,8 @@ _not recorded_
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `apps/web/src/features/block-agent/browser-test/mentions.browser.e2e.ts`
-- `apps/web/src/features/block-agent/browser-test/mentions.html`
-- `apps/web/src/features/block-agent/browser-test/mentions.tsx`
-- `apps/web/src/features/block-agent/browser-test/session.ts`
-- `apps/web/src/features/block-agent/component/AgentMessage.test.tsx`
-- `apps/web/src/features/block-agent/component/parts/TextPart.test.tsx`
-- `apps/web/src/features/block-agent/component/parts/hideIncompleteMacroXml.test.ts`
+`AgentMessage.test.tsx`, `TextPart.test.tsx`, `hideIncompleteMacroXml.test.ts`, and `mentions.browser.e2e.ts` cover interrupted replies, remounting, and completed mentions.
 
 ## Prior art
 
-_not recorded_
+None found.

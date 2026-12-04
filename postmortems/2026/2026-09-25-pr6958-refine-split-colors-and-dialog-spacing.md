@@ -24,7 +24,7 @@ paths:
   - "docs/AGENT_GUIDE/navigation.md"
   - "docs/AGENT_GUIDE/surfaces.md"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(web): refine split colors and dialog spacing
@@ -33,27 +33,24 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Inactive splits became lighter in dark mode, reducing contrast with the active split.
 
 ## Root cause
 
-_not recorded_
+The inactive split treatment did not lower the theme panel lightness.
 
 ## Fix
 
-Refine split contrast and control spacing from the UI review, keeping the changes small and theme-aware.
+The split styling darkens inactive panels while preserving hue, and `themes/macro-light.ts` gives active panels a white surface. Sidebar, dialog, and calendar controls get updated dimensions and surfaces.
 
 ## How it was found
 
-_not recorded_
+A UI review identified the contrast and spacing issues.
 
 ## Prevention
 
-- `just check` passed (existing warning-only lint findings remain).
-- `bun run type-check` passed.
-- Calendar property-pill test and theme token/validation tests: 39 passing tests.
-- Browser verified light/dark split colors, focus changes, matching outer background, icon dimensions, command padding/autofocus, and calendar dropdown appearance/interaction.
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

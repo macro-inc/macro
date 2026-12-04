@@ -15,7 +15,7 @@ paths:
   - "docs/agent-guide/tasks.md"
   - "docs/design/saved-views.md"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(saved-views): clarify the sidebar empty state
@@ -24,24 +24,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+An empty saved-view list had verbose copy and could show two create controls.
 
 ## Root cause
 
-The saved-view empty state needs a concise explanation and a clear
-starting action rather than a long description of saved settings.
+The header always rendered its create action even when the empty state offered one.
 
 ## Fix
 
-- Show “Your go-to views” and “Save your setup for next time.” above a
-  neutral icon-only **+** button with a **Create view** tooltip in the sidebar and
-  mobile picker, grouped by a subtle rounded border with 12px padding and
-  no shadow.
-- Hide the sidebar header’s duplicate plus while the empty-state CTA is
-  visible, keeping it when collapsed or populated.
-- Start the existing unsaved draft flow, closing the mobile picker first.
-- Keep keyboard activation separate from task-list selection shortcuts.
-- Update the Tasks guidance and saved-view design documentation.
+Make the header action optional in `saved-view-list.tsx` and put a single Create view action in the expanded empty state. Reuse the unsaved draft flow and close the mobile picker before opening it.
 
 ## How it was found
 
@@ -49,8 +40,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

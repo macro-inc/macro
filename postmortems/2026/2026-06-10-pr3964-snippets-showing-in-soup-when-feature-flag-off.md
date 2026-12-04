@@ -7,7 +7,7 @@ crates: []
 paths:
   - "js/app/packages/app/component/app-sidebar/soup-filter-presets.ts"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(snippets): snippets showing in soup when feature flag off
@@ -16,15 +16,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Snippets appeared in the entity list with the snippets feature disabled.
 
 ## Root cause
 
-_not recorded_
+The relevant list presets lacked a snippet exclusion tied to `ENABLE_SNIPPETS`.
 
 ## Fix
 
-_not recorded_
+`soup-filter-presets.ts` derives snippet exclusions from the feature flag. The affected query presets use those exclusions when snippets are disabled.
 
 ## How it was found
 
@@ -32,8 +32,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

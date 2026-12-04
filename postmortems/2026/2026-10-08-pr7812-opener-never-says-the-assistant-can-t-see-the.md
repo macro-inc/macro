@@ -8,7 +8,7 @@ crates:
 paths:
   - "crates/agent_inmem/src/outbound/rig_engine/opener.rs"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(agent): opener never says the assistant can't see the user's data
@@ -17,25 +17,24 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+The chat opener could say it could not see activity or email even when the session had tools to look it up.
 
 ## Root cause
 
-_not recorded_
+`crates/agent_inmem/src/outbound/rig_engine/opener.rs` did not explain the main assistant's workspace tool access in the opener's direction-setting instructions.
 
 ## Fix
 
-_not recorded_
+The opener prompt explains the available workspace surfaces and gives acknowledgment examples in its output format. The main assistant can then follow through using its tools.
 
 ## How it was found
 
-_not recorded_
+Sample calls reproduced access-denial openers for activity, email, and calendar requests.
 
 ## Prevention
 
-- `cargo test -p agent_inmem --lib` (117) and `cargo fmt --all -- --check`.
-- The prompt checks above, run against the OpenAI API with the prompt exactly as `opener.rs` renders it.
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+- [#7795](https://github.com/macro-inc/macro/pull/7795): Initial opener change that this prompt adjustment follows up.

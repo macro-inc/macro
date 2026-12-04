@@ -17,7 +17,7 @@ paths:
   - "apps/web/src/lib/core/component/AI/component/tool/Subagent.tsx"
   - "docs/agent-guide/ai-chat.md"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(agents): show subagent rows with a short label and a state, not the raw brief
@@ -26,18 +26,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Subagent tool rows displayed a clipped delegation brief and did not consistently show a finished state.
 
 ## Root cause
 
-Subagent rows showed the raw delegation brief as their label, cut off mid-word by the row controls. Agent-session rows also had a squeezed "subagent" tag and showed no state once finished. Main removed Macro's own `Subagent` tool (#10429), so this PR no longer adds a `description` to it. It only fixes how existing subagent rows render.
+The session and chat renderers used the raw brief as the row heading, and the shared row layout did not ellipsize long titles correctly.
 
 ## Fix
 
-- Agent-session rows: the fallback "subagent" tag is gone. The row is titled by the call's description (Claude Code and similar harnesses send one), else the first line of the brief, and says Running, Done or Failed. Expanding shows labeled Instructions (height-capped) and Result.
-- Chat rows (saved `Subagent` calls): titled by the first line of the brief, with a tooltip, and say Running, Done or Failed. The instructions and result sit behind the disclosure, which keeps an accessible name when the call failed.
-- Long tool-row titles end in an ellipsis instead of being clipped, and never cover the state. The text inside the tooltip's flex trigger and the shimmer's grid never got an ellipsis before.
-- A backend-free browser check (desktop and phone) covers both renderers. The agent guide is updated.
+Use a description or the first instruction line as the heading and show Running, Done, or Failed in `SubagentToolCall.tsx` and `Subagent.tsx`. Put the full instructions and result behind the disclosure and update shared title truncation.
 
 ## How it was found
 
@@ -45,14 +42,8 @@ _not recorded_
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `apps/web/src/features/block-agent/browser-test/subagent.browser.e2e.ts`
-- `apps/web/src/features/block-agent/browser-test/subagent.html`
-- `apps/web/src/features/block-agent/browser-test/subagent.tsx`
-- `apps/web/src/features/block-agent/component/parts/ToolCallPart.test.tsx`
-- `apps/web/src/lib/core/component/AI/component/tool/Subagent.test.tsx`
+Add unit coverage in `ToolCallPart.test.tsx` and `Subagent.test.tsx` and browser coverage in `features/block-agent/browser-test/subagent.browser.e2e.ts`.
 
 ## Prior art
 
-_not recorded_
+None found.

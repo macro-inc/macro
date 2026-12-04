@@ -12,7 +12,7 @@ paths:
   - "apps/web/tests/native/driver.ts"
   - "apps/web/tests/native/runner.ts"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(desktop): keep the user's initials after an offline reload
@@ -21,25 +21,24 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+After an offline desktop reload, the account avatar could show one initial instead of the user's full initials.
 
 ## Root cause
 
-Fixes https://github.com/macro-inc/macro/issues/11254
+The name batch used by `user-name-cache.ts` was not persisted, even though the viewer identity query was.
 
 ## Fix
 
-The user-name cache resolves the viewer's own label from a name batch that isn't persisted, so after an offline relaunch the lookup fails and avatars fall back to the email's first letter. When that lookup fails, the cache now labels the viewer from the identity query, which the desktop app already restores from durable storage.
+Fall back to the restored identity name for the current user when the name lookup fails. Other users still use the normal lookup path.
 
 ## How it was found
 
-_not recorded_
+The reported initials discrepancy reproduced in the native offline reload test.
 
 ## Prevention
 
-- **Run after the fix (passes):** `/home/eric/state/factories/desktop-factory/log/fixes/fix-11254-name/evidence/after-native.log`: the full native offline suite passes, including the new "offline reload keeps the account name" check (unit: `after-unit.log`, 17/17)
-- **Checks:** `just check`, `bun run test -- src/lib/queries/auth/user-name-cache.test.ts`, `bun run native:e2e` (Linux desktop build). `native:e2e:check` reports one existing error in `developmentProxy.ts`, unrelated to this change.
+Add a cache fallback test in `user-name-cache.test.ts` and initial checks in `apps/web/tests/native/runner.ts`.
 
 ## Prior art
 
-_not recorded_
+None found.

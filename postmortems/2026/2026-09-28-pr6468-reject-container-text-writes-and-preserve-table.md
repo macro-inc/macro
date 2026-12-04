@@ -13,7 +13,7 @@ paths:
   - "services/ai-editing-worker/src/ai-editing/doc/cell-id-shape.test.ts"
   - "services/ai-editing-worker/src/ai-editing/doc/doc.ts"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(docs): reject container text writes and preserve table-cell text
@@ -22,29 +22,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+AI text edits targeting a table cell could disappear when the document opened in the browser.
 
 ## Root cause
 
-_not recorded_
+`Doc` accepted container IDs for writes that expected text-bearing blocks, leaving bare inline nodes in table cells. The browser transform deleted those nodes.
 
 ## Fix
 
-AI text writes addressed to a table-cell ID could replace the cell's paragraph with bare text. The browser then deleted that malformed content when opening the document.
-
-This change prevents those writes at their entry point and preserves existing stray inline content:
-
-- `Doc` rejects table, row, cell, and list-container IDs for text insertion/replacement, inline insertion, and block-type changes. The error directs the caller to a paragraph/list-item ID or `setCell`; it does not guess which child to edit. Existing transaction rollback leaves rejected edits unchanged and unsynced.
-- The browser's existing table-cell transform wraps stray text and inline nodes in paragraphs instead of deleting them. Node identities, content order, and links survive.
-- Container search/replace and whole-table moves retain their existing behavior.
-
-The scope is limited to the AI document adapter, browser table transform, focused tests, and agent guidance. This does not validate the whole editor tree or restore already-deleted content. The existing nested-table removal policy is unchanged.
-
-Validation:
-- AI editing worker: 440 tests pass; TypeScript check passes.
-- Browser table plugins: 63 tests pass.
-- Real Chromium check: malformed cell text and links render in paragraphs in the original order.
-- Biome passes.
+`services/ai-editing-worker/src/ai-editing/doc/doc.ts` rejects table and list containers for text writes and directs callers to content blocks or `setCell`. `tablePlugin.ts` wraps existing stray text and inline nodes in paragraphs while preserving their order.
 
 ## How it was found
 
@@ -52,11 +38,8 @@ _not recorded_
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `apps/web/src/lib/core/component/LexicalMarkdown/plugins/tables/tableCellContent.test.ts`
-- `services/ai-editing-worker/src/ai-editing/doc/cell-id-shape.test.ts`
+`services/ai-editing-worker/src/ai-editing/doc/cell-id-shape.test.ts` checks rejection before mutation. `apps/web/src/lib/core/component/LexicalMarkdown/plugins/tables/tableCellContent.test.ts` checks that text and links survive in order.
 
 ## Prior art
 
-_not recorded_
+None found.

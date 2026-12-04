@@ -8,7 +8,7 @@ paths:
   - "rust/cloud-storage/authentication_service/src/api/oauth2/google.rs"
   - "rust/cloud-storage/email_service/src/api/email/init.rs"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(email): keep a bootstrapped inbox's login identity on its own user
@@ -17,24 +17,24 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+An existing mailbox owner could no longer sign in after another user bootstrapped access to the inbox.
 
 ## Root cause
 
-_not recorded_
+The OAuth link path attached the mailbox identity to the requester. Sign-in uses that same identity link, which is bound to one account.
 
 ## Fix
 
-Bootstrapping an existing macro user's inbox (self-link bootstrap) attached the Google IdP link to the requester's FusionAuth user; since a Google identity binds to exactly one FusionAuth user and login resolves through that link, the mailbox owner could no longer sign in (observed with gabtest2@ on dev). The OAuth callback now attaches the IdP link to the mailbox owner's FusionAuth user when one exists, and init provisions the bootstrap link under the child's fusion id — delegated access continues to come from the macro_user_links edge.
+Resolve the existing mailbox owner's account in `authentication_service/src/api/oauth2/google.rs` and attach the identity there. Provision the inbox bootstrap link under the owning account in `init.rs`, while retaining the delegated-access relationship.
 
 ## How it was found
 
-_not recorded_
+The PR body records the sign-in failure in the dev environment.
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

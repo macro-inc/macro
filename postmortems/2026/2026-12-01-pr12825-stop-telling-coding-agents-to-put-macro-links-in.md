@@ -14,7 +14,7 @@ paths:
   - "crates/agent_session/src/inbound/toolset/set_pull_request.rs"
   - "crates/prompt/src/pull_requests.rs"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(agents): stop telling coding agents to put Macro links in pull requests
@@ -23,28 +23,24 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Coding agent pull requests could expose internal task or session links in their descriptions.
 
 ## Root cause
 
-Coding agents keep putting Macro task and session links in GitHub PR text, which leaks internal content.
+`SESSION_BACKLINK` and the open-pull-requests preference explicitly directed agents to include the session URL.
 
 ## Fix
 
-The internal MCP instructions, the open-pull-requests coding preference, the `set_pull_request` tool description and the git skill now say never to put a Macro URL in a PR or commit, and to name a task by its reference (MACRO-7029) instead. Registering the PR with `set_pull_request` still links it to the session in Macro.
+`pull_requests.rs`, the coding preference, the `set_pull_request` description, and the git skill tell agents to use task references and omit internal URLs from pull requests and commits. Tool-based session registration still records the link internally.
 
 ## How it was found
 
-_not recorded_
+Existing agent pull requests contained task and session URLs, which were traced to the prompt instructions.
 
 ## Prevention
 
-- `cargo test -p prompt --lib pull_requests` (the instructions carry the new rule and no longer ask for the link).
-- `cargo test -p agent_harness --lib coding_preferences`, 17 passing, with a new test that the pull-request workflow carries no Macro links.
-- `cargo check -p agent_harness -p agent_session`.
-
-🤖 Generated with [Claude Code](https://claude.com/claude-code)
+`crates/agent_harness/src/domain/model/coding_preferences/test.rs` checks that pull-request guidance forbids internal links.
 
 ## Prior art
 
-_not recorded_
+None found.

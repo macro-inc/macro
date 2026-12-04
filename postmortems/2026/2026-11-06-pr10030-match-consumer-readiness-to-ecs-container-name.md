@@ -11,7 +11,7 @@ paths:
   - "infra/stacks/email-service/index.ts"
   - "infra/stacks/email-service/pubsub_workers.ts"
 severity: internal
-source: backfilled
+source: enriched
 ---
 
 # fix(crm): match consumer readiness to ECS container name
@@ -20,21 +20,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+The email consumer readiness gate blocked document storage and web deployments even though the worker container was named and deployed.
 
 ## Root cause
 
-The email consumer readiness gate expected the worker family name, but AWSX names the ECS container from its `containers` map key. The deployed container is `service`, so the expected-container lookup could never succeed and blocked DSS and web deployment.
-
-Task: https://macro.com/app/task/01a1b2da-ce3a-77c2-a678-b70462a6283f
+The check expected the worker family name, while AWSX uses the task's `containers` map key as the ECS container name.
 
 ## Fix
 
-- Share the existing container map key with the exported expected consumer metadata.
-- Report bounded, allowlisted readiness blockers and observations while waiting and at timeout.
-- Cover the real infrastructure wiring and diagnostic limits, retaining exact task revision, immutable image, health, capacity, old-task termination and deadline checks.
-
-The automatic pipeline selects all enabled services and rebuilds web on every main push, so the next successful run includes the previously skipped DSS and web deployment. The failed run did not capture readiness snapshots; this correction does not establish that every other runtime predicate already passes.
+Expose the worker map key from `infra/stacks/email-service/pubsub_workers.ts` and use it in the expected consumer metadata. Add bounded blocker diagnostics to `.github/scripts/wait-crm-email-consumers.ts`.
 
 ## How it was found
 
@@ -42,10 +36,8 @@ _not recorded_
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `.github/scripts/crm-deployment.test.ts`
+`.github/scripts/crm-deployment.test.ts` checks infrastructure naming and readiness diagnostics.
 
 ## Prior art
 
-_not recorded_
+None found.

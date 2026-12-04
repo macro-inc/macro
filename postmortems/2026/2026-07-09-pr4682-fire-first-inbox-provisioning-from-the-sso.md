@@ -12,7 +12,7 @@ paths:
   - "rust/cloud-storage/email/src/outbound/gmail_token_provider.rs"
   - "rust/cloud-storage/email_service/src/api/email/init.rs"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(auth): fire first-inbox provisioning from the SSO redirect, not the direct-OAuth login
@@ -21,24 +21,24 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Standard SSO login did not trigger primary inbox provisioning.
 
 ## Root cause
 
-_not recorded_
+The provisioning spawn was inside `oauth2/login.rs`, while standard SSO completed via `oauth/oauth_redirect.rs`.
 
 ## Fix
 
-#4617 placed the first-inbox provisioning spawn in `oauth2/login.rs`, the direct-OAuth callback that standard SSO logins never traverse — they complete through `oauth/oauth_redirect.rs` (FusionAuth-managed), so the trigger never fired for real Google logins (caught testing on dev with the original macro-2092 repro account). The spawn now fires from the SSO redirect handler, ungated: the email service arbitrates via the typed init outcomes, so non-Gmail logins are quiet no-ops. Since init now runs on every login, the log chain is declassified accordingly: the token-provider `instrument(err)` events drop to debug and the init handler classifies its own result inside the span (error for 5xx, warn for rate limits, debug for expected 400s) instead of error-logging every AlreadyInitialized/NoGmailGrant.
+Move the spawn helper into the auth API utilities and call it from the SSO redirect as well. Let the email service classify provisioning outcomes and lower logging for expected skipped outcomes.
 
 ## How it was found
 
-_not recorded_
+The PR body reports reproducing the missing provisioning in a development SSO login.
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+- [#4617](https://github.com/macro-inc/macro/pull/4617): Added the provisioning trigger to the direct OAuth callback.

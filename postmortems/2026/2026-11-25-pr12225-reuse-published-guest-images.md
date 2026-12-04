@@ -12,7 +12,7 @@ paths:
   - "tooling/xtask/crates/xtask_workflows/src/workflows/scripts/firecracker_image_rollout_build.sh"
   - "tooling/xtask/crates/xtask_workflows/src/workflows/scripts/firecracker_image_rollout_run.sh"
 severity: internal
-source: backfilled
+source: enriched
 ---
 
 # fix(firecracker): reuse published guest images
@@ -21,19 +21,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+The guest image rollout stopped before uploads when compression hit a symlink. Cold builds of the same commit also produced different artifact digests.
 
 ## Root cause
 
-The image build exposes the kernel and system disk as symlinks. zstd skipped the first symlink and exited with status 1. Quiet mode hid the warning, so the rollout stopped after hashing the files and before uploading them.
-
-Separate cold builds of the same commit produced different digests. Subsequent rollouts need the files from the first successful publish.
+The rollout called zstd on output paths that were symlinks, and the manifest did not identify the commit for reuse.
 
 ## Fix
 
-- Stream the image contents into zstd and report compression failures by file.
-- Store the source commit with the file manifest. Reuse its validated digest list for later rollouts of the same commit.
-- Keep the conditional manifest write and equality check when two publishes race.
+The build script streams file contents to zstd and reports failures by file. The rollout records the source commit in the manifest and reuses validated published digests for a repeat build.
 
 ## How it was found
 
@@ -41,8 +37,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+`xtask_workflows/src/workflows/firecracker_image_rollout/test.rs` exercises the publication and reuse behavior.
 
 ## Prior art
 
-_not recorded_
+- [#12217](https://github.com/macro-inc/macro/pull/12217): Introduced the conditional guest-image manifest.

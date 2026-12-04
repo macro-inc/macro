@@ -8,7 +8,7 @@ crates:
 paths:
   - "crates/macro_db_client/migrations/20261008034542_restrict_legacy_sales_to_populated_rows.sql"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(crm): keep only populated companies in the copied Sales pipeline
@@ -17,23 +17,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+The copied Sales pipeline contained companies with no populated sales fields.
 
 ## Root cause
 
-_not recorded_
+The one-time Sales copy had imported every visible CRM company into the new pipeline.
 
 ## Fix
 
-The one-time Sales copy (`20261007172435`, #7454) added every visible CRM company to the new Sales pipeline. Only companies with a Stage, Owner, or Revenue value belong there.
-
-This forward migration deletes copied rows with no populated cell besides Company. The original migration has already run, so editing it would change its checksum.
-
-- **Copied pipelines:** identified by `pipeline.created_at = _sqlx_migrations.installed_on` for the copy migration. SQLx writes its ledger row in the copy's transaction, so both values come from the same `now()`. Renamed copies match; user-created pipelines named Sales do not.
-- **Empty:** null values, empty selections, and empty strings count as empty. Revenue `0` is a value. Populated values in any other column also keep the row.
-- **Kept:** rows added after the copy and rows placed on a board (`database_view_positions`).
-- **Clients:** each affected table's version goes up by one, with a `delete` journal entry, so open clients drop the removed rows and stale writes are checked against the change. The inverse is marked `incomplete`, so this change cannot be undone.
-- **Unchanged:** CRM companies and their legacy properties. The row-cleanup trigger deletes only the copied cells.
+Add `20261008034542_restrict_legacy_sales_to_populated_rows.sql` to remove empty rows from the imported pipelines identified by the original migration timestamp. Retain later rows, board placements, and rows with populated cells, then journal the deletions and advance table versions.
 
 ## How it was found
 
@@ -41,8 +33,8 @@ _not recorded_
 
 ## Prevention
 
-Ran temporary migrator tests locally against fixture teams: a fresh copy, then edits made after the copy (filled-in revenue, a board placement, a touched-but-empty row, a new blank row, a renamed pipeline, and a user-created Sales pipeline). The tests passed. Removing the board-placement guard made them fail as expected. The tests are not part of this PR.
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+- [#7454](https://github.com/macro-inc/macro/pull/7454): Introduced the one-time Sales copy that included unpopulated companies.

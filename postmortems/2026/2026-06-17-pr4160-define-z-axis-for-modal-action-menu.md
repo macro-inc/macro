@@ -7,7 +7,7 @@ crates: []
 paths:
   - "js/app/packages/app/index.css"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(modal): define z axis for modal action menu
@@ -16,15 +16,16 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Dropdowns opened from modal content could render beneath the modal.
 
 ## Root cause
 
-_not recorded_
+The app's stacking variables lacked a layer for `z-action-menu`.
 
 ## Fix
 
-_not recorded_
+`js/app/packages/app/index.css` assigns `--z-index-action-menu` a value of 150. That
+places action menus above modal content and below tooltips.
 
 ## How it was found
 
@@ -32,8 +33,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

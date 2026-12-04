@@ -11,7 +11,7 @@ paths:
   - "apps/web/src/features/next-soup/soup-view/views/inbox/InboxCard.tsx"
   - "apps/web/src/features/next-soup/soup-view/views/tasks/TaskListEntity.tsx"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(soup): list item hover bg hard to see
@@ -20,15 +20,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Hovered and keyboard-highlighted rows were hard to distinguish in the Inbox and other list views.
 
 ## Root cause
 
-_not recorded_
+`ListEntity`, `CompanyListEntity`, and `InboxCard` used low-opacity backgrounds for their interactive states.
 
 ## Fix
 
-_not recorded_
+The affected row components apply the full hover color for the highlighted state and a 65% hover color on pointer hover.
 
 ## How it was found
 
@@ -36,8 +36,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

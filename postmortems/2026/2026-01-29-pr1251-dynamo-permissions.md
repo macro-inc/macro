@@ -8,7 +8,7 @@ paths:
   - "infra/stacks/static-file-service/static-file-service.ts"
   - "rust/cloud-storage/static_file_service/src/service/dynamodb/client.rs"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(sfs): Dynamo permissions
@@ -17,15 +17,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+The static file service's bulk endpoint lacked permission to run DynamoDB batch operations.
 
 ## Root cause
 
-_not recorded_
+The service role in `static-file-service.ts` omitted the DynamoDB batch get and write actions.
 
 ## Fix
 
-Need permissions for new bulk endpoint
+Add `dynamodb:BatchGetItem` and `dynamodb:BatchWriteItem` to the role. `DynamodbClient` also propagates errors directly from request construction and execution.
 
 ## How it was found
 
@@ -33,8 +33,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

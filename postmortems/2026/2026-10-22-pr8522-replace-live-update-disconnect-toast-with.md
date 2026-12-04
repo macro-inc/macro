@@ -9,7 +9,7 @@ paths:
   - "apps/web/src/lib/service-clients/service-storage/graphql-soup-websocket.test.ts"
   - "apps/web/src/lib/service-clients/service-storage/graphql-soup-websocket.ts"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(web): replace live-update disconnect toast with telemetry
@@ -18,17 +18,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+The app displayed a Live updates disconnected toast while GraphQL websocket recovery could still be underway.
 
 ## Root cause
 
-Fresh app downloads show a **Live updates disconnected** toast. Users cannot usefully act on it, and it fires even when the GraphQL websocket is still retrying. Wolf asked that this toast never appear, and that the same moment report through Telemetry instead.
+The terminal subscription-result handler called `toast.failure` for the first error in each outage.
 
 ## Fix
 
-`createGraphqlSoupSubscriptionsLifecycle` still treats a subscription `result.error` as a terminal outage (once, until `connected()` resets the flag). It no longer calls `toast.failure`. It reports `Telemetry.error` with `error.source: graphql-soup-websocket` so Datadog still sees the disconnect.
-
-Reconnect on foreground/online is unchanged.
+In `graphql-soup-websocket.ts`, the lifecycle reports the outage through `Telemetry.error`. It still reports once per outage until the connected callback resets the guard.
 
 ## How it was found
 
@@ -36,10 +34,8 @@ _not recorded_
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `apps/web/src/lib/service-clients/service-storage/graphql-soup-websocket.test.ts`
+`graphql-soup-websocket.test.ts` asserts telemetry deduplication across outage and reconnection.
 
 ## Prior art
 
-_not recorded_
+None found.

@@ -26,7 +26,7 @@ paths:
   - "packages/email-renderer/tests/rendering.pw.ts"
   - "packages/email-renderer/tests/snapshots/google-calendar-invite-dark-600.png"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(email): keep dark-mode emails dark and readable in a dark theme
@@ -35,33 +35,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Some dark-mode emails still had light backgrounds or unreadable text.
 
 ## Root cause
 
-In dark mode some emails still render with a light background. Three causes are fixed here:
-
-- Color adaptation removed light background colors but not light gradients, and recolored text that sits on a background image or gradient, which could make it unreadable.
-- Any `<table>` makes a non-personal email a "designed" email shown on a white panel. A signature laid out as a table counted too, even when the signature is collapsed and hidden.
-- Senders that ship their own dark mode (`@media (prefers-color-scheme: dark)` rules) were ignored: their rules followed the operating system rather than the app theme, and the white panel replaced their dark design.
-
-The designed-email decision itself (any table outside the signature, plus the personal-sender rule) is unchanged.
-
-Task: https://macro.com/app/task/01a1f4dd-11af-72d8-8714-2866ac1da2e2
+The renderer did not adapt light gradients, treated signature-only tables as designed layouts, and evaluated sender color-scheme rules independently of the app theme.
 
 ## Fix
 
-```
-mount (reader) / HtmlRender (composer quote)
-  └─ applySenderColorScheme(root, theme, adaptColors)
-       light theme ─────────────► apply light rules ─► adaptColors ? adapt : white panel
-       dark theme ─► apply dark rules
-                       ├─ they paint a color/gradient ─► adapt (sender's dark design, contrast-checked)
-                       └─ they don't ─► adaptColors ? adapt (dark rules on)
-                                                    : white panel (light rules on)
-```
-
-`applyColorScheme` evaluates each `prefers-color-scheme` media query against the app's scheme: a query for the other scheme is dropped, a matching condition is replaced with an always-true one, and queries it can't evaluate (`not`, unparsed preludes) are dropped.
+Apply sender color-scheme CSS using the active app theme and adapt light gradients while preserving contrast on painted backgrounds. Use `hasLayoutTable` to ignore signature tables in the reader and composer quote.
 
 ## How it was found
 
@@ -69,15 +51,8 @@ _not recorded_
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `apps/web/src/features/email-compose/primitives/prepare-email-body.test.ts`
-- `packages/email-renderer/src/browser/colors.adversarial.test.ts`
-- `packages/email-renderer/src/core/css.test.ts`
-- `packages/email-renderer/src/core/html.test.ts`
-- `packages/email-renderer/tests/rendering.pw.ts`
-- `packages/email-renderer/tests/snapshots/google-calendar-invite-dark-600.png`
+Add renderer cases in `packages/email-renderer/tests/rendering.pw.ts` and `src/core/html.test.ts`, and quote coverage in `prepare-email-body.test.ts`.
 
 ## Prior art
 
-_not recorded_
+None found.

@@ -8,7 +8,7 @@ crates:
 paths:
   - "apps/web/src/lib/core/component/LexicalMarkdown/component/decorator/HtmlRender.tsx"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix: markdown parsing issue
@@ -21,13 +21,11 @@ _not recorded_
 
 ## Root cause
 
-Some markdown content was not handled consistently when rendered.
+`HtmlRender` assigned raw HTML directly to `innerHTML`.
 
 ## Fix
 
-Process that content the same way everywhere before rendering it.
-
-@coderabbitai ignore
+Memoize the result of `sanitizeEmailHtml` in `HtmlRender.tsx`. Assign the sanitized result when rendering the decorator.
 
 ## How it was found
 
@@ -35,8 +33,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

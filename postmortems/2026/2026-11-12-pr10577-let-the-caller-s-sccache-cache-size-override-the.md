@@ -7,7 +7,7 @@ crates: []
 paths:
   - "nix/cloud-storage.nix"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(nix): let the caller's SCCACHE_CACHE_SIZE override the devshell default
@@ -16,16 +16,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+The Nix development shell forced a 30 GB sccache even when the caller supplied a larger size.
 
 ## Root cause
 
-The default devshell set `SCCACHE_CACHE_SIZE = "30G"` as a shell attribute. `nix develop` exports attributes over the caller's environment, so a machine that sets its own size (for example one with a dedicated cache disk selected with `SCCACHE_DIR`) still got a 30G cache. Once that cache filled up, every miss also evicted an entry, which caused heavy disk writes during cargo builds.
+The dev shell's `SCCACHE_CACHE_SIZE` attribute overrode the inherited value when Nix exported it.
 
 ## Fix
 
-- Remove the `SCCACHE_CACHE_SIZE` attribute and default it in `shellHook` with `export SCCACHE_CACHE_SIZE="${SCCACHE_CACHE_SIZE:-30G}"`. A value from the caller now wins in `nix develop` and `nix develop -c`, and 30G stays the default. The shell still does not set `SCCACHE_DIR`.
-- CI is unchanged. `setup-nix-dev-shell` sources `nix print-dev-env` output through `BASH_ENV`. That output ends with `eval "${shellHook:-}"`, so every bash step still gets 30G. No CI job sets the variable before entering the default shell, and `RUSTC_WRAPPER` and `CARGO_INCREMENTAL` are untouched.
+Default the variable within `shellHook` in `nix/cloud-storage.nix`. Preserve a value already set by the caller and use 30 GB when it is missing.
 
 ## How it was found
 
@@ -33,8 +32,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

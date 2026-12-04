@@ -16,7 +16,7 @@ paths:
   - "crates/calendar_events/src/outbound/pg/test/outlook.rs"
   - "crates/macro_db_client/migrations/20261105002046_log_outlook_calendars_for_their_sync_error.sql"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(calendar): log Outlook sync error changes for calendar caches
@@ -25,27 +25,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+A cached Outlook calendar could keep showing a sync error after recovery, or fail to show a new one.
 
 ## Root cause
 
-With the GraphQL calendar cache, an Outlook calendar kept showing "Microsoft could not synchronize this calendar" after its sync recovered: on the calendar's status card, the sidebar warning icon and Settings, through reloads. The server already answered `syncError: null`. The cache reads the calendar list once (`staleTime: Infinity`) and refreshes a calendar only when the change log lists an `UpsertCalendar` for it. Google's sync logs one when a calendar's shown error appears, is reworded or clears (gated by `visible_calendar_sync_error_tx`). The Outlook sync logged none, so a cached client never cleared an Outlook error and never saw a new one. The REST path polls `/calendar/calendars` every 30 s when an Outlook calendar exists, so clients without the cache were not affected.
+Outlook sync wrote the error state without an `UpsertCalendar` log entry, while the GraphQL calendar cache followed that log after its initial list read.
 
 ## Fix
 
-Same rule as Google, applied where the Outlook sync writes the error:
-
-```
-fail_outlook_calendar (event calendar)    shown before?  shown after?   log
-  failure crosses the threshold (3)         no             yes            UpsertCalendar
-  failure with a new message                yes (old)      yes (new)      UpsertCalendar
-  repeat of the shown message               yes            yes (same)     -
-finish checkpoint (last page of a round)
-  clears a shown error                      yes            no             UpsertCalendar
-  routine round, or an error never shown    no             no             -
-```
-
-Caches that already missed a change (the server reads NULL, so no later round sees a transition) are corrected by a one-time migration that logs an `UpsertCalendar` for every visible Outlook calendar. The client treats any listed calendar as a reason to refetch its calendar list, so the next delta (start, focus, reconnect) heals the stale badge without clearing site data. This follows the precedent of `20261026184741_log_events_organized_by_a_writable_calendar.sql`, which logged affected events so caches refetched their capabilities. Google has no equivalent recovery because it logged these transitions from the start.
+The Outlook Postgres write path emits `UpsertCalendar` when the visible sync error appears, changes, or clears. Routine rounds and repeated identical errors do not create a change entry.
 
 ## How it was found
 
@@ -53,8 +41,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+`crates/calendar_events/src/outbound/pg/test/outlook.rs` covers Outlook sync error transitions and `test/changes.rs` updates change-log coverage.
 
 ## Prior art
 
-_not recorded_
+None found.

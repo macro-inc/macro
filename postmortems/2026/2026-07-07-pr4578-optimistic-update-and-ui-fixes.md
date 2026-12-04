@@ -12,7 +12,7 @@ paths:
   - "js/app/packages/queries/soup/normalized-cache/normalizer.ts"
   - "js/app/packages/queries/soup/normalized-cache/operations.ts"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(inbox): optimistic update and ui fixes
@@ -21,19 +21,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Inbox channel threads could miss updates, and direct-message rows could show the wrong sender name.
 
 ## Root cause
 
-_not recorded_
+The notification invalidator in `soup-view.tsx` lacked a thread-specific branch. The optimistic timestamp code also grouped channel threads with calls despite their differing timestamp fields.
 
 ## Fix
 
-- Adds optimistic refetch, update, and insert for channel threads
-- Fixes sender name for dms
-- Changes to not hide seen thread items
-- Adds hiding seen foreign entities
-- Fixes empty state for preview area on other views
+Refetch and invalidate channel threads named by mention and reply notifications, and use the thread timestamp field in `normalized-cache/operations.ts`. Update inbox row sender display, seen filters, and the preview empty state.
 
 ## How it was found
 
@@ -41,8 +37,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

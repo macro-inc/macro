@@ -12,7 +12,7 @@ paths:
   - "js/app/packages/app/index.css"
   - "js/app/packages/core/mobile/safeAreaInsets.ts"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(mobile): safe area improvements
@@ -25,11 +25,11 @@ _not recorded_
 
 ## Root cause
 
-_not recorded_
+`safeAreaInsets.ts` cached insets inferred from a temporary element, and the list and drawer obtained their top offset through different fallback paths.
 
 ## Fix
 
-_not recorded_
+`safeAreaInsets.ts` reads the computed root `--safe-*` properties defined in `index.css`. `SplitDrawer.tsx` reads its top offset from the split panel, while the list in `soup-view.tsx` uses its mobile spacer measurement.
 
 ## How it was found
 
@@ -37,8 +37,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

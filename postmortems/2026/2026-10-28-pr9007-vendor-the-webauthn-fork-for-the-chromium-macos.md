@@ -15,7 +15,7 @@ paths:
   - "tooling/xtask/crates/xtask_workflows/src/workflows/check_tauri_lockfiles.rs"
   - "tooling/xtask/crates/xtask_workflows/src/workflows/export_ci_telemetry.rs"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(desktop): vendor the webauthn fork for the Chromium macOS build
@@ -24,36 +24,24 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+The Chromium macOS DMG release build failed offline with a missing `async-stream` dependency.
 
 ## Root cause
 
-Every desktop release tag cut since #8540 (v2026.10.27.0, .1, .2) failed in the macOS DMG build:
-
-```
-macro-tauri-desktop-cef-app> error: no matching package named `async-stream` found
-  required by package `webauthn-authenticator-rs` (beeper/webauthn-rs)
-  ... path dependency `app` of package `macro-desktop-cef`
-```
-
-The macOS release builds `apps/web/tauri/desktop-cef`, a separate Cargo workspace with its own `Cargo.lock` and Nix vendor dir, over the shared `src-tauri` crate. #8540 added the webauthn fork to `src-tauri` and updated the wry workspace's lockfile and vendor hashes, but not desktop-cef's. Nix builds offline, so the new crates were missing from the CEF vendor dir. The AppImage build kept passing because it uses the other lockfile, and nothing on PRs builds desktop-cef.
+The shared Tauri crate added the WebAuthn fork, but the separate `desktop-cef` workspace's lockfile and vendor configuration did not reflect it.
 
 ## Fix
 
-- Regenerate `desktop-cef/Cargo.lock` against the current `src-tauri` manifests.
-- `nix/tauri-desktop.nix`: share the webauthn `outputHashes` entry and the device-catalog checkout fix between both Tauri vendor dirs.
-- Add a `tauri-cargo-lockfiles` Nix check (x86_64-linux) that runs `cargo metadata --locked --offline` on both Tauri workspaces against their own vendor dirs. A stale lockfile or a git dependency missing from a vendor dir fails it in a few minutes on Linux, without a macOS build. On `main`'s lockfile it fails with the same webauthn error the release hit.
-- Add a `check tauri lockfiles` PR workflow that runs the check when `apps/web/tauri/**`, crate manifests, the root `Cargo.toml`, the desktop Nix file, or the flake changes.
-- Document the two-lockfile rule in `desktop-cef/AGENTS.md`.
+The Chromium lockfile is refreshed and `nix/tauri-desktop.nix` shares the fork's vendoring inputs across both builds. The CI workflow checks both workspaces before a release.
 
 ## How it was found
 
-_not recorded_
+Desktop tag builds failed while resolving the new dependency.
 
 ## Prevention
 
-_not recorded_
+`check_tauri_lockfiles.yml` runs the Nix check that resolves both lockfiles with locked, offline metadata.
 
 ## Prior art
 
-_not recorded_
+- [#8540](https://github.com/macro-inc/macro/pull/8540): Added the fork dependency to the shared Tauri crate.

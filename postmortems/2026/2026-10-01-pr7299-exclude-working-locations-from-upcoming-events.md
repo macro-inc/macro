@@ -10,7 +10,7 @@ paths:
   - "apps/web/src/features/meetings/queries/upcoming-calendar-events.ts"
   - "docs/AGENT_GUIDE/surfaces.md"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(calendar): exclude working locations from upcoming events
@@ -19,22 +19,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Google Calendar working locations appeared in Upcoming events.
 
 ## Root cause
 
-_not recorded_
+The upcoming-event feed did not filter the imported event type.
 
 ## Fix
 
-Google Calendar working locations were appearing in Upcoming events because the feed ignored their imported event type. Exclude both all-day and hourly working locations while keeping them on the calendar grid and continuing to later query windows to find actual upcoming events. Ordinary events named “Office” remain eligible.
-
-Notification behavior is unchanged: working locations already ignore calendar-default reminders, while explicit reminder overrides remain honored.
-
-Validation:
-- 11 targeted tests passed, covering upcoming-event filtering and existing reminder resolution.
-- `just check`, `git diff --check`, and full frontend TypeScript checking passed (with a 12 GB Node heap).
-- Browser verification was attempted, but the shared browser's CDP connection timed out.
+Exclude `working_location` events in `apps/web/src/features/meetings/queries/upcoming-calendar-events.ts`. Continue through later windows to find eligible events.
 
 ## How it was found
 
@@ -42,10 +35,8 @@ _not recorded_
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `apps/web/src/features/meetings/queries/upcoming-calendar-events.test.ts`
+Test all-day and hourly working locations and later results in `apps/web/src/features/meetings/queries/upcoming-calendar-events.test.ts`.
 
 ## Prior art
 
-_not recorded_
+None found.

@@ -19,7 +19,7 @@ paths:
   - "js/app/packages/ui/components/HoverCard.tsx"
   - "js/bun.lock"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(ui): a couple scuffed hotkeys
@@ -28,15 +28,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Some shortcut hints displayed the global command-menu shortcut instead of the actual action.
 
 ## Root cause
 
-_not recorded_
+The entity selection toolbar and soup chat input rendered `TOKENS.global.commandMenu` for unrelated actions. `registerHotkey` did not expose a formatted shortcut from the registration.
 
 ## Fix
 
-_not recorded_
+Display Escape in `EntitySelectionToolbarModal.tsx` and Command+Enter in `SoupChatInput.tsx`. Return a formatted `hotkey()` accessor from `registerHotkey` and use it for command menu navigation and soup search hints.
 
 ## How it was found
 
@@ -44,10 +44,8 @@ _not recorded_
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `js/app/packages/core/hotkey/hotkeys.test.ts`
+Update the registration test data in `core/hotkey/hotkeys.test.ts` for the new accessor.
 
 ## Prior art
 
-_not recorded_
+None found.

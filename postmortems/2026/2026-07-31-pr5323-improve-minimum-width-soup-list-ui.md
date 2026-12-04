@@ -34,7 +34,7 @@ paths:
   - "apps/web/src/features/next-soup/soup-view/soup-view.tsx"
   - "apps/web/src/features/next-soup/soup-view/views/companies/CompanyViewsMenu.tsx"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix: improve minimum width soup list ui
@@ -47,27 +47,11 @@ _not recorded_
 
 ## Root cause
 
-_not recorded_
+Preview controllers used the generic split minimum width, and the collapse controller was specific to the header.
 
 ## Fix
 
-When in preview mode, we allow soup lists to get to a narrower width. We adjust the default Channel controller width to be this minimum width.
-
-To accomplish this we refine the narrow width layout.
-
-We also abstract our header collapser utility, so that the interface is more beautiful, and allowing it to be used in the split toolbar.
-
-Now each independently constrained header or toolbar row owns one priority-collapse controller and one `PriorityCollapseOverflowSensor`. The sensor measures the row’s available space against the intrinsic width of its content.
-
-Controls register through `CollapsibleHeaderItem` or `CollapsibleToolbarItem`:
-
-```tsx
-<CollapsibleToolbarItem id="views" priority={2}>
-  {(isCollapsed) => (
-    <CompanyViewsMenu hideLabel={isCollapsed()} />
-  )}
-</CollapsibleToolbarItem>
-```
+In `SplitLayout.tsx`, pass preview-controller state when determining minimum split width. Share priority-collapse registration and overflow measurement between header and toolbar rows, each with its own controller.
 
 ## How it was found
 
@@ -75,12 +59,8 @@ _not recorded_
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `apps/web/src/components/app/split-layout/tests/createPriorityCollapser.test.ts`
-- `apps/web/src/components/app/split-layout/tests/layoutManager.test.ts`
-- `apps/web/src/components/app/split-layout/tests/previewController.test.ts`
+The split-layout tests update `createPriorityCollapser.test.ts`, `layoutManager.test.ts`, and `previewController.test.ts` for the shared collapse logic and controller sizing.
 
 ## Prior art
 
-_not recorded_
+None found.

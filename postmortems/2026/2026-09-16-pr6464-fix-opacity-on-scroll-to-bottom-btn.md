@@ -10,7 +10,7 @@ paths:
   - "apps/web/src/features/channel/Channel/ScrollToBottomOverlay.tsx"
   - "apps/web/src/features/channel/Channel/tests/scroll-to-bottom-overlay.test.ts"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(channel): fix opacity on scroll to bottom btn
@@ -23,11 +23,13 @@ _not recorded_
 
 ## Root cause
 
-_not recorded_
+The scroll-to-bottom button used its surface style without a surrounding UI layer.
 
 ## Fix
 
-_not recorded_
+`apps/web/src/features/channel/Channel/ScrollToBottomOverlay.tsx` wraps the button in
+`Layer` at depth 3 and adjusts the shape and overlay styling. The button retains its
+scroll callback.
 
 ## How it was found
 
@@ -35,11 +37,10 @@ _not recorded_
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `apps/web/src/features/block-agent/component/Transcript.test.tsx`
-- `apps/web/src/features/channel/Channel/tests/scroll-to-bottom-overlay.test.ts`
+`apps/web/src/features/block-agent/component/Transcript.test.tsx` adds the layer to its
+UI mock. The diff removes
+`apps/web/src/features/channel/Channel/tests/scroll-to-bottom-overlay.test.ts`.
 
 ## Prior art
 
-_not recorded_
+None found.

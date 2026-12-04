@@ -7,7 +7,7 @@ crates: []
 paths:
   - ".github/workflows/deploy-cloud-storage-on-push.yml"
 severity: ci
-source: backfilled
+source: enriched
 ---
 
 # fix(ci): resolve self-deadlock cancelling all on-push dev deploys
@@ -16,28 +16,24 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Development deployment runs triggered by pushes were canceled with a workflow deadlock error.
 
 ## Root cause
 
-_not recorded_
+The push wrapper and the reusable deployment workflow both requested the `deploy-all-services-dev` concurrency group on the same run.
 
 ## Fix
 
-A called workflow's top-level concurrency group is honored for workflow_call runs — so the on-push wrapper declaring the same deploy-all-services-dev group as the workflow it calls made every run acquire the group twice; GitHub detects this as a deadlock and cancels ('between a top level workflow and Deploy Cloud Storage Services'), leaving dev without deploys since the merge.
-
-Drop the wrapper's concurrency block: the called workflow's group alone provides the per-environment serialization (and queued-push coalescing) the wrapper duplicated. release-production never hit this because its caller-level group string differs from the callee's.
-
-https://claude.ai/code/session_0144BqNCnE75AX6LSyEBoGtL
+Remove wrapper-level concurrency from `.github/workflows/deploy-cloud-storage-on-push.yml`. The called workflow still serializes development deployments.
 
 ## How it was found
 
-_not recorded_
+GitHub Actions reported a deadlock between the top-level workflow and the called deployment workflow.
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

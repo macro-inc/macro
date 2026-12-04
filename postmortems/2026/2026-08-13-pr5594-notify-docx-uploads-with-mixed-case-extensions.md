@@ -10,7 +10,7 @@ paths:
   - "services/convert_service/src/process/mod.rs"
   - "services/convert_service/src/process/test.rs"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(convert): notify DOCX uploads with mixed-case extensions
@@ -19,15 +19,15 @@ source: backfilled
 
 ## Symptom
 
-`process_message` only recognized keys ending in lowercase `.docx` when deciding whether to send the completion or failure callback. The conversion parser accepts extensions case-insensitively, so `.DOCX` uploads could convert successfully while the client received no status update.
+An uploaded `.DOCX` or mixed-case DOCX could convert without a completion or failure callback reaching the client.
 
 ## Root cause
 
-_not recorded_
+`process_message` in `convert.rs` decided whether to notify using a case-sensitive `.docx` suffix check, while conversion accepted mixed case.
 
 ## Fix
 
-Use the same case-insensitive extension behavior for callback routing and add focused tests for mixed-case and trailing-extension cases.
+`convert.rs` uses `is_docx_key` in both callback branches. The helper lowercases ASCII before checking the final `.docx` extension.
 
 ## How it was found
 
@@ -35,11 +35,8 @@ _not recorded_
 
 ## Prevention
 
-- `cargo test -p convert_service docx_detection --offline`
-- `cargo fmt --all -- --check`
-
-No existing open issue or pull request covers this callback mismatch.
+`services/convert_service/src/process/test.rs` covers uppercase and mixed-case extensions, rejects `.docx.tmp`, and rejects a filename without the extension.
 
 ## Prior art
 
-_not recorded_
+None found.

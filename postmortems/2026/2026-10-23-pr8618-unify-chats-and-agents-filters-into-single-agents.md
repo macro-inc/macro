@@ -14,7 +14,7 @@ paths:
   - "apps/web/src/features/home/types.ts"
   - "apps/web/src/features/home/work-feed/home-scope.ts"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(home): unify chats and agents filters into single agents filter
@@ -23,23 +23,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Home offered separate Chats and Agents filters.
 
 ## Root cause
 
-The home filter menu was showing both "Chats" and "Agents" as separate filter options, which was confusing to users. With agent sessions being the primary entity type now, having a separate "Chats" filter for the legacy chat entity type created unnecessary complexity in the UI.
+The Home facets treated the legacy chat and agent session entities as independent type selections.
 
 ## Fix
 
-- Remove `'chats'` from `HomeTypeFilter` type definition
-- Update `'agents'` filter facet to match both `'agent_session'` and legacy `'chat'` entity types (clause includes both `chatId` and `agentSessionId`, predicate checks both entity types)
-- Remove chats icon from filter menu `FILTER_ICONS` map
-- Update `home-search.ts` to include both agent sessions and chats when agents filter is selected
-- Update work feed scope mapping to include both `'agent_session'` and `'chat'` types for agents filter
-- Update test to expect both entity types when filtering by agents
-
-
-<div><a href="https://cursor.com/agents/bc-a6000560-6909-4a52-beed-b20b768805ba?cursor_ref=pr_footer&cursor_cta=open_in_web"><picture><source media="(prefers-color-scheme: dark)" srcset="https://cursor.com/assets/images/open-in-web-dark.png"><source media="(prefers-color-scheme: light)" srcset="https://cursor.com/assets/images/open-in-web-light.png"></picture></a>&nbsp;<a href="https://cursor.com/background-agent?bcId=bc-a6000560-6909-4a52-beed-b20b768805ba&cursor_ref=pr_footer&cursor_cta=open_in_cursor"><picture><source media="(prefers-color-scheme: dark)" srcset="https://cursor.com/assets/images/open-in-cursor-dark.png"><source media="(prefers-color-scheme: light)" srcset="https://cursor.com/assets/images/open-in-cursor-light.png"></picture></a>&nbsp;</div>
+Remove the Chats option and have the Agents facet match both entity types in `home-facets.ts`. Apply the same combined scope to Home search and the work feed.
 
 ## How it was found
 
@@ -47,10 +39,8 @@ _not recorded_
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `apps/web/src/features/home/queries/use-home-query.test.ts`
+Update the expected agent and chat scope in `features/home/queries/use-home-query.test.ts`.
 
 ## Prior art
 
-_not recorded_
+None found.

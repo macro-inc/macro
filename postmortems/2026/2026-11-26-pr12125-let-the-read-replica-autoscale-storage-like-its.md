@@ -7,7 +7,7 @@ crates: []
 paths:
   - "infra/stacks/macrodb/index.ts"
 severity: internal
-source: backfilled
+source: enriched
 ---
 
 # fix(macrodb): let the read replica autoscale storage like its primary
@@ -16,15 +16,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+The production database read replica could not autoscale its storage when it approached its allocated capacity.
 
 ## Root cause
 
-The prod read replica has no storage ceiling (`MaxAllocatedStorage` unset), so it never autoscales. RDS scales each instance's storage on its own: when the primary autoscales, its replicas keep their allocated size. Both instances are 5000 GiB today and fill at the same rate, so the replica runs out first while the primary grows.
+The read replica had no `MaxAllocatedStorage` ceiling. Storage autoscaling applies to each database instance independently.
 
 ## Fix
 
-The replica takes the primary's `max_allocated_storage` (prod 10000 GiB, dev 100 GiB). Changing `MaxAllocatedStorage` needs no reboot and no downtime, and RDS applies it immediately whatever `applyImmediately` says. Allocated storage stays at 5000 GiB; RDS grows it once free space stays under 10% for five minutes.
+In `infra/stacks/macrodb/index.ts`, the read replica receives the same configured ceiling as the primary. That gives the replica its own storage autoscaling limit.
 
 ## How it was found
 
@@ -32,8 +32,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

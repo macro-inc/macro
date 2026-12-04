@@ -7,7 +7,7 @@ crates: []
 paths:
   - "js/app/packages/app/component/SoupChatInput.tsx"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(soup): keep chat input mounted when preview opens
@@ -16,17 +16,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+The Soup chat composer stopped accepting text after opening and closing a preview.
 
 ## Root cause
 
-_not recorded_
+The `Show` in `SoupChatInputInner` unmounted `MarkdownShell`, destroying its Lexical plugins. Remounting reused the cached handle whose plugins had been cleaned up.
 
 ## Fix
 
-- Opening preview mode and closing it left the soup chat input unable to accept typing.
-- Root cause: `SoupChatInputInner` wrapped the input in `<Show when={!soup.previewEntity()}>`. Unmounting `<MarkdownShell>` ran `cleanupLexical`, tearing down all Lexical plugins. On remount, `EditorConfigBuilder.buildHandle()` returned its cached `_handle` — whose plugins had been destroyed — so the editor DOM rendered but keystrokes went nowhere.
-- Fix: replace `<Show>` with `classList={{ hidden: !!soup.previewEntity() }}`. The editor stays mounted across preview open/close, preserving its plugin lifecycle.
+Keep the composer mounted in `SoupChatInput.tsx` and toggle its hidden class when preview opens. Attach its hotkeys and focus listeners in `onMount`.
 
 ## How it was found
 
@@ -34,8 +32,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

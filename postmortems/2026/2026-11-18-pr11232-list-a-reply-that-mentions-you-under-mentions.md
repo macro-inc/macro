@@ -19,7 +19,7 @@ paths:
   - "docs/agent-guide/notifications.md"
   - "static_assets/schema.graphql"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(notifications): list a reply that mentions you under Mentions
@@ -28,15 +28,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Filtering the notifications inbox by Mentions could hide a thread reply that mentioned the user. Similar overlap affected Replies and Comments.
 
 ## Root cause
 
-_not recorded_
+Inbox membership used only the row's primary kind, even when notifications in a grouped row also matched another kind.
 
 ## Fix
 
-The notifications inbox listed each row only under its own kind, so a thread whose reply mentions you (a thread row) vanished under the Mentions filter unless Replies was also on; the same overlap hid a mention's thread with replies under Replies, and an entity's comments that mention you under Comments. Rows now carry the other kinds their notifications also are (`also_listed_as`, exposed on the GraphQL row as `alsoListedAs`), and pages, live changes and clears list a row when any of its kinds is selected, so a clear of a kind takes such a row whole; row types and how rows look are unchanged. The web app's optimistic clear starts reading `alsoListedAs` in a follow-up PR once this has deployed, since a server without the field would reject the inbox query; until then such a row leaves when the server's clear lands rather than at once.
+Add `also_listed_as` to inbox rows and expose it as `alsoListedAs` in GraphQL. Use any matching kind when listing, delivering updates, or clearing rows.
 
 ## How it was found
 
@@ -44,8 +44,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+Update `notification_inbox` row and repository tests for overlapping kinds and the GraphQL fixture for the new field.
 
 ## Prior art
 
-_not recorded_
+None found.

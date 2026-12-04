@@ -7,7 +7,7 @@ crates: []
 paths:
   - "js/app/packages/app/component/mobile/MobileDrawer.tsx"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(mobile): mobile drawer not opening on android
@@ -16,15 +16,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+The mobile drawer failed to open on Android.
 
 ## Root cause
 
-_not recorded_
+The fixed bottom offset referenced `--virtual-keyboard-height`, which was unset on Android.
 
 ## Fix
 
-Virtual keyboard var is not set on android so that bottom position was invalid. This PR updates it to fallback to 0
+In `MobileDrawer.tsx`, use `var(--virtual-keyboard-height,0)` for the bottom offset. The drawer gets a valid position even when the keyboard variable is absent.
 
 ## How it was found
 
@@ -32,8 +32,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+- [#2476](https://github.com/macro-inc/macro/pull/2476): It previously changed the keyboard-aware sizing of the same drawer.

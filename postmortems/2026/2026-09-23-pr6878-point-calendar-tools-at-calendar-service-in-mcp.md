@@ -14,7 +14,7 @@ paths:
   - "services/document_cognition_service/src/main.rs"
   - "services/mcp_service/src/context.rs"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(ai_tools): point calendar tools at calendar-service in MCP and DCS
@@ -23,15 +23,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Calendar tools in MCP and document-cognition chats returned an event-not-found error.
 
 ## Root cause
 
-_not recorded_
+Their tool contexts passed the email service base URL to the calendar mutation client, so the requests reached the email gateway path.
 
 ## Fix
 
-Since release v2026.9.22.0, calendar tools in Macro MCP and document-cognition chats fail with "The calendar event was not found". Both services built the calendar tool context with the email-service base URL, so the calendar-service mutation client's root-relative `/calendars` and `/events` requests went to `<gateway>/email/*` and got 404s; #6747 had fixed only the agent-harness path in `ai_tools::build_context`. `build_calendar_tool_context` now takes a typed `macro_service_urls::CalendarServiceUrl` instead of a `String`, so no caller can pass another service's base, and all three callers pass `CalendarServiceUrl::new()?`.
+Require `CalendarServiceUrl` in `build_calendar_tool_context` and use it at every call site. The typed argument prevents another service's URL from being passed.
 
 ## How it was found
 
@@ -39,8 +39,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+Updated the context fixture in `services/document_cognition_service/src/api/context/test.rs` to use the typed URL.
 
 ## Prior art
 
-_not recorded_
+- [#6747](https://github.com/macro-inc/macro/pull/6747): Corrected the calendar base URL in the agent-harness call path.

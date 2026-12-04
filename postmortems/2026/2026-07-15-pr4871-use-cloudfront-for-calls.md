@@ -19,7 +19,7 @@ paths:
   - "services/document_storage_service/src/config.rs"
   - "services/document_storage_service/src/main.rs"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(calls): use cloudfront for calls
@@ -28,15 +28,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Call recordings hit a cross-origin embedder policy error when loaded.
 
 ## Root cause
 
-_not recorded_
+`crates/call/src/outbound/s3_recording_storage.rs` returned URLs signed for the storage bucket instead of the recording distribution.
 
 ## Fix
 
-Call recordings require us to serve the urls through cloudfront so we can get over the COEP error
+`S3RecordingStorage` signs recording and preview URLs for CloudFront. `infra/stacks/call-recording/index.ts` supplies the recording bucket origin and authorizes distribution reads.
 
 ## How it was found
 
@@ -44,10 +44,8 @@ _not recorded_
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `crates/call/src/outbound/s3_recording_storage/test_private_key.pem`
+`crates/call/src/outbound/s3_recording_storage/test.rs` covers signature parameters, recording and preview prefixes, URL encoding, and malformed distribution URLs.
 
 ## Prior art
 
-_not recorded_
+None found.

@@ -12,7 +12,7 @@ paths:
   - "js/app/tauri/callkit_plugin/permissions/schemas/schema.json"
   - "js/app/tauri/src-tauri/capabilities/mobile.json"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(tauri): plugin permissions
@@ -21,15 +21,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+The iOS photo picker lost its permission and PushKit tokens were not relayed to listeners.
 
 ## Root cause
 
-_not recorded_
+The mobile capability lost the photo-library permission, and the CallKit plugin did not expose listener command permissions.
 
 ## Fix
 
-Permissions for tauri ios photo library plugin had gotten overwritten. Additionally, we had been missing permissions for listeners that were preventing pushkit tokens from being correctly relayed.
+Restore the photo-library picker capability in `src-tauri/capabilities/mobile.json`. Register the add and remove listener commands in `callkit_plugin/build.rs` and grant the generated permissions in the mobile capability.
 
 ## How it was found
 
@@ -37,8 +37,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+- [#3131](https://github.com/macro-inc/macro/pull/3131): It added the earlier CallKit capability declarations.

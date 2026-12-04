@@ -7,7 +7,7 @@ crates: []
 paths:
   - "js/app/tauri/src-tauri/capabilities/default.json"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix[mobile]: infinite canvas loading
@@ -16,15 +16,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+The canvas could stay loading on mobile.
 
 ## Root cause
 
-_not recorded_
+`tauri/src-tauri/capabilities/default.json` omitted the document storage endpoints from the allowlist.
 
 ## Fix
 
-missing macro-document-storage in tauri allowlist
+Added the development and production document storage origins to the default capability. Tauri permits requests to those origins.
 
 ## How it was found
 
@@ -32,8 +32,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

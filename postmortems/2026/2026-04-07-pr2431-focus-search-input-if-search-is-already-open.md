@@ -8,7 +8,7 @@ paths:
   - "js/app/packages/app/component/app-sidebar/sidebar.tsx"
   - "js/app/packages/app/component/next-soup/soup-view/filters-bar/soup-view-search-bar.tsx"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix: focus search input if search is already open
@@ -17,15 +17,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+The Search shortcut did not refocus the input when Search was already the active split.
 
 ## Root cause
 
-_not recorded_
+`registerSidebarHotkeys` in `sidebar.tsx` had no active-search branch that redirected focus to the existing input.
 
 ## Fix
 
-_not recorded_
+`SoupSearchbar` marks the input with `data-soup-search`. The ordinary Search shortcut finds that input inside the active Search split, focuses it, and returns before opening another view.
 
 ## How it was found
 
@@ -33,8 +33,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

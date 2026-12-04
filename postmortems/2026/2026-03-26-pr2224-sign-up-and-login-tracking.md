@@ -9,7 +9,7 @@ paths:
   - "js/app/packages/app/component/auth/LoginOptions.tsx"
   - "js/app/packages/app/index.tsx"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(analytics): sign up and login tracking
@@ -22,11 +22,11 @@ _not recorded_
 
 ## Root cause
 
-_not recorded_
+The email login event in `Login.tsx` omitted its method, and `LoginOptions.tsx` did not send explicit events for identity-provider login and signup.
 
 ## Fix
 
-_not recorded_
+Email login sends `method: 'email'`. Both identity-provider paths track login or signup according to the current mode and include the provider method. `index.tsx` removes its deferred analytics initialization call.
 
 ## How it was found
 
@@ -34,8 +34,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

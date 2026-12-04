@@ -21,7 +21,7 @@ paths:
   - "crates/macro_db_client/migrations/20261120082138_email_projection_outbox_unfinished_claims.up.sql"
   - "docs/runbooks/outlook-sync.md"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(email): give up Outlook projections that keep failing or crashing
@@ -30,29 +30,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+An Outlook projection entry could retry for days or repeatedly restart work that had killed a previous worker.
 
 ## Root cause
 
-The Outlook projection outbox (`email_projection_outbox`) applies a mailbox's synced changes to what the app shows: reindexing, view refreshes, notifications, CRM jobs, attachments. It never gave up on an entry. A recorded failure was retried every 30 s × attempts, capped at ten minutes, without limit. A worker that stopped mid-projection (killed for memory, a deploy) left its lease to expire, and the next claim ran the entry again without counting it, so an entry that kills its worker kept killing workers. Entries stuck this way spent a claim every round for days.
+The projection outbox did not cap counted failures, and an expired lease was reclaimed without counting the prior unfinished attempt.
 
 ## Fix
 
-Projection entries now stop the way message reconciliation does, using the same rules:
-
-```
-claim_projection
-  lease still set from the last claim -> unfinished_claims + 1 (else 0)
-  unfinished_claims >= 5 (UNFINISHED_CLAIM_LIMIT) -> give up unprojected
-
-project fails -> message_retry(error, attempts)
-  throttling, token, reauth             -> retry, claim given back (not counted)
-  transient provider failure, lock wait -> retry, stops counting at 30 min backoff
-  refusal Graph won't change, unstorable -> give up at 3
-  anything else                          -> give up at 50 (about a day of backoff)
-
-give up -> delete the entry, one "mailbox projection abandoned" WARN
-```
+`MailboxProjectionService` uses the shared retry classification to abandon non-recoverable failures after bounded attempts. The Postgres claim path counts unfinished leases and drops entries that reach the stopping threshold.
 
 ## How it was found
 
@@ -60,8 +46,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+`crates/email/src/outbound/mailbox_pg/test/projection_retries.rs` covers retry, abandonment, and unfinished claims.
 
 ## Prior art
 
-_not recorded_
+- [#10107](https://github.com/macro-inc/macro/pull/10107): Bounded equivalent retries for Outlook message reconciliation.

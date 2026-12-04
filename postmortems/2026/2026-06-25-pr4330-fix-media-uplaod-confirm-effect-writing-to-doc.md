@@ -7,7 +7,7 @@ crates: []
 paths:
   - "js/app/packages/core/component/LexicalMarkdown/plugins/media/mediaPlugin.ts"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(md): fix media uplaod confirm effect writing to doc history
@@ -16,15 +16,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Confirming a Markdown media upload could write the confirmation update back to the document.
 
 ## Root cause
 
-_not recorded_
+In `LexicalMarkdown/plugins/media/mediaPlugin.ts`, `registerMediaPlugin` applied the confirmation update with no history tag.
 
 ## Fix
 
-_not recorded_
+Add the `historic` tag to the existing discrete update. This identifies the confirmation update as historic to document update listeners.
 
 ## How it was found
 
@@ -32,8 +32,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

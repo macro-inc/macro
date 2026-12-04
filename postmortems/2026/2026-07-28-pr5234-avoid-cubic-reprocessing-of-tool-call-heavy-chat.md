@@ -10,7 +10,7 @@ paths:
   - "apps/web/src/lib/core/component/AI/util/message.test.ts"
   - "apps/web/src/lib/core/component/AI/util/message.ts"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(ai): avoid cubic reprocessing of tool-call-heavy chat streams
@@ -19,15 +19,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Chat streams with several tool calls stayed slow as responses accumulated.
 
 ## Root cause
 
-_not recorded_
+`asChatMessage` copied its parts array for every stream item. Unmerged tool calls grew that accumulator, and four readers reprocessed the full stream for each update.
 
 ## Fix
 
-Follow-up to #5212: asChatMessage copied its whole accumulated parts array on every stream item (cheap for plain text since it all merges into one entry, but O(n^2) for tool calls, which never merge), and was re-invoked on the whole stream from 4 unmemoized call sites on every incoming chunk — compounding into O(n^3) and explaining why streams with several tool calls stayed slow after the first fix (macro-2039).
+`util/message.ts` builds the message parts in place. `ChatMessages.tsx` memoizes conversion so its readers share one result per stream update.
 
 ## How it was found
 
@@ -35,10 +35,8 @@ _not recorded_
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `apps/web/src/lib/core/component/AI/util/message.test.ts`
+`apps/web/src/lib/core/component/AI/util/message.test.ts` covers text merging, separate tool parts, and processing a long stream of tool calls.
 
 ## Prior art
 
-_not recorded_
+- [#5212](https://github.com/macro-inc/macro/pull/5212): addressed an earlier stage of the same chat streaming slowdown.

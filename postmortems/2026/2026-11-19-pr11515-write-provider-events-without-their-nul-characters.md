@@ -12,7 +12,7 @@ paths:
   - "crates/calendar_events/src/outbound/pg/test.rs"
   - "crates/calendar_events/src/outbound/pg/test/nul_characters.rs"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(calendar): write provider events without their NUL characters
@@ -21,15 +21,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+An Outlook calendar could stop progressing when one provider event kept failing on every retry.
 
 ## Root cause
 
-_not recorded_
+The PostgreSQL upsert passed provider text and JSON containing U+0000 into types that reject it.
 
 ## Fix
 
-Postgres text and `jsonb` cannot hold U+0000, so a provider event carrying one in its text or its raw payload failed its write on every retry. Because the Outlook sync retries the same event first, one such event held its whole calendar back. `upsert_event`, which every Google, Outlook and mutation write of an event goes through, now removes NUL characters from the event's text (decline messages included) and from every string and key of its raw payload, following the mail store's `email_db_client::parse::nul_characters`: identifiers are left alone, and one warning per event names the fields changed, never their values.
+Before writing, `calendar_events/src/outbound/pg.rs` calls the new NUL cleanup helper on event text and raw JSON. It leaves event identifiers intact so retry refers to the same event.
 
 ## How it was found
 
@@ -37,8 +37,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+`calendar_events/src/outbound/pg/test/nul_characters.rs` covers provider events carrying NULs in the upsert.
 
 ## Prior art
 
-_not recorded_
+None found.

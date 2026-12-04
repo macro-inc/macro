@@ -15,7 +15,7 @@ paths:
   - "services/whatsapp_session_service/src/outbound/whatsapp.rs"
   - "services/whatsapp_session_service/src/outbound/whatsapp/test.rs"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(whatsapp): reject DMs to numbers not on WhatsApp instead of reporting unknown
@@ -24,17 +24,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+A WhatsApp DM to an unregistered number could appear to have an unknown delivery outcome. Repeated retries could hit the provider rate limit.
 
 ## Root cause
 
-Direct-chat sends to a phone number with no WhatsApp LID failed before anything reached WhatsApp: the recipient lookup (usync) came back without a LID. The port raised that as a generic error, so the session service recorded the send as `unknown` ("may have been delivered") and the app said WhatsApp "didn't confirm this message". Senders retried, and each retry re-ran the lookup until WhatsApp answered `429 rate-overlimit`. On dev, every direct-chat send in the last three days ended `unknown` this way, while group sends were accepted.
+The WhatsApp client returned a generic error for the missing recipient identifier before any send occurred. The session service mapped the generic failure to the unknown outcome.
 
 ## Fix
 
-- `crates/whatsmeow`: port whatsmeow's `ErrRecipientNotOnWhatsApp` as `ClientError::RecipientNotOnWhatsApp` and return it when the server has no LID for a direct-chat recipient, as upstream does.
-- `whatsapp_session_service` `rejected()`: reject that error as `recipient_not_on_provider`, and a 429 IQ error as `rate_limited`. Only the pre-send recipient queries are IQs, so neither can have delivered the message.
-- `apps/web` external chat: word both codes ("This person isn't on WhatsApp, so this wasn't sent.", and a try-again-later message for rate limits).
+Return a typed recipient error from `whatsmeow/src/send.rs`. Map it and provider lookup rate limits to explicit rejections in the session service and show corresponding external chat messages.
 
 ## How it was found
 
@@ -42,10 +40,8 @@ _not recorded_
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `apps/web/src/features/external-chat/primitives/conversation.test.ts`
+Add rejection classification coverage in `services/whatsapp_session_service/src/outbound/whatsapp/test.rs` and user-facing messaging coverage in `features/external-chat/primitives/conversation.test.ts`.
 
 ## Prior art
 
-_not recorded_
+None found.

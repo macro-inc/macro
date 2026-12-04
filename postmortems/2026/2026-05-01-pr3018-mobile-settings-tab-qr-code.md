@@ -10,7 +10,7 @@ paths:
   - "js/app/packages/app/component/settings/Settings.tsx"
   - "js/app/packages/macro-icons/app-store.svg"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(ui): mobile settings tab && qr code
@@ -19,7 +19,7 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+The Mobile App settings tab compressed its contents.
 
 ## Root cause
 
@@ -27,7 +27,7 @@ _not recorded_
 
 ## Fix
 
-fix mobile tab squoosh, and dechud qr code
+`settings/MobileApp.tsx` changes the tab to a scrollable flex layout. The app-download QR code and link treatment are also updated in the onboarding launch lesson.
 
 ## How it was found
 
@@ -35,8 +35,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+- [#2790](https://github.com/macro-inc/macro/pull/2790): Addressed the layout of the same settings surface on mobile.

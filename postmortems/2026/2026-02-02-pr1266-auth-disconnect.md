@@ -10,7 +10,7 @@ paths:
   - "js/app/packages/service-clients/service-connection/websocket.ts"
   - "js/app/scripts/generate-jwt-from-secrets.ts"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(ai): auth disconnect
@@ -19,15 +19,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+The cognition and connection WebSockets could fail to reauthenticate on reconnect.
 
 ## Root cause
 
-_not recorded_
+`getMacroApiToken` in `service-auth/fetch.ts` reused a cached token promise. Cookie-auth reconnects also reused the token promise through `fetchToken`.
 
 ## Fix
 
-_not recorded_
+Request a fresh API token in `getMacroApiToken`. In both WebSocket clients, clear the cached cookie token promise with `unsetTokenPromise()` before refreshing the token.
 
 ## How it was found
 
@@ -35,8 +35,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

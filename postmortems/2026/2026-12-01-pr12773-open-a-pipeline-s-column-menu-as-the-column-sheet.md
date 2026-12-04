@@ -10,7 +10,7 @@ paths:
   - "apps/web/src/features/crm/pipeline-adapter.test.tsx"
   - "apps/web/src/features/crm/pipeline-adapter.tsx"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(crm): open a pipeline's column menu as the column sheet on phones
@@ -19,15 +19,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+The mobile pipeline column dropdown could place its Change type submenu outside the screen.
 
 ## Root cause
 
-_not recorded_
+The CRM pipeline did not mount the records context that selects the database column sheet on touch.
 
 ## Fix
 
-On a phone, a pipeline's column menu opened as a dropdown whose Change type submenu ran off the left edge of the screen. The pipeline page now wraps its records in `DatabasePageRecords`, as a database page does, so on touch its column menus open as the column sheet with Change type in the same sheet; desktop keeps the dropdown.
+Wrap pipeline records in `DatabasePageRecords`. The touch path can open `ColumnMenuDrawer` with Change type inside the sheet.
 
 ## How it was found
 
@@ -35,10 +35,8 @@ _not recorded_
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `apps/web/src/features/crm/pipeline-adapter.test.tsx`
+Cover the pipeline wiring in `apps/web/src/features/crm/pipeline-adapter.test.tsx`.
 
 ## Prior art
 
-_not recorded_
+None found.

@@ -92,7 +92,7 @@ paths:
   - "tooling/xtask/crates/xtask_workflows/src/workflows/scripts/android_release_drift.sh"
   - "tooling/xtask/crates/xtask_workflows/src/workflows/web_app_check_main/test.rs"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(email): exclude spam and trash from all mail
@@ -101,19 +101,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+All Mail could include spam or trash previews and return short pages that skipped older eligible messages.
 
 ## Root cause
 
-All Mail's filtered query and cached previews included junk messages. Filtering trash after the page limit could shorten pages and hide older eligible mail.
+The query could filter trash after taking the page limit, and cached previews did not use the same message eligibility rule.
 
 ## Fix
 
-Use the shared mailbox facts for Gmail labels and Outlook folder state. A thread qualifies when it has a present message outside spam and trash; its preview comes from the latest such message. Filter before pagination and apply the same rule to cached previews and draft baselines.
-
-Filtered and unfiltered All Mail share the dynamic builder's per-inbox ordered index scans. Timestamp writers retain provider drafts without received or sent dates. On synthetic PostgreSQL 14 inboxes with 50,000 threads each, warm first-page queries improved from 25–27 ms to about 6 ms; deep pages also took about 6 ms. Address-filtered pages remained around 200 ms with 5,000 matching threads. These are local measurements, not production latency estimates.
-
-Mail cache profiles advance to v5/v6 so older spam-inclusive snapshots cannot establish current offline membership. The backend defaults to legacy v2 capsules and emits v5 only after explicit HTTP or WebSocket capability negotiation. This preserves older engines' durable draft admission. The frontend checks the installed native build independently of the OTA bundle; unknown builds retain v2. Deploy the backend and its CORS header support before the new frontend.
+All Mail requires a present message outside spam and trash and uses the latest eligible message for the preview. The query applies that rule before pagination, and cache projections and draft baselines use the same mailbox facts.
 
 ## How it was found
 
@@ -121,17 +117,8 @@ _not recorded_
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `apps/web/src/lib/graphql-cache/worker/browser-test/mail-projection-capsules.ts`
-- `apps/web/src/lib/graphql-cache/worker/browser-test/mail-projection-harness.ts`
-- `apps/web/src/lib/graphql-cache/worker/browser-test/mail-projection.browser.e2e.ts`
-- `apps/web/src/lib/graphql-cache/worker/browser-test/mail-tabs.browser.e2e.ts`
-- `apps/web/src/lib/queries/email/graphql/draft.test.ts`
-- `apps/web/src/lib/service-clients/service-storage/graphql-soup.test.ts`
-- `apps/web/src/lib/service-clients/service-storage/mail-cache-profile.test.ts`
-- `crates/email/src/outbound/email_pg_repo/dynamic/tests.rs`
+`email_pg_repo/test/all_mail.rs`, `soup_filter_cache_adapter/src/mail/test.rs`, and `mail-tabs.browser.e2e.ts` cover All Mail eligibility and projections.
 
 ## Prior art
 
-_not recorded_
+None found.

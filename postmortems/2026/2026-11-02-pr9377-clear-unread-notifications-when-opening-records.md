@@ -14,7 +14,7 @@ paths:
   - "apps/web/src/lib/queries/notification/entity-mutations.ts"
   - "docs/agent-guide/crm.md"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(crm): clear unread notifications when opening records
@@ -23,31 +23,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Opening a company or contact could leave its blue unread dot visible.
 
 ## Root cause
 
-Opening a company or contact from the Companies or People lists could leave its blue unread dot visible. The row renders attached notifications, but CRM relied on a visible-message reader backed by a separate, paginated global feed.
+CRM opened records through a reader backed by a separate paginated feed, while the list row already had attached notifications.
 
 ## Fix
 
-- Mark CRM row notifications read on list activation, matching calendar events.
-- Reuse the notification source's optimistic updates and failure rollback. With no loaded notifications, use an entity read for both companies and contacts; GraphQL avoids starting the global feed, and REST waits for its feed to load.
-- Cover companies and contacts, attached arrays and accessors, stale rows, failures, retries, and loading legacy feeds; document the read behavior.
-
-[Task](https://macro.com/app/task/01a19df0-09b9-758b-9f27-48a4e135b77c)
-
-<details>
-<summary>Before/after: isolated notification component fixture</summary>
-
-The fixture uses the real notification source, unread indicator, and read handlers with a controlled transport and an empty global feed.
-
-| | Before | After |
-| --- | --- | --- |
-| Desktop company |  |  |
-| Phone contact |  |  |
-
-</details>
+Call `markRowNotificationsSeenOnOpen` on CRM row activation for immediate updates and rollback. When notifications are absent, use entity-level marking, waiting for feed readiness on REST.
 
 ## How it was found
 
@@ -55,10 +39,8 @@ _not recorded_
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `apps/web/src/features/notifications/tests/crm-notification-read.test.ts`
+Cover both record types and rollback in `apps/web/src/features/notifications/tests/crm-notification-read.test.ts`.
 
 ## Prior art
 
-_not recorded_
+None found.

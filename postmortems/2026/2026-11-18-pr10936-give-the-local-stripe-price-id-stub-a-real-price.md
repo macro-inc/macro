@@ -9,7 +9,7 @@ paths:
   - "tooling/xtask/crates/xtask_local/Cargo.toml"
   - "tooling/xtask/crates/xtask_local/src/local/local_env/test.rs"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(xtask): give the local STRIPE_PRICE_ID stub a real price id shape
@@ -18,25 +18,27 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+The authentication service could exit on startup in a local stack.
 
 ## Root cause
 
-authentication_service rejects any Stripe price id that does not match `^price_[A-Za-z0-9_]{1,64}$` when it loads its config (`config::configured_price_id`). The local `STRIPE_PRICE_ID` boot stub was `local-stripe-price`, so authentication_service crashed on start in `run_local`.
+ `configured_price_id` validates provider price IDs, but the local `STRIPE_PRICE_ID`
+stub did not have the required prefix and format.
 
 ## Fix
 
-- `xtask_local` `local_env.rs`: the stub is now `price_local`.
-- `local_env/test.rs`: a test asserts every `STRIPE_*PRICE_ID` stub matches the same pattern, so a new stub can't regress it. It failed on the old value.
+`tooling/xtask/crates/xtask_local/src/local/local_env.rs` uses a format-compatible local
+price ID. The auth service can load the stub under its existing validator.
 
 ## How it was found
 
-_not recorded_
+A local startup exposed the configuration rejection.
 
 ## Prevention
 
-_not recorded_
+`tooling/xtask/crates/xtask_local/src/local/local_env/test.rs` checks all local Stripe
+price ID stubs against the auth service format.
 
 ## Prior art
 
-_not recorded_
+None found.

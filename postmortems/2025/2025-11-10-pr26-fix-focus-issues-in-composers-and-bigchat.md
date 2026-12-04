@@ -23,7 +23,7 @@ paths:
   - "js/app/packages/core/signal/layout/bigChat.ts"
   - "js/app/packages/core/util/createControlledOpenSignal.ts"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix: fix focus issues in composers and bigchat
@@ -32,15 +32,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Opening big chat or using the Create menu could leave focus in the wrong place. Returning to a split could lose the previously focused editor or control.
 
 ## Root cause
 
-_not recorded_
+The split focus tracker in `SplitLayout.tsx` focused the panel element without tracking its last focused child. `CreateMenu.tsx` closed the menu after replacing or inserting a split.
 
 ## Fix
 
-_not recorded_
+The split focus tracker records the last focused child per split and restores it when the layout manager requests focus. `Rightbar.tsx` focuses the chat editor when opening and restores the previously focused element or split when closing. The Create menu closes before the split changes.
 
 ## How it was found
 
@@ -48,8 +48,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

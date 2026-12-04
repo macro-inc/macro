@@ -17,7 +17,7 @@ paths:
   - "packages/lexical-core/nodes/UserMentionNode.ts"
   - "packages/lexical-core/tests/internal-transformer-fallbacks.test.ts"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(md): find all mention chips in document search
@@ -26,36 +26,30 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Find in a markdown document could miss visible user and group mentions.
 
 ## Root cause
 
-Cmd+F in a markdown document failed to find user mentions such as `@refs`. [#6298](https://github.com/macro-inc/macro/pull/6298) made document/task chips searchable and left `user-mention` on the find ignore list.
-
-Reported in bug-reports: searching a document missed `@refs` next to a document mention.
-
-MACRO-4046
+ `findAndReplacePlugin` ignored user mention nodes, and `UserMentionNode.getTextContent`
+omitted the at-sign from the visible label. Highlighting was limited to the document
+mention shape.
 
 ## Fix
 
-Find already indexes each node's `getTextContent()`. Mention chips are decorator nodes, so they were skipped by type. Removing `user-mention` from that ignore list makes every mention searchable the same way document mentions already were.
-
-Highlighting maps match offsets onto any `data-*-mention` chip. Skill chips still shift past a leading `/` that is not in searchable text; user and group mentions already include `@`, so those offsets are used as-is. Replace skips any match that includes a mention chip so adjacent text is not deleted.
+`findAndReplacePlugin.ts` searches mention text and skips replacements spanning a chip.
+`searchHighlightTarget.ts` maps offsets onto mention elements, and
+`packages/lexical-core/nodes/UserMentionNode.ts` returns the visible label.
 
 ## How it was found
 
-_not recorded_
+A user reported that find missed a user mention beside a searchable document mention.
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `apps/web/src/features/calendar/utils/calendar-description.test.ts`
-- `apps/web/src/lib/core/component/LexicalMarkdown/plugins/find-and-replace/findAndReplacePlugin.test.ts`
-- `apps/web/src/lib/core/component/LexicalMarkdown/plugins/find-and-replace/searchHighlightTarget.test.ts`
-- `apps/web/src/lib/core/component/LexicalMarkdown/tests/mentionTrigger.test.ts`
-- `packages/lexical-core/tests/internal-transformer-fallbacks.test.ts`
+`apps/web/src/lib/core/component/LexicalMarkdown/plugins/find-and-replace/findAndReplacePlugin.test.ts`
+tests user, group, and contact matching and replacement protection.
+`searchHighlightTarget.test.ts` covers chip highlights.
 
 ## Prior art
 
-_not recorded_
+- [#6298](https://github.com/macro-inc/macro/pull/6298): Adds title search for document and task chips while leaving user mentions ignored.

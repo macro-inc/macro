@@ -10,7 +10,7 @@ paths:
   - "apps/web/src/features/next-soup/soup-view/filters-bar/filter-menu.tsx"
   - "docs/AGENT_GUIDE/surfaces.md"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(filters): keep filter submenus open while the mouse heads into them
@@ -19,17 +19,19 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+A filter submenu could close as the pointer traveled toward it across neighboring rows,
+especially when it opened to the left in Tasks or Home.
 
 ## Root cause
 
-_not recorded_
+Each category's `pointerenter` forced its own submenu open and bypassed Kobalte's
+pointer grace.
 
 ## Fix
 
-`createFilterSubmenuHover` in `filter-menu.tsx` keeps the last four mouse positions. One window `pointermove` listener does this, reference-counted across mounted filter submenus. "Heading into" means the vector from the oldest to the newest position falls inside the cone from the oldest position to the submenu's near edge, padded 16 px. The newest sample must also be under 100 ms old. This replaces Kobalte's grace polygon, which is fixed where the mouse left the trigger and expires 300 ms later.
-
-In an in-page pointer replay on dev, a 400 ms diagonal path to the bottom of the left-opening Status submenu lost it on main and on a version with only the override removed. With this change it holds. The existing 250 ms padding grace and the immediate close on an explicit category switch (click, keyboard, or rest) are unchanged.
+`apps/web/src/features/next-soup/soup-view/filters-bar/filter-menu.tsx` tracks recent
+pointer movement and suppresses row switches while it heads toward the open submenu. A
+sustained hover on a different row still switches the menu.
 
 ## How it was found
 
@@ -37,10 +39,9 @@ _not recorded_
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `apps/web/src/components/view-shell/ListDropdowns.test.tsx`
+`apps/web/src/components/view-shell/ListDropdowns.test.tsx` adds coverage for moving
+through neighboring rows toward a submenu.
 
 ## Prior art
 
-_not recorded_
+- [#7848](https://github.com/macro-inc/macro/pull/7848): Also changes pointer grace for filter submenus.

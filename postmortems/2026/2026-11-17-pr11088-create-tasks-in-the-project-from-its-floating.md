@@ -17,7 +17,7 @@ paths:
   - "docs/agent-guide/tasks.md"
   - "rules/ast-grep/tsx-no-device-composition.yml"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(projects): create tasks in the project from its floating Task pill
@@ -26,17 +26,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+On touch devices, a project's Tasks tab showed two creation controls. The floating Task pill created an unassigned task that did not appear in the project.
 
 ## Root cause
 
-On phones and tablets a project's Tasks tab showed two create controls: the header's New task, which creates in the project, and the Tasks view's floating `+ Task` pill above the dock. A project page is a child route of the Tasks view, so the app's page action only saw "Tasks" and its pill opened the plain task composer: tasks made from it had no project and never appeared in the list the user was looking at.
+The project route inherited the generic Tasks floating action while rendering its own project-specific header button.
 
 ## Fix
 
-This follows the CRM record tabs, whose own floating create pill replaces the app's on touch and creates inside the record. The project's Tasks tab now claims the floating slot on touch (priority -0.5, above the app's -1, below screen composers), with a `+ Task` pill that calls the project's create, and the header drops its New task on touch, so there is exactly one control and it creates in the project. Desktop is unchanged. People who can't edit the project get an empty slot instead of the Tasks view's pill, matching desktop, where they have no New task.
-
-Because the device-composition rule only lets a view's entry decide by device what exists, New task becomes a small split view: `features/projects/new-project-task.tsx` (entry, added to the rule's entries), `views/new-project-task.tsx` (header button) and `views/mobile/new-project-task.tsx` (floating pill, which also raises the keyboard in the tap like the Tasks view's pill).
+Mount the project-aware create entry from `project-tasks-list.tsx`. Use the project floating action on touch and the header button on desktop, and hide creation for read-only viewers.
 
 ## How it was found
 
@@ -44,11 +42,8 @@ _not recorded_
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `apps/web/src/features/projects/browser-test/tasks-header/fixture.tsx`
-- `apps/web/src/features/projects/browser-test/tasks-header/tasks-header.browser.e2e.ts`
+Extend `features/projects/browser-test/tasks-header/tasks-header.browser.e2e.ts` to check the touch action and read-only behavior.
 
 ## Prior art
 
-_not recorded_
+None found.

@@ -7,7 +7,7 @@ crates: []
 paths:
   - "js/app/packages/channel/Channel/ThreadList.tsx"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(channel): un-wedge ThreadList initial scroll
@@ -16,15 +16,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Channel target navigation, scroll pagination, and Go to Latest could stay disabled after the thread list mounted.
 
 ## Root cause
 
-_not recorded_
+In `ThreadList.tsx`, initial-scroll validation compared the top row index with the target index. Near the end of the list this could fail even when the target was visible, and a no-op retry emitted no event to resolve `didInitialScroll`.
 
 ## Fix
 
-ThreadList's initial scroll could wedge permanently: the position validation compared the top-of-viewport item index to the target within ±5, which always fails for targets near the end of the list (the last message cannot be centered), and the resulting retry emits no scroll events when it lands where the list already rests — so `didInitialScroll` stayed false for the life of the mount, silently blocking target-message navigation, scroll pagination, and goToLatest. Preview-pane mounts made this near-deterministic by firing the initial scroll against a zero-height viewport. Three fixes: complete the retry when it moves nothing, validate by target visibility instead of index distance, and defer the initial scroll until the viewport is measured.
+The list waits for a measured viewport, validates target visibility, and completes a retry if it moves nothing. Those cases now release the actions gated on initial scrolling.
 
 ## How it was found
 
@@ -32,8 +32,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

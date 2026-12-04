@@ -10,7 +10,7 @@ paths:
   - "apps/web/src/features/crm/record-tasks-adapter.tsx"
   - "docs/agent-guide/crm.md"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(crm): open referenced tasks in the task view
@@ -19,17 +19,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Tasks opened from a contact or company in CRM landed in the Drive Markdown editor.
 
 ## Root cause
 
-Opening a task from a contact or company's Tasks tab sends it to Drive's markdown editor because the CRM adapter explicitly uses the `md` navigation target. For example, clicking “test olympic bike shop task” on Phil Abernathy's contact opens `/app/drive/md/01a14045-8e72-7433-97e1-92ac19a953d4`.
+The row handler in `record-tasks-adapter.tsx` used an `md` target.
 
 ## Fix
 
-- Use the existing `task` navigation target so these rows open task details, preserving split navigation.
-- Add regression coverage for contact, company, and Shift-click navigation.
-- Update the CRM browser guide with the expected task-opening behavior.
+Use the `task` target for the same item ID. The task detail view opens through the existing split navigation.
 
 ## How it was found
 
@@ -37,10 +35,8 @@ _not recorded_
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `apps/web/src/features/crm/record-tasks-adapter.test.tsx`
+`apps/web/src/features/crm/record-tasks-adapter.test.tsx` covers contact and company tasks and Shift-click.
 
 ## Prior art
 
-_not recorded_
+None found.

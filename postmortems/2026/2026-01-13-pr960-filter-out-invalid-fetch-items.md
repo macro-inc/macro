@@ -7,7 +7,7 @@ crates: []
 paths:
   - "js/app/packages/core/signal/preview.ts"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix: filter out invalid fetch items
@@ -16,16 +16,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Preview requests could be queued with an empty entity ID.
 
 ## Root cause
 
-_not recorded_
+`usePropertyEntityDisplay` could pass an empty ID, and the queue updater in `core/signal/preview.ts` appended every item without checking it.
 
 ## Fix
 
-https://github.com/macro-inc/macro/blob/0ce4edc316b9e72f5f7415ae0cef56763ddaa6f6/js/app/packages/core/component/Properties/hooks/usePropertyEntityDisplay.tsx?plain=1#L71 
-passes in empty id cuz its a hook, let's filter it out here
+Filter out entries with no ID before appending to `previewFetchQueue`. Skip the queue update if that leaves no entries.
 
 ## How it was found
 
@@ -33,8 +32,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

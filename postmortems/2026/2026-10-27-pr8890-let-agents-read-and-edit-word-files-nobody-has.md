@@ -31,7 +31,7 @@ paths:
   - "packages/collaboration/src/docx/agent.ts"
   - "services/agent_harness_service/src/cognition/server.rs"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(documents): let agents read and edit Word files nobody has opened
@@ -40,28 +40,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Agents could not read or edit an uploaded Word file until someone opened it in the web editor.
 
 ## Root cause
 
-`ReadWordDocument` and `EditWordDocument` work on a .docx's live collaborative copy in the sync service. Only the web editor created that copy, when someone opened the file. So an agent that had just duplicated an upload, or was handed one nobody had opened, could not touch it. It had to ask the user to open the file and come back. In practice "make a French copy of this agreement" stopped after the duplicate, with every read and edit failing until the user opened the copy by hand.
+Word tools targeted the collaborative copy in Sync Service, but only the web editor initialized that copy.
 
 ## Fix
 
-Before calling the editing worker, the Word document service makes sure a live copy exists:
-
-```
-ReadWordDocument / EditWordDocument
-  └─ WordDocumentService::run
-       ├─ sync.exists(doc)? ── yes ──────────────────────────────┐
-       │        no                                               │
-       ├─ files.original(doc)   stored BOM parts → .docx (path order, like /export)
-       ├─ seed_snapshot(docx)   docx_engine collab_state → Loro snapshot
-       ├─ sync.initialize(doc)  lost the race? re-check exists, carry on
-       └─ editing worker  ◄──────────────────────────────────────┘
-```
-
-The seed is the same Loro document the web editor writes in `writeCollabState`: the same containers, non-expanding text marks and `formatVersion`. The engine assigns block ids in document order, so the backend and any browser derive identical ids. If an editor seeds the file at the same moment, either snapshot is correct.
+`WordDocumentService::ensure_live_copy` checks for a live copy before the worker call. When missing, it loads the original DOCX parts and uses `word_document/seed.rs` to initialize a Loro snapshot with the same structure as the web editor. It rechecks existence if another initializer wins the race.
 
 ## How it was found
 
@@ -69,10 +56,8 @@ _not recorded_
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `packages/collaboration/src/docx/agent.test.ts`
+`crates/documents/src/domain/word_document/seed/test.rs` and `word_document/test.rs` cover snapshot generation and opening a document without a live copy.
 
 ## Prior art
 
-_not recorded_
+None found.

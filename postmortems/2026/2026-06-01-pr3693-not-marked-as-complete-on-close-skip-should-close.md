@@ -7,7 +7,7 @@ crates: []
 paths:
   - "js/app/packages/app/component/interactive-onboarding/InteractiveOnboardingModal.tsx"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(onboarding): not marked as complete on close, skip should close
@@ -16,15 +16,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Closing onboarding could leave the tutorial incomplete. Selecting Skip moved to an end phase instead of closing the modal.
 
 ## Root cause
 
-_not recorded_
+`InteractiveOnboardingModalLayout` marked completion only from its first-time skip path, and that path set the phase to `end`.
 
 ## Fix
 
-_not recorded_
+`js/app/packages/app/component/interactive-onboarding/InteractiveOnboardingModal.tsx` moves the completion mutation to the outer modal's close path. Skip calls `onClose`, so it uses the same completion flow.
 
 ## How it was found
 
@@ -32,8 +32,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

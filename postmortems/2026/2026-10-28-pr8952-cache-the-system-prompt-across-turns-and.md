@@ -28,7 +28,7 @@ paths:
   - "crates/prompt/tests/compose.rs"
   - "docs/agent-guide/channels.md"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(agent-sessions): cache the system prompt across turns and restructure it
@@ -37,50 +37,24 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Later code-mode turns reused little of the Anthropic prompt cache.
 
 ## Root cause
 
-Agent sessions in code mode were missing Anthropic's prompt cache on every turn after the first. The SDK documentation picked for each turn was inside the shared system block, the one cached for every session. Each turn picked different documentation, so later turns reread only the tool schemas from the cache. A second miss came from tool calls: history replayed each Anthropic call as `fc_<rig internal id>` where the live request had sent `toolu_…`, so the next turn's prefix diverged at its first tool call.
-
-Measured with `measure_prompt_cache_turns`: a real-API test, three turns of one code-mode session, SDK docs that change per turn, history replayed the way production does.
-
-| Share of input read from cache | Before | After |
-| --- | --- | --- |
-| Turn 2, first call (Sonnet) | 37% | 92% |
-| Turn 3, first call (Sonnet) | 36% | 89% |
-| Turns 2 and 3 (Gemini 3.8 Flash) | | 90%, 89% |
-| New session of a different agent | 18.4k of 43.4k tokens | 42.9k of 43.4k tokens |
-
-The agent-session system prompt also needed a cleanup: the session preamble, tone, opener note and environment rules were scattered; the mention rules were long; About Macro said what Macro is in one sentence; and the tool-use tone rules ("text-message style, avoid formatting") contradicted "Always use Markdown".
+Per-turn SDK documentation changed the shared system block. Replayed tool calls also used different IDs from the live Anthropic calls.
 
 ## Fix
 
-The system prompt now runs from most to least stable:
-
-```
-shared, cached for every agent    per session                         per turn
-┌──────────────────────────────┐  ┌───────────────────────────────┐  ┌──────────┐
-│ session preamble             │  │ identity                      │  │ SDK docs │
-│ static Macro prompt          │  │ <session_instructions>        │  │          │
-│                              │  │ <agent_session>, user memory  │  │          │
-│                              │  │ model line, integrations      │  │          │
-└──────────────────────────────┘  └───────────────────────────────┘  └──────────┘
-```
-
-`SystemPrompt::with_turn` holds the per-turn part. It renders after everything the agent loop appends, so a change there costs nothing before it. Gemini and OpenAI get the same parts joined, in the same order.
+`SystemPrompt` appends turn-specific content after the stable parts. History replay preserves the original tool call IDs so the prefix matches subsequent calls.
 
 ## How it was found
 
-_not recorded_
+A three-turn provider API run measured about 37% cached input on turn two before the change and 92% after.
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `crates/agent/src/test/agent_loop/test_prompt_cache.rs`
-- `crates/prompt/tests/compose.rs`
+`crates/agent/src/test/agent_loop/test_prompt_cache.rs` and `crates/agent_inmem/src/outbound/rig_engine/test.rs` cover cache-compatible prompts and tool replay.
 
 ## Prior art
 
-_not recorded_
+- [#7646](https://github.com/macro-inc/macro/pull/7646): established the shared Anthropic cache prefix.

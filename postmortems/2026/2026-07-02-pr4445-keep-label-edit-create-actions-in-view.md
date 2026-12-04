@@ -7,7 +7,7 @@ crates: []
 paths:
   - "js/app/packages/property/src/tags/TagPicker.tsx"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(tags): keep label edit/create actions in view
@@ -16,15 +16,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Editing or creating a label at the bottom of the tag picker could clip its action buttons.
 
 ## Root cause
 
-_not recorded_
+The expanded row changed height inside the scroll viewport, and input focus could scroll the input without revealing the entire row.
 
 ## Fix
 
-In the tag picker, expanding a row to edit (or the create-label row) clipped the Delete/Cancel/Save actions below the scroll viewport when it was the bottom row. Scroll the whole expanded block into view on mount and add scroll-pb so it lands at the true bottom, and focus the label input with preventScroll so it doesn't fight that scroll.
+`TagPicker.tsx` scrolls the expanded row into view on the next frame and focuses the input with `preventScroll`. The scroll container adds bottom scroll padding.
 
 ## How it was found
 
@@ -32,8 +32,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

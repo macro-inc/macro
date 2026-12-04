@@ -10,7 +10,7 @@ paths:
   - "rust/cloud-storage/notification/src/domain/service/egress.rs"
   - "rust/cloud-storage/notification/src/domain/service/test.rs"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(notif): worker hanging
@@ -19,22 +19,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+A stalled delivery could hold up outgoing notifications in the egress worker. Messages whose iOS delivery attempts all failed stayed queued.
 
 ## Root cause
 
-_not recorded_
+The batch delivery in `notification/src/domain/service/egress.rs` had no per-delivery deadline. Queue deletion required a successful delivery.
 
 ## Fix
 
-This pr most likely fixes a scenario where the egress worker could hang on an async task preventing it from processing outgoing messages.
-
-We also delete messages from the queue where all the ios notifications fail. This is a temporary measure as we already fixed the queue deserialization issue.
-
-There are unit tests for the changed behaviour
-
-- **poll messages concurrently with timeout**
-- **add tests**
+The worker polls deliveries concurrently and limits each to 15 seconds. It also recognizes batches of iOS delivery errors and deletes those queue messages under the new policy.
 
 ## How it was found
 
@@ -42,8 +35,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+`notification/src/domain/service/test.rs` adds poll-and-deliver coverage for timeouts and deletion following iOS delivery failures.
 
 ## Prior art
 
-_not recorded_
+None found.

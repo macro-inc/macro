@@ -11,7 +11,7 @@ paths:
   - "crates/agent_session/src/outbound/postgres/test.rs"
   - "crates/agent_session/src/outbound/postgres/warm.rs"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(agent-sessions): expire warm sessions whose runtime answered
@@ -20,44 +20,24 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+The warm-session reaper failed on every production run, leaving unclaimed sessions alive.
 
 ## Root cause
 
-Unclaimed warm sessions are never reaped in production. `reap_warm_sessions`
-runs every 30 s on each replica and fails every time:
-
-```
-expire warm sessions
-  new row for relation "agent_session" violates check constraint
-  "agent_session_status_event_name_check"
-```
-
-A warm session is only handed out once its runtime answered the handshake,
-so its row is at `status = 'event', status_event_name = 'acp_ready'`. The
-expiry's `UPDATE agent_session SET status = 'disconnected'` keeps the event
-name, which the check constraint forbids (`status = 'event'` iff an event
-name is set). The batch of up to 64 rows fails as a whole, so no warm session
-has expired since this shipped. Each one keeps its row, its live actor, its
-in-process conversation and agent task in the harness for the life of the
-process. Warm sessions never get a command worker, so the idle release does
-not reach them either.
+`PgWarmSessions::expire` changed the status to disconnected while retaining `status_event_name`. A ready session therefore violated the check tying the event status to a populated event name.
 
 ## Fix
 
-- `PgWarmSessions::expire` clears `status_event_name` with the status, the
-  same pair `status_columns` writes for `SessionStatus::Disconnected`.
-- A repository test expires a warm row at `acp_ready`. The existing expiry
-  test used a row still at `no_messages`, which the old query handled.
+`warm.rs` clears the event name in the same write as the status transition. This lets ready warm sessions expire without failing the rest of the batch.
 
 ## How it was found
 
-_not recorded_
+Reaper logs repeatedly named the `agent_session_status_event_name_check` constraint.
 
 ## Prevention
 
-_not recorded_
+`crates/agent_session/src/outbound/postgres/test.rs` adds an expiry case for a warm session already at `acp_ready`.
 
 ## Prior art
 
-_not recorded_
+None found.

@@ -12,7 +12,7 @@ paths:
   - "apps/web/src/features/theme/utils/resolvedThemeColors.ts"
   - "apps/web/src/features/theme/utils/themeUtils.ts"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(web): align loading shell theme and sidebar layout
@@ -21,27 +21,24 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Refreshing Home briefly showed a lighter background and a sidebar that shifted when loading finished.
 
 ## Root cause
 
-_not recorded_
+The boot shell did not share all resolved theme colors or match the sidebar geometry, and it rendered before normal box sizing applied.
 
 ## Fix
 
-Refreshing Home briefly showed a lighter background and a sidebar that shifted when the app loaded. Match the initial loading shell to the app's theme and sidebar geometry so that handoff stays visually stable.
+Persist resolved colors for shell use and match the sidebar's controls, rows, and responsive widths in `apps/web/index.html`. Apply border-box sizing before app CSS loads.
 
 ## How it was found
 
-_not recorded_
+Browser comparisons captured the shell and loaded layout at wide and narrow widths.
 
 ## Prevention
 
-- 56 theme and boot-shell tests passed, including new coverage for semantic colors and light/dark defaults.
-- TypeScript passed with an 8 GB Node heap; the default heap ran out of memory.
-- `just check` passed.
-- Compared loading and loaded screenshots in the browser at wide and narrow widths, and verified the shell before the app stylesheet loaded. Panel colors, sidebar widths, and first-row positions match.
+Expanded resolved color coverage in `theme/utils/__tests__/resolvedThemeColors.test.ts`.
 
 ## Prior art
 
-_not recorded_
+None found.

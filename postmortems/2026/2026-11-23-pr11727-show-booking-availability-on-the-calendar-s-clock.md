@@ -20,7 +20,7 @@ paths:
   - "apps/web/src/features/scheduling/views/schedule-fields-view.tsx"
   - "apps/web/src/features/scheduling/views/settings-view.test.tsx"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(calendar): show booking availability on the calendar's clock
@@ -29,17 +29,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Owner booking views could show a 12-hour clock when the calendar was set to 24-hour time.
 
 ## Root cause
 
-_not recorded_
+The booking settings and formatting helpers used the locale default instead of the saved calendar time format.
 
 ## Fix
 
-The owner's booking screens picked 12 or 24 hours from the locale, so a calendar set to 24-hour still showed 9:00 AM–5:00 PM in the availability list and 2:00 PM on booked meetings. The owner side now follows the persisted calendar time format (`useCalendarPreferences`): the owner settings view passes it to the availability list, the schedule editor's 12h/24h toggle starts from it (the toggle still switches only that editor and doesn't change the calendar setting), and the Bookings list passes it to its cards and details dialog through an optional `hour12` on the shared `core/booking-list` formatters, unset keeping the locale's clock as in #11701. The visitor side (public booking page, slot picker, receipt and reschedule form) and the forms builder's booking cards pass no clock and are unchanged.
-
-Left out: the weekly-hours editor's native `<input type="time">` fields render on the browser's clock, which no preference can set.
+The owner scheduling views pass `useCalendarPreferences` through to availability, cards, and details. `booking-list` accepts the clock preference, and the schedule editor starts with that format.
 
 ## How it was found
 
@@ -47,13 +45,8 @@ _not recorded_
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `apps/web/src/features/scheduling/core/booking-list.test.ts`
-- `apps/web/src/features/scheduling/views/booking-receipt-view.test.tsx`
-- `apps/web/src/features/scheduling/views/schedule-fields-view.test.tsx`
-- `apps/web/src/features/scheduling/views/settings-view.test.tsx`
+`booking-list.test.ts`, `settings-view.test.tsx`, and `schedule-fields-view.test.tsx` cover the owner clock and editor initialization.
 
 ## Prior art
 
-_not recorded_
+- [#11701](https://github.com/macro-inc/macro/pull/11701): Added locale-based clock behavior used by the shared booking formatter.

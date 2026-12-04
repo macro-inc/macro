@@ -11,7 +11,7 @@ paths:
   - "js/app/packages/core/constant/SettingsState.tsx"
   - "js/app/packages/ui/components/Dropdown.tsx"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(settings): return settings to previous tab state, try a more standard settings position
@@ -28,7 +28,10 @@ _not recorded_
 
 ## Fix
 
-_not recorded_
+Settings hotkeys in `js/app/packages/app/component/GlobalHotkeys.tsx` reuse open
+settings or open them through the split layout. The sidebar exposes individual settings
+destinations, and `Settings.tsx` and `SettingsState.tsx` restore separate account, team,
+mobile app, and agent tabs.
 
 ## How it was found
 
@@ -36,8 +39,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

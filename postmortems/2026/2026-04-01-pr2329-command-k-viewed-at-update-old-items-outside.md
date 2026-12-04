@@ -10,7 +10,7 @@ paths:
   - "js/app/packages/queries/soup/normalized-cache/operations.ts"
   - "js/app/packages/queries/soup/recently-viewed.ts"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix: command k viewed at update old items outside normy cache
@@ -19,15 +19,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Opening an older result in Command-K could fail to update its viewed time immediately.
 
 ## Root cause
 
-_not recorded_
+The recently viewed query required a full Soup item, which was unavailable at write time for items missing from the normalized cache.
 
 ## Fix
 
-there was an issue updating items that weren't in the normy cache because the recently viewed items query required a full soup item type. so we couldn't really do an optimistic update properly cuz we didn't have all that data at write time. im narrowing down the type to make this correct and prevent unnecessary refetches similar to what we do with base history item -- we can expand the picked type as needed later
+Store a smaller recently viewed record and have `QuickAccessProvider.tsx` read the ID and viewed time directly. In `js/app/packages/core/internal/trackBlockOpened.ts`, update optimistically and refetch an uncached Soup entity separately.
 
 ## How it was found
 
@@ -35,8 +35,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+- [#2318](https://github.com/macro-inc/macro/pull/2318): previously addressed Command-K viewed times for items outside the recent list.

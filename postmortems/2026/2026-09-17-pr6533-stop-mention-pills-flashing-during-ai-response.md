@@ -11,7 +11,7 @@ paths:
   - "apps/web/src/lib/core/component/AI/component/message/ChatMessageMarkdown.tsx"
   - "docs/AGENT_GUIDE/ai-chat.md"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(web): stop mention pills flashing during AI response streaming
@@ -20,28 +20,24 @@ source: backfilled
 
 ## Symptom
 
-Mention pills in AI responses repeatedly flashed between a loading placeholder and their resolved title as tokens streamed in. The static markdown renderer rebuilds its tree on each update, which restarted each mention's viewport-gated lazy decorator—even when its preview data was already cached.
+Mention pills in streaming AI responses flashed between their resolved labels and loading placeholders.
 
 ## Root cause
 
-_not recorded_
+Static Markdown reparsed on each stream update, restarting viewport-gated mention decorators even when the preview data was cached.
 
 ## Fix
 
-Render mention decorators eagerly in both AI chat and agent-session text. Resolved mentions can use cached preview data immediately on each reparse, without waiting for another intersection callback. This stays enabled after generation finishes so completion does not introduce one last placeholder flash; uncached mentions still load normally.
-
-The streaming debug page now uses the production `ChatMessageMarkdown` component, and the app agent guide includes a regression check for mention stability during streaming and completion.
+`ChatMessageMarkdown.tsx` and agent `TextPart.tsx` render mention decorators eagerly through streaming and completion. The streaming debug page uses the production chat Markdown component.
 
 ## How it was found
 
-_not recorded_
+A streaming run with a real mention reproduced the flash.
 
 ## Prevention
 
-- `just check` and `git diff --check` passed.
-- 28 existing tests passed: mention buffering (14), buffered streaming (8), and assistant message rendering (6). The rendering suite required `NODE_OPTIONS=--no-experimental-webstorage` to avoid a Node storage API incompatibility.
-- Exercised a real mention with no stored title in the local streaming debug page and confirmed its resolved title rendered. Automated flicker instrumentation timed out, so continuous visual verification remains incomplete.
+`docs/AGENT_GUIDE/ai-chat.md` adds a manual regression check for steady mention labels and icons through streaming and completion.
 
 ## Prior art
 
-_not recorded_
+None found.

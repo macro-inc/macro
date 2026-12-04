@@ -10,7 +10,7 @@ paths:
   - "js/app/packages/block-email/component/compose/ComposeContext.ts"
   - "js/app/packages/block-email/component/compose/ComposeToolbar.tsx"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(email): remove draft saving spinner from compose
@@ -19,17 +19,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+The delete-draft button in new messages and thread replies disappeared while autosave ran.
 
 ## Root cause
 
-_not recorded_
+The reply and compose toolbars used lagged mutation state to swap the trash button for a spinner.
 
 ## Fix
 
-- Removes the spinning icon that appears while a draft is being saved in both `Compose.tsx` (new email) and `BaseInput.tsx` (thread reply)
-- The trash/delete draft icon now stays visible whenever a draft exists, instead of being swapped with a spinner during save
-- Cleans up unused `isDraftSaving`/`laggedIsDraftSaving` state and `stickyGate` imports
+Show the delete action whenever a saved draft exists in `BaseInput.tsx` and `compose/ComposeToolbar.tsx`. Remove the draft-saving UI state and shorten both autosave debounces to 500 ms.
 
 ## How it was found
 
@@ -37,13 +35,8 @@ _not recorded_
 
 ## Prevention
 
-- [ ] Open a new email compose, type content, verify trash icon appears after draft saves and stays visible during subsequent saves
-- [ ] Open a thread reply, type content, verify trash icon appears after draft saves and stays visible during subsequent saves
-- [ ] Verify no spinner appears while draft is saving in either compose location
-- [ ] Verify send button spinner still works when sending
-
-🤖 Generated with [Claude Code](https://claude.com/claude-code)
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

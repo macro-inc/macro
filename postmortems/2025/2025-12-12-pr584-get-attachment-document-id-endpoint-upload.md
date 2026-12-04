@@ -11,7 +11,7 @@ paths:
   - "rust/cloud-storage/email_service/src/util/upload_attachment.rs"
   - "rust/cloud-storage/models_email/src/email/service/attachment.rs"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(email-service): Get attachment document_id endpoint upload location
@@ -20,19 +20,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+The email frontend requested image and video attachments through `GET /attachment/document_id`, which expected an attachment in document storage. On-demand media uploads went to file storage.
 
 ## Root cause
 
-_not recorded_
+`upload_attachment` in `util/upload_attachment.rs` chose its backend solely from the MIME type. The document-ID handler had no way to request document storage for an image or video.
 
 ## Fix
 
-Soon, the FE will display image/video email attachments using SFS. However, until the change is made, it grabs image/video attachments using the `GET /attachment/document_id` endpoint, which expects the attachment it is querying for to be stored in DSS.
-
-Reverting the logic in that endpoint to always upload the requested attachment to DSS, instead of uploading requested image attachments to SFS.
-
-Tested in dev successfully
+`AttachmentUploadArgs` now carries an explicit `AttachmentUploadDestination`, and `upload_attachment` dispatches on it. The handler in `get_document_id.rs` always requests `Dss`. Backfill and webhook uploads still select `Sfs` for image and video MIME types and `Dss` for other attachments.
 
 ## How it was found
 
@@ -40,8 +36,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+- [#483](https://github.com/macro-inc/macro/pull/483): Earlier fix for email attachment upload endpoint behavior that also touched the shared upload paths.

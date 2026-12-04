@@ -10,7 +10,7 @@ paths:
   - "apps/web/src/features/calendar/components/EventDetails.tsx"
   - "docs/agent-guide/calendar.md"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(calendar): show each guest's address in event details
@@ -19,15 +19,19 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Calendar event details listed guests and the organizer by name alone, making outside
+guests difficult to identify or contact.
 
 ## Root cause
 
-_not recorded_
+The attendee item in `EventDetails.tsx` rendered the resolved display name without the
+address when they differed.
 
 ## Fix
 
-Event details listed guests and the organizer by name only, so a guest from outside the team had no address to tell who they are or to reach them. Each guest row and the organizer row now show the address on a muted line under the name, as the user card does, show it once when the name already is the address, and wrap it instead of truncating in a narrow popover or on a phone. The rows still come only from the guests the viewer's copy holds, so a hidden guest list, a channel share's hover card and teammates' read-only details expose nothing new.
+`apps/web/src/features/calendar/components/EventDetails.tsx` passes the address to
+`CalendarUserItem` and shows it as a wrapping secondary line. A display name equal to
+the address is shown once.
 
 ## How it was found
 
@@ -35,10 +39,9 @@ _not recorded_
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `apps/web/src/features/calendar/components/EventDetails.test.tsx`
+`apps/web/src/features/calendar/components/EventDetails.test.tsx` covers named guests
+and address presentation.
 
 ## Prior art
 
-_not recorded_
+None found.

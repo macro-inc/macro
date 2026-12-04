@@ -13,7 +13,7 @@ paths:
   - "js/app/packages/app/component/next-soup/filters/predicates.ts"
   - "js/app/packages/app/component/next-soup/soup-view/create-search-state.ts"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(search): exclude crm entities from search view, filter ws-inserted entities client-side
@@ -22,15 +22,20 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+CRM and foreign rows could appear in the search feed, including after live updates or an
+uncategorized Command-K search.
 
 ## Root cause
 
-_not recorded_
+The search preset conditionally included the CRM exclusion, WebSocket insertions
+bypassed the server filters, and Command-K defaulted to empty filters.
 
 ## Fix
 
-Excludes CRM rows from the search view's soup call (alongside the existing foreign-entity exclusion) and adds a `search-supported` client filter so websocket-inserted entities (e.g. GitHub PRs) can't bypass the server filters and land in the feed. Also fixes uncategorized Cmd+K searches opening the search view with empty filters, which wiped the exclusions entirely.
+`js/app/packages/app/component/app-sidebar/soup-filter-presets.ts` applies the server
+exclusions consistently. The Soup filter configuration adds the `search-supported`
+predicate for cache insertions, and `CommandMenu.tsx` applies the preset when no
+override is supplied.
 
 ## How it was found
 
@@ -38,8 +43,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

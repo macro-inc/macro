@@ -7,7 +7,7 @@ crates: []
 paths:
   - "rust/cloud-storage/properties_service/src/api/properties/definitions/list.rs"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix [properties-be] - disable organization-shared properties in property definitions list
@@ -16,15 +16,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+The property definitions list included organization-shared properties.
 
 ## Root cause
 
-_not recorded_
+`list_properties` used the organization ID when handling organization and all scopes.
 
 ## Fix
 
-fix [properties-be] - disable organization-shared properties in property definitions list
+`properties/definitions/list.rs` disables organization-property selection. The all scope still includes user and system definitions.
 
 ## How it was found
 
@@ -32,8 +32,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

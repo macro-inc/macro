@@ -30,7 +30,7 @@ paths:
   - "packages/sdk/generated/storage/sdk.gen.ts"
   - "packages/sdk/specs/storage.json"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(channels): restore channel picture actions and let any participant set them
@@ -39,20 +39,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Channel picture actions were missing from the channels rail and Chat detail menus, and regular participants could not change the picture.
 
 ## Root cause
 
-_not recorded_
+The actions only existed in `NewChannelBlockAdapter` and had no shared soup action registration. Frontend and endpoint authorization checked for an administrator.
 
 ## Fix
 
-- **Backend:** the picture endpoint now takes `EntityAccessReceipt<MemberParticipantRole>`, matching what renaming already requires. The DM rejection, caller-owns-the-file check, upload-completion check, and format check are unchanged. Regenerated the affected OpenAPI/SDK summaries.
-- **Frontend:** new `makeChannelPictureAction` registered in `createSoupEntityActions`, so `Set channel picture` / `Remove channel picture` now sit beside `Rename` in the rail context menu, the Chat header ellipsis menu, and the mobile action drawer. `Remove` only appears when the channel has a picture.
-- **One permission rule:** `canEditChannelIdentity` (non-DM + active participant) now backs rename, the new entity action, and the block title menu, which previously had its own admin/owner check.
-- `useChannelPictureActions` was split into a channel-agnostic `useChannelPictureEditor` plus the existing channel-bound wrapper, so the menus share one implementation of the validation and toasts.
-- `createCachedChannelPicture` replaces a bare `getQueryData` read: it subscribes to the channel-picture scope of the query cache and tracks each read, so a menu built against a cold cache gains `Remove channel picture` once the avatar's query lands instead of staying stale until reopened.
-- Updated `docs/AGENT_GUIDE/channels.md`, which previously documented both the admin-only rule and the menu's absence. Also dropped `Remind me` from the channel menu list there, since #7536 narrowed reminders to email.
+Register channel picture actions with the shared entity action builder and reuse `canEditChannelIdentity`. Use a `MemberParticipantRole` access receipt on the picture endpoint.
 
 ## How it was found
 
@@ -60,39 +55,9 @@ _not recorded_
 
 ## Prevention
 
-`cargo test -p channels --all-features`: 282 passed, including a rewritten service test that now covers member/admin/owner, a new test that a channel-view-only receipt is still refused, and a router test that a non-participant gets 401.
-
-Frontend: 761 tests pass across the touched areas, including `make-channel-picture-action.test.ts` and two new cases for the cache reader — one that a gated "remove" recomputes when the picture arrives (verified to fail without the subscription) and one that the subscription is torn down with its owner. `just check` and `tsc --noEmit` are clean.
-
-API-level permission check on the local stack, as a plain `member` of a private channel:
-
-```
-Channel 'Perms Check' participants:
-  macro|user@example.com        role=member
-  macro|user@example.com       role=owner
-
-PUT /channels/{id}/profile_picture
-  user@example.com (role=member) set picture    -> 204 No Content
-  user@example.com (role=member) remove picture -> 204 No Content
-  user@example.com (not a participant)        -> 401 Unauthorized
-```
-
-Browser walkthrough signed in as that plain member. Rail context menu, with the channel's picture already set:
-
-[Channels rail context menu listing Rename, Set channel picture and Remove channel picture](https://cursor.com/agents/bc-019fab68-4520-4be4-8a63-5f276e8ffded/artifacts?path=%2Fopt%2Fcursor%2Fartifacts%2Fmember-rail-menu-both-items.webp)
-
-Chat detail header ellipsis menu, same items:
-
-[Channel header ellipsis menu listing Set channel picture and Remove channel picture](https://cursor.com/agents/bc-019fab68-4520-4be4-8a63-5f276e8ffded/artifacts?path=%2Fopt%2Fcursor%2Fartifacts%2Fmember-header-menu.webp)
-
-After `Remove channel picture`, the icon reverts to the default hash and the menu drops the remove entry:
-
-[Rail context menu after removal, offering Set channel picture but not Remove](https://cursor.com/agents/bc-019fab68-4520-4be4-8a63-5f276e8ffded/artifacts?path=%2Fopt%2Fcursor%2Fartifacts%2Fmember-menu-no-remove.webp)
-
-The member then set it again from the rail menu, and the write landed server-side (`profile_picture_id` populated in the channel preview):
-
-[Channel rail row and header showing the uploaded picture](https://cursor.com/agents/bc-019fab68-4520-4be4-8a63-5f276e8ffded/artifacts?path=%2Fopt%2Fcursor%2Fartifacts%2Fmember-picture-set-again.webp)
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+- [#6502](https://github.com/macro-inc/macro/pull/6502): added channel profile pictures to the split menu.
+- [#6596](https://github.com/macro-inc/macro/pull/6596): broadened the channel rename eligibility used as the model for picture changes.

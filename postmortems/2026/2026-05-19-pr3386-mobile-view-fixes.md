@@ -12,7 +12,7 @@ paths:
   - "js/app/packages/app/component/onboarding/steps/team-step.tsx"
   - "js/app/packages/app/component/onboarding/steps/verify-step.tsx"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(onboarding): mobile view fixes
@@ -29,7 +29,7 @@ _not recorded_
 
 ## Fix
 
-_not recorded_
+Stretch the mobile onboarding container in `onboarding.tsx` and add a mobile Back control beside progress. Adjust the onboarding step layouts for narrow viewports.
 
 ## How it was found
 
@@ -37,8 +37,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

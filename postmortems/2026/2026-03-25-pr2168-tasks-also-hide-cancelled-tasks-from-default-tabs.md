@@ -8,7 +8,7 @@ paths:
   - "js/app/packages/app/component/app-sidebar/soup-filter-presets.ts"
   - "js/app/packages/app/component/next-soup/filters/configs.ts"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix[tasks]: also hide cancelled tasks from default tabs
@@ -17,15 +17,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Canceled tasks appeared in the default task tabs.
 
 ## Root cause
 
-_not recorded_
+In `next-soup/filters/configs.ts`, `task-not-completed` excluded completed tasks and allowed canceled ones.
 
 ## Fix
 
-_not recorded_
+Define `active-task` to exclude completed and canceled tasks. Use it for the default task tab presets in `app-sidebar/soup-filter-presets.ts`.
 
 ## How it was found
 
@@ -33,8 +33,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

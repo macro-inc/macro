@@ -16,7 +16,7 @@ paths:
   - "js/app/tauri/macro_bundle_updater_plugin/src/outbound/system_info.rs"
   - "js/app/tauri/src-tauri/src/lib.rs"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(mobile): auto-update ux
@@ -29,15 +29,11 @@ _not recorded_
 
 ## Root cause
 
-_not recorded_
+Mobile bundle updates checked Wi-Fi in `TauriProvider.tsx` and applied the ready bundle through the frontend flow.
 
 ## Fix
 
-Bundle downloads on app start, if connected to wifi (moved this check to tauri side).
-
-On app background, there is a brief window in which we can still execute javascript. If we have a new bundle, we attempt to apply it when app is backgrounded.
-
-As a fallback, we apply it when app is opened again.
+Move Wi-Fi gating to the Tauri update service and start the download on app startup when allowed. Attempt to apply the downloaded bundle when the app backgrounds, with a retry on return. Send manual download approval from `Account.tsx` through `grant_bundle_update`.
 
 ## How it was found
 
@@ -45,8 +41,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

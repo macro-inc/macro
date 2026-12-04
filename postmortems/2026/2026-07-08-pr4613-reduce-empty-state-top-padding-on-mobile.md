@@ -7,7 +7,7 @@ crates: []
 paths:
   - "js/app/packages/ui/components/EmptyStatePanel.tsx"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(empty states): reduce empty state top padding on mobile
@@ -16,15 +16,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Empty-state content could overflow the visible area on short mobile screens.
 
 ## Root cause
 
-_not recorded_
+`EmptyStatePanel.tsx` reserved 28 percent for the top spacer even on mobile, where the outer wrapper also supplied a top inset.
 
 ## Fix
 
-_not recorded_
+`EmptyStatePanel` uses an 8 percent top spacer on mobile. The reduced spacing leaves more room for the content.
 
 ## How it was found
 
@@ -32,8 +32,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

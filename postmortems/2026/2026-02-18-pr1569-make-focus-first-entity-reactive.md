@@ -7,7 +7,7 @@ crates: []
 paths:
   - "js/app/packages/app/component/next-soup/soup-view/soup-view.tsx"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix: make focus first entity reactive
@@ -20,11 +20,11 @@ _not recorded_
 
 ## Root cause
 
-_not recorded_
+`SoupViewList` created the focus effects inside `registerFocusEffects`, with the initial focus decision captured as a plain argument.
 
 ## Fix
 
-_not recorded_
+`soup-view.tsx` declares the effects at component scope and gates them with `focusEffectsEnabled` and `moveInitialFocus`. `registerFocusEffects` now sets the signals that govern focus behavior.
 
 ## How it was found
 
@@ -32,8 +32,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

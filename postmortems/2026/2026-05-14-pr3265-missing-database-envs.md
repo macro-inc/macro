@@ -7,7 +7,7 @@ crates: []
 paths:
   - "rust/cloud-storage/justfile"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix: missing database envs
@@ -16,24 +16,24 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+`cargo clippy --all-features` failed because database environment variables were missing.
 
 ## Root cause
 
-_not recorded_
+`setup_test_envs` in `rust/cloud-storage/justfile` did not write `DATABASE_URL` for the MCP client and document storage service.
 
 ## Fix
 
-This PR fixes failing `cargo clippy --all-features` due to missing database env vars recently introduced
+The setup recipe adds the database URL to both service-level environment files. The all-features lint run can load it from those directories.
 
 ## How it was found
 
-_not recorded_
+The PR body records a failing `cargo clippy --all-features` run.
 
 ## Prevention
 
-_not recorded_
+`rust/cloud-storage/justfile` extends `setup_test_envs` to populate both crate-local database environments.
 
 ## Prior art
 
-_not recorded_
+- [#356](https://github.com/macro-inc/macro/pull/356): previously fixed where environment files were written for CI.

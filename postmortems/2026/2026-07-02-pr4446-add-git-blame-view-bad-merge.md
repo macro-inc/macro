@@ -10,7 +10,7 @@ paths:
   - "rust/sync-service/src/state.rs"
   - "rust/sync-service/src/websocket.rs"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix: add git blame view bad merge
@@ -19,7 +19,7 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+A merge broke the sync service.
 
 ## Root cause
 
@@ -27,8 +27,7 @@ _not recorded_
 
 ## Fix
 
-Merge broke sync service :/
-https://github.com/macro-inc/macro/commit/0275aec70ba27f2b50a2324fdd15ad3d6d6b5274
+Update the blame code in `sync-service/src/state.rs` and `websocket.rs`, including reading peer IDs before attributing touched nodes. Clean up the D1 function formatting and the durable object imports.
 
 ## How it was found
 
@@ -36,8 +35,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

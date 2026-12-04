@@ -13,7 +13,7 @@ paths:
   - "apps/web/src/features/block-agent/ui/model-groups.test.ts"
   - "apps/web/src/features/block-agent/ui/model-groups.ts"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(agent): mobile composer focus bounce; model sheet search and Auto dedupe
@@ -22,15 +22,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+On mobile, tapping the agent composer could lose focus and dismiss the keyboard. Long model lists also lacked search in the sheet.
 
 ## Root cause
 
-_not recorded_
+`MobileSplitContainer` keyed panels by content ID, which changes when a placeholder adopts its session ID. `AgentInput` also allowed default touch behavior on composer padding to override editor focus.
 
 ## Fix
 
-Two mobile agent-session fixes, frontend only. (The shared rename dialog work that was here earlier was pulled out; agent sessions should join the entity union first, in a separate PR.)
+Key mobile panels by split ID and prevent the default focus change on non-editor composer surfaces. Add search for long model catalogs in `AgentModelSelector.tsx` and suppress redundant group headings.
 
 ## How it was found
 
@@ -38,11 +38,8 @@ _not recorded_
 
 ## Prevention
 
-- Reproduced the create-flow remount in emulated touch Chrome against a local stack with a `MutationObserver` on `#agent-input-text-area`: before, the composer detached and `activeElement` fell to `BODY` at the moment the URL swapped placeholder → real id; after, it stays mounted and focused.
-- Verified the tap handler paths in emulation: padding taps are cancelled and end with the editor focused, taps on the contenteditable and on buttons are not cancelled. The keyboard staying up needs a real-device tap to confirm.
-- Model sheet on `/component/agent-ui`: single "Auto" row, no "Auto" heading, search filters (`opus` → two rows), empty state renders.
-- `just check`, `tsc --noEmit`, and the block-agent / split-layout vitest suites pass. New unit tests in `model-groups.test.ts`.
+`block-agent/ui/model-groups.test.ts` covers redundant and real model groups.
 
 ## Prior art
 
-_not recorded_
+None found.

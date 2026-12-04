@@ -7,7 +7,7 @@ crates: []
 paths:
   - "js/app/packages/core/component/EntityIcon.tsx"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix: entity icons (image, docx, video)
@@ -16,15 +16,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Image, DOCX, and video entities did not get their corresponding file icons.
 
 ## Root cause
 
-_not recorded_
+The file-extension check in `js/app/packages/core/component/EntityIcon.tsx` used the set of extensions supported by the code block.
 
 ## Fix
 
-this should work as expected now
+Use `blockAcceptedFileExtensionSet` in `EntityIcon.tsx`. The icon lookup can then accept extensions handled by the broader set of app blocks.
 
 ## How it was found
 
@@ -32,8 +32,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

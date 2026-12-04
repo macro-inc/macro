@@ -11,7 +11,7 @@ paths:
   - "apps/web/tests/native/runner.ts"
   - "docs/agent-guide/calendar.md"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(calendar): keep the header Search on its wrapped row, off New
@@ -20,33 +20,24 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Calendar Search could cover the New button at 360 pixels, and Today could be clipped at 320 pixels.
 
 ## Root cause
 
-https://macro.com/app/task/01a20cc8-e851-719c-b9a7-309057e47cee (Macro agent session: https://macro.com/app/agent/23844067-fb0c-5889-8c42-ec64a72281f5)
+Search wrapped to a new slot, but its overlay stayed absolutely positioned at the top of the unwrapped controls box. The period controls also could not wrap.
 
 ## Fix
 
-In a narrow Calendar header the Search overlay now hangs from the bottom of the controls box, so it stays on the row its slot wrapped onto, and opening it there no longer hides the controls above it; the period controls' own row also wraps, so at 320px Today isn't cut off.
+`Header.tsx` anchors the narrow Search overlay at the bottom of the controls and lets the period controls wrap. The overlay stays with its row and the upper controls remain reachable.
 
 ## How it was found
 
-_not recorded_
+Native desktop checks reproduced the overlap at 360 pixels and clipping at 320 pixels.
 
 ## Prevention
 
-The native E2E now also checks 360px and 320px, with Search closed and open; `native:e2e:smoke` passes on this branch and fails at 360px on main. Calendar view unit tests and `just check` pass. Screenshots from the native E2E (desktop app):
-
-| After | |
-| --- | --- |
-| 360px: Search on its own row |  |
-| 360px, Search open: controls stay in view |  |
-| 320px: every control inside the pane |  |
-| 320px, Search open |  |
-| 800px, one row: unchanged |  |
-| 800px, Search open over the controls, as before |  |
+`apps/web/tests/native/runner.ts` adds both widths and checks Search open and closed.
 
 ## Prior art
 
-_not recorded_
+- [#12006](https://github.com/macro-inc/macro/pull/12006): Earlier narrow Calendar Search visibility fix that exposed the wrapped-row case.

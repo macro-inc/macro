@@ -7,7 +7,7 @@ crates: []
 paths:
   - "infra/stacks/email-service/service.ts"
 severity: internal
-source: backfilled
+source: enriched
 ---
 
 # fix(infra): serve email-service /calendar routes through the gateway
@@ -16,15 +16,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Calendar push notifications stopped arriving after the email service gateway migration, leaving sync to the five-minute poll.
 
 ## Root cause
 
-_not recorded_
+The old public service host was removed, and the shared gateway only routed the email prefix to the service.
 
 ## Fix
 
-After #6202/#6258 moved email-service behind the shared gateway and deleted its own ALB, the Google Calendar `events.watch` webhook — configured at `email-service*.macro.com/calendar/notifications` — lost its public host, so Google's push notifications stopped arriving and calendar sync silently fell back to the 5-minute poll in dev and prod. This adds `/calendar` and `/calendar/*` to email-service's gateway path patterns so the webhook (and the rest of the calendar routes) get a stable public URL at `/calendar` instead of `/email/calendar`; the app already serves those paths at root, so no service change is needed. Once this deploys, `CALENDAR_WATCH_WEBHOOK_URL` is repointed to `https://<gateway-host>/calendar/notifications` (dev + prod) and the watch channels are re-registered so Google delivers to the reachable address.
+Add `/calendar` and its subpaths to the gateway patterns in `infra/stacks/email-service/service.ts`. The service's calendar webhook now has a reachable gateway path.
 
 ## How it was found
 
@@ -32,8 +32,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+- [#6202](https://github.com/macro-inc/macro/pull/6202): Part of the email service gateway migration.\n- [#6258](https://github.com/macro-inc/macro/pull/6258): Part of the migration that removed the old public host.

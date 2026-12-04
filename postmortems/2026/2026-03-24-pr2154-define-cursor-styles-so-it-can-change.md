@@ -7,7 +7,7 @@ crates: []
 paths:
   - "js/app/packages/app/index.css"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(cursor): define cursor styles so it can change
@@ -16,15 +16,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+The cursor did not change when hovering over a resize gutter.
 
 ## Root cause
 
-_not recorded_
+`app/index.css` lacked overridable cursor tokens for styles such as column and row resize.
 
 ## Fix
 
-Allows cursor to change based on styling. Fixes bug where cursor wasn't changing on resize gutter hover.
+Defined cursor custom properties in `app/index.css`. The definitions include the directional resize styles used by gutters.
 
 ## How it was found
 
@@ -32,8 +32,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

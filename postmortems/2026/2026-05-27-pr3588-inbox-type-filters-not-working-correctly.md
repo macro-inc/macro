@@ -10,7 +10,7 @@ paths:
   - "js/app/packages/app/component/next-soup/filters/filter-store/query-store.ts"
   - "js/app/packages/app/component/next-soup/soup-view/filters-bar/unified-filter-dropdown.tsx"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(soup): inbox type filters not working correctly
@@ -19,15 +19,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Inbox type filters did not toggle correctly for the active Inbox tab.
 
 ## Root cause
 
-_not recorded_
+In `unified-filter-dropdown.tsx`, Inbox type options used the generic toggle path without rebuilding the tab preset.
 
 ## Fix
 
-_not recorded_
+The dropdown rebuilds that query from `getViewPreset` for the active tab. An added option merges a compiled query with its targets excluded from defaults, and removing it restores the preset.
 
 ## How it was found
 
@@ -35,8 +35,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

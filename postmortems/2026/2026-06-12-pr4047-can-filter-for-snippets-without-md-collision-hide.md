@@ -10,7 +10,7 @@ paths:
   - "js/app/packages/app/component/next-soup/soup-view/filters-bar/unified-filter-dropdown.tsx"
   - "js/app/packages/block-md/component/sidepanel/MarkdownSidePanelSections.tsx"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(soup): can filter for snippets without md collision, hide snippet team sharing
@@ -19,15 +19,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+The markdown file filter also matched snippets, and snippets could not be selected as a distinct type.
 
 ## Root cause
 
-_not recorded_
+In `filters/configs/document.ts`, the markdown predicate used file type alone, while snippets are stored as markdown with a subtype.
 
 ## Fix
 
-_not recorded_
+Exclude subtypes from the plain markdown predicate and add `doc-snippet` with a subtype check. Expose the new option in `unified-filter-dropdown.tsx` and restrict the affected markdown side-panel section to owners.
 
 ## How it was found
 
@@ -35,8 +35,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

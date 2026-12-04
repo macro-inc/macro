@@ -7,7 +7,7 @@ crates: []
 paths:
   - "js/app/packages/app/component/next-soup/soup-view/filters-bar/use-filter-refinements.tsx"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(search): clear sub-filter caches when resetting to tab defaults
@@ -16,17 +16,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+After clearing Soup search filters, applying a new From filter could bring back a previously cleared In filter.
 
 ## Root cause
 
-_not recorded_
+`resetToTabDefaults` reset `queryFilters` but left cached settings for channels, calls, and emails in local storage. Re-enabling the channel index restored the cached `channel_ids`.
 
 ## Fix
 
-The Clear button reset `queryFilters` but left the channel/call/email sub-filter caches in localStorage. Adding a new `from:` filter calls `changeIndex('channels')` (since the index was deactivated by Clear), which restores the cached `channel_ids` from localStorage — so the previously-cleared `in:` filter reappears.
-
-Fix: clear all three sub-filter caches in `resetToTabDefaults`.
+`js/app/packages/app/component/next-soup/soup-view/filters-bar/use-filter-refinements.tsx` clears all three sub-filter caches for the current content ID within the reset batch. A later index change starts from empty cached sub-filters.
 
 ## How it was found
 
@@ -34,8 +32,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

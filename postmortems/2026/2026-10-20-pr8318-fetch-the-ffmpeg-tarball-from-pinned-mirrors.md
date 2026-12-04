@@ -7,7 +7,7 @@ crates: []
 paths:
   - "nix/cloud-storage.nix"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(nix): fetch the ffmpeg tarball from pinned mirrors
@@ -16,37 +16,24 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Call recording preview builds failed while fetching the pinned ffmpeg tarball.
 
 ## Root cause
 
-The call-recording preview Lambda's ffmpeg layer is built from `ffmpeg-7.0.2-amd64-static.tar.xz`, and `johnvansickle.com` is its only source. That host has been unreachable since at least 11:30 UTC today. PR previews have no S3 Nix cache, so they fetch the tarball and fail: for example, the `call-recording` preview on #8274. Deploys aren't affected, because they substitute the built Lambda from the cache.
-
-The Wayback Machine, `tarballs.nixos.org`, and Internet Archive items have no copy.
+The `fetchurl` in `nix/cloud-storage.nix` had one upstream source, and preview builds had no cached artifact to substitute.
 
 ## Fix
 
-- `nix/cloud-storage.nix`: `fetchurl` now takes `urls` and tries them in this order:
-  1. `raw.githubusercontent.com/1871847400/mikufans@95396855…/docker/backend/ffmpeg-7.0.2-amd64-static.tar.xz`
-  2. `raw.githubusercontent.com/DAIRO-HY/DairoMusicSearch@e49a8c67…/document/docker/ffmpeg-7.0.2-amd64-static.tar.xz`
-  3. The upstream `johnvansickle.com` URL.
-- Both copies are pinned to commit SHAs and are byte-identical to upstream: SHA-256 `abda8d77…cf67`, 41,888,096 bytes. That digest is the same one macro's `package-ffmpeg.sh` and many other projects pin. The fixed-output hash is unchanged, so Nix rejects anything else.
-- Mirrors come first so a dead upstream doesn't add retry delay to every uncached build. If both mirrors disappear, the upstream URL still works.
-- Output paths are unchanged:
-  - The archive is `gjvvlfdc…`.
-  - The layer is `qp0z4aylpbxhp3zj2zbnkb72s3bqqp61`.
-  - The `deploy-lambda-call_recording_preview_handler` output matches `main`.
-
-  Cached builds still apply, and nothing redeploys.
+List two commit-pinned mirrors before the original upstream URL. Keep the fixed content hash so any selected archive must match the expected bytes.
 
 ## How it was found
 
-_not recorded_
+A call recording preview build failed during the upstream outage.
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

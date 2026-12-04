@@ -12,7 +12,7 @@ paths:
   - "crates/coding_agent_worker/src/herdr/cli/hc.rs"
   - "crates/coding_agent_worker/src/herdr/cli/test.rs"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(macrod): send Herdr launches as plain shell input
@@ -21,29 +21,24 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+A native agent launch could fail with a shell parse error before the agent started.
 
 ## Root cause
 
-When both terminals have reported agent status, Herdr Core can add a sender tag to a launch command. A login shell can reject the resulting line as a parse error before the coding agent starts.
-
-Herdr Core 0.1.14 and 0.1.18 use the same local sender-tag rule. The launch send first shipped in macrod v2026.10.31.0 (#9237). Setting `notes = false` in `~/.config/herdr-core/config.toml` disables tagging globally as a workaround.
+Herdr Core could decorate the launch line with a sender tag when both terminals had reported agent status. The line was intended as shell input.
 
 ## Fix
 
-- Drop the sender ID from the child process that sends the launch command. Preserve routing, prompt attribution, and the retry for terminals that are still starting.
-- Record a debug field for successful plain launch sends and cover launch and prompt child environments in a regression test.
-
-On an isolated hc 0.1.14 core, the baseline produced a tagged command and a zsh parse error. The patch started a stand-in agent in the login shell and preserved the sender tag on the subsequent prompt. [Terminal recording](https://github.com/macro-inc/macro/blob/pr-assets/12122/herdr-launch-proof.mp4?raw=true)
+In the Herdr CLI send path, omit sender identity for launch commands so the shell receives plain input. Keep sender metadata for agent prompts.
 
 ## How it was found
 
-_not recorded_
+The PR body records a tagged launch and syntax error on an isolated Herdr Core instance.
 
 ## Prevention
 
-_not recorded_
+`crates/coding_agent_worker/src/herdr/cli/test.rs` adds `only_the_launch_send_omits_hc_sender_identity`.
 
 ## Prior art
 
-_not recorded_
+- [#9237](https://github.com/macro-inc/macro/pull/9237): introduced the launch send affected by sender tagging.

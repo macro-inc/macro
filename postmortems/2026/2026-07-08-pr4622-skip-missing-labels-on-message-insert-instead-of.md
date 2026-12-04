@@ -15,7 +15,7 @@ paths:
   - "rust/cloud-storage/.sqlx/query-cebafd0d72b44d2f63bce484750fcab2a26f543e5a6ca992e38bdb662dc7c2f4.json"
   - "rust/cloud-storage/email_db_client/src/labels/insert.rs"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(email): skip missing labels on message insert instead of erroring
@@ -24,17 +24,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Email message inserts could fail with “Could not find all expected labels in database after upsert.”
 
 ## Root cause
 
-_not recorded_
+The label sync snapshot could predate a label applied before the queued message fetch. `insert_message_labels` treated the absent label mapping as a fatal error.
 
 ## Fix
 
-`insert_message_labels` bails with "Could not find all expected labels in database after upsert" when any of a message's `provider_label_ids` has no row in `email_labels`, failing the entire message-insert transaction.
-
-The invariant it enforces has a real race window: `email_labels` is only populated by `sync_labels` (full Gmail `labels.list` diff), which runs at inbox-sync notification time and backfill init — but the per-message SQS work is processed later and `messages.get` returns the message's *current* labels. A label created and applied between the sync snapshot and the async `UpsertMessage` processing arrives on the message before its label row exists, and the whole insert fails.
+In `email_db_client/src/labels/insert.rs`, fetch provider label IDs with their local IDs and log the missing mappings. Continue inserting the mappings that exist so the message itself can be saved.
 
 ## How it was found
 
@@ -42,8 +40,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

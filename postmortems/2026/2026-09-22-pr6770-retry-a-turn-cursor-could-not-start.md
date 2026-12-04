@@ -9,7 +9,7 @@ paths:
   - "crates/cursor_cloud_agents/src/api.rs"
   - "crates/cursor_cloud_agents/src/api/test.rs"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(agents): retry a turn Cursor could not start
@@ -18,26 +18,24 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+An agent prompt failed to start after the hosted runtime returned HTTP 429 while obtaining a repository installation credential.
 
 ## Root cause
 
-_not recorded_
+The API client in `cursor_cloud_agents/src/api.rs` made a single attempt to create the agent or start its follow-up run.
 
 ## Fix
 
-_not recorded_
+Both turn-start POSTs use a bounded retry schedule of 2, 10, and 30 seconds for transient response statuses. The classifier uses the HTTP status so it can handle different error envelope formats.
 
 ## How it was found
 
-_not recorded_
+The failed production turn showed a 429 rate-limit response in the session error display.
 
 ## Prevention
 
-`cargo test -p cursor_cloud_agents` — 201 pass, six new: the transient/non-transient status split, a rate-limited create and a rate-limited follow-up run each succeeding on the retry, a 502 gateway retried the same way (nothing here is rate-limit shaped), a transient outlasting the budget failing exactly as before, and a `validation_error` still costing exactly one POST. `cargo fmt --check`, `clippy --all-targets` and `cargo x deps --check` clean.
-
-Not exercised in a browser: reproducing means getting GitHub to throttle Cursor.
+`crates/cursor_cloud_agents/src/api/test.rs` adds rate-limit and gateway-failure retries with an instant test schedule.
 
 ## Prior art
 
-_not recorded_
+- [#6584](https://github.com/macro-inc/macro/pull/6584): Earlier recovery for a branch verification failure during hosted agent startup.

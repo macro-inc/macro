@@ -8,7 +8,7 @@ crates:
 paths:
   - "apps/web/src/features/block-md/component/DocumentAiEditBar.tsx"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix: ai edit animation for edit with ai button
@@ -21,11 +21,14 @@ _not recorded_
 
 ## Root cause
 
-_not recorded_
+`DocumentAiEditBar` provided an `onOps` callback that applied operations directly when
+the editor and mapping were present.
 
 ## Fix
 
-_not recorded_
+`apps/web/src/features/block-md/component/DocumentAiEditBar.tsx` removes that callback
+and its `applyAiOps` import. The edit bar submits the request without its local
+operation handler.
 
 ## How it was found
 
@@ -33,8 +36,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

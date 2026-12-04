@@ -11,7 +11,7 @@ paths:
   - "js/app/packages/core/util/handlePaymentError.ts"
   - "js/app/packages/service-clients/service-auth/fetch.ts"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(ai): model selector for free users (2063)
@@ -20,19 +20,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Free users could select a model disallowed by their plan. A rejected send could leave the chat spinning without opening the paywall.
 
 ## Root cause
 
-_not recorded_
+`ChatInput.tsx` offered the full model set, and `handlePaymentError.ts` did not recognize typed forbidden errors across the error list.
 
 ## Fix
 
-Defaults free users to Haiku, gives free and paid users different model selector lists, and reliably opens the paywall on a 403 instead of spinning forever.
-
-Task: 2063 (019f0001-c15e-7c31-80d5-64202c2a3410)
-
-🤖 Generated with [Claude Code](https://claude.com/claude-code)
+The chat picker uses plan-specific options and repairs stale choices with the plan default. `service-auth/fetch.ts` maps HTTP 403 to `FORBIDDEN`, and the payment helper handles typed and legacy HTTP errors.
 
 ## How it was found
 
@@ -40,10 +36,8 @@ _not recorded_
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `js/app/packages/core/util/handlePaymentError.test.ts`
+`js/app/packages/core/util/handlePaymentError.test.ts` verifies typed and legacy 403 detection and rejects unrelated errors and successful responses.
 
 ## Prior art
 
-_not recorded_
+None found.

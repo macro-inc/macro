@@ -33,7 +33,7 @@ paths:
   - "packages/sdk/generated/cognition/types.gen.ts"
   - "packages/sdk/specs/cognition.json"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix: Rank Pipedream catalog by popularity and drop the curated pin list
@@ -46,11 +46,11 @@ _not recorded_
 
 ## Root cause
 
-_not recorded_
+The settings integration catalog used a separate featured-server list.
 
 ## Fix
 
-_not recorded_
+`PipedreamIntegrations.tsx` drops the featured-server list and uses the popularity-ranked catalog. `ConnectorCatalogStep.tsx` exposes the searchable catalog during onboarding when the connector stack supports it.
 
 ## How it was found
 
@@ -58,10 +58,8 @@ _not recorded_
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `apps/web/src/features/setup/flow/onboardingConnectorConfig.test.ts`
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

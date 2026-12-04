@@ -7,7 +7,7 @@ crates: []
 paths:
   - "js/app/packages/notifications/components/DebouncedNotificationReadMarker.tsx"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix: email notifications not marked as read after opening email
@@ -16,15 +16,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Email thread notifications could remain unread after opening the thread.
 
 ## Root cause
 
-_not recorded_
+`EmailDebouncedReadMarker` did not mark notifications for the associated `email_thread` entity.
 
 ## Fix
 
-_not recorded_
+`DebouncedNotificationReadMarker.tsx` adds a call to `markNotificationsForEntityAsRead` using the source and thread ID. The debounce path now marks the thread's notifications read.
 
 ## How it was found
 
@@ -32,8 +32,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+- [#1101](https://github.com/macro-inc/macro/pull/1101): Addressed the missing notification read update for channels.

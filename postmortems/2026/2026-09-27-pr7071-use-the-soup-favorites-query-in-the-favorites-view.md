@@ -12,7 +12,7 @@ paths:
   - "apps/web/src/features/email-view/queries/use-email-query.ts"
   - "docs/AGENT_GUIDE/surfaces.md"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(email): use the Soup favorites query in the Favorites view
@@ -21,21 +21,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Unfavoriting an email could send the Favorites view through an empty loading state.
 
 ## Root cause
 
-_not recorded_
+`buildEmailQuery` rebuilt an ID-based filter when favorite membership changed, altering the query key. Browsing also waited for separate favorite metadata.
 
 ## Fix
 
-The email Favorites view now requests emails with Soup’s stable favorites filter instead of rebuilding an OR tree of favorited thread IDs. Unfavoriting no longer changes the list query key or sends the view through an empty loading state.
-
-Stacked on #7070; merge that first. With `enable-graphql-soup` enabled, the existing transport selection sends `favoritesOnly: true` through GraphQL. With the flag disabled it sends `favorites_only: true` through REST. Inbox, read, tag, and admission filters remain composed into the Soup query. Normal browsing no longer waits for or fails with the separate favorites-list request; the row’s Soup favorite field handles optimistic removal and rollback. Text search continues using its existing favorites ID scope because it calls the separate search service.
-
-Regression coverage verifies stable query arguments, rendering while favorite metadata is pending or failed, removal of only the changed row, rollback, and no loading transition. Updated the email agent guide.
-
-Validation: 95 focused frontend tests passed across the stacked changes; TypeScript check and `just check` passed. The local backend build passed. Browser verification was attempted with seeded local accounts, but the app remained blank after sign-in with GraphQL both enabled and disabled (initial credential-refresh errors), so the live favorite/unfavorite interaction could not be verified. No end-to-end browser pass is claimed.
+`email-query.ts` uses Soup's stable favorites filter for browsing, with ID scope reserved for text search. `use-email-query.ts` no longer waits for separate favorite membership before showing the list.
 
 ## How it was found
 
@@ -43,11 +37,8 @@ _not recorded_
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `apps/web/src/features/email-view/queries/email-query.test.ts`
-- `apps/web/src/features/email-view/queries/use-email-query.test.ts`
+`email-query.test.ts` and `use-email-query.test.ts` cover stable query arguments, pending or failed favorite metadata, optimistic removal, and rollback.
 
 ## Prior art
 
-_not recorded_
+- [#7070](https://github.com/macro-inc/macro/pull/7070): The underlying change this Favorites fix was stacked on.

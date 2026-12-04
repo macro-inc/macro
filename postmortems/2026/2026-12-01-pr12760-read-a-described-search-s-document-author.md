@@ -50,7 +50,7 @@ paths:
   - "packages/sdk/generated/agent-harness/types.gen.ts"
   - "packages/sdk/specs/agent-harness.json"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(search): read a described search's document author, "assigned to me" and keyword runs in Cmd+K
@@ -59,15 +59,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Described searches could retain filler in document queries, drop assigned-to-me from task queries, or classify bare keywords as a note.
 
 ## Root cause
 
-_not recorded_
+Document extraction only returned a query, with no author field. Prompt guidance also failed to separate the topic and filters from conversational wording.
 
 ## Fix
 
-_not recorded_
+Add `DocumentSearchSuggestions` with an author list and emit the document owner through the `author` operator. Update relevant task and input classification guidance.
 
 ## How it was found
 
@@ -75,14 +75,8 @@ _not recorded_
 
 ## Prevention
 
-- Rust: the document schema reads authors and rejects other types' filters; "doc" and "docs" select documents; the guidance coverage test covers the new field. The opt-in live test for document authors passes. The opt-in `search_query_excludes_consumed_filters` test fails on its `#team` channel expectation with main's prompts too, so that failure predates this change and is left as is; its new document and "me" cases sit after that assertion.
-- Python: `compare.py` resolves `author` through the fixture people and reads first-person words as the viewer.
-- Web: the extraction mapping, people resolution, first-person words and their dedupe, the decoder, and the operator text round trip for `type:doc author:` through Search's own query path. The universal input browser specs for search pass, except one that fails on main as well.
-
-The harness OpenAPI spec and its generated clients (the web service client and `packages/sdk`) come from `gen-api` and the SDK's `sync-specs` and `generate`.
-
-Docs: the navigation agent guide, the customer Search page's `author:` row, the crate guide, and the eval and prompt READMEs.
+Update universal input Rust and web extraction tests, plus the evaluation baseline and generalization cases.
 
 ## Prior art
 
-_not recorded_
+None found.

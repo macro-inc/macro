@@ -9,7 +9,7 @@ paths:
   - "apps/web/src/features/agents-view/components/AgentsSidebar.test.tsx"
   - "apps/web/src/features/agents-view/components/AgentsSidebar.tsx"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(agents): collapse the archived section by default
@@ -18,25 +18,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+The Archived agents list occupied part of the sidebar without a way to collapse it.
 
 ## Root cause
 
-The Archived list in the agents sidebar always took up a quarter of the sidebar, and there was no way to put it away.
+`AgentsSidebar` did not use the sidebar's collapsible section for archived items.
 
 ## Fix
 
-- Archived now uses the sidebar's `CollapsibleSection`, the same as Open PRs and Conversations: a header with the count, a chevron toggle, and the list underneath.
-- It starts collapsed. The open/closed state is saved in local storage (`agents-archived-open`, the same approach Reviews uses), so it stays the same across navigation and reloads.
-- The sidebar test now expects the collapsed default and opens the section with the toggle.
-
-| | Desktop | Phone |
-| --- | --- | --- |
-| Before |  |  |
-| After (default, collapsed) |  |  |
-| After (expanded) |  | |
-
-MACRO-4567
+Use `CollapsibleSection` with a count and a collapsed default. Persist the open state in local storage.
 
 ## How it was found
 
@@ -44,10 +34,8 @@ _not recorded_
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `apps/web/src/features/agents-view/components/AgentsSidebar.test.tsx`
+Updated `AgentsSidebar.test.tsx` to exercise the collapsed default and toggle.
 
 ## Prior art
 
-_not recorded_
+None found.

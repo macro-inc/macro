@@ -40,7 +40,7 @@ paths:
   - "packages/sdk/generated/storage/types.gen.ts"
   - "packages/sdk/specs/storage.json"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(channels): keep request-to-join rows at their mounted height
@@ -49,47 +49,24 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+A channel request-to-join row changed height after mounting, which could move surrounding content.
 
 ## Root cause
 
-The channel list measures a row once, when it mounts, and only makes up for later growth in rows that are entirely above the viewport (`features/channel/docs/sticky-scrolling.md`). The request-to-join row grew after mount in three ways:
-
-- The answer line was missing while the request loaded.
-- The answer line changed height between the 28px buttons and 16px status text. `canAnswer` also flips once participants load.
-- The requester's name, fetched after mount, rewrapped the sentence from "email asked to join" to "Name (email) asked to join".
-
-With the old component, a backend-free browser test measured 36→58px on desktop and 72→112px on phone.
-
-Task: https://macro.com/app/task/01a1d5bd-768d-7b25-b7dc-33e3c2ad73fb
+Its action line appeared after fetch and changed height between buttons and status text. A late requester name could also rewrap the sentence.
 
 ## Fix
 
-Text may wrap like message text, as long as it uses only what is known at mount. Anything fetched later either sits on a fixed-height line or arrives with the event.
-
-```
-request made ──► channels::request_access looks up the requester's profile name
-             ──► ChannelEvent::AccessRequested { requester_name }
-             ──► macro.channels channel.access_requested { requester_name? }
-             ──► activity payload access_requested { request_id, requester_name? }
-             ──► web row: current name (once loaded) ▸ stored name ▸ email
-```
+Reserve the action-line height in `AccessRequestActivityRow.tsx` for loading and resolved states. Store the requester name in the activity and use it as the initial label.
 
 ## How it was found
 
-_not recorded_
+`access-request.browser.e2e.ts` measured row growth on desktop and phone with the old component.
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `apps/web/src/features/channel/browser-test/access-request.browser.e2e.ts`
-- `apps/web/src/features/channel/browser-test/access-request.html`
-- `apps/web/src/features/channel/browser-test/access-request.tsx`
-- `apps/web/src/features/channel/browser-test/playwright.config.ts`
-- `apps/web/src/features/channel/browser-test/vite.config.ts`
-- `apps/web/src/features/channel/core/system-activity.test.ts`
+`channel/browser-test/access-request.browser.e2e.ts` checks stable height, and `channel/core/system-activity.test.ts` covers requester name handling.
 
 ## Prior art
 
-_not recorded_
+None found.

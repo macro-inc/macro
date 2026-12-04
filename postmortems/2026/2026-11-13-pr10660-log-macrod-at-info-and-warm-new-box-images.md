@@ -9,7 +9,7 @@ paths:
   - "crates/coding_agent_worker/src/telemetry.rs"
   - "nix/macro-box/AGENTS.md"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(macro-box): log macrod at info and warm new box images
@@ -18,19 +18,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+The local agent daemon flooded the guest journal with dependency trace logs. The first VM from a freshly imported image started more slowly than later VMs.
 
 ## Root cause
 
-- Inside a Macro computer, `macrod service` (and `macrod enroll`) flooded the guest journal with `hyper_util`/`hickory`/`mio`/`reqwest` TRACE lines. `telemetry::install` added a stderr fmt layer to the registry with no filter, so every crate logged at TRACE.
-- The first computer created from a freshly imported image waited about 30s longer than later ones, because Incus (ZFS pool) unpacks the image into a cached volume the first time it is used.
+The stderr layer in `telemetry::install` lacked a filter. Incus unpacked the new image into a cached volume on first use.
 
 ## Fix
 
-- `crates/coding_agent_worker/src/telemetry.rs`: the stderr layer now gets an `EnvFilter` from `RUST_LOG`, defaulting to `info`, the same default as the TUI log buffer. I fixed this in the shared binary rather than adding `RUST_LOG` to the box's systemd unit. Laptop `macrod service`/`enroll` used the same unfiltered layer and also logged dependencies at TRACE, so a unit-only override would have left laptops broken. `RUST_LOG` still overrides it, and the OTLP layer keeps its own span-name filter.
-- `nix/macro-box/AGENTS.md`: after `incus image import`, the import runbook now runs `incus init` and then `incus delete` on a throwaway VM from the new alias. It uses the `macro-box` profile, the `default` pool and `migration.stateful=false`, matching what the fleet sets. The VM is created with `init`, never `launch`, so it never boots or enrolls.
-
-🤖 Generated with [Claude Code](https://claude.com/claude-code)
+`telemetry.rs` filters stderr with `RUST_LOG` and defaults to info. `nix/macro-box/AGENTS.md` documents preparing the image cache after import.
 
 ## How it was found
 
@@ -38,8 +34,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

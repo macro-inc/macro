@@ -7,7 +7,7 @@ crates: []
 paths:
   - "rust/cloud-storage/comms_db_client/Cargo.toml"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(comms): missing cargo feature
@@ -20,11 +20,11 @@ _not recorded_
 
 ## Root cause
 
-_not recorded_
+The `channels` dependency in `rust/cloud-storage/comms_db_client/Cargo.toml` enabled only the outbound feature.
 
 ## Fix
 
-_not recorded_
+Add the inbound feature alongside outbound. Both are now enabled with default features disabled.
 
 ## How it was found
 
@@ -32,8 +32,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

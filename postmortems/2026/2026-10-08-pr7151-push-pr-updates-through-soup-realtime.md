@@ -55,7 +55,7 @@ paths:
   - "services/document_storage_service/src/api/graphql_soup.rs"
   - "services/document_storage_service/src/server.rs"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(github): push PR updates through Soup realtime
@@ -64,21 +64,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Pull request updates in Reviews and linked agent rows depended on a list refresh.
 
 ## Root cause
 
-_not recorded_
+Committed pull request metadata changes were outside the Soup realtime event path.
 
 ## Fix
 
-GitHub PR metadata changes now flow through Soup realtime, allowing Reviews rows and linked agent sessions to refresh without refetching entire lists.
-
-- Publish committed metadata changes on `macro.github_pull_requests`, then hydrate exact personal/team records with current access checks.
-- Expand updates to linked agent sessions while retaining direct PR updates if session lookup retries fail.
-- Preserve current sparse metadata merging and refresh every source after a successful retry of a partial refresh.
-
-Validation: 793 tests passed across `github_pull_requests`, `soup_realtime`, `entity_access`, `graphql_soup`, `complete_graph`, and `macro_event_topics` (SQLX_OFFLINE unset; four test threads after the default concurrency caused database setup timeouts). Both authentication and document-storage services type-check with the committed SQLx cache. Consumer-only compilation, `just check`, dependency metadata, and Kafka topic checks pass. Hexagonal boundaries checked: authorization and business policy remain in domain services. Browser verification was not run; this change was verified through backend and GraphQL subscription tests.
+Publish committed pull request updates and hydrate the affected personal or team records with current access checks. Refresh linked sessions while retaining direct pull request updates when session lookup fails.
 
 ## How it was found
 
@@ -86,8 +80,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+Added realtime subscription and fanout coverage in `complete_graph/src/schema/test/soup_patches.rs` and `soup_realtime/src/inbound/kafka_consumer/test/pull_requests.rs`.
 
 ## Prior art
 
-_not recorded_
+None found.

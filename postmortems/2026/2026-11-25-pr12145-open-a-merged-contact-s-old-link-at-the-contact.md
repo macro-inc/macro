@@ -30,7 +30,7 @@ paths:
   - "apps/web/src/lib/service-clients/service-storage/crm-record-merge.ts"
   - "docs/agent-guide/crm.md"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(crm): open a merged contact's old link at the contact that stays
@@ -39,18 +39,21 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+An old merged-contact link could open a page with empty properties and pipelines, reject
+saves, or duplicate a split already showing the surviving contact.
 
 ## Root cause
 
-A merged contact's id keeps opening the contact it went into: its read answers with that contact. The web app kept the old id, though, as it did for companies before #12126. On the old id's page the Pipelines card and the properties came up empty, saving a property was refused (the GraphQL property write checks access on the exact id it is given), and a split already showing the contact that stays was opened a second time, by a click or a shift-click.
+The contact query returned the surviving record, but the route and property actions
+still used the old ID. Merged-record cache eviction could also race cache owner
+initialization.
 
 ## Fix
 
-- **Old contact links open the contact that stays, under its own id**, as old company links do. When the contact read answers with another id, the page moves to that id: in place when no other split shows it, with the old entry replaced, so Back doesn't land on it. When another split already shows it, this split steps back (or closes, if it was opened just for this) and that split comes up. Both the desktop Customers record and the touch contact page do this.
-- **The read is cached under the contact that stays**, so the page that follows shows at once; a fresher entry already there is kept.
-- **The merged contact's cached GraphQL record is dropped** when its read or a preview reports the merge, as a merged company's is, so cached lists stop showing it.
-- **The merged-record cache drop now takes effect, for companies too.** It runs inside the record read, which on a page load comes before the cache owner has answered, and it sent the generation it held then. The owner refused the removal as stale ("Cache permission changed; fetch the content again" in the console), so the merged record stayed cached. It now asks the owner for its current generation (outside the session's write, so a sign-out never waits on it) and leaves the stamp to the cache host, which fences a removal with the generation it has observed, as other record removals do. Each cache drops a merged record once: a merged id never comes back, and every drop refetches the in-flight queries it fences.
+`apps/web/src/features/crm/crm-merged-record.ts` shares survivor navigation between
+contacts and companies. `queries/contacts.ts` caches the survivor under its own ID, and
+read and preview paths evict merged records with the active cache generation. The
+adapters reuse an existing survivor split when possible.
 
 ## How it was found
 
@@ -58,17 +61,10 @@ _not recorded_
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `apps/web/src/features/block-company/component/CompanyBlockAdapter.test.tsx`
-- `apps/web/src/features/block-contact/component/ContactBlockAdapter.test.tsx`
-- `apps/web/src/features/crm/queries/merged-company.test.tsx`
-- `apps/web/src/features/crm/queries/merged-record.test.tsx`
-- `apps/web/src/features/crm/queries/previews.test.ts`
-- `apps/web/src/features/crm/route-adapter.test.tsx`
-- `apps/web/src/features/crm/views/record-detail.test.tsx`
-- `apps/web/src/lib/service-clients/service-storage/crm-record-merge.test.ts`
+`apps/web/src/features/crm/queries/merged-record.test.tsx` and `merged-company.test.tsx`
+cover merged data and cache handling. Contact and company adapter tests and
+`crm/route-adapter.test.tsx` cover survivor navigation.
 
 ## Prior art
 
-_not recorded_
+- [#12126](https://github.com/macro-inc/macro/pull/12126): Adds survivor navigation for old company links.

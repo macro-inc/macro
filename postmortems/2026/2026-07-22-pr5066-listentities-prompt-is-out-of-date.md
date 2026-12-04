@@ -11,7 +11,7 @@ paths:
   - "crates/soup/src/inbound/toolset/list_entities.rs"
   - "crates/soup/src/inbound/toolset/test.rs"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(soup): ListEntities prompt is out of date
@@ -20,15 +20,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+The AI could miss how to request emails from a recent time window with `ListEntities`.
 
 ## Root cause
 
-_not recorded_
+The `ef` schema description in `crates/soup/src/inbound/toolset/list_entities.rs` omitted the implemented created-at and updated-at filters.
 
 ## Fix
 
-ListEntities already supports filtering emails by created_at/updated_at (ca/ua) end-to-end in email_pg_repo, but the tool's ef schema description never documented it, so the AI had no way to know how to filter emails by a recent time window; documents ca/ua usage with a worked "last 7 days" example. Fixes MACRO-2543.
+Document the `ca` and `ua` email filter keys and give a seven-day example. The tool schema now exposes that time-range capability to callers.
 
 ## How it was found
 
@@ -36,8 +36,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+`crates/soup/src/inbound/toolset/test.rs` checks the generated schema and deserializes an email updated-at range.
 
 ## Prior art
 
-_not recorded_
+None found.

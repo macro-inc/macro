@@ -8,7 +8,7 @@ crates:
 paths:
   - "apps/web/src/features/calendar/components/MonthDrawer.tsx"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(calendar): use dropdown for month picker on desktop
@@ -17,28 +17,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+The calendar month picker opened as a bottom drawer in desktop browsers.
 
 ## Root cause
 
-The calendar month picker was showing a mobile-style bottom drawer on desktop browsers. This happened because `MonthDrawer` always rendered `MobileDrawer` regardless of device type, causing an awkward mobile UI to appear on desktop when the split header layout was used.
+`MonthDrawer` always used `MobileDrawer` regardless of the input device.
 
 ## Fix
 
-- Modified `MonthDrawer` in `apps/web/src/features/calendar/components/MonthDrawer.tsx` to conditionally render:
-  - **Touch devices:** Keep the existing `MobileDrawer` with `radio-group` presentation
-  - **Desktop:** Use `Dropdown` with standard menu presentation
-- Extracted trigger content into a shared helper to avoid duplication
-- Updated component docstring to reflect the new behavior
-
-The `CalendarMonthMenu` already supported both presentations (`menu` and `radio-group`), so the fix only required switching the container component based on `isTouchDevice()`.
-
-[Month picker dropdown on desktop](https://cursor.com/agents/bc-5caee332-d951-4c38-a403-770ab34beb31/artifacts?path=%2Fopt%2Fcursor%2Fartifacts%2Fscreenshots%2Fmonth-picker-dropdown.webp)
-
-<sub>To show artifacts inline, <a href="https://cursor.com/dashboard/cloud-agents#team-pull-requests">enable</a> in settings.</sub>
-
-
-<div><a href="https://cursor.com/agents/bc-5caee332-d951-4c38-a403-770ab34beb31?cursor_ref=pr_footer&cursor_cta=open_in_web"><picture><source media="(prefers-color-scheme: dark)" srcset="https://cursor.com/assets/images/open-in-web-dark.png"><source media="(prefers-color-scheme: light)" srcset="https://cursor.com/assets/images/open-in-web-light.png"></picture></a>&nbsp;<a href="https://cursor.com/background-agent?bcId=bc-5caee332-d951-4c38-a403-770ab34beb31&cursor_ref=pr_footer&cursor_cta=open_in_cursor"><picture><source media="(prefers-color-scheme: dark)" srcset="https://cursor.com/assets/images/open-in-cursor-dark.png"><source media="(prefers-color-scheme: light)" srcset="https://cursor.com/assets/images/open-in-cursor-light.png"></picture></a>&nbsp;</div>
+`MonthDrawer.tsx` uses a dropdown with menu presentation on desktop and retains the drawer's radio-group presentation on touch. Both use the same trigger content.
 
 ## How it was found
 
@@ -46,8 +33,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

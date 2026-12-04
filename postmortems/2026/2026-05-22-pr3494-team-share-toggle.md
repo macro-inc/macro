@@ -7,7 +7,7 @@ crates: []
 paths:
   - "js/app/packages/block-call/component/CallRecording/CallRecordingBody.tsx"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(calls): team share toggle)
@@ -16,15 +16,18 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+The team-sharing toggle in a call recording block could be disabled even when no sharing
+request was running.
 
 ## Root cause
 
-_not recorded_
+`CallRecordingShareWithTeam` gated the toggle on `useCanEdit`, but call blocks did not
+hydrate document edit permissions.
 
 ## Fix
 
-_not recorded_
+`js/app/packages/block-call/component/CallRecording/CallRecordingBody.tsx` disables the
+toggle only while a share mutation is pending. The mutation endpoints enforce access.
 
 ## How it was found
 
@@ -32,8 +35,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

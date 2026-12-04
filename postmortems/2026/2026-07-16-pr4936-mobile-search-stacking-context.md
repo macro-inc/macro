@@ -9,7 +9,7 @@ paths:
   - "apps/web/src/components/app/split-layout/components/SplitPanel.tsx"
   - "apps/web/src/features/command/mobile/MobileSearch.tsx"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(mobile): mobile search stacking context
@@ -22,11 +22,11 @@ _not recorded_
 
 ## Root cause
 
-_not recorded_
+The standard mobile split panel lacked an isolated stacking context, and mobile search used priority 20.
 
 ## Fix
 
-_not recorded_
+Add `mobile:isolate` to the ordinary split container in `SplitPanel.tsx`. Raise both mobile search priorities to 100 in `MobileSearch.tsx`.
 
 ## How it was found
 
@@ -34,8 +34,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

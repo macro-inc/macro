@@ -10,7 +10,7 @@ paths:
   - "rust/cloud-storage/agent/src/agent_loop.rs"
   - "rust/cloud-storage/agent/src/hook.rs"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix: mcp tool rendering
@@ -19,17 +19,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+MCP calls did not render correctly in the agent stream.
 
 ## Root cause
 
-_not recorded_
+`StreamBridge` lacked access to the toolset's routing metadata for resolving MCP service and display names.
 
 ## Fix
 
-- Fix tool rendering
-- Add missing env var for local DCS
-- Pin lexical service bun version to fix local
+`agent_loop.rs` gives the bridge a `ToolRouter` backed by the toolset, and `hook.rs` uses it to label MCP calls. Local configuration adds the missing DCS setting and pins the Lexical service's Bun image.
 
 ## How it was found
 
@@ -37,8 +35,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

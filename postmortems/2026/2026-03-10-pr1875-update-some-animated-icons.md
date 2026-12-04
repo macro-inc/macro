@@ -15,7 +15,7 @@ paths:
   - "js/app/packages/macro-icons/wide/filter.svg"
   - "js/app/packages/macro-icons/wide/sort.svg"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(icon): update some animated icons
@@ -24,7 +24,7 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+The animated email icon needed smoother transitions.
 
 ## Root cause
 
@@ -32,12 +32,7 @@ _not recorded_
 
 ## Fix
 
-- re-implement animated email icon using WAAPI to make it smoother
-- rename filter icon to sort
-- change ~~filter~~sort icon animation to evoke sorting
-- change search animation to have magnifying glass morph into crosshairs
-
-Preview icons: https://aidan-update-animated-icons-07p9if.preview.macro.com/app/component/icon-gallery
+Reimplement the email animation in `macro-icons/wide/animating/email.tsx` with the Web Animations API. Rework the search and sort animations and wire animated icons into the sidebar and Soup preview controls.
 
 ## How it was found
 
@@ -45,8 +40,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

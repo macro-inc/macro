@@ -10,7 +10,7 @@ paths:
   - "apps/web/src/features/block-project/component/Block.tsx"
   - "docs/AGENT_GUIDE/surfaces.md"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(files): upload dropped files into the open folder
@@ -19,23 +19,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Files dropped into an open folder uploaded outside that folder.
 
 ## Root cause
 
-_not recorded_
+`ProjectEntityListContent` did not pass its project ID to the nested upload target.
 
 ## Fix
 
-Dropping files from the computer into an open folder uploaded them outside that folder because the nested file list handled the drop without receiving the folder ID. Pass the open folder ID to the list's upload handler so dropped files retain their destination.
-
-Adds regression coverage for single-file and multiple-file drops and updates the browser verification guide.
-
-Validation:
-- Both regression tests fail without the fix and pass with it.
-- `bun run test --project app src/features/block-project/component/Block.test.tsx` — 2 passed.
-- `just check` and `git diff --check` passed.
-- Browser verification remains incomplete: the shared browser connection repeatedly timed out.
+Pass the open folder as `uploadProjectId` to `SoupViewList` in `Block.tsx`. The nested drop handler can now use that folder destination.
 
 ## How it was found
 
@@ -43,10 +35,8 @@ _not recorded_
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `apps/web/src/features/block-project/component/Block.test.tsx`
+`apps/web/src/features/block-project/component/Block.test.tsx` covers single and multiple file drops.
 
 ## Prior art
 
-_not recorded_
+None found.

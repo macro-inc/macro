@@ -15,7 +15,7 @@ paths:
   - "crates/macro_auth/src/credential/test.rs"
   - "crates/macro_auth/src/headers.rs"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(auth): read the last access-token cookie, and keep the extractor's old reading
@@ -24,22 +24,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+A stale duplicate access-token cookie could win, and requests supplying a usable token could be rejected by the compatibility extractor.
 
 ## Root cause
 
-#11062 introduced two regressions:
-- **Repeated cookie picks the stale one.** A repeated access-token cookie, such as a domain-wide one beside a newer host-only one, authenticated with the *first*. Cookie jars have always kept the *last*, so a stale cookie could win.
-- **`AccessTokenExtractor` got stricter than its readers expect.** It now refuses a non-bearer `Authorization` header beside the cookie, and a bearer beside another credential header. It is read by `DecodedJwt` routes, the auth service's refresh and logout, and cognition's chat-message stream.
+The unified credential parser chose the first duplicate cookie and imposed broader source-conflict rules on `AccessTokenExtractor` than its consumers expected.
 
 ## Fix
 
-- **Last cookie.** `macro_auth::credential` authenticates a request whose only user token is its cookie with the last cookie, across one `Cookie` header or several. It also records `access_token_sources`: the first bearer and the last cookie. They are read before the query, so an unreadable query hides neither.
-- **Extractor's old reading.** `AccessTokenExtractor` again reads only the first bearer, else the last cookie, as it did before #11062: no query, no other credential header, and a non-bearer `Authorization` falls through to the cookie. It still reads them from the shared parse, so decoding matches everywhere. The agent scope check still verifies every token the request carries, so reading a different one here gives nothing away.
-- **Tests.**
-  - `decode_jwt`: a non-bearer header beside a cookie, a repeated cookie, and a bearer beside a user-API-key or bot header. All three fail on main.
-  - `macro_auth`: duplicate cookies and `access_token_sources`.
-  - `agent_correlation`: `propagate` alone refusing tokens of different users.
+`macro_auth/src/credential.rs` records the last access-token cookie and first bearer. `AccessTokenExtractor` uses the bearer or cookie compatibility view while the scoped authorization path retains its stricter checks.
 
 ## How it was found
 
@@ -47,8 +40,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+`macro_auth/src/credential/test.rs`, `decode_jwt/src/test.rs`, and `agent_correlation/src/inbound/test.rs` cover token precedence and scope enforcement.
 
 ## Prior art
 
-_not recorded_
+- [#11062](https://github.com/macro-inc/macro/pull/11062): Centralized credential reading and introduced both regressions.

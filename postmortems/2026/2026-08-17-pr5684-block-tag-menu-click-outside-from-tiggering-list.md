@@ -9,7 +9,7 @@ paths:
   - "apps/web/src/features/property/tags/EntityRowTags.tsx"
   - "apps/web/src/features/property/tags/TagPicker.tsx"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(tags): block tag menu click outside from tiggering list select
@@ -18,15 +18,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Clicking outside the tag picker in a Soup row could activate the list item beneath it.
 
 ## Root cause
 
-_not recorded_
+The tag picker did not block the outside click that dismissed it.
 
 ## Fix
 
-_not recorded_
+`EntityRowTags.tsx` enables `withClickBlock` for tag chips and overflow menus. `TagPicker.tsx` uses that option to consume the dismissal click.
 
 ## How it was found
 
@@ -34,8 +34,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

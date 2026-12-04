@@ -9,7 +9,7 @@ paths:
   - "apps/web/src/features/channels-view/core/support-channels.ts"
   - "apps/web/src/features/channels-view/queries.ts"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(channels): pass support-channel visibility to the team channels list
@@ -18,16 +18,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Opening Chat could crash with a function-call error.
 
 ## Root cause
 
-Opening Chat crashes with `a is not a function`. The team channels section (#8041) and support-channel hiding (#9097) merged independently: #9097 made the visibility accessor a required argument of `useChannelsDataSource`, and the `team_channels` source from #8041 doesn't pass it, so the items memo calls `undefined`.
+The team channel source omitted `hideSupportChannels` after `useChannelsDataSource` made it required. The items memo then attempted to call an undefined accessor.
 
 ## Fix
 
-- Pass `hideSupportChannels` to the `team_channels` source.
-- Accept `team_channels` as a scope in `applySupportChannelVisibility`.
+Pass the visibility accessor from `queries.ts` and accept the team-channel scope in `support-channels.ts`. This applies the support-channel visibility rule to the new list.
 
 ## How it was found
 
@@ -35,8 +34,9 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+- [#8041](https://github.com/macro-inc/macro/pull/8041): Added the independent team channels source.
+- [#9097](https://github.com/macro-inc/macro/pull/9097): Made the support-channel visibility accessor required.

@@ -12,7 +12,7 @@ paths:
   - "js/app/packages/core/hotkey/state.ts"
   - "js/app/packages/core/hotkey/utils.ts"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix[hotkeys]: remove scope stack
@@ -25,11 +25,11 @@ _not recorded_
 
 ## Root cause
 
-_not recorded_
+`pushActiveScope` in `hotkey/utils.ts` appended a new entry on each scope change, while hotkey handling only consulted the last entry.
 
 ## Fix
 
-- Change hotkey scope stack signal to just the single active scope
+Replace `activeScopeStack` in `hotkey/state.ts` with a single `activeScope` initialized to `global`. Scope activation and removal now update that value directly, and command lookup and the dock read it from the same signal.
 
 ## How it was found
 
@@ -37,8 +37,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

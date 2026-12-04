@@ -9,7 +9,7 @@ paths:
   - "apps/web/src/lib/core/messages/DocumentConversation.test.tsx"
   - "apps/web/src/lib/core/messages/DocumentConversation.tsx"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(comments): use the shared caret for the document Discussion toggle
@@ -18,17 +18,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+The Discussion disclosure on Markdown documents could look like a bullet.
 
 ## Root cause
 
-_not recorded_
+`DocumentConversation.tsx` rendered Unicode triangles as text for its expanded and collapsed states.
 
 ## Fix
 
-The collapse control on a markdown document's Discussion rendered the Unicode triangles `▾`/`▸` as text, which read as a bullet rather than a caret. It now uses the same Phosphor `CaretDown`/`CaretRight` icons at `size-3` that the CRM discussion already uses, so the two surfaces match.
-
-Made with [Cursor](https://cursor.com)
+The control renders `CaretDown` or `CaretRight` at `size-3`. It uses the same caret treatment as CRM discussion.
 
 ## How it was found
 
@@ -36,10 +34,8 @@ _not recorded_
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `apps/web/src/lib/core/messages/DocumentConversation.test.tsx`
+`apps/web/src/lib/core/messages/DocumentConversation.test.tsx` verifies that the disclosure renders an icon.
 
 ## Prior art
 
-_not recorded_
+- [#6628](https://github.com/macro-inc/macro/pull/6628): Updated the document discussion controls.

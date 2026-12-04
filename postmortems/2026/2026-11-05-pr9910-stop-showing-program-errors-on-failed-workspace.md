@@ -8,7 +8,7 @@ crates:
 paths:
   - "apps/web/src/features/block-agent/component/parts/CodeExecutionToolCall.tsx"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(agents): stop showing program errors on failed workspace activity
@@ -17,22 +17,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Failed Workspace activity rows in agent chat expanded to expose raw program errors.
 
 ## Root cause
 
-A failed code execution in agent chat expanded to the program's raw error, such as `TypeError: x is not a function`. That text is written for the agent, which reads it and retries. To the person watching it is noise.
+`CodeExecutionToolCall` attached the error text as disclosure content for ended executions.
 
 ## Fix
 
-- Keep the failed "Workspace activity" row and its status label (Failed, Cancelled, Timed out).
-- Drop the expandable error body, so the row no longer has a disclosure.
-
-The agent still receives the error in its tool result.
-
-Macro agent session: https://macro.com/app/agent/45afa24a-b52a-5d3e-a80d-3106aaee1a93
-
-MACRO-4749
+Remove the expandable error body in `CodeExecutionToolCall.tsx`. Keep the ended state and status label on the row.
 
 ## How it was found
 
@@ -40,8 +33,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

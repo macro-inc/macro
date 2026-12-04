@@ -16,7 +16,7 @@ paths:
   - "apps/web/src/features/crm/views/record-detail.tsx"
   - "docs/agent-guide/crm.md"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(crm): remove duplicate sharing visibility toggles
@@ -25,19 +25,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+CRM record Sharing repeated the Remove and Restore actions already available on the contact or company.
 
 ## Root cause
 
-Sharing repeats the existing confirmed Remove/Restore actions for contacts and companies.
+Both the information panel and the record-level controls exposed the same visibility state.
 
 ## Fix
 
-- Remove the duplicate visibility toggles and the now-empty contact Sharing section.
-- Keep company Sync Emails and its pending, hidden-record and permission gates.
-- Preserve existing contact toolbar and company Overview removal controls; remove dead handlers and update CRM guidance.
-
-[Desktop and phone component proof](https://gab-dev.tail90e751.ts.net/crm-sharing-controls/). Captures use actual detail layouts, side panels, Discussion and composer with synthetic data and transport. They do not demonstrate authenticated backend persistence. A repeated phone details-sheet dismissal closed then reopened in the fixture; that interaction is not claimed as verified.
+The contact information panel drops its Sharing section, and `company-sharing-section.tsx` keeps only permission-gated Sync Emails. Removal and restoration remain available through the record controls.
 
 ## How it was found
 
@@ -45,10 +41,8 @@ _not recorded_
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `apps/web/src/features/crm/views/record-detail.test.tsx`
+`apps/web/src/features/crm/views/record-detail.test.tsx` removes assertions for the duplicate controls.
 
 ## Prior art
 
-_not recorded_
+None found.

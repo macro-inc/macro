@@ -8,7 +8,7 @@ paths:
   - "js/app/packages/queries/history/history.ts"
   - "js/app/packages/queries/soup/transform-utils.ts"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(search): remove tranform using history query
@@ -21,11 +21,11 @@ _not recorded_
 
 ## Root cause
 
-_not recorded_
+The search item mapper in `js/app/packages/queries/soup/transform-utils.ts` subscribed to history to look up missing or default chat names.
 
 ## Fix
 
-_not recorded_
+Remove the history hook from `useSearchResponseItemMapper` and use the result's name directly. Export `historyQueryOptions` from `js/app/packages/queries/history/history.ts`.
 
 ## How it was found
 
@@ -33,8 +33,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

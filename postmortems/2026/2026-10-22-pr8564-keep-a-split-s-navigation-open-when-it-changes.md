@@ -11,7 +11,7 @@ paths:
   - "apps/web/src/components/view-shell/ViewShell.test.tsx"
   - "apps/web/src/components/view-shell/ViewShell.tsx"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(view-shell): keep a split's navigation open when it changes view
@@ -20,15 +20,18 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Switching views in a secondary split could close navigation the user had just opened.
 
 ## Root cause
 
-_not recorded_
+ `ViewShell` kept the secondary split's collapsed setting in per-view state, initialized
+collapsed on each mount.
 
 ## Fix
 
-A split other than the first opened every view with its sidebar collapsed, so switching that split from Home to Agents closed a sidebar the user had just opened. Each split now owns its sidebar visibility on `SplitPanelContext`, so the choice carries across the views the split shows; new splits still start collapsed, and the first split still follows the per-app preference.
+`apps/web/src/components/app/split-layout/components/SplitPanel.tsx` stores the setting
+in panel context. `apps/web/src/components/view-shell/ViewShell.tsx` reads it across
+view changes.
 
 ## How it was found
 
@@ -36,10 +39,9 @@ _not recorded_
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `apps/web/src/components/view-shell/ViewShell.test.tsx`
+`apps/web/src/components/view-shell/ViewShell.test.tsx` covers keeping the secondary
+split's navigation choice when its view changes.
 
 ## Prior art
 
-_not recorded_
+None found.

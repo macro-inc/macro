@@ -7,7 +7,7 @@ crates: []
 paths:
   - "rust/cloud-storage/opensearch_client/src/search/chats.rs"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(search): apply role filter inside each per-term has_child clause for chats
@@ -16,15 +16,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Chat search could match a term in a message from the wrong role despite a role filter.
 
 ## Root cause
 
-_not recorded_
+`ChatQueryBuilder` in `opensearch_client/src/search/chats.rs` put the role in a separate `has_child` clause. One child could satisfy the role while another satisfied the term.
 
 ## Fix
 
-Same logical fix that landed for call records' speaker_id on PR #3499: chat role was applied as a standalone has_child filter, so it only required some message in the chat to be from the requested role. The per-term has_child clauses could then match messages from anyone. Now the role constraint lives inside each term's has_child so the matched message itself must be from the requested role.
+Combine the role and term in each term's child query. Both conditions must now match the same message.
 
 ## How it was found
 
@@ -32,8 +32,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+- [#3499](https://github.com/macro-inc/macro/pull/3499): It made the same correction for speaker filters on call record search.

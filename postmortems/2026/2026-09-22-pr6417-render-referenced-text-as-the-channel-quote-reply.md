@@ -16,7 +16,7 @@ paths:
   - "apps/web/src/lib/core/component/LexicalMarkdown/component/decorator/paste/usePasteNode.ts"
   - "docs/AGENT_GUIDE/ai-chat.md"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(agent): render referenced text as the channel quote reply
@@ -25,25 +25,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Using Reply to this on selected agent transcript text produced a code-style block. Expanded thought text could not be selected for quoting.
 
 ## Root cause
 
-_not recorded_
+The Lexical paste decorator used a shared rendering path for pasted content and reply references, and `Thought.tsx` did not enable native selection.
 
 ## Fix
 
-Selecting agent transcript text and choosing **Reply to this** now inserts a single-line quote preview matching channel replies. Clicking it opens the full referenced text; the editable menu supports Copy, Convert to text, and Delete. Pasted text retains its existing code-fence appearance.
-
-Expanded **Thought** text now allows native selection, so it can be highlighted and quoted too. The branch is rebased onto main and preserves the disabled state of reply targets while document metadata loads. No Lexical serialization changes.
-
-Validation:
-- `just check` and web TypeScript checking pass.
-- Core/Lexical: 154 files, 1,448 tests passing; agent feature: 32 files, 248 tests passing.
-- Chromium: drag-select transcript prose, insert the reference into the gallery composer, open its viewer, and convert it to text. Expanded Thought text reproduced the missing-selection issue before the fix and supports drag-selection, Reply to this, and the reference viewer afterward.
-- Updated the AI chat app agent guide.
-
-All GitHub CI workflows pass on `5fcbed6a0`, including the full web test suite, typecheck, lint, build, and preview deployment.
+Extract `QuoteReplyPreview.tsx` and use it for the reply reference to show a single-line preview with a full-text viewer. Keep code-fence rendering for pasted text and enable selection in `Thought.tsx`.
 
 ## How it was found
 
@@ -51,8 +41,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

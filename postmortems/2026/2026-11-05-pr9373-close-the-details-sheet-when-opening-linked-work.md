@@ -11,7 +11,7 @@ paths:
   - "apps/web/src/features/block-pr/component/sidepanel/PrLinkedWorkSection.tsx"
   - "apps/web/src/features/block-pr/component/sidepanel/open-from-side-panel.ts"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(pr): close the details sheet when opening linked work on touch
@@ -20,16 +20,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Opening linked work from a pull request on a phone left the details sheet covering the destination.
 
 ## Root cause
 
-On phones, the pull request details sheet stayed on top of the agent session, channel, or task opened from it. Its Started from link was a bordered pill reading only the tool name, next to a caption repeating it.
+The linked work and agent session rows opened the target without dismissing the mobile sheet.
 
 ## Fix
 
-- Linked work and Agent sessions rows close the sheet on touch before opening the item (`useOpenFromSidePanel`). Desktop is unchanged.
-- Started from is a row like Tickets and Channels: the tool icon and the agent session's name, or the external session link.
+Route those rows through `useOpenFromSidePanel` so touch navigation closes the sheet first. Render Started from as a regular row with the session name or external link.
 
 ## How it was found
 
@@ -37,10 +36,8 @@ _not recorded_
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `apps/web/src/features/block-pr/component/sidepanel/PrLinkedWorkSection.test.tsx`
+Update `apps/web/src/features/block-pr/component/sidepanel/PrLinkedWorkSection.test.tsx`.
 
 ## Prior art
 
-_not recorded_
+None found.

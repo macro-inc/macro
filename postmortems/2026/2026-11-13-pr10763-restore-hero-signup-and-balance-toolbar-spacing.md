@@ -12,7 +12,7 @@ paths:
   - "apps/marketing/src/features/marketing/components/homepage/MacroHero.tsx"
   - "docs/agent-guide/README.md"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(marketing): restore hero signup and balance toolbar spacing
@@ -21,18 +21,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+The homepage hero signup action could change the URL but leave an empty marketing shell. The CRM demo toolbar also had uneven vertical spacing.
 
 ## Root cause
 
-The homepage hero signup link was intercepted by the website router, changing the URL to the app's signup path while leaving an empty website shell. The CRM toolbar also had excess space above its controls.
+The marketing router intercepted the app signup link, and the CRM panel added an extra top inset.
 
 ## Fix
 
-- Force a full-page navigation from the hero signup link while retaining the phone email-capture destination.
-- Verify actual document requests from hero and header signup links in the production build checks, rather than checking only the URL.
-- Remove the CRM card's extra top inset to match the toolbar's 16px bottom spacing.
-- Document the navigation handoff and toolbar spacing.
+Force document navigation from `MacroHero.tsx` while preserving the phone capture destination. Remove the extra CRM inset in `homepage-crm.css`.
 
 ## How it was found
 
@@ -40,8 +37,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+`apps/marketing/scripts/verifyHomepage.ts` checks document requests from hero and header signup links.
 
 ## Prior art
 
-_not recorded_
+None found.

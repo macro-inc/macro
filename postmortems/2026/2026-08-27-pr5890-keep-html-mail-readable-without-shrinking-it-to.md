@@ -37,7 +37,7 @@ paths:
   - "tooling/seed_cli/src/entity/scenario/spec.rs"
   - "tooling/seed_cli/src/entity/scenario/spec/test.rs"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(email): keep HTML mail readable without shrinking it to dust
@@ -46,23 +46,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+HTML email with a long unwrapped review line could shrink until the text was unreadable.
 
 ## Root cause
 
-_not recorded_
+`EmailMessageBody.tsx` computed zoom from the widest content even when an unwrapped `pre` line made that width much larger than the pane.
 
 ## Fix
 
-GitHub review mail uses one long `pre` line. The reader used the full width of that line to set zoom. The message became too small to read.
-
-This change wraps `pre` and `code` like Gmail. If a designed table is still wider than the pane, zoom does not go below 0.7. If the table is still wider after that, the message scrolls sideways.
-
-Seed scenarios can supply an HTML body. Apply runs that HTML through `sanitize_email_html` before it writes `body_html_sanitized`.
-
-Email rendering snapshots are available from the repo root. The snapshots mount the same shadow host as the reader. A GitHub-style fixture proves wrap. A wide table fixture proves the 0.7 floor at 360px and at 800px.
-
-Claude Code reads `CLAUDE.md`, not `AGENTS.md`. `apps/web/CLAUDE.md` now contains `@AGENTS.md`, so Claude loads the web agent file at session start. The bun command and the snapshot recipes live in `AGENTS.md`.
+`emailBodyContainmentCss.ts` wraps `pre` and `code`. `fitToWidthZoom.ts` floors scaling at 0.7, and `EmailMessageBody.tsx` allows horizontal scrolling when wide content still overflows.
 
 ## How it was found
 
@@ -70,16 +62,8 @@ _not recorded_
 
 ## Prevention
 
-1. From the repo root, run `just test-email-rendering`.
-2. From `apps/web`, run `bunx --bun vitest run --project block-email src/features/block-email/util/fitToWidthZoom.test.ts`.
-3. From the repo root, run `cargo test -p seed_cli`.
-4. If you open a GitHub review thread, make sure that the diff text stays at normal size and wraps.
-5. If you open a designed newsletter on a wide pane, make sure that the table layout holds.
-6. If the pane is narrow, make sure that the newsletter shrinks no further than 0.7 and then scrolls.
-7. Make sure that welcome mail and short plaintext mail look normal.
-
-Do not set every table to `max-width: 100%`. That path is not part of this change.
+`apps/web/src/features/block-email/util/fitToWidthZoom.test.ts` covers the zoom floor. `apps/web/src/lib/core/email/tests/email-rendering.pw.ts` adds render snapshots for review mail and a wide table at two widths.
 
 ## Prior art
 
-_not recorded_
+None found.

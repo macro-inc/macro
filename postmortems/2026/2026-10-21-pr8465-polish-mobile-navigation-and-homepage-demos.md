@@ -22,7 +22,7 @@ paths:
   - "apps/marketing/src/features/marketing/components/workspace-story.css"
   - "apps/marketing/src/features/setup/cream-preview.css"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(marketing): polish mobile navigation and homepage demos
@@ -31,19 +31,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+The mobile marketing menu let page content show through. Homepage demo transitions and document annotations also had visible layout and styling issues.
 
 ## Root cause
 
-Mobile navigation was oversized and showed page content through its dark surface. Homepage demos also had crowded section boundaries, neutralized mention colors, a misleading comment anchor, and CRM drag copies that changed geometry at pickup and drop.
+The menu surface was translucent, and the CRM demo's drag handoffs used inconsistent geometry.
 
 ## Fix
 
-- Use an opaque, theme-matched mobile menu with grouped two-column links, comfortable tap targets, and an X close button.
-- Keep the Documents-to-Agents mobile gap compact and remove the duplicate blog/footer divider.
-- Restore readable person and agent mention tints; attach the sample date-check comment to its date using Macro’s actual yellow comment styling.
-- Remove CRM playback controls and faded duplicate cards. Align board and drag geometry, disable hover/cursor easing, and use a single viewport transform for moving objects.
-- Add browser checks for mention colors, section spacing, and CRM pickup/drop bounds, and update the website guidance.
+The mobile header uses an opaque theme surface, grouped links, and an explicit close control. The demos adjust spacing, mention and comment styling, and CRM drag handoffs.
 
 ## How it was found
 
@@ -51,12 +47,8 @@ _not recorded_
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `apps/marketing/src/app/components/featureGraphics/DocsMarkdownScene.test.tsx`
-- `apps/marketing/src/features/marketing/components/HomepagePlayback.test.tsx`
-- `apps/marketing/src/features/marketing/components/SiteHeader.test.tsx`
+`apps/marketing/scripts/verifyCrmMotion.ts` checks drag geometry on mobile and desktop, and `apps/marketing/src/features/marketing/components/SiteHeader.test.tsx` covers the header.
 
 ## Prior art
 
-_not recorded_
+None found.

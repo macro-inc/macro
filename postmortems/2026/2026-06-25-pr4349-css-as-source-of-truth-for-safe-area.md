@@ -7,7 +7,7 @@ crates: []
 paths:
   - "js/app/packages/app/component/next-soup/soup-view/soup-view.tsx"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(ios soup): css as source of truth for safe area
@@ -20,11 +20,11 @@ _not recorded_
 
 ## Root cause
 
-_not recorded_
+`SoupList` sized the mobile spacer from the split panel's computed content offset.
 
 ## Fix
 
-_not recorded_
+Give the spacer a CSS height from `--mobile-content-inset-top` and measure the element in `soup-view.tsx`. Use the measured height for calculations, with the split panel offset as a fallback.
 
 ## How it was found
 
@@ -32,8 +32,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

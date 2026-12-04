@@ -39,7 +39,7 @@ paths:
   - "apps/web/src/lib/core/util/openInNewSplit.ts"
   - "docs/AGENT_GUIDE/navigation.md"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(ux): make shift click always open in new split if possible
@@ -48,15 +48,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Shift-clicking items such as agent resources, canvas mentions, and channel attachments did not consistently open a new split.
 
 ## Root cause
 
-_not recorded_
+Some handlers omitted the click event or called `replaceOrInsertSplit` without passing the modifier as a split preference.
 
 ## Fix
 
-_not recorded_
+The affected callers use `openWithSplit` and pass `event.shiftKey` as `preferNewSplit`. Attachment rows forward the click event, and calendar detail links forward the same preference.
 
 ## How it was found
 
@@ -64,11 +64,8 @@ _not recorded_
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `apps/web/src/features/home/home-recent-sessions.test.tsx`
-- `apps/web/src/lib/core/util/openInNewSplit.test.ts`
+The diff updates `apps/web/src/features/home/home-recent-sessions.test.tsx` and `apps/web/src/lib/core/util/openInNewSplit.test.ts` for split-opening behavior.
 
 ## Prior art
 
-_not recorded_
+None found.

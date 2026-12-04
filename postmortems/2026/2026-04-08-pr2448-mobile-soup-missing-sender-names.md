@@ -7,7 +7,7 @@ crates: []
 paths:
   - "js/app/packages/entity/src/composed/ListEntity.tsx"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix[mobile soup]: missing sender names
@@ -16,15 +16,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Channel previews in mobile Soup could miss the sender's name.
 
 ## Root cause
 
-_not recorded_
+`NarrowInboxLayout` in `ListEntity.tsx` checked whether the sender-name accessor existed and did not check its resolved first name.
 
 ## Fix
 
-_not recorded_
+Read `firstName()` inside the preview expression. Prepend the bold sender label only when the accessor returns a name.
 
 ## How it was found
 
@@ -32,8 +32,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

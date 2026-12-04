@@ -7,7 +7,7 @@ crates: []
 paths:
   - "js/app/packages/app/component/next-soup/actions/make-mark-done-action.ts"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(list): move list selection on mark done if selection containes emails - regadless of view
@@ -16,15 +16,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+The list selection could remain on an email after marking it done removed it from the view.
 
 ## Root cause
 
-_not recorded_
+`makeMarkDoneAction` advanced to `nextEntity` only when `shouldNavigate` was true, even though marking email done removes it from every view.
 
 ## Fix
 
-_not recorded_
+`make-mark-done-action.ts` checks whether any affected entity is email. It advances to `nextEntity` when an email will disappear even if `shouldNavigate` is false.
 
 ## How it was found
 
@@ -32,8 +32,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

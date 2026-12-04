@@ -17,7 +17,7 @@ paths:
   - "rust/cloud-storage/static_file_service/src/service/mod.rs"
   - "rust/cloud-storage/static_file_service/src/service/s3/client.rs"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(sfs): image downscaling
@@ -26,15 +26,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Large static image uploads retained their original dimensions.
 
 ## Root cause
 
-_not recorded_
+`handle_s3_create` in `static_file_service/src/api/event/s3_create.rs` only marked uploads complete.
 
 ## Fix
 
-_not recorded_
+Pass the storage client into the create-event handler and attempt to downscale supported images before marking them uploaded. Resize images beyond 1080 pixels on their longest side in `service/image.rs`, preserving aspect ratio, and write back the replacement bytes.
 
 ## How it was found
 
@@ -42,8 +42,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+`static_file_service/src/service/image/test.rs` covers JPEG and PNG resizing, aspect ratio, size limits, boundary behavior, and content-type mapping.
 
 ## Prior art
 
-_not recorded_
+None found.

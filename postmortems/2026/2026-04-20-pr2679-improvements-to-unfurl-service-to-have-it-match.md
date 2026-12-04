@@ -19,7 +19,7 @@ paths:
   - "rust/cloud-storage/unfurl_service/src/openapi.rs"
   - "rust/cloud-storage/unfurl_service/src/unfurl/mod.rs"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(unfurl): Improvements to unfurl service to have it match what we do for similar functionality in other services
@@ -32,11 +32,11 @@ _not recorded_
 
 ## Root cause
 
-_not recorded_
+The unfurl and proxy routes lacked shared request handling through the service's HTTP client and safety checks.
 
 ## Fix
 
-_not recorded_
+Pass a shared HTTP client through `ApiContext` in `unfurl_service/src/api/context.rs`. Apply shared outbound request safety and response size limits to unfurl and proxy requests, and centralize error handling under `http_safety`.
 
 ## How it was found
 
@@ -44,8 +44,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+Add request safety tests in `unfurl_service/src/http_safety/test.rs` and update router tests to supply `ApiContext` in `unfurl_service/src/api/mod.rs`.
 
 ## Prior art
 
-_not recorded_
+None found.

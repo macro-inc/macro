@@ -12,7 +12,7 @@ paths:
   - "infra/stacks/opensearch/helpers/scripts/create_indices.ts"
   - "infra/stacks/opensearch/helpers/scripts/verify_mappings.ts"
 severity: internal
-source: backfilled
+source: enriched
 ---
 
 # fix(search): converge OpenSearch mappings so tagged calls are searchable
@@ -21,28 +21,24 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Tag filters and name search returned no results for indexed calls.
 
 ## Root cause
 
-_not recorded_
+Existing call indices lacked fields the indexer wrote, and `create_indices.ts` only created missing indices. With dynamic mapping disabled, OpenSearch did not index those fields.
 
 ## Fix
 
-`call_records_v2` predates the nested `properties` and `name` fields that [#4703](https://github.com/macro-inc/macro/pull/4703) added to its body, and `create_indices.ts` only created missing indices — so with `dynamic: 'false'` the indexer wrote both fields and OpenSearch dropped them, leaving tag filters on calls matching nothing and call name search dead.
-
-`create_indices.ts` now diffs each in-code body against the live mapping and additively adds missing fields, comparing presence only (OpenSearch normalizes mappings, so parameter diffs would report drift forever) and reporting type conflicts for the reindex runbook instead of rewriting them; `INDEX=<alias>` scopes a run, which prod needs while `emails` sits on `emails_v1`. Mapping applied and calls backfilled on dev and prod — the reported "hello" + `standup` query now returns 17 calls.
+Have `infra/stacks/opensearch/helpers/scripts/create_indices.ts` add missing mapping fields and report type conflicts. Add `verify_mappings.ts` so deployment preparation can check that declared fields are present.
 
 ## How it was found
 
-_not recorded_
+The PR body records an affected search and its results after the mapping update and backfill.
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `infra/stacks/opensearch/helpers/scripts/create_indices.test.ts`
+Add mapping convergence tests in `infra/stacks/opensearch/helpers/scripts/create_indices.test.ts`.
 
 ## Prior art
 
-_not recorded_
+- [#4703](https://github.com/macro-inc/macro/pull/4703): added the call name and properties to the declared index body.

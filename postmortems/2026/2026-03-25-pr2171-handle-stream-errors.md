@@ -8,7 +8,7 @@ paths:
   - "js/app/packages/core/component/AI/component/message/ChatMessages.tsx"
   - "js/app/packages/core/component/AI/util/handleError.ts"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(ai): handle stream errors
@@ -17,15 +17,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+A failed chat stream could end without a useful error toast.
 
 ## Root cause
 
-_not recorded_
+`ChatMessages.tsx` did not react to the latest stream item's error state. The separate `handleError.ts` helper only offered a generic message.
 
 ## Fix
 
-_not recorded_
+`ChatMessages.tsx` checks new stream data for an error and displays available error details or a generic failure message. The standalone handler is removed.
 
 ## How it was found
 
@@ -33,8 +33,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

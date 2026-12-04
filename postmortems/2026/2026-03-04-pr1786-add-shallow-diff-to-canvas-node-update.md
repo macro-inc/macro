@@ -7,7 +7,7 @@ crates: []
 paths:
   - "js/app/packages/block-canvas/store/canvasData.ts"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(canvas): add shallow diff to canvas node update
@@ -16,15 +16,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Canvas nodes could be marked for update as soon as a canvas mounted, even when their data was unchanged.
 
 ## Root cause
 
-_not recorded_
+The updater in `canvasData.ts` unconditionally merged the incoming fields and set the pending flag after locating a node.
 
 ## Fix
 
-this fixes the canvases are always updating on mount bug
+Compare the provided fields against the current node in `useUpdateNode`. Update the store, mark it pending, and run optional autosave only when a field differs.
 
 ## How it was found
 
@@ -32,8 +32,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+- [#1632](https://github.com/macro-inc/macro/pull/1632): Earlier attempt to prevent canvas saves during initialization.

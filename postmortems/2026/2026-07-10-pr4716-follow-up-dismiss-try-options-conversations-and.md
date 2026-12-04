@@ -9,7 +9,7 @@ paths:
   - "js/app/packages/app/component/app-sidebar/collapsible-sidebar-section.tsx"
   - "js/app/packages/app/component/app-sidebar/sidebar.tsx"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(sidebar): follow up - dismiss try options, conversations and workspace sections
@@ -26,10 +26,7 @@ _not recorded_
 
 ## Fix
 
-- **more sidebar follow up**
-- **lint**
-- **messages->channels**
-- **[wip]**
+`sidebar.tsx` adds per-item visibility for shortcuts and Try suggestions, and labels the channel destination Channels. `ChannelsUnreadWidget` drops its separate open-Channels action and simplifies the unread section.
 
 ## How it was found
 
@@ -37,8 +34,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

@@ -31,7 +31,7 @@ paths:
   - "apps/web/src/lib/service-clients/service-email/client.ts"
   - "docs/agent-guide/settings.md"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(email): preserve custom HTML signatures when editing
@@ -40,28 +40,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Editing and saving a custom HTML signature could alter nested tables, lose layout styles, or add visible borders.
 
 ## Root cause
 
-Editing an imported HTML signature through Quill can flatten nested tables,
-drop layout styles, and add visible borders. Saving that result changes the
-signature used in future emails.
+Signature editing routed imported HTML through Quill, which transformed the source during editing.
 
 ## Fix
 
-- Keep custom HTML intact with Preview, Rich text, and HTML views. Ask before
-  converting a custom layout to rich text, and preserve complex pasted HTML.
-- Share a sanitized, isolated signature preview between settings and the
-  composer. Save and import return to the saved preview; image uploads stop
-  updating editors that have been unmounted.
-- Show saved signatures on phones while keeping editing on desktop, using
-  the existing settings controls and styling.
-- Complete save, import, and clear actions across account-list refreshes,
-  without discarding a newer draft started while a request finishes.
-- Fix the duplicated service address in inbox-settings polling requests.
-- Trace signature actions through the settings write and account refresh.
-- Add browser regression coverage and update the settings walkthrough.
+Settings preserve HTML in preview and source modes and confirm conversion to rich text. `signature-preview.tsx` shares an isolated sanitized renderer with the composer, and mutation completion survives account-list remounts.
 
 ## How it was found
 
@@ -69,20 +56,8 @@ _not recorded_
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `apps/web/src/features/settings/browser-test/signatures/fixture.tsx`
-- `apps/web/src/features/settings/browser-test/signatures/index.html`
-- `apps/web/src/features/settings/browser-test/signatures/playwright.config.ts`
-- `apps/web/src/features/settings/browser-test/signatures/public/social.svg`
-- `apps/web/src/features/settings/browser-test/signatures/sample.ts`
-- `apps/web/src/features/settings/browser-test/signatures/services.ts`
-- `apps/web/src/features/settings/browser-test/signatures/signature.browser.e2e.ts`
-- `apps/web/src/features/settings/browser-test/signatures/vite.config.ts`
-- `apps/web/src/features/settings/components/signature-form.test.tsx`
-- `apps/web/src/lib/queries/email/settings.test.ts`
-- `apps/web/src/lib/service-clients/service-email/client.test.ts`
+`apps/web/src/features/settings/browser-test/signatures/signature.browser.e2e.ts` covers signature editing and preview, and `apps/web/src/features/settings/components/signature-form.test.tsx` updates form coverage.
 
 ## Prior art
 
-_not recorded_
+None found.

@@ -49,7 +49,7 @@ paths:
   - "packages/sdk/specs/email.json"
   - "packages/sdk/specs/storage.json"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(calendar): store Google eventType and stop defaulting reminders on status events
@@ -58,15 +58,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Calendar status entries such as working locations could trigger unexpected default reminder notifications.
 
 ## Root cause
 
-_not recorded_
+Ingestion dropped the provider event type, so reminder resolution treated status entries like ordinary meetings when `useDefault` was set.
 
 ## Fix
 
-Google reports `useDefault` reminders on status-style events (working location, out of office, focus time, birthdays) but never notifies for them, and ingestion dropped `eventType`, so Macro resolved the calendar's default popup reminder onto working-location events and fired phantom notifications. This stores `eventType` on synced events, resolves `useDefault` to nothing for status events in both firing-rebuild paths and the frontend (explicit overrides still apply), and clears calendar sync tokens so the next poll's full snapshot backfills the field on already-synced events.
+The calendar model and sync store `eventType`. Backend firing and `event-reminders.ts` suppress implicit defaults for status events and retain explicit overrides. The sync token reset lets the next full sync populate existing rows.
 
 ## How it was found
 
@@ -74,10 +74,8 @@ _not recorded_
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `apps/web/src/features/calendar/utils/event-reminders.test.ts`
+`apps/web/src/features/calendar/utils/event-reminders.test.ts` adds reminder coverage, and `calendar_events/src/domain/models/test.rs` updates serialization fixtures.
 
 ## Prior art
 
-_not recorded_
+None found.

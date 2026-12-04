@@ -26,7 +26,7 @@ paths:
   - "packages/teammate/index.ts"
   - "packages/teammate/test/failed-start.test.ts"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(teammate): report a failed start, and don't let an unknown agent.json key stop one
@@ -35,36 +35,24 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+New agent teammates could fail to start and report only `agent_not_started`.
 
 ## Root cause
 
-A new teammate's `agent.json` is rendered from `packages/starter-agent`, which is built into the harness (`crates/agent_git`). The runtime is baked into the computer's image. So a harness can be newer than the image's runtime.
-
-On dev, the harness had `mcpCallsPerWake` and `mcpCallsPerDay` in `agent.example.json` (#12663), but the image's runtime predated them. That runtime parsed `agent.json` with a strict schema and threw at module load, before telemetry started. The agent exited 78 in a loop with no span. The harness redelivered it every 20 s and gave up after 3 minutes with a bare `agent_not_started`. The only record of why was the guest's journal.
+The harness rendered configuration fields that an older image's strict runtime schema rejected before telemetry started.
 
 ## Fix
 
-- **A start that fails on its configuration is reported.** `bin/agent run` now exports one `agent.start.failed` span before exiting 78. The span has `agent.start.failure=configuration` and `error.message`, and joins the setup trace. Its agent id is `unconfigured` until settings are read; the OTLP headers still name the computer. The flush is bounded by `startFlushLimitMs`, and a report that fails still exits 78. The message names files and keys, never values: agent.json's JSON parse error no longer quotes the file, and the message is masked. `list`, `describe` and `exec` are unchanged.
-- **Unknown `agent.json` keys are ignored and reported, not fatal.**
-  - The strict schema only existed to catch a key left over from the move to `config/models.json` (#12714). Nothing else depends on it.
-  - An unknown key now gives a `teammate.settings.unknown_keys` warning, a `settings.unknown_keys` attribute on `agent.start`, and a "Your settings" note in the heartbeat. The note's text is in `settings.md`. A wrong value still stops the start.
-  - A test fails if `agent.example.json` holds a key this runtime doesn't read.
-- **Docs:** the starter-agent README and AGENTS.md, `packages/teammate/ARCHITECTURE.md` and `docs/design/agent-teammates.md` state the template/runtime contract. Until every image carries this runtime, a new template key still has to wait for the images that read it.
+The teammate settings loader ignores and reports unknown keys, so newer templates can run on older images. The agent launcher emits an `agent.start.failed` span before exiting on invalid configuration.
 
 ## How it was found
 
-_not recorded_
+Development startup retries ended in `agent_not_started`, while the guest journal showed configuration parsing failures.
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `packages/teammate/behavior/context/test/settings.test.ts`
-- `packages/teammate/behavior/context/test/start-trace.test.ts`
-- `packages/teammate/behavior/prompt/test/prompts.test.ts`
-- `packages/teammate/test/failed-start.test.ts`
+`packages/teammate/behavior/context/test/settings.test.ts`, `start-trace.test.ts`, and `packages/teammate/test/failed-start.test.ts` cover settings compatibility and startup reporting.
 
 ## Prior art
 
-_not recorded_
+None found.

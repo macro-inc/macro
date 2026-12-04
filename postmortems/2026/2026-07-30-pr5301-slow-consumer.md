@@ -16,7 +16,7 @@ paths:
   - "crates/soup_realtime/src/inbound/kafka_consumer/test.rs"
   - "crates/soup_realtime/src/outbound/entity_access.rs"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix slow consumer
@@ -25,15 +25,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+The Soup realtime consumer was slow while processing updates.
 
 ## Root cause
 
-_not recorded_
+`SoupRealtimeServiceImpl` awaited recipient lookup and publication on the consumer path.
 
 ## Fix
 
-Clean up soup realtime consumer and move the db query into background thread, dropping messages if the buffer is full
+`soup_realtime/src/domain/service.rs` queues patches for a background worker. The synchronous notification method drops work when the bounded buffer is full.
 
 ## How it was found
 
@@ -41,8 +41,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+`crates/soup_realtime/src/domain/service/test.rs` updates the service tests for background publication and checks the zero-recipient and separate recipient-entity cases.
 
 ## Prior art
 
-_not recorded_
+None found.

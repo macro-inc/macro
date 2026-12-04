@@ -10,7 +10,7 @@ paths:
   - "apps/web/src/features/settings/Appearance.tsx"
   - "apps/web/src/features/theme/utils/themeUtils.ts"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(themes): reflect cmdk in theme settings
@@ -19,15 +19,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+A theme selected through the command menu reverted after refresh.
 
 ## Root cause
 
-_not recorded_
+The command menu and Appearance settings used different theme application paths. Only the settings path pinned the theme for its light or dark mode.
 
 ## Fix
 
-Fixes bug where theme reverts on refresh after setting it via cmd+K
+`themeUtils.ts` exports `pinTheme` for both `GlobalHotkeys.tsx` and `Appearance.tsx`. The shared function persists the selected theme for its mode and switches to that mode.
 
 ## How it was found
 
@@ -35,8 +35,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+- [#4814](https://github.com/macro-inc/macro/pull/4814): reorganized the Appearance theme settings that now share the pinning function.

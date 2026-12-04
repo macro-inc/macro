@@ -7,7 +7,7 @@ crates: []
 paths:
   - "js/app/packages/core/component/LexicalMarkdown/utils.ts"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(md): ammend [2813da97] and keep text formatting of children
@@ -16,15 +16,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Single-line Markdown previews lost inline formatting.
 
 ## Root cause
 
-_not recorded_
+`$singleLineNode` in `LexicalMarkdown/utils.ts` extracted plain text from paragraphs and list items and replaced their children with new text nodes.
 
 ## Fix
 
-_not recorded_
+Add `takeInlineUntilLineBreak` to collect existing nodes until a line break, skipping whitespace-only text. Append those nodes in the paragraph and list-item branches so they can retain their formatting.
 
 ## How it was found
 
@@ -32,8 +32,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+- [#640](https://github.com/macro-inc/macro/pull/640): Introduced the Lexical-based single-line Markdown conversion.

@@ -13,7 +13,7 @@ paths:
   - "rust/cloud-storage/search_service/src/api/search/enrich.rs"
   - "rust/cloud-storage/search_service/src/api/search/unified.rs"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(search): highlight doc names on content-only hits
@@ -22,17 +22,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+A document's name could appear without highlighting in search even when it matched the query.
 
 ## Root cause
 
-_not recorded_
+The name and content searches used independent cursors. A content hit could reach the current page while the matching Postgres name hit was on another page.
 
 ## Fix
 
-- Doc name search (Postgres `ILIKE` + `regexp_replace`) and content search (OpenSearch over `content`) run as separate paginated streams and are merged by \`updated_at\`. A doc whose name matches the query can arrive on a page only via its content hit — the PG name hit for that doc landed on a different cursor page — so its name renders unhighlighted in the sidebar.
-- Synthesize a \`highlight.name\` in \`enrich_documents\` for any doc whose hits lack one but whose \`file_name\` contains the search term (case-insensitive). Threaded via \`Option<&str>\` from the unified handler, only passed when \`search_on\` is \`Name\` or \`NameContent\`.
-- Helper lives in the \`name_search\` crate next to \`escape_regex\` so the in-memory and SQL paths share escaping semantics; regex dep added there, no new dep in \`search_service\`.
+`document.rs` fills in a name highlight for matching documents whose current hits lack one. The unified search passes the term for name-enabled modes, and `name_search/src/lib.rs` provides a case-insensitive highlighter that escapes regex metacharacters.
 
 ## How it was found
 
@@ -40,8 +38,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+`rust/cloud-storage/name_search/src/lib.rs` adds highlighter tests including regex metacharacters. `rust/cloud-storage/search_service/src/api/search/document/test.rs` updates the result-construction tests for the optional term.
 
 ## Prior art
 
-_not recorded_
+None found.

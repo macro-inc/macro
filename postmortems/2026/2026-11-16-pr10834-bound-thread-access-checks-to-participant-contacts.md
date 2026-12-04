@@ -10,7 +10,7 @@ paths:
   - ".sqlx/query-750ed8feae8479fff3cf0d81cc386ef9e52733db8c707f38d1cca92924c626fc.json"
   - "crates/entity_access/src/outbound/pg_access_repo/queries/thread_access.rs"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(crm): bound thread access checks to participant contacts
@@ -19,24 +19,30 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+An access check or explanation for one email thread could read every contact in the
+shared team when database statistics were stale.
 
 ## Root cause
 
-The CRM opt-out check for one email thread can scan all contacts in the shared team when statistics lag an import. Both the access check and its explanation query need predictable participant-first lookups.
+The planner could flatten the participant-to-contact joins and choose a team-first plan
+for the CRM opt-out subqueries.
 
 ## Fix
 
-Use the existing call-link pattern: `CROSS JOIN LATERAL (... OFFSET 0)` fences the address lookup and the contact primary-key lookup; a left lateral fence keeps the optional company lookup keyed by id. The planner cannot flatten these back into a team-first join.
+`crates/entity_access/src/outbound/pg_access_repo/queries/thread_access.rs` fences both
+queries with lateral lookups so they start at participant addresses. Matching contacts
+and optional companies are then read by their keys under the existing eligibility
+predicates.
 
 ## How it was found
 
-_not recorded_
+A synthetic PostgreSQL benchmark with stale statistics reproduced a scan of 100,000 team
+contacts for a thread with five matching participants.
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

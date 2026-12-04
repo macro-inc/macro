@@ -14,7 +14,7 @@ paths:
   - "apps/web/src/features/notifications/document-comment-notification.ts"
   - "docs/AGENT_GUIDE/navigation.md"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(web): show the task for Home activity newer than its comment notification
@@ -23,24 +23,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+New activity on a Home task could retain a week-old reply label and open the old comment.
 
 ## Root cause
 
-_not recorded_
+The row timestamp used merged activity while comment selection still considered any outstanding comment.
 
 ## Fix
 
-Home could move a task into “Last few minutes” after your own activity while still labeling it with a week-old “Peter replied” notification and opening that old comment.
-
-Use the merged Home row timestamp as the earliest notification that can supply a comment label or click target. If newer activity brought the row forward, or its newest outstanding notification has no supported comment description, show the document/task itself and open it without a comment target. Keep the full notification list for unread state and notification actions; a fresh comment can take over the row again.
-
-Validation:
-- Regression coverage for seen/unseen old comments, unread preservation, a fresh reply taking over, unsupported events, and inline/split navigation.
-- `just check` and frontend TypeScript checking.
-- Browser verification against dev with browser-local activity cache changes: the existing reply row became the document title, opened without a comment target, and regained its reply label/target after restoring the original activity time.
-
-This PR changes Home notification presentation and targeting only; editor sync activity generation is unchanged.
+Attach the merged row timestamp as a display cutoff in `use-home-query.ts`. Use it to resolve the label and click target and keep the full notification list for unread state and actions.
 
 ## How it was found
 
@@ -48,12 +39,8 @@ _not recorded_
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `apps/web/src/features/home/components/home-press.test.tsx`
-- `apps/web/src/features/home/queries/use-home-query.test.ts`
-- `apps/web/src/features/next-soup/utils.test.ts`
+`apps/web/src/features/home/queries/use-home-query.test.ts` and `components/home-press.test.tsx` cover stale and fresh comments, unread preservation, and opening without the stale target.
 
 ## Prior art
 
-_not recorded_
+None found.

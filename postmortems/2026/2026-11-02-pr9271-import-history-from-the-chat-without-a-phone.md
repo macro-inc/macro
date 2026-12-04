@@ -20,7 +20,7 @@ paths:
   - "docs/agent-guide/external.md"
   - "docs/architecture/whatsapp-linked-devices.md"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(whatsapp-linked): import history from the chat, without a phone prompt
@@ -29,19 +29,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+The WhatsApp import prompt returned on every launch and could cover the composer on phones.
 
 ## Root cause
 
-After #9250, the bottom-right **Import WhatsApp history** prompt came back every time the app opened. On phones it also sat over the composer, just above the keyboard. Its close was only kept for the session because the prompt was the one way to start an import, so dismissing it for good would have stranded those chats.
+The prompt only remembered dismissal for the current session, and the flow offered import through that app-wide prompt.
 
 ## Fix
 
-- **Import from the chat itself.** A chat waiting for its owner's phone shows a slim bar under the header: "Open WhatsApp on your phone to import earlier messages." with **Import**. It's visible however far back the timeline is scrolled; the earlier spot above the oldest message only appeared once every older page was loaded. It goes through a new `importHistory` capability of the external-chat view, which posts `/whatsapp/history-import`. Shared viewers still see "Earlier messages wait for the owner's phone" and no button.
-- **No prompt on phones.** `WhatsAppHistoryImportPrompt` skips `isMobile()`, where the prompt region covers the composer.
-- **A close sticks again** (`persistKey`), until a different set of chats needs importing. The chat bar keeps the import reachable, which was the concern behind making it session-only.
-- For the owner, the header subtitle and the note above the oldest message no longer repeat what the bar says.
-- **Tests:** a view test covers the bar's button and its absence for viewers. The functional test checks there's no prompt on phones and that the chat's **Import** posts the import. The agent guide, architecture doc and feature AGENTS.md are updated.
+The owner can start history import from a bar in the external chat view. `history-import-prompt.tsx` skips mobile and persists dismissal for the same waiting chat set.
 
 ## How it was found
 
@@ -49,12 +45,8 @@ _not recorded_
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `apps/web/src/features/external-chat/tests/fake-capabilities.ts`
-- `apps/web/src/features/external-chat/views/external-chat-view.test.tsx`
-- `apps/web/tests/functional/whatsapp-linked.spec.ts`
+`external-chat/views/external-chat-view.test.tsx` covers the in-chat import action.
 
 ## Prior art
 
-_not recorded_
+- [#9250](https://github.com/macro-inc/macro/pull/9250): Made history import require an explicit owner action.

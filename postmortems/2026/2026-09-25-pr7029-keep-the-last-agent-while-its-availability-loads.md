@@ -13,7 +13,7 @@ paths:
   - "apps/web/src/features/home/home-agent-composer.test.tsx"
   - "apps/web/src/features/home/home-agent-composer.tsx"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(agents): keep the last agent while its availability loads
@@ -22,33 +22,24 @@ source: backfilled
 
 ## Symptom
 
-On Home (`/app/inbox`), the composer moves shortly after it appears.
-
-`NewChatPage` restores the most recent agent only if the roster marks it available. Cursor stays unavailable until the Cursor key status loads: that query's `NOT_CONNECTED` placeholder reads as disconnected. Paired agents stay unavailable until the runtimes load. Until then the selection falls back to Macro, so Home paints the compact "What should we work on?" composer. It then swaps to the last agent's coding layout: "What should we build?", an expanded two-row composer and the repository drawer. The surface animates from 49px to 122px.
+Home could first show the compact composer and then jump to an expanded coding composer as the previous agent became available.
 
 ## Root cause
 
-_not recorded_
+`NewChatPage` treated the roster's pending runtime data and placeholder connection status as confirmed unavailability.
 
 ## Fix
 
-The roster source exposes `availabilityLoading` (runtimes pending, or Cursor status still on its placeholder). While availability or the saved agents are loading, `NewChatPage` keeps the most recent choice instead of skipping it. Once availability is known, an agent that really is unavailable is still skipped, as before.
-
-Home and the Agents view both pass the new signal.
+Expose `availabilityLoading` from the roster source and pass it from Home and Agents. Keep the saved agent selection while availability loads and skip it only if confirmed unavailable.
 
 ## How it was found
 
-_not recorded_
+A browser trace showed the initial compact composer switching to the expanded one after connection status loaded.
 
 ## Prevention
 
-- New `NewChatPage` test: the most recent agent is kept while its connection status loads. It fails on `main`.
-- `agents-view` and `home-agent-composer` suites pass (143 tests).
-- Browser (local dev, `/app/inbox`, recent agent = Cursor):
-  - `main`: paints compact as Macro at 2.65s, flips to Cursor at 2.80s, and the surface animates 0→122px until 3.0s.
-  - This branch: paints once as Cursor, expanded, `surfH=122`, and doesn't move.
-- `just check` passes.
+Added recent-agent loading coverage in `NewChatPage.test.tsx` and updated `home-agent-composer.test.tsx`.
 
 ## Prior art
 
-_not recorded_
+None found.

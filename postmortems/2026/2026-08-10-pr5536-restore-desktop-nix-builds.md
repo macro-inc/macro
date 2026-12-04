@@ -11,7 +11,7 @@ paths:
   - "tooling/scripts/update-node-modules-hash.sh"
   - "tooling/xtask/crates/xtask_workflows/src/workflows/check_node_modules_nix.rs"
 severity: ci
-source: backfilled
+source: enriched
 ---
 
 # fix(ci): restore desktop Nix builds
@@ -20,15 +20,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Desktop Nix builds failed in CI when the WASM tool version no longer matched the lockfile.
 
 ## Root cause
 
-_not recorded_
+`nix/tauri-desktop.nix` selected an unpinned `wasm-bindgen-cli`. A cached fixed-output dependency build could also conceal changes to JavaScript inputs.
 
 ## Fix
 
-Fixes an issue where the nix hash could drift though unpinned wasm bindgen, fixing desktop builds in CI
+`nix/tauri-desktop.nix` pins the WASM CLI to the version required by the lockfile. The node modules hash updater and CI force a rebuild after the initial build to validate the declared hash.
 
 ## How it was found
 
@@ -36,8 +36,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+`.github/workflows/check_node_modules_nix.yml` and its workflow generator force verification of the fixed-output derivation.
 
 ## Prior art
 
-_not recorded_
+None found.

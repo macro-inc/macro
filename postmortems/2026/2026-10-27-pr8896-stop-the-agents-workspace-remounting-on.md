@@ -17,7 +17,7 @@ paths:
   - "apps/web/src/routes/routes.ts"
   - "docs/agent-guide/ai-chat.md"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(agents): stop the Agents workspace remounting on conversation select
@@ -26,31 +26,24 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Selecting another Agents conversation flashed both the sidebar and the session pane.
 
 ## Root cause
 
-Selecting a conversation in the Agents sidebar flashed both the agent list and the session. The whole Agents workspace was remounting on every click: each conversation route had a per-id `remountKey`, and the list, chat, and code routes had different route ids, so the split-router outlet treated every selection as a new view. Tagging DOM nodes in Chromium (against dev) showed `[data-agents-workspace]` and every sidebar row replaced on each click. After that, the fresh session pane hit its own Suspense boundary and showed a centered spinner for ~90–120 ms, even for a cached session.
+The split-router outlet combined different route IDs with per-conversation `remountKey` values, remounting the workspace on each selection.
 
 ## Fix
 
-```
-before: /agents/A ──click──▶ /agents/B   outlet key ["agents",A] → ["agents",B]  ⇒ remount workspace
-after:  /agents/A ──click──▶ /agents/B   outlet key ["agents-workspace",null]   ⇒ same view, route prop updates
-                                          └▶ AgentsView: startTransition(select B)
-                                             old pane stays until B resolves; sidebar highlights B immediately
-```
+Give the Agents routes a common mount identity and pass the current route reactively to `AgentsView.tsx`. Use a transition so the visible session can stay mounted while loading the next one.
 
 ## How it was found
 
-_not recorded_
+Chromium inspection showed the workspace and all sidebar rows replaced on each click.
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `apps/web/src/lib/split-router/tests/solid.test.tsx`
+The split-router `solid.test.tsx` covers route-driven view reuse.
 
 ## Prior art
 
-_not recorded_
+None found.

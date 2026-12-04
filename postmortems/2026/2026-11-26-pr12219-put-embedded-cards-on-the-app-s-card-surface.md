@@ -30,7 +30,7 @@ paths:
   - "apps/web/src/lib/core/component/LexicalMarkdown/component/decorator/MagicChip/MagicChipView.test.tsx"
   - "apps/web/src/lib/core/component/LexicalMarkdown/component/decorator/MagicChip/MagicChipView.tsx"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(ui): put embedded cards on the app's card surface
@@ -39,22 +39,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Routine templates unfurled in messages used a faint custom frame that differed from the same cards in Discover and Routines.
 
 ## Root cause
 
-A routine template linked in a channel message unfurls into a card with its own faint border and a near-background fill, so it doesn't look like the app's other cards: the Discover and Routines cards sit on the composer surface. Other cards embedded in messages, documents and pages had the same one-off frames.
+Embedded card renderers defined their own fill and borders instead of drawing from the shared card surface.
 
 ## Fix
 
-`Card` gains a `raised` variant: the composer surface (fill, glass rim, shadow) at the card radius, with an edge on touch, exactly what the Routines page already drew by hand. Embedded cards use it instead of restyling themselves.
-
-```
-card in a message, document or page   -> Card variant="raised"
-hand-built card in an agent chat      -> Card variant="filled" depth={3}  (existing rule)
-```
-
-In dark themes `edge-muted` is the same color as the raised fill, so lines inside a raised card use `edge-divider`; `Card.Footer` does this itself.
+Add a raised variant to `components/ui/components/Card.tsx` using the composer surface and migrate embedded cards to it. Align those cards' primary actions with shared button variants.
 
 ## How it was found
 
@@ -62,11 +55,8 @@ _not recorded_
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `apps/web/src/components/ui/components/Card.test.tsx`
-- `apps/web/src/lib/core/component/LexicalMarkdown/component/decorator/MagicChip/MagicChipView.test.tsx`
+`components/ui/components/Card.test.tsx` and `MagicChipView.test.tsx` cover raised rendering and embedded chips.
 
 ## Prior art
 
-_not recorded_
+- [#10939](https://github.com/macro-inc/macro/pull/10939): Moved agent chat cards to the shared Card component.

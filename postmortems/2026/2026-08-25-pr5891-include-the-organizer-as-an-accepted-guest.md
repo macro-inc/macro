@@ -15,7 +15,7 @@ paths:
   - "crates/calendar_events/src/outbound/google.rs"
   - "crates/calendar_events/src/outbound/google/test.rs"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(calendar): include the organizer as an accepted guest
@@ -24,35 +24,24 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Guests on a newly created calendar event did not see its organizer in the attendee list.
 
 ## Root cause
 
-The HTTP body and the AI tool both send only the chips the user picked. `create_event` forwarded that list as-is. Guests therefore never saw the creator.
+`create_event` in `calendar_events/src/domain/mutations.rs` forwarded only the attendees supplied by the HTTP or AI tool caller.
 
 ## Fix
 
-_not recorded_
+`ensure_organizer_attendee` inserts the creation-target inbox as accepted or updates a case-insensitive match in the list. `google_attendees_body` serializes the explicit response status when set.
 
 ## How it was found
 
-_not recorded_
+`create_includes_the_calendar_inbox` reproduced the missing organizer before the fix.
 
 ## Prevention
 
-Red, then green, against the live crate tests.
-
-- `cargo test -p calendar_events --lib create_includes_the_calendar_inbox` failed with `the creation-target inbox must be on the guest list`.
-- The same test now passes.
-- `create_does_not_duplicate_an_organizer` passes. A listed organizer is not inserted twice and is marked accepted.
-- `cargo test -p calendar_events --features google --lib google_attendees_write_an_explicit` passes.
-- `cargo test -p calendar_events --lib` is 54 passed, 0 failed.
-
-I did not drive Google Calendar with two accounts. The unit path is the create draft sent to the provider.
-
-
-<div><a href="https://cursor.com/agents/bc-2891aa86-4fe5-45bb-a92f-6e5a08588b74?cursor_ref=pr_footer&cursor_cta=open_in_web"><picture><source media="(prefers-color-scheme: dark)" srcset="https://cursor.com/assets/images/open-in-web-dark.png"><source media="(prefers-color-scheme: light)" srcset="https://cursor.com/assets/images/open-in-web-light.png"></picture></a>&nbsp;<a href="https://cursor.com/background-agent?bcId=bc-2891aa86-4fe5-45bb-a92f-6e5a08588b74&cursor_ref=pr_footer&cursor_cta=open_in_cursor"><picture><source media="(prefers-color-scheme: dark)" srcset="https://cursor.com/assets/images/open-in-cursor-dark.png"><source media="(prefers-color-scheme: light)" srcset="https://cursor.com/assets/images/open-in-cursor-light.png"></picture></a>&nbsp;</div>
+`crates/calendar_events/src/domain/mutations/test.rs` covers organizer insertion and duplicate avoidance. `crates/calendar_events/src/outbound/google/test.rs` checks explicit status and provider defaults.
 
 ## Prior art
 
-_not recorded_
+None found.

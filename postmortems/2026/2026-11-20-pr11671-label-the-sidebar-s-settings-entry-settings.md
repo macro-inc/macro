@@ -12,7 +12,7 @@ paths:
   - "apps/web/src/lib/i18n/locales/en/crm.ts"
   - "docs/agent-guide/crm.md"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(crm): label the sidebar's settings entry "Settings"
@@ -21,20 +21,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+The CRM sidebar entry and page repeated CRM in their visible Settings labels.
 
 ## Root cause
 
-_not recorded_
+The sidebar and page used CRM-specific visible labels despite being inside Customers.
 
 ## Fix
 
-Inside CRM, the sidebar's settings entry and the page it opens both read "CRM settings", repeating the workspace the user is already in. The entry now reads "Settings" and keeps "CRM settings" as its accessible name, as Calendar's sidebar Settings entry does with "Calendar settings", so it stays distinct from the app rail's own Settings button; the page is titled "Settings" with a "Close settings" back arrow, matching the app's Settings page.
-
-| | Desktop | Phone, sidebar | Phone, settings |
-| --- | --- | --- | --- |
-| Before |  |  |  |
-| After |  |  |  |
+Use Settings as the visible entry and page title, with a distinct CRM settings accessible name for the sidebar entry. Update the close label in `crm-workspace.tsx`.
 
 ## How it was found
 
@@ -42,10 +37,8 @@ _not recorded_
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `apps/web/src/features/crm/views/crm-workspace.test.tsx`
+Update Settings assertions in `features/crm/views/crm-workspace.test.tsx`.
 
 ## Prior art
 
-_not recorded_
+None found.

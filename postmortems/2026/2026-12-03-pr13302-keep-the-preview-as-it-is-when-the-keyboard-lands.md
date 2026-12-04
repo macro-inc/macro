@@ -10,7 +10,7 @@ paths:
   - "apps/web/src/features/home/home-view-context.tsx"
   - "docs/agent-guide/home.md"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(home): keep the preview as it is when the keyboard lands on the item it shows
@@ -19,28 +19,24 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+In a Home email preview, keyboard movement that landed on the already-selected item could make a subsequent thread shortcut drop focus to the page.
 
 ## Root cause
 
-_not recorded_
+`home-view-context.tsx` relocated the preview even when the list reported its current item. That cleared the preview frame's inner-focus state.
 
 ## Fix
 
-In Home's email preview with one of the thread's buttons focused, Home on the first row (or End on the last) and then n dropped focus to the page until the next click. Home or End on the highlighted row still reports that row, so Home asked the preview it already showed to locate the item afresh; that clears the preview frame's record that the person is working inside it, and the frame then sent n's focus move into the thread to the page. A preview that follows the keyboard onto the item it already shows now leaves it as it is, while a click or Enter still locates the item again.
-
-The new cases extend Home's existing view-context test; the list suite's Home case runs on a stand-in preview without the preview frame, so it can't show the focus drop, which was checked on the preview build instead.
+Keyboard following ignores a selection already shown in the preview. Explicit click and Enter still locate the selected item again.
 
 ## How it was found
 
-_not recorded_
+The focus drop was reproduced on a preview build with the real preview frame.
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `apps/web/src/features/home/home-view-context.test.tsx`
+`apps/web/src/features/home/home-view-context.test.tsx` adds cases for unchanged keyboard selection.
 
 ## Prior art
 
-_not recorded_
+None found.

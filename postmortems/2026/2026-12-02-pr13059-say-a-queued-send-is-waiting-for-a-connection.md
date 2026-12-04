@@ -12,7 +12,7 @@ paths:
   - "apps/web/src/lib/queries/email/email-send-dispatcher.ts"
   - "docs/agent-guide/email.md"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(email): say a queued send is waiting for a connection while offline
@@ -21,25 +21,24 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+An offline queued email kept showing Checking server acceptance even when no attempt reached the server.
 
 ## Root cause
 
-Fixes Desktop Factory issue df-61: Offline: queued email send stays labelled "Checking server acceptance" in Drafts
+`SendStatus` assumed any started submission was waiting for acceptance, and the dispatcher did not distinguish requests with no HTTP response.
 
 ## Fix
 
-The status row showed "Checking server acceptance" for any send whose submission had started, even when every attempt failed without reaching the server. The send dispatcher now records "Waiting for a connection." when an attempt gets no HTTP response (other than its own timeout), and the row shows the dispatcher's reason once an attempt has failed.
+Record Waiting for a connection for a failed attempt with no response outside the dispatcher's timeout. Show that reason from the dispatch state in `queued-send-status.tsx`.
 
 ## How it was found
 
-_not recorded_
+The PR body records the status-row regression reproducing the incorrect offline label.
 
 ## Prevention
 
-- **Run after the fix (passes):** `/home/eric/state/factories/desktop-factory/log/fixes/df-61/evidence/after-unit-tests.log`: all `src/lib/queries/email` and `src/features/email-compose` tests pass (1273), except `compose-persistence.test.ts` "announces where a schedule moved while the thread was marked done", which fails the same way on unchanged main because it depends on today's date
-- **Checks:** `just check`, `bun run check`, `bunx vitest run src/lib/queries/email src/features/email-compose` (includes the existing test that retries after the API returns, which covers the earlier queued-send retry fix)
+`queued-send-status.test.tsx` and `email-send-dispatcher.test.ts` cover failed attempts that did not reach the server.
 
 ## Prior art
 
-_not recorded_
+None found.

@@ -18,7 +18,7 @@ paths:
   - "js/app/packages/app/component/next-soup/utils.ts"
   - "js/app/packages/core/constant/featureFlags.ts"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(inbox): various fixes and changes
@@ -27,20 +27,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Inbox direct messages could show the wrong name, avatar, or content. The old inbox also showed date groups and channel threads intended for the new inbox.
 
 ## Root cause
 
-_not recorded_
+The inbox applied new view presets to both modes, and Mark Done did not distinguish the new inbox's separate channel and thread targets.
 
 ## Fix
 
-- Fixes DM name, avatar, and content displays showing wrong content
-- Refactors group headers. Changes inbox group header to be the same as the task group header
-- Fixes group by active for old inbox, uses feature flag to make change
-- Fixes channel threads showing for old inbox
-- Fixes wide split breakpoint width causing panel to show on mobile
-- Updates mark done handling to not clear channel thread notifications when marking channel as done and vice versa. Enabled only for new inbox cases
+Gate date grouping in `soup-filter-presets.ts` and update the inbox predicates and mark-done action for the new mode. Share the group header presentation and adjust the split breakpoint and direct-message displays.
 
 ## How it was found
 
@@ -48,8 +43,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

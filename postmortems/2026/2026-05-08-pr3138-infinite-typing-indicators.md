@@ -10,7 +10,7 @@ paths:
   - "js/app/packages/queries/channel/tests/typing.test.ts"
   - "js/app/packages/queries/channel/typing.ts"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(channels): infinite typing indicators
@@ -19,15 +19,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Channel typing indicators could stay visible indefinitely if the stop event did not arrive.
 
 ## Root cause
 
-_not recorded_
+In `queries/channel/typing.ts`, a received start event did not give the indicator its own expiry.
 
 ## Fix
 
-_not recorded_
+The receiver tracks an eight-second expiry for each indicator and refreshes it on a new start event. `create-typing-tracker.ts` reissues start while typing continues and still stops after inactivity.
 
 ## How it was found
 
@@ -35,11 +35,8 @@ _not recorded_
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `js/app/packages/channel/Input/tests/create-typing-tracker.test.ts`
-- `js/app/packages/queries/channel/tests/typing.test.ts`
+`channel/Input/tests/create-typing-tracker.test.ts` covers refresh and inactivity. `queries/channel/tests/typing.test.ts` covers expiry and extension after a new start event.
 
 ## Prior art
 
-_not recorded_
+None found.

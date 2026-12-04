@@ -17,7 +17,7 @@ paths:
   - "apps/web/src/lib/core/component/ForwardMessageComposer.tsx"
   - "docs/agent-guide/channels.md"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(composer): scroll a long draft on iOS instead of dismissing the keyboard
@@ -26,19 +26,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Dragging down through a long draft on iOS could close the keyboard and collapse the composer.
 
 ## Root cause
 
-In the iOS app, dragging down inside the message composer to read back a long draft closed the keyboard and collapsed the composer. The swipe-down-to-dismiss gesture (`SwipeDownDismissKeyboard`) blurs the focused field whenever a downward drag reaches the 20px band above the keyboard. A composer docked to the keyboard sits right on that band, so any drag that scrolled its text back toward the top ended there and dismissed the keyboard.
+`SwipeDownDismissKeyboard` used the band above the keyboard without considering the composer's internal scroll position.
 
 ## Fix
 
-- A drag that starts inside a composer's own text box (a `textarea`, or an element marked `data-composer-scroll`) belongs to that scroll while the text can still scroll up. The dismiss swipe is measured from the point where the text reaches its top, so it dismisses only if the drag keeps going down from there. A negative `scrollTop` while iOS bounces past the top counts as being at the top.
-- Drags that start anywhere else (message lists, documents, dialogs) and drafts that don't overflow dismiss exactly as before.
-- The touch start state is recorded on every touch, so a gesture never reuses the previous gesture's target.
-- Marked the text boxes of the channel, agent, agent block, AI chat, share and inline email reply composers.
-- Added tests for the gesture: a swipe from outside the text, scrolling a long draft, reaching the top and continuing, and a draft already at its top. Documented the marker in the mobile rule and the behavior in the channels agent guide.
+`SwipeDownDismissKeyboard.tsx` lets a textarea or `data-composer-scroll` element consume the drag while it can scroll upward. The dismissal distance starts once the scroll reaches the top.
 
 ## How it was found
 
@@ -46,10 +42,8 @@ _not recorded_
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `apps/web/src/components/app/mobile/SwipeDownDismissKeyboard.test.tsx`
+`SwipeDownDismissKeyboard.test.tsx` covers composer scrolling and keyboard dismissal.
 
 ## Prior art
 
-_not recorded_
+None found.

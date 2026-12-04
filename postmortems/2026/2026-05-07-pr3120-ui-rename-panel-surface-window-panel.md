@@ -107,7 +107,7 @@ paths:
   - "js/app/packages/block-md/component/FindAndReplace.tsx"
 paths_total: 300
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(ui) rename panel -> surface && window -> panel
@@ -124,7 +124,7 @@ _not recorded_
 
 ## Fix
 
-_not recorded_
+Shared UI consumers use `Surface` for the former `Panel` and `Panel` for the former `Window`. The changes include `FatalError.tsx`, `TeamInviteAcceptance.tsx`, and the sidebar invite modal.
 
 ## How it was found
 
@@ -132,8 +132,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+- [#3077](https://github.com/macro-inc/macro/pull/3077): Consolidated the shared modal UI before this component rename.

@@ -12,7 +12,7 @@ paths:
   - "crates/databases/src/outbound/pg_starter.rs"
   - "crates/databases/src/outbound/pg_starter/test.rs"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(databases): preserve initial values in import and starter history
@@ -21,35 +21,24 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+CSV-imported and starter database rows showed empty creation values in their history despite containing cells.
 
 ## Root cause
 
-_not recorded_
+The import and starter adapters recorded creation entries without collecting the inserted values into the journal's after image.
 
 ## Fix
 
-CSV imports and the Getting started example stored their cells but recorded an empty `after` value map in each row's creation history. Record the inserted text and select values in the existing creation journal entry, within the same transaction as the rows.
-
-Two PostgreSQL regression tests failed before the fix with `after: {}` and now pass. They cover quoted text, line breaks, leading-zero identifiers, empty imported rows, and starter titles/select options. Existing historical entries are not backfilled.
-
-Validation used a new isolated PostgreSQL 18 database with every repository migration applied, from the repository root inside Nix with `SQLX_OFFLINE` unset:
-
-- `cargo test -p databases --features postgres,inbound,ai_tools,gateway,entity_mutation -- --test-threads=4`: 326 baseline tests passed; 328 passed after the fix.
-- `cargo test -p databases_sql --features ai_tools -- --test-threads=4`: 51 passed.
-- `cargo test -p entity_access database -- --test-threads=4`: 21 passed, including channel access, database-row grants, and receipt scoping.
-- `just check` and `git diff --check`: passed.
-
-Hexagonal boundaries checked: the domain journal receives a typed cell image; outbound adapters collect it from the values they persist. Authorization stays in the existing domain services and receipt boundary. SQL, schema, and transaction boundaries are unchanged.
+`pg_cell_store/transfer.rs` and `pg_starter.rs` capture the inserted values for the creation journal. They record the cell image within the same transaction as the rows.
 
 ## How it was found
 
-_not recorded_
+Two PostgreSQL tests reproduced empty after maps.
 
 ## Prevention
 
-_not recorded_
+`crates/databases/src/outbound/pg_databases_repo/test/transfer.rs` covers imported values and empty rows. `crates/databases/src/outbound/pg_starter/test.rs` covers starter titles and select options.
 
 ## Prior art
 
-_not recorded_
+None found.

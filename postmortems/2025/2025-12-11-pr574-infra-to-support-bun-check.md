@@ -107,7 +107,7 @@ paths:
   - "infra/stacks/fusion-auth/templates/email_verification_email.html"
 paths_total: 139
 severity: internal
-source: backfilled
+source: enriched
 ---
 
 # fix(iac) : infra to support bun check
@@ -116,19 +116,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+The infrastructure workspace could not type-check its imports.
 
 ## Root cause
 
-_not recorded_
+The shared infrastructure code used import paths that the workspace TypeScript checker could not resolve.
 
 ## Fix
 
-This PR updates all of our paths to go back to _stupid_ relative paths since it is the only way to get typechecking to work.
-
-This PR also removes an unused stack `networking` and moves the `fusionauth` stack into the stacks folder.
-
-Note: this PR does not touch `web-app` stack as it's not part of the turbo workspace at the moment. That will come in a follow-up PR
+Infrastructure packages and stacks switch to relative imports, and the authentication stack is moved into `infra/stacks`. `infra/package.json` adds a `check` script that runs `tsc --noEmit`, and `.github/workflows/code-check-infra.yml` adds a job that invokes it.
 
 ## How it was found
 
@@ -136,8 +132,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+`.github/workflows/code-check-infra.yml` adds a type-check job for matching, non-draft pull requests.
 
 ## Prior art
 
-_not recorded_
+None found.

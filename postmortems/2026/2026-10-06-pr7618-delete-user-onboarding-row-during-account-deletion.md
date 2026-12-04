@@ -22,7 +22,7 @@ paths:
   - "services/authentication_service/src/service/user/delete_user.rs"
   - "services/authentication_service/src/service/user/delete_user/test.rs"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(auth): delete user_onboarding row during account deletion
@@ -31,19 +31,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Account deletion left a user onboarding row after removing the profile.
 
 ## Root cause
 
-_not recorded_
+`user_onboarding` had no foreign key to the profile table, and `delete_user.rs` did not explicitly delete the row.
 
 ## Fix
 
-The user_onboarding table is keyed by the profile id (`macro|<email>`) with no foreign key to "User", so the FusionAuth delete-user webhook left the row behind after the profile was removed.
-
-- Add `OnboardingRepo::delete_row` (idempotent) with the Postgres implementation and DB-backed tests in the owning `onboarding` crate.
-- Add a `delete_onboarding` step to `UserDeletionGateway`, run before `delete_profile` so a failure is retried instead of orphaning the row.
-- Wire `PgOnboardingRepo` into `UserDeletionAdapter` from the authentication service composition root.
+The authentication service wires `PgOnboardingRepo` into its deletion adapter and calls `delete_onboarding` before removing the profile. The repository delete tolerates an already absent row.
 
 ## How it was found
 
@@ -51,8 +47,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+`crates/onboarding/src/outbound/pg_onboarding_repo/test.rs` checks deleting an existing row and repeated deletion of an absent row.
 
 ## Prior art
 
-_not recorded_
+- [#7405](https://github.com/macro-inc/macro/pull/7405): Earlier work keeping account deletion cleanup safe to retry.

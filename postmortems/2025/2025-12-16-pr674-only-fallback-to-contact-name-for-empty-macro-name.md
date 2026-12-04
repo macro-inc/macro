@@ -11,7 +11,7 @@ paths:
   - "rust/cloud-storage/macro_db_client/src/user/get_user_name.rs"
   - "rust/cloud-storage/macro_db_client/src/user/get_user_name/tests.rs"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(auth-service): Only fallback to contact name for empty Macro name
@@ -20,15 +20,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+A user's displayed name could combine a profile first name with an email contact's last name.
 
 ## Root cause
 
-_not recorded_
+`get_user_names_with_email` in `macro_db_client/src/user/get_user_name.rs` applied its contact fallback separately to each name field.
 
 ## Fix
 
-If the user has their first name set in macro, don't fallback to using their email contact last name. Only use email contact name if the user has neither their first nor last name set in macro.
+Use a shared condition for both fields. When either profile field is set, return both profile fields with placeholders mapped to null. Fall back to the contact name only when both profile fields are missing.
 
 ## How it was found
 
@@ -36,10 +36,8 @@ _not recorded_
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `rust/cloud-storage/macro_db_client/src/user/get_user_name/tests.rs`
+`uses_macro_names_if_either_first_or_last_present` in `macro_db_client/src/user/get_user_name/tests.rs` covers profiles with only a first or last name using the expanded `fixtures/user_names_with_email.sql`.
 
 ## Prior art
 
-_not recorded_
+None found.

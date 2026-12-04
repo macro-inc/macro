@@ -9,7 +9,7 @@ paths:
   - "apps/web/src/features/next-soup/soup-view/filters-bar/mobile-filter-drawer.tsx"
   - "apps/web/src/features/next-soup/soup-view/filters-bar/use-filter-refinements.tsx"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(mobile): filter by assignee
@@ -18,15 +18,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Changing assignees in the mobile filter drawer could leave the task results unfiltered.
 
 ## Root cause
 
-_not recorded_
+The drawer called `setAssigneeFilter` directly instead of the shared refinement handler.
 
 ## Fix
 
-_not recorded_
+Return `handleAssigneeChange` from `useFilterRefinements`. Pass the updated selection through that handler in `mobile-filter-drawer.tsx` so the query and selection use the same update path.
 
 ## How it was found
 
@@ -34,8 +34,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

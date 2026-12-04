@@ -51,7 +51,7 @@ paths:
   - "vendor/chrono-tz/tz/southamerica"
   - "vendor/chrono-tz/update-tzdata.sh"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(time-zones): bundle IANA tzdata 2026f for the 2026 Canada changes
@@ -60,36 +60,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Rust services could compute times an hour off in affected Canadian zones, and Outlook calendar reads or writes could place events at the wrong time.
 
 ## Root cause
 
-Since 2026-11-01, local times that Macro's Rust services compute in British Columbia, Alberta, Manitoba and the Northwest Territories have been an hour off. `chrono-tz` 0.10.4 bundles IANA tzdata 2025b, and crates.io has nothing newer. IANA modelled the 2026 changes in releases 2026b through 2026f:
-
-| Zone | 2025b, on 2026-11-02 | 2026f |
-| --- | --- | --- |
-| `America/Edmonton`, `America/Inuvik` | -07 (MST) | -06, year-round |
-| `America/Vancouver` | -08 (PST) | -07, year-round |
-| `America/Winnipeg` | -06 (CST) | -05, year-round |
-| `America/Havana` | -05 | -04 until 2027-11-07 |
-
-Every Rust path that resolves these zones was affected, and writes as well as reads. Outlook timed reads were an hour off and all-day events landed a day early. Outlook creates and moves landed an hour off for every attendee, because Macro sends Graph a local time computed with `chrono-tz` plus the zone name, and Graph applies current rules to it. Outlook series end dates, routine cron schedules, scheduling links, reminders, invitation parsing, `.ics` exports and the agent's current time were affected too.
+The workspace used `chrono-tz` data from 2025b, which lacked the 2026 time-zone changes.
 
 ## Fix
 
-```
-crates.io chrono-tz 0.10.4 ──vendored──▶ vendor/chrono-tz
-  src/*.rs                                src/*.rs (unchanged)
-  tz/ = IANA 2025b                        tz/ = IANA 2026f, comments stripped
-  src/prebuilt/ (generated)               src/prebuilt/ regenerated from tz/
-                                          update-tzdata.sh <release>
-```
-
-`[patch.crates-io]` points the workspace's only `chrono-tz` (which `rrule` also resolves to) at the vendored copy, so no caller changes. This follows `vendor/utoipa-swagger-ui`: the same patch entry, a `README-MACRO.md` listing what differs from the published crate, and `vendor/` excluded from the workspace so the copy's own tests and codegen never run in workspace builds. Deploy builds compile from pruned sources that stub every `[patch.crates-io]` crate they do not list, which would have shipped an empty `chrono-tz`. `nix/cloud-storage.nix` therefore lists `vendor/chrono-tz` next to `utoipa-swagger-ui`, and its `pruned-deploy-src-vendored-patches` check now fails when a deploy source lacks the tables.
-
-`vendor/chrono-tz/update-tzdata.sh 2026f` downloads a release from data.iana.org, checks its signature against the tz maintainer's key, writes `tz/`, and regenerates `src/prebuilt/` with the crate's own codegen test. A future IANA release is that one command plus a commit with a test of the rule change.
-
-The Rust code is byte-identical to the crates.io release; only the data differs. The prebuilt tables are generated ahead of time like the published crate's (7.08 MB against 7.26 MB), so build time and binary size do not change. The regenerated tables were compared with the output of `zic`, IANA's own compiler, for the signed 2026f release: every zone, hourly, from 1970 to 2037, with no difference.
+`Cargo.toml` points to the vendored `chrono-tz` with IANA data 2026f. The changed callers and fixtures use the revised transition dates.
 
 ## How it was found
 
@@ -97,12 +76,8 @@ _not recorded_
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `vendor/chrono-tz/tests/codegen.rs`
-- `vendor/chrono-tz/tests/numberphile.rs`
-- `vendor/chrono-tz/tests/tzfile.rs`
+`crates/email_api_client/src/outbound/outlook/calendar/test.rs` updates calendar conversion coverage, and `crates/activity/src/outbound/pg_activity_repo/test.rs` updates repeated-midnight cases.
 
 ## Prior art
 
-_not recorded_
+None found.

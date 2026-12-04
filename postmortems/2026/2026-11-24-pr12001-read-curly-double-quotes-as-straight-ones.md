@@ -17,7 +17,7 @@ paths:
   - "crates/search_service/src/api/search/terms.rs"
   - "crates/search_service/src/api/search/terms/test.rs"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(search): read curly double quotes as straight ones
@@ -26,16 +26,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Searches using curly quotes could miss email phrases or return items matching the words independently.
 
 ## Root cause
 
-Phones and Macs turn straight quotes into curly ones while you type (`“team lunch”`, or `„team lunch“` with a German keyboard). The search service split a query on straight quotes only, so a phrase typed in curly ones became separate words carrying the quote marks. Email matched none of them, because its word prefix is not analyzed (`“team*` looks for a token no mail holds). The other kinds did not miss: they analyze the term, so they found items holding the two words anywhere instead of the phrase. An operator's phrase (`subject:“team lunch”`) missed the same way.
+`split_search_terms` in `terms.rs` recognized only straight quote delimiters, and the web empty-query and exact-search checks did the same.
 
 ## Fix
 
-- **Search service** (`terms.rs`): `split_search_terms` and the empty-query check read `“`, `”` and `„` as `"`. Every phrase goes through those two, so Mail's field, the HTTP API, the SDK, the AI tools and every other kind of item read curly quotes alike, as do typed operators and a minus before a phrase.
-- **Web app:** it reads a query's quotes in two places of its own, and both now straighten them first. It skips a search of nothing but quotes, which the service now answers 400 for curly ones as it does for straight ones, and it asks for exact matching when the whole text is one quoted phrase.
+The service normalizes curly double quotes before parsing terms and checking emptiness. The web app shares `straightenQuotes` between its query and search-state logic.
 
 ## How it was found
 
@@ -43,11 +42,8 @@ _not recorded_
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `apps/web/src/features/soup/search/create-search-state.test.ts`
-- `apps/web/src/lib/queries/soup/search.test.tsx`
+`crates/search_service/src/api/search/terms/test.rs`, `email_operators/test.rs`, `apps/web/src/features/soup/search/create-search-state.test.ts`, and `apps/web/src/lib/queries/soup/search.test.tsx` cover curly-quoted input.
 
 ## Prior art
 
-_not recorded_
+None found.

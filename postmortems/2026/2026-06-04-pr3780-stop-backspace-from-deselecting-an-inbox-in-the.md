@@ -7,7 +7,7 @@ crates: []
 paths:
   - "js/app/packages/app/component/next-soup/soup-view/filters-bar/searchable-multi-select.tsx"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(email): stop backspace from deselecting an inbox in the selector
@@ -16,15 +16,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Pressing Backspace in the inbox picker with an empty search box unchecked the last selected inbox.
 
 ## Root cause
 
-_not recorded_
+The combobox retained its default removal behavior when Backspace was pressed without search text.
 
 ## Fix
 
-In the mail inbox selector, pressing Backspace with the search box empty no longer unchecks the last inbox — kobalte combobox's `removeOnBackspace` is now disabled for that menu (other filter menus are unchanged).
+Set `removeOnBackspace={false}` in `SearchableMultiSelect` and `SearchableMultiSelectInline` in `searchable-multi-select.tsx`. Backspace can no longer remove an inbox selection in those pickers.
 
 ## How it was found
 
@@ -32,8 +32,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

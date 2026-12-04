@@ -28,7 +28,7 @@ paths:
   - "crates/crm/src/outbound/companies_repo/test/email_policy/source_changes.rs"
   - "crates/crm/src/outbound/companies_repo/test/mailbox_removal.rs"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(crm): keep worked-on records when a mailbox is torn down
@@ -37,27 +37,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Disconnecting a mailbox or leaving a team could delete CRM records other teammates had worked on.
 
 ## Root cause
 
-Disconnecting a mailbox from Macro, or a member leaving the team, tears down what that mailbox added to Customers. The teardown dropped the mailbox's sources, then deleted every person in the team left without a source and every company left without people. Only `manually_created` (and, for companies, email sync off) protected a record. Notes, properties, Contacts-property and pipeline references, list membership, favorites, reminders and renames didn't count, so a teammate's work on a person or company the mailbox had found was deleted with the mailbox.
-
-Removing what a mailbox added already has a rule for "only this mailbox added it and nobody worked on it": `mailbox_removal/qualify.sql`. Teardown now uses that rule instead of its own.
+Mailbox teardown removed sources and then broadly deleted remaining orphans, with limited protection for edited or referenced records.
 
 ## Fix
 
-```
-depopulate_link_in_team(team, link), one transaction
-  lock the team's companies FOR UPDATE       unchanged: company-before-contact order
-  qualify.sql(team, link, archived = false)  the removal's rule; archived companies stay
-  lock the qualified people FOR UPDATE       as the removal does, then qualify again,
-    and qualify again                        until every person in the set is locked
-  delete the qualified people                sources cascade; per-id events when rules name them
-  delete the qualified companies             domains cascade; same
-  delete the link's remaining sources        kept records lose only this mailbox
-  reconcile rule references                  unchanged, when the plain path deleted rows
-```
+Share qualification rules with the explicit mailbox removal flow and delete only the qualifying IDs. Recheck under locks before deletion and remove mailbox sources from records that stay.
 
 ## How it was found
 
@@ -65,8 +53,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+Updated teardown and rule coverage in `companies_repo/test/mailbox_removal.rs` and `test/email_policy/source_changes.rs`.
 
 ## Prior art
 
-_not recorded_
+None found.

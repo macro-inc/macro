@@ -7,7 +7,7 @@ crates: []
 paths:
   - "rust/cloud-storage/macro_tower_layers/src/lib.rs"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix: add some stavation buffer time
@@ -16,15 +16,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Scheduling delays just over the configured interval were counted as starvation.
 
 ## Root cause
 
-_not recorded_
+`spawn_starvation_detector` in `macro_tower_layers/src/lib.rs` compared elapsed time directly with the interval.
 
 ## Fix
 
-adds a 5ms grace period for starvation detection
+Add five milliseconds to the threshold. Only delays past the interval plus that grace period count as starvation.
 
 ## How it was found
 
@@ -32,8 +32,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

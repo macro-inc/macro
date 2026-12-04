@@ -9,7 +9,7 @@ paths:
   - "infra/stacks/kafka-cluster/topics.ts"
   - "infra/stacks/monitoring/monitors/search-freshness.ts"
 severity: internal
-source: backfilled
+source: enriched
 ---
 
 # fix(search): keep production email events seven days again
@@ -22,11 +22,11 @@ _not recorded_
 
 ## Root cause
 
-_not recorded_
+Production retained a temporary ten-day email topic override introduced during the search backlog.
 
 ## Fix
 
-Production kept `macro.email` events ten days while the search consumer drained a backlog more than six days deep. The backlog has been clear since 20 Nov, so this drops the override and every topic keeps seven days again.
+`infra/stacks/kafka-cluster/topics.ts` removes the override after the backlog cleared. The search freshness runbook records seven-day retention for every topic.
 
 ## How it was found
 
@@ -34,8 +34,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+- [#11349](https://github.com/macro-inc/macro/pull/11349): added the temporary ten-day retention during backlog recovery.

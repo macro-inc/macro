@@ -11,7 +11,7 @@ paths:
   - "docker-compose.yml"
   - "local_stack.just"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(local): make urls dns valid, add notification ingress env var
@@ -24,11 +24,11 @@ _not recorded_
 
 ## Root cause
 
-_not recorded_
+Several local service endpoints needed DNS-compatible names, and the database readiness check used the wrong username.
 
 ## Fix
 
-_not recorded_
+`docker-compose.yml` assigns DNS aliases to the local services and the encrypted local environment files update service URL configuration. `docker-compose-databases.yml` changes `pg_isready` to use the configured database user.
 
 ## How it was found
 
@@ -36,8 +36,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

@@ -12,7 +12,7 @@ paths:
   - "js/app/packages/theme/constants.ts"
   - "js/app/packages/ui/components/Layer.tsx"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(ui): chanel hover
@@ -21,15 +21,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Focused Soup rows could lose their highlight when the containing panel was inactive.
 
 ## Root cause
 
-_not recorded_
+The row highlight expression in `soup-view.tsx` required both panel activity and row focus.
 
 ## Fix
 
-_not recorded_
+Derive the highlighted state from row focus alone. Add inset hover rings in `ListEntity.tsx`, `TaskListEntity.tsx` and the shared list CSS. The diff also adjusts the rail color and theme palette.
 
 ## How it was found
 
@@ -37,8 +37,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

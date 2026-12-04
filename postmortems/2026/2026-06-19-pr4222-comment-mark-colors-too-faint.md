@@ -7,7 +7,7 @@ crates: []
 paths:
   - "js/app/packages/core/component/LexicalMarkdown/styles.css"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(md): comment mark colors too faint
@@ -16,15 +16,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Markdown comment marks were too faint.
 
 ## Root cause
 
-_not recorded_
+The comment mark rules in `LexicalMarkdown/styles.css` derived translucent backgrounds from `--color-comment-bg`.
 
 ## Fix
 
-_not recorded_
+Use `--color-comment` as the source color in each comment mark state. Keep the existing opacity levels.
 
 ## How it was found
 
@@ -32,8 +32,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

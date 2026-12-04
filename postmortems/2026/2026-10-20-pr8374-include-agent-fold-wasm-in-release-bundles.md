@@ -9,7 +9,7 @@ paths:
   - "apps/web/AGENTS.md"
   - "nix/tauri-desktop.nix"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(desktop): include agent fold wasm in release bundles
@@ -18,30 +18,24 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Agent sessions failed to load in the macOS desktop release.
 
 ## Root cause
 
-Agent sessions fail to load in the macOS desktop app because its Nix release build supplies only the GraphQL cache WASM package. Vite leaves the missing agent-fold glue import unchanged, and Tauri serves HTML for that absent JavaScript module. Building without the package reproduces the reported `fold.worker-CHNdhdrd.js` hash exactly.
+`nix/tauri-desktop.nix` prepared the GraphQL cache WASM but omitted agent-fold glue and WASM. The unresolved worker import received HTML for the missing module.
 
 ## Fix
 
-- Build the agent-fold JavaScript glue and WASM as a Nix dependency and copy them into the frontend source before Vite runs.
-- Reject desktop frontend bundles that omit either generated asset.
-- Document that desktop Nix releases bypass the normal `just build-wasm` recipes.
-
-The full Nix frontend build passes. Its emitted worker and WASM successfully fold all 15 transcript fixtures under `tauri://` in WebKitGTK; macOS WKWebView verification remains pending.
-
-Original task: https://macro.com/app/task/01a154b3-c06b-7b9a-9a68-e8d27681e418
+The desktop Nix build generates the agent-fold package and copies it into the frontend before Vite runs. It checks that both generated assets are present in the output.
 
 ## How it was found
 
-_not recorded_
+Building without agent-fold reproduced the worker hash from the failed release.
 
 ## Prevention
 
-_not recorded_
+`nix/tauri-desktop.nix` rejects desktop frontend bundles missing the agent-fold glue or WASM.
 
 ## Prior art
 
-_not recorded_
+None found.

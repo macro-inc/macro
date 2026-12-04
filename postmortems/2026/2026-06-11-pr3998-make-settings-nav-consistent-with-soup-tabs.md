@@ -9,7 +9,7 @@ paths:
   - "js/app/packages/app/component/settings/Settings.tsx"
   - "js/app/packages/core/component/MobileTabs.tsx"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(mobile): make settings nav consistent with soup tabs
@@ -18,15 +18,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Mobile Settings used tabs that looked different from the entity list.
 
 ## Root cause
 
-_not recorded_
+`SettingsPanel` rendered its own `TabsInset` while the entity list kept separate mobile tab behavior.
 
 ## Fix
 
-Settings panel on mobile is stylistically inconsistent with other blocks. Refactor soup's mobile tabs component so settings can use it too.
+`MobileTabs.tsx` extracts the scrollable tab bar and keeps the active tab visible. Both `Settings.tsx` and `soup-view-tabs.tsx` use it.
 
 ## How it was found
 
@@ -34,8 +34,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

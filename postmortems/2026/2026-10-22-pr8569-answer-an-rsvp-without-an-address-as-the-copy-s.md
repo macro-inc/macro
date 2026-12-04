@@ -28,7 +28,7 @@ paths:
   - "packages/sdk/specs/calendar.json"
   - "static_assets/schema.graphql"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(calendar): answer an RSVP without an address as the copy's inbox
@@ -37,15 +37,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+An RSVP without a responding address could answer as another linked inbox on the same calendar event.
 
 ## Root cause
 
-_not recorded_
+The RSVP handler picked the first requester inbox among attendees without preferring the inbox for the addressed copy.
 
 ## Fix
 
-An RSVP without `respondingEmail` (the agent's UpdateCalendarEvent sends none) still answered as the first of the requester's inboxes on the guest list, so on a Google copy it could patch another connected inbox's row through this copy's grant. It now answers as the inbox the addressed copy syncs through, matching the web, which after #8556 sends the copy's own `isSelf` row; a delegate, who owns no inbox on the copy, keeps answering as their own inboxes as before. The tool description and the REST and GraphQL `respondingEmail` docs say so, with their generated schemas, SDK types and docs regenerated.
+In `calendar_events/src/domain/mutations.rs`, use the actor through the target copy's email link when the address is omitted. Preserve delegate fallback and update the tool and API descriptions.
 
 ## How it was found
 
@@ -53,8 +53,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+`rsvp_without_an_address_answers_as_the_copys_inbox` in `calendar_events/src/domain/mutations/test.rs` verifies the provider sees the copy's inbox.
 
 ## Prior art
 
-_not recorded_
+- [#8556](https://github.com/macro-inc/macro/pull/8556): Made the web client select the addressed copy's own attendee row.

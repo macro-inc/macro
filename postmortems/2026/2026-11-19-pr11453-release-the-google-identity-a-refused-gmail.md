@@ -34,7 +34,7 @@ paths:
   - "services/email_service/src/outbound/inbox_connection/links.rs"
   - "services/user_link_cleanup_handler/README.md"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(auth): release the Google identity a refused Gmail connect linked
@@ -43,57 +43,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Connecting a mailbox could fail with No Gmail grant after an earlier attempt on another account was refused or left unused.
 
 ## Root cause
 
-A Gmail connect for a mailbox that has no Macro account of its own links the
-mailbox's Google identity to the connecting account in FusionAuth (the link is
-also that mailbox's Google sign-in, and FusionAuth binds an identity to one
-user). When `/email/init` then refused the attempt (the inbox is still being
-removed, the person declined to share it, payment required) or the attempt
-lapsed unused, the link stayed on that account. Every other account that later
-connected the same mailbox hit FusionAuth's `alreadyLinked`, the grant was
-skipped, and the connect failed with `NO_GMAIL_GRANT` ("Gmail access was not
-granted").
+The failed attempt could leave behind the provider identity link it had created, preventing a later account from linking the same mailbox.
 
 ## Fix
 
-```
-Google callback: link_user creates the link on the requester  -> attempt.identity_link_created = true
-/email/init refuses the attempt                                -> attempt.refused_at = now() (kept, not deleted)
-attempt lapses unused (24 h)                                   -> due as well; the day-old cleanup skips it
-auth service, every 5 min, per due attempt (<= 100):
-  address has an account of its own, or the requester holds the inbox -> drop the attempt, keep the link
-  requester has another attempt for the address past its callback,
-    neither refused nor lapsed (a retry)                              -> leave it due (deferred)
-  otherwise                                                           -> remove the link, then drop the attempt
-  removal fails                                                       -> attempt stays due for the next round
-```
-
-Only a link this attempt created is ever released: `link_user` answering
-"already linked" (an earlier sign-in or connect) records nothing, and so does a
-link placed on the address's own account. If the callback creates the link but
-cannot record it on the attempt, it unlinks exactly that identity before
-answering the error, so no created link goes unrecorded.
-
-The "still being removed" notice asks people to retry in a few minutes. A retry
-of the same mailbox finds the link the refused attempt created, so it records
-none of its own; releasing the link between that retry's callback and its
-`/email/init` would pull the identity out from under it. So while the requester
-has another attempt for the address under way, the refused attempt waits. Any
-other attempt counts, not only a newer one, since whichever callback ran first
-created the link. When the retry connects, the inbox keeps the link; when it is
-refused or lapses, the release goes ahead. The round reads the retry before the
-inbox: a connect commits its inbox before it drops its attempt, so a retry that
-connects between the two reads is seen as its inbox. A retry whose callback lands within
-the moment between a round's check and its unlink can still fail once with
-"Gmail access was not granted"; nothing stays linked, and the next try links
-afresh. If that retry's `/email/init` also commits within the same moment, the
-inbox connects without its Google link and asks to be reconnected. Closing that
-fully would mean coordinating the release with the email service's connect
-path, which this PR leaves out for a window that narrow. The release runs in the auth service
-because it owns FusionAuth, as the Microsoft expired-grant cleanup does.
+`in_progress_user_link.rs` and the associated migration record identity-link ownership and refusal state. Authentication cleanup releases links created by unsuccessful attempts and retains those attempts until cleanup can finish.
 
 ## How it was found
 
@@ -101,8 +59,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+`crates/macro_db_client/src/in_progress_user_link/test.rs` and the authentication service's identity-link and remove-link tests cover tracking and release.
 
 ## Prior art
 
-_not recorded_
+None found.

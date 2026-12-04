@@ -11,7 +11,7 @@ paths:
   - "apps/web/src/components/app/split-layout/tests/claimed-replace.test.ts"
   - "docs/agent-guide/navigation.md"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(split-layout): focus a split already showing a Shift-click target
@@ -20,17 +20,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Shift-click did nothing when another split already showed a target as a hosted detail, such as a company under Customers.
 
 ## Root cause
 
-_not recorded_
+`findOpenView` could not see the hosted detail. The router sent the open to its existing claiming pane, but `createNewSplit` did not activate it.
 
 ## Fix
 
-Shift-click goes through `openWithSplit` with `preferNewSplit`, then `createNewSplit`. The layout's entity reuse (`findOpenView`) can't see a hosted detail, so `createNewSplit` asks the router for a new pane. The router's placement hands the open to the pane that already shows the target, the visit commits there, and nothing activated that pane, so the click looked dead.
-
-`createNewSplit` now activates the split the open landed in when it is one that existed before the open and the caller asked for activation. It waits for the navigation to settle, so opens that commit asynchronously are covered too. This is the counterpart of the replace-path fix in `openWithSplit`, which activates the source before a replace so the router's yield to the claiming pane sticks.
+Track existing split IDs in `layoutManager.ts`. After a committed navigation, activate the existing split when the router sends the open to it.
 
 ## How it was found
 
@@ -38,10 +36,8 @@ _not recorded_
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `apps/web/src/components/app/split-layout/tests/claimed-replace.test.ts`
+`split-layout/tests/claimed-replace.test.ts` verifies that opening an already claimed hosted project brings its split forward.
 
 ## Prior art
 
-_not recorded_
+None found.

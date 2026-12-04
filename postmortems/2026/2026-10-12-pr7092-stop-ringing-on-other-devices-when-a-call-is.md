@@ -49,7 +49,7 @@ paths:
   - "packages/sdk/src/coverage/skipped.ts"
   - "services/document_storage_service/src/api/swagger.rs"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix: stop ringing on other devices when a call is declined
@@ -58,15 +58,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+After a user declined a channel call on one device, the user's other devices could keep ringing.
 
 ## Root cause
 
-_not recorded_
+Decline was local to the client, and the backend had no per-user decline state to publish or reconcile.
 
 ## Fix
 
-Declining a Macro channel call on one device (e.g. the iPhone lock screen) previously did nothing for the user's other devices: there was no decline API, so a desktop browser or a second iOS device kept ringing until the 30s timeout, someone answered, or the call ended. This adds a per-user decline that fans out to the declining user's own devices only.
+Record per-call and per-user declines and publish the resolution only to that user's connections. Expose it through ring status and call records, and have the client decline by call ID so a stale ring cannot dismiss a replacement call.
 
 ## How it was found
 
@@ -74,12 +74,8 @@ _not recorded_
 
 ## Prevention
 
-- `cargo test -p call --lib` decline / ring-status filters (11 passed, including live Postgres decline repo tests).
-- `cargo test -p models_soup --lib call_record` (12 passed).
-- `bunx vitest run` for call-resolution + call-events (28 passed), `just check` (OK).
-- Prior live dual-browser verification of cross-device dismiss still applies; this follow-up addresses review findings on call-id binding and missed-event reconciliation.
-- Swift changes are not compilable in this Linux environment; reviewed by hand.
+Added decline and ring status tests in `crates/call/src/domain/service/test.rs`, persistence tests in `pg_call_repo/test.rs`, and client resolution coverage in `channel/Call/tests/call-resolution.test.ts`.
 
 ## Prior art
 
-_not recorded_
+None found.

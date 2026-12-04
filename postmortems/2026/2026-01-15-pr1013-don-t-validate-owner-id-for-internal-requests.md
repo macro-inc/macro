@@ -7,7 +7,7 @@ crates: []
 paths:
   - "rust/cloud-storage/static_file_service/src/api/file/delete_file.rs"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(sfs): Don't validate owner_id for internal requests
@@ -16,15 +16,17 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Internal file deletion requests failed the owner check when the caller and file owner
+IDs differed.
 
 ## Root cause
 
-_not recorded_
+`handle_delete_file` applied the owner comparison to every request.
 
 ## Fix
 
-_not recorded_
+`rust/cloud-storage/static_file_service/src/api/file/delete_file.rs` takes an optional
+validated internal key. The owner check now runs only when that validated key is absent.
 
 ## How it was found
 
@@ -32,8 +34,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

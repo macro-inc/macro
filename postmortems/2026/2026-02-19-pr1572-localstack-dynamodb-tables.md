@@ -7,7 +7,7 @@ crates: []
 paths:
   - "local_stack.just"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix: localstack dynamodb tables
@@ -20,11 +20,11 @@ _not recorded_
 
 ## Root cause
 
-_not recorded_
+`local_stack.just` left AWS CLI pager selection to the environment.
 
 ## Fix
 
-_not recorded_
+`local_stack.just` exports an empty `AWS_PAGER`. AWS CLI commands in the local stack recipes run without opening a pager.
 
 ## How it was found
 
@@ -32,8 +32,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

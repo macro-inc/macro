@@ -14,7 +14,7 @@ paths:
   - "crates/agent_session/src/outbound/postgres.rs"
   - "crates/agent_session/src/outbound/postgres/test.rs"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(agent_session): select external identity in find_all_for_thread
@@ -23,30 +23,25 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+CI jobs that compiled agent sessions failed on main with Rust error `E0063`.
 
 ## Root cause
 
-#5699 added `find_all_for_thread` against the pre-#5849 `AgentSessionRow` shape. `sqlx::query_as!` then omitted `external_*` and `agent_session` failed to compile on main. That is what turns Typecheck, SDK generate, deploy binary builds, and Cloud Storage tests red on otherwise unrelated PRs.
+`find_all_for_thread` in `agent_session/src/outbound/postgres.rs` built an `AgentSessionRow` without selecting the external identity columns added to the row type.
 
 ## Fix
 
-_not recorded_
+The query left-joins external session identity, selects the expected aliases, and qualifies the creation timestamp. The harness test doubles implement the new listing method, and the channel event fixture supplies its kind.
 
 ## How it was found
 
-_not recorded_
+An offline check of the agent session crate reproduced the missing-field compile error.
 
 ## Prevention
 
-- Reproduced `error[E0063]` at `postgres.rs:343` with `SQLX_OFFLINE=true cargo check -p agent_session --lib`.
-- Same command is green after the fix.
-- `cargo test -p agent_session --lib`: 109 passed, including the new listing test.
-- `cargo test -p agent_harness --lib --tests`: 105 passed.
-
-
-<div><a href="https://cursor.com/agents/bc-51d186d8-7c5e-4198-8b88-b37c030a9ed9?cursor_ref=pr_footer&cursor_cta=open_in_web"><picture><source media="(prefers-color-scheme: dark)" srcset="https://cursor.com/assets/images/open-in-web-dark.png"><source media="(prefers-color-scheme: light)" srcset="https://cursor.com/assets/images/open-in-web-light.png"></picture></a>&nbsp;<a href="https://cursor.com/background-agent?bcId=bc-51d186d8-7c5e-4198-8b88-b37c030a9ed9&cursor_ref=pr_footer&cursor_cta=open_in_cursor"><picture><source media="(prefers-color-scheme: dark)" srcset="https://cursor.com/assets/images/open-in-cursor-dark.png"><source media="(prefers-color-scheme: light)" srcset="https://cursor.com/assets/images/open-in-cursor-light.png"></picture></a>&nbsp;</div>
+`crates/agent_session/src/outbound/postgres/test.rs` adds `find_all_for_thread_returns_every_session_on_the_thread` to cover listing and external identity.
 
 ## Prior art
 
-_not recorded_
+- [#5699](https://github.com/macro-inc/macro/pull/5699): Introduced the thread listing query.
+- [#5849](https://github.com/macro-inc/macro/pull/5849): Changed the session row shape to include external identity.

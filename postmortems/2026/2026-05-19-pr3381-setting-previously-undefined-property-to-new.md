@@ -7,7 +7,7 @@ crates: []
 paths:
   - "js/app/packages/queries/properties/entity.ts"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(soup): setting previously undefined property to new value updated normy cache
@@ -16,16 +16,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Setting a previously unset property could leave the list row stale until refetch.
 
 ## Root cause
 
-_not recorded_
+In `optimisticUpdateSoupEntityProperty` in `queries/properties/entity.ts`, the update for an existing property changed only its value. The diff records that the normalized cache did not pick up a value-only change.
 
 ## Fix
 
-- **fix(soup): fix soup optimistic update props**
-- **fix(soup): setting previously undefined property to new value updated normy cache**
+The helper constructs a replacement property with the new value and a changed definition timestamp to trigger cache normalization. It builds a property when the definition is absent and appends it only when no matching definition is in the list.
 
 ## How it was found
 
@@ -33,8 +32,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+- [#2668](https://github.com/macro-inc/macro/pull/2668): Earlier optimistic property updates in the same list cache.

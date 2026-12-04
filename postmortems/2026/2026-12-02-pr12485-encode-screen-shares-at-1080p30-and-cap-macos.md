@@ -11,7 +11,7 @@ paths:
   - "apps/web/src/features/channel/Call/tests/desktop-screen-capture.test.ts"
   - "apps/web/src/features/channel/Call/tests/screen-share.test.ts"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(calls): encode screen shares at 1080p30 and cap macOS capture size
@@ -20,26 +20,24 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+A call participant reported poor video and screen-share quality on fast connections.
 
 ## Root cause
 
-MACRO-6774: https://macro.com/app/task/01a22d58-7946-7353-959b-21d3da0f6a69 (Macro agent session: https://macro.com/app/agent/79d4fe08-34b4-55de-816c-84c1c49a23b2)
+The screen-share publisher used the default 1080p15 encoding preset, and the macOS desktop capture was not sized to the encoder.
 
 ## Fix
 
-Screen shares now encode at LiveKit's 1080p30 preset (5 Mbps) instead of its 1080p15 default (2.5 Mbps), with a `detail` content hint, and the macOS app caps its capture's long side at 1920 px instead of capturing well above the encoded size. It also turns on dynacast and records each share's captured width, height and frame rate on the `call.media.screen_share` span.
+The call client uses a 1080p30 screen-share preset and sets a detail content hint. Desktop capture applies a long-side cap, and screen-share spans record capture settings.
 
 ## How it was found
 
-_not recorded_
+A call report prompted inspection of capture and publish configuration.
 
 ## Prevention
 
-- Added a test for the macOS capture constraints. Updated the screen share and controller tests for the content hint, the span attributes, the encoding and dynacast.
-- All tests in `features/channel/Call` pass (388), as do `just check` and the web type check.
-- Not tried on a real call or in the desktop app; nothing here can run one. Encode quality and CPU load are unmeasured.
+`channel/Call/tests/desktop-screen-capture.test.ts` and `screen-share.test.ts` cover capture limits and settings.
 
 ## Prior art
 
-_not recorded_
+- [#9208](https://github.com/macro-inc/macro/pull/9208): Added the macOS screen sharing path being adjusted.

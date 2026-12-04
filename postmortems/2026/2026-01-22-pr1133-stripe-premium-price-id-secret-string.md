@@ -7,7 +7,7 @@ crates: []
 paths:
   - "infra/stacks/authentication-service/index.ts"
 severity: internal
-source: backfilled
+source: enriched
 ---
 
 # fix: stripe premium price id secret string
@@ -16,15 +16,16 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+The authentication stack resolved the premium price ID to a Secrets Manager ARN.
 
 ## Root cause
 
-_not recorded_
+`STRIPE_PREMIUM_PRICE_ID` selected the ARN field from the fetched secret version.
 
 ## Fix
 
-_not recorded_
+`infra/stacks/authentication-service/index.ts` reads the secret version's `secretString`
+for the premium price ID. That supplies the configured price ID value.
 
 ## How it was found
 
@@ -32,8 +33,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+- [#437](https://github.com/macro-inc/macro/pull/437): Also changes the stack's source for the payment price ID.

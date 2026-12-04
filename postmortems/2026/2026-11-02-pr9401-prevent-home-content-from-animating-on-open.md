@@ -11,7 +11,7 @@ paths:
   - "apps/web/src/components/view-shell/ViewShell.tsx"
   - "docs/agent-guide/navigation.md"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(layout): prevent home content from animating on open
@@ -20,17 +20,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Opening Home could animate the main content from zero width.
 
 ## Root cause
 
-Opening Home could animate the main content from zero width because the first measurable layout was treated as a responsive breakpoint change.
+`ViewShell` treated its first measurable sidebar state as a change across the responsive breakpoint.
 
 ## Fix
 
-- Settle the first measurable sidebar layout without animation.
-- Retain the last measured breakpoint while a view is hidden, preserving later resize motion and interrupted-exit cleanup.
-- Add regression coverage for unknown and zero initial widths, and document the initial-layout behavior.
+Settle the first measurable layout without the exit animation in `ViewShell.tsx`. Retain the last measured breakpoint while hidden so later resizes still animate.
 
 ## How it was found
 
@@ -38,10 +36,8 @@ _not recorded_
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `apps/web/src/components/view-shell/ViewShell.test.tsx`
+`ViewShell.test.tsx` covers unknown and zero initial widths.
 
 ## Prior art
 
-_not recorded_
+None found.

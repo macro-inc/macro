@@ -16,7 +16,7 @@ paths:
   - "apps/web/src/features/universal-input/browser-test/mobile-input.browser.e2e.ts"
   - "docs/agent-guide/search.md"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(search): name every ORed type on phone Search's Type pill
@@ -25,19 +25,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+The phone Search Type pill showed only the last ORed type, and tapping it could drop all selected types.
 
 ## Root cause
 
-_not recorded_
+In `search-starters.ts`, the pill read the last matching value and reused a rewrite that removed all operators of that kind.
 
 ## Fix
 
-The precedent is the desktop Search field. With typed search on, desktop has no filter bar: each ORed type is its own operator in the field, edited in place, and nothing is removed unless the person deletes it.
-
-- The Type pill names every kind the search reads, once and in typed order, as alternatives in the interface locale (`Intl.ListFormat` disjunction): **Tasks or Calendar**, **Docs, Tasks, or pdf**. Two names for one kind (`type:event OR type:meeting`) read as one, **Calendar**.
-- Tapping the Type pill while it names several kinds keeps them and writes `type:` at the end, so the suggestions open for one more; a repeated `type:` joins as an alternative, so no `OR` is written. A `type:` still being typed is replaced as before. With one kind, a tap still rewrites it to pick again.
-- `searchStarterValue` becomes `searchStarterValues` (every value, in order), and `searchStarterLabel` takes that list; the other pills keep reading the last value.
+Keep the ordered type list, deduplicate aliases, and format the alternatives in the interface locale. When several types are set, open suggestions for another type without removing them.
 
 ## How it was found
 
@@ -45,10 +41,8 @@ _not recorded_
 
 ## Prevention
 
-- `search-starters.test.ts`: the label names every kind as alternatives, each once; a tap keeps several types and starts another, replaces a type still being typed, and treats two names for one kind as one. The old expectation that a tap drops both ORed types is replaced.
-- `MobileSearchStarters.test.tsx` renders the real pills: with `budget type:task OR type:meeting` the Type pill is **Tasks or Calendar**, and tapping it keeps both (fails on main: no such pill).
-- `mobile-input.browser.e2e.ts` (phone 390 and tablet, touch): the pill reads **Tasks or Calendar**, a tap keeps both types and opens the type suggestions, and picking one more makes it **Tasks, Calendar, or Channels**.
+Add multiple-type cases in `search-starters.test.ts`, `MobileSearchStarters.test.tsx`, and `mobile-input.browser.e2e.ts`.
 
 ## Prior art
 
-_not recorded_
+- [#12821](https://github.com/macro-inc/macro/pull/12821): Added calendar aliases that the Type pill now treats as the same kind.

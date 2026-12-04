@@ -31,7 +31,7 @@ paths:
   - "crates/github_pull_requests/src/outbound/pg_github_pull_request_repo/index.rs"
   - "crates/github_pull_requests/src/outbound/pg_github_pull_request_repo/index/test.rs"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(github): safely initialize verified pull request index rows
@@ -40,17 +40,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+The pull-request index backfill could overwrite existing rows, omit sparse source metadata, or leave partial failures unclear to callers.
 
 ## Root cause
 
-_not recorded_
+`pull_request_index.rs` reconstructed rows by repository name and rewrote them each time. It did not expose detailed per-page failures.
 
 ## Fix
 
-Reconstruct missing rows from all verified source records and preserve sparse metadata. Skip unverified legacy identities, reject conflicting keys, and initialize atomically without rewriting existing rows.
-
-Expose partial failures and retry counters on the paginated endpoint. Synchronize case-only live updates with backfill and add regression coverage plus a canary runbook.
+The backfill uses identity-verified source records, rejects conflicting keys, and initializes only missing rows atomically. `PullRequestIndexPage` reports failed installation IDs and separate failure counters for retries.
 
 ## How it was found
 
@@ -58,8 +56,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+`crates/github/src/domain/service/pull_request_index/test.rs` checks page summaries. The `github_pull_requests` domain and PostgreSQL index tests cover identity validation and initializing rows safely.
 
 ## Prior art
 
-_not recorded_
+None found.

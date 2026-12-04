@@ -10,7 +10,7 @@ paths:
   - "apps/web/src/features/tasks-view/components/TasksSidebar.test.tsx"
   - "apps/web/src/features/tasks-view/components/TasksSidebar.tsx"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(tasks): keep Tab on an open project or task
@@ -19,15 +19,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Tab or Shift+Tab could switch Tasks sidebar tabs and close an open project or task.
 
 ## Root cause
 
-_not recorded_
+`TasksSidebar` handled those keys unconditionally. A breakpoint remount could overwrite an open document's hotkey override.
 
 ## Fix
 
-Pressing Tab or Shift+Tab on a project page under Tasks left the project, because `TasksSidebar` binds those keys to cycle its tabs and nothing on project detail stopped it; a task had the same problem once the view crossed its layout breakpoint, which remounts the sidebar after Notebook's override and eclipses it. `TasksSidebar` now declines both keys at press time while a project or task is open, so they follow native focus order in every layout and still cycle tabs over a list. An override on project detail was tried first and dropped, because one narrow-and-widen defeated it the same way.
+Check for an open project or selected task at keypress time in `TasksSidebar.tsx`. Let native focus navigation proceed on detail views and retain tab cycling over lists.
 
 ## How it was found
 
@@ -35,10 +35,8 @@ _not recorded_
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `apps/web/src/features/tasks-view/components/TasksSidebar.test.tsx`
+`TasksSidebar.test.tsx` exercises tab handling for list and open-detail contexts.
 
 ## Prior art
 
-_not recorded_
+None found.

@@ -7,7 +7,7 @@ crates: []
 paths:
   - "js/app/packages/channel/Input/ChannelInput.tsx"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix: ios dictation buffer
@@ -16,15 +16,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+On some iOS versions, sending a dictated channel message repopulated the composer with the sent text.
 
 ## Root cause
 
-_not recorded_
+`clearComposer` cleared the editor while it still held focus, allowing dictation to write its buffered text back.
 
 ## Fix
 
-iOS speech-to-text was repopulating the message input with old message after message send (but only on certain iOS versions). This hopefully fixes that.
+`js/app/packages/channel/Input/ChannelInput.tsx` blurs the editor on iOS before clearing it so dictation can finalize. It focuses the editor on the next animation frame after the editor update.
 
 ## How it was found
 
@@ -32,8 +32,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

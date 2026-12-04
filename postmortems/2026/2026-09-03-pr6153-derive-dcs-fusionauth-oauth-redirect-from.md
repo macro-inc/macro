@@ -11,7 +11,7 @@ paths:
   - "tooling/xtask/crates/xtask_local/src/local/kickstart.rs"
   - "tooling/xtask/crates/xtask_local/src/local/kickstart/test.rs"
 severity: internal
-source: backfilled
+source: enriched
 ---
 
 # fix(local): derive DCS FusionAuth OAuth redirect from instance port
@@ -20,17 +20,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+MCP OAuth could finish at the provider and then fail its callback on a named local instance.
 
 ## Root cause
 
-_not recorded_
+`kickstart.rs` registered a fixed cognition callback port, even though named instances publish that service at a port derived from their port base.
 
 ## Fix
 
-Named instances publish document_cognition_service at port-base + offset (31014 for --port-base 31000), but the FusionAuth kickstart still authorized http://localhost:8085/oauth/redirect. MCP connector OAuth then completes at the provider and fails on callback.
-
-Pass the instance DocCognition port into kickstart so the registered redirect tracks the host port that is actually bound.
+`fusionauth.rs` passes the instance's cognition port to kickstart. The redirect list uses the shared `identity::oauth_redirect_uri` helper with that port.
 
 ## How it was found
 
@@ -38,8 +36,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+`tooling/xtask/crates/xtask_local/src/local/instance/test.rs` and `tooling/xtask/crates/xtask_local/src/local/kickstart/test.rs` verify the default and named-instance port and callback.
 
 ## Prior art
 
-_not recorded_
+None found.

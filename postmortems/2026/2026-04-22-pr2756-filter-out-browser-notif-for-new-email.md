@@ -7,7 +7,7 @@ crates: []
 paths:
   - "js/app/packages/notifications/notification-platform.ts"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(notif): filter out browser notif for new email
@@ -16,15 +16,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+New-email events emitted browser notifications.
 
 ## Root cause
 
-_not recorded_
+`maybeHandlePlatformNotification` in `notification-platform.ts` excluded document mentions but continued handling `new_email`.
 
 ## Fix
 
-filter out the browser notifications for new_email event type
+Add `new_email` to the early filter. Those events no longer proceed through platform notification handling.
 
 ## How it was found
 
@@ -32,8 +32,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+- [#1620](https://github.com/macro-inc/macro/pull/1620): It added the same platform filter for document mentions.

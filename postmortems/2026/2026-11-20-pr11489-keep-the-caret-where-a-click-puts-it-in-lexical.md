@@ -22,7 +22,7 @@ paths:
   - "docs/agent-guide/channels.md"
   - "docs/agent-guide/email.md"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(editor): keep the caret where a click puts it in Lexical inputs
@@ -31,22 +31,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Clicking into email compose, an event description, or a Universal Input draft could leave typing at the old caret position.
 
 ## Root cause
 
-A click into the text of the email compose body, an event description, or a Universal Input draft could leave the caret where it was. Typing then went to the old spot. These inputs use `MarkdownTextarea`, whose container called `editor.focus()` on every click. That call writes Lexical's stored selection back to the page. If the click event runs before the browser's `selectionchange` task, the stored selection is still the previous caret, and it overwrites the caret the browser just placed. That happens on a trackpad tap-to-click, a quick click, a quick touch tap, or any click while the main thread is busy.
-
-#11407 fixed the same bug in `MarkdownShell`, the shell every message composer uses. This PR applies that fix to the remaining Lexical inputs. Task: https://macro.com/app/task/01a1f4b9-e852-7ddc-9b42-d152acd8fb83
+`MarkdownTextarea` called `editor.focus()` on every click. Before the browser's `selectionchange` reached Lexical, that could write the previous selection back.
 
 ## Fix
 
-```
-mousedown ─ browser moves the DOM caret
-click ───── focus already in the editor root? ── yes → leave the caret alone
-                                               └ no  → editor.focus()  (padding click: restores the caret as before)
-selectionchange ─ Lexical stores the new caret
-```
+`LexicalMarkdown/utils.ts` provides `focusEditorFromClick`, which skips focusing when the editor already contains focus. `MarkdownTextarea.tsx` and `MarkdownShell.tsx` use that helper.
 
 ## How it was found
 
@@ -54,17 +47,8 @@ _not recorded_
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `apps/web/src/features/universal-input/browser-test/caret.browser.e2e.ts`
-- `apps/web/src/features/universal-input/browser-test/contact-directory-fixture.ts`
-- `apps/web/src/features/universal-input/browser-test/playwright.config.ts`
-- `apps/web/src/lib/core/component/LexicalMarkdown/component/core/browser-test/README.md`
-- `apps/web/src/lib/core/component/LexicalMarkdown/component/core/browser-test/caret.browser.e2e.ts`
-- `apps/web/src/lib/core/component/LexicalMarkdown/component/core/browser-test/caret.html`
-- `apps/web/src/lib/core/component/LexicalMarkdown/component/core/browser-test/caret.tsx`
-- `apps/web/src/lib/core/component/LexicalMarkdown/component/core/browser-test/quick-tap.ts`
+`apps/web/src/lib/core/component/LexicalMarkdown/component/core/browser-test/caret.browser.e2e.ts` and `apps/web/src/features/universal-input/browser-test/caret.browser.e2e.ts` cover rapid clicks and taps.
 
 ## Prior art
 
-_not recorded_
+- [#11407](https://github.com/macro-inc/macro/pull/11407): Fixed the same selection timing issue in `MarkdownShell`.

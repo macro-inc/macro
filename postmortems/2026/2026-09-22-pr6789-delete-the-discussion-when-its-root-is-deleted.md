@@ -25,7 +25,7 @@ paths:
   - "packages/sdk/generated/storage/sdk.gen.ts"
   - "packages/sdk/specs/storage.json"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(messages): delete the discussion when its root is deleted
@@ -34,66 +34,24 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Deleting the root of a document discussion left its replies live and the document highlight attached.
 
 ## Root cause
 
-_not recorded_
+`MessageService::delete` in `crates/messages/src/domain/service.rs` tombstoned only the requested message, leaving discussion teardown to a separate thread route.
 
 ## Fix
 
-Deleting the first message of a document comment now deletes the comment. Until now it
-deleted exactly that message and nothing else: the root became a tombstone, every reply
-stayed live and repliable under "This message was deleted.", and the anchor stayed attached
-to the document, so a removed comment kept its highlight in the text and kept collecting
-replies. The teardown this needs already existed as thread deletion — it tombstones the root
-and all replies in one statement, drops a placeable PDF anchor, releases a highlight, marks
-the thread deleted, and deliberately keeps a Markdown anchor on the dead thread so the mark
-can still be cleared from a closed document — so a root delete on a discussion parent now
-runs that instead of the single-message delete, and returns the root's tombstone as before.
-The endpoint's response shape is unchanged; the committed fact changes from `message_deleted`
-to `thread_updated`, which is what thread deletion already published. That also means a
-document root delete no longer puts a `message.deleted` on the `macro.messages` topic — thread
-state has never been on that topic, and the only in-repo subscriber (agent_trigger) derives no
-trigger from `message.deleted`, so nothing downstream reads it today.
-
-**Authorization moves to the thread-level policy.** Deleting a root destroys replies other
-people wrote, so `delete` and `delete_thread` now share one private `delete_discussion`
-that checks thread ownership or parent moderation. On a document root the two checks coincide
-today — the thread row's `user_id` is the root's sender — so this is not a permission change;
-the point is that there is now one policy behind both doors, and if thread deletion ever
-tightens (say, to require edit access once someone else has replied) the root delete follows
-it for free. It does drop the channel-bot exemption from this path, which only ever applied to
-channel parents.
-
-**Channels keep the tombstone.** A channel root is one message in a conversation that carries
-on without it: the replies are the conversation, not an accessory to the first message, there
-is no anchor to clean up, and the timeline already renders the tombstone above the replies
-deliberately. `delete_thread` has always rejected channel parents outright. Deleting a root
-there could destroy a long thread from one stray click on a message the author regrets, which
-is a much worse trade than the same click on a comment. So the split is on `is_discussion()`,
-the same predicate that gates thread deletion.
-
-**The separate Delete discussion control does not become redundant, because it is already
-gone** — #6628 removed it and named this change as its follow-up, so there is no second
-control to reconcile. The `DELETE /messages/{parent}/threads/{id}` endpoint stays, and not
-only for symmetry: a root that was tombstoned before this change can no longer be deleted
-through the message route (a tombstone is immutable), so the thread route is the only way to
-clear the discussions
-
-_Truncated; see [the PR](https://github.com/macro-inc/macro/pull/6789)._
+Deleting a discussion root now invokes the common discussion deletion path and returns the root tombstone. The web mutation applies the committed thread state on success and updates the confirmation to describe deleting the comment and replies.
 
 ## How it was found
 
-_not recorded_
+The PR body records a live discussion in development with a deleted root and remaining replies.
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `apps/web/src/features/channel/Channel/tests/create-delete-message-confirmation.test.tsx`
-- `apps/web/src/lib/queries/messages/tests/mutations.test.tsx`
+`crates/messages/src/domain/service/test.rs` covers author and moderator behavior and preserves channel root semantics. The PostgreSQL repository test covers tombstone readback, and the web message mutation and confirmation tests cover the discussion delete flow.
 
 ## Prior art
 
-_not recorded_
+- [#6628](https://github.com/macro-inc/macro/pull/6628): Removed the separate discussion delete action and identified root deletion as a follow-up.

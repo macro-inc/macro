@@ -7,7 +7,7 @@ crates: []
 paths:
   - "js/app/packages/app/component/EmailAuth.tsx"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(email): remove refresh subtext from inbox connected toast
@@ -16,15 +16,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+The inbox connection confirmation told users to refresh to see synced messages.
 
 ## Root cause
 
-_not recorded_
+`EmailLinkCallback` hard-coded that instruction in the success toast's subtext.
 
 ## Fix
 
-Drop the "Syncing emails — refresh to see them" subtext from the inbox connected toast.
+Remove the subtext in `EmailAuth.tsx`. The toast now displays only the inbox-connected confirmation.
 
 ## How it was found
 
@@ -32,8 +32,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

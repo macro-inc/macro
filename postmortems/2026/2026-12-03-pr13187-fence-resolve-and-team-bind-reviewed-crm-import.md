@@ -113,7 +113,7 @@ paths:
   - "crates/import/src/outbound/pg_import_repo/plan/test/held_claims.rs"
   - "crates/slack_integration/src/outbound/import_ledger.rs"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(import): fence, resolve and team-bind reviewed CRM import writes
@@ -122,31 +122,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Reviewed CRM imports could act on records that were no longer live, write against a different team after membership changed, or let a worker continue after its claim was taken over.
 
 ## Root cause
 
-A reviewed CRM import plan could still go wrong after #12740 in four ways:
-
-- A worker whose team claim was taken over, or whose run was taken over (including by its own process after a lease expiry), could still journal and mark the row.
-- Journaled and teammate-linked CRM ids were trusted without asking CRM, so a trashed pipeline, a deleted row or a merged company was linked or marked as live.
-- A plan reviewed for one team could be written into another team if the viewer's membership moved between review and write, and a natural-key lookup could match a record in the new team.
-- The pipeline import permission check read team membership and CRM access in two statements.
-
-The CRM import flag stays off.
+The execution path trusted linked CRM IDs and mutable team context, and some writes did not verify the current claim ownership.
 
 ## Fix
 
-Commits are grouped so they can be reviewed range by range:
-
-| Range | Commit | What |
-| --- | --- | --- |
-| A1 | `fix(import): fence a CRM write out of a row whose claim it lost` | `record_held` and `finish_importing` journal and finalise a team row only while the row still holds this team's claim and the run's lease is live, in one statement. A fenced-out write leaves the row importing and files nothing. |
-| A2 | `fix(import): read journaled and linked CRM records through CRM` | New `CrmImportWriter::resolve`. The marker fast path and teammate links resolve through CRM: a merged record files the survivor, an unavailable one is reported `CrmRecordUnavailable` and is never written fresh. |
-| B | `fix(import): write a reviewed CRM plan only into the team it was staged for` | The plan stores its CRM team at staging. A row whose viewer's team changed fails with "your team changed since this import was planned; plan it again" before any claim. `company_by_domain` and `contact_by_email` take that team and refuse with `ImportTeamChanged`. |
-| SF1 | `feat(entity_access): read import membership with CRM access in one statement`, `fix(crm): classify import membership where the grant is decided` | `import_pipeline_access`, `import_company_access` and `import_contact_access` read the grant and the team membership in one snapshot. CRM classifies import membership where the grant is decided. |
-| Epoch | `fix(import): fence a run re-adopted by its own process` | The lease token is `(lease_owner, adoptions)`. `take_run` and adoption return it; `renew_lease`, `release_lease` and both A1 fences match it, and the fences also require `status = 'importing'`. A process that re-adopts its own run after a lease expiry now fences out the earlier job: its renewal fails (lease lost) and its journal and finish are refused. No migration: `adoptions` already counts each adoption. |
-| Contended | `fix(crm): report a locked pipeline on an import resume as contended` | On an import resume, a pipeline row still locked after the 5 s `lock_timeout` (55P03, or 40P01) returns `CrmError::Contended` (retry later), as the other import paths do since #12740, instead of a storage error. Interactive reads are unchanged. |
+Verify the run and team claim at journal boundaries, resolve linked records through CRM, and bind writes and lookups to the reviewed team. Check membership and import access together and classify failed copies correctly in the review.
 
 ## How it was found
 
@@ -154,15 +138,8 @@ _not recorded_
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `apps/web/src/features/agent-reviews/core/import-plan.test.ts`
-- `crates/crm/tests/pipeline_workflows.rs`
-- `crates/crm/tests/pipeline_workflows/import_membership.rs`
-- `crates/crm/tests/pipeline_workflows/record_import_team.rs`
-- `crates/crm/tests/pipeline_workflows/record_imports.rs`
-- `crates/crm/tests/pipeline_workflows/record_resolves.rs`
+Add claim tests in `plan/test/held_claims.rs` and CRM workflow coverage for membership, team binding, and record resolution.
 
 ## Prior art
 
-_not recorded_
+- [#12740](https://github.com/macro-inc/macro/pull/12740): established the reviewed CRM import flow whose execution checks this change tightens.

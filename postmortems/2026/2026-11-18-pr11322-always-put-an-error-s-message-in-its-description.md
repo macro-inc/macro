@@ -9,7 +9,7 @@ paths:
   - "packages/muppet/core/error.ts"
   - "packages/muppet/core/test/error.test.ts"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(muppet): always put an error's message in its description
@@ -18,33 +18,24 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+A starter-agent CI test sometimes reported a bare error name and stack frames without the empty-identity message.
 
 ## Root cause
 
-A starter-agent test (`identity.test.ts`, "an empty identity is refused,
-and what was there stays") flaked in CI: the thrown
-`markdown: empty identity` came back from `describeError` as a bare `Error`
-plus its frames, with no message. `describeError` returned `error.stack`,
-and a stack doesn't always start with `Error: <message>`.
+`describeError` preferred `error.stack` without checking whether it included the name and message.
 
 ## Fix
 
-`describeError` returns the stack when it starts with the error's name and
-message. Otherwise it returns the name and message, then the stack. With no
-stack, it returns just the name and message. Tests cover a stack without
-the message, one with it, and none.
+In `packages/muppet/core/error.ts`, prepend the name and message if the stack lacks them. Return the name and message alone when there is no stack.
 
 ## How it was found
 
-_not recorded_
+The empty identity regression flaked in CI.
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `packages/muppet/core/test/error.test.ts`
+Added absent-message, complete-stack, and no-stack cases in `packages/muppet/core/test/error.test.ts`.
 
 ## Prior art
 
-_not recorded_
+None found.

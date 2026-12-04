@@ -9,7 +9,7 @@ paths:
   - "js/app/packages/app/component/next-soup/soup-view/soup-view-cache-key.ts"
   - "js/app/packages/app/component/next-soup/soup-view/soup-view.tsx"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(search): scope channel filter cache
@@ -18,15 +18,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Duplicate splits of the same Soup search shared cached channel and sender filters.
 
 ## Root cause
 
-_not recorded_
+The cache functions in `search-filter-controls.tsx` keyed storage by content ID and did not check whether multiple instances of the view shared that ID.
 
 ## Fix
 
-_not recorded_
+The controls reuse `activeSoupViewCounts` from `soup-view-cache-key.ts` and skip cache reads and writes when the count exceeds one. Storage writes are best effort so quota or security errors do not interrupt filter updates.
 
 ## How it was found
 
@@ -34,8 +34,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

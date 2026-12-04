@@ -8,7 +8,7 @@ paths:
   - "rust/cloud-storage/document_storage_service/src/config.rs"
   - "rust/cloud-storage/document_storage_service/src/main.rs"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(dss): fix notif env var
@@ -17,15 +17,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Document storage could read the wrong notification queue setting at startup.
 
 ## Root cause
 
-_not recorded_
+The queue adapter in `document_storage_service/src/main.rs` used a separate `notification_ingress_queue` setting.
 
 ## Fix
 
-_not recorded_
+Initialize the adapter with `notification_queue`. Remove the redundant ingress queue environment declaration from `config.rs`.
 
 ## How it was found
 
@@ -33,8 +33,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

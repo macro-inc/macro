@@ -7,7 +7,7 @@ crates: []
 paths:
   - "js/app/packages/core/component/LexicalMarkdown/component/menu/MentionsMenu/MentionsMenu.tsx"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(mentions): restore results after no-results state in mobile mentions menu
@@ -16,44 +16,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+The mobile mentions menu could stay blank after a no-results search even when the next query had matches.
 
 ## Root cause
 
-_not recorded_
+An empty result set unmounted `VirtualizedItemList`. On remount, an async item update could happen before layout settled, leaving the virtualizer observing an element with zero height.
 
 ## Fix
 
-Restructures the mentions menu JSX so `VirtualizedItemList` stays mounted in view-all mode and "No results" is rendered alongside it when items are empty. Previously the list unmounted on empty results; on remount, an async re-computation of items could fire before layout settled, leaving the virtualizer's observers tracking an `offsetHeight=0` element and never recovering. This manifested on mobile (which is always in view-all mode) where backspacing from `@petx` to `@pet` left the menu blank.
-
-  Before — outer Show on items.length, inner on viewAllMode:
-```
-  <Show when={items.length > 0} fallback={<NoResults/>}>
-    <Show when={viewAllMode()} fallback={<BucketsView/>}>
-      <Header/>
-      <VirtualizedItemList items={...}/>
-    </Show>
-  </Show>
-```
-  When items.length hit 0, the outer Show swapped to "No results" → the entire inner subtree (including VirtualizedItemList) unmounted.
-
-  After — outer Show on viewAllMode, inner on items.length only in the buckets branch:
-```
-  <Show when={viewAllMode()} fallback={
-    <Show when={items.length > 0} fallback={<NoResults/>}>
-      <BucketsView/>
-    </Show>
-  }>
-    <Header/>
-    <Show when={items.length === 0}><NoResults/></Show>
-    <VirtualizedItemList items={...}/>
-  </Show>
-```
-  In view-all mode (which mobile is always in), VirtualizedItemList is always mounted. "No results" is rendered alongside it as a sibling when the list is
-  empty. The virtualizer never gets torn down, so it never gets into the bad state on remount.
-
-  The non-view-all path (desktop buckets view) is unchanged — it still unmounts and shows "No results" when items are empty, which is fine there because no
-  virtualizer is involved.
+In `MentionsMenu.tsx`, keep the virtualized list mounted in view-all mode and show the empty message next to it. Keep the empty-results conditional inside the separate buckets branch.
 
 ## How it was found
 
@@ -61,8 +32,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+- [#2718](https://github.com/macro-inc/macro/pull/2718): Earlier change to the mobile mentions result flow.

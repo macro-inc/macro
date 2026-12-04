@@ -23,7 +23,7 @@ paths:
   - "deny.toml"
   - "docs/agent-guide/navigation.md"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(universal-input): read documents written by a person as documents
@@ -32,42 +32,24 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+A request for documents written by someone could search all item types for the author phrase. Failover spans also mislabeled timeouts as invalid extraction.
 
 ## Root cause
 
-When Clairic fails, the fallback extraction model picks the search type. It answered "find documents written by Person A" with no scope, so the draft became a search of every kind of item for the words "written by Person A", which finds next to nothing. Separately, the failover span recorded every Clairic failure as `invalid_extraction`, though most were timeouts, so traces could not say why the fallback answered.
+The shared scope prompt did not preserve the named category in this phrasing, and fallback telemetry used one failure reason for distinct error types.
 
 ## Fix
 
-**Search type.** The scope prompt (`typed_search_scope_prompt.txt`) is where both models decide the type, so the fix is there. It now asks for the category word alone, as the draft writes it ("standup notes from Sam" is notes). The category stays the scope whatever follows it: an author, a topic or a time. The answer is null when the draft names no category, or uses one only inside its topic. The fallback model against the expected type (before: 5 or 10 runs per draft; after: 5):
-
-| Drafts | Before | After |
-| --- | --- | --- |
-| "find documents/docs/files written by …" (5 drafts) | all in 42 of 45 runs | right in 25 of 25 runs |
-| 20 other drafts (channels, tasks, email, calls, folders, notes, topic-only searches), by each draft's majority answer | 14 right | 19 right |
-
-Clairic, 3 runs per draft over the same 26 drafts: right on every draft it answered, except "find the calls migration runbook", which went from all to calls. "search for the email migration plan" went from email to all, and "look up the pricing deck" and "show me the task tracker spreadsheet" no longer fail.
-
-The new live test `search_type_reads_documents_written_by_a_person` checks the production composition, Clairic alone and the fallback alone. It failed 10 of 10 runs before this change, on the fallback (and once on the composition), and passes 10 of 10 after. `search_query_excludes_consumed_filters_without_losing_the_topic` also selects types through the composition: it passed 3 of 10 runs before, failing mostly on the type (the frogs doc read as all, channel drafts given another type), and 9 of 10 after. The remaining failure was a channel name that kept its leading hash sign, a field extraction miss rather than the type.
-
-**Fallback reason.** `extraction_failure` used to turn every Clairic failure into `InputError::Extraction`. It now returns its own kind for each:
-- a timeout: new `InputError::Timeout` (`timeout`);
-- HTTP 429: new `InputError::RateLimited` (`rate_limited`);
-- transport and other HTTP failures: the existing `InputError::Unavailable` (`unavailable`);
-- an answer that cannot be used: still `Extraction` (`invalid_extraction`).
-
-The failover falls back on all four and records the kind as `input.fallback_reason`. The provider span's `input.failure` keeps the finer category, now including `rate_limited`. The new variants carry the same message and HTTP 503 as `Extraction`, so nothing changes for people. Clairic only runs behind the failover, which drops its error once the fallback answers.
+`typed_search_scope_prompt.txt` asks for the named category regardless of following author or topic wording. `extraction_failure` records the failure class used by fallback.
 
 ## How it was found
 
-_not recorded_
+A fallback result selected no type for a document-author request.
 
 ## Prevention
 
-- `test_spans` (`src/test_spans.rs`, test-only) keeps the fields of closed spans through one global subscriber per test binary, following the agent egress telemetry tests. `tracing-subscriber` becomes a dev-dependency.
-- `the_failover_records_why_clairic_was_passed_over` runs a stalled, rate-limited, failing and unusable Clairic behind the real failover and checks the recorded reason. The Clairic status and timeout tests now expect their own kinds. All three fail on the previous sources.
+`crates/universal_input/src/outbound/test.rs` covers document scope, and `outbound/clairic/test.rs` checks fallback reasons.
 
 ## Prior art
 
-_not recorded_
+None found.

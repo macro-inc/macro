@@ -23,7 +23,7 @@ paths:
   - "docs/AGENT_GUIDE/surfaces.md"
   - "packages/sdk/specs/email.json"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(calendar): resolve email invitations for linked inboxes
@@ -32,25 +32,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Email invitation cards asked users to connect a calendar even when one was available through a linked inbox.
 
 ## Root cause
 
-_not recorded_
+The repository in `calendar_events/src/outbound/pg/invitations.rs` checked direct ownership for availability, lookup, and hydration. It omitted the access grant tied to the source inbox.
 
 ## Fix
 
-Email invitation cards incorrectly ask users to connect a calendar when their calendar belongs to a linked inbox. The calendar view already honors inbox delegation, but the invitation resolver only accepted direct ownership.
-
-Honor the same exact-inbox `macro_user_links` grant in availability, candidate lookup, and event hydration. Regression tests cover the responding identity, another inbox under the same owner, revoked grants, and disabled/reauth/syncing states. Regenerated API/client descriptions document delegated access; no API shape changes.
-
-Task: https://macro.com/app/task/01a13b63-ac2d-7afd-82ce-ab3f52b11b10
-
-Validation:
-- Calendar PostgreSQL suite, with `SQLX_OFFLINE` unset.
-- Workspace SQLx cache generation including test queries.
-- `just check` passed for the Rust change. After regenerating comments, rustfmt, Biome, and code rules pass; oxlint passes with `--no-ignore` (the wrapper otherwise errors because all changed TypeScript files are generated and ignored).
-- Existing invitation UI tests and a Chromium smoke test of the real card and wire-data mapper with synthetic linked-inbox data. Verified response address, Yes/Maybe/No controls, action callback, and loss of controls when disconnected; no Google RSVP was sent.
+The repository accepts `macro_user_links` delegation for the specific inbox in all three paths. This allows the linked address to respond without exposing other inboxes with the same owner.
 
 ## How it was found
 
@@ -58,8 +48,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+`crates/calendar_events/src/outbound/pg/test/invitations.rs` adds cases for exact-inbox access, responding identity, revoked grants, and calendar sync and authorization states.
 
 ## Prior art
 
-_not recorded_
+None found.

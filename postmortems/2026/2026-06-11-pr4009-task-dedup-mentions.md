@@ -22,7 +22,7 @@ paths:
   - "rust/cloud-storage/task_dedup/src/domain/models.rs"
   - "rust/cloud-storage/task_dedup/src/domain/service.rs"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix: task dedup mentions
@@ -31,21 +31,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Task similarity results could be dominated by serialized mention metadata from the task body.
 
 ## Root cause
 
-_not recorded_
+The composer and backend embedding paths passed through Markdown with full mention JSON payloads.
 
 ## Fix
 
-- Add `markdownToEmbeddingText` to lexical-core, reducing mention/card/link tags to compact `[name](blockName:docId#channelMessageId)` text so embeddings are not dominated by mention JSON.
-- Add an `embedding` target to lexical-service `/markdown/:docId`.
-- Task composer similarity search converts the draft body client-side and sends embedding-format markdown directly to `/documents/similarity_search`.
-- New-task duplicate detection fetches the created document as embedding-format markdown from lexical-service, falling back to the creation markdown.
-- `lexical_client::get_markdown` now takes a `MarkdownTarget`; the task embeddings backfill fetches the `embedding` target.
-
-🤖 Generated with [Claude Code](https://claude.com/claude-code)
+Add `markdownToEmbeddingText` and use it for composer-side similarity requests. Add the Lexical service embedding target and use it for new-task detection and the embeddings backfill, with the creation Markdown fallback for new tasks.
 
 ## How it was found
 
@@ -53,10 +47,8 @@ _not recorded_
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `js/lexical-core/tests/mentions.test.ts`
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+- [#3735](https://github.com/macro-inc/macro/pull/3735): Earlier change to the same task duplicate detection flow.

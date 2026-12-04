@@ -18,7 +18,7 @@ paths:
   - "crates/mcp_client/src/inbound/axum_router.rs"
   - "crates/mcp_client/src/inbound/axum_router/test.rs"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(mcp): handle OAuth callback errors and wipe stale Linear credentials
@@ -27,15 +27,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+An OAuth provider rejection could fail without a useful callback response, and existing connections created before the token and scope fixes could no longer refresh.
 
 ## Root cause
 
-_not recorded_
+The callback expected success parameters, while older connection rows retained invalid rotated credentials or missing scopes.
 
 ## Fix
 
-Handles OAuth provider error responses in the MCP auth callback, adds user-scoped logging to connect/tool-call failures, and wipes all Linear mcp_servers rows stored before the OAuth persistence/scope fixes (#5107, #5153), which are permanently dead with no code path to detect or repair them.
+`mcp_client/src/inbound/axum_router.rs` parses provider errors and reports them before checking success parameters. The credential migration removes affected rows so users can reconnect, and tool-call logs include the owning user for correlation.
 
 ## How it was found
 
@@ -43,8 +43,9 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+`mcp_client/src/inbound/axum_router/test.rs` covers success, rejection with and without a description, and error precedence over a stray code.
 
 ## Prior art
 
-_not recorded_
+- [#5107](https://github.com/macro-inc/macro/pull/5107): Fixed persistence of rotated OAuth credentials.
+- [#5153](https://github.com/macro-inc/macro/pull/5153): Corrected the OAuth scopes requested by the affected connector.

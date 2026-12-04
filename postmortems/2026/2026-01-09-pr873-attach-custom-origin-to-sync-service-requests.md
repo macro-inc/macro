@@ -8,7 +8,7 @@ paths:
   - "js/app/packages/service-clients/service-sync/client.ts"
   - "js/app/tauri/src-tauri/Cargo.toml"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(core): attach custom origin to sync service requests when in tauri
@@ -17,16 +17,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Sync service requests from the desktop app were blocked at the edge.
 
 ## Root cause
 
-_not recorded_
+The default Tauri request origin used the desktop hostname, which the edge rejected.
 
 ## Fix
 
-Cloudflare has some kind of waf rule that blocks requests coming from tauri hostname.
-Seems like the only simple way to fix this is to manually set the origin.
+Update `syncFetch` in `service-sync/client.ts` to send the corresponding web app origin for Tauri requests. Enable header configuration support in the desktop HTTP plugin dependency.
 
 ## How it was found
 
@@ -34,8 +33,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

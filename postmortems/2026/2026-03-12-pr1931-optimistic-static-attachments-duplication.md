@@ -8,7 +8,7 @@ paths:
   - "js/app/packages/queries/channel/message.ts"
   - "js/app/packages/queries/channel/tests/channel-optimistic.test.ts"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(channels): optimistic static attachments duplication
@@ -17,15 +17,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+A channel message could show duplicate attachments after its optimistic send was reconciled.
 
 ## Root cause
 
-_not recorded_
+`replaceOptimisticMessage` in `queries/channel/message.ts` always reassigned optimistic attachments to the server message ID, even when the cache already held authoritative attachments for that ID.
 
 ## Fix
 
-_not recorded_
+Check for server attachments before reconciling the IDs. Drop the optimistic attachments if authoritative ones exist, or transfer them to the real message ID otherwise.
 
 ## How it was found
 
@@ -33,10 +33,8 @@ _not recorded_
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `js/app/packages/queries/channel/tests/channel-optimistic.test.ts`
+`queries/channel/tests/channel-optimistic.test.ts` covers reconciliation when the real message already has server attachments.\x00
 
 ## Prior art
 
-_not recorded_
+None found.

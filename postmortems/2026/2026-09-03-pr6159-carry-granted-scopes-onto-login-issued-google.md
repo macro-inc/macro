@@ -7,7 +7,7 @@ crates: []
 paths:
   - "infra/stacks/fusionauth-instance/index.ts"
 severity: internal
-source: backfilled
+source: enriched
 ---
 
 # fix(fusionauth): carry granted scopes onto login-issued Google refresh tokens
@@ -16,24 +16,24 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Calendar sync could fail with HTTP 403 after a Google sign-in and leave the inbox requiring reauthentication.
 
 ## Root cause
 
-_not recorded_
+The `google_gmail` provider forced a fresh offline grant on login without carrying forward previously granted calendar scopes.
 
 ## Fix
 
-Google logins through the `google_gmail` IdP force `prompt=consent&access_type=offline`, so every sign-in hands FusionAuth a fresh gmail-only refresh token and calendar sync dies on the next poll with 403 `insufficientPermissions` (11 prod accounts are stuck in `reauth_required` this way). `include_granted_scopes=true` keeps the calendar scopes granted through `/link/gmail` on the login-issued token.
+Add `include_granted_scopes=true` to the authorization URL in `infra/stacks/fusionauth-instance/index.ts`. New login tokens retain the earlier calendar permissions.
 
 ## How it was found
 
-_not recorded_
+The PR body records affected inboxes in `reauth_required` and the provider's insufficient-permissions error.
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

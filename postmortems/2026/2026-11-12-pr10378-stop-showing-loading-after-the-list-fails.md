@@ -9,7 +9,7 @@ paths:
   - "apps/web/src/features/saved-views/queries/saved-views.test.ts"
   - "apps/web/src/features/saved-views/queries/saved-views.ts"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(saved-views): stop showing loading after the list fails
@@ -18,28 +18,24 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Email and Tasks sidebars showed “Loading views…” alongside the retry message after the saved views request failed.
 
 ## Root cause
 
-_not recorded_
+`useSavedViews` compared missing result data to the current viewer, so its viewer-mismatch loading condition remained true on error.
 
 ## Fix
 
-After the saved views list query failed, `useSavedViews().loading()` stayed true because its viewer check (`data?.viewerId !== viewerId`) compares against data that never arrived, so the Email and Tasks sidebars showed 'Loading views…' next to 'Retry loading views'. The list now reports not loading once the query has an error.
-
-Fixes https://github.com/macro-inc/macro/issues/10375
+`saved-views.ts` stops reporting loading when the list query has failed. The retry state can then display by itself.
 
 ## How it was found
 
-_not recorded_
+A report and the new unit regression reproduced simultaneous error and loading states.
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `apps/web/src/features/saved-views/queries/saved-views.test.ts`
+`apps/web/src/features/saved-views/queries/saved-views.test.ts` checks that an errored query is no longer loading.
 
 ## Prior art
 
-_not recorded_
+None found.

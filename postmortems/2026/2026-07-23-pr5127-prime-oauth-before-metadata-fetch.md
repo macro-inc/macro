@@ -8,7 +8,7 @@ crates:
 paths:
   - "crates/kafka_util/src/lib.rs"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(kafka): prime oauth before metadata fetch
@@ -17,15 +17,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+A Kafka metadata fetch could fail to connect when using OAuth bearer authentication.
 
 ## Root cause
 
-_not recorded_
+The synchronous metadata request ran before the consumer was polled to install its initial OAuth token.
 
 ## Fix
 
-_not recorded_
+`crates/kafka_util/src/lib.rs` polls `consumer.recv()` once before fetching metadata. This initializes the token before the synchronous request.
 
 ## How it was found
 
@@ -33,8 +33,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

@@ -24,7 +24,7 @@ paths:
   - "docs/design/contact-name-search-proposal.md"
   - "docs/design/disk-backed-contacts.md"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(contacts): find people by their email address in local search
@@ -33,26 +33,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Local recipient search could miss people entered by domain or address local part even though server fallback found them.
 
 ## Root cause
 
-Since the local people search moved to name-first matching (#9994), a query without an `@` was compared with the display name only. Recipient pickers and the other personal suggestion menus therefore found nothing for:
-
-- a domain (`gmail.com`, `example.com`)
-- a local part that differs from the name (`jdoe` for Jane Doe `<jdoe1@example.org>`)
-
-Contacts with no name still matched, because their local part stands in as the name. The server fallback has always matched addresses, so the same query gave different results depending on whether the tab had a local cache.
+The name-first cache path matched queries without an at-sign only against display names.
 
 ## Fix
 
-Name queries get one more stage, after the three name stages. A contact matches it when every query term occurs in their lowercase address.
-
-```
-exact name  >  word prefix  >  name contains  >  address terms   (each recent-first)
-```
-
-The stage reads the `email_lower` fact, which the people projection already derives for every contact. It uses the same bounded probe, ordered read and LIKE escaping as name contains. It runs only when the name stages leave room in the window. Queries containing `@`, and identity queries, keep their existing paths.
+The local people search adds a final address-term stage after the name tiers. It uses the lowercase address fact while retaining the earlier name ordering.
 
 ## How it was found
 
@@ -60,8 +49,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+`crates/client/cache-turso/src/storage/name_search/test.rs` covers local people search ordering and address matches.
 
 ## Prior art
 
-_not recorded_
+- [#9994](https://github.com/macro-inc/macro/pull/9994): Introduced the name-first local matching path.

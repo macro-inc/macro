@@ -23,7 +23,7 @@ paths:
   - "services/authentication_service/src/api/logout.rs"
   - "services/authentication_service/src/api/logout/test.rs"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(auth): end FusionAuth SSO sessions when signing out
@@ -32,47 +32,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+After signing out of a native app, signing in again could silently select the same account. A logout with an expired access token could also return 401.
 
 ## Root cause
 
-The native apps sign in through a system browser (Custom Tabs on Android, the
-default browser on desktop, `ASWebAuthenticationSession` on iOS). Signing out
-did not end the FusionAuth SSO session behind that browser's `fusionauth.sso`
-cookie: `POST /logout` called FusionAuth's `/oauth2/logout` from the server,
-which has no browser cookie and ends nothing. So the next sign-in in that
-browser quietly signed the previous account in again.
-
-On iOS this is why the sign-in sheet is ephemeral today, which costs people
-their Safari Google, GitHub or Microsoft session at every sign-in. This change
-removes that reason; #13208, stacked on it, makes the sheet share Safari's
-cookies (MACRO-7090).
-
-Sign-out also used a plain fetch, so with an expired access token (they last
-an hour) the server answered 401 and ended nothing.
+The server called the browser logout route without the browser's SSO cookie. The web client used a logout request that did not refresh expired authentication.
 
 ## Fix
 
-FusionAuth keeps each SSO session as a refresh token with no `applicationId`.
-Revoking that token by id makes the next `/oauth2/authorize` ask who to sign in
-as (an `idp_hint` sends the person to the provider again), while the
-application refresh tokens that keep each device signed in to Macro still work.
-
-```
-POST /logout (this device)
-  ├─ expire access + refresh cookies       (always, even if FusionAuth is down)
-  └─ GET  /api/jwt/refresh?userId=         the user's refresh tokens
-       └─ DELETE /api/jwt/refresh/{id}     only those with no applicationId (SSO)
-                                           application refresh tokens are left alone
-  (the GET and the DELETEs share one 10-second deadline)
-```
-
-Checked against a standalone FusionAuth 1.69.4: with the SSO cookie,
-`/oauth2/authorize` returned a code straight away (with or without
-`idp_hint`); after the SSO token was deleted by id it showed the login form,
-or redirected to the identity provider with `idp_hint`; the application
-refresh token still refreshed through both `/oauth2/token` and
-`/api/jwt/refresh`.
+`POST /logout` uses `FusionAuthClient::end_sso_sessions` to end the user's browser SSO sessions by ID. The web auth client sends logout through `fetchWithAuth`.
 
 ## How it was found
 
@@ -80,10 +48,8 @@ _not recorded_
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `apps/web/src/lib/service-clients/service-auth/client.test.ts`
+`services/authentication_service/src/api/logout/test.rs`, `crates/fusionauth/src/jwt/test.rs`, and `apps/web/src/lib/service-clients/service-auth/client.test.ts` cover session logout behavior.
 
 ## Prior art
 
-_not recorded_
+None found.

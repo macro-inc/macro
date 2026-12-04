@@ -10,7 +10,7 @@ paths:
   - "apps/web/scripts/desktop-signing.test.ts"
   - "tooling/xtask/crates/xtask_workflows/src/workflows/scripts/sign_desktop_updates.sh"
 severity: internal
-source: backfilled
+source: enriched
 ---
 
 # fix(desktop): preserve updater signing key bytes
@@ -19,15 +19,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+The Tauri updater signer rejected the signing key written by the desktop release job.
 
 ## Root cause
 
-_not recorded_
+`sign_desktop_updates.sh` used raw `jq` output with its default trailing newline, altering the key bytes.
 
 ## Fix
 
-Write the desktop updater signing key without a trailing newline and verify its bytes in the release script test.
+The signing script and generated workflow use `jq -jer` to emit the key without appending a newline. The signer receives the original bytes.
 
 ## How it was found
 
@@ -35,10 +35,8 @@ _not recorded_
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `apps/web/scripts/desktop-signing.test.ts`
+`apps/web/scripts/desktop-signing.test.ts` compares the file supplied to the signer byte-for-byte with the fixture.
 
 ## Prior art
 
-_not recorded_
+None found.

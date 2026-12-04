@@ -13,7 +13,7 @@ paths:
   - "apps/web/src/features/channels-view/components/ChannelsMobileView.tsx"
   - "docs/agent-guide/channels.md"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(channels): show all favorites in mobile sections
@@ -22,18 +22,18 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+The sectioned mobile Chat view omitted favorites after the first six, even though its
+row could scroll horizontally.
 
 ## Root cause
 
-The sectioned mobile Chat view inherited the legacy grid's six-favorite limit. Later favorites were omitted even though the redesigned row supports horizontal scrolling.
+ `MobileChannelsList` capped the shared input list before either mobile layout rendered
+it.
 
 ## Fix
 
-- Show every loaded channel favorite in the sectioned mobile row, in saved order.
-- Apply the six-pin limit only to the legacy three-column grid.
-- Cover both layouts and favorites whose channel metadata arrives later.
-- Update the web and app-agent guides to describe the uncapped scrolling row.
+`apps/web/src/features/channels-view/channels-view.tsx` passes all loaded favorites in
+saved order. `components/ChannelPins.tsx` keeps the cap on the legacy grid only.
 
 ## How it was found
 
@@ -41,10 +41,9 @@ _not recorded_
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `apps/web/src/features/channels-view/channels-view.test.tsx`
+`apps/web/src/features/channels-view/channels-view.test.tsx` covers both layouts,
+ordering, and channel metadata that loads later.
 
 ## Prior art
 
-_not recorded_
+None found.

@@ -8,7 +8,7 @@ paths:
   - "js/app/packages/block-email/component/EmailMessageBody.tsx"
   - "rust/cloud-storage/email_service/src/convert/sanitizer.rs"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(email): preserve button styling in sanitized HTML emails
@@ -17,16 +17,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Button-like links in sanitized HTML email lost their font sizing, line height, or font weight.
 
 ## Root cause
 
-_not recorded_
+`get_safe_css_properties` in `sanitizer.rs` omitted the `font` shorthand. The font normalization rule in `EmailMessageBody.tsx` also overrode sizing on styled links.
 
 ## Fix
 
-- Add `font` CSS shorthand to the email sanitizer allowlist — it was being stripped, causing buttons (e.g. Google Sheets "Open", DocuSign "Review Document") to lose their `font-size`, `line-height`, and `font-weight`
-- Exclude button-like anchor elements (those with `background-color`) from the personal email font normalization override, which was overriding button `font-size` and `line-height` with `inherit`/`1.5` via `!important`
+`sanitizer.rs` allows the `font` shorthand. `EmailMessageBody.tsx` marks anchors with a background color and their descendants, then excludes the marked elements from the font normalization override.
 
 ## How it was found
 
@@ -34,8 +33,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+- [#655](https://github.com/macro-inc/macro/pull/655): Earlier fix for preserving styles in HTML email rendering.

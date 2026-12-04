@@ -19,7 +19,7 @@ paths:
   - "crates/import/src/domain/service/notion_workspace/write/database/test.rs"
   - "crates/import/src/domain/service/workspace/run/test.rs"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(import): keep Notion imports out of Home by keeping their Notion dates
@@ -28,25 +28,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+A workspace import could fill Home's recent section with old pages, tasks, and folders.
 
 ## Root cause
 
-A Notion import fills the Home sidebar: every imported page, row body, task and folder shows under "Last few minutes". Home's Signal tab lists documents and folders updated in the last two weeks, sorted by `updatedAt`, and the importer created every object at import time.
+The importer created every object with the import time, which satisfied Home's recent update filter.
 
 ## Fix
 
-Stacked on #8923, which lets documents and folders be created with their source's dates. Each object is created with its Notion dates, so nothing has to be backdated afterwards.
-
-```
-folder (Notion root, page folders, bodies/tasks folders)
-  └─ create_project_dated_by_contents → starts never edited, parent untouched
-page / row body / task
-  └─ create with Notion created + last_edited
-       └─ its folder and every folder above it widen to those dates
-```
-
-Old pages fall out of Home. Pages edited in Notion recently still show, under their real dates. Editing a doc in Macro bumps it as usual. A page whose Notion metadata can't be read keeps its import time.
+The workspace importer passes `SourceDates` when creating documents and tasks. Dated folders derive their time range from their imported descendants.
 
 ## How it was found
 
@@ -54,8 +44,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+`import/src/domain/service/workspace/run/test.rs` and `notion_workspace/write/database/test.rs` cover preserving source dates.
 
 ## Prior art
 
-_not recorded_
+- [#8923](https://github.com/macro-inc/macro/pull/8923): Added creation with source dates for documents and folders.

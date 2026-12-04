@@ -7,7 +7,7 @@ crates: []
 paths:
   - "js/app/packages/ui/components/Dropdown.tsx"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(dropdown): allow override for trigger size
@@ -16,15 +16,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Dropdown triggers stayed small when a caller requested another size.
 
 ## Root cause
 
-_not recorded_
+In `ui/components/Dropdown.tsx`, `DropdownTrigger` applied `size="sm"` after spreading caller props.
 
 ## Fix
 
-_not recorded_
+Move the caller props after the default size. An explicit size now overrides the default.
 
 ## How it was found
 
@@ -32,8 +32,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+- [#3463](https://github.com/macro-inc/macro/pull/3463): Earlier migration to the shared dropdown component whose trigger is changed here.

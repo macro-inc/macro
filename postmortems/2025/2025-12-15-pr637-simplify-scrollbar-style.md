@@ -7,7 +7,7 @@ crates: []
 paths:
   - "js/app/packages/core/component/CustomScrollbar.tsx"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(scrollbar): simplify scrollbar style
@@ -24,7 +24,7 @@ _not recorded_
 
 ## Fix
 
-_not recorded_
+`InnerCustomScrollbar` in `js/app/packages/core/component/CustomScrollbar.tsx` narrows the track and applies transparency through classes. It removes the velocity-dependent glow and drops box shadow from the transition properties.
 
 ## How it was found
 
@@ -32,8 +32,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

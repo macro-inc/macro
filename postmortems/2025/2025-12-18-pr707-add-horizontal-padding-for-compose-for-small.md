@@ -7,7 +7,7 @@ crates: []
 paths:
   - "js/app/packages/block-email/component/Compose.tsx"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(email): Add horizontal padding for compose for small containers
@@ -16,15 +16,16 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+The email composer lacked horizontal padding on narrow screens.
 
 ## Root cause
 
-_not recorded_
+`EmailCompose` used a full-width wrapper without horizontal padding.
 
 ## Fix
 
-_not recorded_
+`js/app/packages/block-email/component/Compose.tsx` adds `px-4` to the message-width
+wrapper. This gives the composer side gutters at narrow widths.
 
 ## How it was found
 
@@ -32,8 +33,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

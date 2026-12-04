@@ -7,7 +7,7 @@ crates: []
 paths:
   - "js/app/packages/core/component/Emoji/EmojiSelector.tsx"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(emoji): scroll selected emoji into view on arrow-key navigation
@@ -16,15 +16,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Arrow navigation could select an emoji outside the visible scroll area. Changing the filter could keep an index that now identified a different emoji.
 
 ## Root cause
 
-_not recorded_
+`EmojiSelector.tsx` updated the selection index without scrolling the selected button into view or resetting the index on search changes.
 
 ## Fix
 
-Arrow-key navigation in the emoji reaction picker now scrolls the selected emoji into view. Also resets the keyboard selection when the search filter changes so a stale index does not point at a different emoji.
+`EmojiSelector` scrolls the selected button into view using `block: 'nearest'` and resets the index when the search filter changes.
 
 ## How it was found
 
@@ -32,8 +32,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+- [#1887](https://github.com/macro-inc/macro/pull/1887): Earlier fix resetting the emoji selector's scroll offset on search.

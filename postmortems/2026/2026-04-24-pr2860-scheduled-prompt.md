@@ -8,7 +8,7 @@ paths:
   - "rust/cloud-storage/scheduled_action/src/outbound/inprocess_executor/agent_task.rs"
   - "test.md"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(ai): Scheduled prompt
@@ -21,11 +21,11 @@ _not recorded_
 
 ## Root cause
 
-_not recorded_
+The scheduled task prompt assembled in `run_tool_loop` did not explain that the automation had already triggered the agent.
 
 ## Fix
 
-budy was confuse
+`agent_task.rs` adds `SCHEDULED_AGENT_PROMPT` to the assembled prompt. It instructs the agent to disregard timing and trigger instructions during the current run.
 
 ## How it was found
 
@@ -33,8 +33,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

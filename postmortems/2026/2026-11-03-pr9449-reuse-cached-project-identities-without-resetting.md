@@ -16,7 +16,7 @@ paths:
   - "apps/web/src/lib/service-clients/service-storage/graphql-soup.ts"
   - "docs/agent-guide/tasks.md"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(tasks): reuse cached project identities without resetting scroll
@@ -25,18 +25,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Scrolling could refetch project names as virtualized rows remounted, and loading folder metadata could reset the parent list's scroll position.
 
 ## Root cause
 
-Virtualized list rows requested project identities again on remount, even when the shared normalized cache already held the required fields. Cold folder previews also read pending query data outside their local loading boundary, allowing the parent list to suspend and lose its scroll position.
+Project identity reads did not reuse complete shared normalized records. A pending folder preview read could suspend the parent list.
 
 ## Fix
 
-- Read project identities cache-first and resolve their normalized records by ID, including records loaded by project lists or details.
-- Preserve network reads for cache misses, detail loading, and explicit permission revalidation.
-- Keep folder preview loading within the row without suspending the list, preserving the loading placeholder and navigation guards.
-- Add regression coverage for identity reuse, pending metadata, and scroll retention.
+Project identities read cache-first through the shared initiative resolver and retain a network path for misses. Folder previews keep pending metadata within the row's loading state.
 
 ## How it was found
 
@@ -44,11 +41,8 @@ _not recorded_
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `apps/web/src/features/entity/components/ProjectBreadCrumb.test.ts`
-- `apps/web/src/features/projects/projects.test.tsx`
+`apps/web/src/features/entity/components/ProjectBreadCrumb.test.ts` and `apps/web/src/features/projects/projects.test.tsx` cover cached identities and pending row metadata.
 
 ## Prior art
 
-_not recorded_
+None found.

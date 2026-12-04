@@ -23,7 +23,7 @@ paths:
   - "rust/sync-service/justfile"
   - "rust/sync-service/wrangler.toml"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix: remove document init machine
@@ -32,29 +32,24 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Edits to a newly created document could appear missing when the user returned to it.
 
 ## Root cause
 
-_not recorded_
+The initialization flow could apply shallow Loro snapshots on top of one another. A later snapshot did not apply the changes needed after the initial snapshot.
 
 ## Fix
 
-Fix a bug a teammate had where you would create a document, edit it a lot, then go back to the document, and the changes were "gone".
-
-This is related to applying shallow shapshots on top of each other, which does nothing. Now we just load the first snapshot that we are able to obtain, and explicitly request updates that have happened since then.
+`Block.tsx` and the Loro manager accept the first available snapshot, then request updates since that snapshot. The diff removes `core/collab/document-init-machine.ts` and adds initialization diagnostics in `MarkdownCollabProvider.tsx`.
 
 ## How it was found
 
-_not recorded_
+A user reported creating and extensively editing a document, then seeing the changes disappear on return.
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `js/app/packages/core/collab/document-init-machine.test.ts`
-- `js/app/packages/core/collab/manager-integration.test.ts`
+The Loro initialization flow accepts only one seed snapshot and requests subsequent changes as updates.
 
 ## Prior art
 
-_not recorded_
+None found.

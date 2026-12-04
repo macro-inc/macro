@@ -19,7 +19,7 @@ paths:
   - "apps/web/src/lib/core/component/LexicalMarkdown/component/core/browser-test/proof/mobile.png"
   - "docs/agent-guide/channels.md"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(channels): keep list previews inert and accessible
@@ -28,20 +28,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Clicking a link or mention in a channel-list or Home preview could activate the embedded item instead of opening the conversation.
 
 ## Root cause
 
-Links and mentions inside channel-list and Home previews can intercept clicks intended to open the surrounding conversation. Applying `inert` to those previews must also preserve message content for screen readers.
+Preview callers rendered interactive `StaticMarkdown` inside the clickable row. Marking the entire preview inert would also hide its message text from assistive technology.
 
 ## Fix
 
-- Make wide/narrow channel rows and channel, message, and quoted-thread Home previews display-only while keeping opened conversations interactive.
-- Expose the parsed message text, including link labels and mention names, once outside the inert visual subtree.
-- Add renderer regression coverage and a reproducible Chromium fixture using the real row/card components, native accessibility tree, mouse, keyboard, and phone/tablet touch interactions.
-- Update the channel interaction guide.
-
-Browser proof uses synthetic data and production components: [desktop screenshot](https://github.com/macro-inc/macro/blob/peter/inert-preview/apps/web/src/lib/core/component/LexicalMarkdown/component/core/browser-test/proof/desktop.png) · [phone screenshot](https://github.com/macro-inc/macro/blob/peter/inert-preview/apps/web/src/lib/core/component/LexicalMarkdown/component/core/browser-test/proof/mobile.png).
+Add an inert rendering option to `StaticMarkdown.tsx` and use it for wide and narrow channel rows and Home cards. Expose the parsed text once outside the inert subtree so it remains available to screen readers.
 
 ## How it was found
 
@@ -49,17 +44,8 @@ _not recorded_
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `apps/web/src/lib/core/component/LexicalMarkdown/component/core/StaticMarkdown.test.tsx`
-- `apps/web/src/lib/core/component/LexicalMarkdown/component/core/browser-test/README.md`
-- `apps/web/src/lib/core/component/LexicalMarkdown/component/core/browser-test/playwright.config.ts`
-- `apps/web/src/lib/core/component/LexicalMarkdown/component/core/browser-test/preview.browser.e2e.ts`
-- `apps/web/src/lib/core/component/LexicalMarkdown/component/core/browser-test/preview.html`
-- `apps/web/src/lib/core/component/LexicalMarkdown/component/core/browser-test/preview.tsx`
-- `apps/web/src/lib/core/component/LexicalMarkdown/component/core/browser-test/proof/desktop.png`
-- `apps/web/src/lib/core/component/LexicalMarkdown/component/core/browser-test/proof/mobile.png`
+`LexicalMarkdown/component/core/StaticMarkdown.test.tsx` covers accessible text and mention names outside the inert content.
 
 ## Prior art
 
-_not recorded_
+None found.

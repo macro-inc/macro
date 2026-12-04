@@ -8,7 +8,7 @@ paths:
   - "infra/k8s/observability/aws/flake.nix"
   - "infra/k8s/observability/aws/modules/rds.nix"
 severity: internal
-source: backfilled
+source: enriched
 ---
 
 # fix(observability): use a security group description EC2 accepts
@@ -17,25 +17,24 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+The first observability AWS layer apply failed while creating the monitoring database security group.
 
 ## Root cause
 
-EC2 accepts only `a-zA-Z0-9. _-:/()#,@[]+=&;{}!$*` in security group descriptions and reports a violation only at apply. The Grafana database's security group had an apostrophe in its description, so the first apply of the observability AWS layer failed to create it.
+The group description in `rds.nix` contained an apostrophe outside EC2's supported character set.
 
 ## Fix
 
-- The description drops its apostrophes.
-- The flake check refuses any security group or security group rule description outside EC2's character set or over 255 characters, so this fails at `nix flake check` instead of at apply.
+Remove apostrophes from the description. Add a flake check for supported characters and the 255-character limit before apply.
 
 ## How it was found
 
-_not recorded_
+The first apply reported the invalid group description.
 
 ## Prevention
 
-_not recorded_
+`infra/k8s/observability/aws/flake.nix` checks security group and rule descriptions.
 
 ## Prior art
 
-_not recorded_
+None found.

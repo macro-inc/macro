@@ -30,7 +30,7 @@ paths:
   - "crates/documents/src/outbound/mention_tracker.rs"
   - "services/document_storage_service/src/main.rs"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(documents): record a created document's mentions so References finds it
@@ -39,33 +39,15 @@ source: backfilled
 
 ## Symptom
 
-Creating a task from an email left the email's References card empty.
-
-References reads `comms_attachments` and `comms_entity_mentions`, and nothing wrote a row tying the task to the email. The task body *does* render the email inline (a lexical mention node parsed out of the seeded markdown), which is why the link looked one-way rather than absent.
-
-The web editor tracks mentions as they are inserted interactively — `trackMention` → `POST /channels/mentions` — but every caller of that is an editor event. Content that exists *before* its document does never passes through it:
-
-- `EmailBlockAdapter` seeds the task composer with a `blockName: "email"` document-mention node.
-- `CreateTaskRequest` has no `mentions` field to carry a tracked list, unlike `PostMessageRequest` on the channel path — which is exactly why channel → task announcements already work and email → task never did.
-
-So the hole is wider than the email seed: **no `@`-mention typed into the task composer body was ever tracked**, seeded or hand-typed, because `mentionHandlers` gates on a `blockId` the composer does not supply.
+An email mentioned in a newly created task appeared in the task body but the email's References card omitted that task.
 
 ## Root cause
 
-_not recorded_
+New document content bypassed the interactive editor mention tracker, and the task composer did not yet have a block ID for mention tracking.
 
 ## Fix
 
-`DocumentCreator::create_markdown_text` now hands its markdown to a new `DocumentMentionTrackingPort` after the document survives finalization. That covers every markdown subtype — task, note, snippet, skill — not just the email seed.
-
-Extraction goes through lexical-service `/mentions`, which owns the markdown-to-entity mapping. A `blockName: "email"` node becomes entity type `thread`, which is already what `ReferencedShareItemType::from_raw` accepts for an email thread, so no new spelling is introduced and the existing read query matches unchanged.
-
-Deliberate choices, each with a reason:
-
-- **Placed after the finalize/rollback branch**, so a document that gets cleaned up leaves no references behind.
-- **Awaited, not spawned.** Callers open the mentioned entity's References immediately after creating; a spawned write races that read. The lexical round trip is already paid in the same block by `initialize_existing_markdown`.
-- **Best-effort.** Failures log and continue: mentions are supplementary, the read side tolerates their absence, and a lexical or MacroDB hiccup must not fail document creation. This mirrors how channel messages treat the same write.
-- **No-op tracker for the toolset**, which builds its creator from service clients with no MacroDB pool. AI-tool-created documents track no mentions — unchanged from today, not a regression.
+`DocumentCreator::create_markdown_text` extracts and records mentions after the document is finalized, using the Lexical service to classify targets. `create_entity_mentions.rs` writes reference rows, and `pg_channels_repo.rs` returns one row per source entity when a document mentions a target more than once.
 
 ## How it was found
 
@@ -73,11 +55,8 @@ _not recorded_
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `crates/channels/src/outbound/pg_channels_repo/tests.rs`
-- `crates/documents/src/inbound/axum_router/tests.rs`
+`crates/documents/src/domain/create/test.rs` covers tracking during document creation. `crates/comms_db_client/src/entity_mentions/create_entity_mentions/test.rs` checks source document linkage, and `crates/channels/src/outbound/pg_channels_repo/tests.rs` covers reference lookup.
 
 ## Prior art
 
-_not recorded_
+None found.

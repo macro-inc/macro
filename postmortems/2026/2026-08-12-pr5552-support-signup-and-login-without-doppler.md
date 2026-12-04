@@ -17,7 +17,7 @@ paths:
   - "tooling/xtask/crates/xtask_local/src/local/local_env.rs"
   - "tooling/xtask/crates/xtask_local/src/local/local_env/test.rs"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(local): support signup and login without Doppler
@@ -26,32 +26,33 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Local signup and login failed in a stack started without Doppler. Signup aborted and
+login could show a generic error.
 
 ## Root cause
 
-_not recorded_
+The create-user webhook invoked Stripe with the local stub credential and propagated the
+failure. The Gmail token endpoint also returned HTTP 500 when the local identity
+provider was absent, which the email service treated as fatal.
 
 ## Fix
 
-Local signup and login did not work with `run_local --no-doppler`.
-
-The FusionAuth create-user webhook called Stripe with a stub key. The call
-failed, and FusionAuth aborted the entire user creation. No account can sign
-up.
-
-The auth service returned a 500 error for the Gmail token when no `google_gmail`
-identity provider exists. The email service turned that 500 into a hard login
-failure. The app showed "Something went terribly wrong".
+`services/authentication_service/src/service/user/create_user.rs` substitutes a
+deterministic placeholder customer ID for local signup.
+`src/api/internal/google_access_token.rs` returns HTTP 404 for an absent provider so
+login can continue without a Gmail grant. `docs/RUNNING_LOCALLY.md` updates setup and
+port-conflict instructions.
 
 ## How it was found
 
-_not recorded_
+A teammate hit both failures while setting up and using the local stack without Doppler.
 
 ## Prevention
 
-_not recorded_
+`services/authentication_service/src/service/user/create_user/test.rs` adds local signup
+coverage. `tooling/xtask/crates/xtask_local/src/local/local_env/test.rs` also changes
+local environment tests.
 
 ## Prior art
 
-_not recorded_
+None found.

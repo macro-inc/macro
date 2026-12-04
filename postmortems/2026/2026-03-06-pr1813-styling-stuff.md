@@ -9,7 +9,7 @@ paths:
   - "js/app/packages/block-email/component/EmailMessageTopBar.tsx"
   - "js/app/packages/core/component/Message.tsx"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(email): Styling stuff
@@ -18,17 +18,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+On mobile, collapsed email names were too close to avatars and expanded headers were vertically misaligned. Expanding a message also shifted its top spacing.
 
 ## Root cause
 
-_not recorded_
+`CollapsedMessage.tsx` used a padding calculation that became negative on mobile. `EmailMessageTopBar.tsx` lacked alignment to avatar height, and the two message states used different top padding.
 
 ## Fix
 
-- **Fixed collapsed message avatar-to-name spacing on mobile**: Changed the text container's `padding-left` in `CollapsedMessage.tsx` from a calc that produced an invalid negative value on mobile to `var(--body-padding)`, matching the expanded message's spacing pattern.
-- **Fixed expanded message top bar vertical alignment on mobile**: Added `min-height: var(--user-icon-width)` with `flex items-center` to `EmailMessageTopBar.tsx` so the sender/recipient text is vertically centered with the profile photo. Includes a small `-mt-1` nudge on mobile only (`sm:mt-0`) to fine-tune alignment.
-- **Fixed spacing jump when expanding a message**: Reduced `pt-4` to `pt-2` in the shared `Message.tsx` component and updated `CollapsedMessage.tsx` from `pt-1.5` to `pt-2` so both collapsed and expanded messages use the same top spacing — eliminating the layout shift on expand.
+Use `--body-padding` for collapsed message text and align the expanded top bar to `--user-icon-width`. Apply `pt-2` to both `CollapsedMessage.tsx` and the shared `Message.tsx` at the affected positions.
 
 ## How it was found
 
@@ -36,8 +34,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

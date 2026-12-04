@@ -44,7 +44,7 @@ paths:
   - "apps/web/tauri/src-tauri/src/staged_upload.rs"
   - "docs/agent-guide/documents.md"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(desktop): upload large files from disk in Rust instead of over IPC
@@ -53,64 +53,24 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Uploading a large video from disk could crash the desktop app or fail outright.
 
 ## Root cause
 
-Uploading a large video from the desktop app crashed it (MACRO-6773): about
-100 MB took the app down, and larger files failed outright. On Tauri,
-`platformFetch` sends every non-webview request, presigned S3 PUTs included,
-through `@tauri-apps/plugin-http`. Its JavaScript turns the body into
-`Array.from(new Uint8Array(await req.arrayBuffer()))` and invokes
-`plugin:http|fetch` with JSON, so each byte crosses IPC as a decimal number and
-the host parses the whole array back.
-
-Measured, same code path in V8:
-
-| Body | Before: plugin path | After: Rust stream |
-| --- | --- | --- |
-| 100 MB | +2,290 MB renderer RSS, a 357M-character IPC body for the host to parse (the crash) | — |
-| 150 MB, 200 MB | `RangeError: Invalid array length` (upload fails) | — |
-| 200 MiB | — | +10.5 MB peak RSS (22.4 MB vs 11.9 MB for a trivial test in the same binary; `/usr/bin/time -l` on `streams_a_200_mb_file_in_bounded_memory`, sent to a local server) |
-
-iOS already avoids this: photo-library, pasteboard and share uploads are staged
-on disk and streamed from Rust (`upload_staged_file_to_presigned_url`). This
-gives the desktop app the same path for the files it actually uploads.
+The Tauri HTTP plugin converted the whole request body into a JavaScript number array and serialized it through IPC.
 
 ## Fix
 
-```
-pick (rfd, macOS/Windows) ─┐                      ┌─ Drive: hash_desktop_upload_file (Rust SHA-256)
-drop (CEF DragDrop paths) ─┼─► desktop-file token ─┤
-paste (existing staging)  ─┘   (path registry)     └─ upload_staged_file_to_presigned_url
-                                                        disk ─► reqwest stream ─► S3
-                                                        progress Channel ─► upload indicator
-                                                        cancel_staged_upload ◄─ AbortSignal
-```
-
-For large files JS never holds the bytes. It holds either a placeholder `File`
-(picked files of 16 MB or more, previewed through the asset protocol, like iOS
-photo picks) or the real dropped `File`, tagged with the token so previews keep
-using it. Smaller picks are read into real `File`s through the asset protocol,
-so they take the browser path exactly as before (HEIC conversion, blob
-previews).
+Select and stage files in `desktop/upload_files.rs` and stream their bytes from native Rust. Route desktop upload pickers and attachment uploads through that path so the webview need not serialize the file contents.
 
 ## How it was found
 
-_not recorded_
+A measurement of the prior upload path showed renderer memory growth far exceeding the file size.
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `apps/web/src/lib/core/mobile/nativeStagedUpload.test.ts`
-- `apps/web/src/lib/core/util/desktopUploadPicker.test.ts`
-- `apps/web/src/lib/core/util/filePicker.test.ts`
-- `apps/web/src/lib/core/util/platformFetch.test.ts`
-- `apps/web/src/lib/core/util/uploadFile.test.ts`
-- `apps/web/src/lib/queries/email/attachment.test.tsx`
-- `apps/web/src/lib/service-clients/service-storage/util/upload-native.test.ts`
+`desktopUploadPicker.test.ts`, `nativeStagedUpload.test.ts`, and `service-storage/util/upload-native.test.ts` cover native picking, staging, and upload integration.
 
 ## Prior art
 
-_not recorded_
+- [#9562](https://github.com/macro-inc/macro/pull/9562): Moved large pasted uploads to Rust.

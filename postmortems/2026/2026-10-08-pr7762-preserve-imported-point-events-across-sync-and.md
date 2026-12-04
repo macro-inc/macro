@@ -97,7 +97,7 @@ paths:
   - "packages/sdk/specs/email.json"
   - "packages/sdk/specs/storage.json"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(calendar): preserve imported point events across sync and cache
@@ -106,61 +106,24 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Google Calendar sync could stop when it encountered an imported event with equal start and end times.
 
 ## Root cause
 
-_not recorded_
+Event normalization and timed-event storage assumed a strictly positive duration.
 
 ## Fix
 
-DEV reconciliation after #7741 found three real Google events whose start and end are equal. Strict normalization rejected them and prevented their calendars from completing sync. This fixes timed point events throughout provider ingestion, storage, calendar reads, the local cache, and the UI.
-
-Points occupy no busy time. Detailed views show their single instant; busy-only/private projections omit them. Point-versus-duration source copies still make availability uncertain, and recurring point masters retain positive-duration exceptions. User-created events and time edits still require positive duration. Metadata edits, RSVP, and deletion remain available on imported points; existing linked-call metadata edits preserve scheduling, while adding a scheduled Macro call requires a duration before any mutation.
-
-The PostgreSQL migrations relax only timed event constraints, validate them in a separate transaction, and build the partial point-query index concurrently to reduce deployment lock impact. The client rebuilds its derived range index from existing cached records, preserving coverage and watermarks. Google list requests pad the exclusive lower bound and filter locally to the exact window. Calendar rendering avoids an invented one-hour duration, and Upcoming Events retains future points.
-
-Validation:
-
-- 752 Rust tests passed: 355 calendar, 45 scheduling, and 352 native cache tests. Another 19 point regressions passed after full workspace SQLx preparation with tests included.
-- 187 focused frontend tests and full web TypeScript/schema/Biome checks passed.
-- Rebuilt-app browser checks passed compact point rendering, single-time details, metadata edits without time writes, call validation before mutations, and existing sharing/revocation/expiry behavior. No JavaScript errors or unexpected failed requests.
-- Actual Worker/WASM/Turso/OPFS browser tests passed point boundaries, preserved timestamps, and duration-to-point replacement. Native reopen tests preserve coverage, freshness, and watermarks.
-- Fable 5.1 reviewed the server contract and confirmed its identified client-cache blocker is closed. Independent backend review found no remaining blocker.
-- Offline API/tool binaries built against the scoped generated SQLx metadata. Canonical web API, tool, docs, and SDK generation completed; only point-event descriptions changed in public contracts.
-- `just check`, SDK typechecking, and SDK endpoint coverage passed. CodeRabbit reviewed the final migration split and reported no new actionable findings; the original thread is resolved. Fresh isolated migrations and 17 focused database regressions passed after that split. All CI checks passed on `6bec322053babe4ce448fe6e38c5e39ba53df417`. Cursor Bugbot is disabled for this repository.
-
-Keep the four server sharing gates and the web flag disabled during deployment. No all-calendar resync or certificate reset is needed. Verify the three affected calendars reconcile and clear their errors after the new worker d
-
-_Truncated; see [the PR](https://github.com/macro-inc/macro/pull/7762)._
+Timed point events can pass provider sync, storage, and cache reads. Detailed views show their instant and availability omits their busy time. User-created events and time edits still require positive duration.
 
 ## How it was found
 
-_not recorded_
+Dev reconciliation after stricter normalization found three imported events with equal start and end times.
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `apps/web/src/features/calendar-team/queries/map.test.ts`
-- `apps/web/src/features/calendar/availability/availability.test.ts`
-- `apps/web/src/features/calendar/components/composer/create-calendar-event-form-controller.test.ts`
-- `apps/web/src/features/calendar/hooks/use-event-editor.test.ts`
-- `apps/web/src/features/calendar/types.test.ts`
-- `apps/web/src/features/meetings/core/next-meeting-badge.test.ts`
-- `apps/web/src/features/meetings/core/upcoming-calendar-events.test.ts`
-- `apps/web/src/lib/graphql-cache/worker/browser-test/calendar-points.browser.e2e.ts`
-- `apps/web/src/lib/graphql-cache/worker/browser-test/calendar-points.html`
-- `apps/web/src/lib/graphql-cache/worker/browser-test/calendar-points.ts`
-- `apps/web/src/lib/graphql-cache/worker/browser-test/playwright.config.ts`
-- `apps/web/src/lib/graphql-cache/worker/browser-test/playwright.production.config.ts`
-- `apps/web/src/lib/graphql-cache/worker/browser-test/vite.config.ts`
-- `apps/web/src/lib/queries/calendar/tests/mutations.test.tsx`
-- `apps/web/tests/calendar-team/README.md`
-- `apps/web/tests/calendar-team/browser.ts`
-- `crates/client/cache-turso/tests/shared_conformance.rs`
-- `crates/client/cache-turso/tests/shared_conformance/calendar_points.rs`
+`crates/calendar_events/src/outbound/google/test/points.rs` and `outbound/pg/test/point_events.rs` cover import and querying. `crates/client/cache-turso/tests/shared_conformance/calendar_points.rs` covers cache behavior, and `apps/web/src/features/calendar/hooks/use-event-editor.test.ts` covers point-event edits.
 
 ## Prior art
 
-_not recorded_
+- [#7741](https://github.com/macro-inc/macro/pull/7741): introduced strict event normalization that rejected the imported point events.

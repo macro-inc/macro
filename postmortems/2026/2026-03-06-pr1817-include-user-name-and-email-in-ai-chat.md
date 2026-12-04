@@ -7,7 +7,7 @@ crates: []
 paths:
   - "js/app/packages/core/component/AI/constant/prompts.ts"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(chat): include user name and email in AI chat instructions
@@ -16,17 +16,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+AI chat could lack the user's name and email address in its system prompt.
 
 ## Root cause
 
-_not recorded_
+`js/app/packages/core/component/AI/constant/prompts.ts` read the name from the legacy permissions response, which used a stale name column. It did not include the address.
 
 ## Fix
 
-- The AI chat system prompt was reading `userInfo().name` from `getLegacyUserPermissions`, which returns the stale `User."name"` column (null for most users)
-- Now fetches `first_name`/`last_name` via `authServiceClient.getUserName()` — the same API the Account settings page uses, which reads from `macro_user_info`
-- Also includes the user's email address in the prompt
+The prompt fetches first and last names with `authServiceClient.getUserName()`, the same source as Account settings. It includes the available name parts and the address from user context.
 
 ## How it was found
 
@@ -34,12 +32,8 @@ _not recorded_
 
 ## Prevention
 
-- [ ] Open AI chat and send a message
-- [ ] Verify the AI knows your first/last name and email address (e.g. ask "what's my name?")
-- [ ] Verify Account settings page still displays name correctly
-
-🤖 Generated with [Claude Code](https://claude.com/claude-code)
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

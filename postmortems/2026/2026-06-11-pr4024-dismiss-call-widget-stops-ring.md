@@ -9,7 +9,7 @@ paths:
   - "js/app/packages/channel/Call/CallStartedNotifier.tsx"
   - "js/app/packages/channel/Call/index.ts"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(calls): dismiss call widget stops ring
@@ -18,15 +18,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Dismissing the active-call widget could leave the call ringing.
 
 ## Root cause
 
-_not recorded_
+The sidebar dismiss handler did not call `stopCallRinger`, and the ringer loop did not track a stop callback for the active sound.
 
 ## Fix
 
-_not recorded_
+Export and call `stopCallRinger` from the sidebar widget. Track the current sound in `CallStartedNotifier.tsx` so stopping the ringer also stops audio already playing.
 
 ## How it was found
 
@@ -34,8 +34,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

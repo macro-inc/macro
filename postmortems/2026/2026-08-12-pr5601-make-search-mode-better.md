@@ -8,7 +8,7 @@ crates:
 paths:
   - "apps/web/src/features/command/Launcher.tsx"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(launcher): make search mode better
@@ -25,7 +25,7 @@ _not recorded_
 
 ## Fix
 
-_not recorded_
+`Launcher.tsx` registers a scoped slash hotkey that toggles search mode even when the input has focus. The launcher also removes its inline Escape handler.
 
 ## How it was found
 
@@ -33,8 +33,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

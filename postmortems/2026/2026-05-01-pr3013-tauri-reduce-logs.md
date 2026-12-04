@@ -7,7 +7,7 @@ crates: []
 paths:
   - "js/app/packages/tauri/src/TauriProvider.tsx"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix[tauri]: reduce logs
@@ -16,15 +16,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+The native app emitted repeated bundle-update log entries while a download was in progress.
 
 ## Root cause
 
-_not recorded_
+`TauriProvider.tsx` logged every bundle-update event without checking for repeated download status.
 
 ## Fix
 
-_not recorded_
+Log only the first `Downloading` event in each sequence. Log other statuses and clear the flag so the next download is reported.
 
 ## How it was found
 
@@ -32,8 +32,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

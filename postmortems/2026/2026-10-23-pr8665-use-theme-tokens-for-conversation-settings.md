@@ -10,7 +10,7 @@ paths:
   - "apps/web/src/features/agents-view/agents-view.css"
   - "docs/agent-guide/ai-chat.md"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(agents): use theme tokens for conversation settings
@@ -19,16 +19,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+The conversation settings drawer and Chat/Code toggle could retain fixed neutral colors when the theme changed.
 
 ## Root cause
 
-Conversation settings kept fixed neutral backgrounds when switching themes. The drawer also needs a subtle tint so its lower lip stays visible against the page.
+`Tabs.tsx` hard-coded colors for light and dark tracks, and the drawer styles used separate background color rules.
 
 ## Fix
 
-- Use theme tokens for the composer drawer, Chat/Code track, and selected segment.
-- Preserve the lower-lip contrast and document verification with colored light and dark themes.
+`Tabs.tsx` and `agents-view.css` use theme-derived colors for the drawer, track, and selected segment. The drawer retains a tint to distinguish its lower edge.
 
 ## How it was found
 
@@ -36,8 +35,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+`docs/agent-guide/ai-chat.md` records how the controls should appear in colored themes.
 
 ## Prior art
 
-_not recorded_
+None found.

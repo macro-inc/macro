@@ -27,7 +27,7 @@ paths:
   - "packages/collaboration/src/websocket/platform/tauri-websocket.test.ts"
   - "packages/collaboration/src/websocket/platform/tauri-websocket.ts"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(ios): recover socket failures and diagnose webview reloads
@@ -36,43 +36,24 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+A native websocket read error could prevent reconnection. A failing draft write could reject before rollback finished and lose its original error.
 
 ## Root cause
 
-Native WebSocket read errors arrive as strings, but the wrapper treated every
-message as an object and threw before notifying its reconnecting caller. Email
-draft request failures also rejected before IndexedDB rollback completed,
-discarding the underlying storage error.
-
-Both defects reproduce independently of the reported Calendar reload. The cause
-of that full reload remains unconfirmed; this PR adds evidence to distinguish
-future reloads. The scrolling/mention fix already merged in #8329 is excluded.
+The socket wrapper expected an object even when native delivery passed an error string. The IndexedDB draft store rejected immediately when execution failed.
 
 ## Fix
 
-Native read/send failures close the wrapper once with code 1006, allowing the
-existing reconnect path to recover. Draft transactions reject after abort
-completes, preserving the original error without replaying a started transaction.
-
-Launch-scoped native counters survive replacement of the WebView. Each frontend
-startup reports the native launch ID, loaded bundle build, WebContent termination
-history where supported, and updater reload dispatch history. Existing native
-reload behavior is preserved.
+The native wrapper handles read and send errors as one abnormal close so existing reconnection can run. `local-draft-store.ts` waits for abort before rejecting with the underlying error. Native lifecycle counters report WebView starts and reload dispatches.
 
 ## How it was found
 
-_not recorded_
+The two defects were reproduced independently during a reported reload investigation.
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `apps/web/src/lib/queries/email/local-draft-store.test.ts`
-- `apps/web/src/observability/browser.test.ts`
-- `apps/web/src/observability/native-lifecycle.test.ts`
-- `packages/collaboration/src/websocket/platform/tauri-websocket.test.ts`
+`packages/collaboration/src/websocket/platform/tauri-websocket.test.ts` and `queries/email/local-draft-store.test.ts` cover transport errors and rollback.
 
 ## Prior art
 
-_not recorded_
+None found.

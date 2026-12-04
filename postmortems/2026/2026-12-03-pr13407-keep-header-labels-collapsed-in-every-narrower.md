@@ -14,7 +14,7 @@ paths:
   - "apps/web/src/features/calendar/AGENTS.md"
   - "docs/agent-guide/calendar.md"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(calendar): keep header labels collapsed in every narrower pane
@@ -23,26 +23,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Calendar header labels could return as the pane got narrower after they had already collapsed.
 
 ## Root cause
 
-The desktop Calendar header collapses its labels by measuring its own controls, but its gaps shrank from 8px to 4px at a fixed width: a container query that applied below a 440px pane. That rule ran outside the collapse, so a label the collapse had dropped just above 440px came back just below it:
-
-- With the sidebar closed and Search on, Today showed the date number at 440–450px (Week) and 440–455px (Month), and its label again at 439px.
-- The Day view showed "Sep" at 440–456px and "Sep 2026" again at 432–439px (sidebar open with Search on, or sidebar closed with Search off).
-
-It switched once at the boundary, not in a loop. The header looked like it had more room in a narrower pane than in a wider one.
+The header used measured collapse for its labels but independently reduced control gaps at 440 px. The gap reduction made previously hidden labels fit again.
 
 ## Fix
 
-The tighter gaps are now a step of the same collapse, taken after the title shortens ("September 2026" to "Sep 2026") and before it drops its year:
-
-```
-Search → view tabs → New → short title → 4px gaps → no year → Today's date
-```
-
-Each step's layout no longer depends on the pane's width, so the collapse drops each label at one width and keeps it dropped in every narrower pane. The loading skeleton takes the same steps in the same order.
+`Header.tsx` makes tighter gaps one of the measured collapse steps. `CalendarMainSkeleton.tsx` applies the same sequence while loading.
 
 ## How it was found
 
@@ -50,11 +39,8 @@ _not recorded_
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `apps/web/src/features/calendar-view/browser-test/header/header.browser.e2e.ts`
-- `apps/web/src/features/calendar-view/browser-test/header/stubs/calendar-search.tsx`
+`apps/web/src/features/calendar-view/browser-test/header/header.browser.e2e.ts` checks that labels stay collapsed as width decreases.
 
 ## Prior art
 
-_not recorded_
+- [#13091](https://github.com/macro-inc/macro/pull/13091): previously aligned the live header and loading skeleton.

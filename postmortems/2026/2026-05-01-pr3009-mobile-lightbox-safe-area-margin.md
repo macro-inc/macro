@@ -9,7 +9,7 @@ paths:
   - "js/app/packages/channel/Media/MediaViewerDialog.tsx"
   - "js/app/packages/core/component/Lightbox.tsx"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix[mobile]: lightbox safe area margin
@@ -18,15 +18,18 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+The mobile lightbox positioned its content using padding for the device safe area.
 
 ## Root cause
 
-_not recorded_
+`Lightbox` applied safe-area insets as inner padding, and the shared safe-area utility
+did the same.
 
 ## Fix
 
-_not recorded_
+`js/app/packages/core/component/Lightbox.tsx` and `js/app/packages/app/index.css` use
+margins for the safe-area insets. `js/app/packages/channel/Media/MediaViewerDialog.tsx`
+also adds horizontal swipe handling for video navigation.
 
 ## How it was found
 
@@ -34,8 +37,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+- [#2596](https://github.com/macro-inc/macro/pull/2596): Also changes shared image and video viewer control placement.

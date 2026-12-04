@@ -21,7 +21,7 @@ paths:
   - "js/app/packages/service-clients/service-storage/generated/zod.ts"
   - "js/app/packages/service-clients/service-storage/openapi.json"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix: remove isTask
@@ -38,7 +38,9 @@ _not recorded_
 
 ## Fix
 
-_not recorded_
+The chat block's `DocumentMetadata` object in `js/app/packages/block-chat/definition.ts`
+drops `isTask: false`. The storage client schema changes include new generated document
+subtype definitions.
 
 ## How it was found
 
@@ -46,8 +48,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

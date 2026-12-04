@@ -9,7 +9,7 @@ paths:
   - "js/app/packages/app/component/split-layout/layoutManager.ts"
   - "js/app/packages/app/component/split-layout/layoutUtils.ts"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(command): don't show selection mode if not actively viewing list
@@ -18,15 +18,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+The command menu could stay in entity selection mode after the user switched away from the unified-list split.
 
 ## Root cause
 
-_not recorded_
+The selection in `js/app/packages/app/component/command/CommandMenu.tsx` was not tied to the active split's content.
 
 ## Fix
 
-_not recorded_
+Expose the active split in `layoutManager.ts` and use `createIsActiveSplitContentMemo` in the command menu. Clear the entity action selection when the unified list is no longer active.
 
 ## How it was found
 
@@ -34,8 +34,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

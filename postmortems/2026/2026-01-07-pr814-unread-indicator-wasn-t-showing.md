@@ -7,7 +7,7 @@ crates: []
 paths:
   - "js/app/packages/macro-entity/src/components/EntityWithEverything.tsx"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(soup): unread indicator wasn't showing
@@ -16,15 +16,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+The unread indicator could be hidden on entity rows.
 
 ## Root cause
 
-_not recorded_
+`EntityWithEverything.tsx` placed the unread indicator in a container with negative stacking order.
 
 ## Fix
 
-https://github.com/user-attachments/assets/43218a06-c0dd-48fb-8672-91acdd62615f
+Removed the negative stacking order and made the indicator hide on button hover or when the row is highlighted. The checkbox also stops click and mouse-down propagation.
 
 ## How it was found
 
@@ -32,8 +32,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

@@ -7,7 +7,7 @@ crates: []
 paths:
   - "rust/cloud-storage/Cargo.toml"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix: missing uuid feature flag schemars
@@ -16,27 +16,24 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Building or checking `models_search` and `document_storage_service` could fail because `Uuid` did not implement `JsonSchema`.
 
 ## Root cause
 
-_not recorded_
+The `schemars` workspace dependency in `rust/cloud-storage/Cargo.toml` enabled `chrono04` but omitted `uuid1`.
 
 ## Fix
 
-There was some strange workspace dependency resolution going on. When blake and I ran `cargo b` or `cargo c` in `models_search` or `document_storage_service` it would fail due to `JsonSchmea not being implemented for uuid`.
-
-I assume that whatever crates consume `models_search` package have some dependency that adds uuid schemars support. Harmless and safer
-to just add feature to workspace.
+`rust/cloud-storage/Cargo.toml` enables the `uuid1` feature on `schemars`. That exposes the `JsonSchema` implementation for UUID fields.
 
 ## How it was found
 
-_not recorded_
+The error occurred while running Cargo build and check in the two crates.
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

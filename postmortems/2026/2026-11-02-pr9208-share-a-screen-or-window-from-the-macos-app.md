@@ -29,7 +29,7 @@ paths:
   - "flake.nix"
   - "nix/tauri-desktop.nix"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(calls): share a screen or window from the macOS app
@@ -38,32 +38,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Screen sharing in macOS desktop calls did nothing.
 
 ## Root cause
 
-Screen sharing in calls does nothing in the macOS desktop app. The app runs
-Chromium (CEF) in Alloy style. Alloy has no desktop media picker, and the
-CEF Tauri fork deliberately refuses every `getDisplayMedia()` request there,
-so `setScreenShareEnabled(true)` rejects and the failure only reaches the
-console.
+The app's CEF Alloy runtime had no desktop picker for the browser display-media API, so its request rejected.
 
 ## Fix
 
-```
-Screen share click
-  └─ list_screen_capture_sources (CoreGraphics: displays + on-screen windows)
-       ├─ command missing (web, Linux/Windows, older native) → browser picker, as before
-       └─ Macro "Share your screen" picker
-            └─ allow_screen_capture  (arms a one-shot grant, 10 s)
-                 └─ getUserMedia({ chromeMediaSource: 'desktop', chromeMediaSourceId })
-                      └─ CEF media request ─ on_desktop_capture_request → take grant
-                           └─ publishTrack(track, { source: ScreenShare })
-```
-
-A page can't capture the desktop on its own: the fork only grants desktop
-capture when the app's hook says yes, and the hook consumes a grant that's
-armed only after the user picks a source in Macro's picker.
+Add a native screen and window picker with explicit user selection, then publish the selected screen-share track from `CallContext.tsx`. Keep the browser picker when the native integration is unavailable.
 
 ## How it was found
 
@@ -71,11 +54,8 @@ _not recorded_
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `apps/web/src/features/channel/Call/tests/screen-share.test.ts`
-- `apps/web/src/features/channel/Call/tests/screen-source-picker.test.tsx`
+Cover picker and share behavior in `apps/web/src/features/channel/Call/tests/screen-source-picker.test.tsx` and `screen-share.test.ts`.
 
 ## Prior art
 
-_not recorded_
+None found.

@@ -8,7 +8,7 @@ crates:
 paths:
   - "apps/web/src/features/next-soup/soup-view/soup-view.tsx"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(inbox): sometimes preview not open by default
@@ -17,15 +17,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+The new Inbox preview could stay closed on a fresh entry even though its feature flag was enabled.
 
 ## Root cause
 
-_not recorded_
+`SoupView` read the asynchronously resolved flag only during its initial preview-state calculation.
 
 ## Fix
 
-_not recorded_
+`soup-view.tsx` opens the preview once when the flag becomes enabled, provided neither preview state nor a preview entity was persisted. Existing entries restore their stored preview state.
 
 ## How it was found
 
@@ -33,8 +33,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

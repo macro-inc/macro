@@ -7,7 +7,7 @@ crates: []
 paths:
   - "js/app/packages/app/component/UnifiedListView.tsx"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(unified-list): add clear btn to reset view config changes
@@ -16,15 +16,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+The unified list had no control to discard unsaved view configuration changes.
 
 ## Root cause
 
-_not recorded_
+The configuration controls in `UnifiedListView.tsx` compared against `initialConfig` but only exposed a save action.
 
 ## Fix
 
-_not recorded_
+Add a reset handler that restores the saved filters, sort and display settings in one batch. Also synchronize the selected sort when loading a view and update the baseline after saving a default view.
 
 ## How it was found
 
@@ -32,8 +32,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

@@ -13,7 +13,7 @@ paths:
   - "rust/cloud-storage/email_service/src/pubsub/webhook/operations/update_labels.rs"
   - "rust/cloud-storage/email_service/src/pubsub/webhook/operations/upsert_message.rs"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(email-service): Notify search on label updates
@@ -22,19 +22,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Email search could use stale label data after a message's labels changed.
 
 ## Root cause
 
-_not recorded_
+The webhook notified the search index only when inserting new messages. Label updates can arrive through either `UpsertMessage` or `UpdateLabel`.
 
 ## Fix
 
-Originally we were only planning on using email search for content matches, so we only notified search when new messages were added to the database. Now we also include label information in opensearch. So we need to notify search whenever there is a label change to a message.
-
-Sometimes gmail notifies us of label changes through an `UpsertMessage` notification, and sometimes through an `UpdateLabel` notification. We now notify search if either event happens for a message.
-
-Also did some refactoring of upsert message code. Back in the day we were handling multiple email message updates in a single pubsub message. Now we only handle one email message update per message, so the logic can be simplified.
+The webhook's `update_labels.rs` and `upsert_message.rs` call the shared `notify_search` helper after label changes. The upsert path switches to a single-message provider ID lookup and existence check.
 
 ## How it was found
 
@@ -42,8 +38,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

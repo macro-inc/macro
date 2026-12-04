@@ -7,7 +7,7 @@ crates: []
 paths:
   - "js/app/packages/app/component/next-soup/soup-view/filters-bar/soup-view-search-bar.tsx"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(soup): keep search bar focusable when editor collapses to 0 height
@@ -16,24 +16,24 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+An empty-looking entity-list search box could stop receiving focus from clicks.
 
 ## Root cause
 
-_not recorded_
+Lexical could leave a paragraph containing a whitespace span. The `.md-p:empty` rule did not match it, allowing the editable hit area to collapse.
 
 ## Fix
 
-The `.md-p:empty` rule only matches truly empty paragraphs, so when Lexical leaves the soup search editor as `<p><span> </span></p>` (observed in a stuck state) the contenteditable collapses to 0 height and clicks miss it. Forces `min-height: 1.5em` on the contenteditable and `<p>` inside `data-soup-search` so the hit area never collapses.
+`soup-view-search-bar.tsx` gives the contenteditable a minimum height of one line (`1lh`). The search field retains a clickable area when the paragraph collapses.
 
 ## How it was found
 
-_not recorded_
+The PR body records inspecting a stuck editor that contained a whitespace span.
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

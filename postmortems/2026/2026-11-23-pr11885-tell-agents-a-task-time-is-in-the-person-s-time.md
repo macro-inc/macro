@@ -13,7 +13,7 @@ paths:
   - "packages/sdk/src/entities/tasks/namespace.ts"
   - "packages/sdk/src/entities/tasks/task.ts"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(tasks): tell agents a task time is in the person's time zone
@@ -26,11 +26,11 @@ _not recorded_
 
 ## Root cause
 
-_not recorded_
+The task property tool and SDK described timed dates without explicitly tying them to the person's local time.
 
 ## Fix
 
-_not recorded_
+Update `crates/properties/src/inbound/toolset/set_entity_property.rs` and SDK task guidance to use the offset in the agent's current-time context. Tell the agent to state the zone used when the person's zone is unknown.
 
 ## How it was found
 
@@ -38,8 +38,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

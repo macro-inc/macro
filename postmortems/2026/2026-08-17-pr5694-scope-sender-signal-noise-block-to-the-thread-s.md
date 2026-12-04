@@ -13,7 +13,7 @@ paths:
   - "apps/web/src/lib/queries/email/thread.ts"
   - "apps/web/src/lib/service-clients/service-email/client.ts"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(email): scope sender Signal/Noise/Block to the thread's inbox
@@ -22,15 +22,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Marking a sender Signal or Noise or blocking them from a secondary inbox could apply to the primary inbox instead.
 
 ## Root cause
 
-_not recorded_
+Soup actions omitted `X-Email-Link-Id`, so the backend selected the primary inbox. `EmailContext.tsx` likewise omitted it for Signal and Noise actions.
 
 ## Fix
 
-_not recorded_
+The Soup actions and thread provider pass the thread's inbox link into sender actions. `service-email/client.ts` forwards it on filter requests, `thread.ts` reuses it for undo, and the batch action deduplicates by inbox and sender.
 
 ## How it was found
 
@@ -38,10 +38,8 @@ _not recorded_
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `apps/web/src/features/next-soup/actions/make-sender-filter-action.test.ts`
+`apps/web/src/features/next-soup/actions/make-sender-filter-action.test.ts` verifies inbox scoping and distinct filter operations for the same sender in two inboxes.
 
 ## Prior art
 
-_not recorded_
+None found.

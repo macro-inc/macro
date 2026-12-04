@@ -7,7 +7,7 @@ crates: []
 paths:
   - "infra/stacks/opensearch/helpers/scripts/delete_user_entities.ts"
 severity: internal
-source: backfilled
+source: enriched
 ---
 
 # fix(opensearch): Delete from name index in delete_user_entities helper
@@ -16,15 +16,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Running the user-entity cleanup left matching entries in the OpenSearch names index.
 
 ## Root cause
 
-_not recorded_
+`deleteUserData` in `delete_user_entities.ts` deleted from each entity index and skipped the rest of the iteration when that index had no matches. It had no cleanup for `NAMES_INDEX`.
 
 ## Fix
 
-Delete records from name index in `delete_user_entities.ts` for the specified user and entity type when deleting records from those entity types' indices.
+`deleteUserData` now checks the names index for the same user ID and entity type even when the entity index is empty. It deletes matching name entries with a refresh so stale names are removed from the index.
 
 ## How it was found
 
@@ -32,8 +32,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

@@ -9,7 +9,7 @@ paths:
   - "apps/web/src/lib/core/component/LexicalMarkdown/component/decorator/MagicChip/MagicChipPullRequest.test.tsx"
   - "apps/web/src/lib/core/component/LexicalMarkdown/component/decorator/MagicChip/MagicChipPullRequest.tsx"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(magic-chip): open GitHub entities on GitHub
@@ -18,17 +18,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Clicking the Magic Chip pull request row could open the in-app pull request after it synced.
 
 ## Root cause
 
-Clicking the pull request row in a Magic Chip opened the in-app PR block once the PR had synced. It should take you straight to the pull request on GitHub, like PR mentions already do.
+`MagicChipPullRequest` chose an in-app split for a synced entity.
 
 ## Fix
 
-- The chip's PR row is always a link to the PR's GitHub URL. A plain click opens it through `openExternalUrl`, so the desktop and mobile apps hand it to the system browser; modified clicks keep the browser's own link behavior.
-- The Merge button beside it is unchanged.
-- The row carries `internal-link` so an editor's link hover menu doesn't open over the chip, and its `href` is set only for an allowed link scheme.
+Render the row as a validated external link and use `openExternalUrl` on plain clicks. Preserve native link behavior for modified clicks.
 
 ## How it was found
 
@@ -36,10 +34,8 @@ _not recorded_
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `apps/web/src/lib/core/component/LexicalMarkdown/component/decorator/MagicChip/MagicChipPullRequest.test.tsx`
+Updated `MagicChipPullRequest.test.tsx`.
 
 ## Prior art
 
-_not recorded_
+None found.

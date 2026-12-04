@@ -10,7 +10,7 @@ paths:
   - "rust/cloud-storage/model_notifications/src/metadata.rs"
   - "rust/cloud-storage/model_notifications/src/raw.rs"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(notification): fix some deserialization
@@ -19,15 +19,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Some channel notification metadata could not be deserialized.
 
 ## Root cause
 
-_not recorded_
+`metadata.rs` only accepted snake-case enum names for channel visibility, leaving other serialized forms unsupported.
 
 ## Fix
 
-Fix some notification deserialization
+Switch the enum to camel case and add aliases for the legacy spelling variants in `metadata.rs`. Add error instrumentation to notification event parsing and raw notification conversions in `lib.rs` and `raw.rs`.
 
 ## How it was found
 
@@ -35,8 +35,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+- [#836](https://github.com/macro-inc/macro/pull/836): an earlier fix in the notification deserialization code.

@@ -15,7 +15,7 @@ paths:
   - "apps/web/tests/native/fixtures/server.ts"
   - "apps/web/tests/native/runner.ts"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(desktop): restore identity on an offline relaunch
@@ -24,25 +24,30 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Relaunching the desktop app with the API unavailable could leave account-gated views on
+loading skeletons even with cached mail.
 
 ## Root cause
 
-Fixes https://github.com/macro-inc/macro/issues/11053
+User-info query persistence was limited to iOS and Android, so the relaunched desktop
+webview could not restore an identity.
 
 ## Fix
 
-The user-info query was persisted only on iOS and Android, so a desktop reload with the API down had no identity and every account-gated view waited forever on a fetch that could not succeed; it is now persisted and restored in every native (Tauri) app, web unchanged. The native E2E suite gains an offline-reload step, and its fixture answers the startup requests it had fallen behind on.
+`apps/web/src/lib/queries/persistence-scopes.ts` persists user info on every native
+Tauri platform. Desktop views can identify the account and render cached data after an
+offline reload.
 
 ## How it was found
 
-_not recorded_
+The native fixture reloaded offline and timed out waiting for All mail to appear.
 
 ## Prevention
 
-- **Run after the fix (passes):** /home/eric/state/factories/desktop-factory/log/fixes/offline-reload-cache/evidence/after-native-e2e.log: full `native:e2e` passes, including "PASS: offline reload renders mail from the native cache" with no request reaching the API
-- **Checks:** `just check`, `bun run check`, `bun run test -- src/lib/queries/persistence src/lib/queries/auth src/lib/queries/storage/documentLoad` (145 pass, new desktop persistence test included), `bun run native:e2e:fixtures` (46 pass), `bun run native:e2e`. `native:e2e:check` still fails on a type error already on main in `src/lib/core/constant/developmentProxy.ts`, which this change does not touch.
+`apps/web/src/lib/queries/persistence-scopes.desktop.test.ts` asserts desktop user-info
+persistence. `apps/web/tests/native/runner.ts` verifies the offline reload using cached
+mail.
 
 ## Prior art
 
-_not recorded_
+None found.

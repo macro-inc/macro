@@ -7,7 +7,7 @@ crates: []
 paths:
   - "js/app/packages/queries/notification/user-notifications.ts"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(notifications): stop refetching all notifications on mark-as-read
@@ -16,19 +16,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Opening a channel from the sidebar could fetch the full notification list again after marking a message read.
 
 ## Root cause
 
-_not recorded_
+In `js/app/packages/queries/notification/user-notifications.ts`, `notificationsMutationSuccessCallback` used the default active-query refetch behavior when invalidating notification queries.
 
 ## Fix
 
-- `notificationsMutationSuccessCallback` was calling `invalidateQueries` without `refetchType`, which defaults to `'active'` — triggering an immediate `GET /user_notifications?limit=500` every time a notification mutation succeeds
-- Opening a channel from the sidebar mounts `MarkMessageNotifications`, which calls `markAsRead` → triggers the seen mutation → success callback refetches all 500 notifications
-- Added `refetchType: 'none'` so the invalidation marks cached data as stale without an immediate refetch — the optimistic update in `onMutate` already applies the correct cache state
-
-🤖 Generated with [Claude Code](https://claude.com/claude-code)
+Set `refetchType` to `none` for the invalidation. The optimistic mutation continues to update the read state immediately.
 
 ## How it was found
 
@@ -36,8 +32,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

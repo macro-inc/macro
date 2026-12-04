@@ -11,7 +11,7 @@ paths:
   - "rust/cloud-storage/prompt/src/lib.rs"
   - "rust/cloud-storage/prompt/src/mentions.rs"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(mcp): surface Macro mention and citation rules to MCP clients
@@ -24,11 +24,11 @@ _not recorded_
 
 ## Root cause
 
-_not recorded_
+The MCP service's instruction string omitted the shared mention and citation rules.
 
 ## Fix
 
-_not recorded_
+Compose `MCP_INSTRUCTIONS` from the shared prompt sections and append them in `mcp_service/src/tool_service.rs`. Update the mention example in `prompt/src/mentions.rs` to use valid JSON quoting.
 
 ## How it was found
 
@@ -36,8 +36,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+- [#4124](https://github.com/macro-inc/macro/pull/4124): Added the channel-message mention syntax in the shared prompt now used by MCP.

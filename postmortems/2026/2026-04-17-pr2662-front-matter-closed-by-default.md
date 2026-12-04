@@ -7,7 +7,7 @@ crates: []
 paths:
   - "js/app/packages/block-md/component/FrontMatterProperties.tsx"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(md): front matter closed by default
@@ -16,15 +16,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Markdown document front matter opened by default on desktop.
 
 ## Root cause
 
-_not recorded_
+In `block-md/component/FrontMatterProperties.tsx`, the fallback used `!isMobile()` for every entity type when no preference was set.
 
 ## Fix
 
-_not recorded_
+Keep explicit preferences and default to closed for documents. Preserve the desktop-open default for tasks.
 
 ## How it was found
 
@@ -32,8 +32,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

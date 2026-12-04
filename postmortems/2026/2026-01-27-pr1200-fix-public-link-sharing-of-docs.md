@@ -32,7 +32,7 @@ paths:
   - "rust/cloud-storage/model/Cargo.toml"
   - "rust/cloud-storage/model_user/src/axum_extractor.rs"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(permissions): fix public link sharing of docs
@@ -41,20 +41,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Signed-out visitors could not open publicly shared documents.
 
 ## Root cause
 
-_not recorded_
+The backend extractors and permission checks did not account for anonymous access. `Soup.tsx` redirected signed-out viewers away even with a document open, and `ShareButton.tsx` built links from item types that were invalid block routes.
 
 ## Fix
 
-Fixes ability to view publicly shared documents as an unauthenticated user.
-
-
-- User Extractors, and permissions checks weren't accoiunting for unauthenticated user
-- Soup was doing a very aggresive redirect on unauthenticated. Prevented if the user also has a document split open
-- The ShareMenu menu was using the itemType instead of the BlockName | BlockAlias to construct the share link which would result in a `/app/document/<id>` which is not a valid block
+Allow anonymous access in the public permission paths under `rust/cloud-storage/macro_db_client/src/share_permission/access_level/`. Keep the route open when Soup detects a document split, and build the share link from the block name or alias in `ShareButton.tsx`.
 
 ## How it was found
 
@@ -62,8 +57,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

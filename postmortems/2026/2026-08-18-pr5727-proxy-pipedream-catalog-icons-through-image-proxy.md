@@ -10,7 +10,7 @@ paths:
   - "apps/web/src/lib/core/email/proxy-email-images.ts"
   - "apps/web/src/lib/core/util/imageProxy.ts"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(integrations): proxy pipedream catalog icons through image proxy
@@ -19,15 +19,18 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Integration catalog icons could be blank when served from an external host.
 
 ## Root cause
 
-_not recorded_
+The app's `require-corp` embedder policy blocked cross-origin images from hosts without
+the required response headers.
 
 ## Fix
 
-Route Pipedream catalog icon URLs through the image proxy service so they render under the app's COEP (require-corp) policy instead of being blocked as cross-origin resources.
+`apps/web/src/features/settings/PipedreamIntegrations.tsx` passes icon URLs through
+`proxyImageUrl` in `apps/web/src/lib/core/util/imageProxy.ts`. The email image rewriter
+uses the same helper for external images.
 
 ## How it was found
 
@@ -35,8 +38,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

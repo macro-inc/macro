@@ -14,7 +14,7 @@ paths:
   - "apps/web/src/components/app/sidebar-next/sidebar-rail.tsx"
   - "docs/agent-guide/navigation.md"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(desktop): move rail apps that don't fit into More
@@ -23,25 +23,24 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+In short desktop windows, the sidebar rail could cut a navigation icon in half and hide apps below it.
 
 ## Root cause
 
-Fixes Desktop Factory issue df-25: Sidebar rail cuts a nav icon in half at window heights under about 800px, with no scrollbar or overflow cue
+`sidebar-rail.tsx` put the buttons in a clipped scroll area with hidden scrollbars, and More listed only apps hidden by preference.
 
 ## Fix
 
-The rail's nav was a scroll container with hidden scrollbars, so short windows clipped one app button to a live sliver and hid the rest; More listed only apps hidden in preferences. The rail now measures its free height, renders only the whole buttons that fit, and lists the rest first in More in rail order (like hidden apps, they show no unread dot or active state there).
+`rail-fit.ts` calculates which whole buttons fit in the measured rail height. `more-menu.tsx` lists overflowed apps ahead of the preference-hidden ones in rail order.
 
 ## How it was found
 
-_not recorded_
+A native fixture reproduced clipped buttons at heights from 600 to 750 pixels.
 
 ## Prevention
 
-- **Run after the fix (passes):** `/home/eric/state/factories/desktop-factory/log/fixes/df-25/evidence/after.log`: at every height from 1000 down to 600 and back to 900, the rail shows only whole buttons and every app is on the rail or in More (RAIL RESULT: PASS).
-- **Checks:** `just check`, `bun run test src/components/app/sidebar-next` (54 tests, including the new `rail-fit.test.ts`), `bun run type-check`
+`apps/web/src/components/app/sidebar-next/rail-fit.test.ts` adds rail capacity coverage.
 
 ## Prior art
 
-_not recorded_
+None found.

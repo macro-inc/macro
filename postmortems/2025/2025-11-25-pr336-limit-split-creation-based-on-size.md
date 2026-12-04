@@ -12,7 +12,7 @@ paths:
   - "js/app/packages/core/component/Resize/Resize.tsx"
   - "js/app/packages/macro-entity/src/components/EntityWithEverything.tsx"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(splits): limit split creation based on size
@@ -21,15 +21,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+The dock and the Create New Split keyboard shortcut could open another split even when there was insufficient layout space.
 
 ## Root cause
 
-_not recorded_
+`Dock.tsx` and `SplitLayout.tsx` called `createNewSplit` directly and the split manager had no access to the resize zone's `canFit` check.
 
 ## Fix
 
-_not recorded_
+Have `Resize.Zone` expose its context via `captureResizeCtx` and store it in the split manager in `layoutManager.ts`. The dock action and keyboard shortcut now check that a split with a minimum size of `400` fits when the resize context is available.
 
 ## How it was found
 
@@ -37,8 +37,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

@@ -18,7 +18,7 @@ paths:
   - "tooling/xtask/crates/xtask_workflows/src/workflows/steps.rs"
   - "tooling/xtask/crates/xtask_workflows/src/workflows/steps/test.rs"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # Fix macrod releases and add Hermes setup guide
@@ -27,19 +27,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+A failed platform build could prevent successful agent daemon artifacts from being published.
 
 ## Root cause
 
-_not recorded_
+The release workflow tied publishing to the platform build matrix's overall success.
 
 ## Fix
 
-- isolate Linux macrod builds in a minimal Nix shell and use the existing binary cache
-- publish successful platform artifacts even if another target fails
-- add a hosted, harness-agnostic ACP agent guide with macrod configuration and Cloudflare tunnel setup
-- link the coding-agent bot creation UI directly to the hosted guide
-- organize GitHub under Connections and self-hosted Agents under Integrations
+`build_agent_daemon_on_tag.yml` publishes artifacts from successful builds and uses the Linux build cache. The Linux build selects a minimal Nix shell, and the bot setup UI links to the new self-hosting guide.
 
 ## How it was found
 
@@ -47,14 +43,8 @@ _not recorded_
 
 ## Prevention
 
-- `cargo test -p xtask_workflows`
-- `cargo x workflows --check`
-- `nix develop .#agent-daemon` tool availability check
-- `bunx biome check src/features/channel/Bots/BotAgentSection.tsx`
-- `mint broken-links` reached the docs tree; currently blocked by pre-existing parse errors in generated MCP pages
-
-Full web typechecking is currently blocked by pre-existing missing `effect` and `@pierre/diffs` modules.
+Workflow tests under `tooling/xtask/crates/xtask_workflows/src/workflows` cover agent daemon publishing and shell setup.
 
 ## Prior art
 
-_not recorded_
+None found.

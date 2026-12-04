@@ -12,7 +12,7 @@ paths:
   - "apps/web/src/features/entity/utils/filter.test.ts"
   - "apps/web/src/features/entity/utils/filter.ts"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(dynamic-ui): wrap soup list notifications as accessors
@@ -21,30 +21,24 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+An agent dashboard with a list could show “Failed to render view” while the text reply still appeared.
 
 ## Root cause
 
-_not recorded_
+Dynamic UI rows received notification arrays from GraphQL, but the unread check called `entity.notifications` as a function. The list passed an asserted type without adapting the value.
 
 ## Fix
 
-- Wrap agent-list rows with `withEntityNotifications`, same as the other soup lists.
-- Read notification arrays or accessors in `unreadFilterFn`, without touching notifications on mailbox-unread emails (Home unread scan).
+Wrap list widget entities with `withEntityNotifications` in `features/dynamic-ui/widgets/List.tsx`. Update `unreadFilterFn` to accept arrays and accessors, and keep its early return for mailbox-unread email.
 
 ## How it was found
 
-_not recorded_
+Web app logs recorded TypeErrors calling `notifications` on the dynamic UI surface.
 
 ## Prevention
 
-Array unread for documents and email reminders; unread emails still skip the accessor; list widget wrap produces a function.
-
-`just check` and `bun run type-check` passed locally, plus the home-unread and filter suites.
-
-
-<div><a href="https://cursor.com/agents/bc-5a7566e8-b14a-49b4-8206-4f11a5eeedca?cursor_ref=pr_footer&cursor_cta=open_in_web"><picture><source media="(prefers-color-scheme: dark)" srcset="https://cursor.com/assets/images/open-in-web-dark.png"><source media="(prefers-color-scheme: light)" srcset="https://cursor.com/assets/images/open-in-web-light.png"></picture></a>&nbsp;<a href="https://cursor.com/background-agent?bcId=bc-5a7566e8-b14a-49b4-8206-4f11a5eeedca&cursor_ref=pr_footer&cursor_cta=open_in_cursor"><picture><source media="(prefers-color-scheme: dark)" srcset="https://cursor.com/assets/images/open-in-cursor-dark.png"><source media="(prefers-color-scheme: light)" srcset="https://cursor.com/assets/images/open-in-cursor-light.png"></picture></a>&nbsp;</div>
+Add widget adaptation and unread filter coverage in `List.test.tsx`, `features/entity/tests/filter.test.ts`, and `features/entity/utils/filter.test.ts`.
 
 ## Prior art
 
-_not recorded_
+None found.

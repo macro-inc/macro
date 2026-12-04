@@ -7,7 +7,7 @@ crates: []
 paths:
   - "js/app/packages/app/component/next-soup/soup-view/soup-view.tsx"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(soup): active tab not restored
@@ -16,7 +16,7 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Soup could lose the active tab when restoring a saved view.
 
 ## Root cause
 
@@ -24,7 +24,7 @@ _not recorded_
 
 ## Fix
 
-Also, moves most/all of the persisted state restore to live next to the initialize call
+Read the persisted tab, grouping, and collapsed groups in `SoupView`. Restore that state in the same batch as `soupView.initialize` in `soup-view.tsx`.
 
 ## How it was found
 
@@ -32,8 +32,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+- [#1415](https://github.com/macro-inc/macro/pull/1415): It added state restoration in the same view.

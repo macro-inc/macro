@@ -9,7 +9,7 @@ paths:
   - "crates/agent/src/model/gemini.rs"
   - "crates/agent/src/model/gemini/test.rs"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(agent): stop Gemini turns hanging on unrecognized thinking config
@@ -18,22 +18,15 @@ source: backfilled
 
 ## Symptom
 
-Gemini agent turns sit silent until the idle timeout. Thinking config was sent as `generation_config` / `thinking_config` / `include_thoughts`. rig deserializes additional params into `AdditionalParameters` with camelCase names, so those keys never became `generationConfig`.
-
-Two things follow from that miss:
-
-- `includeThoughts` never reaches the API, so Gemini 3's default thinking produces no streamed summaries.
-- rig only copies `max_tokens` onto `maxOutputTokens` when `generationConfig` parsed, so the request also has no output cap.
-
-The model thinks with nothing to show and no limit. The turn looks stuck.
+A Gemini turn could stay silent until the idle timeout.
 
 ## Root cause
 
-_not recorded_
+`thinking_params` emitted snake-case keys that Rig did not deserialize as generation configuration. The request lost both streamed thought summaries and its output cap.
 
 ## Fix
 
-Send the camelCase keys rig actually reads. The unit test parses the params through rig's `AdditionalParameters` and checks that `includeThoughts` lands on `generationConfig` with no leftover unknown fields.
+`gemini.rs` emits the camel-case keys accepted by `AdditionalParameters`. Rig can forward the thought setting and copy the output limit.
 
 ## How it was found
 
@@ -41,13 +34,8 @@ _not recorded_
 
 ## Prevention
 
-- [x] `SQLX_OFFLINE=true cargo test -p agent --lib` (156 tests)
-- [x] `just check`
-
-
-
-<div><a href="https://cursor.com/agents/bc-9b7206b3-c9c9-42d2-900d-e1bed5ffb1fb?cursor_ref=pr_footer&cursor_cta=open_in_web"><picture><source media="(prefers-color-scheme: dark)" srcset="https://cursor.com/assets/images/open-in-web-dark.png"><source media="(prefers-color-scheme: light)" srcset="https://cursor.com/assets/images/open-in-web-light.png"></picture></a>&nbsp;<a href="https://cursor.com/background-agent?bcId=bc-9b7206b3-c9c9-42d2-900d-e1bed5ffb1fb&cursor_ref=pr_footer&cursor_cta=open_in_cursor"><picture><source media="(prefers-color-scheme: dark)" srcset="https://cursor.com/assets/images/open-in-cursor-dark.png"><source media="(prefers-color-scheme: light)" srcset="https://cursor.com/assets/images/open-in-cursor-light.png"></picture></a>&nbsp;</div>
+`thinking_params_ask_for_thought_summaries` in `crates/agent/src/model/gemini/test.rs` checks deserialization through Rig and rejects unexpected leftover keys.
 
 ## Prior art
 
-_not recorded_
+None found.

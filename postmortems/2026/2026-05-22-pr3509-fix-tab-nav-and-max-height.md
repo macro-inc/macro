@@ -13,7 +13,7 @@ paths:
   - "js/app/packages/core/component/UserIcon.tsx"
   - "js/app/packages/property/src/core/Root.tsx"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(task-compose): fix tab nav and max height
@@ -22,15 +22,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Tabbing from the task editor could land on the wrong control when the editor was absent from the tabbable list.
 
 ## Root cause
 
-_not recorded_
+`ComposeTask.tsx` used relative index arithmetic even when the lookup returned a negative index.
 
 ## Fix
 
-_not recorded_
+The tab handler uses the list's first or last item as the fallback, based on direction. `PopoverSplitRenderer.tsx` also caps content at `75vh` and offsets the popup for the virtual keyboard.
 
 ## How it was found
 
@@ -38,8 +38,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

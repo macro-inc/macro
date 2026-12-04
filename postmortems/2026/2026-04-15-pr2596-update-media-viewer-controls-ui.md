@@ -8,7 +8,7 @@ paths:
   - "js/app/packages/channel/Media/MediaViewerDialog.tsx"
   - "js/app/packages/core/component/Lightbox.tsx"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(channels): update media viewer controls ui
@@ -17,15 +17,20 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Image and video viewers placed controls differently, hid navigation at the ends, and the
+video dialog did not close when clicked outside the video.
 
 ## Root cause
 
-_not recorded_
+The video dialog content filled the viewport, and the viewers tied navigation visibility
+to adjacent media or pointer activity.
 
 ## Fix
 
-This PR updates the controls, toolbar, and index of the media viewer to be in the same position for both videos and images. This also makes it so that you can click on the outside of the video when opened in the dialog to close it. The previous/next buttons are also stable and not removed, they just get disabled.
+`js/app/packages/channel/Media/MediaViewerDialog.tsx` and
+`js/app/packages/core/component/Lightbox.tsx` align toolbar, index, and navigation
+placement. They keep navigation buttons mounted and disable unavailable actions.
+Removing full-viewport dialog content lets outside clicks dismiss the video.
 
 ## How it was found
 
@@ -33,8 +38,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

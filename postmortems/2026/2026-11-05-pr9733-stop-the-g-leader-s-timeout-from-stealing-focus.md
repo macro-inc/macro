@@ -12,7 +12,7 @@ paths:
   - "apps/web/src/components/app/sidebar-next/list-nav.test.tsx"
   - "apps/web/src/components/app/sidebar-next/list-nav.tsx"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(hotkeys): stop the g leader's timeout from stealing focus
@@ -21,32 +21,24 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Typing quickly after a G navigation shortcut could blur the destination composer and trigger global hotkeys instead.
 
 ## Root cause
 
-Pressing `g` schedules a reset two seconds later. That reset leaves the GoTo scope, and leaving it focuses the nearest hotkey scope element. A destination key cancelled the reset only after the key hints had appeared (200 ms). So a fast `g a` left it armed. Two seconds later it refocused the split and blurred the Agents composer the user was already typing in. The rest of the typing then ran global hotkeys; in the repro it opened Search.
+The two-second leader reset remained armed when the destination fired before the 200 ms hint delay. Leaving the scope on timeout then focused the split.
 
 ## Fix
 
-- Moved the `g` leader (its timers, interceptor and reset) out of `GoToHotkeys` into `useGoToLeader` (`app-sidebar/go-to-leader.ts`).
-- When a destination fires, `leave()` now cancels both pending timers, whether or not the hints were showing yet.
-- The timeout now leaves the scope only if the GoTo scope is still active. A view's own letters (Email's `g s`) can't refocus anything either.
-- Tests drive real key events through the hotkey root. A fast `g a` followed by a late composer focus keeps focus past the timeout; the hints-shown path keeps it too; and a lone `g` still leaves the scope.
-
-Phone: unchanged. The `g` leader is keyboard-only, and nothing on touch changed.
+`go-to-leader.ts` owns the timers and cancels both when a destination fires. A completed shortcut cannot later run the reset that would steal focus.
 
 ## How it was found
 
-_not recorded_
+The reproduction used a fast G then A and typing in the Agents composer before the reset fired.
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `apps/web/src/components/app/app-sidebar/go-to-leader.test.tsx`
-- `apps/web/src/components/app/sidebar-next/list-nav.test.tsx`
+`apps/web/src/components/app/app-sidebar/go-to-leader.test.tsx` and `apps/web/src/components/app/sidebar-next/list-nav.test.tsx` cover leader and navigation behavior.
 
 ## Prior art
 
-_not recorded_
+None found.

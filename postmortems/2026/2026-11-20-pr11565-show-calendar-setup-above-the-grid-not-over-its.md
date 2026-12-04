@@ -14,7 +14,7 @@ paths:
   - "docs/agent-guide/calendar.md"
   - "docs/agent-guide/toasts.md"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(calendar): show calendar setup above the grid, not over its events
@@ -23,19 +23,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+A calendar setup pill could cover visible events in the grid, especially when raised above desktop toasts.
 
 ## Root cause
 
-A user without a working calendar of their own whose grid still shows events (a teammate's out-of-office, or a calendar shared with them) got the calendar setup prompt as a floating pill pinned to the bottom right of the grid. It also rises above any open desktop toast, so it often lands mid-grid, over events in the last columns.
+The setup UI used an absolute bottom-right pill in the populated grid state.
 
 ## Fix
 
-- In that state the prompt is now a banner in the calendar's flow, with the same title, description and action as the empty-grid prompt. It sits above the grid on desktop and tablets, and below it on phones, where `RangeUnavailableBanner` already goes. The grid gives up the banner's height instead of being covered.
-- The empty-grid overlay is unchanged, and the sync-error box no longer offsets itself to clear the pill.
-- `SetupStatus` keeps the overlay and the sync errors; the new `SetupBanner` renders the banner; both read one `useCalendarSetup`.
-- The tests render both where the calendar view does and check which one shows the prompt.
-- Docs: the calendar and toast agent guides.
+Render the setup prompt in the calendar layout through `SetupBanner` and `Workspace.tsx`. Place it above the grid on desktop and tablet and below on phones, while keeping the overlay for an empty grid.
 
 ## How it was found
 
@@ -43,11 +39,9 @@ _not recorded_
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `apps/web/src/features/calendar-view/components/SetupStatus.test.tsx`
-- `apps/web/src/lib/core/component/Toast/ToastRegion.test.tsx`
+Update `apps/web/src/features/calendar-view/components/SetupStatus.test.tsx` and the toast region tests for the replacement banner.
 
 ## Prior art
 
-_not recorded_
+- [#11479](https://github.com/macro-inc/macro/pull/11479): It added the inset that raised the previous pill above desktop toasts.
+- [#8692](https://github.com/macro-inc/macro/pull/8692): It distinguished setup for the viewer's own inboxes.

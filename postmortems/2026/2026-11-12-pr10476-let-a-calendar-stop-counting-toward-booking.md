@@ -61,7 +61,7 @@ paths:
   - "packages/sdk/specs/calendar.json"
   - "packages/sdk/src/entities/calendar/calendar.ts"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(calendar): let a calendar stop counting toward booking availability
@@ -70,19 +70,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Booking pages could count events on calendars the host wanted to exclude from availability.
 
 ## Root cause
 
-_not recorded_
+Booking queries ignored per-calendar availability preferences, and the setting was available only through team settings behind a flag.
 
 ## Fix
 
-- **One setting, one default.** `calendar_availability_preferences` still stores explicit choices only. Every SQL reader now defaults an unset calendar to "counts" (`COALESCE(preference.contributes_to_availability, true)`), which is what booking links have always done. The visible switch shows that one effective value, so it cannot disagree with any surface. A `VisibleCalendar` listing that omits the field now reads as counting.
-- **Booking honors it.** `MacroCalendars::busy` (public slots, reschedule slots, and the agent and form booking tools) skips an occurrence unless a calendar holding it counts. One counting copy is enough. A copy on a calendar the host's listing does not know counts on its own, as does an event that names no calendar, so missing information never frees time. The host's calendars are read in process through the occurrence service, not through the calendar service's HTTP listing. A host on an older build could otherwise answer with the old default during a rolling deploy and free busy time.
-- **Meetings the user is in still count**, on any calendar, through one shared rule (`labels::attends_meeting`) used by booking and team availability: the user is invited as a guest, or organizes the meeting with other guests on a copy they can change, and has not declined it. A solo entry that lists the inbox as organizer (Macro writes one on a primary calendar) is not a meeting. Neither is the mailbox organizer row Microsoft Graph puts on every event of a read-only calendar, nor a snapshot (a copy of a channel-shared event added to a calendar, whose guest row is that calendar). Before this change, team availability counted both, so turning such a calendar off did nothing.
-- **Control.** Each row under Settings → Calendar → Connected calendars gets a **Busy** switch to the right of its color dot. Its accessible name is `<calendar> counts as busy`. It follows the settings precedent: a checkbox is browser-local visibility, a `ToggleSwitch` is a saved setting (as with Next meeting countdown). The visible label and the different control keep it apart from the visibility checkbox on the same row. The switch appears once the setting loads and saves optimistically. A failed save rolls back only that calendar and shows a toast. Loaded values stay on screen through a refetch error. The query waits for confirmed authentication. On touch devices the switch has a 44 px target. The footnote now explains Busy instead of saying hiding never affects booking. The team settings' "Calendars that count as busy" list is removed, so there is one control per calendar.
-- **Phone.** Phones reach the same rows from the mobile Settings sheet's Calendar page. The calendar view's own phone settings sheet still lists accounts, not calendars. That sheet is a display menu like the desktop sidebar, which has no availability control either, so it is unchanged here.
+`calendar_scheduling/src/outbound/macro_services.rs` applies availability preferences to booking. Calendar SQL readers share the default that an unset calendar counts, and `connected-calendars.tsx` exposes a Busy switch for each calendar.
 
 ## How it was found
 
@@ -90,18 +86,8 @@ _not recorded_
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `apps/web/src/features/calendar-team/core/availability.test.ts`
-- `apps/web/src/features/calendar/calendar-settings.test.tsx`
-- `apps/web/src/features/calendar/components/connected-calendars.test.tsx`
-- `apps/web/src/features/scheduling/browser-test/calendars.tsx`
-- `apps/web/src/lib/queries/calendar/tests/availability.test.tsx`
-- `apps/web/src/lib/queries/calendar/tests/team-cache.test.ts`
-- `apps/web/src/lib/queries/calendar/tests/team.test.tsx`
-- `apps/web/tests/calendar-team/README.md`
-- `apps/web/tests/calendar-team/browser.ts`
+`crates/calendar_scheduling/src/outbound/macro_services/test.rs` covers booking availability. Calendar event model and team availability tests plus `connected-calendars.test.tsx` cover the shared preference.
 
 ## Prior art
 
-_not recorded_
+None found.

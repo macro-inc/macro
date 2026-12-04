@@ -8,7 +8,7 @@ paths:
   - "js/app/packages/block-email/component/BaseInput.tsx"
   - "js/app/packages/block-email/component/compose/Compose.tsx"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(email): prevent duplicate Sent with Macro watermarks on failed validation
@@ -17,17 +17,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+An email could include multiple sent-with watermarks after earlier send attempts failed validation.
 
 ## Root cause
 
-_not recorded_
+`Compose.tsx` and `BaseInput.tsx` appended a Lexical watermark before validation. An early return could bypass cleanup, leaving a node that accumulated on retries.
 
 ## Fix
 
-- Moves watermark (`-- Sent with Macro`) insertion to after all validation checks in both `Compose.tsx` (new email) and `BaseInput.tsx` (thread reply)
-- Previously, the watermark was appended to the Lexical editor tree *before* validation. If validation failed (e.g. missing subject/recipients), the early return skipped the cleanup call, leaving an orphaned `WatermarkNode` in the editor. Each subsequent send attempt would append another watermark, resulting in duplicate signatures in the sent email.
-- Now the watermark is only inserted once we're committed to sending, and the `!prepared` fallback path also calls `cleanupWatermark()` as a safety net.
+Append the watermark after validation in the compose and reply send handlers. Call `cleanupWatermark` when the reply body cannot be prepared.
 
 ## How it was found
 
@@ -35,8 +33,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

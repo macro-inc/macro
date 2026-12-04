@@ -7,7 +7,7 @@ crates: []
 paths:
   - "infra/stacks/website/index.ts"
 severity: internal
-source: backfilled
+source: enriched
 ---
 
 # fix(website): allow same-origin framing so the homepage can embed /demo
@@ -16,29 +16,24 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+The homepage's embedded demo appeared as a broken frame in dev.
 
 ## Root cause
 
-_not recorded_
+The website CloudFront policy used `X-Frame-Options: DENY` and `frame-ancestors 'none'`, blocking its own iframe.
 
 ## Fix
 
-_not recorded_
+`infra/stacks/website/index.ts` allows same-origin framing with both headers. Cross-origin framing remains blocked.
 
 ## How it was found
 
-_not recorded_
+The browser reported a `frame-ancestors` policy violation.
 
 ## Prevention
 
-- **`pulumi preview --stack macro-inc/dev`:** an in-place update to the `ResponseHeadersPolicy` (only `frameOption` and `contentSecurityPolicy` change), plus the usual 6 upload/invalidation commands.
-- **Ran the workflow from this branch against dev:** [run 36932359445](https://github.com/macro-inc/macro/actions/runs/36932359445). `https://dev.macro.com/demo` now returns `x-frame-options: SAMEORIGIN` and `content-security-policy: frame-ancestors 'self'`.
-- **Headless Chromium on `https://dev.macro.com/`:** the `/demo?embedded=true` frame loads and renders the sample workspace (Home, email thread, sidebar), with no framing errors in the console.
-- `infra`: `biome ci --error-on-warnings` and `tsc` pass.
-
-Prod picks this up with the next release, or a manual **Deploy Website** run.
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+- [#7327](https://github.com/macro-inc/macro/pull/7327): carried the website header policy into the homepage deployment.

@@ -8,7 +8,7 @@ crates:
 paths:
   - "apps/web/src/features/settings/Account.tsx"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix: give mobile Log out and Danger zone proper settings panels
@@ -17,21 +17,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+The mobile Account page showed Log out and Delete account as bare buttons without normal settings row styling.
 
 ## Root cause
 
-_not recorded_
+`Account` rendered the mobile actions outside the standard settings cards and rows.
 
 ## Fix
 
-Fixes the janky styling of the mobile-only Log out and Delete account affordances on the Account settings page (MACRO-2447).
-
-- **Log out** (mobile): was a lone centered button in a bare `SettingsSection`. It now lives in its own `SettingsSection` → `SettingsCard`, holding just the left-aligned Log out button with standard row padding.
-- **Danger zone** (native mobile): was a bare danger button under the section title. It now gets its own section with a card containing a "Delete account" row — label + description on the left, trailing danger button on the right — matching the rest of the settings design system.
-- The two delete-confirmation dialogs are portaled, so they moved out of the card to sit beside the section; behavior is unchanged.
-
-No logic changes — same `isMobile()` / `isNativeMobilePlatform()` gating, same handlers.
+`Account.tsx` places Log out in a `SettingsCard` and uses a labeled row with a trailing danger button for Delete account. The confirmation dialogs sit alongside the card.
 
 ## How it was found
 
@@ -39,8 +33,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

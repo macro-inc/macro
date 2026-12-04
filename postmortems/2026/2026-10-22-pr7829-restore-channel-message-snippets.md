@@ -18,7 +18,7 @@ paths:
   - "infra/stacks/opensearch/helpers/scripts/create_indices.test.ts"
   - "infra/stacks/opensearch/helpers/scripts/create_indices.ts"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(search): restore channel message snippets
@@ -27,19 +27,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Channel search results could omit body snippets, including for messages without an imported author.
 
 ## Root cause
 
-_not recorded_
+The OpenSearch `imported_author` mapping copied author terms into `content`, which interfered with body highlighting.
 
 ## Fix
 
-Restore channel message snippets by searching `imported_author` directly and removing its `copy_to: content` mapping. Preserve imported-author search, mixed author/body queries, and channel access filters.
-
-Rollout: deploy the search change, then run `DRY_RUN=false bun scripts/add_imported_author.ts` from `infra/stacks/opensearch/helpers` against the target cluster. Existing snippets recover without a reindex.
-
-Validated with Rust unit/doctests, live OpenSearch regression coverage, mapping tests, browser search and reply navigation, and `just check`.
+`search/channels.rs` searches `content` and `imported_author` directly while retaining `content` as the highlight field. The index mapping and update helper remove the `copy_to` mapping.
 
 ## How it was found
 
@@ -47,11 +43,8 @@ _not recorded_
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `infra/stacks/opensearch/helpers/scripts/add_imported_author.test.ts`
-- `infra/stacks/opensearch/helpers/scripts/create_indices.test.ts`
+`crates/opensearch_client/src/search/channels/test.rs` and `search/unified/test.rs` cover search behavior. The mapping scripts' `add_imported_author.test.ts` and `create_indices.test.ts` cover the index changes.
 
 ## Prior art
 
-_not recorded_
+None found.

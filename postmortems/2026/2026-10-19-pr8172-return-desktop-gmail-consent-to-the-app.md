@@ -13,7 +13,7 @@ paths:
   - "apps/web/src/lib/core/email-link/return-layout.ts"
   - "docs/agent-guide/login.md"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(email): return desktop Gmail consent to the app
@@ -22,20 +22,20 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Adding a Gmail account on desktop opened consent in the webview and could return to a
+local webview URL without completing the connection.
 
 ## Root cause
 
-Adding a second Gmail account on desktop followed the web flow: it built `original_url` from the webview origin and navigated the webview to Google. The callback therefore targeted a local webview URL instead of returning to the desktop app.
-
-[Original task](https://macro.com/app/task/01a14635-7b99-7303-80e4-556e69636adc)
+The desktop link flow reused the web path and derived its callback origin from the
+webview.
 
 ## Fix
 
-- Open desktop Gmail/calendar consent with the existing system-browser authentication helper and `macro:///inbox-link-callback` as the return URL.
-- Keep provisioning in the existing authenticated callback and restore the saved split layout, query, and hash after completion.
-- Surface browser-launch failures and trace the launch boundary by opaque link ID.
-- Add regression coverage for desktop callback selection, launch failures, backend limits, and preserved web/mobile behavior; update the desktop connection guidance.
+`apps/web/src/lib/core/email-link/` uses system-browser authentication with a desktop
+deep-link callback for Gmail and Calendar. `apps/web/src/features/auth/EmailAuth.tsx`
+uses the authenticated callback to provision the link and restore the saved layout and
+URL state.
 
 ## How it was found
 
@@ -43,10 +43,10 @@ _not recorded_
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `apps/web/src/lib/core/email-link/native-link.test.ts`
+The PR records regression coverage for desktop callback selection, browser launch
+failure, and web and mobile behavior. The bundle lists
+`apps/web/src/lib/core/email-link/native-link.test.ts`.
 
 ## Prior art
 
-_not recorded_
+None found.

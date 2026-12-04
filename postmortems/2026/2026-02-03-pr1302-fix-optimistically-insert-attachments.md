@@ -12,7 +12,7 @@ paths:
   - "js/app/packages/block-channel/signal/channel.ts"
   - "js/app/packages/queries/channel/message.ts"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(channels): fix optimistically insert attachments
@@ -21,15 +21,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Newly sent channel messages could appear immediately without their attachments.
 
 ## Root cause
 
-_not recorded_
+`optimisticInsertChannelMessage` in `js/app/packages/queries/channel/message.ts` inserted the message into the cache without inserting its attachments.
 
 ## Fix
 
-- attachments where previously not being optimistically inserted
+The optimistic mutation inserts attachment rows tied to the temporary message ID. Rollback removes those rows and successful replacement rewrites them to the real message ID. Both channel composers use `useSendChannelMessage` from `hooks/message.tsx`.
 
 ## How it was found
 
@@ -37,8 +37,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+- [#721](https://github.com/macro-inc/macro/pull/721): Earlier fix for channel message mutations failing to update the displayed list.

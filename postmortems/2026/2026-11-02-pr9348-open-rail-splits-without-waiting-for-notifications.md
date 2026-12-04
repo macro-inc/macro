@@ -16,7 +16,7 @@ paths:
   - "apps/web/src/features/soup/createSoupEntityActions.ts"
   - "docs/agent-guide/channels.md"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(channels): open rail splits without waiting for notifications
@@ -25,36 +25,24 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Opening a conversation in a new split from the Chat rail could appear to ignore the click for seconds.
 
 ## Root cause
 
-Opening a conversation in a new split from the Chat rail, by shift-click or with `Open in new split`, waited on a network request before anything happened. Nothing changes on screen during that wait, so a slow response looks like an ignored click. We measured 1.3 to 4.3 seconds on one conversation. A plain click never sends this request, so only split opens felt broken.
-
-Both paths fetched the conversation's full notification edge first. A rail split opens at latest or at the row's explicit target, so that response only ever drove read marking.
+The new-split paths fetched the notification edge before opening, although the split target was already known.
 
 ## Fix
 
-Both paths now use the deferred open that mobile already uses (#7706), which hydrates after the open is accepted.
-
-```text
-before   press -> fetch notifications -> open split -> mark seen
-after    press -> open split -> fetch notifications -> mark seen
-```
-
-On a preview build the split now appears 0.3 to 0.4 seconds after the press with that request held open, on both paths, and on the sectioned rail from #9274 as well as the original one.
+Open the split immediately from `ChannelsRail.tsx` or the rail action. Defer notification loading to the later read-marking step.
 
 ## How it was found
 
-_not recorded_
+A measured conversation took 1.3 to 4.3 seconds before opening.
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `apps/web/src/features/channels-view/components/rail/ChannelsRail.test.tsx`
-- `apps/web/src/features/soup/createSoupEntityActions.test.ts`
+Updated rail opening in `ChannelsRail.test.tsx` and entity action coverage in `createSoupEntityActions.test.ts`.
 
 ## Prior art
 
-_not recorded_
+None found.

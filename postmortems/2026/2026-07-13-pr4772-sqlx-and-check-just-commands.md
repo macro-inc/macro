@@ -11,7 +11,7 @@ paths:
   - "tooling/just/rust.just"
   - "tooling/just/sqlx.just"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(just): sqlx and check just commands
@@ -24,11 +24,11 @@ _not recorded_
 
 ## Root cause
 
-_not recorded_
+The workspace check in `tooling/just/rust.just` did not use the new package and feature selection, and the SQLx recipe included `sync_service` in workspace preparation.
 
 ## Fix
 
-_not recorded_
+Run the workspace check with all features and exclude the two PDF test crates and `sync_service`. Check `sync_service` separately with the disallowed-methods lint, exclude it from SQLx preparation, and add three offline query records.
 
 ## How it was found
 
@@ -36,8 +36,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+`tooling/just/rust.just` now checks `sync_service` separately with `-Dclippy::disallowed_methods`.
 
 ## Prior art
 
-_not recorded_
+None found.

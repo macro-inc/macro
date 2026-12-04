@@ -51,7 +51,7 @@ paths:
   - "crates/code_execution/src/outbound/deno/test.rs"
   - "docs/agent-guide/ai-chat.md"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(agents): refuse review decisions in program-prompted turns
@@ -60,42 +60,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Program-initiated turns could be treated as the account holder's direct approval for a review.
 
 ## Root cause
 
-`DecideReview` lets the agent submit a review on the account holder's word in
-chat: it requires the running turn's prompter to be `PrompterKind::User` and
-that user. A program acting for the owner (an agent's code-mode run, or a
-routine) could open such a turn itself:
-
-- prompt the session through `POST /agent-sessions/{id}/control` or create a
-  session with a first prompt, with the owner's credential;
-- rewrite a prompt the owner had queued (`PUT` queued action), which kept the
-  entry the owner's;
-- or, for a routine's agent step, prompt through the routine service with the
-  owner as actor.
-
-Each turn was recorded as `PrompterKind::User` with the owner as prompter, so a
-program could write "approve review X" and have the agent submit the review as
-if the owner had said it. #10941 closed the HTTP decision routes; this closes
-the in-chat path.
+The harness marked program prompts and program-modified queued prompts as `PrompterKind::User`, including routine-driven turns.
 
 ## Fix
 
-```
-ControlPrincipal::Program ─┐
-routine agent step ────────┼─> ControlEvent.prompter = Program
-program edits queued entry ┘         │
-                                     v
-DeliverAction / QueuedEntry / StoredQueuedAction (serde default: user)
-                                     │  dispatch
-                                     v
-TurnPrompter { kind: Program, user: owner }   (turn_prompter_kind = 'program')
-   acting_user() = owner   -> access, egress holds, standing approvals,
-                              ui commands: unchanged
-   DecideReview needs kind == User -> refused
-```
+Carry a program prompter kind through the harness, queue, and review authorization. Require a user-prompted turn for `DecideReview`.
 
 ## How it was found
 
@@ -103,8 +76,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+`crates/agent_code_mode/src/domain/reviews/test.rs` verifies a program-prompted turn cannot decide a review while the owner can.
 
 ## Prior art
 
-_not recorded_
+- [#10941](https://github.com/macro-inc/macro/pull/10941): It closed the related HTTP review decision authorization gap.

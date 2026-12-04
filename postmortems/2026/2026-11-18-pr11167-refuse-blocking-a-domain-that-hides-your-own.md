@@ -62,7 +62,7 @@ paths:
   - "packages/sdk/src/entities/crm/namespace.ts"
   - "packages/sdk/tests/crm-blocked-domain.test.ts"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(crm): refuse blocking a domain that hides your own mailbox
@@ -71,20 +71,20 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Blocking a domain in CRM could hide every email thread in a connected mailbox when that
+domain covered the mailbox itself.
 
 ## Root cause
 
-A domain exclusion that covers a connected mailbox also excludes every thread in that mailbox from CRM. Own-company contacts are already omitted during contact capture, so using the blocklist to exclude colleagues can unexpectedly empty the email views.
+The exclusion veto applied to mailbox addresses, but domain creation did not check the
+affected user's or team's connected mailbox domains.
 
 ## Fix
 
-- Refuse team exclusions covering any current member's primary connected mailbox, and personal exclusions covering the caller's mailbox. Match exact domains and parent domains using the existing subdomain rule.
-- Apply the guard to privacy settings, the SDK endpoint, and company actions that create an equivalent exclusion. Keep domain policy in the domain layer and check scoped mailbox facts within the existing privacy transaction.
-- Preserve the existing HTTP 400 message contract and SDK error passthrough. Show the reason beside the settings input and beside existing matching entries, with separate company and personal-provider explanations.
-- Keep existing entries removable and preserve the thread-veto rule and own-domain contact filtering.
-
-Desktop and phone previews confirm that company and personal-provider refusals appear beside the input, existing matching entries show the corresponding removable note, and child and unrelated domains remain addable in both scopes.
+`crates/crm/src/domain/email_privacy/mailbox_domains` checks the scoped mailbox domains
+within the privacy transaction. Settings and equivalent company and SDK actions reject
+the exclusion, and `apps/web/src/features/crm/views/email-privacy.tsx` displays the
+reason while allowing removal of existing entries.
 
 ## How it was found
 
@@ -92,14 +92,11 @@ _not recorded_
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `apps/web/src/features/crm/browser-test/privacy/preview-adapters.ts`
-- `apps/web/src/features/crm/browser-test/privacy/privacy.browser.e2e.ts`
-- `apps/web/src/features/crm/queries/email-privacy.test.ts`
-- `apps/web/src/lib/service-clients/service-storage/crm-email-privacy.test.ts`
-- `packages/sdk/tests/crm-blocked-domain.test.ts`
+`crates/crm/src/domain/email_privacy/mailbox_domains/test.rs` and the company repository
+privacy tests cover domain matching and scoped refusals.
+`apps/web/src/features/crm/browser-test/privacy/privacy.browser.e2e.ts` covers notices
+and removal, and `packages/sdk/tests/crm-blocked-domain.test.ts` covers SDK errors.
 
 ## Prior art
 
-_not recorded_
+None found.

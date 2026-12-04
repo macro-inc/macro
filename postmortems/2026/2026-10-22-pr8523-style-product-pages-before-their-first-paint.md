@@ -11,7 +11,7 @@ paths:
   - "apps/marketing/scripts/verifyProductPages.ts"
   - "apps/marketing/src/features/marketing/components/product/ProductPage.tsx"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(marketing): style product pages before their first paint
@@ -20,18 +20,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Cold navigation to six product pages briefly showed a full-screen logo before JavaScript loaded.
 
 ## Root cause
 
-Cold navigation to six product pages briefly displayed a full-screen Macro logo because their prerendered HTML omitted the route styles. JavaScript eventually repaired the page, hiding the underlying first-paint problem.
+`scripts/prerender.ts` mapped routes to entries that did not match their lazy modules, so their prerendered HTML lacked route styles. The logo lacked explicit dimensions.
 
 ## Fix
 
-- Match prerender asset mappings to the actual lazy route modules and resolve CRM's generated Vite entry.
-- Fail the build for missing or ambiguous route assets.
-- Give product logos explicit 20px dimensions.
-- Check all eight product pages with scripts held before allowing JavaScript to load, and document the first-paint requirement.
+The mapping follows the lazy route modules and resolves generated entry names, failing on missing or ambiguous assets. `ProductPage.tsx` sets intrinsic 20-pixel logo dimensions.
 
 ## How it was found
 
@@ -39,8 +36,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+`apps/marketing/scripts/verifyProductPages.ts` checks styled first paint across all eight product pages while holding scripts.
 
 ## Prior art
 
-_not recorded_
+None found.

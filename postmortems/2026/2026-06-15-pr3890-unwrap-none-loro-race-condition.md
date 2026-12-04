@@ -7,7 +7,7 @@ crates: []
 paths:
   - "js/app/packages/core/component/LexicalMarkdown/collaboration/undo.ts"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix: unwrap none loro race condition
@@ -16,15 +16,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Starting a collaborative Markdown undo group could throw an unwrap error.
 
 ## Root cause
 
-_not recorded_
+`registerLoroHistory` in `undo.ts` called `undoManager.groupStart()` directly at both grouping sites and let exceptions propagate.
 
 ## Fix
 
-_not recorded_
+A new `tryGroupStart` wrapper catches and logs exceptions from the undo manager. Both grouping sites use it.
 
 ## How it was found
 
@@ -32,8 +32,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

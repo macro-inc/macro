@@ -11,7 +11,7 @@ paths:
   - "js/app/packages/app/component/home/home-hub.tsx"
   - "js/app/packages/app/component/home/home.tsx"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(home): replace recommendation and example context
@@ -20,17 +20,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Repeatedly choosing a Home composer recommendation or example accumulated previous draft text or attachments.
 
 ## Root cause
 
-_not recorded_
+The Home draft handler appended text, and selection handlers changed context without replacing the attachment set.
 
 ## Fix
 
-Replaces the Home composer draft and attachments when selecting a recommendation or example so repeated selections do not accumulate stale context.
-
-Macro task: cBSi1fbaHQQgt5nYkWrVZ
+The Home handlers use `home-composer-selection.ts` to replace the entire draft and attachment set. An example without an attachment clears older context.
 
 ## How it was found
 
@@ -38,10 +36,8 @@ _not recorded_
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `js/app/packages/app/component/home/home-composer-selection.test.ts`
+`home-composer-selection.test.ts` checks full draft replacement, replacing attachments, and clearing attachments for a selection without context.
 
 ## Prior art
 
-_not recorded_
+None found.

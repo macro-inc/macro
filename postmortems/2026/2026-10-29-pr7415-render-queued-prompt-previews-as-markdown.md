@@ -10,7 +10,7 @@ paths:
   - "apps/web/src/features/block-agent/ui/QueuedPrompts.tsx"
   - "docs/agent-guide/ai-chat.md"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(agents): render queued prompt previews as markdown
@@ -19,17 +19,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Collapsed queued agent prompts could show serialized markup for links and mentions.
 
 ## Root cause
 
-A queued agent prompt's collapsed row printed its markdown as plain text, so a prompt with a link or a mention showed serialized markup such as `<m-link>{"url":…}</m-link>`. Hiding `<m-agent-context>` with `stripAgentContext` fixed one case, but the rest of the markup still showed up.
+`QueuedRow` displayed the prompt as plain text after stripping agent context.
 
 ## Fix
 
-- `QueuedPrompts.tsx`: the collapsed preview renders through the single-line `StaticMarkdown` surface (`singleLineMarkdownTheme`), like the collapsed channel input. Agent context is still stripped. The preview is `inert`, so clicking a chip or link expands the row instead of following it, and screen readers still get the text. "Attached files" and "Compact the conversation" stay plain labels.
-- The expanded row editor is built with the composer's features (`withMentions`, `withEmojis`, `withLinks`, `withCode`, app link resolver), so a queued prompt edits the way it was written.
-- Tests cover the preview surface, the fallback labels, and the live draft. The agent guide describes the rendered preview.
+`QueuedPrompts.tsx` renders the collapsed content with inert, single-line `StaticMarkdown`. The expanded editor uses the composer's Markdown features.
 
 ## How it was found
 
@@ -37,10 +35,8 @@ _not recorded_
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `apps/web/src/features/block-agent/ui/QueuedPrompts.test.tsx`
+`apps/web/src/features/block-agent/ui/QueuedPrompts.test.tsx` adds preview rendering coverage.
 
 ## Prior art
 
-_not recorded_
+- [#6955](https://github.com/macro-inc/macro/pull/6955): introduced the collapsed queued prompt previews.

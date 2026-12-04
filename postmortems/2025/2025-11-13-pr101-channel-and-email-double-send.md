@@ -16,7 +16,7 @@ paths:
   - "js/app/packages/block-email/component/MessageList.tsx"
   - "js/app/packages/block-email/util/prepareEmailBody.ts"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix: channel and email double send
@@ -25,25 +25,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+A send could post duplicate messages from the channel and email composers. An email draft could also remain visible after sending.
 
 ## Root cause
 
-_not recorded_
+The channel and email `BaseInput.tsx` send paths did not guard every send while the request was pending. The email path imposed a two-second timeout on the client wait.
 
 ## Fix
 
-Fixed channel and email double send issue.
-
-For channels, on send, we clear the input, allowing you to continue to type, but block you from sending another message until the post message call resolves. If it fails, we replace current input with previous input and provide a failure toast.
-
-For email, you are simply blocked from interacting with the input box until the post message call resolves.
-
-Additionally: 
-- Fixed email draft occasionally persisting after sending a message.
-- Fixed some email styling bugs. 
-- Fixed email "scroll to just sent message" behavior
-- Email draft inputs now get removed when the draft is deleted
+Guard both composers with pending-send state and await the email send without the client timeout. The channel clears its editor immediately, restores the submitted contents on rejection and propagates failures from `sendMessage`. Email clears the draft input after success, and `Email.tsx` scrolls once the new message arrives.
 
 ## How it was found
 
@@ -51,8 +41,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+- [#69](https://github.com/macro-inc/macro/pull/69): Earlier fix for duplicate sends from the email composer.

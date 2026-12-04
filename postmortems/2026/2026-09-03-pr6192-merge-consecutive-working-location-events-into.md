@@ -11,7 +11,7 @@ paths:
   - "apps/web/src/features/calendar/utils/working-location-events.test.ts"
   - "apps/web/src/features/calendar/utils/working-location-events.ts"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(calendar): merge consecutive working-location events into one bar
@@ -20,15 +20,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Consecutive all-day working locations appeared as separate one-day chips.
 
 ## Root cause
 
-_not recorded_
+The calendar provider supplied separate occurrences and `CalendarGrid` mapped each input event independently.
 
 ## Fix
 
-Google delivers a working-location like "Office" as a separate per-weekday recurring event, so a Mon–Fri run arrived as five one-day chips instead of Google Calendar's single continuous bar. This merges consecutive all-day working-location occurrences (same calendar, title, and location) into one spanning event at the render boundary in `CalendarGrid`, keeping the representative occurrence's id so click, color, and detail still resolve to the real event.
+Merge adjacent matching working locations at the render boundary by calendar, title and location. Retain the original occurrence IDs so highlighting and selection can target any day represented by the merged bar.
 
 ## How it was found
 
@@ -36,10 +36,8 @@ _not recorded_
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `apps/web/src/features/calendar/utils/working-location-events.test.ts`
+Add tests for working-location merging in `features/calendar/utils/working-location-events.test.ts`.
 
 ## Prior art
 
-_not recorded_
+None found.

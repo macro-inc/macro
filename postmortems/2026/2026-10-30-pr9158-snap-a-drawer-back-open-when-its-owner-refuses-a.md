@@ -11,7 +11,7 @@ paths:
   - "apps/web/src/components/app/mobile/browser-test/fixture.tsx"
   - "apps/web/src/components/app/mobile/browser-test/stacked-sheets.browser.e2e.ts"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(mobile): snap a drawer back open when its owner refuses a drag close
@@ -20,32 +20,24 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Dragging down the Android incoming-share drawer could leave a blurred backdrop blocking the app while the sheet sat offscreen.
 
 ## Root cause
 
-Found during Android offline and OTA qualification (MACRO-4347). On Android, swiping the incoming-share sheet down left the app blocked behind a blurred backdrop: Back and taps did nothing until the app was restarted.
-
-A drag past the break point moves Corvu's drawer to its closed snap point and then asks to close. The Android share sheet refuses that request so it can ask "Discard this share?", which left the drawer open but parked off-screen behind its scrim.
+Corvu moved the drawer to its closed snap point before its owner refused the close to ask for discard confirmation.
 
 ## Fix
 
-`MobileDrawer` now controls the active snap point. When a close request leaves the drawer open, it returns to the open snap point, so the sheet slides back into view under the confirmation. The snap point starts closed, as Corvu's own state does, so opening still slides in.
-
-```
-drag past break point ─▶ snap 0 + onOpenChange(false)
-                          │
-        owner keeps open ─┴─▶ MobileDrawer sets snap 1 ─▶ sheet back in view
-```
+Control the active snap point in `MobileDrawer.tsx). Restore the open point when a close request leaves the drawer open.
 
 ## How it was found
 
-_not recorded_
+Android offline and update qualification reproduced the blocked state.
 
 ## Prevention
 
-The stacked-sheets browser suite gains a scenario shaped like the share sheet: it drags the sheet down with touch input, checks the sheet is back in view under the confirmation, that Keep editing leaves it usable, and that Discard closes it. The new test fails on `main` (sheet 1.5% in view) and the suite passes with the fix.
+`mobile/browser-test/stacked-sheets.browser.e2e.ts` covers dragging down the share sheet and completing discard.
 
 ## Prior art
 
-_not recorded_
+- [#8839](https://github.com/macro-inc/macro/pull/8839): Changed the same drawer to honor a refused close when handling taps.

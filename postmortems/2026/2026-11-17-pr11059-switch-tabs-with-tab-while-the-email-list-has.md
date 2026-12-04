@@ -10,7 +10,7 @@ paths:
   - "apps/web/src/features/email-view/email-search-focus.ts"
   - "docs/agent-guide/email.md"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(email): switch tabs with Tab while the email list has focus
@@ -19,17 +19,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Tab and Shift+Tab stopped switching Email tabs while the list itself had focus.
 
 ## Root cause
 
-In Email, Tab and Shift+Tab switch Focus, Signal and Noise, except while the email list element itself has focus: then the browser's Tab walked the controls inside the rows. Several common paths leave focus on the list: Escape after opening a thread with a click, Escape from the reading pane, and clicking a row action such as the star. After any of them, Tab stopped switching tabs. Tasks, Drive, Home and the Search view switch tabs with Tab while their list has focus.
+`switchesEmailTabs` treated the list root the same as its descendant controls and allowed native Tab navigation from both.
 
 ## Fix
 
-- `switchesEmailTabs` (`email-view/email-search-focus.ts`) now declines Tab only when the event target is inside the list but not the list element itself. The list element switches tabs like the rest of Email.
-- A control inside the list (a row's checkbox, sender name, star, archive or Reminders clock, and Load more) keeps Tab's browser meaning, which is what the rule was added for with the Reminders view.
-- The search-focus comment and the Email agent guide no longer describe the old rule.
+`email-search-focus.ts` keeps native Tab navigation for controls within the list. The list root now uses the shortcut to switch tabs.
 
 ## How it was found
 
@@ -37,10 +35,8 @@ _not recorded_
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `apps/web/src/features/email-view/email-search-focus.test.tsx`
+`apps/web/src/features/email-view/email-search-focus.test.tsx` covers list focus and descendant controls.
 
 ## Prior art
 
-_not recorded_
+- [#10995](https://github.com/macro-inc/macro/pull/10995): Earlier correction to Tab handling after leaving Email search.

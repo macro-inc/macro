@@ -9,7 +9,7 @@ paths:
   - "apps/web/src/lib/core/component/LexicalMarkdown/component/decorator/PullRequestMention.test.tsx"
   - "apps/web/src/lib/core/component/LexicalMarkdown/component/decorator/PullRequestMention.tsx"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(web): increase PR mention pill max-width from 20em to 32em
@@ -18,17 +18,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Pull request mention pills truncated titles even when more horizontal space was available.
 
 ## Root cause
 
-_not recorded_
+`PullRequestMentionContent` capped and reserved the title width at `20em`.
 
 ## Fix
 
-The PR mention pill was truncating titles too aggressively, showing ellipsis early even when there was plenty of horizontal space available in channel messages.
-
-This change increases the max-width from `20em` (~320px) to `32em` (~512px), allowing approximately 60% more characters to be visible before truncation.
+Increase the cap and reserved title width to `32em` in `PullRequestMention.tsx`. Keep the parent-width limit for smaller containers.
 
 ## How it was found
 
@@ -36,15 +34,8 @@ _not recorded_
 
 ## Prevention
 
-- Unit tests updated to reflect the new width values
-- All tests pass
-- Visual demonstration created showing before/after comparison
-
-<sub>To show artifacts inline, <a href="https://cursor.com/dashboard/cloud-agents#team-pull-requests">enable</a> in settings.</sub>
-
-
-<div><a href="https://cursor.com/agents/bc-b779a7d2-5e92-4100-b029-33bef1b816ea?cursor_ref=pr_footer&cursor_cta=open_in_web"><picture><source media="(prefers-color-scheme: dark)" srcset="https://cursor.com/assets/images/open-in-web-dark.png"><source media="(prefers-color-scheme: light)" srcset="https://cursor.com/assets/images/open-in-web-light.png"></picture></a>&nbsp;<a href="https://cursor.com/background-agent?bcId=bc-b779a7d2-5e92-4100-b029-33bef1b816ea&cursor_ref=pr_footer&cursor_cta=open_in_cursor"><picture><source media="(prefers-color-scheme: dark)" srcset="https://cursor.com/assets/images/open-in-cursor-dark.png"><source media="(prefers-color-scheme: light)" srcset="https://cursor.com/assets/images/open-in-cursor-light.png"></picture></a>&nbsp;</div>
+Update the width assertions in `PullRequestMention.test.tsx`.
 
 ## Prior art
 
-_not recorded_
+None found.

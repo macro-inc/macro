@@ -11,7 +11,7 @@ paths:
   - "apps/marketing/src/features/marketing/components/HomepageOpenSource.tsx"
   - "apps/marketing/src/features/marketing/components/homepage-open-source.css"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(marketing): prevent desktop demo flashing on mobile startup
@@ -20,17 +20,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+On phones, the prerendered homepage briefly showed the desktop inbox demo before hydration.
 
 ## Root cause
 
-On phones, the prerendered homepage briefly showed the desktop inbox demo before hydration replaced it with the mobile layout.
+The 800-pixel layout decision only took effect in JavaScript, so the desktop fallback could paint first.
 
 ## Fix
 
-- Apply the existing 800px desktop-demo breakpoint in CSS before JavaScript runs.
-- Preserve the existing desktop demo and mobile story.
-- Check visibility before and after hydration in the production browser smoke test and document the breakpoint.
+Apply the same breakpoint to the prerendered desktop demo in `homepage-open-source.css`. Hydration still switches to the mobile story.
 
 ## How it was found
 
@@ -38,8 +36,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+`apps/marketing/scripts/verifyHomepage.ts` checks phone-width demo visibility before and after hydration.
 
 ## Prior art
 
-_not recorded_
+None found.

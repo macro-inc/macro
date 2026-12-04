@@ -18,7 +18,7 @@ paths:
   - "js/app/packages/property/src/editors/popover/EditorPopover.tsx"
   - "js/app/packages/ui/components/Dropdown.tsx"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(ui): dechud some dropdowns
@@ -35,7 +35,10 @@ _not recorded_
 
 ## Fix
 
-_not recorded_
+The sidebar settings menu in `js/app/packages/app/component/app-sidebar/sidebar.tsx`
+removes secondary item descriptions. Soup and other dropdowns drop explicit gutters, and
+`CallControlsDefaultAndPanelRow.tsx` changes how the background selector lists blur
+choices.
 
 ## How it was found
 
@@ -43,8 +46,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

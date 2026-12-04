@@ -8,7 +8,7 @@ paths:
   - "js/app/packages/channel/Channel/Channel.tsx"
   - "js/app/packages/queries/channel/channel-messages.ts"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(channels): messages sometimes duplicating
@@ -17,15 +17,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Channel messages could appear twice, and new messages did not reliably scroll the view to the bottom.
 
 ## Root cause
 
-_not recorded_
+`createMessageIndex` maintained a reactive key array separately from mutable items and lookup data.
 
 ## Fix
 
-Also fixes auto scrolling to bottom when new messages come in
+`channel-messages.ts` builds and reconciles the items, keys, and ID map together in one store. `Channel.tsx` reads the resulting store fields for rendering and scroll tracking.
 
 ## How it was found
 
@@ -33,8 +33,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+- [#2353](https://github.com/macro-inc/macro/pull/2353): Addressed a rendering failure when a new message arrived in the same channel list.

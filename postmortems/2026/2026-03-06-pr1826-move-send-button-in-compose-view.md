@@ -7,7 +7,7 @@ crates: []
 paths:
   - "js/app/packages/block-email/component/ComposeEmailInput.tsx"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(email): Move send button in compose view
@@ -24,7 +24,7 @@ _not recorded_
 
 ## Fix
 
-to
+In `block-email/component/ComposeEmailInput.tsx`, the send button moves out of its previous wrapper into a new position in the compose controls. The button uses a circular arrow treatment and preserves the submitting and disabled checks.
 
 ## How it was found
 
@@ -32,8 +32,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

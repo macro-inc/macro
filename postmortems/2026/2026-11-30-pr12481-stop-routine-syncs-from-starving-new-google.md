@@ -28,7 +28,7 @@ paths:
   - "services/calendar_service/src/calendar_outbox.rs"
   - "services/calendar_service/src/calendar_outbox/test.rs"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(calendar): stop routine syncs from starving new Google calendars
@@ -37,18 +37,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Newly connected Google calendars could stay on Syncing while routine work was published ahead of their imports.
 
 ## Root cause
 
-Newly connected Google calendars could sit on "Syncing" with no events, and reconnecting didn't help. The calendar outbox drain always published the oldest unpublished row by `created_at`, at most 50 a round with a five second pause between rounds. Every routine Google sync re-arms its account's existing outbox row (`published_at = NULL`) and keeps the row's original `created_at`. Once routine re-arms arrived about as fast as the drain published, every round went to older accounts' routine syncs. Rows created after them, a new inbox's first import above all, never went out, and neither did the newest accounts' routine syncs.
+The outbox drained by original creation time, so re-armed routine rows retained their old priority. Each drain round also published only a small batch.
 
 ## Fix
 
-- **Order by when a row was armed.** `calendar_sync_outbox` gains `armed_at`, stamped on insert (column default) and on every re-arm: the five-minute schedule, the push-driven schedule, the reaper, a retried import on reconnect, and a delivery returned while sync is switched off. A row re-armed every cycle now waits behind rows armed before it, never behind rows merely created before it, so no row waits more than one cycle.
-- **First imports first.** A `routine` flag is set true by the two schedulers (a sync of an already synced account) and false by inserts and retried imports. The reaper and the returned-delivery path leave it as it was. The drain orders by `(routine, armed_at, id)`.
-- **Headroom.** The drain claims up to ten rows per transaction and sends them as one SQS `SendMessageBatch`, up to 500 rows a round instead of 50. A round that publishes its limit starts the next round at once instead of sleeping. The higher limit is what keeps the scheduler and reaper on their five-second interval: at 50, routine re-arms alone would soon fill every round, and both queries would run back to back.
-- **Visibility.** `calendar.sync_scheduler` records `outbox_depth` and `oldest_armed_seconds` after each round's publish, so a backlog shows in traces without reading the database.
+The outbox records when each row was armed and orders first imports ahead of routine work. `calendar_outbox` sends batched SQS requests and drains more rows per round.
 
 ## How it was found
 
@@ -56,8 +53,8 @@ _not recorded_
 
 ## Prevention
 
-`rearmed_routine_syncs_never_starve_a_newer_row` connects more routine accounts than one round publishes, re-arms them every round through the real scheduler, and connects one new inbox. On main, the first import was still unpublished after two rounds, and the 10 newest routine accounts never published. With this change, the first import goes out in the first round and every routine account within two rounds. Repository tests cover the `routine` flag on the schedule and retry paths.
+`services/calendar_service/src/calendar_outbox/test.rs` covers drain ordering and batching, and `crates/calendar_events/src/outbound/pg/test.rs` covers re-arming.
 
 ## Prior art
 
-_not recorded_
+None found.

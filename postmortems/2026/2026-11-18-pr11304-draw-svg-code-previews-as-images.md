@@ -12,7 +12,7 @@ paths:
   - "apps/web/src/lib/core/component/LexicalMarkdown/component/core/browser-test/svg-preview.html"
   - "apps/web/src/lib/core/component/LexicalMarkdown/component/core/browser-test/svg-preview.tsx"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(markdown): draw SVG code previews as images
@@ -25,13 +25,11 @@ _not recorded_
 
 ## Root cause
 
-_not recorded_
+The SVG preview mounted the code block's SVG markup inline.
 
 ## Fix
 
-SVG code block previews render as images instead of inline markup.
-
-🤖 Generated with [Claude Code](https://claude.com/claude-code)
+`CodeBoxAccessory.tsx` parses the first SVG in a detached document and renders it as an image. This isolates the authored SVG from the page.
 
 ## How it was found
 
@@ -39,13 +37,8 @@ _not recorded_
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `apps/web/src/lib/core/component/LexicalMarkdown/component/core/browser-test/README.md`
-- `apps/web/src/lib/core/component/LexicalMarkdown/component/core/browser-test/svg-preview.browser.e2e.ts`
-- `apps/web/src/lib/core/component/LexicalMarkdown/component/core/browser-test/svg-preview.html`
-- `apps/web/src/lib/core/component/LexicalMarkdown/component/core/browser-test/svg-preview.tsx`
+`apps/web/src/lib/core/component/LexicalMarkdown/component/core/browser-test/svg-preview.browser.e2e.ts` exercises the image preview.
 
 ## Prior art
 
-_not recorded_
+None found.

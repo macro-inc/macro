@@ -10,7 +10,7 @@ paths:
   - "rust/cloud-storage/email_db_client/src/attachments/provider/upload/test.rs"
   - "rust/cloud-storage/macro_db_client/migrations/20260204000000_add_document_upload_claimed_at.sql"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(email-service): Attachment upload race condition
@@ -19,17 +19,15 @@ source: backfilled
 
 ## Symptom
 
-When multiple pubsub messages arrive for the same email thread in quick succession, concurrent workers would both call `new_email_document_atts` / `new_email_media_atts` and see the same attachments as needing upload. The `document_email` row that marks an attachment as uploaded is only inserted after the upload completes, creating a window where both workers upload the same file.
+Concurrent email webhook workers could upload the same attachment twice.
 
 ## Root cause
 
-_not recorded_
+`new_email_document_atts` and `new_email_media_atts` could return the same pending attachment to two workers because `document_email` recorded completion only after upload.
 
 ## Fix
 
-- Fixes a race condition where multiple pubsub workers could upload the same email attachment simultaneously
-- Adds atomic claim mechanism using PostgreSQL CTE to prevent duplicate uploads
-- Adds `upload_claimed_at` column to `email_attachments` table to track claimed attachments
+The `email_attachments` schema gains `upload_claimed_at`. `email_db_client/src/attachments/provider/upload.rs` claims the attachment and fetches its metadata in the same PostgreSQL statement so only the worker that claims it receives it.
 
 ## How it was found
 
@@ -37,11 +35,8 @@ _not recorded_
 
 ## Prevention
 
-- Added `upload_claim_tests.sql` fixture with test scenarios
-- Added tests verifying attachments are claimed on first call
-- Added tests verifying second call returns empty results
-- Added tests verifying pre-claimed attachments are excluded
+`new_email_document_atts_claims_attachments` and `new_email_media_atts_claims_attachments` in `email_db_client/src/attachments/provider/upload/test.rs` cover first claims, repeat calls, and exclusion of pre-claimed attachments using `email_db_client/fixtures/upload_claim_tests.sql`.
 
 ## Prior art
 
-_not recorded_
+None found.

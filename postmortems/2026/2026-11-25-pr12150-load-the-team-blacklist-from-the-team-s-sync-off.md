@@ -10,7 +10,7 @@ paths:
   - ".sqlx/query-be687cda8ba348e95934fa0210b105200a902948fb9064ad75990fec20f6131a.json"
   - "crates/crm/src/outbound/companies_repo/email_privacy.rs"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(crm): load the team blacklist from the team's sync-off companies
@@ -19,29 +19,24 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+The team blacklist lookup could hit the 15-second database timeout when opening CRM settings or the email sharing dialog.
 
 ## Root cause
 
-CRM settings and the email sharing dialog load the team blacklist on every open, and every privacy change returns the same read. For a team with many companies the read could run into its 15 s statement timeout. It is the team's blocked domains plus the domains of its companies with email sync off, and it joined domains by team as well as companies by team:
-
-- With stale statistics, the planner walked the team's whole domain list and, for each domain, re-checked every sync-off company of the team through a join filter, which grows as domains × sync-off companies.
-- With fresh statistics, it read every team's sync-off companies through the all-teams `crm_companies_email_sync_off_idx` and filtered other teams away, so its cost grew with the table rather than the team.
+The planner could compare every team domain with each sync-off company or scan sync-off companies across all teams.
 
 ## Fix
 
-The read now selects the team's sync-off company ids first, in a `MATERIALIZED` CTE served by the existing `crm_companies_disabled_email_team_idx (team_id, id) WHERE NOT email_sync`, and joins their domains by company id. The fence keeps that index in charge whatever the statistics say. A domain's `team_id` is copied from its company when the domain is written (the only insert path, and company merges move domains only within a team), and companies don't change teams, so dropping the domain-side team predicate returns the same rows. The database itself doesn't enforce that equality; on the seed, no domain's team differs from its company's.
-
-No new index: the sync-off index per team already exists. The archived-companies index added last (`crm_companies_hidden_team_idx`) can't serve this read, because the list also includes companies whose sync is paused without being archived.
+Materialize the selected team's sync-off company IDs in `email_privacy.rs` and join to their domains. Union the result with the team's explicitly blocked domains.
 
 ## How it was found
 
-_not recorded_
+The PR body records query plans under fresh and stale statistics.
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

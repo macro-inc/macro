@@ -10,7 +10,7 @@ paths:
   - "js/app/packages/core/mobile/nativePhotoLibrary.ts"
   - "js/app/tauri/photo_library_plugin/ios/Sources/PhotoLibraryPlugin.swift"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(ios): fallback for failed native photo picker
@@ -19,15 +19,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+A failure to open the native photo picker left no way to attach media through that control.
 
 ## Root cause
 
-_not recorded_
+`AttachNativeMediaAction` in `InputActions.tsx` depended on the native picker without a fallback for a null result.
 
 ## Fix
 
-_not recorded_
+The action clicks a hidden file input when the picker returns null. The input forwards selected files to `commands.attachFiles` and clears its value for reuse.
 
 ## How it was found
 
@@ -35,8 +35,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

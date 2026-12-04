@@ -9,7 +9,7 @@ paths:
   - "crates/database_sql/src/parse/parser/select.rs"
   - "crates/database_sql/src/parse/test.rs"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(database-sql): name the select item a query cannot use
@@ -18,15 +18,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+A rejected second or later select item yielded an error pointing at the preceding comma.
 
 ## Root cause
 
-When the second or a later item of a select list was refused, the parser backed out of the list and reported "expected FROM, found ," at the comma. Agents then looked for a stray comma instead of the item the engine cannot run.
+`separated_list1` could backtrack when its next `aliased_item` failed.
 
 ## Fix
 
-After a comma the next select item is required (`cut`), so the error names that item where it stands. Parser rejection tests cover a refused literal and a trailing comma.
+Use `cut(aliased_item)` in `database_sql/src/parse/parser/select.rs`. The error now points to the required item after the comma.
 
 ## How it was found
 
@@ -34,8 +34,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+Added rejected-literal and trailing-comma cases in `database_sql/src/parse/test.rs`.
 
 ## Prior art
 
-_not recorded_
+None found.

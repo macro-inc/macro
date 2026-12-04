@@ -12,7 +12,7 @@ paths:
   - "apps/web/src/features/calendar/components/composer/EventPropertyPills.tsx"
   - "apps/web/src/features/calendar/components/composer/create-calendar-event-form-controller.ts"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(calendar): stop the event composer from editing itself
@@ -21,50 +21,24 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Editing a calendar draft could crash with `RangeError: Maximum call stack size exceeded`.
 
 ## Root cause
 
-Picking **Macro call** on a calendar event an agent drafted crashed the app. The
-Macro call isn't the cause: any edit in the event form (the agent's draft
-screen and the calendar's own composer) starts an edit loop that ends in
-`RangeError: Maximum call stack size exceeded`. In a test with the real form,
-one click on "Macro call" produced ~25,000 edits before the stack overflowed;
-typing a single title character produced ~7,000.
-
-Regressed in #7461, which made the conferencing option list depend on the
-calendar's conference provider.
+The conferencing options memo produced a fresh array after every form state update. The select reasserted its value, and the form controller rewrote the same value, renewing the cycle.
 
 ## Fix
 
-```
-edit ─► controller writes a new state object
-          └─► provider accessor rereads state ─► options memo returns a new array
-                └─► Kobalte Select re-asserts its selection ─► onChange(same value)
-                      └─► setField('conference', same) ─► new state object ─► …
-```
-
-Two independent breaks in that cycle:
-
-- The pill reads `provider` and `canKeepExisting` through their own memos, so
-  the option list keeps its identity while its contents do and the Select is
-  never told its options changed.
-- `setField` writes nothing when the resulting state is identical, as
-  `setReminderMinutes` already does for reminders.
-
-Either one stops the loop; both keep the next churning prop from reopening it.
+`EventPropertyPills.tsx` stabilizes the options array around the relevant inputs. `create-calendar-event-form-controller.ts` skips writes for unchanged fields.
 
 ## How it was found
 
-_not recorded_
+The real form reproduced thousands of repeated edit callbacks from a single interaction.
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `apps/web/src/features/calendar/components/composer/EventForm.test.tsx`
-- `apps/web/src/features/calendar/components/composer/EventPropertyPills.test.tsx`
+`EventForm.test.tsx` and `EventPropertyPills.test.tsx` cover the feedback loop and option stability. `.agents/rules/web/solid.md` adds FE-58 for memo inputs.
 
 ## Prior art
 
-_not recorded_
+- [#7461](https://github.com/macro-inc/macro/pull/7461): Made conference options depend on the selected provider and introduced the reactive loop.

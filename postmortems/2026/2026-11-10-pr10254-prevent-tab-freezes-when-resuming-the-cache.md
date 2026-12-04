@@ -10,7 +10,7 @@ paths:
   - "apps/web/src/lib/graphql-cache/host/worker-host.test.ts"
   - "apps/web/src/lib/graphql-cache/host/worker-host.ts"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(cache): prevent tab freezes when resuming the cache
@@ -19,19 +19,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Returning to a backgrounded tab could freeze it when the cache worker notified contact observers.
 
 ## Root cause
 
-Returning to a backgrounded browser tab can freeze the page when cache worker replacement notifies contact observers. Resubscribing during notification extends the live subscriber Set iteration indefinitely.
+Observers could resubscribe during direct iteration over the live subscriber set, extending dispatch indefinitely.
 
 ## Fix
 
-- Snapshot generation subscribers before dispatch and skip listeners removed during notification.
-- Apply the same dispatch to replacement, storage reset, and resume notifications.
-- Add a bounded resubscription regression and document the callback contract.
-
-Created with Codex.
+Snapshot generation listeners in `worker-host.ts` and skip those removed before their turn. Use the same dispatch for replacement, reset, and resume.
 
 ## How it was found
 
@@ -39,10 +35,8 @@ _not recorded_
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `apps/web/src/lib/graphql-cache/host/worker-host.test.ts`
+Add the resubscription regression in `apps/web/src/lib/graphql-cache/host/worker-host.test.ts`.
 
 ## Prior art
 
-_not recorded_
+None found.

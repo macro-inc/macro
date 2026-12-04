@@ -11,7 +11,7 @@ paths:
   - "nix/cloud-storage.nix"
   - "nix/tauri-desktop.nix"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(desktop): include cache-core's unrecorded.schema in Nix Rust sources
@@ -20,34 +20,24 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+The release AppImage build failed to compile `cache-core` because `unrecorded.schema` was missing.
 
 ## Root cause
 
-`Build Desktop on Tag` has failed in `Build AppImage` on every release tag since `v2026.11.30.0`:
-
-```text
-error: couldn't read `.../crates/client/cache-core/src/schema_change/unrecorded.schema`: No such file or directory (os error 2)
-   --> crates/client/cache-core/src/schema_change.rs:116:34
-```
-
-`cache-core` embeds `schema_change/unrecorded.schema` with `include_bytes!`. The Nix desktop app source is a Crane fileset that keeps only Rust and Cargo files plus an explicit list of other inputs (`extraFileset`), and the file was never added to it. The workspace Rust source in `nix/cloud-storage.nix` has the same gap: its asset filter keeps listed extensions only, so Nix builds of the whole workspace (workspace artifacts, clippy, the nextest archive) cannot compile `cache-core` either. The macOS CEF build already includes all of `crates/` and is unaffected.
+`include_bytes!` embedded a non-Rust input omitted by both the desktop Crane fileset and the workspace asset filter.
 
 ## Fix
 
-- `nix/tauri-desktop.nix`: add `unrecorded.schema` to the desktop app's `extraFileset`, by exact path so a rename fails evaluation instead of silently dropping the file again.
-- `nix/cloud-storage.nix`: add `.schema` to the workspace asset filter. It is the only `.schema` file in the repository, so no deploy source changes.
-
-No other non-Rust compile-time input of the desktop app or its path dependencies is missing from either fileset.
+Include `schema_change/unrecorded.schema` through the filters in `nix/tauri-desktop.nix` and `nix/cloud-storage.nix`. Document the requirement for embedded inputs in `crates/client/cache-core/AGENTS.md`.
 
 ## How it was found
 
-_not recorded_
+The PR body records the missing file compiler diagnostic in Build AppImage on release tags.
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

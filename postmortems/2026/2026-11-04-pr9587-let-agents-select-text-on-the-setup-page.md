@@ -8,7 +8,7 @@ crates:
 paths:
   - "apps/web/src/features/agent-setup/agent-setup-page.tsx"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(web): let agents select text on the setup page
@@ -17,15 +17,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Text on the agent setup page could not be selected for copying.
 
 ## Root cause
 
-The app turns off text selection by default, so the SDK token and the rest of the agent setup page could not be selected.
+`agent-setup-page.tsx` used containers that did not opt back into text selection from the application default.
 
 ## Fix
 
-Renders each markdown block of `/app/agent-setup` in a selectable `<p>`, and removes the `<main>` and `<pre>` wrappers.
+The page renders markdown blocks in selectable paragraphs and removes the previous `main` and `pre` wrappers. Setup text can be selected directly.
 
 ## How it was found
 
@@ -33,8 +33,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

@@ -12,7 +12,7 @@ paths:
   - "infra/stacks/opensearch/helpers/constants.ts"
   - "infra/stacks/opensearch/helpers/scripts/create_indices.ts"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(search): make email address domains and local parts searchable
@@ -21,15 +21,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Email search missed threads when a search term appeared only in a participant's email domain.
 
 ## Root cause
 
-_not recorded_
+`search/emails.rs` queried address fields indexed as keywords, using full-address and exact local-part matching.
 
 ## Fix
 
-Email search could not match the domain half of participant addresses (keyword-only address fields queried as `(term | term@*)`), so searching a company name missed threads where it only appears in addresses. Adds an `email_parts` analyzer on a new `emails_v2` index that splits addresses into positioned segment tokens (`.parts` sub-fields on sender/reply_to/recipients/cc/bcc), and the email query matches bare words as exact segments and dotted terms as adjacency phrases — no prefix matching on addresses. Rollout: `create_indices` (creates emails_v2), `reindex_with_alias_swap.ts emails emails_v2`, then deploy; either order is safe since the query ignores unmapped sub-fields.
+Add the email part analyzer to the new email index and query the address segment subfields alongside raw addresses. Match bare words as whole segments and dotted terms as phrases.
 
 ## How it was found
 
@@ -37,8 +37,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+Added a dotted-term phrase case in `crates/opensearch_client/src/search/emails/test.rs` and updated unified query expectations in `search/unified/test.rs`.
 
 ## Prior art
 
-_not recorded_
+None found.

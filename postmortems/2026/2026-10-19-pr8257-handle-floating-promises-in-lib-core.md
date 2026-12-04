@@ -50,7 +50,7 @@ paths:
   - "apps/web/src/lib/core/util/upload.ts"
   - "apps/web/src/lib/core/util/uploadFile.ts"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(web): handle floating promises in lib/core
@@ -59,34 +59,24 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+A PDF location restore timeout could surface as an unhandled promise rejection.
 
 ## Root cause
 
-`apps/web` has 593 `typescript/no-floating-promises` violations. A rejection from a dropped promise becomes an unhandled rejection. One recent case was the PDF location restore rejecting with "timed out". We want them fixed rather than suppressed, and then enforced by lint. The fixes are split by area so each PR is reviewable. This PR is 1 of 4, and the lint-enabling PR merges after all of them.
-
-This PR fixes the 105 violations in `apps/web/src/core` (43 files).
+Core web callbacks dropped promises from asynchronous helpers without propagating them or attaching rejection handlers.
 
 ## Fix
 
-Each violation is fixed using this order of preference:
-
-1. `await` or `return` it when the caller is already async or can propagate the promise.
-2. For a deliberate fire-and-forget that can reject, end it with one `.catch` that reports through `Telemetry.error` (`@macro-inc/observability`) or the feature's existing toast.
-3. Use `void` only when the promise provably can't reject or handles its own errors. Examples: TanStack `invalidateQueries`/`cancelQueries` (`.catch(noop)` internally), Solid resource `refetch`, and helpers that try/catch internally.
-
-Counts in this PR: `await` 11, `return` 1, `.catch` 34, `void` 57, restructured 2.
+The affected code under `apps/web/src/lib/core/` awaits or returns promises where callers can handle them. Other callbacks, including those in `DiscussionInput.tsx` and `AssistantMessage.tsx`, report rejections through telemetry or a feature toast.
 
 ## How it was found
 
-_not recorded_
+The PR body cites a location restore timeout and a lint inventory of 105 floating promises in this area.
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `apps/web/src/lib/core/constant/SettingsState.test.tsx`
+`apps/web/src/lib/core/constant/SettingsState.test.tsx` is updated alongside the promise handling changes.
 
 ## Prior art
 
-_not recorded_
+None found.

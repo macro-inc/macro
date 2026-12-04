@@ -27,7 +27,7 @@ paths:
   - "docs/AGENT_GUIDE/ai-chat.md"
   - "docs/AGENT_GUIDE/documents.md"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(web): open new agents from Ask AI actions
@@ -44,7 +44,7 @@ _not recorded_
 
 ## Fix
 
-_not recorded_
+Pass an initial draft through the new agent session provider and into `ChatComposer`. Update Ask AI entry points to open an agent session with that draft.
 
 ## How it was found
 
@@ -52,15 +52,8 @@ _not recorded_
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `apps/web/src/features/agents-view/components/ChatComposer.test.tsx`
-- `apps/web/src/features/block-agent/component/AgentComposer.test.tsx`
-- `apps/web/src/features/block-agent/context/resolve-session-id.test.ts`
-- `apps/web/src/features/block-agent/ui/AgentInput.test.tsx`
-- `apps/web/src/features/chat/ChatWithAgentButton.test.ts`
-- `apps/web/src/features/command/mobile/open-mobile-ask-ai.test.ts`
+Updated initial-input and opening coverage in `AgentComposer.test.tsx`, `resolve-session-id.test.ts`, and `open-mobile-ask-ai.test.ts`.
 
 ## Prior art
 
-_not recorded_
+None found.

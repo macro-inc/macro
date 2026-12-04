@@ -18,7 +18,7 @@ paths:
   - "docs/agent-guide/navigation.md"
   - "docs/agent-guide/tasks.md"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(properties): expose loaded entity picker pages
@@ -27,17 +27,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Loading another entity picker page could leave the visible options unchanged.
 
 ## Root cause
 
-The shared entity picker could load another page without changing the visible options. Query-backed results were capped again locally, and thread/generic pagination did not advance the email sources that supply their rows.
+`PropertyEntitySelector` capped loaded query results locally, and pagination did not advance all relevant email sources.
 
 ## Fix
 
-- Render every loaded query-backed entity page while keeping explicit user rosters bounded.
-- Advance Quick Access, browsed-email, and server-search sources as applicable, with shared loading, error, and end-of-results state.
-- Cover company, contact, task, mixed-entity, thread, and generic pickers on desktop and touch with synthetic data.
+`PropertyEntitySelector.tsx` renders all loaded query-backed pages and advances the applicable quick-access, browsed email, and search streams. It shares loading, error, and end-of-results state.
 
 ## How it was found
 
@@ -45,15 +43,8 @@ _not recorded_
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `apps/web/src/features/crm/browser-test/archive/contact-edit.browser.e2e.ts`
-- `apps/web/src/features/crm/browser-test/archive/entity-preview.tsx`
-- `apps/web/src/features/crm/browser-test/archive/fixture.tsx`
-- `apps/web/src/features/crm/browser-test/archive/picker-preview.tsx`
-- `apps/web/src/features/crm/browser-test/archive/selector-pagination.browser.e2e.ts`
-- `apps/web/src/lib/core/internal/browser-test/property-user-adapters.tsx`
+`crm/browser-test/archive/selector-pagination.browser.e2e.ts` covers pagination across picker types and layouts.
 
 ## Prior art
 
-_not recorded_
+None found.

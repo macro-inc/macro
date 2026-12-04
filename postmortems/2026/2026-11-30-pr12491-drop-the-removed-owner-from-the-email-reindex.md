@@ -8,7 +8,7 @@ crates:
 paths:
   - "services/search_processing_service/src/inbound/kafka_consumer/test.rs"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(search): drop the removed owner from the email reindex actions in a consumer test
@@ -17,24 +17,25 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+The main Cloud Storage test job failed to compile.
 
 ## Root cause
 
-_not recorded_
+The Kafka consumer test still constructed `ReindexThread` and `ReindexThreads` with an `owner` field that the action types no longer had.
 
 ## Fix
 
-A Kafka consumer test added in #12063 still expected an owner on the `ReindexThread` and `ReindexThreads` email index actions, which #12088 removed (the owner now comes from the thread's link). #12088's last CI run predated #12063's merge, so the Cloud Storage test job has failed to compile on main since. This drops the field from the two expected actions.
+Drop the obsolete fields from the expected actions in `search_processing_service/src/inbound/kafka_consumer/test.rs`. The test now matches the actions that derive ownership from the thread link.
 
 ## How it was found
 
-_not recorded_
+Main CI reported the compilation failure after the two changes merged.
 
 ## Prevention
 
-_not recorded_
+`a_resync_label_event_reindexes_the_thread_the_request_did` now asserts the current reindex action shape.
 
 ## Prior art
 
-_not recorded_
+- [#12063](https://github.com/macro-inc/macro/pull/12063): Added the affected Kafka consumer test.
+- [#12088](https://github.com/macro-inc/macro/pull/12088): Removed the owner field from email reindex actions.

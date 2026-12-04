@@ -11,7 +11,7 @@ paths:
   - "js/app/packages/macro-entity/src/queries/dss.ts"
   - "js/app/packages/service-sync/client.ts"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(soup): syncservice wakeup on enity with evth mount
@@ -20,15 +20,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Fetching document list pages sent sync wakeup requests for each Markdown item in the results.
 
 ## Root cause
 
-_not recorded_
+The paginated GET and POST fetchers in `dss.ts` called `wakeup` for every fetched Markdown document. That tied wakeups to page fetches irrespective of whether the corresponding rows mounted.
 
 ## Fix
 
-_not recorded_
+`EntityWithEverything.tsx` and `KonsoleItem.tsx` schedule Markdown wakeups on mount and cancel them during cleanup. The preview fetcher and the mounted components use `safeWakeup` in `service-sync/client.ts`, which delays requests and deduplicates pending and recent wakeups per document.
 
 ## How it was found
 
@@ -36,8 +36,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

@@ -12,7 +12,7 @@ paths:
   - "rust/cloud-storage/document_storage_service/src/api/projects/edit_project.rs"
   - "rust/cloud-storage/documents/src/domain/service.rs"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix: file size name limit
@@ -21,15 +21,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+The backend accepted names longer than the intended limit on file, chat, and project create and edit requests.
 
 ## Root cause
 
-_not recorded_
+The chat and document domain services and the project handlers had no character-count guard on the supplied names.
 
 ## Fix
 
-Add a size limit to the name for files, chats and projects.
+`chat/src/domain/service.rs`, `documents/src/domain/service.rs`, and the project handlers under `document_storage_service/src/api/projects/` reject names over 100 characters. `chat/src/inbound/mod.rs` maps the new chat error to HTTP 400.
 
 ## How it was found
 
@@ -37,8 +37,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+The create and rename paths in the chat and document domain services plus the project handlers enforce the same character limit.
 
 ## Prior art
 
-_not recorded_
+None found.

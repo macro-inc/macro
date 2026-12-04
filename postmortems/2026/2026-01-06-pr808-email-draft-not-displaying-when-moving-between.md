@@ -7,7 +7,7 @@ crates: []
 paths:
   - "js/app/packages/block-email/component/BaseInput.tsx"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(email): Email draft not displaying when moving between soup and email
@@ -16,15 +16,18 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Reopening an email thread could show old draft state after a draft was saved or deleted.
 
 ## Root cause
 
-_not recorded_
+`BaseInput` changed drafts without refreshing the query that supplied the thread's
+messages.
 
 ## Fix
 
-When drafts were saved or deleted, the email thread messages were not updated so when you came back, it would display stale data. This PR updates it to refetch the thread messages after saving or deleting a draft occurs
+`js/app/packages/block-email/component/BaseInput.tsx` adds `refetchThreadMessages`,
+which calls `ctx.query.refetch()`. Draft-changing paths invoke it so the thread query
+reflects saved and deleted drafts.
 
 ## How it was found
 
@@ -32,8 +35,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+- [#566](https://github.com/macro-inc/macro/pull/566): Also fixes email draft handling in the shared input.

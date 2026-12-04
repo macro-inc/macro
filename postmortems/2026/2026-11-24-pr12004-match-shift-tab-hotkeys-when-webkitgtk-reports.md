@@ -10,7 +10,7 @@ paths:
   - "apps/web/src/lib/core/hotkey/utils.test.ts"
   - "apps/web/src/lib/core/hotkey/utils.ts"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(desktop): match Shift+Tab hotkeys when WebKitGTK reports key 'Unidentified'
@@ -19,25 +19,24 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Shift-Tab shortcuts for tab or category navigation did not fire in the Linux desktop app.
 
 ## Root cause
 
-Fixes Desktop Factory issue df-31: Shift+Tab shortcuts never fire on Linux: WebKitGTK reports Shift+Tab as key 'Unidentified'
+WebKitGTK reported `key` as `Unidentified` and `code` as `Tab`, but `normalizeEventKeyPress` only matched the key.
 
 ## Fix
 
-On Linux, Shift+Tab produces the ISO_Left_Tab keysym, which WebKitGTK reports as key 'Unidentified' (code 'Tab'), and `normalizeEventKeyPress` matched on `event.key` only, so no `shift+tab` hotkey (view tabs, command menu categories) could match. It now reads an 'Unidentified' key with code 'Tab' as `tab`.
+Map that key and code combination to `tab` in `hotkey/utils.ts`. The Shift modifier can then produce the registered Shift-Tab shortcut.
 
 ## How it was found
 
-_not recorded_
+A native key probe recorded the event, and the new tests reproduced the normalization and dispatch failures.
 
 ## Prevention
 
-- **Run after the fix (passes):** `/home/eric/state/factories/desktop-factory/log/fixes/df-31/evidence/after-unit-test.txt`: all 36 hotkey tests pass, including the unit test (key 'Unidentified' + code 'Tab' resolves to `shift+tab`) and the hotkey-engine test (that keydown runs a registered `shift+tab` hotkey).
-- **Checks:** `just check`, `bunx vitest run src/lib/core/hotkey/ src/components/view-shell/use-view-tab-hotkeys` (51 passed). Not re-run in the native Linux build; the tests use the exact event the native key probe recorded.
+Add key normalization and real hotkey dispatch cases in `apps/web/src/lib/core/hotkey/utils.test.ts` and `hotkeys.test.ts`.
 
 ## Prior art
 
-_not recorded_
+None found.

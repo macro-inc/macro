@@ -7,7 +7,7 @@ crates: []
 paths:
   - "js/app/packages/core/component/Message.tsx"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # Fix expanded email width bug
@@ -16,15 +16,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Expanded emails could exceed their available width.
 
 ## Root cause
 
-_not recorded_
+The inner row in `Root` in `core/component/Message.tsx` used a flex layout without allowing that row to shrink below its content width.
 
 ## Fix
 
-_not recorded_
+The row adds `flex-1` and `min-w-0`. It can fill the available width and shrink when space is limited.
 
 ## How it was found
 
@@ -32,8 +32,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

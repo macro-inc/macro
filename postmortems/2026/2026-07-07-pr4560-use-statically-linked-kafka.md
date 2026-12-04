@@ -11,7 +11,7 @@ paths:
   - "rust/cloud-storage/tools/xtask/crates/xtask_local/Cargo.toml"
   - "rust/cloud-storage/tools/xtask/crates/xtask_local/src/local/kafka.rs"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(kafka): use statically linked kafka
@@ -24,11 +24,11 @@ _not recorded_
 
 ## Root cause
 
-_not recorded_
+The Kafka client configuration depended on a system librdkafka. The patch also documents a Linux header search ordering problem when building bundled C++ sources with `glibc.dev` in the input list.
 
 ## Fix
 
-_not recorded_
+Enable the bundled librdkafka CMake build in `Cargo.toml` and provide CMake in `nix/cloud-storage.nix`. Remove the system librdkafka and direct `glibc.dev` inputs.
 
 ## How it was found
 
@@ -36,8 +36,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

@@ -7,7 +7,7 @@ crates: []
 paths:
   - "js/app/packages/core/component/AI/component/tool/ListEntities.tsx"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(tags): type-specific entity icons in ListEntities tool results
@@ -16,15 +16,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Document results in the ListEntities tool all showed a generic Markdown icon.
 
 ## Root cause
 
-_not recorded_
+In `tool/ListEntities.tsx`, `ListEntitiesToolResponse` returned `WideFileMd` for document rows without looking at the document type.
 
 ## Fix
 
-ListEntities tool result rows now render each document's real entity icon (task, pdf, canvas, code, ...) via EntityIcon and the item's subType/fileType, instead of a generic md icon. Search results already use EntityRowIcon so no change needed there.
+Render `EntityIcon` with the block name derived from the item subtype or file type. This selects the relevant icon for tasks, PDFs, canvases, and other document types.
 
 ## How it was found
 
@@ -32,8 +32,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

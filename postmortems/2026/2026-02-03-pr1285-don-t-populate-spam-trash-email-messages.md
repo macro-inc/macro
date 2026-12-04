@@ -12,7 +12,7 @@ paths:
   - "rust/cloud-storage/search_processing_service/Cargo.toml"
   - "rust/cloud-storage/search_processing_service/src/process/email/upsert.rs"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(search): Don't populate spam/trash email messages
@@ -21,17 +21,19 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Spam and trash email messages could be indexed in OpenSearch.
 
 ## Root cause
 
-_not recorded_
+`notify_search` always queued an extraction, and the single-message and thread-message
+indexing paths accepted messages regardless of their labels.
 
 ## Fix
 
-Adding checks to both email-service and sps to ensure spam/trash messages don't get populated in OS.
-
-Adding `models_email` dependency to SPS, which it already had as a transitive dependency.
+`rust/cloud-storage/email_service/src/pubsub/inbox_sync/operations/shared.rs` now queues
+removal for spam or trash. The label-update and upsert handlers pass that state, and
+`rust/cloud-storage/search_processing_service/src/process/email/upsert.rs` skips those
+messages during indexing.
 
 ## How it was found
 
@@ -39,8 +41,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

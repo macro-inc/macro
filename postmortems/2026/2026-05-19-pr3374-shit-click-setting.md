@@ -7,7 +7,7 @@ crates: []
 paths:
   - "js/app/packages/app/component/app-sidebar/sidebar.tsx"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(ui): shit click setting
@@ -16,15 +16,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Shift-clicking the sidebar Settings button did not open a separate split.
 
 ## Root cause
 
-_not recorded_
+`SidebarActionButton` exposed a click callback without the mouse event, so Settings could not inspect the Shift modifier.
 
 ## Fix
 
-_not recorded_
+`sidebar.tsx` passes the event through and opens Settings in a new split on Shift-click when the layout can append one. A regular click still uses the settings toggle.
 
 ## How it was found
 
@@ -32,8 +32,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

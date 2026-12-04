@@ -18,7 +18,7 @@ paths:
   - "services/email_service/src/api/calendar_event_forward.rs"
   - "services/email_service/src/api/calendar_event_forward/test.rs"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(email): refuse an agent's program on the calendar invite forward
@@ -27,19 +27,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Calendar invitation forwarding could send agent-generated email without the review enforced on ordinary sends.
 
 ## Root cause
 
-`POST /email/calendar-events/{event_id}/forward` sends an email to arbitrary recipients, but it skipped the program check the REST send route applies. An agent's program (agent-attributed token, or a request marked `x-macro-code-execution`) could therefore send an email the user never saw, against the rule in `docs/architecture/email.md`.
+The forwarding handler omitted the shared program-send policy check.
 
 ## Fix
 
-- The forward handler calls `refuse_program_send(attribution, headers, None)` before any work, the same rule as `POST /email/messages`: every agent run is refused with 403 `confirmation_required` and the send route's refusal message. The route takes no confirmation, so a program forwards through a review or a confirmed send instead.
-- A person in the app and an owner routine (Routine attribution) forward as before.
-- Tests cover an agent token, a person's token with the code-execution header, a person in the app, and an owner routine.
-- The regenerated web client and SDK gain the new error code. The web forward hook reports it as a generic failure.
-- `docs/architecture/email.md` and `crates/email/AGENTS.md` now list this route among those that refuse programs.
+`services/email_service/src/api/calendar_event_forward.rs` runs the shared refusal check before forwarding. It returns the confirmation-required error and documents it in the SDK contract.
 
 ## How it was found
 
@@ -47,8 +43,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+`services/email_service/src/api/calendar_event_forward/test.rs` covers refusing programmatic sends and permitting ordinary forwarding.
 
 ## Prior art
 
-_not recorded_
+None found.

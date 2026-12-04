@@ -25,7 +25,7 @@ paths:
   - "apps/web/src/lib/service-clients/service-storage/graphql-crm-edits.ts"
   - "docs/agent-guide/crm.md"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(crm): let any held merge close, return focus, document merging
@@ -34,15 +34,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+A CRM merge held while online could leave the dialog stuck on Merging. Closing the dialog could leave keyboard focus on the page body.
 
 ## Root cause
 
-_not recorded_
+The dialog only allowed a queued merge to close while offline and had no trigger for Kobalte to restore focus to.
 
 ## Fix
 
-_not recorded_
+Propagate the queued state through the CRM merge commands and offer Close after a two-second hold. Return desktop focus to the source list after dismissal, preferring the surviving row after a merge.
 
 ## How it was found
 
@@ -50,18 +50,8 @@ _not recorded_
 
 ## Prevention
 
-- Unit tests that fail without the change:
-  - the dialog handing focus to the opener with the kept record after a merge, and with none otherwise;
-  - the focus lock leaving the return to an opener that supplies one;
-  - a merge held online showing its notice and Close after two seconds and still merging once;
-  - Close staying through a reconnect until the merge answers;
-  - the CRM edit helper reporting a queued write before it settles;
-  - the merge commit passing the hold on;
-  - the opener's row focus helper: the right-clicked row of a selection, the kept row, and the keyboard back on the list when neither row is listed;
-  - the host handing `returnFocus` to the dialog.
-- Guard test: no notice for a merge held under two seconds.
-- The backend-free browser suite (`crm/browser-test/merge-review.browser.e2e.ts`) adds a merge held online on desktop and phone (notice after the delay, Close, merged once on release), and on desktop, focus landing on the kept row after a merge and on the opening row after Escape. Its fixture now holds online commits with `holdOnline=1` and reports holds the way the queue does.
+`crm/views/merge-dialog.test.tsx`, `crm-merge-dialog.test.tsx`, and `queries/merges.test.ts` cover held writes and focus return.
 
 ## Prior art
 
-_not recorded_
+- [#12743](https://github.com/macro-inc/macro/pull/12743): Added offline closing and previously addressed merge dialog focus.

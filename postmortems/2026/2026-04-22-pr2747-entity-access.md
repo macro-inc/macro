@@ -18,7 +18,7 @@ paths:
   - "rust/cloud-storage/entity_access/src/outbound/pg_access_repo/queries/project_access.rs"
   - "rust/cloud-storage/entity_access/src/outbound/pg_access_repo/queries/thread_access.rs"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix entity access
@@ -35,7 +35,7 @@ _not recorded_
 
 ## Fix
 
-_not recorded_
+Cast the public access level to text in the call, chat, and document queries under `rust/cloud-storage/entity_access/src/outbound/pg_access_repo/queries/`. Alias the derived access subqueries as `combined_access`.
 
 ## How it was found
 
@@ -43,8 +43,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

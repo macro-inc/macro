@@ -16,7 +16,7 @@ paths:
   - "apps/web/src/features/universal-input/browser-test/operator-suggestions.browser.e2e.ts"
   - "docs/agent-guide/search.md"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(search): let open suggestions take arrows, Enter, Tab and Escape
@@ -25,25 +25,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Search suggestion arrows moved the caret as well as the highlight. Enter could discard a partial value and Tab could leave suggestions open. Command K hotkeys could act on its outer results first.
 
 ## Root cause
 
-While the Search field's operator suggestions were open:
-
-- ArrowDown and ArrowUp moved the highlighted row and also sent the cursor to the field's end or start.
-- Enter took a row only after an arrow press, so `assignee:` plus the start of a name was dropped on Enter.
-- Tab moved focus to the clear button and left the rows open under it.
-
-The command menu's Search for field is the same component, and there it was worse. Its results and its Escape are hotkeys, and the hotkey engine reads keys on the document in capture phase, before the field. So with results on screen the arrows moved the results and never the rows, Escape closed the whole menu instead of the rows, and Enter did nothing.
+Suggestion key handling ran inside the field after document-level shortcuts and did not consistently prevent native key behavior.
 
 ## Fix
 
-While rows are open, `SearchbarInput` takes its keys in one window-level capture listener. That runs ahead of the document-level hotkeys, the same way an open @mention menu takes its keys globally. The row branches of the Lexical key handlers are gone, so this one path serves the desktop Search view, the command menu's Search for, and find in a channel. Keys the rows don't take go on to the same handlers as before.
-
-- **Arrows** move only the highlight and prevent the browser's default, so the cursor stays put. ArrowUp with no row highlighted is the field's own key. Past the last row, ArrowDown goes on to the results: the Search view leaves the field as before, and the command menu moves into its result list. Elsewhere an arrow the rows don't take closes them, so the menu never shows two highlights; the rows come back when focus returns to the field. Find in a channel keeps the arrows, and its rows, in the field; it steps through matches only once the rows are closed, as before. Shift or Alt with ArrowDown now extends the selection instead of leaving the field.
-- **Enter and Tab** take the highlighted row. With none highlighted, they take the first row only while an operator is still being typed (`assignee:pi`, `type:`, `status:in`). Otherwise Enter does what it did before, and Tab moves focus on and closes the rows. Shift+Tab stays focus order.
-- **Escape** closes the rows only.
+In `soup-view-search-bar.tsx`, an open suggestion list handles its keys in window capture before document hotkeys. Arrows move the highlight without moving the caret, and Enter, Tab, or Escape handle selection or dismissal from the field.
 
 ## How it was found
 
@@ -51,13 +41,8 @@ _not recorded_
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `apps/web/src/features/next-soup/core/search-operator-completions.test.ts`
-- `apps/web/src/features/next-soup/soup-view/filters-bar/searchbar-input-keys.test.tsx`
-- `apps/web/src/features/universal-input/browser-test/global-search.browser.e2e.ts`
-- `apps/web/src/features/universal-input/browser-test/operator-suggestions.browser.e2e.ts`
+`searchbar-input-keys.test.tsx` and `search-operator-completions.test.ts` cover suggestion handling and whole operator values.
 
 ## Prior art
 
-_not recorded_
+- [#12487](https://github.com/macro-inc/macro/pull/12487): Changed the Command K Search for field's submission keys.

@@ -13,7 +13,7 @@ paths:
   - "crates/calendar_events/src/outbound/pg.rs"
   - "crates/calendar_events/src/outbound/pg/test.rs"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(calendar): show an occurrence's own content after a this_event edit
@@ -22,26 +22,24 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+An edited recurring occurrence reverted to the series description after a refresh even though the provider saved the exception.
 
 ## Root cause
 
-_not recorded_
+The occurrence read path overlaid attendee data but left descriptive fields sourced from the series. The update response also returned the master.
 
 ## Fix
 
-`calendar_event_overrides` already stores an exception's title, description, location, and status (sync and the mutation readback both populate it from Google's `recurringEventId` instances), but the occurrence listing only ever read override attendees back. `list_occurrences` now left-joins the override for each occurrence's `recurrence_id` and overlays its content on the returned event and on every calendar copy in `sources`, mirroring how the override attendee list already shadows the series list. The overlay is one helper on the model (`CalendarEvent::apply_occurrence_content`) so the adapter and the domain apply the same rule: a field the exception leaves unset inherits the series value.
-
-The mutation response is fixed alongside. An occurrence-scoped update (and an occurrence-scoped RSVP) persists the series echo as before, but the returned event now reads as the edited occurrence: the exception's content, time, and attendee list overlay the canonical event. Without this the `UpdateCalendarEvent` tool and the REST client are told the description they just wrote did not change.
+Apply override content in `CalendarEvent::apply_occurrence_content` for listings and source copies. Return the occurrence overlay from single-occurrence updates and RSVP mutations.
 
 ## How it was found
 
-_not recorded_
+An HTTP capture showed both the mutation response and the refetch carrying the old series fields.
 
 ## Prevention
 
-_not recorded_
+Cover override reads and mutation responses in `crates/calendar_events/src/outbound/pg/test.rs` and `crates/calendar_events/src/domain/mutations/test.rs`.
 
 ## Prior art
 
-_not recorded_
+- [#6347](https://github.com/macro-inc/macro/pull/6347): introduced occurrence-scoped event editing.

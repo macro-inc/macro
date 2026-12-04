@@ -12,7 +12,7 @@ paths:
   - "js/app/packages/app/component/property-edit-modal/state/propertyEditor.ts"
   - "js/app/packages/core/util/createControlledOpenSignal.ts"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(menus): state and timeout based fix for menu sequences
@@ -21,17 +21,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Closing a sequence of menus could return keyboard focus at the wrong point.
 
 ## Root cause
 
-_not recorded_
+`createControlledOpenSignal.ts` stored a single previous focus element without tracking which menus were still open.
 
 ## Fix
 
-- **improve createControlledOpen**
-- **cleanup**
-- **cleanup and add ids**
+Track focus owners and keep the initial return target until the final owner closes. Defer focus restoration and cancel it if another menu opens, and identify the launcher and affected modals in their signal options.
 
 ## How it was found
 
@@ -39,8 +37,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+- [#221](https://github.com/macro-inc/macro/pull/221): Addressed focus restoration in the same controlled-open helper.

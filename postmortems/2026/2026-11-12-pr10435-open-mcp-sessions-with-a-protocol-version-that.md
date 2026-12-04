@@ -14,7 +14,7 @@ paths:
   - "crates/mcp_client/src/domain/models/server/test.rs"
   - "crates/mcp_toolset/src/lib.rs"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(mcp): open MCP sessions with a protocol version that has initialize
@@ -23,27 +23,24 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Some connected MCP servers rejected session setup with method or protocol errors after the library upgrade.
 
 ## Root cause
 
-Since the rmcp 1.6 → 3.9 bump (#10165), `ClientConfig::default()` asks for protocol version 2026-07-28, which has no `initialize` call, but `serve` still opens every session with `initialize`. Servers that know that version refuse the handshake instead of negotiating down (JSON-RPC -32601 "Method not supported", -32022, HTTP 400 "invalid MCP protocol version header", or the session is closed), so those connected apps fail to connect. Servers that don't know the version negotiate down and keep working.
+The default client advertised protocol 2026-07-28, but the transport still sent an `initialize` request, which that version does not support.
 
 ## Fix
 
-- `mcp_client::client_info` and `mcp_toolset::client_info` pin `ProtocolVersion::LATEST_WITH_INITIALIZE` (2025-11-25), the newest version rmcp can handshake with `initialize`.
-- `agent_egress`'s actor MCP transport was the one call site using `ClientConfig::default()`; it now uses `mcp_client`'s `client_info()`, so the pin lives in the client builders and not at each call site.
-- Test `client_info_opens_with_a_protocol_version_that_has_initialize`: an in-process server that refuses `initialize` for versions without it. It fails with `-32601 Method not supported` without the pin. A second test notes that rmcp's own default is still a version without `initialize`, so the pin can be dropped when rmcp's default changes.
-- Moving to the 2026-07-28 handshake properly (`server/discover` and per-request headers) is a separate, larger change in rmcp usage; this is the minimal correct fix until then.
+`mcp_client/src/domain/models/server.rs` and `mcp_toolset/src/lib.rs` pin `LATEST_WITH_INITIALIZE`. `agent_egress/src/outbound/actor_mcp.rs` uses the same client configuration.
 
 ## How it was found
 
-_not recorded_
+Server handshake responses reported unsupported methods or protocol headers, and some sessions closed.
 
 ## Prevention
 
-_not recorded_
+`crates/mcp_client/src/domain/models/server/test.rs` exercises a server that rejects protocol versions without initialize.
 
 ## Prior art
 
-_not recorded_
+- [#10165](https://github.com/macro-inc/macro/pull/10165): Upgraded the library and changed its default protocol.

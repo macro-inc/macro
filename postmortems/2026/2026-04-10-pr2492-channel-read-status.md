@@ -16,7 +16,7 @@ paths:
   - "js/app/packages/notifications/notification-source.ts"
   - "js/app/packages/notifications/notification-stacking.ts"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix: channel read status
@@ -25,15 +25,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Channel rows could continue to show unread notifications that had already been viewed or marked done.
 
 ## Root cause
 
-_not recorded_
+Unread checks across the entity list and channel notification helpers used different read and metadata conditions.
 
 ## Fix
 
-_not recorded_
+Use `notificationIsRead` for entity unread filtering and consolidate channel type checks in `notifications/notification-helpers.ts`. Reuse channel metadata handling in the sidebar, message read marker, and notification navigation.
 
 ## How it was found
 
@@ -41,8 +41,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+- [#2482](https://github.com/macro-inc/macro/pull/2482): addressed read-state handling for channel message notifications.

@@ -8,7 +8,7 @@ paths:
   - "rust/cloud-storage/documents/src/domain/service.rs"
   - "rust/cloud-storage/documents/src/domain/service/tests.rs"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(document): edit document project correctly removes old project from entity access
@@ -17,15 +17,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Moving a document could leave it associated with the old project.
 
 ## Root cause
 
-_not recorded_
+The edit logic in `documents/src/domain/service.rs` called `add_entity_to_project` for the old project and entered that branch even when no move was requested.
 
 ## Fix
 
-_not recorded_
+The service calls `remove_entity_from_project` only when a different project or an explicit clear was supplied. An omitted project ID leaves membership alone.
 
 ## How it was found
 
@@ -33,10 +33,8 @@ _not recorded_
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `rust/cloud-storage/documents/src/domain/service/tests.rs`
+`rust/cloud-storage/documents/src/domain/service/tests.rs` adds coverage for the document project-edit behavior.
 
 ## Prior art
 
-_not recorded_
+None found.

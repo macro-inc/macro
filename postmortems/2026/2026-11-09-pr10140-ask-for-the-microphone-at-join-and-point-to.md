@@ -37,7 +37,7 @@ paths:
   - "docs/agent-guide/calls.md"
   - "docs/development/android.md"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(calls): ask for the microphone at join and point to Settings after a denial
@@ -46,34 +46,21 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+On iOS, call microphone access could be requested only after connection, and a denial
+could leave unmute doing nothing. Android could report a connection problem after a
+microphone denial, while browser-engine calls could stay muted without visible feedback.
 
 ## Root cause
 
-Microphone permission for calls in the iOS and Android apps was asked at the wrong time on iOS and handled poorly after a denial on both platforms:
-
-- iOS asked only after the call had connected, which for a call answered from the lock screen can be while Macro isn't on screen. The prompt said the microphone was for recording videos to attach, which invites Don't Allow. iOS shows that prompt only once. After a denial the call stayed muted and unmute did nothing, with no explanation.
-- Android asked at the right moments, but a denial failed the join with "Unable to join the call. Please check your connection." Android stops showing its prompt after repeated denials, so from then on every join failed that way, with no route to Settings.
-- Calls that run in the browser engine (meeting links, and app builds without native calls) joined muted after a denial and ignored unmute taps. The failure was only logged to the console.
+Native and browser call paths handled microphone denial inconsistently, and the iOS
+permission copy described video attachments.
 
 ## Fix
 
-```
-Call / Join / Answer
-  └─ prepareToken (before the token request and the join deadline)
-       ├─ iOS      request_microphone_permission: prompt if undetermined; a denial still joins, muted
-       └─ Android  prepare_join: prompt; a denial rejects the join
-  └─ token → connect
-
-After a denial
-  iOS native     the call tries to unmute (on connect, drawer, CallKit)
-                 → native alert "Microphone access is off"   [Not Now] [Open Settings]
-  Android native the join error names the microphone
-                 + toast "Microphone access is off"          [Maybe later] [Open Settings]
-                 the call screen shows [Open settings] after a denied Answer or camera request
-  browser engine a join or an unmute that hits NotAllowedError
-                 → the same toast ([Open Settings] only in the iOS and Android apps)
-```
+`apps/web/src/features/channel/Call/call-lifecycle.ts` prepares microphone access before
+joining. `microphone-access.ts`, `microphone-blocked-toast.tsx`, and the native call
+bridge distinguish microphone denials and expose a route to settings. Browser-engine
+unmute failures now surface to the caller.
 
 ## How it was found
 
@@ -81,11 +68,9 @@ _not recorded_
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `apps/web/src/features/channel/Call/tests/call-lifecycle.test.ts`
-- `apps/web/src/features/channel/Call/tests/native-call-lifecycle.test.ts`
+`apps/web/src/features/channel/Call/tests/call-lifecycle.test.ts` and
+`native-call-lifecycle.test.ts` cover permission handling during join.
 
 ## Prior art
 
-_not recorded_
+None found.

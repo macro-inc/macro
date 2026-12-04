@@ -8,7 +8,7 @@ crates:
 paths:
   - "apps/web/packages/app/component/home/home.tsx"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(home): mobile top padding in home content layout
@@ -17,15 +17,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+The mobile home layout did not account for the top content inset.
 
 ## Root cause
 
-_not recorded_
+`HomeContent` used the default fixed top padding on mobile.
 
 ## Fix
 
-_not recorded_
+Set mobile top padding in `home.tsx` to the top content inset plus half a rem. The layout can now account for the mobile chrome above the content.
 
 ## How it was found
 
@@ -33,8 +33,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

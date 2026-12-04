@@ -9,7 +9,7 @@ paths:
   - "apps/web/src/features/reminders/components/email-reminder-form.tsx"
   - "docs/agent-guide/reminders.md"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(reminders): prompt for a time in the Remind me input placeholder
@@ -18,27 +18,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+The email Remind me placeholder looked like a request to enter reminder text, even though the field expects a time.
 
 ## Root cause
 
-The email **Remind me** picker's input used `Remind me: <thread subject>` as its placeholder. The input only accepts time expressions (`in 2 hours`, `tomorrow 9am`), so the placeholder read like a prompt to type a reminder description.
-
-MACRO-4503
+`EmailReminderForm` used the thread subject in its placeholder.
 
 ## Fix
 
-- `email-reminder-form.tsx`: the placeholder now reads `Type a time, like tomorrow 9am`. It matches the picker's empty state hint and is short enough to fit a 320px phone input without truncating. The thread subject is still the dialog's screen reader description.
-- The surface has no translated strings yet, so the placeholder stays a literal to match it, per the i18n rule.
-- `docs/agent-guide/reminders.md`: updated the placeholder description.
-
-[Remind me picker on desktop](https://cursor.com/agents/bc-b693889b-6134-420d-98e3-153907f9eaf9/artifacts?path=%2Fopt%2Fcursor%2Fartifacts%2Fremind-me-placeholder-desktop.png)
-[Remind me picker on phone](https://cursor.com/agents/bc-b693889b-6134-420d-98e3-153907f9eaf9/artifacts?path=%2Fopt%2Fcursor%2Fartifacts%2Fremind-me-placeholder-phone.png)
-
-<sub>To show artifacts inline, <a href="https://cursor.com/dashboard/cloud-agents#team-pull-requests">enable</a> in settings.</sub>
-
-
-<div><a href="https://cursor.com/agents/bc-b693889b-6134-420d-98e3-153907f9eaf9?cursor_ref=pr_footer&cursor_cta=open_in_web"><picture><source media="(prefers-color-scheme: dark)" srcset="https://cursor.com/assets/images/open-in-web-dark.png"><source media="(prefers-color-scheme: light)" srcset="https://cursor.com/assets/images/open-in-web-light.png"></picture></a>&nbsp;<a href="https://cursor.com/background-agent?bcId=bc-b693889b-6134-420d-98e3-153907f9eaf9&cursor_ref=pr_footer&cursor_cta=open_in_cursor"><picture><source media="(prefers-color-scheme: dark)" srcset="https://cursor.com/assets/images/open-in-cursor-dark.png"><source media="(prefers-color-scheme: light)" srcset="https://cursor.com/assets/images/open-in-cursor-light.png"></picture></a>&nbsp;</div>
+Replace it with a time-entry example in `email-reminder-form.tsx`. The thread subject remains available as the dialog description.
 
 ## How it was found
 
@@ -46,8 +34,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

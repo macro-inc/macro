@@ -12,7 +12,7 @@ paths:
   - "apps/web/src/lib/core/component/LexicalMarkdown/component/core/MarkdownTextarea.tsx"
   - "docs/agent-guide/calendar.md"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(calendar): let Escape in an event's description close the editor
@@ -21,15 +21,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Pressing Escape in a calendar event description did not close the event editor.
 
 ## Root cause
 
-_not recorded_
+`MarkdownTextarea` stopped all editor keydown propagation, so the enclosing dialog could not receive Escape.
 
 ## Fix
 
-Escape typed in an event's description did nothing, because the description editor (`MarkdownTextarea`) stops every keydown from leaving it, so the dialog around the event editor never saw it. `MarkdownTextarea` now takes an opt-in `releaseEscape`: an Escape that none of the editor's own menus claimed (they take it at a higher Lexical priority while open) bubbles out as it does from a plain input, so the description closes its menu first and then the editor, with the same discard prompt as from the title; only the event description turns it on.
+`MarkdownTextarea.tsx` adds an opt-in `releaseEscape` path for Escape events that no editor menu claims. `event-form-parts.tsx` enables it on the description.
 
 ## How it was found
 
@@ -37,11 +37,8 @@ _not recorded_
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `apps/web/src/features/calendar/components/composer/EventForm.description.test.tsx`
-- `apps/web/src/lib/core/component/LexicalMarkdown/component/core/MarkdownTextarea.escape.test.tsx`
+`EventForm.description.test.tsx` and `MarkdownTextarea.escape.test.tsx` cover Escape propagation and editor handling.
 
 ## Prior art
 
-_not recorded_
+None found.

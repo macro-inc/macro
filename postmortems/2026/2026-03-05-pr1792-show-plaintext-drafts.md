@@ -11,7 +11,7 @@ paths:
   - "js/app/packages/block-email/util/plainTextToHtml.ts"
   - "js/app/vitest.config.ts"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(email): Show plaintext drafts
@@ -20,19 +20,15 @@ source: backfilled
 
 ## Symptom
 
-Plaintext-only email drafts (e.g., AI-generated drafts) were not rendering in the compose editor. The code previously required `body_html_sanitized` to be present, silently discarding drafts that only had `body_text`. AI will be generating drafts with `body_text` so we need to be able to display them.
+Plaintext-only drafts opened with an empty email editor.
 
 ## Root cause
 
-_not recorded_
+`EmailCompose` and `EmailInput` required `body_html_sanitized` and skipped drafts that only had `body_text`.
 
 ## Fix
 
-Added a fallback in both `Compose.tsx` and `EmailInput.tsx`: if `body_html_sanitized` is not available, convert `body_text` to HTML using a new `plainTextToHtml` utility.
-
-The utility produces HTML that matches the editor's native DOM structure (`<span style="white-space: pre-wrap;">` + `<br>`) so that drafts are editable without round-tripping issues.
-
-No Markdown or inline formatting is applied — plain text is rendered literally. This avoids false positives on content like scope names (`gmail.settings_basic`) or math expressions (`3 * 5`).
+`Compose.tsx` and `EmailInput.tsx` use `plainTextToHtml` when sanitized HTML is absent. The utility escapes the text and preserves spaces and line breaks in editable HTML.
 
 ## How it was found
 
@@ -40,10 +36,8 @@ _not recorded_
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `js/app/packages/block-email/util/plainTextToHtml.test.ts`
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

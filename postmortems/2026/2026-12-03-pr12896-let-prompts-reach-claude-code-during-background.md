@@ -10,7 +10,7 @@ paths:
   - "crates/coding_agent_worker/src/herdr/acp_agent.rs"
   - "crates/coding_agent_worker/src/herdr/acp_agent/test.rs"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(macrod): let prompts reach Claude Code during background shells
@@ -19,34 +19,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Prompts to a native Claude Code session could wait for a background shell to finish. Stop could also send Escape at an idle prompt and open the rewind menu.
 
 ## Root cause
 
-In macrod's Herdr mode, a Claude Code session that left a background command
-running (a dev server, a CI watch) could not be reached from Macro. Claude Code
-keeps reporting `working` to Herdr after its turn ends while a background shell
-runs, and macrod read that as a turn in progress: Macro's prompts were held
-until the background command exited, with no sign in Macro. The same status
-made a Stop press Escape up to three times, and an Escape at an idle Claude Code
-prompt opens its rewind menu.
-
-Task: https://macro.com/app/task/01a22e2d-0253-7501-84ff-bd1ea2935af1
+The Herdr adapter treated the runtime's working status as an open turn even after the native transcript recorded its end.
 
 ## Fix
 
-The native transcript already records turn boundaries. macrod now keeps where
-the transcript leaves the native turn and only treats `working` as a running
-turn while the transcript has not recorded its end. The status message text is
-never read.
-
-```
-herdr status   transcript turn   Macro prompt
-working        open              waits (mid-turn)
-working        ended             typed now (background work only)
-blocked        any               waits (dialog)
-idle / done    any               typed now
-```
+Track transcript turn state in `herdr/acp_agent.rs` and catch up before deciding whether a prompt must wait. Stop sending interrupts once the transcript shows the turn ended.
 
 ## How it was found
 
@@ -54,8 +35,9 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+Add background-shell prompt and Stop coverage in `crates/coding_agent_worker/src/herdr/acp_agent/test.rs`.
 
 ## Prior art
 
-_not recorded_
+- [#9176](https://github.com/macro-inc/macro/pull/9176): Added queuing of prompts behind a busy native session.
+- [#9188](https://github.com/macro-inc/macro/pull/9188): Earlier native Herdr interrupt handling.

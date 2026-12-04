@@ -14,7 +14,7 @@ paths:
   - "crates/email/src/outbound/mailbox_pg/lifecycle.rs"
   - "crates/email/src/outbound/mailbox_pg/lifecycle/test.rs"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(email): process a deleted user's custodian binding before the owner's
@@ -23,25 +23,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Deleting a user could disconnect an inbox before its custodian relationship was detached, skipping cleanup or rebinding.
 
 ## Root cause
 
-When a user is deleted, the link manager removes every inbox binding tied to that user's credentials. If the deleted credentials matched both the owner of an inbox and a custodian of the same inbox under a different account, the two bindings were processed in whatever order the database returned them, and the two orders ended differently:
-
-- custodian first: the custodian is detached, the inbox is rebound to a remaining custodian or marked for reauthentication, then the owner is handled;
-- owner first: the inbox is disconnected at once, and the custodian's detach and rebind are skipped.
-
-The query had no ordering, and Postgres 14 and 18 returned different orders on the same rows. The rows arise when someone connects a mailbox whose address belongs to another existing account.
+The query returned matching owner and custodian bindings without a stable order, and the domain processed them in that order.
 
 ## Fix
 
-```
- repository: bindings for the deleted credentials, each tagged custodian or owner
- service:    sort per inbox, custodian before owner (then by account, for determinism)
-             one binding per inbox and account
-             then the existing removal for each, unchanged
-```
+`mailbox_pg/lifecycle.rs` returns each relationship's kind. The domain in `mailbox/lifecycle.rs` handles custodian bindings before owners per link and deduplicates repeated actors.
 
 ## How it was found
 
@@ -49,8 +39,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+`crates/email/src/domain/mailbox/lifecycle/test.rs` and `crates/email/src/outbound/mailbox_pg/lifecycle/test.rs` cover binding order and deduplication.
 
 ## Prior art
 
-_not recorded_
+None found.

@@ -8,7 +8,7 @@ crates:
 paths:
   - "apps/web/src/features/channel/Call/CallControls/CallControlsDefaultAndPanelRow.tsx"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(calls): call tooltips
@@ -17,15 +17,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+The call control buttons lacked hover tooltips.
 
 ## Root cause
 
-_not recorded_
+The controls exposed accessible button labels without rendering tooltip content.
 
 ## Fix
 
-_not recorded_
+Wrap the call controls with shared tooltips in `apps/web/src/features/channel/Call/CallControls/CallControlsDefaultAndPanelRow.tsx`. Use action labels such as mute and unmute based on control state.
 
 ## How it was found
 
@@ -33,8 +33,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

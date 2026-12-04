@@ -7,7 +7,7 @@ crates: []
 paths:
   - "js/app/packages/app/component/split-layout/SplitLayout.tsx"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix[mobile]: no back swipe gesture on web mobile
@@ -16,15 +16,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+The app's split back-swipe gesture was enabled in mobile web.
 
 ## Root cause
 
-_not recorded_
+`SplitLayoutContainer` controlled its mobile swipe layout with `isMobile()`, which also matched browser sessions.
 
 ## Fix
 
-_not recorded_
+`js/app/packages/app/component/split-layout/SplitLayout.tsx` uses `isNativeMobilePlatform()` when creating and rendering the swipe layout. The app gesture is limited to native mobile.
 
 ## How it was found
 
@@ -32,8 +32,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

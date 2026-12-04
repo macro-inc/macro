@@ -7,7 +7,7 @@ crates: []
 paths:
   - "js/app/packages/core/component/DocumentPreview.tsx"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(core): remove ugly corder on document preview
@@ -16,15 +16,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+The popup document preview displayed an unwanted background at its corner.
 
 ## Root cause
 
-_not recorded_
+`PopupPreview` in `js/app/packages/core/component/DocumentPreview.tsx` applied `bg-dialog` to the outer wrapper.
 
 ## Fix
 
-_not recorded_
+The wrapper drops `bg-dialog`. It keeps its width, clipping, and text styling.
 
 ## How it was found
 
@@ -32,8 +32,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+- [#1141](https://github.com/macro-inc/macro/pull/1141): Earlier fix for a document preview corner artifact.

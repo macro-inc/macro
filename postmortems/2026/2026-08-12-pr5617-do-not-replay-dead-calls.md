@@ -8,7 +8,7 @@ crates:
 paths:
   - "crates/notification/src/outbound/mobile.rs"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(ios calls): do not replay dead calls
@@ -17,15 +17,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+An expired incoming call could ring when a queued VoIP notification was delivered later.
 
 ## Root cause
 
-_not recorded_
+`build_voip_sns_attributes` used the generic APNs TTL attribute, which the VoIP platform application ignored.
 
 ## Fix
 
-_not recorded_
+`notification/src/outbound/mobile.rs` supplies the platform-specific TTL attribute for VoIP pushes. The delivery path can expire the call notification before replaying a stale ring.
 
 ## How it was found
 
@@ -33,8 +33,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

@@ -10,7 +10,7 @@ paths:
   - "apps/web/src/features/universal-input/browser-test/global-search.browser.e2e.ts"
   - "apps/web/src/features/universal-input/views/search-draft.tsx"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(search): keep typing in Cmd+K's Search for field in place
@@ -19,23 +19,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Typing into Search for in Cmd+K could put each new character at the start of the field when a sender could not be resolved.
 
 ## Root cause
 
-In Cmd+K, when the universal input turns the text into a search whose sender it can't match to one person ("Choose a specific person or channel for …"), the **Search for** field can't be typed into. After the first character, each key lands at the start of the field: `type:` reads `:epyt`. It happens in production too: a build of the current production release behaves the same.
+`SearchDraft` rebuilt facets on text changes. The From facet tried to resolve an unmatched name as an ID, and its query could suspend and remount the composer.
 
 ## Fix
 
-```
-key in Search for ─► draft fields change ─► SearchDraft rebuilds its filters
-   ─► From chip re-reads its contact lookup for the unmatched name (failed, no data)
-   ─► solid-query's data getter reads its resource ─► CommandMenu's Suspense suspends
-   ─► composer taken out and put back ─► caret at 0
-```
-
-- The From chip resolves its selected senders by id. A name the draft couldn't match stays in the list as typed, so that lookup fails.
-- Reading `data` on a query with no data reads the query's resource. Under the `Suspense` that wraps the lazily loaded composer in `CommandMenu`, that read suspends. The `Suspense` then takes the composer's DOM out and puts it back, with the editor inside, and the selection resets to the start of the field.
+`search-facets.tsx` only looks up stable sender IDs. `search-draft.tsx` memoizes the filters separately from the query text so typing leaves the facets in place.
 
 ## How it was found
 
@@ -43,10 +35,8 @@ _not recorded_
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `apps/web/src/features/universal-input/browser-test/global-search.browser.e2e.ts`
+`apps/web/src/features/universal-input/browser-test/global-search.browser.e2e.ts` verifies typing at the caret with an unresolved sender.
 
 ## Prior art
 
-_not recorded_
+None found.

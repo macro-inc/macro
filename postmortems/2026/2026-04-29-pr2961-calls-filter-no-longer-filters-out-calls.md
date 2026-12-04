@@ -8,7 +8,7 @@ paths:
   - "js/app/packages/app/component/next-soup/soup-view/filters-bar/search-filter-controls.tsx"
   - "js/app/packages/app/component/next-soup/soup-view/soup-view.tsx"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(search): calls filter no longer filters out calls
@@ -17,17 +17,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Selecting Calls in search filtered out call results. The email importance filter also failed.
 
 ## Root cause
 
-_not recorded_
+In `search-filter-controls.tsx`, the Calls preset compiled a nil channel-ID exclusion into a call filter. The email preset also carried a nil thread-ID exclusion.
 
 ## Fix
 
-The "Calls" filter in search was using `exclude: { callChannelId: [NIL_UUID] }`, which compiled to a `callf: !{ChannelId: NIL}` AST that filtered out calls. Replaced with `skipTargets: ['callf']` to match the "all of calls" preset.
-
-also fixes email importance filter not working
+Use `skipTargets: ['callf']` for the Calls preset and remove the email thread-ID exclusion. Bump the persisted view state version in `soup-view.tsx`.
 
 ## How it was found
 
@@ -35,8 +33,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

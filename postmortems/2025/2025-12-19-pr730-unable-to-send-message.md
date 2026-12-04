@@ -9,7 +9,7 @@ paths:
   - "js/app/packages/block-channel/component/ReplyInputsPortaler.tsx"
   - "js/app/packages/block-channel/signal/channel.ts"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(channel): Unable to send message
@@ -18,15 +18,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Sending a channel message or thread reply failed with a block store access error.
 
 ## Root cause
 
-_not recorded_
+`useSendChannelMessageAction` in `channel.ts` read the channel ID from `channelStore.get.id` when sending.
 
 ## Fix
 
-Channel/block store access error...
+Have `ChannelInput.tsx` and `ReplyInputsPortaler.tsx` pass channel ID accessors into the action. The action now takes the destination from the active input.
 
 ## How it was found
 
@@ -34,8 +34,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

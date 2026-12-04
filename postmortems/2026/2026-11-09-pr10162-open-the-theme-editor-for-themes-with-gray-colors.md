@@ -10,7 +10,7 @@ paths:
   - "apps/web/src/features/theme/components/ColorPickerPopover.tsx"
   - "docs/agent-guide/settings.md"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(settings): open the theme editor for themes with gray colors
@@ -19,34 +19,24 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+The Edit theme action in Appearance could do nothing when a color picker failed to mount with a chroma parsing error.
 
 ## Root cause
 
-In Settings → Appearance, the Edit theme (pencil) button did nothing. Its handler ran, but the inline theme editor threw while mounting: `TypeError: undefined not allowed for Chroma in oklch()`. Error tracking shows this error for many users over the past month.
-
-Task: https://macro.com/app/task/01a1c1e3-4464-7ab1-b027-756978acc671
+Gray hex colors converted to near-zero OKLCH chroma that serialized in exponent notation, which the color library's string constructor rejected.
 
 ## Fix
 
-```
-hex gray (#f5f5f5) ──getOklch──▶ c = 4.996e-16
-formatOklch ──▶ "oklch(0.97 4.996003610813204e-16 0deg / 1)"
-new Color(string) ──▶ colorjs.io's number regex /^-?[\d.]+$/ rejects "4.99e-16" ──▶ throws
-```
-
-Since #8526, the default Macro Light and Macro Dark themes define their surfaces as hex grays. So editing either default theme, or a custom theme forked from one, always crashed the editor's color pickers.
+Construct the picker color from lightness, chroma, hue and alpha coordinates in `ColorPickerPopover.tsx`. The picker no longer reparses the CSS string on mount.
 
 ## How it was found
 
-_not recorded_
+Error tracking recorded the chroma exception across multiple users.
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `apps/web/src/features/settings/Appearance.test.tsx`
+Add coverage for opening both default themes in `apps/web/src/features/settings/Appearance.test.tsx`.
 
 ## Prior art
 
-_not recorded_
+- [#8526](https://github.com/macro-inc/macro/pull/8526): Changed the default theme surfaces to the hex grays that exposed the parser issue.

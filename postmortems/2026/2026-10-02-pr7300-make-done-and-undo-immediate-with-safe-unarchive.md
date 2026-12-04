@@ -48,7 +48,7 @@ paths:
   - "crates/email/src/outbound/email_pg_repo/test/thread_archive.rs"
   - "docs/AGENT_GUIDE/surfaces.md"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(soup): make Done and Undo immediate with safe unarchive
@@ -57,21 +57,21 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+GraphQL Soup could show stale Done state or delay restoring an item after Undo. Email
+unarchive could reject a thread after its inbox timestamp disappeared.
 
 ## Root cause
 
-_not recorded_
+The mounted flat and grouped readers did not immediately project local Done intent, and
+the unarchive preflight relied on the inbox sort timestamp.
 
 ## Fix
 
-Follow up #7236 to make Soup Done/Undo state immediate and safe:
-
-- Project Done/Undo into flat and grouped GraphQL lists: hide rows in active views, update Email All's indicator immediately, and restore previously admitted rows without waiting for the reversal response.
-- Retain pending intent until the write settles and mounted cache readers acknowledge it. Preserve newer actions/activity and keep cleanup independent of failed or hung refreshes.
-- Keep draggable payloads reactive when stable rows are renamed, without repeating registration/layout reads.
-- Validate GraphQL email unarchive eligibility from received-message history, not an inbox-sorting timestamp that can disappear after archive. Preserve sent-only/draft restrictions and self-addressed mail support.
-- Preserve main's cached/offline grouped-mail fallback and revision tracking.
+`apps/web/src/lib/queries/soup/graphql/` projects Done and Undo until the write settles
+and readers acknowledge it.
+`apps/web/src/features/next-soup/actions/make-mark-not-done-action.ts` isolates
+per-thread outcomes, and the email repository validates unarchive against
+received-message history.
 
 ## How it was found
 
@@ -79,16 +79,13 @@ _not recorded_
 
 ## Prevention
 
-On the local rebased branch:
-
-- **1,003 frontend tests pass**, including GraphQL/REST transport parity, header eligibility, mixed committed/queued/rejected selections, grouped cache/network projections, viewer/session changes, and late callbacks.
-- TypeScript (`NODE_OPTIONS=--max-old-space-size=8192 bun run type-check`) and `just check` pass.
-- Browser verification against the dev backend used intercepted mutations: both selected rows updated immediately; the rejected row returned to Done while the accepted row stayed restored; notification lookup targeted only the accepted thread; feedback reported `Marked 1 of 2 items as not done. 1 could not be restored.` Server data was unchanged.
-- The initial backend verification passed **454 email tests** with `--features outbound`; cloud-storage CI also passed on `131a5a26` after the main rebase. The latest follow-up is frontend-only.
-- Header browser verification confirmed an archived thread with a null inbox timestamp offers Mark Not Done, sends the GraphQL unarchive, and performs no subsequent REST Soup reads. Writes were intercepted and server state was unchanged.
-
-Home's recent-activity inclusion rules are unchanged. No database migrations are added by this PR.
+`apps/web/src/lib/queries/soup/graphql/done-projection.test.ts` and
+`optimistic-done.test.ts` check projection and settlement.
+`apps/web/src/features/next-soup/actions/make-mark-not-done-action.test.ts` covers
+reversals, and `crates/email/src/outbound/email_pg_repo/test/thread_archive.rs` covers
+archive eligibility.
 
 ## Prior art
 
-_not recorded_
+- [#7236](https://github.com/macro-inc/macro/pull/7236): Precedes the changes to immediate Done and Undo projection.
+- [#6909](https://github.com/macro-inc/macro/pull/6909): Also changes GraphQL email read and archive handling.

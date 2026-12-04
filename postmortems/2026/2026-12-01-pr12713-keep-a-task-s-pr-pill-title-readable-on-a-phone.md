@@ -12,7 +12,7 @@ paths:
   - "apps/web/src/features/block-md/browser-test/pr-pill.tsx"
   - "apps/web/src/features/block-md/component/InlineTaskGithubPullRequests.tsx"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(tasks): keep a task's PR pill title readable on a phone
@@ -21,15 +21,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+On a phone, a task's pull request pill could shorten its title to one or two characters.
 
 ## Root cause
 
-_not recorded_
+In `InlineTaskGithubPullRequests.tsx`, only the title could shrink. The repository label and line counts used their full widths.
 
 ## Fix
 
-On a phone, a task's pull request pill cut the PR title down to a character or two, because the title was the only part allowed to shrink while the `owner/repo#n` label and the line counts kept their full width. The title and repository now share one truncating run, the way a property pill's value truncates, so a narrow pill cuts the repository before the title; the line counts stay, and desktop is unchanged when everything fits. A backend-free browser test in the block-md suite checks both widths (`PullRequestPill` is exported for its fixture), and the web agent guide lists it.
+Place the title and repository in one truncating run so the repository is clipped before the title. Keep the line counts and the full label where space permits.
 
 ## How it was found
 
@@ -37,12 +37,8 @@ _not recorded_
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `apps/web/src/features/block-md/browser-test/pr-pill.browser.e2e.ts`
-- `apps/web/src/features/block-md/browser-test/pr-pill.html`
-- `apps/web/src/features/block-md/browser-test/pr-pill.tsx`
+`apps/web/src/features/block-md/browser-test/pr-pill.browser.e2e.ts` covers phone and desktop widths.
 
 ## Prior art
 
-_not recorded_
+None found.

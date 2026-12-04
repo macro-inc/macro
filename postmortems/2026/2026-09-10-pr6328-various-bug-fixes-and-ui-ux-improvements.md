@@ -40,7 +40,7 @@ paths:
   - "apps/web/src/lib/queries/soup/normalized-cache/operations.ts"
   - "docs/AGENT_GUIDE/surfaces.md"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(new-layout): various bug fixes and ui/ux improvements
@@ -57,7 +57,7 @@ _not recorded_
 
 ## Fix
 
-_not recorded_
+`ViewShell.tsx` revises the split layout sizing, and `ViewSidebar.tsx` moves padding into its sections. The mobile channel view uses the shared list controller and entity actions.
 
 ## How it was found
 
@@ -65,10 +65,8 @@ _not recorded_
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `apps/web/src/features/next-soup/actions/make-mark-done-action.test.ts`
+`apps/web/src/features/next-soup/actions/make-mark-done-action.test.ts` adds coverage for the mark-done action.
 
 ## Prior art
 
-_not recorded_
+None found.

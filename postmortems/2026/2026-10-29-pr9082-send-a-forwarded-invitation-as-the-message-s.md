@@ -10,7 +10,7 @@ paths:
   - "crates/email/src/outbound/email_pg_repo/message.rs"
   - "crates/email/src/outbound/email_pg_repo/test/message.rs"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(calendar): send a forwarded invitation as the message's calendar body
@@ -19,15 +19,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Forwarding an outside organizer's invitation sent the calendar part as a file attachment instead of the message's calendar body.
 
 ## Root cause
 
-_not recorded_
+`insert_draft_attachment` did not persist the staged attachment's `is_inline` or `content_id`.
 
 ## Fix
 
-Staging a file on a draft (`insert_draft_attachment`) dropped its `is_inline` and `content_id`, so an outside organizer's forwarded invitation went out with its `text/calendar; method=REQUEST` part as a plain `invite.ics` attachment instead of the message's calendar body that delivery builds for an inline calendar part; the insert now stores both, which delivery already reads back. The only caller is `StagedAttachmentSender::stage`, which always passes no Content-ID and copies `is_inline` from the caller: the event forward sets it only on the invitation's calendar part, the SendEmail tool's Macro documents are never inline, composer inline images are staged through the upload-reservation and draft-transfer inserts, which already stored both fields, and signatures are HTML in the body that stage nothing, so nothing else changes.
+Insert both fields in `email_pg_repo/message.rs`. Delivery can then recognize the staged invitation as an inline calendar part.
 
 ## How it was found
 
@@ -35,8 +35,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+Added inline staging coverage in `email_pg_repo/test/message.rs`.
 
 ## Prior art
 
-_not recorded_
+None found.

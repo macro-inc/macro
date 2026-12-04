@@ -8,7 +8,7 @@ paths:
   - "js/app/packages/app/component/app-sidebar/favorites-section.tsx"
   - "js/app/packages/app/component/app-sidebar/sidebar.tsx"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(sidebar): point caret down when Favorites/Mail section is expanded
@@ -17,24 +17,26 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+The Favorites and Mail sidebar carets pointed up when their groups were expanded.
 
 ## Root cause
 
-_not recorded_
+`FavoritesGroup` and `SidebarMailLink` used a down caret with a 180-degree rotation
+applied in the expanded state.
 
 ## Fix
 
-The sidebar disclosure caret for the Favorites section (and the Mail-accounts link, which shares the identical pattern) renders a single down-pointing `CaretDownIcon` and rotates it 180° whenever `expanded()` is true. Since the icon already points down natively, this flips it to point up exactly while expanded — backwards from the "down = expanded" convention used everywhere else in the app (`Discussion.tsx`, `SplitFileMenu.tsx`, `CollapsibleMessage.tsx`, `BashCodeExecution.tsx`, etc).
+`js/app/packages/app/component/app-sidebar/favorites-section.tsx` and `sidebar.tsx` use
+a right-pointing caret. A 90-degree rotation points it down while expanded.
 
 ## How it was found
 
-_not recorded_
+A user reported that the Favorites disclosure caret pointed the wrong way.
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

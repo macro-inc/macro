@@ -12,7 +12,7 @@ paths:
   - "js/app/tauri/Cargo.lock"
   - "js/app/tauri/src-tauri/Cargo.toml"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix[tauri]: ability to actually log out of mobile app
@@ -21,15 +21,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Logging out in the native mobile app did not fully sign the user out.
 
 ## Root cause
 
-_not recorded_
+Mobile used the browser redirect logout path and could reuse an authentication session on the next sign-in.
 
 ## Fix
 
-_not recorded_
+In `js/app/packages/core/auth/logout.ts`, call the logout endpoint via fetch on native mobile. Request an ephemeral session in `js/app/packages/app/component/auth/LoginOptions.tsx` and update the native plugin dependency that handles the session.
 
 ## How it was found
 
@@ -37,8 +37,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

@@ -7,7 +7,7 @@ crates: []
 paths:
   - ".cursor/cloud-lib.sh"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(cloud): call nix via NIX_BIN after develop replaces PATH
@@ -16,27 +16,24 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+A Cursor environment bake failed with `nix` unavailable during the local stack binary build.
 
 ## Root cause
 
-_not recorded_
+`install.sh` reentered the flake with `nix develop --command`, replacing `PATH`. `build_local_stack_binaries` still called bare `nix`.
 
 ## Fix
 
-- `install.sh` re-enters the flake with `nix develop --command`, which replaces `PATH` with the shell packages. The host `nix` CLI is not one of them.
-- `build_local_stack_binaries` was the only caller that used a bare `nix`, so the first post-merge bake died at `cloud-lib.sh:243` after cargo/bun caches were already warm.
-- Use the same `NIX_BIN` (`/nix/var/nix/profiles/default/bin/nix`) every other helper already uses.
+`.cursor/cloud-lib.sh` invokes the configured `NIX_BIN` for the local stack build. This uses the same binary path as the other helpers.
 
 ## How it was found
 
-_not recorded_
+The first post-merge bake log showed the command failing at the local stack build.
 
 ## Prevention
 
-- [x] Confirmed this is the only bare `nix` invocation in `.cursor/`
-- [ ] Retrigger the Cursor environment Build on `main` after merge; install log should show `nix build .#local-stack-binaries` substituting from S3 instead of `command not found`
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

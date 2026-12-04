@@ -11,7 +11,7 @@ paths:
   - "crates/folds/agent_fold/src/domain/model/search.rs"
   - "crates/folds/agent_fold/src/domain/model/search/test.rs"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(search): leave a prompt's hidden agent context out of session search
@@ -20,15 +20,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Searching for an agent or owner could return sessions where those names never appeared in the visible transcript.
 
 ## Root cause
 
-_not recorded_
+`FoldedMessage::searchable_text` indexed the injected agent-context prefix that the transcript strips.
 
 ## Fix
 
-Every prompt the harness delivers starts with an `<m-agent-context>` block it composes: the current time, the agent's identity, who is asking (by email), and a thread's private context. The transcript hides that block (`stripAgentContext`), but agent-session search indexed it with every prompt, so nearly every session matched a search for its owner or its agent, on text nobody sees. `FoldedMessage::searchable_text` now drops exactly the block the transcript hides, with the same rules as `stripAgentContext`: at the start of a user's text part, a version 1 payload with nothing else, and the blank line after it. `ReadAgentSession` (`readable_text`) keeps it. Already-indexed prompts lose it on their session's next reconcile, or with `POST /internal/backfill/agent-sessions`.
+Session search drops that recognized prefix from user text using the transcript's matching rules. The agent-session read path still uses its full readable text.
 
 ## How it was found
 
@@ -36,8 +36,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+`crates/folds/agent_fold/src/domain/model/search/test.rs` covers excluding the hidden context from search.
 
 ## Prior art
 
-_not recorded_
+None found.

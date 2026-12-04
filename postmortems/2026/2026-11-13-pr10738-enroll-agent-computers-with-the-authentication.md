@@ -8,7 +8,7 @@ crates:
 paths:
   - "services/agent_harness_service/src/computers.rs"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(computers): enroll agent computers with the authentication service's key
@@ -17,26 +17,24 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+An agent computer stayed in Setting up because enrollment failed with `InvalidCredentials`.
 
 ## Root cause
 
-An agent teammate's computer never starts on dev (Wolf's "James" sits in Setting up). Create asks authentication-service for the agent part of the enrollment (`POST /internal/team_agent_enrollment/{computer}/{generation}`), and that call sent the harness's own `INTERNAL_API_KEY`. authentication-service checks its own internal key, so it answered InvalidCredentials and every Create attempt failed with `EnrollmentIssueError`.
+The harness operator in `services/agent_harness_service/src/computers.rs` used the harness's internal API key for the authentication service enrollment call.
 
 ## Fix
 
-Send `authentication_service_secret_key`, the key the harness's other authentication-service clients (cognition, scheduling) already use.
-
-🤖 Generated with [Claude Code](https://claude.com/claude-code)
+Configure the enrollment client with `authentication_service_secret_key`. It now follows the same credential wiring as other authentication service clients.
 
 ## How it was found
 
-_not recorded_
+The PR body records the invalid credentials error on create attempts in dev.
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

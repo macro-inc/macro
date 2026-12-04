@@ -11,7 +11,7 @@ paths:
   - "apps/web/src/features/block-pdf/util/pdfjsUtils.ts"
   - "apps/web/src/lib/core/component/GeneralizedPopup/Popup.tsx"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(pdf): anchor the selection menu to the selected text
@@ -20,17 +20,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+The PDF selection menu could appear above the wrong line, centered across the page or behind highlights.
 
 ## Root cause
 
-_not recorded_
+The viewer anchored to a padded text span, and `z-highlight-menu` was set on an unpositioned inner popup surface.
 
 ## Fix
 
-The PDF selection menu anchored to the bounding box of the text-layer span holding the selection's focus. Those spans are padded out to the page edges to widen the selection hit area, so the anchor was a page-wide box running from the selected line to the bottom of the page. `bottom` placement overflowed, floating-ui flipped to the top of that box, and the menu landed on the line above, centred on the page rather than the selection. It now anchors to the union of the selected glyph rects on that page, clipped to the page's text layer and filtered the same way highlight rects are, so it sits just below the selection and flips above only when there is no room. The precise share location, which came from the same padded rect, now covers the selected text too.
-
-The menu also lost the paint order to highlights beneath it: `z-highlight-menu` sat on the unpositioned inner surface of `GeneralizedPopup`, where it had no effect, while the positioned `PopupPositioner` container stacked at `auto` ahead of the highlight layer. The PDF popup now passes `z-highlight-menu` to the container, the same way the markdown popup passes `z-action-menu`, and the dead class on the inner surface is gone.
+Compute the selected text bounds clipped to the page's text layer in `pdfjsUtils.ts` and use them in `InternalPDFViewer.ts`. Move the stacking class to the positioned `PDFPopup` container.
 
 ## How it was found
 
@@ -38,8 +36,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

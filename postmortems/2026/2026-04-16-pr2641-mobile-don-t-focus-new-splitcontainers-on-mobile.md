@@ -8,7 +8,7 @@ paths:
   - "js/app/packages/app/component/split-layout/components/SplitContainer.tsx"
   - "js/app/packages/channel/Input/ChannelInput.tsx"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix[mobile]: don't focus new splitcontainers on mobile
@@ -17,15 +17,18 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+New splits and channel inputs could take focus on mobile.
 
 ## Root cause
 
-_not recorded_
+`SplitContainer` ran its focus path on mobile, and an explicit channel `autofocus` prop
+could override the mobile default.
 
 ## Fix
 
-_not recorded_
+`js/app/packages/app/component/split-layout/components/SplitContainer.tsx` skips the
+focus path on mobile. `js/app/packages/channel/Input/ChannelInput.tsx` also gates
+autofocus on a non-mobile device.
 
 ## How it was found
 
@@ -33,8 +36,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

@@ -22,7 +22,7 @@ paths:
   - "crates/coding_agent_worker/src/tui/platform.rs"
   - "crates/prompt/src/about_macro.rs"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(ai-tools): give the Macro agent current macrod setup steps
@@ -31,33 +31,24 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+The in-app agent gave retired webhook instructions when asked how to run a personal agent on a cloud machine.
 
 ## Root cause
 
-Asked how to run Claude Code or Codex in the cloud through macrod, the in-app Macro agent answered with the retired webhook design: a public HTTPS endpoint on port 8790 at `POST /macro-events`, a bot token in a hand-written `macro.toml`, creating a bot under Settings → Bots, and "Bring Your Own Agent is available soon".
-
-The trace shows where that came from. The agent called `SelfKnowledge`, which told it to read `https://docs.macro.com/AI/bring-your-own.md` with WebFetch. WebFetch (Tavily extract) returned a cached copy of that page from August, the version added in #5881. The repo page and the live page are current; `docs.macro.com/*.md` now only redirects to `macro.com/docs`. The about page also listed docs pages that no longer exist.
+`SelfKnowledge` directed the agent to an older documentation host, and the fetch returned a cached version of the setup page.
 
 ## Fix
 
-- `SelfKnowledge`'s about page carries the current macrod steps: install, Quickstart, the Herdr presets, pairing with a code at Settings → Machines, and an agent "On your machine" in Settings → Agents. It also covers cloud servers and says macrod dials out, so no public address or tunnel is needed. If a fetched page gives different macrod steps, the about page says to use its own.
-- Every docs link on the about page uses `macro.com/docs`, and the quick links drop retired pages. The tool types are regenerated.
-- `apps/docs/AI/bring-your-own.mdx`: the agent step uses the form's current labels, the Herdr presets are described (macOS and Linux), a cloud-server section is added, and the duplicated video is removed.
-- The agent setup page, the coding-agent bot form, and the macrod terminal link `macro.com/docs`.
-- Tests: `crates/ai_tools/src/self_knowledge/test.rs` and `apps/marketing/src/features/documentation/core/bring-your-own.test.ts` pin the current steps and keep the retired details out. There is no eval harness for about-Macro answers, so these deterministic tests cover the two sources the agent reads.
+Update `ai_tools/src/self_knowledge.rs` and setup links to the current docs host. Include the current MacroD setup steps and expand the cloud setup guide.
 
 ## How it was found
 
-_not recorded_
+A tool trace showed the documentation fetch returning the retired instructions.
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `apps/marketing/src/features/documentation/core/bring-your-own.test.ts`
-- `apps/web/src/features/agent-setup/core/agent-setup-markdown.test.ts`
+`ai_tools/src/self_knowledge/test.rs` checks the current steps and rejects stale links. `agent-setup-markdown.test.ts` and `bring-your-own.test.ts` cover the setup references.
 
 ## Prior art
 
-_not recorded_
+- [#5881](https://github.com/macro-inc/macro/pull/5881): Added the older setup page version returned by the fetch.

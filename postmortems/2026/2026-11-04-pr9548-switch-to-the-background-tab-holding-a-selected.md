@@ -13,7 +13,7 @@ paths:
   - "apps/web/src/components/app/tab-layout/tests/tab-manager.test.ts"
   - "docs/agent-guide/navigation.md"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(tabs): switch to the background tab holding a selected entity
@@ -22,21 +22,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Selecting an item whose preview was open in a background tab could show Content already open without visibly navigating.
 
 ## Root cause
 
-With desktop tabs, clicking a channel in the Chat rail could show a "Content already open" toast and do nothing else. It happens when another tab has that channel selected in its inline preview. The same applies to any entity selected in an inline preview in Home, Email, Tasks, or Drive.
-
-Task: https://macro.com/app/task/01a1a7ba-1d40-7fb7-a44b-2b031b21d608
+Parked tabs stayed mounted and kept their preview claim. Activating the claimed split did not reveal its tab.
 
 ## Fix
 
-Background tabs stay mounted, so their preview guards keep claiming their selection. The click found that claim, then activated the owning split, which is hidden in the parked tab. Nothing visibly changed.
-
-Activating a preview held by a background tab now brings that tab up, focused on the holding split. The toast stays, as it does for other moves to an existing view, and now explains a switch that really happens.
-
-Releasing the parked claim instead would not work: the block orchestrator allows one live mount per block, so the second view would render a "Content already open." placeholder.
+Route activation through `globalTabManager().revealSplit` in `createPreviewSelectionGuard.ts`. Bring the owning tab forward before focusing its split.
 
 ## How it was found
 
@@ -44,12 +38,8 @@ _not recorded_
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `apps/web/src/components/app/createPreviewSelectionGuard.test.tsx`
-- `apps/web/src/components/app/tab-layout/tests/tab-layers.test.tsx`
-- `apps/web/src/components/app/tab-layout/tests/tab-manager.test.ts`
+`createPreviewSelectionGuard.test.tsx` and `tab-layers.test.tsx` cover selecting a preview held by a background tab.
 
 ## Prior art
 
-_not recorded_
+- [#9441](https://github.com/macro-inc/macro/pull/9441): kept background tabs mounted, which also preserved their selection claims.

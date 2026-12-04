@@ -9,7 +9,7 @@ paths:
   - "apps/web/src/features/block-email/util/subjectText.test.ts"
   - "apps/web/src/features/block-email/util/subjectText.ts"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(email): better reply subject prefix recognition
@@ -18,15 +18,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Reply subjects could get a second reply prefix or fail to get one when the prefix-like text appeared later in the subject.
 
 ## Root cause
 
-_not recorded_
+`getSubjectText` looked for a case-sensitive `Re: ` substring instead of recognizing a prefix at the start.
 
 ## Fix
 
-Resolves #5615
+`subjectText.ts` recognizes a leading reply prefix case-insensitively. It prepends the standard prefix when none is present.
 
 ## How it was found
 
@@ -34,10 +34,8 @@ _not recorded_
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `apps/web/src/features/block-email/util/subjectText.test.ts`
+`apps/web/src/features/block-email/util/subjectText.test.ts` covers mixed-case prefixes and prefix-like text inside the subject.
 
 ## Prior art
 
-_not recorded_
+- [#5615](https://github.com/macro-inc/macro/pull/5615): linked by the PR as the issue this reply-prefix change resolves.

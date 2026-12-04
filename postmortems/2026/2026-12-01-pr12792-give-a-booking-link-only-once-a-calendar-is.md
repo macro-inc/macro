@@ -37,7 +37,7 @@ paths:
   - "crates/calendar_scheduling/src/inbound/router/test/hang_up.rs"
   - "docs/agent-guide/calendar.md"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(scheduling): give a booking link only once a calendar is connected
@@ -46,26 +46,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+A user without a connected calendar could be given a personal booking link that could not accept bookings.
 
 ## Root cause
 
-An account that signs up and skips connecting an email or calendar still gets a personal booking link. The web app created the default link the first time Calendar's **Booking links** control read the person's scheduling profile. It never checked for a calendar, and the scheduling service accepted the save because the link names no inbox. With no calendar behind it, the link can't offer times (the availability check refuses a host with no calendar that can take a booking, so visitors see "Availability could not be loaded") and could never put a booked meeting on a calendar.
+Reading the unsaved scheduling profile auto-created the default link without checking calendar availability, and the server admitted the write.
 
 ## Fix
 
-```
-before: Calendar opens ─► read profile ─► unsaved? ─► save default link   (no calendar check)
-
-after:  Calendar / phone drawer / Scheduling workspace opens
-          ├─ read profile (no side effects)
-          └─ bookable calendar? ──no──► "Connect calendar" in place of links
-                    │ yes
-                    └─ profile unsaved? ─► save default link, once
-        PUT /scheduling/settings ─► first personal save without a bookable calendar ─► 400
-```
-
-A bookable calendar is the set personal links already book on: a primary, writable calendar on one of the person's connected inboxes (`booking_accounts` on the server, `useBookingAccounts` on the web).
+`calendar_scheduling::Service::save` requires a bookable calendar to create a personal profile. The frontend creates the default only once a calendar is available and shows a connect action until then.
 
 ## How it was found
 
@@ -73,14 +62,8 @@ _not recorded_
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `apps/web/src/features/calendar-view/views/mobile/calendar-sidebar.test.tsx`
-- `apps/web/src/features/scheduling/browser-test/booking.browser.e2e.ts`
-- `apps/web/src/features/scheduling/browser-test/fixture.tsx`
-- `apps/web/src/features/scheduling/queries/source.test.ts`
-- `apps/web/src/features/scheduling/views/settings-view.test.tsx`
+`apps/web/src/features/scheduling/queries/source.test.ts`, `views/settings-view.test.tsx`, and `browser-test/booking.browser.e2e.ts` cover the default-link flow.
 
 ## Prior art
 
-_not recorded_
+None found.

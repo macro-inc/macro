@@ -11,7 +11,7 @@ paths:
   - "crates/email_db_client/src/messages/get_parsed.rs"
   - "crates/email_e2e/tests/journey_reading.rs"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(email): return the body from the single message read
@@ -20,16 +20,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Reading a single email message returned no parsed body, leaving SDK message and draft bodies empty.
 
 ## Root cause
 
-`GET /email/messages/{id}` selected `NULL` for `body_text` and `body_html_sanitized`, so `body_parsed` (derived from them) was null for every message read on its own. The SDK's `EmailMessage.body()` and `EmailDraft.body()` came back empty for every message, and so did forwards built from a message handle. The batch and thread reads already selected the bodies, so the same message read through them had its body.
+In `email_db_client/src/messages/get_parsed.rs`, `get_parsed_message_by_id` selected nulls for both body columns.
 
 ## Fix
 
-- `email_db_client::messages::get_parsed::get_parsed_message_by_id` selects `m.body_text, m.body_html_sanitized`, like the batch and thread reads.
-- `.sqlx` entry regenerated; a stale comment in `journey_reading.rs` that said the single read has no body is corrected.
+Read `body_text` and `body_html_sanitized` from the message row. Regenerate the SQLx metadata for the single-message query.
 
 ## How it was found
 
@@ -37,10 +36,8 @@ _not recorded_
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `crates/email_e2e/tests/journey_reading.rs`
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

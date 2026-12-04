@@ -27,7 +27,7 @@ paths:
   - "crates/email/src/domain/backfill_jobs/worker/crm_contact_delete.rs"
   - "crates/email_e2e/tests/crm.rs"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(crm): keep worked-on people when one correspondent is torn down
@@ -36,27 +36,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+CRM cleanup could delete a person someone had edited, favorited, annotated, or referenced when the last mailbox source disappeared.
 
 ## Root cause
 
-When a mailbox no longer has mail with a correspondent (the nightly CRM cleanup, or the job that runs when a sent message is deleted), the CRM dropped that mailbox's source and deleted the person once no other mailbox sourced them. That happened even when someone had noted, edited, favorited or referenced them. Mailbox teardown and mailbox removal already keep such records by one rule (`mailbox_removal/qualify.sql`). The single-person teardown had its own, older rule.
+Single-contact cleanup used an older deletion predicate. It did not share the retention qualification used for mailbox teardown.
 
 ## Fix
 
-The single-person teardown now asks the same qualification query, narrowed to the one person:
-
-```
-depopulate_contact(team, link, domain, email)
-  locks (unchanged): privacy, contact source, domain, company
-  lock the person's row            <- new: an edit waits, or is seen
-  qualify.sql($1 team, $2 link, $3 false, $4 person)
-      -> {person?, company?}       same probes as mailbox teardown
-  drop the link's source row
-  delete the person if returned, then the company if returned
-```
-
-`qualify.sql`'s start set is a `UNION ALL` of two arms: one for the whole mailbox (`$4 IS NULL`) and one for the person (`contact_id = $4`). A cached generic plan therefore still reads one person's source through the `(contact_id, link_id)` unique index, and the whole-mailbox arm is skipped at run time by its one-time filter.
+Extend `mailbox_removal/qualify.sql` to qualify one contact and use it in `depopulate_contact`. Lock the contact before qualification and remove its source while retaining records protected by the shared criteria.
 
 ## How it was found
 
@@ -64,10 +52,8 @@ _not recorded_
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `crates/email_e2e/tests/crm.rs`
+Add contact teardown coverage in `companies_repo/test/has_depopulate_target.rs` and `test/mailbox_removal.rs`, and update `email_e2e/tests/crm.rs`.
 
 ## Prior art
 
-_not recorded_
+- [#13309](https://github.com/macro-inc/macro/pull/13309): Established the retention criteria for worked-on records during mailbox teardown.

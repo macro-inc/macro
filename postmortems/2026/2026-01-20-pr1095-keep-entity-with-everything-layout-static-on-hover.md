@@ -7,7 +7,7 @@ crates: []
 paths:
   - "js/app/packages/macro-entity/src/components/EntityWithEverything.tsx"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix: keep entity with everything layout static on hover
@@ -16,15 +16,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+An unchecked entity row shifted when it became highlighted on hover.
 
 ## Root cause
 
-_not recorded_
+In `EntityWithEverything.tsx`, the left-column indicator was removed from the layout when `highlighted` was true.
 
 ## Fix
 
-_not recorded_
+Keep the indicator element mounted for unchecked items and apply `invisible` while highlighted. Its layout space stays reserved.
 
 ## How it was found
 
@@ -32,8 +32,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

@@ -10,7 +10,7 @@ paths:
   - "crates/channels/src/domain/service.rs"
   - "crates/channels/src/domain/service/test.rs"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(channel_bot): notify all channel members on response
@@ -19,15 +19,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+A response edited and sent as a new channel message failed to reach members outside the thread.
 
 ## Root cause
 
-_not recorded_
+The message patch path in `channels/src/domain/service.rs` resolved thread broadcast recipients before applying the post-style notification policy.
 
 ## Fix
 
-- We were only broadcasted the message update to thread participants, not channel participants.
+Resolve recipients from the channel notification participants in the notify-as-posted branch. Send the update with the posted notification context.
 
 ## How it was found
 
@@ -35,8 +35,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+`crates/channels/src/domain/service/test.rs` adds `patch_message_notify_as_posted_broadcasts_to_channel_and_adds_notification_context`.
 
 ## Prior art
 
-_not recorded_
+None found.

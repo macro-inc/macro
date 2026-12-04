@@ -18,7 +18,7 @@ paths:
   - "crates/bots/src/outbound/pg_bots_repo.rs"
   - "crates/bots/src/outbound/pg_bots_repo/tests.rs"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(bot): team bot require team admin
@@ -27,15 +27,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Team-owned bot creation did not enforce a team administrator or owner role.
 
 ## Root cause
 
-_not recorded_
+The bot service did not require a team administration check when assigning team ownership.
 
 ## Fix
 
-_not recorded_
+Add `BotRepo::user_can_administer_team` and enforce it in the bot domain's creation path. Implement the role check in `bots/src/outbound/pg_bots_repo.rs`.
 
 ## How it was found
 
@@ -43,10 +43,8 @@ _not recorded_
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `crates/bots/src/outbound/pg_bots_repo/tests.rs`
+Add `create_team_owned_bot_requires_team_admin_or_owner` in `crates/bots/src/outbound/pg_bots_repo/tests.rs`.
 
 ## Prior art
 
-_not recorded_
+None found.

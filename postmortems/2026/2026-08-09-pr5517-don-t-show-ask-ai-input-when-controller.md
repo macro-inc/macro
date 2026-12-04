@@ -8,7 +8,7 @@ crates:
 paths:
   - "apps/web/src/features/next-soup/soup-view/soup-view.tsx"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(soup): don't show ask ai input when controller
@@ -17,15 +17,18 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+The Ask AI bar could cover content in a constrained Soup preview-controller split.
 
 ## Root cause
 
-_not recorded_
+`SoupView` had an AI bar visibility exception for the board but did not check the
+panel's controller role.
 
 ## Fix
 
-_not recorded_
+`apps/web/src/features/next-soup/soup-view/soup-view.tsx` checks
+`panel.handle.isControllerSplit()` before rendering the bar. The preview controller now
+has the full available content area.
 
 ## How it was found
 
@@ -33,8 +36,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

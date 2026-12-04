@@ -11,7 +11,7 @@ paths:
   - "apps/web/src/features/calendar/utils/macro-call-link.ts"
   - "docs/agent-guide/calendar.md"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(calendar): leave a Macro call link out of day view chip locations
@@ -20,15 +20,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Day-view chips could show a long in-app call link as the location.
 
 ## Root cause
 
-_not recorded_
+`EventContent` displayed the raw location, including the join link inserted when no location was typed.
 
 ## Fix
 
-Day view event chips printed an event's location verbatim, so a Macro call saved without a typed location showed its long join link under the time, on desktop and phone. The chip now reads the location through `removeCalendarMacroCall`, the rule event details and the mention card already use, so a location typed beside the call still shows and provider links or addresses are unchanged.
+`EventContent.tsx` reads the location through `calendarEventLocation` in `macro-call-link.ts`. The helper removes the in-app call link and keeps separately entered location text.
 
 ## How it was found
 
@@ -36,10 +36,8 @@ _not recorded_
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `apps/web/src/features/calendar/components/EventContent.test.tsx`
+`EventContent.test.tsx` covers the day-view location rendering.
 
 ## Prior art
 
-_not recorded_
+None found.

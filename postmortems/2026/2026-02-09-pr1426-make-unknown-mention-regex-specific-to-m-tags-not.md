@@ -7,7 +7,7 @@ crates: []
 paths:
   - "js/app/packages/lexical-core/transformers/unknownMention.ts"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(lexical-core): make unknown-mention regex specific to <m-tags> not just <tags>
@@ -16,15 +16,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Plain XML-like tags could be parsed as unknown mentions instead of displayed as text.
 
 ## Root cause
 
-_not recorded_
+Both expressions in `UNKNOWN_MENTION` accepted arbitrary alphanumeric tag names.
 
 ## Fix
 
-_not recorded_
+`unknownMention.ts` requires the `m-` prefix in both the live and import patterns. Unprefixed tags remain ordinary text.
 
 ## How it was found
 
@@ -32,8 +32,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

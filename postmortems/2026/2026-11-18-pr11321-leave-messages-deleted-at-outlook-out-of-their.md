@@ -23,7 +23,7 @@ paths:
   - "crates/email_db_client/src/user_history/test.rs"
   - "docs/design/outlook-email-support.md"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(email): leave messages deleted at Outlook out of their thread
@@ -32,45 +32,24 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+A message deleted at Outlook could remain visible in its email thread and search summary.
 
 ## Root cause
 
-On an Outlook inbox, a message deleted at the provider stayed in its
-thread in the app. When Outlook stops returning a message, the mailbox
-ingest keeps the row as a recoverable tombstone (`provider_missing` in
-`email_messages.mailbox_state`) rather than deleting it, as the Outlook
-design says. Thread metadata, previews and preview views already skip
-those rows through `email_message_mailbox_facts.is_present`, but the
-thread reads skipped them only for drafts (the discarded-draft case), so
-a received or sent message deleted at Outlook went on showing. Gmail
-deletes the row, so only Outlook was affected. The browser test for it
-(F-020 on Outlook) was kept as a known bug and fails every run on main.
+The ingest retained a `provider_missing` tombstone. The affected thread reads filtered those rows only for drafts.
 
 ## Fix
 
-```
-Outlook no longer has message M
-  -> MailboxIngest::absent: M.mailbox_state.provider_missing = true
-     (row kept as a tombstone; thread metadata recomputed without M)
-
-thread page / parsed thread page / search summary
-  before: NOT (is_draft AND provider_missing)   -> M (not a draft) shown
-  after:  NOT provider_missing                  -> M left out
-```
+`messages_by_thread_id_paginated`, `get_paginated_parsed_messages_by_thread_id`, and `get_thread_summary_info` exclude every provider-missing message. The ingestion tombstone remains recoverable.
 
 ## How it was found
 
-_not recorded_
+The Outlook provider-delete browser case failed on main and was tracked as a known bug.
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `apps/web/tests/email-e2e/ledger/proofs.tsv`
-- `apps/web/tests/email-e2e/ledger/waivers.tsv`
-- `apps/web/tests/email-e2e/sync-provider.spec.ts`
+`apps/web/tests/email-e2e/sync-provider.spec.ts` enables the Outlook case. `crates/email_db_client/src/messages/test.rs` and `src/user_history/test.rs` cover thread and summary filtering.
 
 ## Prior art
 
-_not recorded_
+- [#8795](https://github.com/macro-inc/macro/pull/8795): Hid provider-missing drafts from thread views.

@@ -10,7 +10,7 @@ paths:
   - "apps/web/src/features/notifications/components/BrowserNotificationModal.tsx"
   - "docs/agent-guide/settings.md"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(notifications): stop calling the Android permission prompt a browser one
@@ -19,25 +19,24 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+The Android notification permission prompt called itself a browser prompt.
 
 ## Root cause
 
-Found during Android offline and OTA qualification (MACRO-4347). The Android app's notification permission prompt said "Enable Browser Notifications", although its Enable action already requests the Android notification permission through the native notification provider.
+The prompt wording did not distinguish Android from web, although the action used the native notification provider.
 
 ## Fix
 
-- Android now says **Enable Notifications**. Desktop keeps **Enable Desktop Notifications** and web keeps **Enable Browser Notifications**.
-- Updates the web agent guide and the Settings walkthrough that describe the prompt's wording.
+Use “Enable Notifications” in the Android notification prompt. Update the web and Settings guidance to match.
 
 ## How it was found
 
-_not recorded_
+Android offline and OTA qualification surfaced the wording.
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+- [#8368](https://github.com/macro-inc/macro/pull/8368): previously corrected the native desktop prompt wording.

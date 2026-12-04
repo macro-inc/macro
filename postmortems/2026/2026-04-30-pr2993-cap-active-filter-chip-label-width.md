@@ -9,7 +9,7 @@ paths:
   - "js/app/packages/core/util/string.ts"
   - "js/app/packages/entity/src/components/DisplayName.tsx"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(filters): cap active filter chip label width
@@ -18,15 +18,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+A long active filter label could make its chip excessively wide.
 
 ## Root cause
 
-_not recorded_
+`active-filter-chips.tsx` rendered the complete option label into the chip.
 
 ## Fix
 
-Caps the active filter chip label at 30 chars with an ellipsis (matching `DisplayName`), exposes the full label via `title`, and pulls the truncation into a shared `truncateLabel` util in `@core/util/string`. Also dedupes the chip label, trigger, wrapper, and remove button into small helpers.
+Use the shared `truncateLabel` helper from `core/util/string.ts` to cap the visible option label at 30 characters and expose the full text through `title`. Share the label, trigger, and removal rendering between chip variants.
 
 ## How it was found
 
@@ -34,8 +34,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

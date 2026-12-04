@@ -7,7 +7,7 @@ crates: []
 paths:
   - "infra/stacks/fusionauth-instance/index.ts"
 severity: internal
-source: backfilled
+source: enriched
 ---
 
 # fix(fusionauth): correct delete event for delete webhook
@@ -24,7 +24,7 @@ _not recorded_
 
 ## Fix
 
-_not recorded_
+Change the delete webhook subscription in `infra/stacks/fusionauth-instance/index.ts` from `userDelete` to `userDeleteComplete`. The webhook now listens for deletion completion.
 
 ## How it was found
 
@@ -32,8 +32,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

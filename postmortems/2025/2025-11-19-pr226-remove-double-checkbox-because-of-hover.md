@@ -7,7 +7,7 @@ crates: []
 paths:
   - "js/app/packages/macro-entity/src/components/EntityWithEverything.tsx"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(soup): remove double checkbox because of hover
@@ -16,15 +16,18 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Hovering a unified-list entity could show two checkbox outlines.
 
 ## Root cause
 
-_not recorded_
+`EntityWithEverything` applied the checkbox ring and unchecked background when either
+the row was selected or its local hover signal was true.
 
 ## Fix
 
-_not recorded_
+`js/app/packages/macro-entity/src/components/EntityWithEverything.tsx` removes the row
+hover signal and its handlers. The checkbox ring and unchecked panel background now
+depend on selection.
 
 ## How it was found
 
@@ -32,8 +35,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

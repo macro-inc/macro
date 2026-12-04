@@ -35,7 +35,7 @@ paths:
   - "services/email_service/src/outbound/mailbox_init.rs"
   - "services/email_service/src/outbound/mailbox_init/test.rs"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(email): stop outlook threads waiting forever for confirmation
@@ -44,31 +44,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Outlook threads could show “Mark as read: Waiting for mailbox confirmation” indefinitely.
 
 ## Root cause
 
-After the Outlook support in #7461, threads opened with "Mark as read: Waiting for mailbox confirmation" under the breadcrumb, and the notice never cleared. OAuth scopes were ruled out: a grant without `Mail.ReadWrite` is never stored, and a 403 shows "Could not apply", not "Waiting".
-
-Four things combined to cause it:
-
-- **Reconnect stranded commands.** Reconnecting an inbox bumps `sync_generation`. It then cancelled queued organization commands and marked in-flight ones `unknown`. The worker only claims `pending` or `running` commands in the current generation, so nothing ever ran an `unknown` command again.
-- **The read model called them pending.** `operations()` reported every status except succeeded, failed, and cancelled as pending, and ignored the generation. Stranded commands therefore read as "Waiting" until a newer command of the same kind replaced them.
-- **Every open queued a mark-as-read.** Opening a thread queued a read command for every message, including ones already read. Each was a link-locked write plus a Graph read per message that changed nothing, and each could be stranded the same way.
-- **The notice announced an implicit action.** It presented the automatic mark-as-read as a pending user change.
+Reconnect could strand commands in an old generation or an unclaimable status. `operations()` reported them as pending, and opening a thread queued commands even for already-read messages.
 
 ## Fix
 
-```
-reconnect, before:  pending -> cancelled, running/confirming -> unknown (never claimed again)
-reconnect, after:   pending/running/confirming -> pending, same command in the new generation
-                    (lease cleared, pending overlay kept)
-```
-
-Detach (`rebind_work`) and this reconnect block already rebind drafts the same way. Both rebinds now reset every unfinished command to `pending`. Claims skip `confirming`, but a `confirming` command still blocks later commands on the same messages, so keeping that status would stall the thread. Resuming is safe for two reasons:
-
-- organization commands are desired-state and read Graph before every write;
-- sends live in `email_mailbox_drafts`, not in this table.
+`mailbox_init.rs` and `mailbox_pg/lifecycle.rs` rebind unfinished work to the new generation as pending. The read model limits results to current-generation commands, targets only messages needing a read-state change, and distinguishes automatic from explicit read feedback in the thread UI.
 
 ## How it was found
 
@@ -76,11 +60,8 @@ _not recorded_
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `apps/web/src/features/email-thread/email-thread-operations.test.tsx`
-- `apps/web/src/features/email-thread/tests/fixtures.ts`
+`services/email_service/src/outbound/mailbox_init/test.rs` and `crates/email/src/outbound/mailbox_pg/lifecycle/test.rs` cover rebinding. `apps/web/src/features/email-thread/email-thread-operations.test.tsx` covers feedback for read operations.
 
 ## Prior art
 
-_not recorded_
+- [#7461](https://github.com/macro-inc/macro/pull/7461): introduced the Outlook support where the waiting notice appeared.

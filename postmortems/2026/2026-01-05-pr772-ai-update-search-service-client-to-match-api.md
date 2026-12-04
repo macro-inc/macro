@@ -23,7 +23,7 @@ paths:
   - "rust/cloud-storage/models_search/src/unified.rs"
   - "rust/cloud-storage/search_service_client/src/search_unified.rs"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix (ai): update search service client to match api return type
@@ -36,13 +36,11 @@ _not recorded_
 
 ## Root cause
 
-_not recorded_
+The unified-search client and AI tool used response fields and types that differed from the search API.
 
 ## Fix
 
-- **rightbar icon**
-- **fix: update search service client**
-- **regen types + fix frontend**
+The search client and generated types are updated to match the API. `UnifiedSearch.tsx` uses `id` to open projects and `name` to label project and chat results, and `ai_tools/src/search/unified.rs` switches to `UnifiedSearchResponseItem`.
 
 ## How it was found
 
@@ -50,8 +48,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+- [#300](https://github.com/macro-inc/macro/pull/300): Updated frontend search types in an earlier API alignment fix.

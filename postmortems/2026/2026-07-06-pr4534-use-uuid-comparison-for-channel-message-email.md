@@ -10,7 +10,7 @@ paths:
   - "rust/cloud-storage/favorites/src/outbound/pg_favorites_repo.rs"
   - "rust/cloud-storage/favorites/src/outbound/pg_favorites_repo/tests.rs"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(favorites): use uuid comparison for channel/message/email joins
@@ -19,15 +19,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Listing favorites could perform full scans of the channel, message and email-thread tables.
 
 ## Root cause
 
-_not recorded_
+The joins in `pg_favorites_repo.rs` cast each indexed UUID table key to text to compare it with the stored favorite ID.
 
 ## Fix
 
-_not recorded_
+Convert valid favorite IDs to UUID in a lateral expression and join against the native UUID keys. Invalid IDs yield a null comparison value so the list can still return those favorites without hydration.
 
 ## How it was found
 
@@ -35,10 +35,8 @@ _not recorded_
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `rust/cloud-storage/favorites/src/outbound/pg_favorites_repo/tests.rs`
+Add `list_favorites_hydrates_uuid_keyed_entities` in `favorites/src/outbound/pg_favorites_repo/tests.rs` to check channel hydration and invalid-ID handling.
 
 ## Prior art
 
-_not recorded_
+None found.

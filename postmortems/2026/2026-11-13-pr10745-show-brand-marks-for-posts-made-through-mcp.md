@@ -12,7 +12,7 @@ paths:
   - "apps/web/src/lib/core/component/UserIcon.tsx"
   - "apps/web/src/lib/core/component/firstPartyBotMark.ts"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(channels): show brand marks for posts made through MCP clients
@@ -21,17 +21,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Posts made through a connected MCP client showed a letter avatar even when the app shipped that client's mark.
 
 ## Root cause
 
-A message a user posts through an MCP client is labeled with the client's registered name ("Claude", "Claude Code"). It drew a gray letter avatar instead of the client's logo. The shared bot mark list also lost its Claude entry when the @claude agent was removed in #8474.
+In `SenderIcon.tsx`, sender icon selection did not resolve the registered client from `triggered_via` to a mark.
 
 ## Fix
 
-- `firstPartyBotMark.ts`: restore the Claude mark and add `mcpClientMark(clientName)`. It matches the first word of the client's registered name, lowercased, against the shipped marks: Claude, Cursor and Codex. So "Claude", "Claude Code" and "Claude Desktop" all get the Claude logo.
-- `SenderIcon.tsx`: a post with `triggered_via` set to a known client draws that client's mark. An unknown client keeps its initial, as before.
-- `BotMarkAvatar.tsx`: the mark avatar markup moves out of `UserIcon`, so first-party bots and MCP clients render it the same way.
+The sender icon uses `mcpClientMark` to identify a recognized client by the first word of its name. `BotMarkAvatar.tsx` shares the rendering between bot and client marks and unknown clients keep initials.
 
 ## How it was found
 
@@ -39,10 +37,8 @@ _not recorded_
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `apps/web/src/features/channel/Message/SenderIcon.test.tsx`
+`channel/Message/SenderIcon.test.tsx` covers a known MCP client mark and an unknown client's fallback.
 
 ## Prior art
 
-_not recorded_
+None found.

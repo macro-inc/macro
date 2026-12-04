@@ -9,7 +9,7 @@ paths:
   - "services/sync-service/src/durable_object.rs"
   - "services/sync-service/tests/permissions.test.ts"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(sync): better token validation on connect (already deployed)
@@ -18,15 +18,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+The document WebSocket connect path did not enforce the token's document scope.
 
 ## Root cause
 
-_not recorded_
+The connect handler in `durable_object.rs` omitted the document ID access check.
 
 ## Fix
 
-_not recorded_
+Validate `has_document_id_access` before allowing the connection. A token scoped to another document is rejected.
 
 ## How it was found
 
@@ -34,10 +34,8 @@ _not recorded_
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `services/sync-service/tests/permissions.test.ts`
+`services/sync-service/tests/permissions.test.ts` checks for HTTP 401 and no WebSocket when the document scope differs.
 
 ## Prior art
 
-_not recorded_
+None found.

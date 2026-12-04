@@ -15,7 +15,7 @@ paths:
   - "js/app/packages/theme/constants.ts"
   - "js/app/packages/ui/components/Button.tsx"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(style): tweak macro light and fix some btn styles
@@ -32,7 +32,7 @@ _not recorded_
 
 ## Fix
 
-_not recorded_
+`theme/constants.ts` adjusts built-in theme depth and background colors. `ChatWithAgentButton.tsx`, `PreviewPanel.tsx`, and other toolbar components adjust button depth, color, and spacing.
 
 ## How it was found
 
@@ -40,8 +40,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

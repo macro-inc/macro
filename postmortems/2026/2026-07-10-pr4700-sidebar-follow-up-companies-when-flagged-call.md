@@ -8,7 +8,7 @@ paths:
   - "js/app/packages/app/component/Layout.tsx"
   - "js/app/packages/app/component/app-sidebar/sidebar.tsx"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(sidebar): sidebar follow up - companies when flagged, call controls
@@ -25,9 +25,7 @@ _not recorded_
 
 ## Fix
 
-- **add companies**
-- **call controls sidebar**
-- **lint**
+Add a draggable collapsed-sidebar call widget in `Layout.tsx` and clamp its position inside the viewport. Update `app-sidebar/sidebar.tsx` with call controls and the feature-gated Companies entry.
 
 ## How it was found
 
@@ -35,8 +33,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

@@ -9,7 +9,7 @@ paths:
   - "apps/web/src/features/channels-view/components/rail/ChannelsRail.test.tsx"
   - "apps/web/src/features/channels-view/components/rail/next/ExpandedChannelsRail.tsx"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(channels): open Chat sidebar search without crashing the rail
@@ -18,35 +18,24 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Clicking Search in the sectioned Chat sidebar threw a Solid cleanup error and left search closed.
 
 ## Root cause
 
-The Search button in the sectioned Chat sidebar did nothing. Clicking it threw `Cannot read properties of null (reading '0')` (Firefox: `t.cleanups is null`) from Solid's `cleanNode`, and search stayed closed. Production error tracking shows the same stack from the Search click, and the same crash during section-list teardown since Nov 3.
+When a child virtualizer cleared its ref during teardown, `BrowseSection` read `outerScroll()`. That read reached a stale memo and re-entered disposal of the same keyed row list.
 
 ## Fix
 
-Opening search unmounts the section stack. While the section rows were disposed, each section's `ChannelRailVirtualizer` cleared its ref, and `BrowseSection`'s ref callback read `outerScroll()`. That read reached `maximumHeight` and the stale section-keys memo, so Solid reran the owner being disposed and re-entered disposal of the same `Key` row list.
-
-```
-setSearchOpen(true)
-  └─ Show disposes ExpandedBrowse
-       └─ Key disposes section rows
-            └─ virtualizer cleanup → ref(undefined)
-                 └─ outerScroll() → maximumHeight → keys()   (stale memo)
-                      └─ Solid reruns the stale owner → disposes the same Key again → throws
-```
+Snapshot the outer scroll value only while mounting a virtualizer in `next/ExpandedChannelsRail.tsx`. Clear the handle on teardown without reading reactive state.
 
 ## How it was found
 
-_not recorded_
+Production error tracking showed the cleanup stack on Search clicks and during section teardown.
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `apps/web/src/features/channels-view/components/rail/ChannelsRail.test.tsx`
+Add the open-search regression in `features/channels-view/components/rail/ChannelsRail.test.tsx`.
 
 ## Prior art
 
-_not recorded_
+None found.

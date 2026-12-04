@@ -9,7 +9,7 @@ paths:
   - "js/app/packages/queries/preview/fetchers.ts"
   - "js/app/packages/queries/preview/preview.ts"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(mentions): fix fetch error showing email mentions as deleted
@@ -18,16 +18,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+An email mention could display as deleted after a preview fetch error.
 
 ## Root cause
 
-_not recorded_
+`fetchPreviewBatch` destructured six request results into five slots, which left the email response out of the result map.
 
 ## Fix
 
-- **fix(mentions): fix fetch error showing email mentions as deleted**
-- **cleanup**
+`queries/preview/fetchers.ts` flattens all batch responses before indexing them and selects fetchers by explicit entity type. `preview.ts` also confines simulated delays and failures to `LOCAL_ONLY`.
 
 ## How it was found
 
@@ -35,8 +34,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

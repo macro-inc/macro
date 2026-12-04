@@ -7,7 +7,7 @@ crates: []
 paths:
   - "js/lexical-service/wrangler.jsonc"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(lexical): remove extra lexical service from wrangler file
@@ -20,11 +20,11 @@ _not recorded_
 
 ## Root cause
 
-_not recorded_
+`js/lexical-service/wrangler.jsonc` had a top-level worker name and production sync binding alongside environment-specific entries.
 
 ## Fix
 
-_not recorded_
+Remove the top-level worker name, binding, and sync URL. Name the dev and production workers under their environments and explicitly bind the local environment to the dev sync service.
 
 ## How it was found
 
@@ -32,8 +32,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

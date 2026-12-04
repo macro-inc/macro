@@ -14,7 +14,7 @@ paths:
   - "apps/web/src/features/drive-view/components/DriveDetailView.tsx"
   - "docs/agent-guide/crm.md"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(crm): open files from a record in their own viewer
@@ -23,15 +23,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Opening a PDF, image, or other file from a CRM record could fail in the Markdown viewer.
 
 ## Root cause
 
-_not recorded_
+The CRM detail used the touch-header predicate to choose Markdown, though that predicate also matches other file types.
 
 ## Fix
 
-Since #9847, the CRM item view opened in the Markdown viewer every document whose detail hosts a touch header. That rule also matches PDFs, images, videos, canvases, code, CSV and unknown files, so opening one from a company's or contact's Files tab (email attachments included) showed "This document couldn't be displayed." `EntityDetail` now exports the rule it already uses to send notes, tasks, snippets and skills to `MarkdownDetail`, and the CRM item view uses it, so files open in their own viewers again and notes keep their hosted header on touch. Drive's detail stack, which kept its own copy of that list, uses the shared rule too.
+`EntityDetail.tsx` exports `entityDetailOpensMarkdown`, and CRM and Drive detail use it for viewer selection. Files go to their type-specific viewers.
 
 ## How it was found
 
@@ -39,10 +39,8 @@ _not recorded_
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `apps/web/src/features/crm/views/item-detail.test.tsx`
+`apps/web/src/features/crm/views/item-detail.test.tsx` covers CRM file routing.
 
 ## Prior art
 
-_not recorded_
+- [#9847](https://github.com/macro-inc/macro/pull/9847): introduced the CRM routing behavior that conflated the two predicates.

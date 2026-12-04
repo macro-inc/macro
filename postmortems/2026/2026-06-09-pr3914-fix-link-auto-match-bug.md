@@ -7,7 +7,7 @@ crates: []
 paths:
   - "js/app/packages/core/component/LexicalMarkdown/plugins/links/linksPlugin.ts"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(md): fix link auto-match bug
@@ -20,11 +20,11 @@ _not recorded_
 
 ## Root cause
 
-_not recorded_
+`$convertAutoLinkToLinkNode` in `linksPlugin.ts` moved the selection to the end of the link when converting it.
 
 ## Fix
 
-_not recorded_
+Remove `selectEnd()` from the autolink conversion, so converting the node no longer moves the caret. Remove the unused focus tracking from `registerLinksPlugin`.
 
 ## How it was found
 
@@ -32,8 +32,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

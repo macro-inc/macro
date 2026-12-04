@@ -9,7 +9,7 @@ paths:
   - "apps/web/src/components/app/mobile/MobileDockIsland.tsx"
   - "apps/web/src/features/channel/Channel/ScrollToBottomOverlay.tsx"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(channels): float the touch jump-to-latest button on iOS
@@ -18,18 +18,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+On iOS, the touch Jump to Latest control rendered as a full-width pill behind the composer with its arrow clipped.
 
 ## Root cause
 
-In the iOS app, the touch **Jump to latest** button from #8773 doesn't show up as a round button at the bottom right, above the composer. Instead it renders as a full-width pill tucked behind the composer, with its arrow clipped at the left edge of the screen.
-
-The island carried `absolute` itself. The iOS-only press styles in `index.css` (`html[data-platform='ios'][data-touch-device='true'] :is(…[data-mobile-dock-island]…)`) set `position: relative` on every dock island. That rule is unlayered, so it beats every Tailwind utility, `absolute` included. The island dropped back into normal flow at full width, and its `right`/`bottom` offsets only nudged it up and to the left. Android, desktop, and Chrome touch emulation never apply those styles, which is why it only breaks on iOS.
+The iOS dock island press rule in `index.css` set `position: relative` outside a layer, overriding the island's absolute-positioning utility.
 
 ## Fix
 
-- `ScrollToBottomOverlay`: a plain wrapper `div` now owns the absolute placement (right gutter, float-region height + 12px). The island keeps the `position: relative` its press layers need.
-- `MobileDockIsland`: the doc comment now says floating islands must be positioned from a wrapper, and why.
+`ScrollToBottomOverlay.tsx` moves the placement to a plain absolute-positioned wrapper. `MobileDockIsland.tsx` documents that the inner island remains relative for press styling.
 
 ## How it was found
 
@@ -37,8 +34,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+- [#8773](https://github.com/macro-inc/macro/pull/8773): Added the touch Jump to Latest control that exhibited the iOS layout issue.

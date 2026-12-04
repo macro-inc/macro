@@ -8,7 +8,7 @@ crates:
 paths:
   - "apps/web/src/features/usage/components/chat-usage-notice.tsx"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(ai): keep the usage notice whole at fit thresholds
@@ -17,24 +17,24 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+At width thresholds, the usage notice could pick a form that overflowed fractionally, and screen readers could repeat its status.
 
 ## Root cause
 
-MACRO-7488 follow-up to #13382: review nits on the usage notice's one-line fit.
+The resize observer reported only rounded width changes while the fit check used the last unrounded sample. Each visual form could also update the live region.
 
 ## Fix
 
-A pixel of slack in the fit check (the resize observer only reports whole-pixel changes), the notice stretches to its parent so it can always measure room to grow back, and one screen-reader status carries the full sentence instead of announcing each change of form.
+Reserve one pixel in the fit check and stretch the notice to measure the available parent width in `chat-usage-notice.tsx`. Use a single status for the full sentence.
 
 ## How it was found
 
-_not recorded_
+Code review identified the observer rounding and status announcements.
 
 ## Prevention
 
-The agents-view usage browser cases (`session-composer.browser.e2e.ts -g usage`, 12 cases on desktop, tablet and phone, including one line down to 160px) pass, and the web type check is clean. No visual change from #13382 at normal widths, so no new screenshots.
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+- [#13382](https://github.com/macro-inc/macro/pull/13382): introduced the one-line usage notice fit behavior.

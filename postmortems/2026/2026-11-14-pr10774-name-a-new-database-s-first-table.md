@@ -57,7 +57,7 @@ paths:
   - "packages/sdk/src/macro.ts"
   - "packages/sdk/tests/databases.test.ts"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(databases): name a new database's first table
@@ -66,18 +66,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+A database created by an agent could open on a blank first tab even though the agent had populated another table.
 
 ## Root cause
 
-Every new database starts with an empty "Table 1". An agent that built its own tables added them beside it, so the database kept a blank first tab, and opened on it.
+`CreateDatabase` always created a starter table named Table 1. An agent adding its named table left that blank starter in place.
 
 ## Fix
 
-- `POST /databases` takes an optional `firstTable` name for the starter table (validated like any table name); `CreateDatabase.first_table` carries it, "Table 1" when omitted.
-- SDK: `macro.databases.create({ name, firstTable })`; the method doc and the databases guide tell agents to name the table they are about to fill and build into it.
-- The SQL `CREATE DATABASE` reply tells the agent to rename the starter table instead of creating another beside it.
-- Regenerated the storage OpenAPI spec and clients (web and SDK) and the sdk-mcp snapshots.
+Accept an optional `firstTable` name through the API and SDK, validate it, and pass it into database creation. Update the SQL creation response to guide agents to rename the starter when using SQL.
 
 ## How it was found
 
@@ -85,10 +82,8 @@ _not recorded_
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `packages/sdk/tests/databases.test.ts`
+Update the database creation tests for starter table naming and defaults.
 
 ## Prior art
 
-_not recorded_
+None found.

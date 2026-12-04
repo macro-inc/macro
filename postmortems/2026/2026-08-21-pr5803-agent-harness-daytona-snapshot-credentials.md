@@ -8,7 +8,7 @@ paths:
   - ".github/workflows/ensure_daytona_snapshot.yml"
   - "tooling/xtask/crates/xtask_workflows/src/workflows/ensure_daytona_snapshot.rs"
 severity: ci
-source: backfilled
+source: enriched
 ---
 
 # fix: agent harness Daytona snapshot credentials
@@ -17,15 +17,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+The agent snapshot workflow attempted its snapshot operations without authenticating the CLI.
 
 ## Root cause
 
-_not recorded_
+The snapshot job lacked a login step before issuing provider commands.
 
 ## Fix
 
-_not recorded_
+`.github/workflows/ensure_daytona_snapshot.yml` authenticates with the configured API key. `tooling/xtask/crates/xtask_workflows/src/workflows/ensure_daytona_snapshot.rs` adds the same step to the generator.
 
 ## How it was found
 
@@ -33,8 +33,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

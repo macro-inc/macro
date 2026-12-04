@@ -7,7 +7,7 @@ crates: []
 paths:
   - "rust/cloud-storage/documents/src/outbound/markdown_init.rs"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix: auto retry the DO init step
@@ -16,15 +16,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Markdown snapshot initialization stopped after its first sync service error.
 
 ## Root cause
 
-_not recorded_
+In `documents/src/outbound/markdown_init.rs`, the initialization task made one call to `initialize_from_snapshot` and logged any failure.
 
 ## Fix
 
-_not recorded_
+Try initialization up to three times with a one-second delay between failures. Return immediately on success and log a terminal error when all attempts fail.
 
 ## How it was found
 
@@ -32,8 +32,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

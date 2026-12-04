@@ -8,7 +8,7 @@ crates:
 paths:
   - "apps/web/src/components/app/split-layout/layout.ts"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(split-layout): route same-split popover navigations to the active split
@@ -17,15 +17,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+The task composer's Open toast and description links could do nothing when opening in the current split.
 
 ## Root cause
 
-_not recorded_
+`useSplitLayout().openWithSplit` passed the popover's stub panel handle, whose `replace` method was a no-op.
 
 ## Fix
 
-Same-split navigation issued from inside a popover resolved to the popover's stub `SplitPanelContext` handle, whose `replace()` is a no-op, so the task composer's toast "Open" (and mention/link clicks in its description editor) did nothing while "Open in new split" worked. Treat a popover source handle as handle-less in `useSplitLayout().openWithSplit` so it falls back to the active split — matching command-menu/sidebar behavior — while real panels keep their Preview Pair routing.
+`layout.ts` treats a popover source as having no panel handle. The same-split action resolves to the active split instead.
 
 ## How it was found
 
@@ -33,8 +33,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

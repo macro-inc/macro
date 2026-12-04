@@ -12,7 +12,7 @@ paths:
   - "apps/web/src/features/calendar/components/composer/event-form-model.test.ts"
   - "apps/web/src/features/calendar/components/composer/event-form-model.ts"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(calendar): allow all-day out-of-office events
@@ -21,32 +21,24 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+The event composer disabled All day for out-of-office events.
 
 ## Root cause
 
-_not recorded_
+The provider rejects date-based out-of-office creates, so `EventForm` blocked the toggle and the controller reset it when switching event kind.
 
 ## Fix
 
-The change is contained to the composer model — no backend change, since `validate_out_of_office_create` already requires a timed range and a full-day timed span satisfies it:
-
-- **`buildEventTime`**: an all-day OOO save serializes to a timed range covering whole local days (`00:00` → next-day `00:00` in the user's timezone) instead of an `allDay`/`date` payload. Regular all-day events are untouched.
-- **`setEventKind`**: switching an event to OOO now preserves its all-day choice rather than forcing timed.
-- **`EventForm`**: the toggle is enabled for OOO (only the generic disabled-fields guard remains).
-- **`calendarEventToEditorInitialValues`**: a full-day timed OOO read back from the provider is shown as all-day again, so opening one for edit round-trips the original choice. A genuinely timed OOO (not midnight-to-midnight local) stays timed.
+Allow the toggle and serialize all-day out-of-office events as timed local-midnight spans in `event-form-model.ts`. Treat matching spans as all-day when reopening the editor.
 
 ## How it was found
 
-_not recorded_
+A user reported the disabled toggle.
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `apps/web/src/features/calendar/components/composer/create-calendar-event-form-controller.test.ts`
-- `apps/web/src/features/calendar/components/composer/event-form-model.test.ts`
+Test time mapping and round trips in `event-form-model.test.ts` and switching event kind in `create-calendar-event-form-controller.test.ts`.
 
 ## Prior art
 
-_not recorded_
+None found.

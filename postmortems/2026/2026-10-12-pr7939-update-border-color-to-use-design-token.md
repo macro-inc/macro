@@ -8,7 +8,7 @@ crates:
 paths:
   - "apps/web/src/features/email-thread/views/message-container.tsx"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(email-thread): update border color to use design token
@@ -21,11 +21,11 @@ _not recorded_
 
 ## Root cause
 
-_not recorded_
+The inline reply divider in `features/email-thread/views/message-container.tsx` used an explicit ink opacity instead of the border color token.
 
 ## Fix
 
-Updated the inline reply area border color in the message container to use the `edge-frame` design token instead of a hardcoded `ink/20` color value.
+`MessageContainer` replaces the divider's `border-ink/20` class with `border-edge-frame`. The divider now inherits the theme's frame border color.
 
 ## How it was found
 
@@ -33,8 +33,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

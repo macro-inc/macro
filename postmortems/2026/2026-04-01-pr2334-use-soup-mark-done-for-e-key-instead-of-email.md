@@ -8,7 +8,7 @@ paths:
   - "js/app/packages/block-email/component/Email.tsx"
   - "js/app/packages/block-email/util/emailHotkeys.ts"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(email): use soup mark-done for 'e' key instead of email archive
@@ -17,17 +17,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Pressing E in an email thread archived or unarchived it through an email-specific shortcut, bypassing Soup's mark-done navigation.
 
 ## Root cause
 
-_not recorded_
+`registerEmailHotkeys` in `emailHotkeys.ts` registered E to call `archiveThread`.
 
 ## Fix
 
-- Removed the email-specific `e` hotkey (archive thread) from `block-email` so the soup-level "mark done" action handles it instead
-- The soup mark-done action already calls `archiveEmail()` for email entities, so archiving still happens
-- This makes `e` behave consistently across all block types: mark done + navigate to next item
+`emailHotkeys.ts` drops that registration and `Email.tsx` removes its handler arguments. The Soup mark-done action handles E, archives the email, and advances selection.
 
 ## How it was found
 
@@ -35,8 +33,9 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+- [#1802](https://github.com/macro-inc/macro/pull/1802): Made marking an email done archive it.
+- [#1774](https://github.com/macro-inc/macro/pull/1774): Updated list navigation after marking emails done.

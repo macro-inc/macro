@@ -10,7 +10,7 @@ paths:
   - "apps/web/src/features/projects/project-collaboration.tsx"
   - "docs/agent-guide/tasks.md"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(projects): clear linked discussion highlights on click
@@ -19,35 +19,24 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Clicking or tapping a highlighted comment reached through a project discussion link left the highlight visible.
 
 ## Root cause
 
-Following a project discussion link highlighted its comment, but clicking the comment left the highlight stuck. Project discussions did not wire the dismissal callback already used by Markdown discussions.
+`ProjectDiscussion` did not wire the target dismissal callback used by markdown discussions.
 
 ## Fix
 
-- Clear the highlight on click or tap while retaining the linked timeline and expanded replies.
-- Keep dismissal through unrelated updates and restore highlighting when the target changes.
-- Cover the reproduced interaction and update the task interaction guide.
-
-Screenshots from the actual app with fixture comments, before and after clicking or tapping (private tailnet access):
-
-| Desktop | Touch |
-| --- | --- |
-| [Before click](http://gab-dev.tail90e751.ts.net:8780/desktop-root-before.png) | [Before tap](http://gab-dev.tail90e751.ts.net:8780/touch-root-before.png) |
-| [After click](http://gab-dev.tail90e751.ts.net:8780/desktop-root-after.png) | [After tap](http://gab-dev.tail90e751.ts.net:8780/touch-root-after.png) |
+Track the current target request in `project-collaboration.tsx` and pass `targetCleared` with the dismissal callback. Clear the highlight without changing the loaded thread and allow highlighting when the target changes.
 
 ## How it was found
 
-_not recorded_
+The PR body records desktop and touch reproduction with fixture comments.
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `apps/web/src/features/projects/project-collaboration.test.tsx`
+`project-collaboration.test.tsx` checks dismissal without replacing the loaded discussion timeline.
 
 ## Prior art
 
-_not recorded_
+None found.

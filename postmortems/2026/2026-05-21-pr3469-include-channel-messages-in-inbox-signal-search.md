@@ -7,7 +7,7 @@ crates: []
 paths:
   - "js/app/packages/app/component/next-soup/filters/predicates.ts"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(search): include channel messages in inbox signal search results
@@ -16,17 +16,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Inbox Signal search could omit channel-message hits returned by the backend.
 
 ## Root cause
 
-_not recorded_
+`notDoneFilter` in `filters/predicates.ts` used the synthetic channel-message ID to look up notifications, which are stored under the parent channel ID.
 
 ## Fix
 
-The inbox/signal client filter combined `signalFilter` and `notDoneFilter`, but `notDoneFilter` looked up notifications by the entity's composite key. `channel_message` entities use a synthetic `channelId:messageId` id while notifications are always stored under the parent channel (`channel@<channelId>`), so the lookup returned `undefined` and the predicate dropped messages the backend had correctly included.
-
-Resolve `channel_message` entities to their parent channel for notification lookups in both `notDoneFilter` and `unreadFilter`.
+`notificationLookupEntity` translates channel-message hits to their parent channel. Both `notDoneFilter` and `unreadFilter` use the translated key.
 
 ## How it was found
 
@@ -34,8 +32,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

@@ -7,7 +7,7 @@ crates: []
 paths:
   - "rust/cloud-storage/email_service/src/api/email/init.rs"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(email): dedup concurrent inbox connect backfills
@@ -16,15 +16,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Concurrent requests to connect the same inbox could enqueue duplicate backfills and write duplicate history rows.
 
 ## Root cause
 
-_not recorded_
+The `/email/init` handler upserted the same link for both calls but created a new backfill regardless of an active one.
 
 ## Fix
 
-Concurrent `/email/init` calls for the same inbox upsert the same link and each enqueued a backfill, so one connect could start two duplicate in-flight backfills plus duplicate `email_links_history` rows (wasteful double Gmail sync, and the seed for the rate-limit churn fixed in #4093). Before creating the job, reuse an existing `Init`/`InProgress` backfill for the link instead of starting a second. A small concurrency window remains between the check and the insert; a partial unique index on `(link_id) WHERE status IN ('Init','InProgress')` would close it fully.
+In `rust/cloud-storage/email_service/src/api/email/init.rs`, look up an active backfill for the link and return its job ID when one exists. A race remains if both requests check before either inserts.
 
 ## How it was found
 
@@ -32,8 +32,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+- [#4093](https://github.com/macro-inc/macro/pull/4093): addressed rate-limit churn linked to duplicate inbox backfill work.

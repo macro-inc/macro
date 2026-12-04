@@ -10,7 +10,7 @@ paths:
   - "js/app/packages/ui/components/Dialog.tsx"
   - "js/app/packages/ui/components/Dropdown.tsx"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(share): dropdown scoping and share modal styles
@@ -23,12 +23,14 @@ _not recorded_
 
 ## Root cause
 
-_not recorded_
+The shared dropdown did not expose a way to resolve its mount against a nearby portal
+scope, and the share modal lacked an isolated stacking context.
 
 ## Fix
 
-- **fix(share): dropdown scoping and share modal styles**
-- **cleanup**
+`js/app/packages/ui/components/Dropdown.tsx` adds local portal mount resolution through
+a nearby `portal-scope` element. The shared dialog and `ShareButton.tsx` add isolation
+to their scoped containers, and the share and forwarding panels adjust spacing.
 
 ## How it was found
 
@@ -36,8 +38,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

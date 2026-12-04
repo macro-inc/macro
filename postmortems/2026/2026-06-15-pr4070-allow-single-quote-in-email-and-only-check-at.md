@@ -9,7 +9,7 @@ paths:
   - "rust/cloud-storage/macro_user_id/src/email.rs"
   - "rust/cloud-storage/macro_user_id/src/email/tests.rs"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(email): allow single quote in email and only check at user creation
@@ -18,15 +18,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Email addresses with single quotes in the local part could be rejected.
 
 ## Root cause
 
-_not recorded_
+`email_validator` and the `macro_user_id` atom parser omitted the single quote from their allowed characters.
 
 ## Fix
 
-Reverts parts of https://github.com/macro-inc/macro/pull/3960
+Restore the character to the local-part regex and atom parser. The domain parser and regex remain subject to their existing domain rules.
 
 ## How it was found
 
@@ -34,10 +34,8 @@ _not recorded_
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `rust/cloud-storage/macro_user_id/src/email/tests.rs`
+Removed the affected invalid-address cases from `email_validator/src/lib.rs` and `macro_user_id/src/email/tests.rs`.
 
 ## Prior art
 
-_not recorded_
+- [#3960](https://github.com/macro-inc/macro/pull/3960): Introduced the parser restrictions that this partially reverted.

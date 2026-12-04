@@ -8,7 +8,7 @@ crates:
 paths:
   - "apps/web/src/routes/Root.tsx"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(welcome): fix welcome redirect
@@ -17,15 +17,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Opening the welcome route outside the native mobile app redirected to the login route.
 
 ## Root cause
 
-_not recorded_
+The non-native branch of the welcome route in `routes/Root.tsx` rendered `Navigate` with `/login`.
 
 ## Fix
 
-_not recorded_
+Render `Login` in place for the non-native branch. Keep `MobileAuthWelcome` for native mobile.
 
 ## How it was found
 
@@ -33,8 +33,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

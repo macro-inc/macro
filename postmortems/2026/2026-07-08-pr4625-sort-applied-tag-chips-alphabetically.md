@@ -7,7 +7,7 @@ crates: []
 paths:
   - "js/app/packages/property/src/tags/useDocTags.ts"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(tags): sort applied tag chips alphabetically
@@ -16,15 +16,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Applied tag chips appeared in application order, so their order varied across rows.
 
 ## Root cause
 
-_not recorded_
+`createDocTags` returned the resolved tags as collected.
 
 ## Fix
 
-Applied tag chips rendered in application order, so labels looked shuffled and differed between rows. Sorts `appliedTags` alphabetically by label (scope then option id as tie-breakers) in the shared `createDocTags` core, so row chips, the overflow hover list, and the side-panel tags row all share one stable order across every taggable entity type.
+Sort by label in `useDocTags.ts`, breaking ties by scope and option ID. All consumers of the shared result receive the same order.
 
 ## How it was found
 
@@ -32,8 +32,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

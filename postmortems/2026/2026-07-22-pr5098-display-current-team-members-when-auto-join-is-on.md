@@ -8,7 +8,7 @@ crates:
 paths:
   - "apps/web/src/features/channel/CreateChannelModal.tsx"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(channel): display current team members when auto join is on
@@ -17,18 +17,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+The create-channel dialog did not show which current team members would be included when auto-join was enabled.
 
 ## Root cause
 
-_not recorded_
+`CreateChannelModal.tsx` did not load and render the current team's members for the auto-join state.
 
 ## Fix
 
-- For showing that all current team members will also be included
-- #5096 handles adding the members on the backend
-
-https://github.com/user-attachments/assets/7e6e6d86-f839-46e5-a5cc-881554d566c6
+The modal uses `useCurrentTeamQuery` and shows the members with names and user icons. The list makes the membership implied by auto-join visible before creation.
 
 ## How it was found
 
@@ -36,8 +33,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+- [#5096](https://github.com/macro-inc/macro/pull/5096): adds the current team members on the backend for the corresponding channel creation setting.

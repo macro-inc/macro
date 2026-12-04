@@ -35,7 +35,7 @@ paths:
   - "docs/agent-guide/navigation.md"
   - "docs/agent-guide/ui-conventions.md"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(split-layout): show no close button on a lone split
@@ -44,23 +44,18 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+A lone desktop detail split showed a full-size close icon labeled Return to list.
 
 ## Root cause
 
-On desktop, a detail view that is the only split open (for example an agent session opened from Home) still drew a full-size X in its header, labelled Return to list. With one split there is nothing to close, so it should have no X at all. Several splits already use the small frame-corner close button.
+ `SplitHeader` rendered a dedicated close button for a lone non-list split, separate
+from the frame-corner close control for multiple splits.
 
 ## Fix
 
-- `SplitHeader.tsx`: remove `SplitCloseButton`. On desktop it only rendered for a lone, non-list split. On touch it sat in the non-touch fallback, so it never rendered there.
-- `SplitPanel.tsx`: the frame-corner close still shows only when several splits are visible; its label now uses the existing `splitMenu.closeSplit` translation instead of a literal string.
-- `layoutUtils.ts` and locales: remove the now-unused `closeSplitOrReturnToList` helper and `splitMenu.returnToList` message. `Cmd+Esc` / `Opt+Esc` still returns a lone detail split to its list.
-- `SplitPanel-frame-close.test.tsx`: a lone desktop detail split shows no close button; with several splits, the corner button closes the split.
-- Update `docs/agent-guide/navigation.md` and `docs/agent-guide/ui-conventions.md`.
-
-🤖 Generated with [Claude Code](https://claude.com/claude-code)
-
-https://claude.ai/code/session_01QNf2TRSGz9YAPSeu9tPnvS
+`apps/web/src/components/app/split-layout/components/SplitHeader.tsx` removes the
+lone-split button. `SplitPanel.tsx` keeps the translated frame-corner action for
+multiple splits, and the keyboard escape action still returns to the list.
 
 ## How it was found
 
@@ -68,10 +63,9 @@ _not recorded_
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `apps/web/src/components/app/split-layout/tests/SplitPanel-frame-close.test.tsx`
+`apps/web/src/components/app/split-layout/tests/SplitPanel-frame-close.test.tsx`
+verifies visibility in lone and multiple splits and closing via the corner control.
 
 ## Prior art
 
-_not recorded_
+None found.

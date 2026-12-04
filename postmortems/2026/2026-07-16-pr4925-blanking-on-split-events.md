@@ -8,7 +8,7 @@ crates:
 paths:
   - "apps/web/src/features/next-soup/soup-view/soup-view-context.tsx"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(splits): blanking on split events
@@ -17,15 +17,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+The list view could blank when split events occurred.
 
 ## Root cause
 
-_not recorded_
+In `soup-view-context.tsx`, `activeListView` was an un-memoized accessor over split state.
 
 ## Fix
 
-_not recorded_
+Wrap the existing list-view lookup in `createMemo`. Downstream consumers now react when the resolved view changes.
 
 ## How it was found
 
@@ -33,8 +33,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

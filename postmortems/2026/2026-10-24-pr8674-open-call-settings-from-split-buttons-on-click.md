@@ -13,7 +13,7 @@ paths:
   - "apps/web/src/lib/core/component/media/media-device-picker.tsx"
   - "docs/agent-guide/calls.md"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(calls): open call settings from split buttons on click
@@ -22,22 +22,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+In-call device settings opened when the pointer passed over the controls and were hard to keep open without pinning the caret.
 
 ## Root cause
 
-In-call settings opened on hover after a dwell delay and only stayed open once you clicked the caret to pin them. They were hard to aim at, popped open while the pointer passed over the bar, and fought with normal pointer movement. Background effects had their own toggle and hover panel, separate from the camera.
+`CallControlBar.tsx` used hover intent and pinning for device settings. Background effects used a separate toggle and hover panel.
 
 ## Fix
 
-The microphone and camera are now standard split buttons: a `ButtonGroup` holding the toggle, a `ButtonGroup.Divider`, and a `Dropdown.Trigger` caret (the same pattern as `routine-run-button.tsx`). Menus open only on click and close on Escape or an outside click. Focus returns to the caret.
-
-```
-[ 🎤 | ^ ]  [ 📷 | ^ ]  [ share ]  [ leave ]
-   |    └─ Audio settings: Microphone · Speaker · Noise suppression
-   └─ toggle (aria-pressed while on)
-              └─ Video settings: Camera · Background tiles (None, Light, Strong, Upload)
-```
+`MediaSplitButton` uses a click-triggered dropdown alongside the microphone or camera toggle. `CallMediaControls.tsx` groups audio settings under the microphone and background choices under the camera. Escape or an outside click dismisses the menu.
 
 ## How it was found
 
@@ -45,10 +38,8 @@ _not recorded_
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `apps/web/src/features/channel/Call/tests/call-controls.test.tsx`
+`apps/web/src/features/channel/Call/tests/call-controls.test.tsx` updates media control interaction coverage.
 
 ## Prior art
 
-_not recorded_
+- [#7746](https://github.com/macro-inc/macro/pull/7746): Earlier layout change that paired the call buttons and carets.

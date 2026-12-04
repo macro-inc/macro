@@ -64,7 +64,7 @@ paths:
   - "services/agent_harness_service/AGENTS.md"
   - "services/agent_harness_service/src/main.rs"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(agents): finish external chat replies in their threads
@@ -73,23 +73,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+An external agent session could finish while its associated channel reply stayed at Thinking.
 
 ## Root cause
 
-An external chat agent can finish its answer in a session while its channel reply remains at “Thinking…”. The mention announcement and macrod control request arrive independently, and the control request did not preserve the triggering message ID needed to find that reply.
+The announcement and control request could arrive independently, and the control action did not retain the triggering message ID for correlation.
 
 ## Fix
 
-Macrod now uses the source message UUID as the action ID. The harness durably joins the authorized reply destination and terminal result, regardless of arrival order:
-
-```text
-mention announcement ----> reply destination + reserved message ID --+
-                                                                    +--> thread reply
-macrod control ----------> action ID + terminal result --------------+
-```
-
-Recovery retries message updates without prompting the agent again. It can reconstruct a missed completion from one durable log snapshot, including original turns hidden by a later session load.
+Preserve the source message ID as the action ID and durably join the authorized destination with the terminal result in the harness. Recover missed completions from durable history and retry message updates without repeating the prompt.
 
 ## How it was found
 
@@ -97,8 +89,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+Add join, recovery and persistence coverage in `agent_harness/src/domain/service/test/external_replies.rs` and `outbound/external_replies/test.rs`. Add action history and worker propagation tests.
 
 ## Prior art
 
-_not recorded_
+None found.

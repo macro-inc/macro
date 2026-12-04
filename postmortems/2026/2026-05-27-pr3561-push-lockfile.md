@@ -7,7 +7,7 @@ crates: []
 paths:
   - "rust/cloud-storage/Cargo.lock"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix: push lockfile
@@ -24,7 +24,7 @@ _not recorded_
 
 ## Fix
 
-_not recorded_
+`rust/cloud-storage/Cargo.lock` updates one dependency entry from `thiserror` 2.0.17 to 2.0.18.
 
 ## How it was found
 
@@ -32,8 +32,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

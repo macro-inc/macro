@@ -14,7 +14,7 @@ paths:
   - "services/agent_harness_service/src/scheduling/config.rs"
   - "services/agent_harness_service/src/scheduling/config/test.rs"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(agent-harness): require authentication service key
@@ -23,22 +23,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Harness and scheduling could start without the internal authentication key even though linked GitHub token lookups needed it.
 
 ## Root cause
 
-Harness and scheduling configuration still accepted a missing authentication
-service key while billing was disabled. The key also backs linked GitHub
-token lookups and must be available independently of billing settings.
+The two configs required the key only with billing enabled.
 
 ## Fix
 
-- Require `AUTHENTICATION_SERVICE_SECRET_KEY` in both configs, matching
-  cognition, while preserving startup resolution through Secrets Manager.
-- Always construct the harness authentication client and linked-token
-  provider; keep settlement controlled by the billing flag.
-- Cover missing-key rejection with billing enabled and disabled, and update
-  configuration guidance.
+Require `AUTHENTICATION_SERVICE_SECRET_KEY` for both configurations and always construct the harness auth client and linked-token provider. Billing settlement remains controlled by its flag.
 
 ## How it was found
 
@@ -46,8 +39,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+Added missing-key coverage in `agent_harness_service/src/config/test.rs` and `src/scheduling/config/test.rs`.
 
 ## Prior art
 
-_not recorded_
+None found.

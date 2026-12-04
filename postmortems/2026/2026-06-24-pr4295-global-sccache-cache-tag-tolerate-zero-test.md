@@ -12,7 +12,7 @@ paths:
   - "rust/cloud-storage/tools/xtask/src/workflows/scripts/run_tests.sh"
   - "rust/cloud-storage/tools/xtask/src/workflows/vars.rs"
 severity: ci
-source: backfilled
+source: enriched
 ---
 
 # fix(ci): global sccache cache tag + tolerate zero-test filters
@@ -21,24 +21,24 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Rust CI failed with “no tests to run” for tooling-only changes. New branches also started with empty compiler caches and recompiled the workspace.
 
 ## Root cause
 
-_not recorded_
+The nextest package filter could select no test binaries, while the generated workflow used a branch-scoped Namespace cache.
 
 ## Fix
 
-_not recorded_
+Add `--no-tests=pass` to xtask's `run_tests.sh`. Set the shared `sccache-ci` tag through the runner generator, update the generated workflow, and allow the new runner label in `.github/actionlint.yaml`.
 
 ## How it was found
 
-_not recorded_
+Tooling-only changes exposed the empty nextest selection with exit code 4.
 
 ## Prevention
 
-_not recorded_
+The Rust workflow and xtask generator explicitly allow empty test selections, and actionlint recognizes the tagged runner label.
 
 ## Prior art
 
-_not recorded_
+- [#4294](https://github.com/macro-inc/macro/pull/4294): The cargo-deny port is cited as an example of a tooling-only change that selects no tests.

@@ -12,7 +12,7 @@ paths:
   - "rust/cloud-storage/models_email/src/email/service/body_parsing/body_replyless/testdata/test-5/body_replyless.html"
   - "rust/cloud-storage/models_email/src/email/service/body_parsing/body_replyless/testdata/test-5/full.html"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(email-service): Use entire message content for replyless w/o split
@@ -21,15 +21,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+HTML email without a reply separator lost styles defined before its `<body>` when displayed using the replyless version.
 
 ## Root cause
 
-_not recorded_
+The no-splitter branch of `extract_reply_html` in `html_parser.rs` returned the inner HTML of the selected body.
 
 ## Fix
 
-If we attempt to generate a `body_replyless` for an email message and no splitter is found that signifies there are replies to be removed, we should use the entire email html as the `body_replyless`, including any style tags above the `<body>` of the email. Previously, we were only using the html content within the `<body>` in this case.
+`extract_reply_html` now returns the original `html_content` when there is no splitter. The fallback preserves styles and other markup outside the body.
 
 ## How it was found
 
@@ -37,8 +37,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+`rust/cloud-storage/models_email/src/email/service/body_parsing/body_replyless/mod.rs` adds `test_extract_message_reply_test_5` with fixtures that retain styles ahead of the body.
 
 ## Prior art
 
-_not recorded_
+None found.

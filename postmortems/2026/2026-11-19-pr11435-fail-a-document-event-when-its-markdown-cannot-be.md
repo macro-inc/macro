@@ -12,7 +12,7 @@ paths:
   - "services/search_processing_service/src/process/document/raw_document.rs"
   - "services/search_processing_service/src/process/document/raw_document/test.rs"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(search): fail a document event when its markdown cannot be parsed
@@ -21,30 +21,24 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Search could show older Markdown text while the indexing event appeared successful.
 
 ## Root cause
 
-When the lexical service could not turn a markdown document into search text, the indexer indexed the document's stored file instead. That file can be older than the edit being indexed, so search showed an earlier version while the event read as indexed.
-
-A week of production logs shows every fallback followed a 5xx from the lexical service: mostly a sync-service timeout surfacing as a generic 500, then conversion failures and gateway 502/503s. None was lexical's "Document not found".
+`update_search_with_sync_document` fell back to the stored file after any Lexical parse or fetch failure, even when the file predated the event.
 
 ## Fix
 
-- `lexical_client::parse_markdown::UnexpectedResponse`: a non-200 answer now carries its status. Its message is still the answer's body, so other callers' errors read the same. `is_document_not_found` matches only lexical's own `{"message":"Document not found"}` 404, not a route or gateway 404.
-- `update_search_with_sync_document`:
-  - lexical's "Document not found" (the sync service holds no copy, so the stored file is the latest content) still falls back to the stored file;
-  - a message with `index_override` (a rebuild into a new index) still falls back too, since a document missing from the rebuilt index is worse than one that may be older;
-  - any other failure fails the event, which the consumer retries like any other failed event.
+`lexical_client` preserves the response status, and the indexer falls back only on Lexical's document-not-found response. Other failures propagate for retry.
 
 ## How it was found
 
-_not recorded_
+A week of service logs showed the fallback followed Lexical 5xx responses.
 
 ## Prevention
 
-_not recorded_
+`services/search_processing_service/src/process/document/raw_document/test.rs` covers fallback and error handling.
 
 ## Prior art
 
-_not recorded_
+- [#7890](https://github.com/macro-inc/macro/pull/7890): corrected the owner used by the same stored-file fallback.

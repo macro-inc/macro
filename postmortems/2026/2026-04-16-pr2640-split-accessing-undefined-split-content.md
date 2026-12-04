@@ -7,7 +7,7 @@ crates: []
 paths:
   - "js/app/packages/app/component/split-layout/layoutManager.ts"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix[split]: accessing undefined split content
@@ -16,15 +16,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Closing a split could cause reactive consumers to read its content after it had been removed.
 
 ## Root cause
 
-_not recorded_
+The content accessor in `createSplitLayout` in `layoutManager.ts` assumed the split was still in `state.splits`. Reactive reads could outlast that entry.
 
 ## Fix
 
-_not recorded_
+The accessor uses optional access to read the split's current content. It remembers the most recent defined value and returns it to consumers that read after the split is removed.
 
 ## How it was found
 
@@ -32,8 +32,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

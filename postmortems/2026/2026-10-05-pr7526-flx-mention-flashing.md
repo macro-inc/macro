@@ -11,7 +11,7 @@ paths:
   - "packages/lexical-core/nodes/DocumentMentionNode.ts"
   - "packages/lexical-core/tests/document-reference-decorator-stability.test.ts"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(md): flx mention flashing
@@ -20,15 +20,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Document mentions and cards could flash or restart their preview query after editing a direct sibling.
 
 ## Root cause
 
-_not recorded_
+The Lexical document reference nodes could return a new decorator component for the same reference when redecorated.
 
 ## Fix
 
-_not recorded_
+In `DocumentCardNode.ts` and `DocumentMentionNode.ts`, the node caches the decorator by signature. Re-decoration with the same signature reuses the existing component.
 
 ## How it was found
 
@@ -36,10 +36,8 @@ _not recorded_
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `packages/lexical-core/tests/document-reference-decorator-stability.test.ts`
+`packages/lexical-core/tests/document-reference-decorator-stability.test.ts` checks document reference decorators stay stable across sibling edits.
 
 ## Prior art
 
-_not recorded_
+None found.

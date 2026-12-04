@@ -7,7 +7,7 @@ crates: []
 paths:
   - "js/app/packages/core/component/RecipientSelector.tsx"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(recip-selector): fix incorrect logic for merging freshsort and kobalte fuzzy
@@ -20,11 +20,11 @@ _not recorded_
 
 ## Root cause
 
-_not recorded_
+`RecipientSelector.tsx` used the same fresh-sort ranking for initial options and typed input, after mixing in custom recipients.
 
 ## Fix
 
-_not recorded_
+Create a recipient memo with raw options, normalized email addresses, and the initial fresh-sort result. The options memo uses that sorted list before appending custom users, and uses the email set for deduplication.
 
 ## How it was found
 
@@ -32,8 +32,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

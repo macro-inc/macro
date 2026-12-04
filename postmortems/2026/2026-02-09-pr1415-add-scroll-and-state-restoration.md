@@ -9,7 +9,7 @@ paths:
   - "js/app/packages/app/component/next-soup/soup-view/sort-options.ts"
   - "js/app/packages/app/component/next-soup/soup-view/soup-view.tsx"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(soup): add scroll and state restoration
@@ -18,15 +18,19 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Returning to Soup after opening an entity could reset list focus, filters, and scroll
+position.
 
 ## Root cause
 
-_not recorded_
+`SoupViewList` did not include focused entity, active filter IDs, or sort options in its
+view cache, and initial focus handling selected the first row.
 
 ## Fix
 
-This PR adds scroll and state (focus and filters) restoration when coming back to soup after opening an entity
+`js/app/packages/app/component/next-soup/soup-view/soup-view.tsx` records focus,
+filters, sort, and scroll state in `stateCache` per cache key. It restores saved state
+when available and runs first-row initialization on a cache miss.
 
 ## How it was found
 
@@ -34,8 +38,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

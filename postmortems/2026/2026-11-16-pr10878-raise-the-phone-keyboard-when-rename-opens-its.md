@@ -29,7 +29,7 @@ paths:
   - "apps/web/src/lib/core/directive/focusInput.trap.test.tsx"
   - "apps/web/src/lib/core/directive/focusInput.ts"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(entity): raise the phone keyboard when Rename opens its drawer
@@ -38,22 +38,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+On iOS, opening Rename focused the name field without opening the keyboard.
 
 ## Root cause
 
-On phones, choosing Rename on an entity opened the rename drawer and focused its name field, but the iOS keyboard never appeared. The drawer mounts after the tap, so its focus lands outside the user gesture, and iOS raises the keyboard only for a focus made inside the tap. Share already holds the keyboard with `triggerFocusInput`'s stand-in input; Rename did not.
-
-The step Rename needs (wait for the field this tap opens, skipping any already on the page) was already written out twice, for the new task title and the calendar email composer.
+The rename field mounted after the tap, outside the user activation needed to raise the keyboard.
 
 ## Fix
 
-- `focusInput.ts`: `triggerFocusNewElement(selector, { touchOnly })` focuses the next element matching the selector to mount, through `triggerFocusInput`. Matches already on the page (a closing sheet's field, an open composer's To field) are skipped, and it does nothing while another stand-in holds the keyboard.
-- The rename openers call it in the tap with `RENAME_FIELD_SELECTOR`, touch only: `openBulkEditModal` / `openOwnedBulkEditModal` for the `rename` view (list long-press drawers, split title menus, Drive folders, bulk rename), `openProjectEntityAction` for project rows in shared lists, and the project row and detail menus. `BulkRenameEntitiesView` and `RenameProjectDialog` mark their name inputs; their existing `onFocus` select keeps the name selected.
-- The task title and calendar email callers use it too, replacing `raiseKeyboardForNewTaskTitle` and `focusNewComposerTo`. Their selectors and touch gating are unchanged; the calendar callers gain the stand-in guard the others already had.
-- The stand-in carries Kobalte's top-layer attribute. A Kobalte context menu is still open while its item runs, and its focus trap pulled focus off the stand-in, so Rename from a Drive folder's long-press menu got no keyboard.
-- Desktop is unchanged: the rename and task title calls are touch only.
-- `.agents/rules/web/mobile.md` names the helper and the selectors.
+Add `triggerFocusNewElement` to hold keyboard focus during the tap and hand it off to the next matching field. Use the helper for Rename and reuse it for task and calendar composer focus handoffs.
 
 ## How it was found
 
@@ -61,14 +54,8 @@ _not recorded_
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `apps/web/src/components/app/mobile/MobilePageCreateButton.test.tsx`
-- `apps/web/src/features/calendar-view/components/focus-new-composer.test.ts`
-- `apps/web/src/features/command/Launcher.test.tsx`
-- `apps/web/src/lib/core/directive/focusInput.test.ts`
-- `apps/web/src/lib/core/directive/focusInput.trap.test.tsx`
+Update the shared focus tests and mobile create and calendar focus tests for newly mounted fields.
 
 ## Prior art
 
-_not recorded_
+None found.

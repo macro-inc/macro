@@ -14,7 +14,7 @@ paths:
   - "js/app/tauri/src-tauri/Cargo.toml"
   - "js/app/tauri/src-tauri/src/lib.rs"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix: mobile app squish
@@ -23,19 +23,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+The mobile app layout needed to resize when the virtual keyboard appeared.
 
 ## Root cause
 
-_not recorded_
+`Layout.tsx` tracked `visualViewport` inline for the keyboard resize behavior and had no native keyboard event path in that code.
 
 ## Fix
 
-Implements two separate solutions for mobile web app and native web app to handle the appearance of the virtual keyboard.
-
-On iOS, we track the visual viewport height, and use those changes to set a CSS variable.
-
-In native web app we use a Tauri plugin to track the appearance and disappearance of the keyboard.
+`Layout.tsx` installs `useAppSquishHandlers` and uses the virtual keyboard visibility state. The web path tracks visual viewport changes, while the native path uses Tauri keyboard events to adjust the layout.
 
 ## How it was found
 
@@ -43,8 +39,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

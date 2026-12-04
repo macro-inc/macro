@@ -25,7 +25,7 @@ paths:
   - "docs/AGENT_GUIDE/surfaces.md"
   - "docs/AGENT_GUIDE/tasks.md"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(filters): use old filter menu interiors for new filter menus
@@ -42,7 +42,7 @@ _not recorded_
 
 ## Fix
 
-_not recorded_
+`ListDropdowns.tsx` reuses `FilterSubmenu` and `SearchableFilterSubmenu` inside the new list filter menus. It supports an explicit active state and a custom trigger.
 
 ## How it was found
 
@@ -50,12 +50,8 @@ _not recorded_
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `apps/web/src/components/view-shell/ListDropdowns.test.tsx`
-- `apps/web/src/features/drive-view/queries/drive-query.test.ts`
-- `apps/web/src/features/inbox-view/inbox-view-context.test.tsx`
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

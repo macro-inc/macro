@@ -7,7 +7,7 @@ crates: []
 paths:
   - "js/app/packages/app/component/next-soup/soup-view/soup-view.tsx"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(soup-view): defer auto-focus to break focus/setActiveScope loop
@@ -16,24 +16,24 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Soup autofocus could trigger a stack overflow with the sidebar context menu still mounted.
 
 ## Root cause
 
-_not recorded_
+The focus effect in `soup-view.tsx` called DOM `focus()` synchronously. The hotkey focus handler read and wrote `activeScope` inside the effect's tracking scope, causing the effect to invalidate itself.
 
 ## Fix
 
-_not recorded_
+The effect captures the element and calls `focus()` in a microtask. The hotkey handler then runs outside the effect's tracking scope.
 
 ## How it was found
 
-_not recorded_
+The PR body records that the overflow surfaced through the mounted context menu's disabled-state getters.
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

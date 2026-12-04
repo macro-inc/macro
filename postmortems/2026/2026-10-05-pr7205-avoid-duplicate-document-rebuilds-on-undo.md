@@ -10,7 +10,7 @@ paths:
   - "packages/loro-mirror/src/core/mirror.ts"
   - "packages/loro-mirror/tests/core/mirror-notifications.test.ts"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(editor): avoid duplicate document rebuilds on undo
@@ -19,35 +19,28 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Bulk document undo triggered thousands of Loro Mirror notifications and took seconds in
+a 1,000-node benchmark.
 
 ## Root cause
 
-_not recorded_
+The mirror subscribed to nested containers as well as the document. Both subscriptions
+rebuilt and notified for changes already handled by the document batch.
 
 ## Fix
 
-Bulk undo currently makes Loro Mirror rebuild the entire document and notify its subscribers for every changed nested container, even though its existing document subscription already handles the whole batch. Remove the redundant container subscriptions and their handler so each batch rebuilds and notifies once.
-
-In a local mirror-only benchmark undoing edits to 1,000 text nodes, this changes 2,002 notifications to 1 and reduces elapsed time from 3.66 s to 42 ms. This measurement excludes Lexical rendering and network persistence; other large-document costs remain.
-
-The production change is confined to `mirror.ts`. Includes a regression covering bulk edits, undo, redo, and remote imports (fails on main), plus browser verification notes.
-
-Validation:
-- All 72 Loro Mirror tests pass; package TypeScript check passes.
-- Chromium: bulk edit, undo, and redo across 1,000 nodes each notify once and preserve exact document state.
-- `nix develop --command just check` passes.
+`packages/loro-mirror/src/core/mirror.ts` removes nested container subscriptions and
+their handler. The document subscription rebuilds and notifies once for each batch.
 
 ## How it was found
 
-_not recorded_
+A mirror-only benchmark counted 2,002 notifications during undo of 1,000 nodes.
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `packages/loro-mirror/tests/core/mirror-notifications.test.ts`
+`packages/loro-mirror/tests/core/mirror-notifications.test.ts` covers one rebuild for
+bulk local edits, undo, redo, and remote imports.
 
 ## Prior art
 
-_not recorded_
+None found.

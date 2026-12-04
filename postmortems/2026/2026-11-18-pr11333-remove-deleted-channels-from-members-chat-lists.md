@@ -32,7 +32,7 @@ paths:
   - "packages/sdk/specs/storage.json"
   - "services/search_processing_service/src/inbound/kafka_consumer/test.rs"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(channels): remove deleted channels from members' Chat lists
@@ -41,17 +41,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Other members could still see a deleted channel or group chat in their open Chat lists until reload.
 
 ## Root cause
 
-When a channel's owner deleted a channel or group chat, the other members kept it in their open Chat lists until they navigated away or reloaded. The delete removes the channel and its memberships before `channel.deleted` is consumed. `soup_realtime` resolves a patch's recipients from current access, so the `Deleted` patch went to no one. The server read was already correct: after a reload the channel is gone. The web cache was too: given the patch, it drops the row at once at every width.
+Deleting the channel removed its memberships before the realtime consumer looked up recipients for the delete patch.
 
 ## Fix
 
-`channel.deleted` now carries `participant_user_ids`, the active members read before the delete. `delete_channel` already loaded them for its owner check, so this adds no query. `soup_realtime` sends the channel's `Deleted` patch to those users as well as to any current accessors, deduplicated (`SoupRealtimePatch::with_named_recipients`). Other patches keep their current-access recipients.
-
-The storage OpenAPI spec and the generated SDK types carry the new optional field.
+`ChannelDeletedMetadata` carries participant IDs captured before deletion. Soup realtime merges them with current recipients and deduplicates delivery.
 
 ## How it was found
 
@@ -59,8 +57,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+`crates/channels/src/domain/broker_events/test.rs` covers older events, and `crates/soup_realtime/src/inbound/kafka_consumer/test.rs` covers sending the patch to named recipients.
 
 ## Prior art
 
-_not recorded_
+None found.

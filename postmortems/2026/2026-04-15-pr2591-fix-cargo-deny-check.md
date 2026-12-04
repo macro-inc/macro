@@ -8,7 +8,7 @@ paths:
   - "rust/cloud-storage/Cargo.lock"
   - "rust/cloud-storage/deny.toml"
 severity: ci
-source: backfilled
+source: enriched
 ---
 
 # fix(ci): fix cargo-deny check
@@ -17,26 +17,24 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+The CI dependency advisory check flagged affected `rustls-webpki` versions.
 
 ## Root cause
 
-_not recorded_
+`Cargo.lock` contained an affected 0.103 release and an older 0.101.7 transitive version pinned by the AWS SDK's TLS dependency.
 
 ## Fix
 
-1. Cargo.lock: rustls-webpki 0.103.10 → 0.103.12 (patches the vulnerability directly)
-  2. deny.toml: Advisory ignores for RUSTSEC-2026-0098 and RUSTSEC-2026-0099 on rustls-webpki 0.101.7 (pinned by AWS SDK's rustls 0.21.x, no patch available in
-  that line)
+`Cargo.lock` updates the 0.103 release to 0.103.12. `deny.toml` adds two advisory exceptions for the pinned 0.101.7 release, for which the PR reports no patch in that version line.
 
 ## How it was found
 
-_not recorded_
+The Cargo Deny CI check flagged the advisories.
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

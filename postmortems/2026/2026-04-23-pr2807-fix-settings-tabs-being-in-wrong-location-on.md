@@ -7,7 +7,7 @@ crates: []
 paths:
   - "js/app/packages/app/component/settings/Settings.tsx"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(ui): fix settings tabs being in wrong location on desktop.
@@ -16,7 +16,7 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+The settings tabs appeared in the wrong location on mobile.
 
 ## Root cause
 
@@ -24,7 +24,7 @@ _not recorded_
 
 ## Fix
 
-_not recorded_
+Update `SettingsPanel` in `Settings.tsx` with mobile-specific handling. Extract the Escape and tab-navigation handlers while retaining wraparound navigation.
 
 ## How it was found
 
@@ -32,8 +32,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+- [#2790](https://github.com/macro-inc/macro/pull/2790): changed how the settings view is laid out on mobile.

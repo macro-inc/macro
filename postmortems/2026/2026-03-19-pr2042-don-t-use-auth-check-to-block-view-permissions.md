@@ -7,7 +7,7 @@ crates: []
 paths:
   - "js/app/packages/core/signal/permissions.ts"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(permissions): don't use auth check to block view permissions
@@ -16,21 +16,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+An unauthenticated viewer could open a document but see an incorrect split label.
 
 ## Root cause
 
-_not recorded_
+`useGetPermissions` returned early for unauthenticated viewers, before it could infer view access from an available file.
 
 ## Fix
 
-The view permissions check we where using for `SplitLabel` was conflating document permissions with authentication. A user who is !authenticated should have view access and split label should show correctly.
-
-
-Before:
-
-
-After:
+Remove the authentication guard from `useGetPermissions` in `permissions.ts`. Apply the authentication check in `usePermissionCan`, where it gates edit actions.
 
 ## How it was found
 
@@ -38,8 +32,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

@@ -13,7 +13,7 @@ paths:
   - "apps/web/src/features/calendar/primitives/create-month-wheel-picker.ts"
   - "docs/agent-guide/calendar.md"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(calendar): name the same month on phone as on desktop
@@ -22,19 +22,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+A calendar week spanning two months could show different month labels on phone and desktop.
 
 ## Root cause
 
-_not recorded_
+The phone month sheet derived its title from the first visible day, while the desktop title used the calendar's current date.
 
 ## Fix
 
-On phone, Calendar's month island named a week after its first visible day, while the desktop header names it after the date the calendar is on, so a week running from late November into December read November on phone and December on desktop. The phone island and its month wheels now use the desktop title's date, and the wheels keep that date's week of the month when the month changes (from that week, picking another month now lands on its first week instead of its fifth).
-
-| Before | After |
-| --- | --- |
-|  |  |
+Use the same date in `MonthDrawer` and its wheels, and keep that date's week within the month when the user changes months.
 
 ## How it was found
 
@@ -42,11 +38,8 @@ _not recorded_
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `apps/web/src/features/calendar-view/views/mobile/month-drawer.test.tsx`
-- `apps/web/src/features/calendar/primitives/create-month-wheel-picker.test.ts`
+`apps/web/src/features/calendar-view/views/mobile/month-drawer.test.tsx` and `features/calendar/primitives/create-month-wheel-picker.test.ts` cover matching titles and week preservation.
 
 ## Prior art
 
-_not recorded_
+None found.

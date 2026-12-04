@@ -27,7 +27,7 @@ paths:
   - "apps/web/src/features/routines/views/routine-detail.tsx"
   - "docs/agent-guide/ai-chat.md"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(agents): align phone lists and routine navigation
@@ -36,15 +36,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Phone conversation headings and rows did not line up. Routines displayed an empty title pill and joined multiple triggers into a long label.
 
 ## Root cause
 
-Phone conversation sections used different horizontal gutters, so their headings and leading status slots did not align. Routines also rendered an empty title island beside its navigation. Multiple routine triggers were flattened into dot-separated labels.
+The conversation sections used different gutters, and the Routines mobile header supplied a placeholder title even when it already owned navigation.
 
 ## Fix
 
-One section-stack gutter plus the shared inner inset places every phone leading edge at 24px. Headings and conversation rows share a fixed-width leading slot. Routines contributes no placeholder title when its mobile header owns navigation. Trigger summaries show the first trigger and a remaining count, with complete descriptions retained for search and tooltips.
+The Agents phone list shares a leading inset and slot across headings and rows. The Routines mobile header omits the empty title, and trigger summaries show the first trigger plus a remaining count.
 
 ## How it was found
 
@@ -52,14 +52,8 @@ _not recorded_
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `apps/web/src/features/agents-view/phone-list.test.tsx`
-- `apps/web/src/features/routines/components/routines-list.test.tsx`
-- `apps/web/src/features/routines/core/routine-describe-trigger.test.ts`
-- `apps/web/src/features/routines/primitives/routines-list.test.ts`
-- `apps/web/src/features/routines/views/mobile/routines-list-header.test.tsx`
+`apps/web/src/features/agents-view/phone-list.test.tsx` and the Routines list, trigger, and mobile header tests cover the affected layouts and summaries.
 
 ## Prior art
 
-_not recorded_
+- [#12030](https://github.com/macro-inc/macro/pull/12030): Updated placement of conversation section headings.

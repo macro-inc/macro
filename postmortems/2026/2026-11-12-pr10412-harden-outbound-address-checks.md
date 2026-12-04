@@ -14,7 +14,7 @@ paths:
   - "services/unfurl_service/src/http_safety/resolver.rs"
   - "services/unfurl_service/src/http_safety/test.rs"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(unfurl): harden outbound address checks
@@ -27,14 +27,11 @@ _not recorded_
 
 ## Root cause
 
-The unfurl fetchers (link previews and company metadata lookups) refused only RFC1918, loopback, link-local and a few IPv6 ranges. Other non-public IPv4 ranges, and IPv6 addresses that carry an IPv4 address, were not refused. A system proxy setting would also route requests around the connect-time address check.
+The outbound address checks for previews and company metadata omitted some non-public addresses and did not account for system proxy routing.
 
 ## Fix
 
-- Both copies of the address check, `crates/unfurl` and `services/unfurl_service`, use the same ranges as the email image fetcher in #10401. For IPv4 that adds 0/8, 100.64/10, 192.0.0/24, 198.18/15, documentation, multicast and reserved. For IPv6, only global unicast `2000::/3` is public, minus Teredo (`2001::/32`) and documentation (`2001:db8::/32`, `3fff::/20`).
-- IPv4-mapped, NAT64 (`64:ff9b::/96`), IPv4-compatible and 6to4 addresses are judged as the IPv4 address they carry.
-- Both HTTP clients ignore system proxy settings.
-- Links to Tailscale and other CGNAT (100.64/10) hosts no longer unfurl.
+`crates/unfurl` and `services/unfurl_service` align their address policy with the email image fetcher and check embedded IPv4 addresses. Both fetch clients disable system proxies so connections use the checked path.
 
 ## How it was found
 
@@ -42,8 +39,9 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+`services/unfurl_service/src/http_safety/test.rs` updates outbound address policy coverage.
 
 ## Prior art
 
-_not recorded_
+- [#5708](https://github.com/macro-inc/macro/pull/5708): Earlier unfurl outbound request protection.
+- [#10401](https://github.com/macro-inc/macro/pull/10401): Established the email image fetcher's address policy reused here.

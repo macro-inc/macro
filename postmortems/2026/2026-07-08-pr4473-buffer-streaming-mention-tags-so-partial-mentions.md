@@ -21,7 +21,7 @@ paths:
   - "js/app/packages/core/component/LexicalMarkdown/tailContext.test.ts"
   - "js/app/packages/core/component/LexicalMarkdown/tailContext.ts"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(chat): buffer streaming mention tags so partial mentions never render as raw text
@@ -30,15 +30,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+An incomplete document mention tag could appear as raw text while a chat response streamed.
 
 ## Root cause
 
-_not recorded_
+The stream forwarded partial mention markup before the Markdown renderer had a complete tag.
 
 ## Fix
 
-Adds a plugin system to bufferedStream.ts and a mention-buffering plugin that holds back in-progress <m-document-mention> tags — releasing them atomically on close, skipping tags landing in code blocks by reading the tail editor state the renderer already parsed (a ref on the chat controller, no reparsing), and flushing raw on stream end, quiet stall, or size cap so nothing is held forever (macro-2153).
+`bufferedStream.ts` supports a plugin that holds a mention until it closes. The plugin uses the renderer's parsed tail context to skip code blocks and flushes held text on stream end, inactivity, or the size cap.
 
 ## How it was found
 
@@ -46,13 +46,8 @@ _not recorded_
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `js/app/packages/core/component/AI/component/message/AssistantMessageParts.test.tsx`
-- `js/app/packages/core/component/AI/util/stream/bufferedStream.test.ts`
-- `js/app/packages/core/component/AI/util/stream/mentionPlugin.test.ts`
-- `js/app/packages/core/component/LexicalMarkdown/tailContext.test.ts`
+`js/app/packages/core/component/AI/util/stream/bufferedStream.test.ts` and `mentionPlugin.test.ts` cover stream buffering. `js/app/packages/core/component/LexicalMarkdown/tailContext.test.ts` covers parsed tail context.
 
 ## Prior art
 
-_not recorded_
+None found.

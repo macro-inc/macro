@@ -18,7 +18,7 @@ paths:
   - "rust/cloud-storage/notification_service/src/env.rs"
   - "rust/cloud-storage/notification_service/src/main.rs"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(notif): online checker false negatives
@@ -27,21 +27,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+The notification offline checker returned false negatives for users' last-online timestamps.
 
 ## Root cause
 
-_not recorded_
+The notification service read last-online data from a different Redis instance than the connection gateway wrote to.
 
 ## Fix
 
-The offline checker was reporting false negatives for last online time because it was reading from the wrong redis URL.
-
-This pr adjusts the redis url to read from the same instance that is being written to, and moves the notification_service to use the macro_config paradigm.
-
-
-- **Route notification last-online checks to connection gateway Redis**
-- **Migrate notification service config to macro_config**
+Read the connection gateway Redis URL from its stack output in `infra/stacks/notification-service/index.ts` and use it for last-online lookups. Convert the notification service configuration to `macro_config`.
 
 ## How it was found
 
@@ -49,8 +43,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

@@ -9,7 +9,7 @@ paths:
   - "js/app/packages/ui/components/Button.tsx"
   - "js/app/packages/ui/components/ButtonGroup.tsx"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(style): Adjust call recording callback button to not look huge
@@ -18,15 +18,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+The callback button in the call recording header looked larger than the adjacent header controls.
 
 ## Root cause
 
-_not recorded_
+`CallRecordingSplitHeader.tsx` used `icon-sm`, and the shared button sizes had no `icon-xs` option.
 
 ## Fix
 
-Add new icon-xs class for our Button component to size it consistent with other header buttons
+`Button.tsx` and `ButtonGroup.tsx` add extra-small sizing. The call recording header uses `icon-xs` for its callback action.
 
 ## How it was found
 
@@ -34,8 +34,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

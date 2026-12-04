@@ -8,7 +8,7 @@ crates:
 paths:
   - "apps/web/src/features/block-calendar/components/CalendarSearch.tsx"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(calendar): stop in-calendar search preview from flashing and resetting grid scroll
@@ -17,15 +17,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Pressing Enter on an in-calendar search result could flash the preview closed and reset the grid scroll to midnight.
 
 ## Root cause
 
-_not recorded_
+Enter's default activation could reach the newly focused Back button. Reading a pending preview query also suspended the split and detached the calendar grid.
 
 ## Fix
 
-Two follow-ups to #6057: cancel the Enter keydown so its default activation can't click the preview's freshly focused Back button (which instantly closed the preview and re-selected the input text), and guard the mention-preview query with `isPending` so reading `data` while pending no longer suspends the split's Suspense boundary — that detached the calendar behind the popover and the browser dropped its scroll position, snapping the grid back to midnight on the first Enter.
+`CalendarSearchControl` in `CalendarSearch.tsx` prevents default Enter handling when opening a result. `CalendarEventPreviewContent` checks `isPending` before reading preview data.
 
 ## How it was found
 
@@ -33,8 +33,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+- [#6057](https://github.com/macro-inc/macro/pull/6057): Earlier in-calendar search changes that this patch follows up.

@@ -10,7 +10,7 @@ paths:
   - "apps/web/tauri/src-tauri/tauri.android.conf.json"
   - "docs/development/android.md"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(calls): drop LiveKit's unused screen-share service on Android
@@ -19,37 +19,28 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+The Android release bundle declared a screen-capture foreground service that could not
+be demonstrated in the app for Play review.
 
 ## Root cause
 
-Google Play's foreground service declaration asks us to justify every
-foreground service type in the uploaded bundle. `livekit-android` 2.29.0
-merges in its `ScreenCaptureService` with type `mediaProjection`, plus the
-`FOREGROUND_SERVICE_MEDIA_PROJECTION` permission. Android calls never share a
-screen: the native call plugin has no screen share, and the web Screen share
-control uses livekit-client inside the WebView. So the app declares a type it
-cannot use or demonstrate.
+The dependency manifest from LiveKit added a `mediaProjection` service and permission
+even though the native call plugin does not share screens.
 
 ## Fix
 
-- The app manifest removes LiveKit's `ScreenCaptureService` and the
-  `FOREGROUND_SERVICE_MEDIA_PROJECTION` permission with `tools:node="remove"`.
-  The merged manifest's only foreground service is now `CallService`
-  (`phoneCall|microphone|camera`). `USE_FULL_SCREEN_INTENT` is unchanged.
-- `docs/development/android.md` states the call service's foreground service
-  types and the removal.
-- Bumps the Android versionCode to 22 so this ships as a Play release. The
-  native floor stays where it is, because older installs don't need the change.
+`apps/web/tauri/src-tauri/gen/android/app/src/main/AndroidManifest.xml` removes the
+unused service and permission from the merged manifest. `tauri.android.conf.json`
+increments the Android version code for the release.
 
 ## How it was found
 
-_not recorded_
+The Play foreground service declaration surfaced the unused media projection type.
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

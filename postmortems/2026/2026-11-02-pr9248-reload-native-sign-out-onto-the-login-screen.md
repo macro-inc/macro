@@ -10,7 +10,7 @@ paths:
   - "apps/web/src/lib/core/auth/logout.ts"
   - "docs/agent-guide/login.md"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(auth): reload native sign-out onto the login screen
@@ -19,45 +19,24 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Signing out of a native app could leave it on an endless loading screen instead of Login.
 
 ## Root cause
 
-Signing out of the desktop, iOS and Android apps could leave the app on an
-endless loading screen instead of the sign-in screen. The webview reloaded
-the route it signed out from. With the session gone, that route's
-account data is never requested, so its views stay on loading placeholders
-with only the signed-out "Create an account" banner on screen.
-
-Telemetry over the last two weeks (`native_webview_started` following
-`sign_out` on the same device): the reloaded document started somewhere
-other than `#/login` in 22 of 22 iOS sign-outs, 3 of 3 Android and 4 of 6 Mac
-desktop. Several desktop users had to press Sign out a second time.
+`useLogout` called router navigation just before reloading. The router committed its URL after a transition, which could finish after the webview had reloaded the old signed-in route.
 
 ## Fix
 
-`useLogout` called the router's `navigate('/login')` and then
-`reloadApp('logout')`. Solid Router writes a navigation's URL only once its
-`startTransition` settles, and `reloadApp` calls `location.reload()` after at
-most 250 ms. So the reload restarted the old hash route:
-
-```
-before:  navigate('/login') ──▶ transition pending ──▶ reload()  ──▶ #/home (signed out, loading forever)
-                                       └─ URL written to #/login after reload() already started
-
-after:   history.replaceState(#/login) ──▶ reload() ──▶ #/login (sign-in screen)
-```
+`logout.ts` uses `history.replaceState` to write `#/login` synchronously. The subsequent native reload starts on the sign-in screen.
 
 ## How it was found
 
-_not recorded_
+Sign-out and startup telemetry showed the reloaded route was often outside Login on iOS, Android, and macOS.
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `apps/web/src/lib/core/auth/logout.test.ts`
+`apps/web/src/lib/core/auth/logout.test.ts` checks that auth clears and the location is Login when reload runs.
 
 ## Prior art
 
-_not recorded_
+None found.

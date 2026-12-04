@@ -17,7 +17,7 @@ paths:
   - "services/mcp_service/src/tool_service.rs"
   - "services/mcp_service/src/tool_service/test.rs"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(mcp): expose channel message attachments
@@ -26,7 +26,7 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+MCP reads of channels, replies, or context previews did not expose image and video attachments in the tool response.
 
 ## Root cause
 
@@ -34,9 +34,7 @@ _not recorded_
 
 ## Fix
 
-Return inline images and image/video download URLs from MCP channel reads, including replies and previews. Deduplicate images and bound fetches; videos remain available to video-capable tools.
-
-Validation: `just check`, service type-checking, and 8 isolated regression tests passed. Full service tests are blocked by a local Postgres missing-file error.
+Add response enrichment in `services/mcp_service/src/tool_response.rs` to retain download URLs and expand distinct images inline within the fetch limit. Keep video attachments available by URL.
 
 ## How it was found
 
@@ -44,8 +42,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+Add regression coverage in `services/mcp_service/src/tool_response/test.rs` and update the Markdown image and tool service test modules.
 
 ## Prior art
 
-_not recorded_
+- [#5827](https://github.com/macro-inc/macro/pull/5827): It added inline image blocks for Markdown reads at the same MCP boundary.

@@ -10,7 +10,7 @@ paths:
   - "js/app/packages/app/component/settings/SettingsWrapper.tsx"
   - "js/app/packages/core/component/LexicalMarkdown/component/menu/MentionsMenu.tsx"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(soup): slow initial load
@@ -19,17 +19,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+The unified list was slow to appear while the AI composer loaded history.
 
 ## Root cause
 
-_not recorded_
+`soup-view.tsx` mounted the composer without a local Suspense boundary, and closed mentions and settings panels could initialize unused queries.
 
 ## Fix
 
-- Hides the mentions menu and the settings panel when they're not open. This prevents doing extra work or creating queries that won't be used immediately
-- Adds suspense around soup chat input because it was causing the soup view list to be blocked while it loaded history
-- Reduces the fetch limit
+Put a Suspense boundary around `SoupChatInput`. Mount the mentions menu and settings panel only when open, and reduce the search result limit from 100 to 50 in `create-search-state.ts`.
 
 ## How it was found
 
@@ -37,8 +35,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

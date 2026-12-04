@@ -48,7 +48,7 @@ paths:
   - "services/notification_retention_handler/src/main.rs"
   - "services/notification_service/AGENTS.md"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(notifications): close retention observability gaps
@@ -57,46 +57,24 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+The notification retention canary logged trace export failures, and notification consumers had no native consumer-group lag signal.
 
 ## Root cause
 
-The first dev retention canary deleted 10,000 expired notifications in 30
-seconds, but emitted six trace-export errors against localhost:4317. The
-Lambda had no collector, and short invocations could freeze before buffered
-spans were exported. Native MSK consumer-group lag was also unavailable:
-notification consumers intentionally broadcast from latest without joining
-a durable group or committing offsets.
-
-This closes the instrumentation gaps identified during the rollout of #8083
-without changing retention or notification-delivery semantics.
+The Lambda targeted a collector that was absent and could freeze before exporting spans. The Kafka consumers deliberately skipped durable group offsets.
 
 ## Fix
 
-```text
-retention invocation → completed spans → bounded flush → Datadog extension
-                                                 logs → CloudWatch/Firehose
-
-independent Kafka consumer → native statistics → periodic health reporter
-                                                  ↓
-                                          Datadog logs/alerts/dashboard
-```
-
-Consumer backlog uses broker high watermarks and application positions,
-including prefetched records. A separate reporter detects stale callbacks
-and disconnected partitions rather than displaying an old zero as healthy.
+`macro_entrypoint` and the retention stack add a bounded flush and extension-backed trace export. `kafka_util` exposes consumer statistics, and notification consumer health reports backlog from broker and application positions.
 
 ## How it was found
 
-_not recorded_
+The initial development retention canary emitted errors for its localhost trace exporter.
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `infra/stacks/monitoring/monitors/notification-retention.test.ts`
-- `infra/stacks/notification-service/retention.test.ts`
+Tests in `kafka_util/src/statistics/test.rs`, the notification consumer `health/test.rs`, and the retention stack cover the new telemetry paths.
 
 ## Prior art
 
-_not recorded_
+- [#8083](https://github.com/macro-inc/macro/pull/8083): Retention rollout that exposed the telemetry gaps.

@@ -12,7 +12,7 @@ paths:
   - "services/agent_harness_service/src/public_mcp/tool_service.rs"
   - "services/agent_harness_service/src/public_mcp/tool_service/test.rs"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(mcp): refuse native tools called by name in code mode
@@ -21,19 +21,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Public MCP code mode could execute native tools by name even though it listed only code-mode tools.
 
 ## Root cause
 
-In code mode the public MCP lists only `ExecuteCode`, `DescribeCodeTools` and `ReadCodeDocs`, but `call_tool` still ran any native tool a client named, so what was listed was not what could be called.
+The list path selected a code-mode tool set, but the call path still dispatched arbitrary native tools.
 
 ## Fix
 
-- In code mode (a code runner is configured and the caller is not ChatGPT), a call to a tool outside the code-mode set is refused with a not-found error that points at `ExecuteCode`.
-- ChatGPT callers (including tokens with no recorded client) and deployments without a code runner keep calling native tools directly.
-- Two native tools have no SDK route, so code-mode clients can no longer reach them: `CreateChannelMediaUpload` (an MCP client's local-file upload) and `IssueBotCredential`. Neither was listed to code-mode clients.
-- By-name usage count is unknown: the public MCP handler spans do not record the tool name or the client.
-- `services/agent_harness_service/AGENTS.md`, the agent guide and the design note no longer say native tools stay callable.
+Check code-mode eligibility when handling `call_tool` and return not found for calls outside that set. Preserve direct native dispatch for clients and deployments using direct tools.
 
 ## How it was found
 
@@ -41,8 +37,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+Added dispatch coverage in `agent_harness_service/src/public_mcp/tool_service/test.rs`.
 
 ## Prior art
 
-_not recorded_
+- [#8950](https://github.com/macro-inc/macro/pull/8950): Restricted public code-mode tool listing without applying the same restriction to calls.

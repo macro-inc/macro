@@ -11,7 +11,7 @@ paths:
   - "apps/web/src/lib/core/util/date.ts"
   - "docs/AGENT_GUIDE/documents.md"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(comments): show dates on discussion and comment timestamps
@@ -20,22 +20,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Older document and project discussion messages showed only a time, making them look current.
 
 ## Root cause
 
-_not recorded_
+The regular message layout always requested time-only formatting. `formatDate` also used elapsed weeks for its weekday cutoff.
 
 ## Fix
 
-Discussion and comment headers displayed only the time, making last week's replies look like they were posted today. Show dates alongside times for document and project discussions while preserving regular channels' date dividers and time-only headers.
-
-Use calendar days in the display timezone for the shared date formatter's seven-day cutoff. A September 24 comment at 4:37 PM now displays `09/24/26 at 4:37 PM` on October 1 at 1:08 PM, rather than the ambiguous `Thursday at 4:37 PM`.
-
-Validation:
-- `just check` passed.
-- Date utility and channel date-divider suites passed (59 tests), including regressions for last week's later time of day and timezone boundaries.
-- Browser-verified discussion roots, anchored comments, and replies show dates; regular channels retain date dividers and time-only headers.
+Request date-and-time formatting for non-channel discussions in `ChannelMessage.tsx`. In `core/util/date.ts`, compute the seven-day cutoff using calendar days in the display timezone.
 
 ## How it was found
 
@@ -43,10 +36,8 @@ _not recorded_
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `apps/web/src/lib/core/tests/date.test.ts`
+`core/tests/date.test.ts` covers a prior-week message with a later time of day and the display timezone boundary.
 
 ## Prior art
 
-_not recorded_
+None found.

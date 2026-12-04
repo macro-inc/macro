@@ -21,7 +21,7 @@ paths:
   - "apps/web/src/lib/queries/soup/graphql/ast.test.ts"
   - "apps/web/src/lib/queries/soup/graphql/ast.ts"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(soup): calendar events not filtered out
@@ -30,15 +30,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Calendar events could appear in Soup lists intended for other entity types, including company and contact email lists.
 
 ## Root cause
 
-_not recorded_
+The affected queries and filter compiler omitted a calendar-event exclusion when building their requests.
 
 ## Fix
 
-_not recorded_
+The filter store supports explicit calendar-event ID filters and emits exclusions where required. `use-company-emails-query.ts` and `use-contact-emails-query.ts` also exclude calendar events explicitly.
 
 ## How it was found
 
@@ -46,13 +46,8 @@ _not recorded_
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `apps/web/src/features/next-soup/filters/filter-store/compile.test.ts`
-- `apps/web/src/features/next-soup/filters/query-filters.test.ts`
-- `apps/web/src/features/next-soup/sidebar/soup-filter-presets.test.ts`
-- `apps/web/src/lib/queries/soup/graphql/ast.test.ts`
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

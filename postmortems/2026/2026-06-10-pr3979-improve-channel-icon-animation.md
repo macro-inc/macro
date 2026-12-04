@@ -10,7 +10,7 @@ paths:
   - "js/app/packages/icon/animation.ts"
   - "js/app/packages/icon/wide-channel.tsx"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(icon): improve channel icon animation
@@ -19,15 +19,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+The mobile channel icon could leave its animation state before the expand animation finished.
 
 ## Root cause
 
-_not recorded_
+`MobileDock.tsx` and the mobile create button used 500 ms timers, shorter than the channel icon's 625 ms animation.
 
 ## Fix
 
-_not recorded_
+Both tap targets import a shared 625 ms pulse duration from `icon/animation.ts`. The timeout covers the full channel animation.
 
 ## How it was found
 
@@ -35,8 +35,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

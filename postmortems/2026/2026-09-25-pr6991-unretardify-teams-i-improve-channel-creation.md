@@ -13,7 +13,7 @@ paths:
   - "apps/web/src/lib/queries/agents/agents.ts"
   - "docs/AGENT_GUIDE/channels.md"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(teams): unretardify teams (i) - improve channel creation
@@ -30,7 +30,7 @@ _not recorded_
 
 ## Fix
 
-_not recorded_
+Rework `CreateChannelModal.tsx` with a shared recipient selector and support for inviting agents. The channel creation flow also wires participant, bot, and channel update mutations.
 
 ## How it was found
 
@@ -38,8 +38,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

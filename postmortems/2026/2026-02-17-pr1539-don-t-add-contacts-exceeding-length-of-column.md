@@ -7,7 +7,7 @@ crates: []
 paths:
   - "rust/cloud-storage/email_db_client/src/contacts/upsert_sync.rs"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(email): Don't add contacts exceeding length of column
@@ -16,15 +16,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Contacts with email addresses exceeding the storage limit could reach the database upsert.
 
 ## Root cause
 
-_not recorded_
+`upsert_contacts` in `rust/cloud-storage/email_db_client/src/contacts/upsert_sync.rs` did not check the address length during filtering.
 
 ## Fix
 
-_not recorded_
+`upsert_contacts` now requires `email.len() < 310`. Longer inputs are skipped before the upsert.
 
 ## How it was found
 
@@ -32,8 +32,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

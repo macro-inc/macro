@@ -12,7 +12,7 @@ paths:
   - "apps/web/src/lib/core/hotkey/utils.ts"
   - "apps/web/tests/e2e/local-channel-edit.spec.ts"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(channels): enter on edit don't make new reply
@@ -21,16 +21,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Holding Enter while saving an inline channel edit could also open a reply composer.
 
 ## Root cause
 
-_not recorded_
+Saving returned focus to the message or thread while the same keypress was still generating repeat events.
 
 ## Fix
 
-- **fix(channels): enter on edit new reply**
-- **fix(channels): enter on edit new reply**
+Consume repeat Enter events in `create-channel-hotkeys.ts` and `create-thread-hotkeys.ts` without opening a reply. Preserve ordinary Enter handling.
 
 ## How it was found
 
@@ -38,11 +37,8 @@ _not recorded_
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `apps/web/src/features/channel/Channel/tests/create-channel-hotkeys.test.tsx`
-- `apps/web/tests/e2e/local-channel-edit.spec.ts`
+Added repeat-key coverage in `create-channel-hotkeys.test.tsx` and `apps/web/tests/e2e/local-channel-edit.spec.ts`.
 
 ## Prior art
 
-_not recorded_
+None found.

@@ -8,7 +8,7 @@ paths:
   - "js/app/packages/app/component/next-soup/soup-view/filters-bar/soup-filters-bar.tsx"
   - "js/app/packages/app/component/next-soup/soup-view/filters-bar/soup-view-search-bar.tsx"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(search): only hint @mention in sidebar search placeholder
@@ -17,16 +17,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+The contact-mention hint appeared in search inputs across list views.
 
 ## Root cause
 
-_not recorded_
+In `soup-view-search-bar.tsx`, `SoupSearchbar` hardcoded the hint as its placeholder for all callers.
 
 ## Fix
 
-- #2730 changed the SoupSearchbar placeholder to "Search, @mention contacts", which leaked the hint into the filled/narrow-expanded search bars in every soup view.
-- Gate the hint behind an optional placeholder prop and only pass it from the sidebar search list view (SoupFiltersBar's isComponentListView('search') branch). Other call sites fall back to "Search".
+Add an optional placeholder and default to “Search.” Pass the contact-mention hint only from the sidebar search view branch in `soup-filters-bar.tsx`.
 
 ## How it was found
 
@@ -34,8 +33,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+- [#2730](https://github.com/macro-inc/macro/pull/2730): Introduced the contact-mention hint in the shared search bar placeholder.

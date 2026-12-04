@@ -9,7 +9,7 @@ paths:
   - "crates/soup_realtime/src/inbound/kafka_consumer.rs"
   - "crates/soup_realtime/src/inbound/kafka_consumer/test.rs"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(soup): publish realtime updates for channel-shared entities
@@ -18,15 +18,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+A document newly shared in a channel could become accessible without a matching Soup realtime update.
 
 ## Root cause
 
-_not recorded_
+The channel consumer generated a patch for the channel event but did not expand referenced documents into their own patches.
 
 ## Fix
 
-Currently sharing a channel message with an attached document does not produce a kafka event for the document which is now accessible to members of the channel. This PR changes the soup realtime consumer to produce an event for the newly visible document
+`soup_realtime/src/inbound/kafka_consumer.rs` adds document patches for attachments and mentions and uses the channel as the access source. That sends the document updates to channel members.
 
 ## How it was found
 
@@ -34,8 +34,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+`crates/soup_realtime/src/inbound/kafka_consumer/test.rs` covers document patches for attachment and posted-message mention events.
 
 ## Prior art
 
-_not recorded_
+None found.

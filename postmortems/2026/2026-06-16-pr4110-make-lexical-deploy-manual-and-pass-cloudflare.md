@@ -9,7 +9,7 @@ paths:
   - ".github/workflows/deploy-lexical-service.yml"
   - ".github/workflows/release-production.yml"
 severity: ci
-source: backfilled
+source: enriched
 ---
 
 # fix(ci): make lexical deploy manual and pass Cloudflare account
@@ -18,17 +18,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+The Lexical service deployed automatically on main pushes and production releases.
 
 ## Root cause
 
-_not recorded_
+`deploy-lexical-service-dev-push.yml` invoked a callable workflow on main, and `release-production.yml` invoked it during production releases.
 
 ## Fix
 
-- add a single manual lexical service deploy workflow with `environment` input for `dev` or `prod`
-- pass Cloudflare account id through the GitHub repo variable `CLOUDFLARE_ACCOUNT_ID`
-- keep lexical service Wrangler config free of hardcoded account ids
+`.github/workflows/deploy-lexical-service.yml` keeps manual dispatch with an environment input and supplies the Cloudflare account ID from a repository variable. The automatic development and release callers are removed.
 
 ## How it was found
 
@@ -36,10 +34,8 @@ _not recorded_
 
 ## Prevention
 
-- `CLOUDFLARE_ACCOUNT_ID` repo variable is set
-- `CLOUDFLARE_ACCOUNT_ID=... bunx wrangler deploy --env dev --dry-run` succeeds locally from `js/lexical-service`
-- searched `.github/workflows`; no other workflow calls lexical deploy
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+- [#4032](https://github.com/macro-inc/macro/pull/4032): Introduced the automatic Lexical deployment workflows removed here.

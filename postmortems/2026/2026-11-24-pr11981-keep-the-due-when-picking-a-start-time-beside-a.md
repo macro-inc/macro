@@ -9,7 +9,7 @@ paths:
   - "apps/web/src/features/property/utils/start-due.test.ts"
   - "apps/web/src/features/property/utils/start-due.ts"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(tasks): keep the due when picking a start time beside a no-time date
@@ -18,15 +18,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Picking a start time could move the due date when either end had been saved without a time.
 
 ## Root cause
 
-_not recorded_
+`pickTime` computed a duration from the stored dates even when one end used a whole-day timestamp.
 
 ## Fix
 
-A start time picked from the dates picker's time list on a range where one end was saved without a time kept the length measured from that end's stored midnight or end of day, so the due date jumped: a whole-day start on Nov 24 with a due date of Nov 27 8:00 PM, and a start picked at 9:00 AM, sent the due date to Nov 28 5:00 AM; a 9:00 AM start beside a whole-day due date saved from a suggestion gave the due date a time the next morning. An end saved without a time now has no length to keep: the start time is set on its own and a whole-day due date stays a whole day, and only a start time past the due date (by stored instant, as the server compares them) moves the due date to it, as for a range without a start.
+`start-due.ts` skips duration preservation for a whole-day range. The due value stays in place unless the selected start is past it.
 
 ## How it was found
 
@@ -34,10 +34,8 @@ _not recorded_
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `apps/web/src/features/property/utils/start-due.test.ts`
+`apps/web/src/features/property/utils/start-due.test.ts` covers whole-day start and due values.
 
 ## Prior art
 
-_not recorded_
+- [#11974](https://github.com/macro-inc/macro/pull/11974): handled choosing a start time after a due time.

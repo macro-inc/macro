@@ -11,7 +11,7 @@ paths:
   - "js/app/packages/core/component/LexicalMarkdown/builder/buildHandleFromConfig.ts"
   - "js/app/packages/core/component/LexicalMarkdown/builder/types.ts"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(channels): stop escape from bubbling from close mentions menu
@@ -20,15 +20,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Pressing Escape with a mention menu open could also trigger a parent hotkey.
 
 ## Root cause
 
-_not recorded_
+`ChannelInput.tsx` had no local Escape guard for inline menus, and the Soup search bar checked only the mention-menu state.
 
 ## Fix
 
-_not recorded_
+The channel composer registers a scoped Escape handler that consumes the event while an inline menu is open. `SoupSearchbar` uses the broader `isInlineMenuOpen` check.
 
 ## How it was found
 
@@ -36,8 +36,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

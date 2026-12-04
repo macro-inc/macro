@@ -24,7 +24,7 @@ paths:
   - "apps/web/src/lib/core/messages/create-message-composer.ts"
   - "docs/agent-guide/channels.md"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(web): clear the composer before a sent message paints
@@ -33,19 +33,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+A sent message could remain in the composer or reappear after remounting it.
 
 ## Root cause
 
-Sent messages could remain in the composer or reappear after a remount.
+Draft state was cleared too late for pending delivery, and pending draft saves or host state could restore the old value.
 
 ## Fix
 
-- Clear channel and shared message drafts before delivery and restore failed sends when no newer content has been entered.
-- Track only host draft changes when updating the agent editor, preserving initial drafts and clearing host state before editor state.
-- Persist empty AI chat drafts immediately and cancel pending draft saves.
-- Cover draft recovery and desktop and phone send behavior with regression checks.
-- Trace composer dispatch and channel mutation outcomes with opaque message IDs.
+Clear channel and shared drafts before delivery and restore them on failure only if there is no newer draft. In the agent and AI chat composers, apply only host draft changes and persist empty drafts immediately while canceling outstanding saves.
 
 ## How it was found
 
@@ -53,16 +49,8 @@ _not recorded_
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `apps/web/src/features/agents-view/components/ChatComposer.test.tsx`
-- `apps/web/src/features/channel/Input/browser-test/README.md`
-- `apps/web/src/features/channel/Input/browser-test/draft.tsx`
-- `apps/web/src/features/channel/Input/browser-test/send.browser.e2e.ts`
-- `apps/web/src/features/channel/Input/tests/create-input-commands.test.ts`
-- `apps/web/src/lib/core/component/AI/util/storage.test.ts`
-- `apps/web/src/lib/core/messages/create-message-composer.test.ts`
+The diff adds composer recovery and desktop and phone send coverage in the channel browser and input tests.
 
 ## Prior art
 
-_not recorded_
+None found.

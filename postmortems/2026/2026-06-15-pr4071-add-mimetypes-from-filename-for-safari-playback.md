@@ -12,7 +12,7 @@ paths:
   - "js/app/packages/service-clients/service-static-files/client.ts"
   - "js/bun.lock"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(static/video): add mimetypes from filename for safari playback
@@ -21,15 +21,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Uploaded video could fail to play in Safari when the file arrived without a specific MIME type.
 
 ## Root cause
 
-_not recorded_
+The upload paths used the supplied MIME type directly instead of checking the filename when the value was absent or generic.
 
 ## Fix
 
-_not recorded_
+`uploadContentType.ts` resolves a MIME type from the filename when needed. `create.ts` and `uploadFile.ts` pass it to both the upload request and the presigned PUT.
 
 ## How it was found
 
@@ -37,10 +37,8 @@ _not recorded_
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `js/app/packages/core/util/uploadContentType.test.ts`
+`uploadContentType.test.ts` covers explicit types, extension inference, and replacing `application/octet-stream`.
 
 ## Prior art
 
-_not recorded_
+None found.

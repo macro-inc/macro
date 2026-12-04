@@ -37,7 +37,7 @@ paths:
   - "js/app/packages/core/component/Properties/component/panel/PropertyLabel.tsx"
   - "js/app/packages/ui/components/Surface.tsx"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(ui): scroll bars, border radius, panels
@@ -50,11 +50,11 @@ _not recorded_
 
 ## Root cause
 
-_not recorded_
+Some panels relied on shared styling for their corner radius while others set it locally, and the team member list needed its own scroll target.
 
 ## Fix
 
-_not recorded_
+Apply rounded corners explicitly to dialogs and split panels, including `SplitContainer.tsx`. In `settings/Team.tsx`, attach scrolling to the virtualized member list and update row styling.
 
 ## How it was found
 
@@ -62,8 +62,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

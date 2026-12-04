@@ -9,7 +9,7 @@ paths:
   - "crates/web_search/src/outbound/tavily.rs"
   - "crates/web_search/src/outbound/tavily/test.rs"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(web-search): bill a Tavily call that reports no usage as the basic call
@@ -18,15 +18,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Tavily calls with no usage field lacked a credit value for billing.
 
 ## Root cause
 
-_not recorded_
+The Tavily adapter used `response.usage.map`, so a missing usage object produced no charge value.
 
 ## Fix
 
-_not recorded_
+In `web_search/src/outbound/tavily.rs`, search and extract use `credits_or_floor`. The adapter uses the minimum charge when usage is absent.
 
 ## How it was found
 
@@ -34,8 +34,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+`web_search/src/outbound/tavily/test.rs` checks the fallback credit.
 
 ## Prior art
 
-_not recorded_
+None found.

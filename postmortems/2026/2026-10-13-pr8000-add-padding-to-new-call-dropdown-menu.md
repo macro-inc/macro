@@ -8,7 +8,7 @@ crates:
 paths:
   - "apps/web/src/features/channel/Call/NewMeetingButton.tsx"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(calls): add padding to New call dropdown menu
@@ -17,15 +17,15 @@ source: backfilled
 
 ## Symptom
 
-The dropdown items were placed directly inside `Dropdown.Content` without being wrapped in a `Dropdown.Group`. This caused the menu items to appear without proper padding, making them flush against the container edges.
+Items in the Calls page's New call dropdown sat flush against its edges.
 
 ## Root cause
 
-_not recorded_
+In `NewMeetingMenu`, the dropdown items were direct children of `Dropdown.Content` and missed the group's padding.
 
 ## Fix
 
-Fixes the "New call" dropdown menu on the Calls page to have proper padding, matching the standard menu styling used throughout the app.
+Wrap the items in `Dropdown.Group` in `NewMeetingButton.tsx`. The wrapper supplies the shared menu padding and background.
 
 ## How it was found
 
@@ -33,15 +33,8 @@ _not recorded_
 
 ## Prevention
 
-- Verified `just check` passes
-- Unit tests pass (`bun run test src/features/channel/Call/tests/new-meeting-button.test.tsx`)
-- Manually tested in browser - dropdown now displays with proper padding
-
-<sub>To show artifacts inline, <a href="https://cursor.com/dashboard/cloud-agents#team-pull-requests">enable</a> in settings.</sub>
-
-
-<div><a href="https://cursor.com/agents/bc-333326a4-dd70-4aa7-bfb0-095f1e814d1c?cursor_ref=pr_footer&cursor_cta=open_in_web"><picture><source media="(prefers-color-scheme: dark)" srcset="https://cursor.com/assets/images/open-in-web-dark.png"><source media="(prefers-color-scheme: light)" srcset="https://cursor.com/assets/images/open-in-web-light.png"></picture></a>&nbsp;<a href="https://cursor.com/background-agent?bcId=bc-333326a4-dd70-4aa7-bfb0-095f1e814d1c&cursor_ref=pr_footer&cursor_cta=open_in_cursor"><picture><source media="(prefers-color-scheme: dark)" srcset="https://cursor.com/assets/images/open-in-cursor-dark.png"><source media="(prefers-color-scheme: light)" srcset="https://cursor.com/assets/images/open-in-cursor-light.png"></picture></a>&nbsp;</div>
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

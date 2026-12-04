@@ -12,7 +12,7 @@ paths:
   - "apps/web/src/lib/core/component/LexicalMarkdown/utils/convertBookingLinkMentionsToLinks.test.ts"
   - "apps/web/src/lib/core/component/LexicalMarkdown/utils/convertBookingLinkMentionsToLinks.ts"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(email): convert booking link mentions to clickable links in sent emails
@@ -21,15 +21,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Booking link mentions looked correct in the composer but were unclickable in sent mail.
 
 ## Root cause
 
-The `BookingLinkMentionNode` exports a `<span>` element with data attributes when the email body is serialized via `exportDOM()`. Unlike document mentions which had `convertDocumentMentionsToLinks` to convert their spans to `<a>` tags before sending, there was no equivalent conversion for booking link mentions.
+`BookingLinkMentionNode` exported spans, and outgoing HTML conversion handled document mentions without converting booking links.
 
 ## Fix
 
-Booking link mentions rendered correctly in the email compose editor but were sent as plain text spans in Gmail. Recipients could see the booking link label text but couldn't click it to open the booking page.
+`convertBookingLinkMentionsToLinks.ts` turns booking-link spans into anchors while preserving their attributes. `prepare-email-body.ts` and `calendar-description.ts` run it before export.
 
 ## How it was found
 
@@ -37,14 +37,8 @@ _not recorded_
 
 ## Prevention
 
-- All existing tests pass
-- New test verifies booking link spans are converted to anchor tags with correct `href` and text content
-- TypeScript type-check passes
-- Lint/format checks pass
-
-
-<div><a href="https://cursor.com/agents/bc-64d8eaf5-8a02-4599-9121-fffe21294a31?cursor_ref=pr_footer&cursor_cta=open_in_web"><picture><source media="(prefers-color-scheme: dark)" srcset="https://cursor.com/assets/images/open-in-web-dark.png"><source media="(prefers-color-scheme: light)" srcset="https://cursor.com/assets/images/open-in-web-light.png"></picture></a>&nbsp;<a href="https://cursor.com/background-agent?bcId=bc-64d8eaf5-8a02-4599-9121-fffe21294a31&cursor_ref=pr_footer&cursor_cta=open_in_cursor"><picture><source media="(prefers-color-scheme: dark)" srcset="https://cursor.com/assets/images/open-in-cursor-dark.png"><source media="(prefers-color-scheme: light)" srcset="https://cursor.com/assets/images/open-in-cursor-light.png"></picture></a>&nbsp;</div>
+`prepare-email-body.test.ts` checks that sent HTML contains clickable anchors, and `convertBookingLinkMentionsToLinks.test.ts` covers the shared converter.
 
 ## Prior art
 
-_not recorded_
+- [#6130](https://github.com/macro-inc/macro/pull/6130): Earlier support for mentions in calendar descriptions.

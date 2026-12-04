@@ -9,7 +9,7 @@ paths:
   - "apps/web/src/features/channel/Input/tests/upload-attachments.test.ts"
   - "apps/web/src/features/channel/Input/upload-attachments.ts"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(channel): persist media dimensions before send
@@ -18,15 +18,19 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Sent channel messages could persist missing dimensions for image or video attachments,
+especially when video metadata arrived slowly.
 
 ## Root cause
 
-_not recorded_
+`uploadInputAttachments` marked uploaded media ready before the background dimension
+lookup completed.
 
 ## Fix
 
-Resolves image and video dimensions alongside upload while keeping the attachment pending until both complete. The final sendable attachment now consistently includes its dimensions.\n\nRoot cause: staged uploads marked media sendable before background dimension extraction finished, allowing messages to persist null dimensions—especially for slower video metadata. Adds deferred-dimension regression coverage for both images and videos.\n\nValidation: upload attachment tests passed 6/6, frontend typecheck, and Biome.
+`apps/web/src/features/channel/Input/upload-attachments.ts` starts dimension extraction
+alongside the upload and awaits both before publishing the sendable attachment. It sets
+width and height on the attachment before replacing the pending entry.
 
 ## How it was found
 
@@ -34,10 +38,10 @@ _not recorded_
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `apps/web/src/features/channel/Input/tests/upload-attachments.test.ts`
+`apps/web/src/features/channel/Input/tests/upload-attachments.test.ts` defers image and
+video dimension resolution and checks that each attachment remains pending until
+dimensions are available.
 
 ## Prior art
 
-_not recorded_
+None found.

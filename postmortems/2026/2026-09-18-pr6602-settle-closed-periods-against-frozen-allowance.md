@@ -18,7 +18,7 @@ paths:
   - "crates/ai_billing/src/outbound/pg_billing_repo/test.rs"
   - "crates/macro_db_client/migrations/20260918172140_ai_billing_period_allowance.sql"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(ai_billing): settle closed periods against frozen allowance
@@ -27,15 +27,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+An upgrade could skip a closed period's overage, and a downgrade could charge usage included in that period.
 
 ## Root cause
 
-_not recorded_
+Settlement used the current `included_ai_cents` and `billed_users` for a previous period.
 
 ## Fix
 
-Previous-period settlement used the live included_ai_cents and billed_users, so an upgrade skipped last period's overage and a downgrade charged usage that was included. Remember the open period's allowance on each observation and settle closed periods against that freeze.
+Remember the allowance each time the open period is observed. Settle a closed period against the allowance frozen for that period.
 
 ## How it was found
 
@@ -43,8 +43,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

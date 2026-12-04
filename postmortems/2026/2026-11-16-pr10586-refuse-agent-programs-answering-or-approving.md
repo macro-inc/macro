@@ -27,7 +27,7 @@ paths:
   - "packages/sdk/generated/agent-harness/types.gen.ts"
   - "packages/sdk/specs/agent-harness.json"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(agents): refuse agent programs answering or approving their own requests
@@ -36,24 +36,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Agent runs could reach review and approval actions intended for a person.
 
 ## Root cause
 
-Agent runs use user credentials, so user-only authentication could let an
-agent answer its own questions, decide its own reviews, or approve its own
-held tool calls without a person.
+User-only checks treated requests with a program principal like direct user requests because agent runs use user credentials.
 
 ## Fix
 
-- Refuse permission and elicitation answers from program principals while
-  preserving prompt and stop controls.
-- Refuse HTTP review edits, submissions, and dismissals from agent runs
-  before decoding the decision.
-- Refuse approval and approval-and-remember for held tool calls from agent
-  runs, preserving denial and cancellation with their existing access checks.
-- Cover signed agent attribution and the execution header in regression
-  tests, and update the interaction authorization guides.
+The control and review paths reject program principals for human decisions, and held-tool approval checks reject agent runs. The review route checks attribution before decoding the decision.
 
 ## How it was found
 
@@ -61,8 +52,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+`crates/agent_code_mode/src/inbound/axum_router/test.rs`, `crates/agent_harness/src/inbound/tool_approvals/test.rs`, and `crates/agent_session/src/domain/control/test.rs` cover the decision checks.
 
 ## Prior art
 
-_not recorded_
+None found.

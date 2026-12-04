@@ -57,7 +57,7 @@ paths:
   - "services/coding-agent-worker/src/protocol/generated.ts"
   - "services/document_storage_service/src/server.rs"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(macrod): deliver a session requested the instant a computer is ready
@@ -66,32 +66,24 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+A prompt sent as soon as a new computer reported Ready could time out after three minutes.
 
 ## Root cause
 
-The microvm team's bench found (thanks to them for the repro) that a prompt sent the moment a Macro computer reports Ready is lost.
-
-macrod opens its agent-trigger stream only for agents bound to it. The control plane binds the computer's agent when macrod first connects its runtime, and that same connection is what makes the computer read Ready. macrod has usually already read its agents by then, found none, and gone to sleep for its 10 s poll. The composer's session request goes out on the trigger topic before any stream covers the agent, and the stream had no replay, so the request was never delivered. `POST /agent-sessions` then waited out `RUNTIME_ANSWER_TIMEOUT` (180 s) and failed. Even without the race, the first reply after Buy waited up to an extra 10 s.
+The runtime connection made the computer Ready and bound its first agent, but the daemon could still be sleeping between roster polls. The first trigger stream had no replay to recover a request emitted during that gap.
 
 ## Fix
 
-Both ends, so that neither the latency nor the loss depends on timing. Existing clients see exactly what they saw before; the new behaviour is opt-in for the new macrod.
-
-1. **The control plane says when it binds.** `ToRuntimeMessage::AgentsChanged` goes down the existing runtime socket when recording a dial bound an agent (`HarnessPresence::connected` returns `ConnectionRecorded::AgentBound`, which the operator reports when it created a computer's default agent), and only to a runtime that listed `agents-changed` in the new `x-macro-runtime-accepts` dial header. Older macrods and the container runtime never receive it. macrod re-reads its agents and reopens the stream at once; the 10 s poll stays as the backstop.
-2. **The stream replays from a cursor, on request.** The storage service keeps the last two minutes of events (up to 4,096, shared as `Arc`s so a resuming subscriber never copies envelopes under the publish lock). A client that asks `resume=true` and sends `Last-Event-ID` first receives the retained events minted from five seconds before that id on (except the cursor's own event), through the same filters and access checks, then live events. Replay goes by UUIDv7 mint time, because replicas consume the topics in their own order. Without `resume=true` the header is ignored, so a browser `EventSource` or the SDK's `listen()` reconnecting gets exactly the live stream it always got. An unreadable `Last-Event-ID` is ignored and logged, never a 400.
-3. **macrod always resumes, once per event.** It keeps the id of the last event it saw and sends it on every open, with a floor minted before its runtime first dials on the first one. It remembers its last 4,096 handled event ids and skips repeats, so an event delivered twice prompts once. It also skips events minted before their agent was bound here (before the last agents read that did not list it, dated by the service's `Date` header so this machine's clock does not matter), so an agent re-bound from another runtime does not replay that runtime's triggers. It rewinds the next stream to the binding of any newly bound agent, keeping the rewind until a stream actually opens, so a request filtered out of the previous stream is still delivered.
-
-Why both: the push alone narrows the window to the time it takes to reopen the stream, but a request published in that window would still be lost; the replay alone closes the loss but leaves the 10 s wait.
+The runtime registry sends `AgentsChanged` to supporting daemons when binding an agent. The trigger stream supports cursor replay, and the worker resumes from a remembered position while deduplicating deliveries.
 
 ## How it was found
 
-_not recorded_
+A provisioning bench reproduced a prompt being lost immediately after Ready.
 
 ## Prevention
 
-_not recorded_
+`crates/agent_harness/src/outbound/runtime_registry/test.rs` and `crates/coding_agent_worker/src/daemon/position/test.rs` cover binding notification and resume state.
 
 ## Prior art
 
-_not recorded_
+None found.

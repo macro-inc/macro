@@ -16,7 +16,7 @@ paths:
   - "apps/web/src/features/crm/views/contact-header.tsx"
   - "docs/agent-guide/crm.md"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(crm): align restore and record metadata controls
@@ -25,17 +25,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Archived CRM headings mixed a link-like Restore action with controls of different visible sizes.
 
 ## Root cause
 
-Archived record headings mix a link-like Restore action with differently sized status and metadata controls.
+The archived status and visibility components used different size and variant settings from adjacent metadata.
 
 ## Fix
 
-Use a standard secondary Restore button and align Archived, company navigation, and metadata to the compact property-control scale: 24px visible faces with 12px text and icons. Interactive controls retain separate 44px touch targets without enlarging their visible surfaces. Preserve archive permissions, confirmation, pending states, and restoration behavior, and update the matching guides.
-
-[Whole-header before/after screenshots](https://gab-dev.tail90e751.ts.net/crm-restore-button-20261104/sizing/) show real components with synthetic data on desktop, 390px and 320px phones, and a touch tablet.
+`record-visibility-action.tsx` uses a compact secondary Restore button. CRM record headings align status and metadata to a 24 px face while keeping 44 px touch targets.
 
 ## How it was found
 
@@ -43,11 +41,8 @@ _not recorded_
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `apps/web/src/features/crm/browser-test/archive/archive.browser.e2e.ts`
-- `apps/web/src/features/crm/browser-test/archive/preview-adapters.ts`
+`apps/web/src/features/crm/browser-test/archive/archive.browser.e2e.ts` covers the archive controls.
 
 ## Prior art
 
-_not recorded_
+None found.

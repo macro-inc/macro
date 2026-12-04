@@ -12,7 +12,7 @@ paths:
   - "packages/sdk/src/entities/email/namespace.ts"
   - "packages/sdk/tests/email-inbox-paging.test.ts"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(email): page inbox previews by 20 when no limit is given
@@ -21,17 +21,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+SDK inbox iteration fetched one thread per request when callers omitted page size.
 
 ## Root cause
 
-_not recorded_
+The preview service clamped the omitted limit's zero default to one, and the SDK sent no limit by default.
 
 ## Fix
 
-The inbox preview route (`GET /email/threads/previews/cursor/{view}`) documents a default `limit` of 20 but used 1 when the caller sent none, and the SDK's `macro.email.inbox()` sent none unless `pageSize` was passed. A program iterating an inbox therefore made one HTTP request and one inbox query per thread: 201 requests for a 200-thread inbox. A request without a limit now gets 20, and the SDK always names its page size (50 by default, capped at the route's 500), so the same inbox takes 5 requests.
-
-Callers that omit the limit: only the SDK iterator, which is what agent code-mode programs use. The web app (and the mobile app, which is the same client) always sends a limit, so nothing changes for them; `email_service_client`'s external wrapper for this route has no callers.
+Default the preview route to 20 in `email/src/domain/service/previews.rs`. Always send a positive page size from `packages/sdk/src/entities/email/namespace.ts`, defaulting to 50 and capping it at 500.
 
 ## How it was found
 
@@ -39,10 +37,8 @@ _not recorded_
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `packages/sdk/tests/email-inbox-paging.test.ts`
+`email/src/domain/service/previews/test.rs` covers default and bounded limits. `packages/sdk/tests/email-inbox-paging.test.ts` checks iterator requests and invalid sizes.
 
 ## Prior art
 
-_not recorded_
+None found.

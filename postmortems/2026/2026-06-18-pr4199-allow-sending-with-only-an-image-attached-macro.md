@@ -8,7 +8,7 @@ paths:
   - "js/app/packages/core/component/AI/component/input/ChatInput.tsx"
   - "js/app/packages/core/component/AI/component/message/UserMessage.tsx"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(chat): allow sending with only an image attached (macro-1912)
@@ -17,30 +17,15 @@ source: backfilled
 
 ## Symptom
 
-The chat input box grayed out and would not let the user send a message when an image (or other file) was attached but the text field was empty.
+The AI composer disabled Send when an image or file was attached and the text field was empty.
 
 ## Root cause
 
-In `ChatInput.tsx`, `canSendMessage()` required non-empty text:
-
-```ts
-const canSendMessage = () =>
-  !isEmptyInput() && !generating() && !hasUploadingAttachments();
-```
-
-So the send button stayed disabled whenever the text was empty, regardless of attachments.
+`canSendMessage` in `ChatInput.tsx` required nonempty text without checking the attachment list.
 
 ## Fix
 
-Allow sending when there is text **or** at least one attached file, while keeping send disabled when there is neither (and still blocking while generating or while uploads are in flight):
-
-```ts
-const hasAttachedFiles = () => attachments.attached().length > 0;
-const canSendMessage = () =>
-  (!isEmptyInput() || hasAttachedFiles()) &&
-  !generating() &&
-  !hasUploadingAttachments();
-```
+Allow sending with text or an attachment, while continuing to block during generation or upload. In `UserMessage.tsx`, treat whitespace-only content as absent so an attachment-only message has no empty text body.
 
 ## How it was found
 
@@ -48,10 +33,8 @@ _not recorded_
 
 ## Prevention
 
-- `bun run type-check` passes in `js/app`.
-
-🤖 Generated with [Claude Code](https://claude.com/claude-code)
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

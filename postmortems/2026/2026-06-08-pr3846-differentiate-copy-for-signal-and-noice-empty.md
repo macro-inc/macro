@@ -7,7 +7,7 @@ crates: []
 paths:
   - "js/app/packages/app/component/next-soup/soup-view/empty-states.tsx"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(empty states): differentiate copy for signal and noice empty states
@@ -16,15 +16,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Empty Inbox Signal, Noise, and All tabs showed the same message about important items.
 
 ## Root cause
 
-_not recorded_
+The inbox branch in `empty-states.tsx` rendered fixed copy regardless of the active filter.
 
 ## Fix
 
-_not recorded_
+`EmptyState` chooses title and description for the active inbox tab. The text describes the items expected in Signal, Noise, or All.
 
 ## How it was found
 
@@ -32,8 +32,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

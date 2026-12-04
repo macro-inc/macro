@@ -7,7 +7,7 @@ crates: []
 paths:
   - "js/app/packages/block-md/component/MarkdownEditor.tsx"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix: race condition for search node id
@@ -16,15 +16,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Opening a markdown search result could fail to highlight its target node.
 
 ## Root cause
 
-_not recorded_
+The highlight effect in `MarkdownEditor.tsx` checked `editorReady()` before the asynchronous `idToNodeKeyMap` was populated.
 
 ## Fix
 
-Changed the guard in the highlightNodeId effect from editorReady() to locationReady() in MarkdownEditor.tsx, which adds a setTimeout delay ensuring the async idToNodeKeyMap population completes before the node lookup command fires.
+Gate the `highlightNodeId` effect on `locationReady()`. This delays the lookup until the location readiness step has run.
 
 ## How it was found
 
@@ -32,8 +32,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

@@ -7,7 +7,7 @@ crates: []
 paths:
   - "js/app/packages/block-md/component/TitleEditor.tsx"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(md): autofocus empty title editor after connect root
@@ -16,15 +16,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+An empty Markdown title could fail to receive autofocus when opening the editor.
 
 ## Root cause
 
-_not recorded_
+In `TitleEditor.tsx`, autofocus depended on data readiness without checking whether the editor root had connected.
 
 ## Fix
 
-_not recorded_
+Set `rootConnected` when wiring the root. Gate the mount autofocus on the requested behavior, root connection, and ready data.
 
 ## How it was found
 
@@ -32,8 +32,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

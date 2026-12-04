@@ -14,7 +14,7 @@ paths:
   - "js/app/packages/channel/Thread/reply-list-meta.ts"
   - "js/app/packages/queries/channel/channel-messages.ts"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(sidebar): polish unread widget hover preview
@@ -23,15 +23,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Unread sidebar hover cards could close on notification refresh and did not reliably show the unread reply in view.
 
 ## Root cause
 
-_not recorded_
+Widget rows could remount on notification updates, and the thread preview lacked unread anchors and a shared hover lifecycle.
 
 ## Fix
 
-Polishes the sidebar Unread widget hover preview: a shared hover manager guarantees a single card with hover-intent open, fast warm switching, and prompt dismissal; thread data is prefetched on hover with skeleton and per-thread error/retry states while loading; and the preview now anchors on the unread message itself — replies are windowed to the first unread, marked with the New flag and accent rail, and pinned into view. Rows are keyed by entity id so notification refreshes no longer remount them and close an open card.
+`channels-unread-widget.tsx` keys rows by entity ID, coordinates hover cards, and prefetches message and reply data. `ReadonlyThread` and `Replies` accept unread IDs and loading or retry UI so the view can pin the first unread reply.
 
 ## How it was found
 
@@ -39,8 +39,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

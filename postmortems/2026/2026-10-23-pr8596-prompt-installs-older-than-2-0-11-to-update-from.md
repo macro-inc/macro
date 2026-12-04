@@ -9,7 +9,7 @@ paths:
   - "apps/web/min-native-build.json"
   - "docs/architecture/email.md"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(ios): prompt installs older than 2.0.11 to update from the App Store
@@ -18,36 +18,24 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Installed iOS builds older than 2.0.11 did not show the App Store update prompt.
 
 ## Root cause
 
-iOS 2.0.11 (build 190) has been live on the App Store since 2026-10-22, but installed apps never showed the "Update Macro App required" dialog with the App Store link.
-
-The dialog only fires when the update endpoint answers `native_update_required`, which happens when the prod bundle manifest's `minNativeBuilds.ios` is above the device's `CFBundleVersion`. Prod currently serves `ios: 185`:
-
-```
-GET /auth/update/bundle/ios/aarch64?native_build=184  -> native_update_required (minNativeBuild 185)
-GET /auth/update/bundle/ios/aarch64?native_build=189  -> update (normal OTA bundle, no prompt)
-```
-
-#8386 had raised the floor to 190, then reset it to 185 in 2027d0aa5d when it removed the native email-queue commands that made older builds incompatible. #8114 (2.0.10 / 189) never raised it. So no installed build has been below the floor.
+The bundle manifest used an iOS minimum build of 185, so later old builds received ordinary web bundle updates.
 
 ## Fix
 
-- `apps/web/min-native-build.json`: raise `ios` to 190. Once this merges and prod deploys (`just build-prod` reads the floor into the bundle manifest), builds 186–189 get `native_update_required` instead of OTA bundles, so the dialog shows and they stop receiving web updates until they install 2.0.11. Android stays at 1.
-- `docs/architecture/email.md`: replace the rollout note that said to keep the floor at 185 and that 2.0.11 was still held for release.
-
-This doesn't touch `apps/web/tauri`, so the iOS Native Check gate doesn't require a release.
+Raise `ios` to 190 in `apps/web/min-native-build.json`. The update endpoint can require a native update for those builds.
 
 ## How it was found
 
-_not recorded_
+Production update endpoint responses showed different results below and above the old floor.
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

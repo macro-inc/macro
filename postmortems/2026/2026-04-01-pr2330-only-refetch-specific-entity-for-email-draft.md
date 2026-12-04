@@ -7,7 +7,7 @@ crates: []
 paths:
   - "js/app/packages/queries/email/draft.ts"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix: only refetch specific entity for email draft
@@ -16,15 +16,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Saving an email draft invalidated all Soup results.
 
 ## Root cause
 
-_not recorded_
+`useSaveDraftMutation` called `invalidateAllSoup` on success in `queries/email/draft.ts`.
 
 ## Fix
 
-we don't need to do an invalidate all here
+Use the saved draft's `thread_db_id` to refetch one `emailThread` entity. Skip the refetch when the response has no thread ID.
 
 ## How it was found
 
@@ -32,8 +32,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

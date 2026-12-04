@@ -13,7 +13,7 @@ paths:
   - "apps/web/src/features/property/side-panel/properties/EntityPropertiesSection.tsx"
   - "docs/agent-guide/crm.md"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(property): offer only the properties a record can take
@@ -22,15 +22,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Add property offered fields a record could not accept, then failed when a user selected one.
 
 ## Root cause
 
-_not recorded_
+The picker fetched every visible property definition without the service's entity-type constraint.
 
 ## Fix
 
-The Add property list showed every property definition, so a contact offered Stage, Owner and Revenue and a company offered task-only properties, and picking one ended in "Failed to add property". When every selected item has one entity type, the list now asks the properties service for that type (`for_entity_type`, the server's existing applicability rule that the create dialog already uses), and the Properties panel reads the same list for its entity so the picker opens with it loaded; mixed selections still list everything.
+`PropertyEditorModal.tsx` passes the common selected entity type to `useAllProperties`, and the side panel preloads that same list. Mixed selections continue to show the broader list.
 
 ## How it was found
 
@@ -38,10 +38,8 @@ _not recorded_
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `apps/web/src/features/property/editor/PropertyEditorModal.test.tsx`
+`apps/web/src/features/property/editor/PropertyEditorModal.test.tsx` checks applicability filtering.
 
 ## Prior art
 
-_not recorded_
+None found.

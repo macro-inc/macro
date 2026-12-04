@@ -9,7 +9,7 @@ paths:
   - "crates/github/src/domain/models/sync.rs"
   - "crates/github/src/domain/models/test.rs"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(github): ignore MACRO- references that are not task UUIDs
@@ -18,34 +18,24 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Integration webhook processing emitted repeated document-not-found errors for ordinary organization and team task references.
 
 ## Root cause
 
-`MacroTaskId::extract_from_text` (the legacy `MACRO-{short_uuid}` parser used for webhook task linking) treats any `macro-<base58>` word as a short UUID. `macro-inc` and `macro-3692` are valid base58, so they decode to tiny integers that are not UUIDs. `resolve_tasks` then calls `DocumentService::get_document` for each one. That fails with `NotFound`, which `#[tracing::instrument(err)]` logs at ERROR in both the service and the repository layer.
+In `github/src/domain/models/sync.rs`, `MacroTaskId::extract_from_text` accepted base58 strings even when they decoded to values without a valid UUID variant and version.
 
 ## Fix
 
-Keep only extracted short UUIDs that decode to an RFC 4122 UUID (RFC variant with a known version). Real task ids are UUID v4/v7 and always pass. Org names and team task numbers never do. The `from_short_uuid` constructor is unchanged, because other crates use it.
-
-Team references like `macro-3692` are still linked through `TeamTaskReference::extract_from_text`; a new test covers that.
+Validate the decoded UUID before emitting a legacy task reference. Keep the separate team-task reference parser active.
 
 ## How it was found
 
-_not recorded_
+Webhook logs showed repeated missing-document errors for low-valued IDs, which were traced back to ordinary references mistakenly parsed as short UUIDs.
 
 ## Prevention
 
-- `cargo test -p github` against a freshly migrated local Postgres (`SQLX_OFFLINE` unset): 304 passed, 0 failed. New tests:
-  - `extract_keeps_uuid_v7_task_ids`
-  - `extract_ignores_short_ids_that_are_not_uuids`
-  - `extract_ignores_macro_inc_org_in_github_urls`
-  - `extract_ignores_team_task_numbers`
-  
-  Existing extraction tests now use real short UUIDs instead of `abc123`-style strings.
-- `just check`: OK.
-- `cargo clippy -p github -- -D warnings -D clippy::disallowed_methods`: OK.
+Add extraction cases for UUIDv7, invalid UUIDs, organization URLs, and team task numbers in `crates/github/src/domain/models/test.rs`.
 
 ## Prior art
 
-_not recorded_
+- [#5326](https://github.com/macro-inc/macro/pull/5326): Earlier team task association handling whose references must still be recognized.

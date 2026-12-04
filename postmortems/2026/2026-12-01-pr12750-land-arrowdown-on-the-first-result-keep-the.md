@@ -16,7 +16,7 @@ paths:
   - "apps/web/src/features/next-soup/soup-view/soup-view.tsx"
   - "docs/agent-guide/search.md"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(search): land ArrowDown on the first result; keep the arrowed row
@@ -25,17 +25,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+In desktop Search, ArrowDown could blur the field without selecting a result. Later results could also reset the row the user had reached.
 
 ## Root cause
 
-_not recorded_
+The field did not hand focus to the list, and featured-row changes always reset focus to the top.
 
 ## Fix
 
-- `SearchbarInput` takes a `focusResults` prop for the ArrowDown past its rows. The Search view runs the list's go-to-first through `goToFirstRow`, now exported from `list-search-keys.ts` (the helper Mail's field uses), then focuses the split. Other uses of the field don't pass the prop: the command menu's Search for keeps blurring, and find in a channel keeps its own keys.
-- `createFirstRowFocus` (`soup-view/first-row-focus.ts`) remembers the row it last focused. The view's featured-rows effect calls its `regrouped()`, which refocuses the first row only while that row still has the focus and the keyboard is outside the list (in the field, or nowhere in the pane). Filter and text changes still focus the first row as before.
-- The Search list sets `--color-list-highlighted` to `--color-active`, as Mail's list does. On normal surfaces that is already the default, so the row looks the same there. Inverted surfaces now match Mail's.
+Use `goToFirstRow` from the search field when a result is available. Track the initially focused row in `first-row-focus.ts` so regrouping preserves deliberate keyboard navigation.
 
 ## How it was found
 
@@ -43,11 +41,8 @@ _not recorded_
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `apps/web/src/features/next-soup/soup-view/filters-bar/searchbar-input-keys.test.tsx`
-- `apps/web/src/features/next-soup/soup-view/first-row-focus.test.ts`
+Added navigation coverage in `searchbar-input-keys.test.tsx` and `first-row-focus.test.ts`.
 
 ## Prior art
 
-_not recorded_
+None found.

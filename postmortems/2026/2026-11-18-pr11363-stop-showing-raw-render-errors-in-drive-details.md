@@ -10,7 +10,7 @@ paths:
   - "apps/web/src/features/drive-view/views/MarkdownDetail.test.tsx"
   - "apps/web/src/features/drive-view/views/MarkdownDetail.tsx"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(drive): stop showing raw render errors in drive details
@@ -19,40 +19,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Drive details could show a raw rendering exception, including the failed viewer module URL, when a PDF viewer could not load.
 
 ## Root cause
 
-When a Drive detail threw while rendering, the error panel printed the
-error class and message to the user. A real case is a PDF whose lazily
-loaded viewer code fails to download (offline, or a stale deploy):
-
-`TypeError: Failed to fetch dynamically imported module: https://<host>/src/features/drive-view/views/PdfDetail.tsx`
-
-This is the same leak #11327 fixes for file previews, in the panel that
-documents, tasks and other Drive details share.
+The detail error state rendered the exception's class and message directly.
 
 ## Fix
 
-- `MarkdownDetailBodyState` (`drive-view/views/MarkdownDetail.tsx`) shows
-  only "This <entity> couldn’t be displayed." and its action.
-- The Drive detail boundary moves out of `DriveDetailView` into
-  `DetailErrorBoundary`. It records the error with `Telemetry.error`
-  (`surface`, `entity.type`, `entity.id`) and offers **Try again** instead
-  of "Reset". Try again re-renders the detail, and the lazy loader retries a
-  failed import.
-- `MarkdownDetail.test.tsx`: the panel shows no error text, and the
-  boundary records the error once, shows the plain message, and recovers on
-  Try again. Both tests fail against `main`'s `MarkdownDetail.tsx`:
-
-```
-   × shows a plain message for an error, never the error itself 14ms
-   × records a render error on telemetry and tries again 2ms
-⎯⎯⎯⎯⎯⎯⎯ Failed Tests 2 ⎯⎯⎯⎯⎯⎯⎯
-AssertionError: expected 'This task couldn’t be displayed.TypeE…' not to contain 'TypeError'
-```
-
-  With the fix: `Tests 2 passed (2)`.
+`DriveDetailView.tsx` uses `DetailErrorBoundary`, which logs the exception and shows a generic message with Try again. `MarkdownDetail.tsx` also uses user-facing error copy.
 
 ## How it was found
 
@@ -60,10 +35,8 @@ _not recorded_
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `apps/web/src/features/drive-view/views/MarkdownDetail.test.tsx`
+`MarkdownDetail.test.tsx` covers render failures, telemetry, and retry.
 
 ## Prior art
 
-_not recorded_
+- [#11327](https://github.com/macro-inc/macro/pull/11327): Fixed raw error display in file previews.

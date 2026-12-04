@@ -7,7 +7,7 @@ crates: []
 paths:
   - "rust/cloud-storage/document_cognition_service/src/service/chat_renamer.rs"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix: chat autoname prompt
@@ -20,11 +20,11 @@ _not recorded_
 
 ## Root cause
 
-_not recorded_
+The old `rename_initial_chat` call passed the first chat message directly alongside a short naming instruction.
 
 ## Fix
 
-_not recorded_
+`chat_renamer.rs` uses a dedicated title-only system prompt and wraps the trimmed first message as input data. The prompt specifies a concise title and includes examples.
 
 ## How it was found
 
@@ -32,8 +32,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

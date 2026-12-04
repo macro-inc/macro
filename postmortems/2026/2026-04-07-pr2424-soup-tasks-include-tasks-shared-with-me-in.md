@@ -7,7 +7,7 @@ crates: []
 paths:
   - "js/app/packages/app/component/app-sidebar/soup-filter-presets.ts"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix[soup:tasks]: include tasks shared with me in Assigned view
@@ -16,15 +16,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Tasks assigned to the current user but owned by someone else were missing from the Assigned view.
 
 ## Root cause
 
-_not recorded_
+The Assigned preset in `soup-filter-presets.ts` filtered by document owner, which can differ from the assignee.
 
 ## Fix
 
-moving filtering for status property to server-side, but keeping parallel client-side filtering so that search will work
+Query the task assignees property for the current user and the status property for not-started, in-progress and in-review tasks. Retain the client-side filtering used by search.
 
 ## How it was found
 
@@ -32,8 +32,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+- [#2168](https://github.com/macro-inc/macro/pull/2168): Earlier change to task status filtering in the default tabs.

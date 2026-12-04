@@ -115,7 +115,7 @@ paths:
   - "crates/cursor_cloud_agents/src/bin/cursor_cloud_agents.rs"
 paths_total: 129
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(cursor): recover missed runs safely
@@ -124,18 +124,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Reconnecting to a hosted agent session could miss turns or recent output. An idle timeout could also reap a session with an open turn.
 
 ## Root cause
 
-_not recorded_
+The transport relied on resume without replaying the remote history, and the inactivity check did not account for an active turn.
 
 ## Fix
 
-- Somehow we didn't know about `session/load`, which replays the ACP history. This is great that this exists. I've made it so that cursor *does not support resume* in its fake ACP init and we automatically fall back to session/load now. I changed it so that our query for log frames is now "find the most recent init followed by load" for the agent log repo.
-- We have a table now where we store *all* raw cursor SSE frames etc. Then when we reconnect to cursor, we can "catch up," and also fold (different fold machine, the cursor ACP wrapper) the cursor stuff into the session/load result. Also I just want to have a corpus of raw cursor frames
-- The frontend can now receive "snapshots" which means "replace literally all the fold stuff you've seen in the past with this new set" for the edge case of reconnecting to cursor in the browser and doing this catch-up thing live
-- Also, we now do not reap cursor sessions that have not seen a acp frame for a long time (we prob want to change daytona too) if there is an open turn. Because some times it literally just thinks/etc takes a very long time
+Fall back to ACP `session/load` and journal raw remote frames for catch-up. Allow front-end session folds to replace their state from a snapshot, and keep sessions with open turns alive.
 
 ## How it was found
 
@@ -143,15 +140,8 @@ _not recorded_
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `apps/web/scripts/agent-fold.test.ts`
-- `apps/web/src/features/block-agent/context/create-agent-session-feed.test.ts`
-- `apps/web/src/features/block-agent/debug/replay/recording.test.ts`
-- `apps/web/src/lib/core/component/LexicalMarkdown/component/decorator/MagicChip/create-magic-chip-model.test.ts`
-- `apps/web/src/lib/queries/agent-session/session-fold.test.ts`
-- `crates/agent_session/src/domain/session/tests.rs`
+Add recovery and fold coverage in `crates/cursor_cloud_agents/src/domain/service/test.rs` and `service/test/fold.rs`, and journal tests in `domain/journal/test.rs` and `outbound/postgres_journal/test.rs`.
 
 ## Prior art
 
-_not recorded_
+None found.

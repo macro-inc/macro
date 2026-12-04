@@ -8,7 +8,7 @@ paths:
   - "js/app/packages/core/component/LexicalMarkdown/component/misc/DraggableBlockMenu.tsx"
   - "js/app/packages/core/component/LexicalMarkdown/plugins/draggable-block/draggableBlockPlugin.ts"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(md): add better vertical bounds checking for draggable block plugin
@@ -17,15 +17,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+A Markdown block handle could target content beyond the visible vertical bounds of the editor.
 
 ## Root cause
 
-_not recorded_
+`registerDraggableBlock` did not account for the clipping bounds of the nearest scrollable ancestor.
 
 ## Fix
 
-_not recorded_
+`draggableBlockPlugin.ts` locates that ancestor and uses its client rectangle to check the pointer and target block. It rejects targets above the visible range.
 
 ## How it was found
 
@@ -33,8 +33,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

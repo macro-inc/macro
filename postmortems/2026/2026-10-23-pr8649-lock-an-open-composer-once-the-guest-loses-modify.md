@@ -14,7 +14,7 @@ paths:
   - "apps/web/src/features/calendar/hooks/use-synced-calendar-event.ts"
   - "docs/agent-guide/calendar.md"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(calendar): lock an open composer once the guest loses modify rights
@@ -23,34 +23,24 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+When an organizer revoked guest editing, a guest's open event composer could remain editable until Save failed.
 
 ## Root cause
 
-If the organizer turned Modify event off while a guest had the event composer open, the guest's title, time, description, location and repeat stayed editable. Only Save found out: the server refused with `guests_cannot_modify` and #8627's refusal path then locked and reset the fields. The composer is opened with a snapshot of the event (a split param), so nothing that synced afterwards reached it. Found in the persona walkthrough on dev on October 23.
+`EventComposerSplit` used only the event snapshot passed at open. It did not receive updated guest permissions from sync.
 
 ## Fix
 
-```
-organizer saves policy ──▶ Google ──▶ guest copy syncs ──▶ occurrence cache refreshes
-                                                                     │
-composer (open) ◀── useSyncedCalendarEvent(event's own day) ◀────────┘
-   lock = refused || guestEditsRestricted(synced ?? opened)
-   lock false → true: resetDetails() (reminders and guests kept) + toast
-```
+The composer supplies `useSyncedCalendarEvent` to `use-event-editor.ts`. When synced permissions lock event details, it resets those fields while keeping guest and reminder edits.
 
 ## How it was found
 
-_not recorded_
+A dev walkthrough reproduced saving after the organizer revoked editing.
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `apps/web/src/features/block-calendar/components/EventComposerSplit.test.tsx`
-- `apps/web/src/features/calendar/hooks/use-event-editor.test.ts`
-- `apps/web/src/features/calendar/hooks/use-synced-calendar-event.test.tsx`
+`apps/web/src/features/calendar/hooks/use-synced-calendar-event.test.tsx` and `use-event-editor.test.ts` cover synced lookup and permission-driven locking.
 
 ## Prior art
 
-_not recorded_
+- [#8627](https://github.com/macro-inc/macro/pull/8627): locked guest detail edits after a server refusal.

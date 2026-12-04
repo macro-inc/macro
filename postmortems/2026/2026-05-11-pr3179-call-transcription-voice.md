@@ -13,7 +13,7 @@ paths:
   - "rust/cloud-storage/call/src/outbound/pg_voice_repo.rs"
   - "rust/cloud-storage/call/src/outbound/pg_voice_repo/test.rs"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(call): call transcription voice
@@ -22,15 +22,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Repeated finalized utterances from one speaker could receive different voice IDs in a call transcript.
 
 ## Root cause
 
-_not recorded_
+The transcript ingest path in `call/src/domain/service.rs` attempted to upsert each embedding without first checking for a voice already attached to the diarized speaker.
 
 ## Fix
 
-_not recorded_
+Ingest looks up a voice ID for the speaker and call before falling back to an embedding upsert. The Postgres lookup favors the diarized speaker ID when present, and upsert failures are logged without blocking ingest.
 
 ## How it was found
 
@@ -38,8 +38,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+`rust/cloud-storage/call/src/outbound/pg_call_repo/test.rs` adds a check for diarized speaker lookup. The diff also updates `rust/cloud-storage/call/src/outbound/pg_voice_repo/test.rs`.
 
 ## Prior art
 
-_not recorded_
+None found.

@@ -9,7 +9,7 @@ paths:
   - "crates/email_api_client/src/outbound/gmail/convert/payload.rs"
   - "crates/email_api_client/src/outbound/gmail/convert/payload/test.rs"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(email): show a Gmail bounce's notice, not the returned original
@@ -18,17 +18,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+A delivery failure notice could show the sender's original email body instead of the reason it bounced.
 
 ## Root cause
 
-When a server rejects a Gmail user's message after accepting it, it sends back a delivery report. The report holds a short notice, a machine-readable status and the original message. Many servers, Postfix among them, write the notice as plain text only. Macro took the first HTML part anywhere in the message tree, so it rendered the original's HTML and the user saw their own email instead of the notice. Gmail web shows the notice.
-
-Bounces already join the original thread on both providers. Gmail's own mailer-daemon reports and Exchange reports already render correctly.
+In `parse_gmail_payload`, the MIME traversal considered body parts inside an attached `message/rfc822` message and selected its HTML over the outer plain-text report.
 
 ## Fix
 
-`parse_gmail_payload` walks the MIME tree with a flag that turns on below any `message/rfc822` part. Body text and HTML come only from parts where the flag is off. Attachment collection ignores the flag, so attachment facts and the thread paperclip don't move.
+Track whether each part is inside a wrapped message. Skip those parts for body extraction while continuing to collect attachment metadata.
 
 ## How it was found
 
@@ -36,8 +34,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+`crates/email_api_client/src/outbound/gmail/convert/payload/test.rs` adds `a_bounce_reads_as_its_report_not_the_returned_original`.
 
 ## Prior art
 
-_not recorded_
+None found.

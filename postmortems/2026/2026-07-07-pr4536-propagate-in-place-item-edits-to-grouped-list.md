@@ -10,7 +10,7 @@ paths:
   - "js/app/packages/queries/soup/normalized-cache/index.ts"
   - "js/app/packages/queries/soup/normalized-cache/operations.test.ts"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(soup): propagate in-place item edits to grouped list caches
@@ -19,15 +19,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Editing a tag or another property could leave the rendered grouped Soup row stale if the item stayed in the same group.
 
 ## Root cause
 
-_not recorded_
+`grouped-operations.ts` synchronized membership without refreshing unchanged members, and the grouped view read query data untracked.
 
 ## Fix
 
-Toggling a tag (or any edit that doesn't move an item between groups) updated the soup caches but never the rendered rows — grouped cache sync only reconciled group membership, leaving the stale item in place, and grouped views read group data untracked so even parent-page patches went unseen. Refreshes the item data on membership-unchanged syncs and bumps a version signal from the grouped cache mutators that grouped views subscribe to.
+The grouped cache updates the item data even when its membership stays the same. External grouped cache writes bump a signal read by `create-grouped-soup-queries.ts` so rows re-evaluate.
 
 ## How it was found
 
@@ -35,10 +35,8 @@ _not recorded_
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `js/app/packages/queries/soup/normalized-cache/operations.test.ts`
+`js/app/packages/queries/soup/normalized-cache/operations.test.ts` adds a test that unchanged membership still refreshes item data.
 
 ## Prior art
 
-_not recorded_
+None found.

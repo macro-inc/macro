@@ -7,7 +7,7 @@ crates: []
 paths:
   - "js/app/packages/app/component/split-layout/layout.ts"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix: no inserting splits on mobile
@@ -16,15 +16,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Opening content through the split layout could insert another split on a narrow touch device.
 
 ## Root cause
 
-_not recorded_
+`useSplitLayout` inserted a split without checking viewport width or input type.
 
 ## Fix
 
-_not recorded_
+`layout.ts` calls `replaceSplit` when the mobile-width and touch-device checks both pass. The replacement receives the content and referral metadata.
 
 ## How it was found
 
@@ -32,8 +32,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

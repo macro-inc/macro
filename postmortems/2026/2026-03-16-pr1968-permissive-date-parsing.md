@@ -14,7 +14,7 @@ paths:
   - "rust/cloud-storage/ai_tools/src/read.rs"
   - "rust/cloud-storage/ai_tools/src/serde_utils.rs"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(ai): permissive date parsing
@@ -23,15 +23,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+The AI read-thread tool could reject a channel transcript request containing a date the model supplied outside the expected format.
 
 ## Root cause
 
-_not recorded_
+The `ReadThread.messages_since` field used the standard Chrono deserializer for an optional local datetime.
 
 ## Fix
 
-Ai can't figure out what ISO 8601 dates look like so here we are
+Apply `deserialize_permissive_datetime_opt` from `ai_tools/src/serde_utils.rs` and store the date in UTC. The parser accepts multiple common formats, and missing or empty values remain optional.
 
 ## How it was found
 
@@ -39,8 +39,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

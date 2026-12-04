@@ -11,7 +11,7 @@ paths:
   - "apps/web/src/features/block-pdf/component/placeables/Signature.tsx"
   - "docs/agent-guide/documents.md"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(pdf): restore signature drawing and stable dialog placement
@@ -20,28 +20,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Dragging in the PDF signature dialog could produce no stroke, and the dialog jumped during its opening animation.
 
 ## Root cause
 
-The PDF signature editor stretched a 400 × 100 canvas across the dialog
-without resizing its backing bitmap. Pointer coordinates fell outside the
-bitmap, so dragging often produced no signature. The opening animation also
-overrode the dialog's centering transform and caused a visible jump.
+`Signature.tsx` stretched a fixed 400 × 100 canvas without resizing its backing bitmap. Its opening animation also overrode the centering transform.
 
 ## Fix
 
-- Keep the editor within the PDF pane and match the canvas bitmap to its
-  displayed size and device pixel ratio, preserving strokes on resize.
-- Center the dialog independently of its opening animation.
-- Save the drawn signature before closing, discard cancelled drafts, and
-  disable confirmation until a stroke is drawn.
-- Add regression coverage and document signature creation in the app guide.
-
-Browser screenshots (private tailnet access):
-[desktop drawing](http://100.118.55.19:8717/drawing-desktop.png),
-[phone touch drawing](http://100.118.55.19:8717/drawing-phone.png),
-[tablet dark mode](http://100.118.55.19:8717/drawing-tablet-dark.png).
+`Signature.tsx` sizes the bitmap from displayed dimensions and pixel ratio, preserving strokes on resize. It centers the dialog independently of the animation and requires a stroke before confirming.
 
 ## How it was found
 
@@ -49,10 +36,8 @@ _not recorded_
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `apps/web/src/features/block-pdf/component/placeables/Signature.test.tsx`
+`apps/web/src/features/block-pdf/component/placeables/Signature.test.tsx` adds signature dialog regression coverage.
 
 ## Prior art
 
-_not recorded_
+None found.

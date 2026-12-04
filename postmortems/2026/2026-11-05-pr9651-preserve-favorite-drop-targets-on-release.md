@@ -11,7 +11,7 @@ paths:
   - "apps/web/src/features/channels-view/components/rail/ChannelFavoriteRows.test.tsx"
   - "docs/agent-guide/channels.md"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(channels): preserve favorite drop targets on release
@@ -20,17 +20,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Dropping a channel favorite could discard the reorder even though the drag preview showed a valid destination.
 
 ## Root cause
 
-A scroll update between pointer release and mouse release could erase the active Favorites drop target. The drag preview appeared, but the reorder was discarded.
+`ItemDndProvider` cleared the last pointer coordinates on `pointerup`, before the mouse sensor completed on `mouseup`. A scroll update between them could erase the target.
 
 ## Fix
 
-- Retain pointer coordinates until the drag sensor finishes, while preserving existing cancellation behavior.
-- Cover valid and outside drops with the real mouse sensor, including a scroll update during release.
-- Document Favorites release behavior in the web and channel guides.
+`ItemDragAndDrop.tsx` retains the pointer coordinates until the sensor completes and keeps the existing cancellation cleanup.
 
 ## How it was found
 
@@ -38,10 +36,8 @@ _not recorded_
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `apps/web/src/features/channels-view/components/rail/ChannelFavoriteRows.test.tsx`
+`apps/web/src/features/channels-view/components/rail/ChannelFavoriteRows.test.tsx` exercises valid and outside mouse drops, including a scroll during release.
 
 ## Prior art
 
-_not recorded_
+None found.

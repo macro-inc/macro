@@ -15,7 +15,7 @@ paths:
   - "crates/code_execution/src/outbound/deno/bootstrap.mjs"
   - "crates/code_execution/src/outbound/deno/test.rs"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(calendar): check public MCP code-mode runs for the copy they change
@@ -24,16 +24,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Public MCP code-mode calendar updates could proceed without confirming the intended copy when the meeting existed in several inboxes.
 
 ## Root cause
 
-#8754 made the calendar update, invite-guests and delete routes ask an agent run to name the copy's `inbox` when the meeting is on several of the user's inboxes. It recognized agent runs by the token's `agent_id`, which only in-app code mode mints. Public MCP clients in code mode run the same SDK under a plain user token (`UserRunCredentials`), so a Claude or Cursor client could still delete the organizer's copy of a meeting, cancelling it for everyone, without being asked which copy was meant.
+Calendar mutation routes recognized in-app agent tokens but did not recognize public code-mode requests authenticated with user credentials.
 
 ## Fix
 
-- The code-mode bootstrap (`crates/code_execution/src/outbound/deno/bootstrap.mjs`) sets `x-macro-code-execution: 1` on every authenticated SDK request, next to the trace headers it already adds. It is set for every code-mode program, in agent sessions and over public MCP alike.
-- The three calendar routes count a request as an agent run when it carries that header or its token carries `agent_id`. Everything else about the check is unchanged: a request naming `inbox` is still checked whoever sends it, and the web, which sends neither, is not checked.
+Identify SDK requests from the code-mode runtime in `crates/code_execution/src/outbound/deno/bootstrap.mjs`. Apply the same calendar copy confirmation check to those requests in `calendar_events/src/inbound/mutation_router.rs`.
 
 ## How it was found
 
@@ -41,8 +40,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+Extend route and SDK bootstrap tests in `mutation_router/test.rs` and `code_execution/src/outbound/deno/test.rs`.
 
 ## Prior art
 
-_not recorded_
+- [#8754](https://github.com/macro-inc/macro/pull/8754): Added explicit copy selection for in-app agent calendar mutations.

@@ -7,7 +7,7 @@ crates: []
 paths:
   - "js/app/packages/app/component/split-layout/layoutManager.ts"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(splits): split ids not stable during url sync
@@ -16,17 +16,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Navigating via URL sync could remount split panels and disrupt their resize state even when the layout stayed the same.
 
 ## Root cause
 
-_not recorded_
+`reconcileSplits` in `layoutManager.ts` keyed existing splits by content, so changed content could produce a new split ID.
 
 ## Fix
 
-This PR fixes an issue where the splits ids were not stable after a call to `reconcileSplits` from url sync which was causing issues with resize panels and split panels being recreated unnecessarily. 
-
-Only the contents of the split changed, the split ids did not need to be regenerated for layouts that remained the same between navigation.
+`reconcileSplits` reuses split state when reconciling content changes in an existing layout. This preserves split IDs and lets panels keep their mounted state.
 
 ## How it was found
 
@@ -34,8 +32,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

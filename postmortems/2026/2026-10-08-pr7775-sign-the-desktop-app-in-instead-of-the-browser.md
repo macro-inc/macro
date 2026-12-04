@@ -14,7 +14,7 @@ paths:
   - "apps/web/src/lib/core/auth/native-auth.test.ts"
   - "apps/web/src/lib/core/auth/native-auth.ts"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(auth): sign the desktop app in instead of the browser
@@ -23,30 +23,24 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Google sign-in could complete in a browser while the already-open desktop app stayed signed out.
 
 ## Root cause
 
-_not recorded_
+The auth view read the return code once on mount. A query-only deep link updated the code without remounting, and desktop fell through to browser navigation.
 
 ## Fix
 
-_not recorded_
+Reactively redeem each code at most once in `apps/web/src/features/auth/primitives/session.ts`. Select native desktop authentication explicitly so the flow returns to the app.
 
 ## How it was found
 
-_not recorded_
+The PR body records a production sign-in attempt with a valid callback that still left the app signed out.
 
 ## Prevention
 
-Both defects got a failing test first.
-
-- `auth-view.test.tsx` — a code arriving after mount is redeemed; redeemed only once
-- `useSsoLogin.test.ts` — desktop opens the browser with a `macro:///login` callback and `is_mobile=true` through both the proxy and direct hosts; the webview stays put; destination is parked; a browser that won't open surfaces a failure
-- `native-auth.test.ts` — opener invocation, failure settles the caller, callback URL shape
-
-Verified locally: full `apps/web` suite 13392 passed / 1 failed, the one failure (`ReminderForm.test.tsx > carries a typed instant into Custom`) reproduces on a clean tree and is unrelated. `bun run check` clean (needs `NODE_OPTIONS=--max-old-space-size=8192`; it OOMs at the default heap).
+Cover delayed codes and native routing in `auth-view.test.tsx`, `useSsoLogin.test.ts`, and `native-auth.test.ts`.
 
 ## Prior art
 
-_not recorded_
+None found.

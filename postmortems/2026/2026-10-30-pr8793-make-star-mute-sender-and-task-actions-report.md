@@ -32,7 +32,7 @@ paths:
   - "docs/agent-guide/email.md"
   - "docs/agent-guide/tasks.md"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix: make star, mute, sender and task actions report what happened
@@ -41,45 +41,24 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Offline star and mute actions gave misleading or missing feedback. Sender actions could target the viewer, and a task-created toast could be delayed by clipboard access.
 
 ## Root cause
 
-Outlook QA found four entity actions that report the wrong outcome or nothing at all.
-
-- A star queued while offline toasts that it was saved.
-- An offline mute waits in memory until the app is back online. It never toasts, ignores a second press that would undo it, and is lost if the tab closes first.
-- Sender → Noise on a thread the viewer sent alone does nothing and says nothing. In a linked inbox whose address differs from the login, it files the viewer's own address.
-- The Task created toast waits on the clipboard write, so a slow or denied write delays or hides it.
-
-Gmail shares these paths, so it gets the same fixes.
+Favorite actions treated queued writes as complete, REST mutations paused offline, sender selection did not account for both viewer addresses, and the task toast awaited the clipboard.
 
 ## Fix
 
-GraphQL favorite writes now return whether the write committed or is still queued. The favorite action turns a queued write into a "waiting to sync" alert instead of a success toast.
-
-REST favorite toggles and mute now run with `networkMode: 'always'`. An offline write fails and rolls back right away. It no longer pauses in memory, where it would be lost if the tab closed and would ignore a repeat press.
-
-The sender actions read a new `canActOnSender` accessor. It is false when no sender other than the viewer exists, counting both the thread's own inbox address and the login address as the viewer, and stays false until the inbox address is known. The thread menu and the hotkey commands use it as their condition, so the actions are hidden where they can't apply. This follows the existing rule for the done toggle on send-only threads.
-
-The task toast now shows as soon as the server returns. The link copy runs in the background and ignores a denied write.
+Report queued GraphQL favorites as waiting to sync, and have offline REST favorite and mute mutations fail and roll back immediately. Gate sender actions on `canActOnSender` and show the task toast before copying the link.
 
 ## How it was found
 
-_not recorded_
+Outlook QA identified the four action failures.
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `apps/web/src/features/email-thread/tests/fixtures.ts`
-- `apps/web/src/features/next-soup/actions/make-favorite-action.test.tsx`
-- `apps/web/src/features/task-composer/primitives/taskCreatedToast.test.ts`
-- `apps/web/src/lib/queries/favorites/favorites.test.tsx`
-- `apps/web/src/lib/queries/favorites/graphql.test.tsx`
-- `apps/web/src/lib/queries/notification/tests/unsubscribes.test.tsx`
-- `apps/web/src/lib/service-clients/service-storage/graphql-favorites.test.ts`
+`apps/web/src/features/next-soup/actions/make-favorite-action.test.tsx` covers queued versus committed favorites.
 
 ## Prior art
 
-_not recorded_
+None found.

@@ -17,7 +17,7 @@ paths:
   - "rust/cloud-storage/referral_invitation/src/test.rs"
   - "rust/cloud-storage/referral_invitation/templates/invite.html"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix: improve email templates
@@ -26,29 +26,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Referral invite emails lacked the inviter's name, address, and profile picture.
 
 ## Root cause
 
-_not recorded_
+The referral path did not look up sender profile fields or pass them to the invitation template.
 
 ## Fix
 
-Improved styling of email templates.
-
-Added rust paths so that inviter name, email address, and profile picture can be added to the template.
-
-Also included are helpful python scripts for rendering the email templates with test data.
-
-digest:
-
-
-
-invite email:
-
-
-
-invite email with fallbacks:
+`referral/src/domain/service.rs` fetches the sender's name and profile picture and passes those fields with the sender address to the invitation path. The diff updates the invitation and digest templates and adds preview scripts for rendering sample data.
 
 ## How it was found
 
@@ -56,8 +42,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+`rust/cloud-storage/referral_invitation/src/test.rs` changes invitation test coverage, and `rust/cloud-storage/referral/src/domain/service/test.rs` mocks the sender information lookup.
 
 ## Prior art
 
-_not recorded_
+- [#2059](https://github.com/macro-inc/macro/pull/2059): Earlier update to the email digest template.

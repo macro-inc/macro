@@ -9,7 +9,7 @@ paths:
   - "js/app/packages/block-chat/component/Chat.tsx"
   - "js/app/packages/core/component/AI/util/storage.ts"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(chat): persist model selector draft across reloads (macro-1966)
@@ -18,15 +18,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+The draft chat model choice could be lost on reload or navigation in existing chat and the Soup composer.
 
 ## Root cause
 
-_not recorded_
+The composer entry points did not restore the selection through the same persisted draft state as other inputs.
 
 ## Fix
 
-Persists the chat model selector's draft state across reloads and navigation for both the existing-chat composer and the new-chat soup composer, mirroring how draft text and attachments are already restored (macro-1966).
+In `Chat.tsx`, chat initialization restores the saved draft model with the chat's model as a fallback. `SoupChatInput.tsx` seeds its provider with the persisted Soup selection from `AI/util/storage.ts`.
 
 ## How it was found
 
@@ -34,8 +34,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

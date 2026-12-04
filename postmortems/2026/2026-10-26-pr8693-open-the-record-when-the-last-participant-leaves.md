@@ -10,7 +10,7 @@ paths:
   - "apps/web/src/features/channel/Call/call-lifecycle.ts"
   - "apps/web/src/features/channel/Call/tests/call-lifecycle.test.ts"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(calls): open the record when the last participant leaves a channel call
@@ -19,29 +19,24 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Leaving an inline channel call as the last participant could leave the user in Messages instead of opening the recording.
 
 ## Root cause
 
-Follow-up to #8305. On dev, leaving an inline channel call as the last participant stayed on Messages. The lifecycle disconnected from LiveKit before telling the server, so the `participant_left` webhook archived the call first and `DELETE /call/<channelId>` returned 404 without `callEnded`.
-
-Task: MACRO-4053 (https://macro.com/app/task/01a16afe-5ff8-71e0-9848-e8f32e6bfab3)
+Media teardown fired the provider's participant departure before the explicit server leave. The server had already archived the call, so the leave returned 404 without `callEnded`.
 
 ## Fix
 
-- Send the server leave before media teardown for explicit hangups, matching the meeting path. Native-end cleanup keeps its order, because a restored session can supersede it.
-- Cover both orders in the lifecycle tests, and note the ordering in `apps/web/AGENTS.md`.
+In `call-lifecycle.ts`, send the server leave before disconnecting media for an explicit hangup. Retain the existing native-end cleanup order.
 
 ## How it was found
 
-_not recorded_
+The PR body records reproducing the issue in dev.
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `apps/web/src/features/channel/Call/tests/call-lifecycle.test.ts`
+`call-lifecycle.test.ts` covers leave ordering around media teardown.
 
 ## Prior art
 
-_not recorded_
+- [#8305](https://github.com/macro-inc/macro/pull/8305): added navigation to the call recording after a completed leave.

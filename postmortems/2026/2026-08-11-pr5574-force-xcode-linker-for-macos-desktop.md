@@ -10,7 +10,7 @@ paths:
   - "nix/tauri-desktop.nix"
   - "tooling/xtask/crates/xtask_workflows/src/workflows/scripts/build_dmg.sh"
 severity: ci
-source: backfilled
+source: enriched
 ---
 
 # fix(ci): force Xcode linker for macOS desktop
@@ -19,24 +19,24 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+The macOS desktop DMG build failed at linking in CI.
 
 ## Root cause
 
-_not recorded_
+The DMG build did not force the Apple linker, so the build could use the Nix linker.
 
 ## Fix
 
-fix dmg linker CI
+`nix/tauri-desktop.nix` selects the Apple linker with `xcrun` and checks that it is executable and outside the Nix store. The DMG workflows and their generator run an Apple-linker smoke build before packaging.
 
 ## How it was found
 
-_not recorded_
+The macOS DMG CI job reported a linker failure.
 
 ## Prevention
 
-_not recorded_
+`nix/tauri-desktop.nix` adds the `tauri-desktop-apple-linker-smoke` package and the tag workflows run it.
 
 ## Prior art
 
-_not recorded_
+None found.

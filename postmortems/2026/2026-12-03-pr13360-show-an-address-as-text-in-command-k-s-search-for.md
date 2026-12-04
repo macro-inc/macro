@@ -10,7 +10,7 @@ paths:
   - "apps/web/src/features/universal-input/core/input.ts"
   - "docs/agent-guide/navigation.md"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(search): show an address as text in Command K's Search for
@@ -19,15 +19,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+While Command K extracted a search draft, an address could display as Unknown Link and log a JSON escaped-character error on each keystroke.
 
 ## Root cause
 
-_not recorded_
+The draft fed raw composer Markdown containing an `m-link` tag to a search field that escapes mention markers on import.
 
 ## Fix
 
-While extraction ran, a Command K search draft's Search for showed the composer's own Markdown, where a typed address is an `<m-link>` tag. The search field escapes every `@` it imports, so the tag's JSON stopped parsing: the page logged "Bad escaped character in JSON" on each keystroke and the field showed "Unknown Link" in place of the address. A draft's search query now holds the words the Markdown says, read the way the search field reads its own text, both for the text shown while extraction runs and for a query the model copies from it.
+`universal-input/core/input.ts` runs `markdownToSearchText` for the search query. The displayed draft and the model's copied query use the extracted text.
 
 ## How it was found
 
@@ -35,10 +35,8 @@ _not recorded_
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `apps/web/src/features/universal-input/core/input.test.ts`
+`apps/web/src/features/universal-input/core/input.test.ts` covers the address case.
 
 ## Prior art
 
-_not recorded_
+- [#12747](https://github.com/macro-inc/macro/pull/12747): Addressed plain fields and fallback text in Command K search drafts.

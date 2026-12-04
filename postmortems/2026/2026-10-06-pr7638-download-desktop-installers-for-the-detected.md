@@ -12,7 +12,7 @@ paths:
   - "apps/marketing/src/features/marketing/core/desktopDownloads.test.ts"
   - "apps/marketing/src/features/marketing/core/desktopDownloads.ts"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(marketing): download desktop installers for the detected platform
@@ -21,23 +21,20 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+The desktop download button could fall back to a releases page when the newest release
+only contained CLI binaries.
 
 ## Root cause
 
-_not recorded_
+The download resolver fetched only the latest release, which could lack a desktop
+installer.
 
 ## Fix
 
-The download button could send visitors to GitHub's releases page when the newest release contained only CLI binaries. It now finds the newest stable desktop installer for each platform and keeps direct installer fallbacks available while loading or if the API fails.
-
-The page uses one button that detects desktop Linux and serves the x86_64 AppImage; other browsers default to the Apple silicon DMG, with the selected platform labeled explicitly. It says “Available for macOS and Linux,” shows the selected installer's release version beneath “All releases,” and uses the site's Roboto Slab heading typography.
-
-Validation:
-- All 225 marketing tests pass, including release selection, platform detection, and version coverage.
-- Marketing TypeScript and standalone boundary checks pass.
-- Formatting, `just check`, and `git diff --check` pass.
-- Chromium checks with macOS and Linux user agents confirm actual downloads, API-failure fallbacks, version display, and desktop/mobile layouts without browser errors.
+`apps/marketing/src/features/marketing/core/desktopDownloads.ts` finds the newest stable
+installer for each platform and provides direct fallback downloads. `RouteDownload.tsx`
+selects the Linux AppImage on desktop Linux and otherwise defaults to the Apple silicon
+DMG.
 
 ## How it was found
 
@@ -45,10 +42,9 @@ _not recorded_
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `apps/marketing/src/features/marketing/core/desktopDownloads.test.ts`
+`apps/marketing/src/features/marketing/core/desktopDownloads.test.ts` covers platform
+detection, installer selection, fallback, and release version display.
 
 ## Prior art
 
-_not recorded_
+None found.

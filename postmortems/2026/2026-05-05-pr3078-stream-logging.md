@@ -7,7 +7,7 @@ crates: []
 paths:
   - "rust/cloud-storage/stream/src/outbound/redis_pg/manager.rs"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(ai): stream logging
@@ -16,17 +16,17 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+A stream subscription could terminate without an explanation in logs.
 
 ## Root cause
 
-_not recorded_
+`RedisPostgresStreamManager` discarded the broadcast notification receive error before
+breaking the subscription loop.
 
 ## Fix
 
-- Add TTL expiration detection in `stream_from_beginning` — checks if the Redis key still exists after an empty XREAD and logs + breaks instead of spinning forever
-- Add logging for broadcast channel errors in the stream subscription manager, which previously broke silently
-- Existing `failed to read from stream` error logging is unchanged
+`rust/cloud-storage/stream/src/outbound/redis_pg/manager.rs` logs the error and entity
+ID before ending the subscription. The termination now has a diagnostic warning.
 
 ## How it was found
 
@@ -34,8 +34,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+- [#1542](https://github.com/macro-inc/macro/pull/1542): Also changes stream subscription termination behavior.

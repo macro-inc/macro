@@ -11,7 +11,7 @@ paths:
   - "apps/web/src/features/command/useCommandItems.contacts.test.ts"
   - "docs/AGENT_GUIDE/navigation.md"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(command): prioritize internal people over CRM contacts
@@ -20,27 +20,24 @@ source: backfilled
 
 ## Symptom
 
-A recent CRM contact could rank ahead of an internal DM once the DM's viewed-at timestamp aged past FreshSort's 30-day recency window. The existing 1.8× DM boost did not guarantee People priority, and Macro user rows had no equivalent boost.
+A recent CRM contact could rank higher than a teammate or an older internal DM in Command-K People and All.
 
 ## Root cause
 
-_not recorded_
+The freshness score could outweigh the existing DM boost, and user rows had no equivalent boost.
 
 ## Fix
 
-Keep matching DMs and Macro users ahead of CRM contacts in Command-K People and All. Apply the priority after retaining cache/server matches, preserve the existing ranking within both People groups, and leave other result types in their original positions. Empty-query recency lists are unchanged.
+In `rank-command-search-items.ts`, reorder the people slots after retaining cache and server matches. Keep DMs and users ahead of CRM contacts while preserving order within each group.
 
 ## How it was found
 
-_not recorded_
+A browser check reproduced CRM contacts appearing ahead of internal DMs.
 
 ## Prevention
 
-- 82 tests passed across Command-K, FreshSort, and contact helpers, including regressions for old DMs, users without activity, preserved matches, and late server contacts.
-- Frontend TypeScript and `just check` passed.
-- Browser-verified the exact preview: searching `eric` puts the three internal DMs before CRM contacts in both People and All; Arrow Down selects the next teammate. The existing dev build reproduced contacts ahead of those DMs.
-- Updated the command-menu browser guide with the ordering and verification cases.
+`apps/web/src/features/command/rank-command-search-items.test.ts` and `useCommandItems.contacts.test.ts` cover old DMs, users without activity, and late contact results.
 
 ## Prior art
 
-_not recorded_
+- [#7086](https://github.com/macro-inc/macro/pull/7086): It stabilized cache hydration and ranking in the same command search path.

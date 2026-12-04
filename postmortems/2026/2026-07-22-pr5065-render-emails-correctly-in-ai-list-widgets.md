@@ -8,7 +8,7 @@ crates:
 paths:
   - "apps/web/src/features/dynamic-ui/widgets/List.tsx"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(dynamic-ui): render emails correctly in AI list widgets
@@ -17,15 +17,19 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Emails referenced by an AI list widget could disappear from the list. Rows also lacked
+click-to-open behavior.
 
 ## Root cause
 
-_not recorded_
+`ID_FIELD_BY_TYPE` only mapped `email_thread` to the thread ID field, even though tool
+results supplied the type `email`.
 
 ## Fix
 
-Fixes the dynamic-UI `list` widget to map the `email` entity type to its soup id filter (previously only `email_thread` was mapped, so AI-rendered email list items were silently dropped) and wires up click-to-open on list rows for all entity types, including email (task 2542).
+`apps/web/src/features/dynamic-ui/widgets/List.tsx` maps both types to `threadId`. It
+calls `openEntityInSplitFromUnifiedList` on row clicks so the normal entity opener
+handles email and other types.
 
 ## How it was found
 
@@ -33,8 +37,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

@@ -13,7 +13,7 @@ paths:
   - "apps/web/src/lib/core/component/LexicalMarkdown/component/decorator/ConnectApp.test.tsx"
   - "apps/web/src/lib/core/component/LexicalMarkdown/component/decorator/ConnectApp.tsx"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(agents): let the Connect chip work while the agent is still running
@@ -22,24 +22,24 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+A connection chip shown during an agent reply looked clickable but ignored clicks until the agent became idle.
 
 ## Root cause
 
-The agent's "Connect GitHub" chip ignored clicks while the agent was still working on the reply that showed it.
+In `AgentConnections.tsx`, the busy check disabled connection itself along with continuing the turn, and the chip had no faded disabled treatment.
 
 ## Fix
 
-Connecting is gated only on who may connect; the busy-turn check now gates just the resume, which falls back to the existing "connected, send a message to continue" toast. A disabled chip is drawn faded instead of looking live.
+The connection action checks eligibility independently. `create-connector-continuation.ts` skips resuming while busy and gives the existing prompt to continue, and `ConnectApp.tsx` styles unavailable actions.
 
 ## How it was found
 
-_not recorded_
+A production browser report showed the GitHub chip unresponsive while the turn continued running tools.
 
 ## Prevention
 
-New tests (red on main, green here): the chip connects during a running turn without continuing it; the continuation connects while busy and asks the user to continue; a disabled chip carries the faded style. Targeted vitest suites pass (23), web type-check and biome clean.
+`AgentConnections.test.tsx`, `create-connector-continuation.test.ts`, and `ConnectApp.test.tsx` cover busy connection, resume behavior, and styling.
 
 ## Prior art
 
-_not recorded_
+None found.

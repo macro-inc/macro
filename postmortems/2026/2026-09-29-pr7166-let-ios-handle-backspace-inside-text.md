@@ -10,7 +10,7 @@ paths:
   - "apps/web/src/lib/core/component/LexicalMarkdown/plugins/native-ios-backspace/nativeIosBackspacePlugin.ts"
   - "apps/web/src/lib/core/component/LexicalMarkdown/plugins/pluginManager.ts"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(web): let iOS handle Backspace inside text
@@ -19,33 +19,24 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+On iPhone, holding Backspace deleted one character at a time, and Backspace after glide typing deleted a letter instead of the word.
 
 ## Root cause
 
-_not recorded_
+Lexical rich text prevented the keydown default and deleted one character itself, stopping iOS from generating its native deletion.
 
 ## Fix
 
-On iPhone, holding Backspace deleted one character at a time and never sped up to whole words. A single Backspace right after glide typing removed one letter instead of the whole word.
-
-`@lexical/rich-text`'s Backspace handler calls `preventDefault()` on the keydown and deletes one character itself. On iOS that cancels the keyboard's own deletion. The keyboard sends its deletions as `beforeinput` events (a word-sized target range, or `deleteWordBackward`), which Lexical already applies. Lexical makes the same exception for Korean iOS keyboards (facebook/lexical#5841).
-
-`nativeIosBackspacePlugin` lets the keydown through on iOS when the caret is collapsed inside text at offset > 0. Lexical still does the deletion from `beforeinput`. At the start of a block, with a node selection, or when mention or media handlers claim the key (they run at a higher priority), Lexical keeps handling Backspace as before.
-
-Split out of #7052.
+`nativeIosBackspacePlugin.ts` lets iOS handle Backspace at a collapsed caret inside text through `beforeinput`. `pluginManager.ts` registers it while leaving boundary and higher-priority handlers available.
 
 ## How it was found
 
-On a physical iPhone, in any document or the composer:
-- Type two or three sentences and hold Backspace. Before: steady one-character deletes. After: within a second or two it moves to deleting whole words.
-- Glide-type a word, then press Backspace once. Before: one letter goes. After: the whole word goes.
-- Check nothing else changed: Backspace at the start of a list item turns it into a paragraph, a selected mention chip deletes as a whole, and Backspace at the start of a paragraph joins it to the previous one.
+_not recorded_
 
 ## Prevention
 
-`bunx vitest run` on the new plugin test: a Backspace inside text is not cancelled on iOS, and a Backspace at the start of a block still is. The first test fails with the plugin removed. `just check` passes. Not yet tried on a physical iPhone.
+`nativeIosBackspacePlugin.test.ts` covers native handling inside text and preservation of default editor handling at the start of a block.
 
 ## Prior art
 
-_not recorded_
+- [#7052](https://github.com/macro-inc/macro/pull/7052): The editor work from which this Backspace change was split.

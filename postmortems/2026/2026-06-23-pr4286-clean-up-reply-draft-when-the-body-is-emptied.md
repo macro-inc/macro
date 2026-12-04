@@ -10,7 +10,7 @@ paths:
   - "js/app/packages/block-email/util/prepareEmailBody.ts"
   - "js/app/packages/queries/email/draft.ts"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(email): clean up reply draft when the body is emptied
@@ -19,24 +19,24 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Clearing a reply body could leave an empty draft behind and keep its thread in Drafts.
 
 ## Root cause
 
-_not recorded_
+The reply `collectDraft` passed auto-derived recipients to `hasDraftContent`, keeping the blank draft alive. The delete mutation invalidated the draft ID, leaving the Soup thread entry stale.
 
 ## Fix
 
-Emptying a reply's body left an empty draft behind because `hasDraftContent` counted the auto-derived reply recipients as content, so `collectDraft` never returned null and the draft was re-saved instead of deleted. The reply path now omits recipients from the content check (compose still counts user-entered recipients), so clearing a reply deletes its draft. Verified in-app: typing creates a draft, clearing the body removes it.
+Omit recipient count from the reply content check while retaining it for compose. Pass the thread ID to `useDeleteDraftMutation` and refetch the email thread after deletion.
 
 ## How it was found
 
-_not recorded_
+The PR body records an in-app check that typing created a draft and clearing the reply body removed it.
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+- [#1973](https://github.com/macro-inc/macro/pull/1973): Earlier change to prevent saving blank email drafts.

@@ -10,7 +10,7 @@ paths:
   - "apps/web/src/features/next-soup/create-soup-state.ts"
   - "apps/web/src/features/next-soup/soup-view/soup-view-context.tsx"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(web): preserve soup rows with a Solid store
@@ -19,15 +19,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Unchanged Soup rows rerendered after row data was refreshed.
 
 ## Root cause
 
-_not recorded_
+Replacing row objects in `createSoupState` changed their identities even when the logical rows matched.
 
 ## Fix
 
-This is an alternative implementation of #5429 which instead uses solid-store to track row equality. The main goal here is to reduce re-renders on unchanged rows due to object equality changing
+Use a Solid store and reconcile rows by `identityKey` in `apps/web/src/features/next-soup/create-soup-state.ts`. Matching rows keep their store proxies across updates.
 
 ## How it was found
 
@@ -35,10 +35,8 @@ _not recorded_
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `apps/web/src/features/next-soup/create-soup-state.test.ts`
+Add row identity coverage in `apps/web/src/features/next-soup/create-soup-state.test.ts`.
 
 ## Prior art
 
-_not recorded_
+- [#5429](https://github.com/macro-inc/macro/pull/5429): earlier implementation of the same row preservation fix.

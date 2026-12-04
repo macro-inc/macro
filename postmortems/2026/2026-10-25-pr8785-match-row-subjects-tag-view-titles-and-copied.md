@@ -17,7 +17,7 @@ paths:
   - "apps/web/src/lib/core/util/url.ts"
   - "docs/agent-guide/email.md"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(email): match row subjects, tag view titles, and copied thread links
@@ -26,37 +26,24 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Mail rows and thread headers could show different subjects. Tag views could still say All, and a copied thread link could resolve as legacy content.
 
 ## Root cause
 
-Outlook QA found three places where Mail shows the wrong thing.
-
-- An email row showed `Re: hello from my outlook to your outlook`, while the open thread's header showed the subject without `Re:`.
-- After you pick a tag in the sidebar, the header still read `All`.
-- **Copy Link** on a thread copied `/app/email/<id>`. The router decodes that path as the legacy content route, so the link did not open the thread in Mail and did not paste as an email mention.
+Rows used their own subject formatting, the header ignored the tag view title, and the link builder used the legacy email segment.
 
 ## Fix
 
-- Email rows title the thread with `displaySubject`, the helper the thread header uses. It drops repeated leading `Re:` prefixes. A blank subject now reads `[No subject]` in rows, as it does in the header, instead of `(No Subject)`.
-- While the thread loads, the detail breadcrumb applies the same helper to the row's name, so the title no longer changes when the thread arrives.
-- `EmailViewContext` exposes `tagViewTitle`, the names of the selected tags while they scope All. The header and the wide breadcrumb show it in place of `All`. A tag filter on another tab keeps that tab's title.
-- **Copy Link** copies `/app/mail/<id>` from a list row, the thread's title menu, the Share dialog, and a reminder notification. `buildSimpleEntityUrl` maps the `email` type to the `mail` route segment beside `routine` to `routines`, so the link decodes to the `mail-thread` route and resolves as an email mention. Desktop middleware and the touch legacy route already send `/app/email` to the same thread, so older links keep working.
-- Each reported fix has a behavior test that fails on main. `docs/agent-guide/email.md` describes the new behavior.
+`EmailDetailView.tsx` and row title extraction share `displaySubject`. `EmailHeader.tsx` reads the selected tag view title. The link builder uses the Mail thread route.
 
 ## How it was found
 
-_not recorded_
+Outlook QA identified the subject, tag title, and copied-link behavior.
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `apps/web/src/features/email-view/email-view-context.test.tsx`
-- `apps/web/src/features/entity/extractors-notification/notification-copy-link.test.ts`
-- `apps/web/src/features/entity/tests/entity-title.test.tsx`
-- `apps/web/src/features/next-soup/actions/make-copy-link-action.test.ts`
+`apps/web/src/features/email-view/email-view-context.test.tsx`, `apps/web/src/features/entity/tests/entity-title.test.tsx`, and `apps/web/src/features/next-soup/actions/make-copy-link-action.test.ts` cover these cases.
 
 ## Prior art
 
-_not recorded_
+None found.

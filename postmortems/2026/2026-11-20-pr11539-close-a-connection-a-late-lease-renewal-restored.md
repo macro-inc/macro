@@ -16,7 +16,7 @@ paths:
   - "services/agent_harness_service/src/harness_bindings.rs"
   - "services/agent_harness_service/src/harness_bindings/test.rs"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(agent_harness): close a connection a late lease renewal restored
@@ -25,34 +25,31 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+A closed macrod connection could appear live until its lease expired. On a hosted
+computer the stale row could also suppress the lifecycle disconnect event.
 
 ## Root cause
 
-A presence lease renewal lists the registry's connections, then upserts their `harness_runtime_connection` rows. A connection that closes in between has its row deleted by the close and then re-inserted by the renewal, because the renewal is an upsert. The harness then reads connected for up to the 30 s lease after macrod is gone. On a Macro computer, `ComputerPresence::disconnected` re-reads presence after its delete, sees the restored row, decides the computer is still connected, and never sends `MacrodDisconnected` to the computer lifecycle.
-
-The first commit reproduces this on current main: two registry tests over a fake presence that upserts like Postgres fail there, and a SQL test shows the restored row reads connected under the computer presence lock.
+Presence renewal took a registry snapshot and upserted its rows. A close between those
+steps deleted the row, then the upsert recreated it.
 
 ## Fix
 
-- `HarnessPresence::renew` returns the connections whose rows it had to insert again (`PgHarnessPresence` already computed this as `xmax = 0`; `ComputerPresence` passes it through).
-- `RuntimeRegistry::renew_presence` closes again, through the existing `disconnected` chain, any restored connection the registry no longer holds. A close leaves the registry before it deletes its row, so either the renewal sees it gone or the close's delete runs after the renewal's write. The undo is spawned so a slow close (computer presence lock, lifecycle calls) can't delay the next renewal past the lease. It logs `harness_runtime_lease_restore_undone`.
-- Unchanged: a restore of a connection the registry still holds (attach write failed or row reaped) is kept, and a redial gets a new connection id, so it is never touched.
-- Each renewal is one trace: `harness.registry.renew` (`connections`, `restored`, `undone`) around the adapter's `harness.presence.renew` (`replica`, `renewed`, `restored`, `error`), with each undo's `harness.presence.disconnected` under it.
-- No migration; the renew SQL is unchanged.
-- `crates/agent_harness/AGENTS.md` documents the undo and its event.
-
-
-Macro: MACRO-5063
+`crates/agent_harness/src/domain/ports.rs` returns the connections restored by renewal.
+`outbound/runtime_registry.rs` checks them against the live registry and invokes normal
+disconnect cleanup asynchronously for a missing connection.
 
 ## How it was found
 
-_not recorded_
+Registry regression tests reproduced the renewal race, and a SQL test showed that the
+restored row counted as connected under the computer presence lock.
 
 ## Prevention
 
-_not recorded_
+`crates/agent_harness/src/outbound/runtime_registry/test.rs` covers renewal racing with
+disconnect. `services/agent_harness_service/src/computers/presence/test.rs` and
+`src/harness_bindings/test.rs` cover presence behavior.
 
 ## Prior art
 
-_not recorded_
+- [#9872](https://github.com/macro-inc/macro/pull/9872): Handles a related close and presence ordering race.

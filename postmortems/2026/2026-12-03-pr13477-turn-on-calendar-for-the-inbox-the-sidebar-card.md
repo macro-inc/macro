@@ -10,7 +10,7 @@ paths:
   - "apps/web/src/features/calendar-view/components/ConnectCalendarsPromotion.tsx"
   - "docs/agent-guide/setup-cards.md"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(calendar): turn on calendar for the inbox the sidebar card names
@@ -19,15 +19,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+The Calendar sidebar's Enable or Reconnect button could open a provider picker and start a new connection for an inbox already connected.
 
 ## Root cause
 
-_not recorded_
+`ConnectCalendarsPromotion` passed scopes and an address without the connected inbox's provider or link ID.
 
 ## Fix
 
-The Calendar sidebar card that names a connected inbox (Enable calendar, Calendar stopped syncing, Reconnect calendar) passed only that inbox's address and scopes to the consent flow, so its button opened the Gmail or Outlook chooser and then started a new connection instead of granting access on the inbox Macro already has. The card now keeps the inbox's provider and link id and passes them, as the calendar settings menu and the Grant access banner do, so the button goes straight to that inbox's consent. A card state remembered before this change no longer parses, so the card waits for the accounts once rather than rendering a button that would still open the chooser.
+`ConnectCalendarsPromotion.tsx` stores the provider and link ID and passes them to the consent flow. The updated card schema requires those fields before displaying a cached action.
 
 ## How it was found
 
@@ -35,10 +35,8 @@ _not recorded_
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `apps/web/src/features/calendar-view/components/ConnectCalendarsPromotion.test.tsx`
+`apps/web/src/features/calendar-view/components/ConnectCalendarsPromotion.test.tsx` verifies the consent arguments target the selected inbox.
 
 ## Prior art
 
-_not recorded_
+- [#11409](https://github.com/macro-inc/macro/pull/11409): Earlier change identifying the affected account on the calendar card.

@@ -71,7 +71,7 @@ paths:
   - "packages/sdk/specs/storage.json"
   - "static_assets/schema.graphql"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(home): show projects with live notifications in the feed
@@ -80,25 +80,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Home omitted task projects with active access or discussion notifications.
 
 ## Root cause
 
-_not recorded_
+Soup treated initiatives as opt-in, and the Home queries and work feed did not include them based on notification state.
 
 ## Fix
 
-Home never showed a project (initiative) that had a live notification. Soup treats projects as opt-in, and neither Home's feed query nor the older inbox presets ever opted in, so a project's access request or discussion notification was created and delivered but had no Home row to carry it; the only place it surfaced was the project's share modal, and refreshing Home changed nothing.
-
-Desktop Home Signal reads the server work feed whenever GraphQL Soup is on, which is everyone, so the feed itself gains a task project item kind: keyed on the initiative entity, opted in by the Signal membership filter the way agent sessions are, exposed through the GraphQL enum and the regenerated schema and web types, and selected by Home's Projects type filter. The Soup query path below stays for touch devices, Noise and search.
-
-Backend: a notification-state literal on the initiative filter (`ns` in the AST, `notificationState` in the GraphQL input, `notification_filters` on the REST DTO), folded into the initiative gate the same way folders fold theirs. The REST AST request type gains the `if` key it was missing, so both transports carry the filter. Any initiative literal opts the query in, so a not-done filter alone surfaces projects, mirroring agent sessions.
-
-Web: the facet filter DSL gets an opt-in `if` target, deliberately not an entity target: `confine` must not nil-fill it, because any initiative literal, a nil id included, would opt every confined query into the initiative partition and drop its local-cache eligibility. Home's feed opts projects in on not-done notifications and drops that clause when the Type filter leaves projects out. The Type filter's folder option was still labeled Projects with a folder icon, a leftover from when folders were called projects, while Search calls it Folders; it is now Folders, and a separate Projects option with the project icon selects task projects in the work feed and in search. Its id is `initiatives`, so a saved `projects` selection, which always meant folders, migrates to Folders. The project row renders like a document with a pending request: the plain item row with an unread dot, and opening it lands on the project with Share showing the request. Projects have no Home preview, so activating the row opens the project in place rather than selecting a row that shows nothing. List rows now open projects through the Tasks-hosted project content that every other surface uses, whose identity is the project itself, so a project already open in another split is focused instead of getting a blank legacy `initiative-view` pane beside it. That focus also needed a split-layout fix: opening hosted content in place activated the source split right after the router had yielded the replace to the pane already claiming the content, taking focus straight back, so the source split is now activated before the replace. The older inbox presets opt projects in the same way for parity.
-
-Home's own eligibility is unchanged: its `notif
-
-_Truncated; see [the PR](https://github.com/macro-inc/macro/pull/9114)._
+Home opts in to notified initiatives and distinguishes task projects from folders in its type filters. The backend carries notification state through the initiative filter, and the work feed includes initiative rows.
 
 ## How it was found
 
@@ -106,16 +96,8 @@ _not recorded_
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `apps/web/src/components/app/split-layout/tests/claimed-replace.test.ts`
-- `apps/web/src/features/home/persistence.test.ts`
-- `apps/web/src/features/home/queries/home-results.test.ts`
-- `apps/web/src/features/home/work-feed/home-scope.test.ts`
-- `apps/web/src/features/next-soup/utils.test.ts`
-- `crates/item_filters/src/ast/tests.rs`
-- `crates/soup/src/inbound/axum_router/tests.rs`
+`home/work-feed/home-scope.test.ts` and `soup/src/outbound/pg_soup_repo/notified/test.rs` update notified project coverage.
 
 ## Prior art
 
-_not recorded_
+None found.

@@ -9,7 +9,7 @@ paths:
   - "js/app/packages/entity/src/extractors-notification/notification-sender-icon.tsx"
   - "js/app/packages/entity/src/extractors-notification/notification-stacks.tsx"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(soup): user icon weird padding
@@ -18,17 +18,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+User icons in soup had incorrect padding.
 
 ## Root cause
 
-_not recorded_
+`UserIcon.tsx` hardcoded `inline-flex` and `leading-none` in the root styling.
 
 ## Fix
 
-- **fix(soup): user icon weird padding**
-- **clean**
-- **clean 2**
+Remove the two classes from `UserIcon`. Name the sender-presence check in `notification-sender-icon.tsx` and clean up the notification stack wrapper.
 
 ## How it was found
 
@@ -36,8 +34,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

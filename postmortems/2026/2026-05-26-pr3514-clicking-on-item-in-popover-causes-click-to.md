@@ -7,7 +7,7 @@ crates: []
 paths:
   - "js/app/packages/property/src/editors/popover/EditorPopover.tsx"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(property): clicking on item in popover causes click to propagate
@@ -16,15 +16,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Clicking a property editor popover item also triggered handlers outside the popover.
 
 ## Root cause
 
-_not recorded_
+Clicks on `Dropdown.Group` in `EditorPopover.tsx` bubbled to ancestor handlers.
 
 ## Fix
 
-_not recorded_
+`EditorPopover.tsx` stops click propagation on `Dropdown.Group`. Item clicks are handled inside the popover without bubbling past the group.
 
 ## How it was found
 
@@ -32,8 +32,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

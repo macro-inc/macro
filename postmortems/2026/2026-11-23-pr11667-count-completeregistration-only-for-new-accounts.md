@@ -49,7 +49,7 @@ paths:
   - "services/authentication_service/src/service/user/signup_meta.rs"
   - "services/document_storage_service/src/server.rs"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(analytics): count CompleteRegistration only for new accounts
@@ -58,30 +58,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+The signup analytics event counted demo bookings and desktop-link form submissions as account registrations. Some events used the production pixel outside production.
 
 ## Root cause
 
-CompleteRegistration was firing for actions that do not create an account. The mobile desktop-link form and a booked demo both sent that standard event, so ad sets optimizing for it learned from those submits rather than from new accounts. Some of those events also came from non-production hosts using the production pixel.
+The marketing conversion paths reused `CompleteRegistration` for actions that did not create an account.
 
 ## Fix
 
-```
-mobile link form / demo booking
-        |
-        v
-   Meta Lead  (pixel, and the Conversions API for a demo)
-
-account created (user.create webhook, same moment as PostHog sign_up)
-        |
-        v
-   one CompleteRegistration
-        event_id = signup:{profile id}
-        the browser pixel repeats it with the same id when signed_up=true
-        Meta dedupes the pair
-```
-
-A login or a returning session does not carry signed_up=true and does not hit user.create, so it sends no CompleteRegistration.
+The marketing forms and booking paths emit Lead. The create-user webhook emits `CompleteRegistration` for new human production accounts, and the accompanying signup pixel uses the same event ID for deduplication.
 
 ## How it was found
 
@@ -89,18 +74,9 @@ _not recorded_
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `apps/marketing/src/app/routes/RouteMobileSignupSent.test.tsx`
-- `apps/marketing/src/app/utils/metaHost.test.ts`
-- `apps/marketing/src/features/marketing/components/DemoBookingDialog.test.tsx`
-- `apps/web/src/features/auth/mobile-signup-lead.test.ts`
-- `apps/web/src/lib/analytics/analytics.test.ts`
-- `apps/web/src/lib/analytics/metaClickIds.test.ts`
-- `apps/web/src/lib/analytics/metaHost.test.ts`
-- `apps/web/src/lib/analytics/signupCompletion.test.ts`
-- `services/authentication_service/src/api/login/sso/tests.rs`
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+- [#4965](https://github.com/macro-inc/macro/pull/4965): Added the server-side registration conversion event.
+- [#9342](https://github.com/macro-inc/macro/pull/9342): Connected mobile capture to later desktop signup attribution.

@@ -19,7 +19,7 @@ paths:
   - "rust/cloud-storage/comms_db_client/src/messages/get_messages.rs"
   - "rust/cloud-storage/document_cognition_service/src/core/constants.rs"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix: include latest 150 channel messages in AI context instead of oldest
@@ -28,17 +28,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+AI reading a busy channel could miss its recent conversation.
 
 ## Root cause
 
-_not recorded_
+`get_messages` applied its limit after ordering channel messages chronologically, so older messages filled the result.
 
 ## Fix
 
-- Fix channel context to include the **latest 150 messages** instead of the **oldest N messages**
-- Previously AI would miss recent conversation context because the query fetched messages in ascending order with a limit
-- Now uses a subquery to select newest messages first, then orders them chronologically
+The SQL in `comms_db_client/src/messages/get_messages.rs` now limits the newest messages in a subquery and returns that subset chronologically. The read tool and channel transcript builder cap the result at 150 messages.
 
 ## How it was found
 
@@ -46,8 +44,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+- [#314](https://github.com/macro-inc/macro/pull/314): Addressed context overflow in the AI read tool, where the channel transcript cap is enforced.

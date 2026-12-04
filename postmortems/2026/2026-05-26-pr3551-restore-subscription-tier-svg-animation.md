@@ -10,7 +10,7 @@ paths:
   - "js/app/packages/app/component/paywall/PaywallTeamOwnerView.tsx"
   - "js/app/packages/app/component/paywall/SubscriptionTier.tsx"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(settings): restore subscription tier svg animation
@@ -19,15 +19,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+The subscription tier badge animation needed to be restored.
 
 ## Root cause
 
-_not recorded_
+`SubscriptionTier.tsx` delegated its display to `LogoProgress` with numeric tier and total values.
 
 ## Fix
 
-_not recorded_
+Render the tier SVG directly using tier-based activation for its segments. Remove the `total` prop from the legacy, new, and team-owner paywall call sites.
 
 ## How it was found
 
@@ -35,8 +35,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

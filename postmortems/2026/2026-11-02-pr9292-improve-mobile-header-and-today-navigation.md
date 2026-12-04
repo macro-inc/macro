@@ -12,7 +12,7 @@ paths:
   - "apps/web/src/features/calendar/components/CalendarPagerContext.tsx"
   - "apps/web/src/features/calendar/components/MonthDrawer.tsx"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(calendar): improve mobile header and today navigation
@@ -21,18 +21,20 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+The phone calendar header could truncate the year. Go to today could appear to do
+nothing when today was already selected and the grid was scrolled away from the current
+time.
 
 ## Root cause
 
-The phone calendar header truncates the year, and Go to today has no visible effect when today is already selected but the grid is scrolled to a different hour.
+The phone header used a full month-and-year label, and Today only changed the date
+without requesting a new time scroll.
 
 ## Fix
 
-- Show only the month in the phone header, keeping full month/year choices in the picker.
-- Return to today's date and scroll Day/Week to the current time after the grid renders; cancel the pending scroll when another navigation supersedes it.
-- Cover Today navigation and cancellation with regression tests.
-- Keep the Today press fill inset from the header rim and prevent ghost buttons from retaining hover paint after touch taps.
+`apps/web/src/features/calendar/components/MonthDrawer.tsx` uses a month-only phone
+label and keeps month and year choices in the picker. `CalendarPagerContext.tsx` scrolls
+day and week views to the current time after render and cancels a superseded scroll.
 
 ## How it was found
 
@@ -40,10 +42,9 @@ _not recorded_
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `apps/web/src/features/calendar/components/CalendarPagerContext.test.tsx`
+`apps/web/src/features/calendar/components/CalendarPagerContext.test.tsx` covers Today
+navigation and pending scroll cancellation.
 
 ## Prior art
 
-_not recorded_
+None found.

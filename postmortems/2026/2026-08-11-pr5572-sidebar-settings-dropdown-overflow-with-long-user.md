@@ -8,7 +8,7 @@ crates:
 paths:
   - "apps/web/src/components/app/app-sidebar/sidebar.tsx"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # Fix sidebar settings dropdown overflow with long user names
@@ -17,15 +17,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+A long name or email address stretched the sidebar settings menu beyond its intended width.
 
 ## Root cause
 
-_not recorded_
+In `app-sidebar/sidebar.tsx`, the dropdown content had a minimum width without a maximum to constrain long labels.
 
 ## Fix
 
-Fixed an issue where the sidebar settings dropdown menu would stretch beyond its intended width when displaying long user names or email addresses. The dropdown now properly constrains its maximum width and allows content to truncate instead of expanding.
+The dropdown sets viewport-aware minimum and maximum widths. Long header content can truncate within the menu.
 
 ## How it was found
 
@@ -33,8 +33,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

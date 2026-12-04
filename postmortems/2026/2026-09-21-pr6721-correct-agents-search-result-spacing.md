@@ -9,7 +9,7 @@ paths:
   - "apps/web/src/features/agents-view/components/AgentsSidebar.tsx"
   - "docs/AGENT_GUIDE/navigation.md"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(web): correct agents search result spacing
@@ -18,15 +18,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+With only a few matches, Agents conversation search results were spaced apart instead of staying grouped at the top.
 
 ## Root cause
 
-_not recorded_
+The conversation context menu wrapper could participate in the list's flex sizing.
 
 ## Fix
 
-_not recorded_
+Give `ConversationContextMenu` explicit auto height and prevent flex shrinking in `apps/web/src/features/agents-view/components/AgentsSidebar.tsx`. Search results retain compact row spacing.
 
 ## How it was found
 
@@ -34,8 +34,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

@@ -13,7 +13,7 @@ paths:
   - "crates/calendar_events/src/outbound/pg/test/outlook.rs"
   - "crates/email_api_client/src/outbound/outlook/calendar/test/sync.rs"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(calendar): refresh Outlook viewers when a sync error badge changes
@@ -22,18 +22,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+An Outlook calendar's sync error badge could appear or clear only on the next poll or reload.
 
 ## Root cause
 
-An Outlook calendar that keeps failing to sync gets a sync error badge once it passes `CALENDAR_SYNC_FAILURE_BADGE_THRESHOLD` failures. The failure path wrote the badge and its change-log entry but sent no refresh, so open clients saw the badge only on their next poll or reload. The round that cleared the badge was just as quiet.
+The badge write and change log did not trigger a viewer refresh for either transition.
 
 ## Fix
 
-- `fail_outlook_calendar` now returns whether the failure showed or reworded the badge. That is the same condition that already writes the `UpsertCalendar` change-log entry (`failure_changes_sync_error_badge`). A stale lease that the fence rejects returns `false`.
-- `OutlookCheckpoint::RoundFinished` carries `cleared_sync_error`: the round cleared a badge the calendar showed (`visible_calendar_sync_error_tx` before the clear).
-- `OutlookCalendarSync::run_once` refreshes the account's viewers on either, with `team_ooo_changed` raised (`OutlookCalendarsChange::SYNC_ERROR_BADGE`). The team overlay leaves out a calendar with a sync error, so the change is uncertain for teammates too. The failed claim's error still returns to the loop as before, and discovery refreshes are unchanged.
-- Docs: `crates/calendar_events/AGENTS.md`.
+Return badge visibility changes from `fail_outlook_calendar` and report cleared badges with the round checkpoint. Have `OutlookCalendarSync::run_once` refresh viewers on those changes.
 
 ## How it was found
 
@@ -41,8 +38,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+Cover badge transitions in `crates/calendar_events/src/outbound/pg/test/outlook.rs` and `crates/email_api_client/src/outbound/outlook/calendar/test/sync.rs`.
 
 ## Prior art
 
-_not recorded_
+None found.

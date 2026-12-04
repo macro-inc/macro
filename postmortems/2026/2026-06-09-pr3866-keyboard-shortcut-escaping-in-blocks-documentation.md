@@ -7,7 +7,7 @@ crates: []
 paths:
   - "docs/concepts/blocks.mdx"
 severity: internal
-source: backfilled
+source: enriched
 ---
 
 # Fix keyboard shortcut escaping in blocks documentation
@@ -16,15 +16,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+The split creation shortcut in the blocks documentation displayed the backslash incorrectly.
 
 ## Root cause
 
-_not recorded_
+The Markdown source in `docs/concepts/blocks.mdx` used a single backslash in the shortcut notation.
 
 ## Fix
 
-Fixed incorrect escaping of the backslash character in the keyboard shortcut documentation for creating splits in Macro blocks.
+Escape the backslash in the MDX source. The rendered shortcut can show a single literal backslash.
 
 ## How it was found
 
@@ -32,8 +32,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

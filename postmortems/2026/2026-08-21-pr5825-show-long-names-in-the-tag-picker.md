@@ -8,7 +8,7 @@ crates:
 paths:
   - "apps/web/src/features/property/tags/TagPicker.tsx"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(tags): show long names in the tag picker
@@ -17,17 +17,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Long tag names in the task picker were truncated so similar prefixes were hard to distinguish.
 
 ## Root cause
 
-Long tag names were unreadable in the picker on a task block. A name like `features/team-permissions` showed as `features/te...`, so tags that share a prefix could not be told apart.
-
-The menu was a fixed 16rem. Hover filter and edit actions still reserved space while invisible. The label truncated instead of using leftover space in the row.
+In `TagPicker.tsx`, the popover was 16 rem wide and the row's label did not grow into free space.
 
 ## Fix
 
-_not recorded_
+Increase the picker width to 24 rem subject to the viewport cap. Give the label `flex-1` in `apps/web/src/features/property/tags/TagPicker.tsx`.
 
 ## How it was found
 
@@ -35,8 +33,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

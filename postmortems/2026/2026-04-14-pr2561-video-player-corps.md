@@ -7,7 +7,7 @@ crates: []
 paths:
   - "js/app/packages/block-call/component/CallBlockAdapter.tsx"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(call): video player CORPS
@@ -24,7 +24,7 @@ _not recorded_
 
 ## Fix
 
-_not recorded_
+Set `crossorigin="anonymous"` on the recording video element in `CallBlockAdapter.tsx`. The browser requests cross-origin media without cross-origin credentials.
 
 ## How it was found
 
@@ -32,8 +32,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

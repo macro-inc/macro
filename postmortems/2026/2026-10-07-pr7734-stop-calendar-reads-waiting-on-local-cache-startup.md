@@ -18,7 +18,7 @@ paths:
   - "apps/web/src/lib/queries/calendar/occurrences.ts"
   - "docs/AGENT_GUIDE/surfaces.md"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(calendar): stop calendar reads waiting on local cache startup
@@ -27,33 +27,24 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Calendar day and Upcoming surfaces could show loading placeholders for minutes if the local cache failed to start.
 
 ## Root cause
 
-_not recorded_
+The calendar query waited for a cache host response while the worker queued reads until registration completed.
 
 ## Fix
 
-- **Per-host readiness.** A host counts as answering once it has answered any calendar read (`graphql/readiness.ts`).
-- **Viewport reads** (`readCalendarRange`): a host that has not answered gets a 1 s head start, well above the 0.34–0.43 s median start. Past it the viewport reads from REST. While that first read is still outstanding, later viewports go straight to REST instead of each waiting their own second. Once the host answers, reads use the cache exactly as before. `readCalendarRange` now returns a `{ kind }` result, so `not-ready` and `unsupported` stay distinct; only `unsupported` marks the host for REST permanently.
-- **Refreshes** (`invalidateCalendarOccurrences`): run the change-log delta first only when the controller's host is answering. Otherwise a refresh signal or a mutation's settle would wait minutes on cache startup before the viewports refetch.
-- **Mutations:** the RSVP, update, delete and create hooks use the GraphQL path only for an answering host, and REST otherwise. The existing TanStack optimistic patches run either way. Offline writes in that window therefore roll back like REST writes instead of replaying, because the durable queue lives inside the cache that hasn't started.
-- **Calendar list** (`useVisibleCalendarsQuery`): it read through urql `cache-first`, which waits behind the same start-up. It feeds the default calendar, the pickers and the event editor. It now gets the same 1 s head start and then lists calendars over REST.
-- **Failed or late answers:** a first read that fails, or a late `unsupported` answer, keeps the host unanswered and sends the view to REST. A REST-fallback viewport keeps polling while the server reports `syncing`, as the REST path does.
+Track readiness per host in `calendar/graphql/readiness.ts` and give an unanswered host one second before falling back to REST. Share pending first reads and route mutations through REST until a host has answered.
 
 ## How it was found
 
-_not recorded_
+Cache host readiness spans and a development startup failure showed registration could block the calendar for minutes.
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `apps/web/src/lib/queries/calendar/graphql/tests/invalidation.test.ts`
-- `apps/web/src/lib/queries/calendar/graphql/tests/range.test.ts`
-- `apps/web/src/lib/queries/calendar/graphql/tests/readiness.test.ts`
+`calendar/graphql/tests/readiness.test.ts`, `range.test.ts`, and `invalidation.test.ts` cover the readiness timeout, range fallback, and cache invalidation behavior.
 
 ## Prior art
 
-_not recorded_
+- [#7688](https://github.com/macro-inc/macro/pull/7688): Made the calendar viewport await the initial cached range response.

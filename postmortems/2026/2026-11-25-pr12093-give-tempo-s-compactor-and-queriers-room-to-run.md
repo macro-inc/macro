@@ -18,7 +18,7 @@ paths:
   - "infra/k8s/observability/cluster/modules/backends/tempo.nix"
   - "infra/k8s/observability/cluster/modules/grafana.nix"
 severity: internal
-source: backfilled
+source: enriched
 ---
 
 # fix(observability): give Tempo's compactor and queriers room to run
@@ -27,29 +27,24 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Tempo compaction repeatedly ran out of memory, leaving blocks unmerged and retention stalled. Querier containers could also run out of memory on large traces.
 
 ## Root cause
 
-The cluster's Tempo compactor ran at a 1Gi limit and was OOMKilled on every cycle for days, so no block was merged or deleted: the blocklist grew from about 3k to 13k blocks in three days and 7-day retention stopped. The queriers, also at 1Gi, ran out of memory on large traces. Nothing alerted.
+Both components had 1 GiB limits and compactor work could include up to six million objects per block.
 
 ## Fix
 
-- Compactor: 1536Mi request / 2560Mi limit (was 256Mi / 1Gi), and `max_compaction_objects` 1M instead of Tempo's 6M, so each compacted block holds fewer traces. Still one replica: the m7g.large nodes have little physical memory above their requests, so the request reserves most of what it may use.
-- Queriers: 512Mi / 1536Mi (was 256Mi / 1Gi).
-- A Grafana rule in a new "Observability cluster" group, "Tempo compaction stalled": critical without `pages`, so it goes to GoAlert notify when the cluster's compactor compacts no block for two hours.
-- The cluster README names the new rule group.
-
-The config checksum rolls every Tempo component once (ingesters one at a time).
+Raise compactor and querier memory in the observability cluster configuration and lower the compaction object cap. Add a Grafana rule for stalled compaction.
 
 ## How it was found
 
-_not recorded_
+Repeated container OOM kills and blocklist growth showed that compaction and retention were stalled.
 
 ## Prevention
 
-_not recorded_
+Add the Tempo compaction stalled rule in `infra/k8s/observability/cluster/modules/grafana.nix`.
 
 ## Prior art
 
-_not recorded_
+None found.

@@ -8,7 +8,7 @@ crates:
 paths:
   - "crates/soup/src/domain/service.rs"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(soup): hydrate tags on call records in the soup feed
@@ -17,15 +17,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Call records in the entity feed lacked tag chips and could not match client-side tag filters.
 
 ## Root cause
 
-_not recorded_
+The call service returned foreign entities that bypassed the native `populate_properties` step.
 
 ## Fix
 
-Calls are a foreign soup entity fetched from the call service and chained into the feed, so they bypassed the native `populate_properties` pass that hydrates documents/chats/projects. Their `properties` came back empty, so tag chips never rendered and the client-side tag gate matched nothing. Populate entity properties on the call items after fetch, mirroring the CRM-company handler. Follow-up to #4703.
+`crates/soup/src/domain/service.rs` calls `populate_properties` for the fetched call items before merging them into the feed. The call rows now carry their entity properties.
 
 ## How it was found
 
@@ -33,8 +33,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+- [#4703](https://github.com/macro-inc/macro/pull/4703): This change follows up on that work by hydrating call properties.

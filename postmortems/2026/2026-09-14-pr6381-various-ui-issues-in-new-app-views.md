@@ -21,7 +21,7 @@ paths:
   - "apps/web/src/features/tasks-view/components/TasksSidebar.tsx"
   - "apps/web/src/lib/core/component/LexicalMarkdown/theme.ts"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix: various ui issues in new app views
@@ -38,7 +38,7 @@ _not recorded_
 
 ## Fix
 
-_not recorded_
+Use `CONVERSATION_CARD_HEIGHT` for mobile virtual-list sizing in `ChannelsMobileView.tsx`. Update channel rail items and activity handling under `features/channels-view/components/rail/`, along with favorites and inbox presentation.
 
 ## How it was found
 
@@ -46,8 +46,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

@@ -8,7 +8,7 @@ paths:
   - "rust/cloud-storage/opensearch_client/src/search/emails.rs"
   - "rust/cloud-storage/opensearch_client/src/search/emails/test.rs"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(search): quoted phrases use phrase query in email SQS
@@ -17,17 +17,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+A quoted phrase in email search matched messages containing the individual words anywhere in the field.
 
 ## Root cause
 
-_not recorded_
+`opensearch_client/src/search/emails.rs` put whitespace-bearing terms in parentheses, so `simple_query_string` with the AND default treated them as separate terms.
 
 ## Fix
 
-The email simple_query_string builders rendered a whitespace-bearing term (i.e. one that came from a user-quoted phrase via `split_search_terms`) as `(reply test)`, which under `default_operator: "AND"` parses as `reply AND test` anywhere in the field instead of as an adjacent phrase — so `"reply test"` was returning every email containing both words somewhere. Wrap those terms in quotes so they emit as phrase queries.
-
-Regression dates to #2585 (where the multi-term-only guard around the SQS path was dropped), not #3402 — the documents path already handles whitespace terms as `match_phrase` in both flat and join shapes.
+Quote multiword terms in both the keyword and text query builders. The search engine then treats each quoted input as a phrase.
 
 ## How it was found
 
@@ -35,8 +33,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+`opensearch_client/src/search/emails/test.rs` checks quoted output from both builders and verifies that the assembled email query preserves phrase syntax.
 
 ## Prior art
 
-_not recorded_
+- [#2585](https://github.com/macro-inc/macro/pull/2585): Removed the guard that had kept this query path out of single-term searches.

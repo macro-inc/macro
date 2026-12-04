@@ -10,7 +10,7 @@ paths:
   - "js/app/packages/core/util/fuzzy.test.ts"
   - "js/app/packages/core/util/fuzzy.ts"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix: channel name in search should appear regardless of order
@@ -19,16 +19,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Local search could omit channels when users entered space-separated name terms in a different order.
 
 ## Root cause
 
-_not recorded_
+`createFreshSearch` in `core/util/freshSort.ts` only enabled special channel matching for comma-delimited queries, and `fuzzyMatch` treated the query as a single string.
 
 ## Fix
 
-- support comma OR space delimited local fuzzy match+highlight
-- use this for local search in unified list view
+Match comma- or space-delimited channel terms independently in `core/util/fuzzy.ts` and use the new scorer in `createFreshSearch`. Use the same term splitting for highlights in local list search.
 
 ## How it was found
 
@@ -36,11 +35,8 @@ _not recorded_
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `js/app/packages/core/util/freshSort.test.ts`
-- `js/app/packages/core/util/fuzzy.test.ts`
+`freshSort.test.ts` adds out-of-order, space-delimited channel search cases. `fuzzy.test.ts` covers delimiter matching, order independence, and missing terms.
 
 ## Prior art
 
-_not recorded_
+None found.

@@ -20,7 +20,7 @@ paths:
   - "docs/agent-guide/ai-chat.md"
   - "docs/agent-guide/settings.md"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(agents): an agent being invited lasts only while its creator is open
@@ -29,18 +29,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Leaving the agent creator could leave an unfinished row in Agents, and opening it from a teammate DM could keep that teammate's screen split attached.
 
 ## Root cause
 
-Once **+** started the agent creator, its **New agent / Not added yet** row stayed in the Agents list after the creator was left. And opening the creator from a teammate's DM kept that teammate's screen split (its desktop) attached beside the draft.
+The in-memory draft was not dismissed on creator cleanup, and the draft open path retained the previous DM's screen split.
 
 ## Fix
 
-- The draft is UI state only: in this tab's memory, never stored (no storage, cache entries or server rows exist for it). Closing the creator without **Add** ends it (`dismissAgentDraft` on the creator's cleanup), and the row has an X (**Dismiss <name>**) that ends it at once. An added agent keeps its row until its own DM is listed, as before, and never counts toward Agents N.
-- Opening a draft in the Agents pane closes any agent screen split beside it (`createOpenTeammateDm`): an agent being invited has no computer.
-
-Tests: unit cases for `dismissAgentDraft` and for opening a draft without the screen split; the teammate-agents browser suite dismisses a draft with its X and starts a new one. Docs: `ai-chat.md`, `settings.md`, agent-creator and agents-view `AGENTS.md`.
+Dismiss unsaved drafts when the creator leaves or through the row's dismiss action. Close the previous screen split in `createOpenTeammateDm` when opening a draft.
 
 ## How it was found
 
@@ -48,12 +45,8 @@ _not recorded_
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `apps/web/src/features/agent-creator/primitives/agent-drafts.test.ts`
-- `apps/web/src/features/agents-view/browser-test/teammate-agents/teammate-agents.browser.e2e.ts`
-- `apps/web/src/features/agents-view/primitives/open-teammate-dm.test.ts`
+Add draft cleanup and navigation tests in `agent-drafts.test.ts` and `open-teammate-dm.test.ts`, and extend the teammate Agents browser suite.
 
 ## Prior art
 
-_not recorded_
+None found.

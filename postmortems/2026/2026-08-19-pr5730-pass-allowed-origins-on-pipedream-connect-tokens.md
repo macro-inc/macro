@@ -12,7 +12,7 @@ paths:
   - "services/document_cognition_service/src/config.rs"
   - "services/document_cognition_service/src/main.rs"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(integrations): pass allowed_origins on pipedream connect tokens
@@ -21,15 +21,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+The hosted connection UI refused to embed in development and production.
 
 ## Root cause
 
-_not recorded_
+The connection token request in `pipedream_mcp/src/outbound/api.rs` omitted the allowed origins.
 
 ## Fix
 
-Mint Pipedream Connect tokens with allowed_origins (env-var override, app-origin defaults per environment) so the hosted Connect UI allows itself to be embedded on dev and prod instead of refusing to connect.
+Include `allowed_origins` in the token request when configured. Set environment-specific defaults in the document cognition service and allow a comma-separated override.
 
 ## How it was found
 
@@ -37,8 +37,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

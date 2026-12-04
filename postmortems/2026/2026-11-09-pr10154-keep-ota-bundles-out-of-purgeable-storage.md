@@ -18,7 +18,7 @@ paths:
   - "apps/web/tauri/macro_bundle_updater_plugin/src/outbound/system_info.rs"
   - "apps/web/tauri/src-tauri/README.md"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(ios): keep OTA bundles out of purgeable storage
@@ -27,24 +27,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+The iOS app could lose its active OTA bundle or updater markers under storage pressure.
 
 ## Root cause
 
-iOS can purge `Library/Caches` under storage pressure. The updater stores the
-active OTA bundle and its persistence markers there, so a purge can remove the
-assets the app expects to load.
+The native updater stored both in `Library/Caches`, which iOS can purge.
 
 ## Fix
 
-- Store iOS downloads and markers in
-  `Application Support/<bundle-identifier>/bundle-updates`, excluded from
-  backup because bundles can be downloaded again.
-- Route startup, downloads, apply, clear, and acknowledgement through one
-  storage-path helper; other platforms keep their existing cache location.
-- Ignore legacy cache contents instead of migrating them. The first launch
-  uses embedded assets and checks for a fresh download.
-- Document the storage and rollout behavior in the native guides.
+The bundle updater's `outbound/system_info.rs` and `inbound/plugin.rs` use one storage-path helper for downloads and markers. On iOS, the path is a backup-excluded Application Support directory, and older cache contents are ignored.
 
 ## How it was found
 
@@ -52,8 +43,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

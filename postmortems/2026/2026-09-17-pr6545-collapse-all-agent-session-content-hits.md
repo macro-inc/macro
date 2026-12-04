@@ -8,7 +8,7 @@ crates:
 paths:
   - "apps/web/src/features/entity/composed/ListEntity.tsx"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(search): collapse all agent session content hits
@@ -17,15 +17,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Collapsed agent session search results still showed one content hit.
 
 ## Root cause
 
-_not recorded_
+In `features/entity/composed/ListEntity.tsx`, `ListEntity` passed a count of one for agent sessions and zero for other entities.
 
 ## Fix
 
-Agent session results in search kept one content hit row visible in collapsed mode. `ListEntity` passed `visibleCount={1}` for `agent_session` while every other entity type passes `0`, so agent rows never fully collapsed. This passes `0` for all types, so collapsed agent results hide every row and the "Show more" toggle still expands them.
+Pass `visibleCount={0}` for every entity type. Agent session hits now stay hidden until the result is expanded.
 
 ## How it was found
 
@@ -33,8 +33,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

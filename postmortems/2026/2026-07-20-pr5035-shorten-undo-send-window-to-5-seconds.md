@@ -9,7 +9,7 @@ paths:
   - "apps/web/src/features/block-email/component/BaseInput.tsx"
   - "apps/web/src/features/block-email/component/compose/Compose.tsx"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(email): shorten undo-send window to 5 seconds
@@ -18,22 +18,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+The Email sent toast offered Undo for eight seconds on new mail and ten seconds on replies.
 
 ## Root cause
 
-_not recorded_
+`EmailCompose` and `BaseInput` used different toast durations.
 
 ## Fix
 
-Shortens the frontend undo-send window for email messages to 5 seconds.
-
-The undo window is the duration of the "Email sent" toast that carries the **Undo** action:
-
-- `Compose.tsx` (new-thread compose): 8s → 5s
-- `BaseInput.tsx` (thread reply): 10s → 5s
-
-Both paths now use a consistent 5-second window.
+Set both toast durations to five seconds in `Compose.tsx` and `BaseInput.tsx`. These toasts provide the Undo action.
 
 ## How it was found
 
@@ -41,8 +34,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

@@ -10,7 +10,7 @@ paths:
   - "apps/web/src/features/settings/teamMemberPermissions.test.ts"
   - "apps/web/src/features/settings/teamMemberPermissions.ts"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(teams): allow team admin to remove members on frontend
@@ -19,15 +19,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Team admins could not remove members through Team settings.
 
 ## Root cause
 
-_not recorded_
+`MemberRow` in `Team.tsx` showed its removal controls only to the owner.
 
 ## Fix
 
-_not recorded_
+`teamMemberPermissions.ts` lets admins and owners manage removals and protects the owner and the acting user from removal. `Team.tsx` uses that permission for the controls and target check.
 
 ## How it was found
 
@@ -35,10 +35,8 @@ _not recorded_
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `apps/web/src/features/settings/teamMemberPermissions.test.ts`
+`apps/web/src/features/settings/teamMemberPermissions.test.ts` checks eligible roles, protected targets, and the case where the acting user ID is unavailable.
 
 ## Prior art
 
-_not recorded_
+None found.

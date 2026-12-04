@@ -20,7 +20,7 @@ paths:
   - "apps/web/src/lib/core/context/quickAccess/projected-list.ts"
   - "docs/AGENT_GUIDE/documents.md"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(mentions): stabilize people and document results while typing
@@ -29,15 +29,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Typing in mentions reset or reordered cached rows and could hide visible document matches. Discussion lost interaction-based people ranking.
 
 ## Root cause
 
-_not recorded_
+The mentions UI rendered recomputed collections without stable row keys and capped previews at a hard limit.
 
 ## Fix
 
-Typing in the mentions menu cleared or re-ranked cached matches and rebuilt unchanged rows, while changing total match counts could hide visible documents; Discussion also discarded the interaction history used to rank people in document bodies. Preserve matching cached rows in cache order using compatible matching rules, key rendered categories and items by ID, retain shared-person interaction ranking, and keep three People preview rows while sharing remaining slots evenly across matching categories. Validated with 113 focused tests, regressions that fail against the preceding implementations, frontend TypeScript and `just check`; the preview budget remains a soft target so every matching category stays reachable.
+Retain matching cached rows in order and key categories and items by ID. Preserve people interaction ranking and distribute preview slots across matching categories.
 
 ## How it was found
 
@@ -45,15 +45,8 @@ _not recorded_
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `apps/web/src/lib/core/component/LexicalMarkdown/component/menu/MentionsMenu/MentionsMenu.test.tsx`
-- `apps/web/src/lib/core/component/LexicalMarkdown/component/menu/MentionsMenu/MentionsMenuController.test.ts`
-- `apps/web/src/lib/core/component/LexicalMarkdown/component/menu/MentionsMenu/hooks/useUsersMention.test.ts`
-- `apps/web/src/lib/core/context/quickAccess/QuickAccessSource.test.ts`
-- `apps/web/src/lib/core/context/quickAccess/entity-search.test.ts`
-- `apps/web/src/lib/core/context/quickAccess/projected-list.test.ts`
+Update the mentions menu, controller, and user hook tests plus `apps/web/src/lib/core/context/quickAccess/entity-search.test.ts` and `projected-list.test.ts` for stable results.
 
 ## Prior art
 
-_not recorded_
+- [#6923](https://github.com/macro-inc/macro/pull/6923): It addressed cache refreshes displacing local entity search results.

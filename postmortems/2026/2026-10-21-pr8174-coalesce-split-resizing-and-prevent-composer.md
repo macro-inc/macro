@@ -30,7 +30,7 @@ paths:
   - "packages/sdk-docs/reference/generated/auth/types.gen/type-aliases/TrialEligibility.md"
   - "packages/sdk-docs/reference/generated/notification/types.gen/type-aliases/DeviceRequest.md"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(layout): coalesce split resizing and prevent composer observer loops
@@ -39,15 +39,20 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Desktop split or window resizing could force repeated layout and trigger a
+ResizeObserver loop when the composer wrapped.
 
 ## Root cause
 
-Desktop split and window resizing repeatedly forced layout and could trigger ResizeObserver feedback when a wrapping composer changed height.
+`Gutter` applied each pointer move, and `createComposerLayout` could measure and resize
+the composer during observer delivery.
 
 ## Fix
 
-_not recorded_
+`apps/web/src/lib/core/component/Resize/Resize.tsx` applies drags once per animation
+frame and commits the final pointer position on release.
+`LexicalMarkdown/utils/create-composer-layout.ts` defers resize-driven measurement while
+keeping draft edits measured before paint.
 
 ## How it was found
 
@@ -55,17 +60,11 @@ _not recorded_
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `apps/web/src/components/view-shell/ViewShell.test.tsx`
-- `apps/web/src/lib/core/component/LexicalMarkdown/utils/create-composer-layout.test.ts`
-- `apps/web/src/lib/core/component/Resize/Resize.test.tsx`
-- `apps/web/src/lib/core/component/Resize/browser-test/fixture.tsx`
-- `apps/web/src/lib/core/component/Resize/browser-test/index.html`
-- `apps/web/src/lib/core/component/Resize/browser-test/playwright.config.ts`
-- `apps/web/src/lib/core/component/Resize/browser-test/resize.browser.e2e.ts`
-- `apps/web/src/lib/core/component/Resize/browser-test/vite.config.ts`
+`apps/web/src/lib/core/component/Resize/Resize.test.tsx` and
+`browser-test/resize.browser.e2e.ts` cover split drag and composer reflow.
+`apps/web/src/lib/core/component/LexicalMarkdown/utils/create-composer-layout.test.ts`
+tests coalesced resize measurements and immediate edits.
 
 ## Prior art
 
-_not recorded_
+None found.

@@ -11,7 +11,7 @@ paths:
   - "apps/web/src/features/block-agent/context/create-agent-session-feed.ts"
   - "apps/web/src/lib/queries/agent-session/session.ts"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(block-agent): poll Cursor external url through a bounded query
@@ -20,17 +20,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+The Open in Cursor button could remain unavailable long after a session's first prompt started.
 
 ## Root cause
 
-_not recorded_
+The feed refreshed the session snapshot only after a turn settled and could latch off after receiving an external-session row without a URL.
 
 ## Fix
 
-The Open in Cursor button needs the session's provider url, which Cursor only mints inside the first prompt. The feed used to re-GET the snapshot from a createEffect once a turn settled — minutes late, and latched off on a url-less external row.
-
-Move that compensating read into a TanStack Query (2s × 15) in the queries package and apply the result onto the feed from the session provider. A nested Suspense plus an isSuccess gate keep the poll from taking the block orchestrator's LoadingBlock boundary.
+`AgentSessionContext.tsx` uses `useAgentSessionExternalUrlQuery` to poll every two seconds for up to 15 attempts and applies the result to the feed. A nested Suspense boundary and success check isolate the polling read.
 
 ## How it was found
 
@@ -38,10 +36,8 @@ _not recorded_
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `apps/web/src/features/block-agent/context/create-agent-session-feed.test.ts`
+`apps/web/src/features/block-agent/context/create-agent-session-feed.test.ts` removes the previous feed refresh coverage.
 
 ## Prior art
 
-_not recorded_
+None found.

@@ -18,7 +18,7 @@ paths:
   - "apps/web/src/lib/core/component/LexicalMarkdown/component/decorator/ConnectApp.tsx"
   - "apps/web/src/lib/core/constant/settingsTabsConfig.tsx"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(agents): unchud new sidebar with old agents
@@ -35,7 +35,7 @@ _not recorded_
 
 ## Fix
 
-_not recorded_
+`AgentsSidebar.tsx` hides navigation entries for features that are not yet available. `AgentsView.tsx` uses `McpConnections` for its integrations surface, and the settings copy points users to Integrations.
 
 ## How it was found
 
@@ -43,8 +43,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

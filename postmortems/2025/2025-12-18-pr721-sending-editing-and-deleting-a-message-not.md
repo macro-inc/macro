@@ -15,7 +15,7 @@ paths:
   - "js/app/packages/block-channel/signal/channel.ts"
   - "js/app/packages/queries/channel/message.ts"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(channel): Sending, editing, and deleting a message not updating view
@@ -24,15 +24,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Sending, editing, or deleting channel messages did not update the UI as expected. Replying could also make the channel scroll position jump.
 
 ## Root cause
 
-_not recorded_
+The message actions in the composers and message controls used the previous `signal/channel.ts` helpers. Reply invalidation triggered Suspense and shifted the channel UI.
 
 ## Fix
 
-Also fixes an issue with scroll jumping caused by Suspense after invalidation when replying to a message
+Move the composers to `useSendChannelMessageAction` and the edit and delete controls to query mutations. Retain previous channel data as a placeholder in `Block.tsx` and give `ChannelInput` a separate Suspense boundary in `Channel.tsx`.
 
 ## How it was found
 
@@ -40,8 +40,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+- [#618](https://github.com/macro-inc/macro/pull/618): It addressed reactive updates to the channel query after a mutation.

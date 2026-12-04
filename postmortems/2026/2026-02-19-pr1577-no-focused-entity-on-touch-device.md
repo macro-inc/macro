@@ -7,7 +7,7 @@ crates: []
 paths:
   - "js/app/packages/app/component/next-soup/create-soup-state.ts"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix: no focused entity on touch device
@@ -16,15 +16,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Soup could assign a focused entity on touch devices.
 
 ## Root cause
 
-_not recorded_
+`createSoupState` applied its focus logic without checking the input device.
 
 ## Fix
 
-_not recorded_
+`create-soup-state.ts` exits the focus path early when `isTouchDevice()` returns true.
 
 ## How it was found
 
@@ -32,8 +32,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

@@ -12,7 +12,7 @@ paths:
   - "apps/web/src/lib/core/component/LexicalMarkdown/directive/browser-test/composer-menu.tsx"
   - "apps/web/src/lib/core/component/LexicalMarkdown/directive/floatWithSelection.ts"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(composer): keep the format menu beside a scrolled editor's selection
@@ -21,15 +21,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Selecting text that extended beyond a scrolled channel editor placed the floating format menu below the visible composer.
 
 ## Root cause
 
-When editing a long channel message, the composer is capped at 225px and scrolls. Selecting text that runs past the visible bottom put the floating format menu (Bold, Italic, Link, Body…) under the selection's hidden end, far below the composer and over unrelated messages.
+The positioning code used the full selection range rectangle, including the part clipped by overflow ancestors.
 
 ## Fix
 
-The menu anchored to the selection range's full bounding rectangle. It now anchors to that rectangle intersected with every overflow-clipping ancestor and the viewport, so it sits just below the visible part of the selection. If the selection is fully scrolled out of view, the real rectangle is kept so `hide()` still hides the menu.
+Add `clipToVisible` to `floatWithSelection.ts` and enable it in `FloatingFormatMenu.tsx`. Anchor to the visible intersection and keep existing hide behavior for a fully clipped selection.
 
 ## How it was found
 
@@ -37,11 +37,8 @@ _not recorded_
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `apps/web/src/lib/core/component/LexicalMarkdown/directive/browser-test/composer-menu.browser.e2e.ts`
-- `apps/web/src/lib/core/component/LexicalMarkdown/directive/browser-test/composer-menu.tsx`
+`composer-menu.browser.e2e.ts` covers clipped and unclipped anchors in a scrolling editor.
 
 ## Prior art
 
-_not recorded_
+None found.

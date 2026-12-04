@@ -8,7 +8,7 @@ paths:
   - "js/app/packages/app/component/interactive-onboarding/InteractiveOnboardingModal.tsx"
   - "js/app/packages/app/lib/analytics/leadValues.ts"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(analytics): restore signup conversions on onboarding completion
@@ -17,19 +17,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Desktop signups stopped sending conversion events to both ad platforms.
 
 ## Root cause
 
-_not recorded_
+The tutorial modal change removed `lessons/launch.tsx`, which had emitted signup conversions.
 
 ## Fix
 
-PR #3664 (tutorial modal) deleted lessons/launch.tsx, which fired the Meta CompleteRegistration and Google Ads signup conversions on signup. Since then, desktop signups have sent zero conversions to either ad platform.
-
-Restore the conversions at the modal's setOpen(false) chokepoint — the single exit every completion path routes through (finish lessons, skip tutorial, or dismiss) — rather than on state.isFinished(), which the now-optional tour lets most users bypass. Guarded against double-firing since we send no dedup id, and gated on isFirstTimeOnboarding so replays don't re-fire.
-
-Also collapse SIGNUP_LEAD_VALUE_BY_TIER to the current free/premium tiers (premium $300, free $20); the old free/haiku/sonnet/opus map no longer matches the plan system and left the values dead.
+In `InteractiveOnboardingModal.tsx`, send both conversion events when the modal closes for first-time onboarding. Guard against duplicate sends and align the lead values in `leadValues.ts` with the current tiers.
 
 ## How it was found
 
@@ -37,8 +33,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+- [#3664](https://github.com/macro-inc/macro/pull/3664): It removed the lesson that emitted the signup events.

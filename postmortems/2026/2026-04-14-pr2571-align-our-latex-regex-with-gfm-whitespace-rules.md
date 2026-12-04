@@ -7,7 +7,7 @@ crates: []
 paths:
   - "js/app/packages/lexical-core/transformers/katex.ts"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(md): align our latex regex with gfm whitespace rules
@@ -16,15 +16,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+The Markdown editor could interpret text as inline math when the inner side of a dollar delimiter touched whitespace.
 
 ## Root cause
 
-_not recorded_
+Both regexes on `E_INLINE_EQUATION_NODE` in `transformers/katex.ts` accepted whitespace immediately inside the delimiters.
 
 ## Fix
 
-_not recorded_
+Add a negative whitespace lookahead after the opening dollar and a negative whitespace lookbehind before the closing dollar. Apply the same rule to typing and Markdown imports.
 
 ## How it was found
 
@@ -32,8 +32,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

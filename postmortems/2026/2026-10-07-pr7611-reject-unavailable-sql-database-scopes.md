@@ -11,7 +11,7 @@ paths:
   - "crates/databases_sql/src/service/test/scopes.rs"
   - "docs/AGENT_GUIDE/databases.md"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(databases): reject unavailable SQL database scopes
@@ -20,32 +20,24 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+A query specifying an unavailable database could read or modify a different accessible database.
 
 ## Root cause
 
-_not recorded_
+The database scope check ran on the saved-query path only. Shared `ViewerCatalog` construction could proceed without the requested explicit database.
 
 ## Fix
 
-An explicit `QueryDatabase.databaseId` could be missing or inaccessible while SQL still resolved against another accessible database. In a live local Claude session, `SELECT "Name", "Amount" FROM "AI Torture"` with database ID `00000000-0000-0000-0000-000000000042` returned three rows from the real accessible fixture. The same fallback also allowed updates and schema renames against an unintended accessible database.
-
-Move the existing saved-query scope check into the shared SQL catalog path. Reads, row writes, and schema commands now reject unavailable scopes before resolving names or reading rows. Valid selections continue to allow qualified joins across accessible databases. Authorization stays in the SQL/Databases domain services, and writes still require an edit receipt; no persistence queries or schema changed. Update the app agent guide with the scope requirement.
-
-Validation:
-- Before the fix, three new adapter regressions failed: SELECT read the fallback database, UPDATE applied one change, and ALTER DATABASE renamed it. The valid-scope cross-database join control passed.
-- After the fix, all 55 tests passed with `cargo test -p databases_sql --features ai_tools -- --test-threads=4`, including nonexistent and inaccessible scope cases. Run from the repository root inside Nix with `SQLX_OFFLINE` unset and isolated local Postgres.
-- `just check` and `git diff --check` passed.
-- Live browser/Claude reproduction confirmed the original invalid-ID fallback; the fix was verified through the affected SQL service test suite.
+Validate an explicit scope in the shared catalog builder in `crates/databases_sql/src/service.rs`. Return `SqlError::NotFound` before name resolution when the database is unavailable.
 
 ## How it was found
 
-_not recorded_
+The PR body records reproducing a read against an accessible fixture despite requesting an unavailable database.
 
 ## Prevention
 
-_not recorded_
+`crates/databases_sql/src/service/test.rs` adds missing-scope read, update, and rename cases, plus a valid-scope join case.
 
 ## Prior art
 
-_not recorded_
+None found.

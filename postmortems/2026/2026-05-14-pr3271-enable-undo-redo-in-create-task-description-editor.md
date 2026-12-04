@@ -7,7 +7,7 @@ crates: []
 paths:
   - "js/app/packages/block-md/component/ComposeTask.tsx"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(task): enable undo/redo in create task description editor
@@ -16,17 +16,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Undo and redo shortcuts had no effect in the new-task description editor.
 
 ## Root cause
 
-_not recorded_
+`ComposeTask.tsx` omitted `.withHistory()` from the editor builder, so Lexical history was never registered.
 
 ## Fix
 
-The compose task body editor was missing `.withHistory()` in its builder chain, so the Lexical history plugin never registered and cmd+z / shift+cmd+z had no effect inside the description field. Adding `.withHistory()` restores undo/redo to match the other markdown editors.
-
-Closes [019e2752-3fca-7f35-84a3-c40672702d57](https://app.macro.com/component/document/019e2752-3fca-7f35-84a3-c40672702d57).
+Add `.withHistory()` to the task description editor's builder chain. The editor can now handle undo and redo through the same history plugin as the Markdown editors.
 
 ## How it was found
 
@@ -34,8 +32,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

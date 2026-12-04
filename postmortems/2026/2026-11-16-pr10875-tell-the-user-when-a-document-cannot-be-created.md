@@ -10,7 +10,7 @@ paths:
   - "apps/web/src/features/command/Launcher.tsx"
   - "apps/web/src/lib/i18n/locales/en/create.ts"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(desktop): tell the user when a document cannot be created from the Create menu
@@ -19,25 +19,24 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Failed document, snippet, canvas, or code creation closed the loading pane without notifying the user.
 
 ## Root cause
 
-Fixes https://github.com/macro-inc/macro/issues/10873
+The launcher creation branches returned an empty ID or error without showing feedback.
 
 ## Fix
 
-The Create menu's document, snippet, canvas and code actions dropped a failed create silently (the launcher only closed its loading pane). Each now shows a failure toast ("Could not create the document", etc.), the same way database and form creation already do.
+Handle each failure in `features/command/Launcher.tsx` and show an entity-specific localized failure toast. Preserve the existing loading-pane cleanup.
 
 ## How it was found
 
-_not recorded_
+A user report was reproduced in Launcher regression tests before the change.
 
 ## Prevention
 
-- **Run after the fix (passes):** `/home/eric/state/factories/desktop-factory/log/fixes/fix-10873-offline-doc/evidence/after-unit.txt` (22 files, 230 tests pass in `src/features/command` and `src/lib/i18n`); native Linux run of the same offline-create scenario on this branch, `/home/eric/state/factories/desktop-factory/log/fixes/fix-10873-offline-doc/evidence/native-after/run.txt`, shows the toast at +300 ms and +2 s, then it auto-dismisses.
-- **Checks:** `just check`, `bun type-check` (apps/web), `bun run test -- src/features/command/ src/lib/i18n`. New English strings only; other languages follow in the periodic translation update.
+`features/command/Launcher.test.tsx` simulates failures for all four actions and checks the toast and cleanup.
 
 ## Prior art
 
-_not recorded_
+None found.

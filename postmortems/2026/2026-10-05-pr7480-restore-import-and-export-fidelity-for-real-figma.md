@@ -79,7 +79,7 @@ paths:
   - "crates/fig_engine/tests/fixtures/variables.fig"
   - "docs/AGENT_GUIDE/documents.md"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(fig): restore import and export fidelity for real Figma files
@@ -88,37 +88,24 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Imported Figma designs could lose component geometry, library styles, patterns, and text outside group bounds. Exports could also differ in shadows and border layering.
 
 ## Root cause
 
-_not recorded_
+The import and render paths did not resolve some contextual component overrides or embedded library values and did not preserve several rendering and clipping rules.
 
 ## Fix
 
-_not recorded_
+`fig_engine` resolves context-specific overrides and embedded variables and styles during import. Its render paths add rectangular and horizontal-hex patterns, preserve group overflow, and adjust stroke order and shadow spread. The viewer and save paths carry the corresponding data through export and collaboration.
 
 ## How it was found
 
-_not recorded_
+The PR records comparisons using imported designs, viewer pages, and exported renderings.
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `apps/web/src/features/block-fig/browser-test/README.md`
-- `apps/web/src/features/block-fig/browser-test/collab-fixture.tsx`
-- `apps/web/src/features/block-fig/browser-test/collaboration.browser.e2e.ts`
-- `apps/web/src/features/block-fig/browser-test/fig-design-ui.browser.e2e.ts`
-- `apps/web/src/features/block-fig/browser-test/fig-viewer.browser.e2e.ts`
-- `apps/web/src/features/block-fig/browser-test/fixture.tsx`
-- `apps/web/src/features/block-fig/browser-test/memory-sync.ts`
-- `apps/web/src/features/block-fig/browser-test/text-editing.browser.e2e.ts`
-- `apps/web/src/features/block-fig/core/collab-entries.test.ts`
-- `apps/web/src/features/block-fig/core/rotation.test.ts`
-- `crates/fig_engine/tests/fixtures/design-system.fig`
-- `crates/fig_engine/tests/fixtures/variables.fig`
+`crates/fig_engine/src/render/test/fidelity.rs`, `groups.rs`, and `stroke_order.rs` cover visual behavior. Browser tests in `apps/web/src/features/block-fig/browser-test/` cover viewer, edit, and collaboration flows.
 
 ## Prior art
 
-_not recorded_
+- [#7463](https://github.com/macro-inc/macro/pull/7463): Prior design work that prompted follow-up fixes for transformations and layout.

@@ -7,7 +7,7 @@ crates: []
 paths:
   - "flake.nix"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(nix): local service running
@@ -24,7 +24,7 @@ _not recorded_
 
 ## Fix
 
-_not recorded_
+Add `xz.out` in `flake.nix`. The local service setup now includes that package output.
 
 ## How it was found
 
@@ -32,8 +32,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

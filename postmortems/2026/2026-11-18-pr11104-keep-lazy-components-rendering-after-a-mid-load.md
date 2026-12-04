@@ -78,7 +78,7 @@ paths:
   - "rules/ast-grep/ts-no-solid-lazy.yml"
   - "rules/ast-grep/tsx-no-solid-lazy.yml"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(web): keep lazy components rendering after a mid-load unmount
@@ -87,78 +87,24 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+A channel poll card could show a header over a permanently blank body even though its detail and tally requests succeeded.
 
 ## Root cause
 
-A poll card in a channel could render its header over an empty body for good:
-no options, no loading state, no error, nothing to click. The form's data loaded
-fine (detail and tally both returned), and no client error was reported.
-
-The cause is Solid's `lazy()`, which every block component (the form block
-included) and many views and menus are loaded through. In solid-js 1.9.14, and
-still in the latest 1.9.19:
-
-- The first instance that renders a lazy component creates one load resource and
-  owns it. Every later instance reads that same resource and registers its own
-  `<Suspense>` on it.
-- If the owning instance unmounts while the module is still loading, the
-  resource's cleanup releases **every** reader's `<Suspense>` and drops the load.
-  The surviving instances leave their fallback and render `""` forever.
-
-In the app: open a chat whose form-block code isn't loaded yet. Poll A's card
-mounts, then poll B's. Scroll so poll A leaves the virtualized list. When the
-code arrives, poll B keeps an empty box. Its reserved 470px body with no children
-matches the reported card exactly.
-
-1.9.14 also forgets the loaded component whenever any instance unmounts, so a
-remount flashes its fallback (solidjs/solid#4118, fixed upstream in 1.9.19 by
-#4135). That fix doesn't cover the mid-load case above, which still renders
-empty on 1.9.19, so a version bump isn't enough.
+The first Solid lazy component instance owned the shared load resource. Unmounting it before the module finished released the surviving instances' Suspense readers.
 
 ## Fix
 
-- `@core/util/lazy` (`apps/web/src/lib/core/util/lazy.tsx`): same call shape and
-  `.preload()` as Solid's `lazy()`. Only the module promise and the loaded
-  component are shared. An instance mounted after the load renders at once; one
-  mounted during it waits on its own resource, so unmounting it affects no other
-  instance. A failed load is forgotten, so the next mount retries.
-- Every Solid `lazy` import in `apps/web` (60 files: all block definitions, routes,
-  views, menus, tool handlers) now uses the helper. `lazyNamed` and the
-  `BlockComponent` type follow it. The calendar event preview uses `lazyNamed`
-  instead of a hand-written named-export wrapper.
-- ast-grep `ts-no-solid-lazy` / `tsx-no-solid-lazy` (error) ban importing `lazy`
-  from `solid-js` in `apps/web`, with rule tests. The add-block guide and the
-  startup-bundle rule point at the helper.
-
-Regression tests (`apps/web/src/lib/core/util/lazy.test.tsx`) cover an instance
-that outlives the one that started the load, a remount after the load, and
-preload. The first two fail against Solid's `lazy()` (commit `a0212b6`) and pass
-with the helper.
-
-Follow-up: `apps/marketing` still imports Solid's `lazy()` in 12 files. It can't
-import `@core` and is outside this rule's scope.
+The app's shared `lazy` utility keeps module loading independent of the first component instance. View and block imports use that utility, and the startup rule directs callers to it.
 
 ## How it was found
 
-_not recorded_
+The PR body records successful form requests with no reported client error while the card remained blank.
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `apps/web/src/components/ui/components/ImperativeDialog.test.tsx`
-- `apps/web/src/features/channel/Call/discussion/browser-test/call-overlay.tsx`
-- `apps/web/src/features/email-view/components/EmailReader.test.tsx`
-- `apps/web/src/features/settings/computers/browser-test/main.tsx`
-- `apps/web/src/lib/analytics/posthog.test.tsx`
-- `apps/web/src/lib/core/component/LexicalMarkdown/component/decorator/DatabaseQuery.test.tsx`
-- `apps/web/src/lib/core/internal/BlockLoader.test.tsx`
-- `apps/web/src/lib/core/util/lazy.test.tsx`
-- `apps/web/src/lib/split-router/tests/solid.test.tsx`
-- `rules/ast-grep-tests/ts-no-solid-lazy-test.yml`
-- `rules/ast-grep-tests/tsx-no-solid-lazy-test.yml`
+`core/util/lazy.test.tsx` covers surviving readers after an early unmount. The `ts-no-solid-lazy` and `tsx-no-solid-lazy` ast-grep checks enforce the shared import.
 
 ## Prior art
 
-_not recorded_
+None found.

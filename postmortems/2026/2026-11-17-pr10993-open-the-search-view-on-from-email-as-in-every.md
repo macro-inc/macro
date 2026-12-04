@@ -14,7 +14,7 @@ paths:
   - "docs/agent-guide/email.md"
   - "docs/agent-guide/navigation.md"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(email): open the Search view on / from Email, as in every other view
@@ -23,15 +23,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Pressing `/` in Email could focus email search or close the open thread instead of opening global Search.
 
 ## Root cause
 
-_not recorded_
+`use-email-search-hotkeys` claimed Slash for email search even when the email list was hidden.
 
 ## Fix
 
-Email bound `/` to its own search field, and with a thread or a new email open it returned to the list first to focus that field, so in Email `/` did what Cmd/Ctrl+F does while everywhere else it opens the app's Search view. Email now binds only Cmd/Ctrl+F (unchanged: the list header's field while the list is on screen, the browser's find otherwise), and `/` reaches the sidebar's Search view in every Email state, with or without the reading pane or the wide search field; `/` typed in a field or composer still types a slash. The settings shortcut list and the Email and navigation guides no longer describe `/` as Email search.
+Email keeps Cmd/Ctrl+F for its local search and releases Slash to the global Search action. `Shortcuts.tsx` and the email guide reflect that binding.
 
 ## How it was found
 
@@ -39,10 +39,8 @@ _not recorded_
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `apps/web/src/features/email-view/use-email-search-hotkeys.test.tsx`
+`use-email-search-hotkeys.test.tsx` checks which shortcuts Email handles.
 
 ## Prior art
 
-_not recorded_
+- [#10740](https://github.com/macro-inc/macro/pull/10740): Made Slash reach email search while a thread or composer was open.

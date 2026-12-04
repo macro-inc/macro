@@ -7,7 +7,7 @@ crates: []
 paths:
   - "js/app/packages/app/component/settings/Account.tsx"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(settings): use base theme for GitHub enable button
@@ -16,15 +16,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+The GitHub Enable button in Account settings used an accent color while the adjacent integration and notification controls used the base theme.
 
 ## Root cause
 
-_not recorded_
+The GitHub button in `settings/Account.tsx` explicitly used `theme="accent"`.
 
 ## Fix
 
-- Changed GitHub enable button theme from `accent` (orange) to `base` to match the styling of Email and Notifications enable/disable buttons in Settings
+Switch the Enable button to `theme="base"` in `Account`. This gives it the same button theme as those neighboring controls.
 
 ## How it was found
 
@@ -32,11 +32,8 @@ _not recorded_
 
 ## Prevention
 
-- [ ] Open Settings > Account tab
-- [ ] Verify GitHub "Enable" button matches the color of other buttons (Email Disable, Notifications Enable/Disable)
-
-🤖 Generated with [Claude Code](https://claude.com/claude-code)
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

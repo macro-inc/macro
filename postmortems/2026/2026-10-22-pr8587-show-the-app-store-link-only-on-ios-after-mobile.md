@@ -10,7 +10,7 @@ paths:
   - "apps/marketing/src/app/utils/utilMobileSignup.test.ts"
   - "apps/marketing/src/app/utils/utilMobileSignup.ts"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(marketing): show the App Store link only on iOS after mobile signup
@@ -19,23 +19,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Android users were shown an App Store link after submitting the mobile signup form.
 
 ## Root cause
 
-Meta ad traffic lands in a mobile browser and goes through the mobile email
-capture. The confirmation page (`/mobile-signup-sent`) offered every visitor a
-"Download our mobile app" link to the App Store. Android visitors were sent to
-an App Store page they can't use, and there is no production Android app.
+`RouteMobileSignupSent.tsx` rendered the download link regardless of platform.
 
 ## Fix
 
-- `utilMobileSignup.ts`: add `isIOS`, which matches iPhone/iPod/iPad and
-  touch-capable "Macintosh" (iPadOS Safari), with unit tests.
-- `RouteMobileSignupSent.tsx`: render the App Store pill only when `isIOS` is
-  true. Detection runs on mount, so the prerendered HTML omits the link.
-  Android and everyone else see only the check-your-email,
-  finish-on-desktop message. Conversion tracking is unchanged.
+`utilMobileSignup.ts` adds `isIOS`, including touch-capable iPadOS browsers identifying as Macintosh. The confirmation route checks it on mount and only shows the link on iOS.
 
 ## How it was found
 
@@ -43,10 +35,8 @@ _not recorded_
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `apps/marketing/src/app/utils/utilMobileSignup.test.ts`
+`apps/marketing/src/app/utils/utilMobileSignup.test.ts` covers iPhone, iPadOS, Android, and desktop detection.
 
 ## Prior art
 
-_not recorded_
+None found.

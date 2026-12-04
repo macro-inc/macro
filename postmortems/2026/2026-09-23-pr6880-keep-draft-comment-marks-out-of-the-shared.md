@@ -14,7 +14,7 @@ paths:
   - "apps/web/src/lib/core/component/LexicalMarkdown/utils.ts"
   - "packages/lexical-core/nodes/CommentNode.ts"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(md): keep draft comment marks out of the shared document
@@ -23,19 +23,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Leaving a document mid-comment could save the draft highlight, show it to collaborators, and include it in exports.
 
 ## Root cause
 
-_not recorded_
+Lexical draft `CommentNode` marks were synchronized like committed edits. Their removal depended on an effect in the original editor session.
 
 ## Fix
 
-Draft marks now exist only in the editor that created them, so no cleanup is needed.
-
-- **Outbound:** `loroSyncState` and the legacy DSS `cleanState` replace each draft mark with its content (`stripDraftCommentMarks` in `lexical-core`'s `CommentNode.ts`). Collaborators and storage only ever see the text. Posting a comment flips `isDraft` off, and the committed mark syncs as before.
-- **Inbound:** `$reconcileLexicalState` diffs the local tree against the shared state by node id, so it has to see the same structure on both sides. It lifts the local draft out of the live tree (`$liftDraftCommentMarks`), reconciles the stripped old and new states, then wraps the draft's surviving content again (`$restoreDraftCommentMarks`). The original mark node is reused, so the open composer keeps its anchor through remote edits. A draft whose text a peer deleted is dropped. If a peer's edit leaves the text in separate pieces, each piece gets its own mark.
-- **Existing documents:** drafts already stored in the shared state are stripped when the editor loads, and on every inbound update. Once the collab editor starts, if it stripped any and the user can edit or comment, it syncs immediately. The mirror diffs the full state, so the next sync after that removes them from Loro, and every copy loses them. `initializeEditorWithState` strips them too, for non-collab surfaces.
+`packages/lexical-core/nodes/CommentNode.ts` provides helpers to strip draft wrappers without losing text. `CollabProvider.tsx`, `collaboration/reconcile.ts`, and `utils.ts` strip shared drafts, preserve the current editor's draft locally during reconciliation, and still sync committed marks.
 
 ## How it was found
 
@@ -43,10 +39,8 @@ _not recorded_
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `apps/web/src/features/block-md/comments/draftCommentMarkSync.test.ts`
+`apps/web/src/features/block-md/comments/draftCommentMarkSync.test.ts` adds regression coverage for draft mark handling.
 
 ## Prior art
 
-_not recorded_
+- [#4736](https://github.com/macro-inc/macro/pull/4736): The PR body identifies this as the point after which the old draft cleanup had no callers.

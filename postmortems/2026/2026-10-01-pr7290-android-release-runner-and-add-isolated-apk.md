@@ -8,7 +8,7 @@ paths:
   - ".github/workflows/release-production.yml"
   - "docs/ANDROID_DEVELOPMENT.md"
 severity: internal
-source: backfilled
+source: enriched
 ---
 
 # Fix Android release runner and add isolated APK recovery
@@ -17,38 +17,24 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+The production Android job failed before building the APK, and the hosted runner lost communication during cleanup.
 
 ## Root cause
 
-_not recorded_
+The pinned Tauri CLI rejected the APK arguments. The release workflow also ran Nix cache-volume teardown even though the hosted VM did not have a separate cache mount.
 
 ## Fix
 
-The first production Android job failed before building the app because the Nix-pinned Tauri CLI rejected `--apk true --aab false`. Its cleanup then invoked the cache-volume teardown action on a GitHub-hosted VM; the runner lost communication and its logs were unavailable.
-
-This removes cache-volume teardown from the ephemeral Android runner, preserves build logs on failure, selects APK-only arguments for the installed Tauri CLI, and disables the inherited development sccache wrapper (which failed to start on the recovery runner).
-
-The production workflow also gains an Android-only manual recovery mode for existing published releases. It checks out the selected release tag, skips all web/backend deployment jobs, and defaults to keeping the verified APK as an Actions artifact. Explicit `publish_android=true` attaches the APK and checksum to that existing release. Normal release-triggered publication still waits for successful production deployment.
-
-Validation:
-
-- actionlint, Bash syntax checks, `just check`, and `git diff --check` passed.
-- Exercised the actual workflow build command with both Tauri APK flag formats and confirmed nested Bash does not restore the disabled compiler wrapper.
-- Live recovery run confirmed web/backend jobs are skipped, the hosted runner completes normally, and build logs are preserved.
-- The complete [Android recovery build](https://github.com/macro-inc/macro/actions/runs/36886562261) passed in 21m54s against the original `v2026.9.30.0` source tag. APK signature/certificate, package/version, ARM64 ABI, release mode, and alignment checks all passed; signing cleanup and runner finalization succeeded.
-- Downloaded the resulting APK and independently verified its SHA-256 checksum and signature with the Android SDK.
-
-The verified [APK](https://github.com/macro-inc/macro/releases/download/v2026.9.30.0/macro-v2026.9.30.0-android-arm64.apk) and checksum are attached to the existing `v2026.9.30.0` release. GitHub's published APK digest matches the independently checked local checksum. No production services were redeployed. Physical-device qualification has not been performed.
+`release-production.yml` selects APK-only arguments supported by the installed CLI, disables the inherited cache compiler wrapper, and preserves build logs. It removes cache teardown from the hosted runner and adds Android-only recovery for a published release tag.
 
 ## How it was found
 
-_not recorded_
+The first production Android job reported the CLI argument error before losing the runner.
 
 ## Prevention
 
-_not recorded_
+The workflow adds a build-log artifact step that runs even on failure in `.github/workflows/release-production.yml`.
 
 ## Prior art
 
-_not recorded_
+None found.

@@ -9,7 +9,7 @@ paths:
   - "services/authentication_service/src/api/login/sso.rs"
   - "services/authentication_service/src/api/login/sso/tests.rs"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(auth): add original_url allowlist
@@ -22,11 +22,11 @@ _not recorded_
 
 ## Root cause
 
-_not recorded_
+The SSO login handler did not enforce a destination allowlist for the optional return URL.
 
 ## Fix
 
-_not recorded_
+Add `is_allowed_original_url` in `services/authentication_service/src/api/login/sso.rs`. Validate the return destination against approved scheme and host combinations.
 
 ## How it was found
 
@@ -34,10 +34,8 @@ _not recorded_
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `services/authentication_service/src/api/login/sso/tests.rs`
+Add allowlist coverage in `services/authentication_service/src/api/login/sso/tests.rs`.
 
 ## Prior art
 
-_not recorded_
+None found.

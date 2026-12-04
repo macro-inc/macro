@@ -22,7 +22,7 @@ paths:
   - "apps/web/src/features/calendar/events/useOpenEventComposer.ts"
   - "apps/web/src/index.css"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(ui): confirmation and delete dialog ui
@@ -31,19 +31,20 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Calendar events could be deleted without confirmation, and the event composer could
+close without a prompt.
 
 ## Root cause
 
-_not recorded_
+The calendar popover used the standard close path without a close-request callback, and
+calendar delete actions lacked a shared confirmation dialog.
 
 ## Fix
 
-- Updates the ui for the `ConfirmDialog`
-- Adds a new generic `DeleteDialog` component to unify rendering of all delete confirmation actions with support for a confirmation phrase
-- Adds onClose callback support for popover splits
-- Adds confirm before deleting events and before closing the event composer
-- Updates the styling for the danger variant of `Button`
+`apps/web/src/components/app/split-layout/layoutManager.ts` lets a popover handle a
+close request and call an idempotent completion callback. The calendar uses confirmation
+before deleting or closing the composer. `apps/web/src/components/ui/components/`
+updates `ConfirmDialog` and adds a shared `DeleteDialog` with optional phrase matching.
 
 ## How it was found
 
@@ -51,10 +52,9 @@ _not recorded_
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `apps/web/src/components/app/split-layout/tests/layoutManager.test.ts`
+`apps/web/src/components/app/split-layout/tests/layoutManager.test.ts` adds coverage for
+the popover close callback.
 
 ## Prior art
 
-_not recorded_
+None found.

@@ -10,7 +10,7 @@ paths:
   - "apps/web/src/features/channel/Channel/tests/message-grouping-meta.test.ts"
   - "docs/AGENT_GUIDE/channels.md"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(channels): prevent consecutive message layout flash
@@ -19,28 +19,29 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+A consecutive channel message or thread reply could briefly show its own header and
+avatar, then collapse into the previous message after acknowledgment.
 
 ## Root cause
 
-_not recorded_
+`shouldGroupWithPreviousMessage` compared absent sender attribution directly, treating
+optimistic `undefined` and confirmed `null` as different senders for grouping.
 
 ## Fix
 
-Normalize absent sender attribution so consecutive messages and thread replies render grouped immediately, without expanding and collapsing on acknowledgement. Preserve separate headers for bot messages triggered by different users.
-
-Validation: 24 tests, TypeScript, and `just check` pass. An isolated Chromium fixture reproduced the layout jump before the fix and confirmed stable row heights afterward.
+`apps/web/src/features/channel/Channel/message-grouping-meta.ts` normalizes both absent
+values to null before comparison. Distinct bot trigger users still get separate headers.
 
 ## How it was found
 
-_not recorded_
+An isolated Chromium fixture reproduced a row-height jump before the fix.
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `apps/web/src/features/channel/Channel/tests/message-grouping-meta.test.ts`
+`apps/web/src/features/channel/Channel/tests/message-grouping-meta.test.ts` tests both
+orders of null and undefined attribution and keeps coverage for distinct bot
+attribution.
 
 ## Prior art
 
-_not recorded_
+None found.

@@ -16,7 +16,7 @@ paths:
   - "docs/agent-guide/navigation.md"
   - "docs/agent-guide/search.md"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(command): find teammates before their first direct message
@@ -25,19 +25,19 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Typed Command-K searches could miss teammates who had neither an existing DM nor a CRM
+contact.
 
 ## Root cause
 
-Cmd-K excluded teammates who had no existing DM unless a CRM contact happened to resolve to them. Searching for Gabriel from a teammate's account could show only CRM contacts even though both users belonged to the same team.
+The command search assembled people from conversation and CRM matches without including
+known teammates independently.
 
 ## Fix
 
-- Include known Macro users in typed **All** and **People** searches, independently of CRM. Mobile dock name search shares the same behavior.
-- Resolve a person to their existing one-to-one DM and deduplicate the result while preserving name, email, and CRM alias matches. Keep group DMs separate and exclude the viewer.
-- Preserve empty-query recency lists and category filtering, and document the discovery rules.
-
-Desktop and mobile captures use a test-only person with no DM or CRM record. Selecting the row invoked the expected DM action; the write was intercepted.
+`apps/web/src/features/command/queries/entity-search.ts` includes known users in typed
+All and People searches. `contact-items.ts` resolves a person to an existing one-to-one
+DM, deduplicates results, and keeps name, email, and alias matches.
 
 ## How it was found
 
@@ -45,11 +45,9 @@ _not recorded_
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `apps/web/src/features/command/useCommandItems.contacts.test.ts`
-- `apps/web/src/features/command/useCommandItems.test.ts`
+`apps/web/src/features/command/useCommandItems.contacts.test.ts` and
+`useCommandItems.test.ts` cover teammate discovery and merged results.
 
 ## Prior art
 
-_not recorded_
+None found.

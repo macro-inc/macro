@@ -9,7 +9,7 @@ paths:
   - "js/app/packages/block-email/component/MessageList.tsx"
   - "js/app/packages/block-email/component/compose/Compose.tsx"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(ui): text-selection
@@ -18,15 +18,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Text in inputs, editable areas, or document content could become unselectable.
 
 ## Root cause
 
-_not recorded_
+The universal `user-select` reset in `index.css` followed the text-selection exceptions and could override them.
 
 ## Fix
 
-_not recorded_
+`index.css` moves the text-selection rule below the reset and removes custom scrollbar styles. `MessageList.tsx` uses the shared scrollbar hiding class.
 
 ## How it was found
 
@@ -34,8 +34,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

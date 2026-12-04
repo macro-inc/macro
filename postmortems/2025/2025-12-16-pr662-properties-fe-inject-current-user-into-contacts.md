@@ -8,7 +8,7 @@ paths:
   - "js/app/packages/core/component/Properties/component/modal/shared/PropertyEntitySelector.tsx"
   - "js/app/packages/websocket/utils/until-event.ts"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix [properties-fe] - inject current user into contacts list for entity property selection
@@ -17,15 +17,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Users could not select themselves in an entity property picker if their own user was absent from contacts.
 
 ## Root cause
 
-_not recorded_
+The user-only and mixed option lists in `PropertyEntitySelector` were both built directly from `contacts()`.
 
 ## Fix
 
-fix [properties-fe] - inject current user into contacts list for entity property selection
+Use the current user ID and display name to add the current user to the candidate list when missing. Build both option lists from the augmented contacts and retain existing entries when the user is already present.
 
 ## How it was found
 
@@ -33,8 +33,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

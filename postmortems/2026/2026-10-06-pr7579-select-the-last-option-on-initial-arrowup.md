@@ -11,7 +11,7 @@ paths:
   - "apps/web/src/features/block-database/components/option-picker.tsx"
   - "docs/AGENT_GUIDE/databases.md"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(databases): select the last option on initial ArrowUp
@@ -20,19 +20,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+The first ArrowUp in a database select picker highlighted the second-to-last option.
 
 ## Root cause
 
-_not recorded_
+`OptionPicker` included the initial active index of minus one in modular wraparound.
 
 ## Fix
 
-Opening a select picker and pressing ArrowUp highlighted the penultimate option because the unselected index (`-1`) was included in the wraparound calculation. Start the first upward move at the last option; subsequent navigation still wraps in both directions.
-
-Adds regressions with and without a current selection, a Chromium interaction that commits the last option with Enter, and the matching database interaction guide update.
-
-Validation: 44 focused Vitest tests and `just check` pass. The new Chromium browser regression passes after Vite is warm; a fresh dev-server start can exceed the harness's existing five-second grid-ready assertion.
+`option-picker.tsx` handles the first move explicitly, choosing the last item on Up and the first on Down. Once a row is active, navigation keeps wrapping.
 
 ## How it was found
 
@@ -40,11 +36,8 @@ _not recorded_
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `apps/web/src/features/block-database/browser-test/table.browser.e2e.ts`
-- `apps/web/src/features/block-database/components/option-picker.test.tsx`
+`apps/web/src/features/block-database/components/option-picker.test.tsx` covers opening with and without a selection. `apps/web/src/features/block-database/browser-test/table.browser.e2e.ts` checks ArrowUp and Enter commit the last option.
 
 ## Prior art
 
-_not recorded_
+None found.

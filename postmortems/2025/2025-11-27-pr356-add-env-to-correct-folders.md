@@ -33,7 +33,7 @@ paths:
   - "rust/cloud-storage/upload_extractor_lambda_trigger/.gitignore"
   - "rust/cloud-storage/worker_trigger/.gitignore"
 severity: ci
-source: backfilled
+source: enriched
 ---
 
 # fix(ci): add .env to correct folders
@@ -58,8 +58,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

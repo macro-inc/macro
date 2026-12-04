@@ -19,7 +19,7 @@ paths:
   - "apps/web/src/features/next-soup/soup-view/soup-view-context.tsx"
   - "docs/agent-guide/search.md"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(search): show loading, not No results, while an operator's names load
@@ -28,21 +28,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+An operator-only search could show No results while the named channel, tag, or inbox was still loading.
 
 ## Root cause
 
-An operator with no word (`in:#launch`, `tag:finance`, `inbox:ana@example.com`) lists through the Search view's own feed, using names the app has loaded: tags, the Quick Access channel and DM list, and mail accounts. While those were still loading, a name reached none of them. The operators then matched nothing, and the view said "No results" for a channel, tag or inbox that exists. On a fresh open the names load in a few seconds. On a slow network, a big account, or a channel list that retries, the wrong "No results" lasts longer.
+The operator resolver treated an unloaded lookup as a completed lookup with no matching name.
 
 ## Fix
 
-```
-lookup.pending(kind)          name reaches nothing     view
-───────────────────────────   ──────────────────────   ─────────────────────────────
-false (loaded)                matchesNothing           "No results" (unchanged)
-true  (tags/channels/inboxes) namesPending             feed not asked, shows loading,
-                                                       lists once the names arrive
-```
+`search-operator-filters.ts` reports when required names are pending. Embedded and mobile full-text search wait for those names before running the browse query and showing an empty state.
 
 ## How it was found
 
@@ -50,14 +44,8 @@ _not recorded_
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `apps/web/src/features/command/queries/mobile-full-text-search.test.ts`
-- `apps/web/src/features/next-soup/core/search-operator-filters.test.ts`
-- `apps/web/src/features/next-soup/queries/embedded-search.test.ts`
-- `apps/web/src/features/next-soup/soup-view/search-operator-lookup.test.ts`
-- `apps/web/src/features/next-soup/soup-view/soup-view-context.mount.test.tsx`
+`apps/web/src/features/next-soup/core/search-operator-filters.test.ts` and the mobile and embedded search tests cover pending name lookups.
 
 ## Prior art
 
-_not recorded_
+None found.

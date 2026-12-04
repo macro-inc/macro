@@ -12,7 +12,7 @@ paths:
   - "apps/web/src/features/channel/Channel/ThreadList.tsx"
   - "docs/AGENT_GUIDE/ai-chat.md"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(agents): chat direction
@@ -21,15 +21,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Short agent transcripts sat at the bottom above the composer. The attachment control also moved away from the editor when the composer expanded.
 
 ## Root cause
 
-_not recorded_
+The shared `ThreadList` always added a bottom-alignment offset to short lists. `ChatComposer.tsx` rendered the attachment button with the remaining controls.
 
 ## Fix
 
-_not recorded_
+Add a `shortListAlign` option and use start alignment with 16 pixels of top padding in `Transcript.tsx`. Place the attachment button beside the editor in both composer layouts.
 
 ## How it was found
 
@@ -37,10 +37,8 @@ _not recorded_
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `apps/web/src/features/block-agent/component/Transcript.test.tsx`
+`block-agent/component/Transcript.test.tsx` asserts top alignment with mobile insets and the new header padding.
 
 ## Prior art
 
-_not recorded_
+None found.

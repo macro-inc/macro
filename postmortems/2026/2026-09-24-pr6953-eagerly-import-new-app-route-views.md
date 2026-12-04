@@ -13,7 +13,7 @@ paths:
   - "apps/web/src/features/inbox-view/route.tsx"
   - "apps/web/src/features/tasks-view/route.tsx"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(web): eagerly import new app route views
@@ -30,7 +30,7 @@ _not recorded_
 
 ## Fix
 
-_not recorded_
+The Inbox, Channels, Drive, Email, and Tasks `route.tsx` modules switch their route views from lazy imports to static imports. The route isolation assertion is scoped to the views that still load lazily.
 
 ## How it was found
 
@@ -38,10 +38,8 @@ _not recorded_
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `apps/web/src/components/app/split-layout/tests/app-route-isolation.test.ts`
+`apps/web/src/components/app/split-layout/tests/app-route-isolation.test.ts` updates the mock modules and assertion for the remaining lazy route imports.
 
 ## Prior art
 
-_not recorded_
+None found.

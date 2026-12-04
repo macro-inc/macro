@@ -12,7 +12,7 @@ paths:
   - "crates/call/src/inbound/axum_router/test.rs"
   - "packages/sdk/src/entities/calls/call-record.ts"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(call): leave presigned recording URLs out of a program's call record
@@ -21,21 +21,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Programmatic call record reads could receive portable recording credentials.
 
 ## Root cause
 
-`GET /call/record/{id}` returns presigned recording and preview URLs. Each is a bearer secret until it expires. A code-mode program could read one and hand it to anyone, outside Macro's access checks.
+The call record response included presigned recording fields for program callers as well as people.
 
 ## Fix
 
-- For a program, the record comes back without `recordingUrl` and `recordingPreviewUrl`. A program here means a credential signed for an agent or a routine run, or a request with the code-mode header (`macro_authorization::is_program_run`). A person's response is unchanged.
-- A program still reads the recording, through `CallRecord.recording.bytes()` (the Macro-hosted `GET /call/record/{id}/recording`), which checks access on every request.
-- The SDK field docs and the crate's `AGENTS.md` say so.
-
-Red/green: `a_program_reads_a_call_record_without_presigned_urls` failed against a pass-through stub, because the program kept the URLs. It passes now, and a person keeps them.
-
-The test covers the function the handler calls. A router-level test was not possible with this crate's test setup: the call-access extractor needs a real entity-access store, so it returns 500 here.
+Omit the recording and preview URLs for program calls in `crates/call/src/inbound/axum_router.rs`. Use the access-checked recording read for program playback.
 
 ## How it was found
 
@@ -43,8 +37,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+Add `a_program_reads_a_call_record_without_presigned_urls` in `crates/call/src/inbound/axum_router/test.rs`.
 
 ## Prior art
 
-_not recorded_
+- [#10987](https://github.com/macro-inc/macro/pull/10987): Restricted another form of call credential for program callers.

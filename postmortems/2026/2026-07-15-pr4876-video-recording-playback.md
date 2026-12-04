@@ -9,7 +9,7 @@ paths:
   - "apps/web/src/features/block-call/component/CallRecording/CallRecordingVideo.test.tsx"
   - "apps/web/src/features/block-call/component/CallRecording/CallRecordingVideo.tsx"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix: video recording playback
@@ -22,14 +22,11 @@ _not recorded_
 
 ## Root cause
 
-_not recorded_
+`CallRecordingVideo` did not explicitly preload metadata or call `load()` on mount.
 
 ## Fix
 
-- Set preload="metadata".
- - Explicitly call video.load() when the component mounts.
- - Preserve the external video ref callback.
- - Keep crossorigin="anonymous".
+Add `preload="metadata"` and call `load()` on the stored video element in `CallRecordingVideo.tsx`. Continue forwarding the element to the caller's ref callback.
 
 ## How it was found
 
@@ -37,10 +34,8 @@ _not recorded_
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `apps/web/src/features/block-call/component/CallRecording/CallRecordingVideo.test.tsx`
+`CallRecordingVideo.test.tsx` checks that `load()` runs once and that `preload` is `metadata`.
 
 ## Prior art
 
-_not recorded_
+- [#4869](https://github.com/macro-inc/macro/pull/4869): updated the call recording video view used by this playback fix.

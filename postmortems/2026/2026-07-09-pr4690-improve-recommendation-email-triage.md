@@ -8,7 +8,7 @@ paths:
   - "js/app/packages/queries/ai/homeRecommendations.ts"
   - "js/app/packages/queries/ai/tests/homeRecommendations.test.ts"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(home): improve recommendation email triage
@@ -17,17 +17,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Home recommendations could surface email threads that needed no follow-up.
 
 ## Root cause
 
-_not recorded_
+The recommendation schema and prompt in `homeRecommendations.ts` allowed email candidates from the list without requiring inspection of the latest message body.
 
 ## Fix
 
-Prioritizes direct-to-user emails and requires the recommendation agent to inspect the latest message before surfacing an email, filtering out threads that need no follow-up.
-
-Macro task: cBSi2obpeTeEmwzAxJVzS
+The prompt prioritizes actionable mail sent directly to the user and requires fetching and reading the latest message. The output schema ties the suggested action, source, and reason to that message.
 
 ## How it was found
 
@@ -35,10 +33,8 @@ _not recorded_
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `js/app/packages/queries/ai/tests/homeRecommendations.test.ts`
+`js/app/packages/queries/ai/tests/homeRecommendations.test.ts` checks that the prompt requires `GetThread` and the latest body and that the schema grounds email output in the inspected message.
 
 ## Prior art
 
-_not recorded_
+None found.

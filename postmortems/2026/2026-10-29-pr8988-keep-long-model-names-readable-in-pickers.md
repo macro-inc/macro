@@ -13,7 +13,7 @@ paths:
   - "apps/web/src/lib/core/component/AI/component/input/ModelCatalogPicker.tsx"
   - "docs/agent-guide/ai-chat.md"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(agents): keep long model names readable in pickers
@@ -22,30 +22,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Long model names clipped in agent model pickers and effort submenus.
 
 ## Root cause
 
-Long model names were clipped in agent picker menus: the current Nemotron label needed 217px but its search-result label had 145px available.
-
-MACRO-01a08bf6-fa65-7729-a62c-9343be5cbec9
+`AgentModelMenuItem.tsx` constrained rows to a fixed height and truncated the label. The touch picker also truncated model names.
 
 ## Fix
 
-- Let ordinary model rows and effort submenu rows grow and wrap, including unbroken runtime names, configurable effort names, and the submenu's Use action.
-- Wrap the same labels in touch sheets and cap the desktop agent trigger at 18rem or its available width, even when caller styles supply another max-width.
-- Preserve existing native full-name title tooltips and compact session trigger sizes. Keep menus within their viewport caps; wrapping avoids overlapping neighboring splits.
-- Document the behavior and browser verification in the web agent guide and AI chat guide.
-
-The browser proof uses the real picker components with a sample runtime catalog, without creating hosted data. Interactive proof: https://wolf-macro-google:3109/. App preview against hosted dev: https://wolf-macro-google:3108/app/.
-
-| Before | After |
-| --- | --- |
-|  |  |
-
-[Touch sheet screenshot](https://raw.githubusercontent.com/macro-inc/macro/pr-assets/8988/verified-phone.png) · [Dark mode screenshot](https://raw.githubusercontent.com/macro-inc/macro/pr-assets/8988/after-dark-desktop.png)
-
-[Effort label before](https://raw.githubusercontent.com/macro-inc/macro/pr-assets/8988/effort-before.png) · [Effort label after](https://raw.githubusercontent.com/macro-inc/macro/pr-assets/8988/effort-after.png)
+Desktop catalog rows and the touch picker allow long labels to wrap, including unbroken strings. `AgentPicker.tsx` caps the desktop trigger's width and retains the full-name tooltip.
 
 ## How it was found
 
@@ -53,8 +38,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+`apps/web/AGENTS.md` records the picker layout rule for wrapped labels and bounded triggers.
 
 ## Prior art
 
-_not recorded_
+- [#8865](https://github.com/macro-inc/macro/pull/8865): restored the shared model selector whose labels are adjusted here.

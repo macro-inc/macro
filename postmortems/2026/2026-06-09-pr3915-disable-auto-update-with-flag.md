@@ -9,7 +9,7 @@ paths:
   - "js/app/tauri/src-tauri/Cargo.toml"
   - "js/app/tauri/src-tauri/src/lib.rs"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(ios): disable auto-update with flag
@@ -18,15 +18,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+iOS builds with automatic updates disabled could still restore a cached bundle or start an automatic update check.
 
 ## Root cause
 
-_not recorded_
+The bundle updater plugin's startup path lacked an auto-update switch, and the resume logic still scheduled a check for builds without the feature.
 
 ## Fix
 
-_not recorded_
+Configure `MacroBundleUpdaterPlugin` with the `auto_apply_update` feature state and skip automatic startup work when disabled. Remove the disabled-build resume check while retaining explicit update commands.
 
 ## How it was found
 
@@ -34,8 +34,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+- [#3714](https://github.com/macro-inc/macro/pull/3714): Earlier bundle updater changes in the same plugin and app initialization.

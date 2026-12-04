@@ -7,7 +7,7 @@ crates: []
 paths:
   - "js/app/scripts/generate-api-schema.ts"
 severity: ci
-source: backfilled
+source: enriched
 ---
 
 # fix(ci): Max concurrent typegen
@@ -16,7 +16,7 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+The CI API type generation job could get stuck.
 
 ## Root cause
 
@@ -24,7 +24,7 @@ _not recorded_
 
 ## Fix
 
-Building too many services at once was causing CI to get stuck (I think). Going to try this to see if it fixes
+`buildOpenApiBinaries` in `generate-api-schema.ts` builds sequential batches of up to six service crates in check mode. It includes the extra cognition models binary in the batch for that service.
 
 ## How it was found
 
@@ -32,8 +32,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

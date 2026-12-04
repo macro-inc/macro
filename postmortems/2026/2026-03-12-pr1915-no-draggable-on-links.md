@@ -7,7 +7,7 @@ crates: []
 paths:
   - "js/app/packages/app/component/app-sidebar/sidebar.tsx"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(sidebar): no draggable on links
@@ -16,15 +16,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Sidebar links could start a native link drag.
 
 ## Root cause
 
-_not recorded_
+The link in `app/component/app-sidebar/sidebar.tsx` left the browser's default draggable behavior enabled.
 
 ## Fix
 
-_not recorded_
+The sidebar sets `draggable={false}` on the link. This disables native drag initiation on that element.
 
 ## How it was found
 
@@ -32,8 +32,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

@@ -10,7 +10,7 @@ paths:
   - "apps/web/src/lib/queries/soup/transform-utils.ts"
   - "docs/AGENT_GUIDE/surfaces.md"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(calendar): group Home reminders by delivery time
@@ -19,32 +19,24 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+An old calendar reminder could appear in Home's Last hour group after a recent metadata sync.
 
 ## Root cause
 
-_not recorded_
+With server notification sorting off, GraphQL omitted `notified_at`, so the transformer fell back to the event's more recent metadata timestamp.
 
 ## Fix
 
-A calendar reminder delivered on Friday can appear under “Last hour” in Home after a later calendar sync updates the event metadata. With notification-based server sorting disabled, GraphQL pages omit `notified_at`, so Home falls back to the recent metadata timestamp.
-
-For calendar events without an explicit server notification timestamp, derive the timestamp from the latest undeleted reminder delivery or the REST reminder-delivery field. Explicit server timestamps, newer live notifications, and own-activity ordering retain precedence.
-
-Reproduced on main 303d1c0 with a synthetic Friday event and a recent metadata sync, GraphQL/cache enabled, and notification sorting disabled. Before: Last hour. After: Last 7 days, with the same Friday date verified in the event details.
-
-Validation: 40 affected tests pass, including six new cases (three failed before the fix), full web TypeScript check, `just check`, and recorded Chrome before/after validation. Clips are supplied in the local review bundle at the user's request; no video files are committed.
+Derive a fallback from the latest undeleted reminder delivery or the REST reminder-delivery field in `transform-utils.ts`. Preserve explicit notification timestamps and the existing precedence for newer live notifications and own activity.
 
 ## How it was found
 
-_not recorded_
+The PR body records a reproduction using an older synthetic reminder and a recent metadata sync.
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `apps/web/src/lib/queries/soup/calendar-entity.test.ts`
+`calendar-entity.test.ts` covers reminder timestamp derivation and ordering precedence.
 
 ## Prior art
 
-_not recorded_
+None found.

@@ -7,7 +7,7 @@ crates: []
 paths:
   - "js/app/packages/core/component/AI/component/input/Attachment.tsx"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix: chat attachment mentions losing focus
@@ -16,15 +16,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Adding a mention as a chat attachment could make the input lose focus.
 
 ## Root cause
 
-_not recorded_
+The attachment in `core/component/AI/component/input/Attachment.tsx` could suspend while loading preview data, with no Suspense boundary at the item level.
 
 ## Fix
 
-suspense
+Wrap each `ChatAttachment` in `Suspense` inside `AttachmentList`. Rework the attachment preview lookup and use `itemToBlockName` for its entity.
 
 ## How it was found
 
@@ -32,8 +32,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

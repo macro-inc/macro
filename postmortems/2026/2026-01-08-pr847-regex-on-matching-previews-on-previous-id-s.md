@@ -7,7 +7,7 @@ crates: []
 paths:
   - "js/app/scripts/preview/get-or-create-id.ts"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(infra): regex on matching previews on previous id's
@@ -16,15 +16,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+The preview script could extract an invalid existing preview ID from a PR comment.
 
 ## Root cause
 
-_not recorded_
+The capture in `getExistingPreviewId` in `js/app/scripts/preview/get-or-create-id.ts` accepted arbitrary text before the preview domain suffix.
 
 ## Fix
 
-_not recorded_
+Limit the capture to lowercase letters, numbers, and hyphens. The matcher now extracts a single preview hostname label.
 
 ## How it was found
 
@@ -32,8 +32,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

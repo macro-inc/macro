@@ -9,7 +9,7 @@ paths:
   - "apps/web/src/lib/service-clients/service-connection/websocket.test.ts"
   - "apps/web/src/lib/service-clients/service-connection/websocket.ts"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(desktop): keep retrying the connection gateway socket after long outages
@@ -18,25 +18,24 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+The connection gateway WebSocket stopped reconnecting after an outage of about two minutes.
 
 ## Root cause
 
-Fixes Desktop Factory issue df-46: Connection-gateway websocket stops reconnecting after an API outage longer than ~2 minutes
+In `service-connection/websocket.ts`, the linear backoff ended after 20 retries.
 
 ## Fix
 
-The gateway socket used `withMaxRetries(20)` with a linear backoff, so it stopped retrying after about 105 s and never reconnected once the API came back. This removes the retry limit and caps the backoff at 30 s, so the socket keeps retrying through long outages like the Soup socket does.
+Remove the retry count cap and limit the backoff delay to 30 seconds. The gateway continues attempting to reconnect through longer outages.
 
 ## How it was found
 
-_not recorded_
+A fake-timer test observed no new attempts after the simulated API returned.
 
 ## Prevention
 
-- **Run after the fix (passes):** `/home/eric/state/factories/desktop-factory/log/fixes/df-46/evidence/after-unit-test.log`: the same test passes; the socket retries through the outage and is open again within 90 s of the API returning.
-- **Checks:** `just check`, `bun type-check` (apps/web), `bunx vitest run --project service-clients` (744 tests pass)
+Add the long-outage recovery case in `lib/service-clients/service-connection/websocket.test.ts`.
 
 ## Prior art
 
-_not recorded_
+None found.

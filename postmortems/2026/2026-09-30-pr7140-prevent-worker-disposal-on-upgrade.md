@@ -75,7 +75,7 @@ paths:
   - "crates/client/turso-opfs/src/browser.rs"
   - "crates/client/turso-opfs/src/browser/test.rs"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(cache-core): prevent worker disposal on upgrade
@@ -84,15 +84,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+An app upgrade could disrupt the active GraphQL cache worker when two builds targeted the same local database.
 
 ## Root cause
 
-_not recorded_
+Different builds could start distinct SharedWorker coordinators for one database, while the prior protocol went directly from asset readiness to the database open grant.
 
 ## Fix
 
-_not recorded_
+The cache worker protocol introduces a separate owner-lock phase and a takeover path for a newer build. Quick Access can fall back when the cache host retires, and `CallContext.tsx` holds automatic reload during a call.
 
 ## How it was found
 
@@ -100,29 +100,8 @@ _not recorded_
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `apps/web/src/lib/core/util/reloadForNewerBuild.test.ts`
-- `apps/web/src/lib/graphql-cache/exchange/inspection.test.ts`
-- `apps/web/src/lib/graphql-cache/exchange/normalized-cache-exchange.test.ts`
-- `apps/web/src/lib/graphql-cache/host/retirable-host.test.ts`
-- `apps/web/src/lib/graphql-cache/host/worker-host.integration.test.ts`
-- `apps/web/src/lib/graphql-cache/host/worker-host.test.ts`
-- `apps/web/src/lib/graphql-cache/worker/browser-test/coordinator.browser.e2e.ts`
-- `apps/web/src/lib/graphql-cache/worker/browser-test/fake-cache.engine-worker.ts`
-- `apps/web/src/lib/graphql-cache/worker/browser-test/production-browser-wire.ts`
-- `apps/web/src/lib/graphql-cache/worker/browser-test/production-busy-harness.ts`
-- `apps/web/src/lib/graphql-cache/worker/browser-test/production-busy.html`
-- `apps/web/src/lib/graphql-cache/worker/browser-test/production-cache.engine-worker.ts`
-- `apps/web/src/lib/graphql-cache/worker/browser-test/production-cache.file-holder-worker.ts`
-- `apps/web/src/lib/graphql-cache/worker/browser-test/production-harness.ts`
-- `apps/web/src/lib/graphql-cache/worker/browser-test/production-tab.ts`
-- `apps/web/src/lib/graphql-cache/worker/browser-test/production-takeover-harness.ts`
-- `apps/web/src/lib/graphql-cache/worker/browser-test/production-takeover.html`
-- `apps/web/src/lib/graphql-cache/worker/browser-test/vite.config.ts`
-- `apps/web/src/lib/graphql-cache/worker/cache-coordinator-runtime.test.ts`
-- `apps/web/src/lib/graphql-cache/worker/cache-engine-runtime.test.ts`
+`apps/web/src/lib/graphql-cache/worker/coordinator-takeover.test.ts` and `worker/browser-test/coordinator.browser.e2e.ts` add takeover coverage. `apps/web/src/lib/core/util/reloadForNewerBuild.test.ts` adds reload coverage.
 
 ## Prior art
 
-_not recorded_
+- [#6694](https://github.com/macro-inc/macro/pull/6694): Earlier change to check the cache owner lock before recovery.

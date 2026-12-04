@@ -14,7 +14,7 @@ paths:
   - "tooling/xtask/crates/xtask_workflows/src/workflows/scripts/build_appimage.sh"
   - "tooling/xtask/crates/xtask_workflows/src/workflows/scripts/build_dmg.sh"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(desktop): include the PostHog key in Tauri release builds
@@ -23,15 +23,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Desktop release builds treated feature flags as off because their analytics client never initialized.
 
 ## Root cause
 
-_not recorded_
+`initializePosthog` returned early without a project key, and the Nix frontend derivation did not receive the environment setting at build time.
 
 ## Fix
 
-_not recorded_
+Pass the analytics setting to the frontend derivation in `nix/tauri-desktop.nix` and through the desktop release workflows. Enable impure evaluation for the AppImage to read that setting.
 
 ## How it was found
 
@@ -39,10 +39,8 @@ _not recorded_
 
 ## Prevention
 
-- `nix eval --impure` of the frontend derivation with a sentinel key: `"VITE_POSTHOG_API_KEY":"phc_test_sentinel"` lands in the derivation env, and the drv hash differs from the unset build. `.#tauri-desktop-appimage` evaluates clean.
-- `just check` passes; `cargo clippy -p xtask_workflows` clean; `cargo x workflows` is drift-free.
-- **Not** run locally: a full AppImage/DMG build — from-source wasm + Rust + Vite doesn't fit on this machine's disk. The fix takes effect on the next tagged desktop build, where the new guards will fail the build rather than ship flags-off.
+The desktop release workflow checks that the build-time key variable is set.
 
 ## Prior art
 
-_not recorded_
+None found.

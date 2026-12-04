@@ -11,7 +11,7 @@ paths:
   - "apps/web/src/features/notifications/notification-source.ts"
   - "apps/web/src/lib/queries/notification/user-notifications.ts"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(notifications): stop stale fetches clobbering channel mark-read
@@ -20,26 +20,24 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+The unread channel widget could stay unread after a message was marked read. A websocket notification could also disappear during a refetch.
 
 ## Root cause
 
-_not recorded_
+A stale refetch or page append could overwrite optimistic `viewed_at` or omit an unconfirmed websocket insert. `MarkMessageNotifications` marked only once per mount.
 
 ## Fix
 
-Fixes the stuck unread widget by enforcing invariants at merge time instead of suppressing fetches. Seen is monotone (no unsee API), so a `seenOverrides` map (twin of the existing `doneOverrides`) overlays client-asserted `viewed_at` over whatever the cache says — a stale refetch snapshot or a `fetchNextPage` append committing pre-write pages can land freely without regressing unread surfaces, and overrides retire once the cache confirms seen at a quiet moment. Unconfirmed websocket inserts are re-prepended after fetch commits so a snapshot that predates them can't silently drop the row. With both invariants in place, all fetch cancellation around mark mutations is removed: refetches always run to completion, so marking never costs freshness. Also un-latches `MarkMessageNotifications` (signal-gated bounded retry), gates unread surfaces on data presence instead of `isSuccess`, and skips empty bulk marks.
-
-Verified in dev against real races: a throttled mark racing a full 16-page refetch (refetch completes, widget never regresses, second refetch converges and prunes), a synthetic WS insert mid-refetch surviving two commits, a mark fired when 1/16 crawl pages had loaded with the crawl finishing uninterrupted, mark-API failure rolling back truthfully with bounded retries, and two-tab convergence through server truth.
+The notification merge path overlays client-seen timestamps until confirmed and preserves unconfirmed websocket rows across fetch commits. `MarkMessageNotifications.tsx` replaces its one-shot latch with bounded retry, and marking no longer cancels fetches.
 
 ## How it was found
 
-_not recorded_
+Development checks exercised throttled marks and refetches, websocket inserts during a refetch, mark failures, and two-tab convergence.
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

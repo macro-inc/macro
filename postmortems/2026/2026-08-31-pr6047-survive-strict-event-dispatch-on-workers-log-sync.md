@@ -8,7 +8,7 @@ crates:
 paths:
   - "packages/collaboration/src/websocket/core/websocket.ts"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(collaboration): survive strict-Event dispatch on Workers; log sync frame decode failures
@@ -17,33 +17,24 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+MCP and in-app AI document edits failed with a ten-second initial-sync timeout.
 
 ## Root cause
 
-_not recorded_
+`websocket.ts` copied browser event metadata into a new `MessageEvent`. A stricter worker runtime could throw during that copy and interrupt message dispatch.
 
 ## Fix
 
-One file: `packages/collaboration/src/websocket/core/websocket.ts`.
-
-- **Fix**: construct the re-dispatched `MessageEvent` with a data-only fallback when copying `origin`/`lastEventId`/`source` throws. Consumers only read `data`.
-- **Log**: when an incoming frame fails to deserialize, emit a clear error before rethrowing — frame shape (`ArrayBuffer of N bytes`), token-stripped socket path, and the exception. Previously that throw died inside the runtime's native dispatch with no trace, making an undecodable frame indistinguishable from a frame that never arrived.
-
-The instrumentation and snapshot-fallback commits from earlier revisions of this branch are fully reverted; diagnostics served their purpose during the investigation.
+The wrapper falls back to a data-only event when event metadata cannot be copied. Deserialization failures log the frame shape and a URL stripped of its query.
 
 ## How it was found
 
-_not recorded_
+Instrumented development requests showed the server sent the initial sync and an independent probe decoded the received frame.
 
 ## Prevention
 
-- Collaboration suite 228/228 (websocket transport tests included); ai-editing-worker suite 352/352; `tsc --noEmit` and biome clean in both packages.
-- **Local e2e, healthy path**: `POST /edit` against the local stack → HTTP 200 in 7.3s. Behavior unchanged.
-- **Local e2e, poisoned frame** (WS proxy XOR-corrupts the first server→client frame): still the expected 502 timeout, but the worker log now reads
-  `websocket: failed to deserialize incoming message (ArrayBuffer of 3740 bytes) from ws://…/document/<id>/connect: BebopRuntimeError: Unrecognized discriminator while decoding FromRemote`
-  — decode failures are no longer silent.
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

@@ -11,7 +11,7 @@ paths:
   - "crates/calendar_events/src/outbound/pg/test/organizer_calendar.rs"
   - "crates/macro_db_client/migrations/20261026184741_log_events_organized_by_a_writable_calendar.sql"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(calendar): make calendar caches refetch events a writable calendar organizes
@@ -20,17 +20,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Cached calendar events could still say only the organizer could edit, even when the inbox could write to the organizing calendar.
 
 ## Root cause
 
-_not recorded_
+GraphQL refresh used `calendarChanges` entries, so unchanged event rows kept previously cached permissions.
 
 ## Fix
 
-A data migration logs one `UpsertEvent` change per affected event on its inbox's link, so every cache refetches that event on its next sync. An event is affected when it isn't cancelled and its organizer is a writable calendar of an enabled account on the same inbox, other than the inbox's own address. That is the rule `owned_inboxes`' `writable_calendar_ids` feeds since #8830. Dev has 947 such events across 5 inboxes.
-
-It follows `20261024085050_delete_orphaned_calendar_event_grants.sql`: a `-- no-transaction` file with a single `DO` block. One read collects the events. Each batch of 1000 then commits on its own: it bumps each link's counter once and appends that link's rows. It takes the counter locks in link order, as `ChangeLogBatch::commit` does, so it can't deadlock with calendar writes, and no lock outlives a batch.
+Add `20261026184741_log_events_organized_by_a_writable_calendar.sql` to log upserts for affected events. The cache then refetches them with recomputed capabilities.
 
 ## How it was found
 
@@ -38,8 +36,8 @@ _not recorded_
 
 ## Prevention
 
-A pg test seeds four events: one organized by a writable secondary calendar, one by the inbox's address, one by a read-only shared calendar, and one by someone else. It runs the migration's SQL and checks that only the first is logged, with the counter advanced to match.
+Updated `calendar_events/src/outbound/pg/test/organizer_calendar.rs`.
 
 ## Prior art
 
-_not recorded_
+- [#8830](https://github.com/macro-inc/macro/pull/8830): Granted organizer capabilities for events on writable calendars.

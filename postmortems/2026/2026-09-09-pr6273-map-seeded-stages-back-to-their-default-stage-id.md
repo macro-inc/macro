@@ -30,7 +30,7 @@ paths:
   - "packages/sdk/generated/storage/types.gen.ts"
   - "packages/sdk/specs/storage.json"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(crm): map seeded stages back to their default stage id
@@ -39,28 +39,24 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Renaming a seeded CRM stage moved companies with legacy system-stage values to No stage.
 
 ## Root cause
 
-_not recorded_
+`useDealStages` mapped a legacy stage to a custom stage by label, so renaming the custom stage broke the match.
 
 ## Fix
 
-Renaming a seeded stage dropped every company not moved since Customize into No stage: they still hold the system Stage value, matched by label.
-
-Team settings now record which default each seeded stage came from. The frontend resolves through that map before falling back to labels. Deleting a seeded stage drops its entry; reset clears the map.
-
-Found testing #6244 on dev. Goes with #6270.
+Team CRM settings record which default stage each seeded stage originated from. `deal-stages.ts` resolves that mapping first and falls back to labels, while stage deletion and reset update the stored mapping.
 
 ## How it was found
 
-_not recorded_
+The failure was found while testing #6244 in development.
 
 ## Prevention
 
-_not recorded_
+`crates/crm/src/domain/stages/test.rs` and `crates/crm/src/outbound/companies_repo/test/team_settings.rs` add stage mapping and persistence coverage.
 
 ## Prior art
 
-_not recorded_
+- [#6244](https://github.com/macro-inc/macro/pull/6244): The related stage change under test when this was found.

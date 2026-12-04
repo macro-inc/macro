@@ -7,7 +7,7 @@ crates: []
 paths:
   - "js/app/packages/app/component/UnifiedListView.tsx"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix: unified list view set store function reactivity
@@ -16,15 +16,19 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Entity-type, file-type, and sender filter updates in the unified list were passed to the
+store in the wrong shape.
 
 ## Root cause
 
-_not recorded_
+`UnifiedListView` collected the setter arguments into a rest array, then passed that
+array as a single value at each selected view's filter path.
 
 ## Fix
 
-_not recorded_
+`js/app/packages/app/component/UnifiedListView.tsx` now spreads the original arguments
+after the filter path. This lets `setViewDataStore` apply its normal setter overloads to
+the selected view's filters.
 
 ## How it was found
 
@@ -32,8 +36,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

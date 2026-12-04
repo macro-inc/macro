@@ -9,7 +9,7 @@ paths:
   - "apps/web/src/components/view-shell/ViewShell.test.tsx"
   - "apps/web/src/components/view-shell/ViewShell.tsx"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(view-shell): start secondary splits without navigation
@@ -18,20 +18,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+A secondary split could open with the primary split's saved sidebar setting and change that preference.
 
 ## Root cause
 
-_not recorded_
+`ViewShell.Root` bound each split to the persisted navigation preference without checking split position.
 
 ## Fix
 
-- Added `handle.isFirst()` check to `SplitPanelContext` to distinguish primary from secondary splits
-- Modified `ViewShell.Root` to detect secondary splits using `untrack(panel.handle.isFirst)` and skip preference binding for them
-- Secondary splits now initialize with navigation collapsed (`createSignal(secondarySplit)`) instead of reading the saved preference
-- Updated JSDoc for `asidePreferenceKey` to clarify that only the first split uses the preference
-- Added test case verifying secondary splits open collapsed and don't affect the preference when reopened
-- Fixed type casting in existing test to use `as unknown as` for proper TypeScript handling
+`ViewShell.tsx` uses `handle.isFirst()` to apply the preference only to the primary split. Secondary splits start collapsed with local state.
 
 ## How it was found
 
@@ -39,10 +34,8 @@ _not recorded_
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `apps/web/src/components/view-shell/ViewShell.test.tsx`
+`apps/web/src/components/view-shell/ViewShell.test.tsx` checks that secondary splits open collapsed and leave the preference unchanged.
 
 ## Prior art
 
-_not recorded_
+None found.

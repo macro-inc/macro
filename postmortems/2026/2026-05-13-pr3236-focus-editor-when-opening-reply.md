@@ -7,7 +7,7 @@ crates: []
 paths:
   - "js/app/packages/block-email/component/BaseInput.tsx"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(email): focus editor when opening reply
@@ -16,17 +16,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+After clicking Reply or Reply All, users had to click inside the email body before typing.
 
 ## Root cause
 
-Reply and Reply-all set `form.setShouldFocusInput(true)` and rely on a `createEffect` in `BaseInput` to call `editor()?.focus()`. When the input was freshly mounting (the common case from `BottomReplyButtons` and inline message replies), that effect ran before `MarkdownTextarea` called `captureEditor`, so `editor()` was `undefined`, the focus call was a no-op, and the flag got consumed anyway.
-
-Forward worked because it had a dedicated handler in `setOnReplyTypeApplied`, which benefits from the replay mechanism in `createEmailFormState` (re-fires the callback on attach via `queueMicrotask`).
+`BaseInput.tsx` could consume `shouldFocusInput` before the newly mounted editor was captured, leaving the focus call with no target.
 
 ## Fix
 
-Clicking **Reply** or **Reply all** (from the bottom buttons or a per-message action bar) now puts the cursor straight into the email body, matching the behavior of **Forward** (which already lands focus in the To: field). Before this fix you had to click Reply, then click again inside the textarea to start typing.
+Handle Reply and Reply All in the reply-type callback and schedule focus after mount. Keep the existing desktop focus request pending until the editor is defined.
 
 ## How it was found
 
@@ -34,8 +32,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

@@ -13,7 +13,7 @@ paths:
   - "apps/web/tauri/src-tauri/src/lib.rs"
   - "apps/web/tauri/src-tauri/tauri.android.conf.json"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(desktop): let Pipedream Connect load in its iframe on macOS
@@ -22,37 +22,24 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+On macOS, clicking Connect for an agent tool could leave the app covered by an empty overlay until relaunch.
 
 ## Root cause
 
-Bug #11: on macOS desktop, clicking Connect on an agent tool (Agents → Connections) froze the app until it was relaunched. The only desktop user who tried, Antoine, hit it on all 4 attempts on Oct 15. PostHog showed a cold start 40 s to 14 min after each click, with no JS error. No Pipedream webhook arrived for him during that window. The same connects worked on web.
-
-The cause is the desktop navigation plugin:
-
-- wry 0.57 on macOS calls the navigation handler for every `decidePolicyForNavigationAction`, including iframe loads. Neither wry nor our tauri fork filters by frame.
-- `MacroNavigationPlugin` therefore saw Pipedream's Connect page (`https://pipedream.com/_static/connect.html`), which `connect-ui.ts` loads in a full-screen iframe. The page is not an allowlisted origin, so the plugin classified it as external: it cancelled the frame and opened the page in the system browser.
-- That left an empty full-screen iframe at `z-index: 2147483647` over the app, swallowing every click with no way to close it. Relaunching was the only way out, which is the "restart" in the report.
+`MacroNavigationPlugin` classified the Pipedream iframe load as external. The macOS webview invoked the navigation handler for subframes, so the plugin canceled the iframe and opened the URL in the browser.
 
 ## Fix
 
-```
-iframe src = pipedream.com/_static/connect.html
-  on_navigation ── before: External → open in browser, cancel frame  (blank overlay)
-                └─ after:  Embedded → load in place
-  window.open(same URL) → still External (system browser)
-```
+`navigation_plugin/src/lib.rs` adds an embedded navigation classification, and the Tauri app registers the Pipedream Connect document. The iframe can load in place while new-window requests for that URL still open externally.
 
 ## How it was found
 
-_not recorded_
+Repeated desktop attempts were followed by cold starts, with no browser error or connect webhook. The web flow still worked.
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `apps/web/tauri/navigation_plugin/src/tests.rs`
+`apps/web/tauri/navigation_plugin/src/tests.rs` covers embedded navigation and external new-window handling.
 
 ## Prior art
 
-_not recorded_
+None found.

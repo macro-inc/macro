@@ -8,7 +8,7 @@ paths:
   - "rust/cloud-storage/search_service/src/api/search/channel.rs"
   - "rust/cloud-storage/search_service/src/api/search/channel/test.rs"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(search): break created_at ties using message_id (uuidv7)
@@ -17,15 +17,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Channel find-bar and search results with the same creation second could come back in an unstable order.
 
 ## Root cause
 
-_not recorded_
+In `search_service/src/api/search/channel.rs`, hits in a channel shared the same entity ID, so the old tiebreaker could not distinguish messages with identical timestamps.
 
 ## Fix
 
-Channel find-bar / search results that share a `created_at` second came back in non-deterministic order — `entity_id == channel_id` for every message in a channel, so the existing tiebreaker doesn't disambiguate them. Sort each channel's hits by `(created_at, message_id)` DESC after grouping (mirrors the `sequence_num` pattern in call_records). `message_id` is uuidv7, so DESC keeps newer messages first.
+After grouping, sort channel hits in `construct_search_result` by descending creation time and then descending UUIDv7 message ID. That gives same-second hits a deterministic order.
 
 ## How it was found
 
@@ -33,8 +33,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+Add `test_construct_search_result_breaks_created_at_ties_by_message_id` in `search_service/src/api/search/channel/test.rs`.
 
 ## Prior art
 
-_not recorded_
+None found.

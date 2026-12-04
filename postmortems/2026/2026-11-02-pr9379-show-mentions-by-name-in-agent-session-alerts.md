@@ -12,7 +12,7 @@ paths:
   - "crates/model_notifications/src/metadata.rs"
   - "crates/model_notifications/src/metadata/test.rs"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(notifications): show mentions by name in agent session alerts
@@ -21,16 +21,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Agent session push alerts showed raw mention tags instead of display names.
 
 ## Root cause
 
-Push alerts for agent sessions ("<bot> finished", "<bot> needs an answer") showed the agent's prose with raw mention markup, such as `<m-user-mention>{"userId":…}</m-user-mention>` and `<m-document-mention>{…}</m-document-mention>`, instead of names. Channel alerts already replace mention tags with the names they show. MACRO-4563
+`agent_excerpt` flattened and truncated the original Markdown without the mention formatter used by channel alerts.
 
 ## Fix
 
-- `model_notifications`: `agent_excerpt` runs agent prose through `PlainTextFormatter`, the formatter channel alerts use, before flattening and truncating it. A settled alert whose prose is only hidden tags falls back to the session name, as empty prose does.
-- `mention_utils`: adds `ParsedXmlText::parse_lenient`. Agent replies are Markdown, where a stray `<` (`Vec<String>`, `a < b`) is ordinary text, and the strict parser rejects the whole input on one. The lenient parse keeps a `<` that does not open an `<m-*>` tag as text and still unwraps the tags around it. From the first `<m-*>` tag that does not parse, the rest stays as written, as alerts showed it before. Retrying after each one rescanned the rest of the input, which made a long reply full of unclosed tags take seconds. The strict `parse` is unchanged.
+`model_notifications` formats agent prose with `PlainTextFormatter` before truncation. `ParsedXmlText::parse_lenient` accepts ordinary angle brackets while still decoding valid mention tags.
 
 ## How it was found
 
@@ -38,10 +37,8 @@ _not recorded_
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `crates/mention_utils/src/tests.rs`
+`crates/mention_utils/src/tests.rs` and `crates/model_notifications/src/metadata/test.rs` cover lenient parsing and agent alert excerpts.
 
 ## Prior art
 
-_not recorded_
+None found.

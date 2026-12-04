@@ -12,7 +12,7 @@ paths:
   - "infra/stacks/opensearch/helpers/README.md"
   - "services/search_processing_service/README.md"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(search): prevent accidental agent index creation
@@ -21,30 +21,24 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Agent session indexing could create a physical index in place of the missing alias and then fail to index child records.
 
 ## Root cause
 
-_not recorded_
+`reconcile_agent_session` let normal parent and bulk writes proceed without requiring an alias. The resulting automatic mapping lacked the parent-child relation.
 
 ## Fix
 
-Agent-session parent writes could silently create a physical `agent_sessions` index when the alias was missing, inferring the relation as text and breaking subsequent child writes. Require an existing alias for normal parent and bulk writes so missing setup fails instead of creating the wrong index.
-
-Index creation remains manual using the existing canonical declaration, which already defines the correct join mapping. Explicit backfill index overrides remain supported. Remove the dedicated one-off migration script and document its manual atomic repair instead, including deletion of the old search projection and no historical backfill. Deployment workflows and generic provisioning helpers are unchanged.
-
-Validation: 138 OpenSearch-client Rust tests and one doctest; 35 existing helper tests; `just check`. The alias guard and explicit override behavior are covered by HTTP request tests. The unchanged guard was also previously exercised against local OpenSearch, where a missing alias was rejected without creating an index.
-
-Production repair has not been executed by this PR.
+`opensearch_client/src/upsert/agent_session.rs` sets `require_alias` on parent and bulk requests unless there is an explicit index override. A missing alias now fails the write instead of creating an incorrectly mapped index.
 
 ## How it was found
 
-_not recorded_
+A local OpenSearch check confirmed that a missing alias rejected the write without creating an index.
 
 ## Prevention
 
-_not recorded_
+`crates/opensearch_client/src/upsert/agent_session/test.rs` captures parent and bulk HTTP requests to verify alias enforcement and explicit overrides.
 
 ## Prior art
 
-_not recorded_
+- [#6376](https://github.com/macro-inc/macro/pull/6376): Added agent session search indexing.

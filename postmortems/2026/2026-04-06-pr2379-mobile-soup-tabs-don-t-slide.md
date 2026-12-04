@@ -8,7 +8,7 @@ paths:
   - "js/app/packages/app/component/next-soup/soup-view/soup-view-tabs.tsx"
   - "js/app/packages/core/component/Tabs.tsx"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix[mobile]: soup tabs don't slide
@@ -17,15 +17,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+The mobile entity-list tab indicator did not slide between selections.
 
 ## Root cause
 
-_not recorded_
+`MobileViewTabs` used its own scroll-position state and tab layout.
 
 ## Fix
 
-_not recorded_
+`soup-view-tabs.tsx` switches the mobile list tabs to shared tab controls. `Tabs.tsx` makes the indicator position configurable and animates its horizontal position and width.
 
 ## How it was found
 
@@ -33,8 +33,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

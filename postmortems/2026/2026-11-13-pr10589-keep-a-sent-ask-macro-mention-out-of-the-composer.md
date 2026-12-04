@@ -10,7 +10,7 @@ paths:
   - "apps/web/src/features/agents-view/views/AgentsView.tsx"
   - "docs/agent-guide/ai-chat.md"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(agents): keep a sent Ask Macro mention out of the composer on Back
@@ -19,15 +19,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+After sending an Ask Macro mention, revisiting the Agents view could put it back in the composer or overwrite a newer draft.
 
 ## Root cause
 
-_not recorded_
+The route kept the original composer request in history, and the effect reseeded the draft when it encountered that request again.
 
 ## Fix
 
-Ask Macro opens the Agents composer with the mention as a route param that its history entry keeps, so Back, Forward or returning to the Agents view delivered it again and the composer wrote the mention that was already sent (or the original mention over newer unsent text) back into the draft. The Agents view now records on the history entry which composer request seeded its draft, writes that record as soon as it seeds (on the native apps a stacked Agents pane can unmount without ever leaving its entry), and seeds each request only once, so a new Ask Macro still fills the composer and unsent drafts still come back. The effect also ignores content updates that keep the same request, which used to pull the view back to the composer page.
+Store the request key in history entry state as soon as `AgentsView.tsx` seeds its draft. Skip reseeding the same request and ignore content updates that do not change its identity.
 
 ## How it was found
 
@@ -35,10 +35,8 @@ _not recorded_
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `apps/web/src/features/agents-view/views/AgentsView.test.tsx`
+Update `apps/web/src/features/agents-view/views/AgentsView.test.tsx` for history navigation and once-only seeding.
 
 ## Prior art
 
-_not recorded_
+None found.

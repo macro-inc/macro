@@ -7,7 +7,7 @@ crates: []
 paths:
   - "js/app/packages/core/component/Properties/components/property-display/TextValue.tsx"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix [properties-fe] - input inline editing size
@@ -16,15 +16,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Empty text properties used a different inline editor layout from populated text properties.
 
 ## Root cause
 
-_not recorded_
+`TextValue` in `js/app/packages/core/component/Properties/components/property-display/TextValue.tsx` returned a separate editing branch for empty values, with its own full-width input.
 
 ## Fix
 
-fix [properties-fe] - input inline editing size
+`TextValue` uses the same editor for empty and populated values. It renders the empty placeholder inside the shared display button.
 
 ## How it was found
 
@@ -32,8 +32,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

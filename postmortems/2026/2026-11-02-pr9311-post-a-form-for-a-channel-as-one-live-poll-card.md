@@ -11,7 +11,7 @@ paths:
   - "crates/prompt/src/mentions.rs"
   - "docs/agent-guide/forms.md"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(prompt): post a form for a channel as one live poll card
@@ -20,44 +20,24 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+An agent asked to post a channel poll created a generic form and sent a bare link, then posted a correction separately.
 
 ## Root cause
 
-Asked to make a poll in a channel, the Macro agent built a general form,
-posted it as a bare `form:` link, and when corrected sent a second message
-and deleted the first. Nothing in its instructions said that a form meant
-for a channel is a poll, or how the app posts one.
-
-Macro tasks:
-- MACRO-4511
+The common mention prompt did not explain the form settings or card format for a channel poll.
 
 ## Fix
 
-Everything needed already exists; the agent just was not told about it.
-
-```
-CreateForm (one required select question)        SDK: Form.create +
-SetFormAccess (status open, tallyVisible true)        replaceLayout + update
-            │
-            ▼
-channel reply / SendChannelMessage / channel.send:
-<m-document-card>{"documentId":…,"blockName":"form",
-                  "previewData":{"poll":{"optionCount":N}}}</m-document-card>
-            │
-            ▼
-lexical-service /mentions → form reference → channel gets View
-web renders the live poll card (same card `/poll` posts)
-```
+`crates/prompt/src/mentions.rs` gives channel poll instructions and directs the agent to post a single live form card. The card uses the existing channel reference flow to grant view access.
 
 ## How it was found
 
-_not recorded_
+The PR records a channel poll request followed by a bare form link and a second corrective message.
 
 ## Prevention
 
-_not recorded_
+`crates/prompt/src/lib.rs` checks poll guidance in every in-app agent prompt.
 
 ## Prior art
 
-_not recorded_
+None found.

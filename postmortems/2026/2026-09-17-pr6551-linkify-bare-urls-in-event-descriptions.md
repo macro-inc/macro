@@ -9,7 +9,7 @@ paths:
   - "apps/web/src/features/calendar/utils/calendar-description.test.ts"
   - "apps/web/src/features/calendar/utils/calendar-description.ts"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(calendar): linkify bare urls in event descriptions
@@ -18,15 +18,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Bare URLs in plain-text calendar descriptions appeared as inert text.
 
 ## Root cause
 
-_not recorded_
+The description sanitizer did not linkify URLs in text nodes before rendering.
 
 ## Fix
 
-Calendar event descriptions that arrive as plain text with bare URLs rendered as inert text — nothing to click, copy, or open. `sanitizeCalendarDescription` now wraps bare URLs in anchors, reusing the editors' `common-tlds` autolinker so real hosts like `macro.com` link while code-like tokens such as `parser.ts` do not; bare emails stay as text. The detail view's existing anchor styling and click handler (from the mention support in #6130) open them, so no rendering changes were needed.
+In `calendar-description.ts`, `sanitizeCalendarDescription` applies the editor's common-TLD autolinker to text nodes. The detail view's existing anchor styling and handler open the resulting links.
 
 ## How it was found
 
@@ -34,10 +34,8 @@ _not recorded_
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `apps/web/src/features/calendar/utils/calendar-description.test.ts`
+`calendar-description.test.ts` checks that bare URLs render as anchors.
 
 ## Prior art
 
-_not recorded_
+- [#6130](https://github.com/macro-inc/macro/pull/6130): Added the event-description anchor handling reused by the fix.

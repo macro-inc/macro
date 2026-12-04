@@ -9,7 +9,7 @@ paths:
   - "js/app/packages/app/component/interactive-onboarding/lessons/launch.tsx"
   - "rust/cloud-storage/cal/src/outbound/analytics_client.rs"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(analytics): Send CompleteRegistration meta analytics event
@@ -18,24 +18,24 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Signup conversions recorded as Lead could not be used for the intended value-optimization campaign.
 
 ## Root cause
 
-_not recorded_
+`MobileWebSignupSent` and the calendar analytics sink used the Lead event, which the campaign setup did not support.
 
 ## Fix
 
-Need to send CompleteRegistration Meta event because we can't run a Maximize Value campaign with the existing Lead event type.
+`MobileWebSignupSent.tsx` emits both Lead and CompleteRegistration with the same payload. `launch.tsx` drops its Lead emission, and `rust/cloud-storage/cal/src/outbound/analytics_client.rs` sends CompleteRegistration.
 
 ## How it was found
 
-_not recorded_
+The campaign setup exposed that Lead was unsupported for value optimization.
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

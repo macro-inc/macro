@@ -7,7 +7,7 @@ crates: []
 paths:
   - "js/app/packages/notifications/notification-helpers.ts"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix: can't mark shared document as done
@@ -16,15 +16,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+A shared document could not be marked done.
 
 ## Root cause
 
-_not recorded_
+The callback in `entityHasUnreadNotifications` computed whether a notification matched the entity and was unread, but its block body did not return the result.
 
 ## Fix
 
-_not recorded_
+`notification-helpers.ts` returns the predicate result. The helper can now identify unread notifications for the target entity.
 
 ## How it was found
 
@@ -32,8 +32,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

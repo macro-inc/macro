@@ -7,7 +7,7 @@ crates: []
 paths:
   - "js/app/packages/app/component/next-soup/soup-view/use-preview-pane-visibility.ts"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(soup): preview panel visible too long on narrow split
@@ -16,15 +16,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+The soup preview pane stayed visible as a split became too narrow.
 
 ## Root cause
 
-_not recorded_
+`use-preview-pane-visibility.ts` treated a split as wide at `512`.
 
 ## Fix
 
-Increase trigger breakpoint
+Raise `WIDE_SPLIT_PANEL_BREAKPOINT` from `512` to `640`. Closing down to a narrower split hides the preview sooner.
 
 ## How it was found
 
@@ -32,8 +32,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

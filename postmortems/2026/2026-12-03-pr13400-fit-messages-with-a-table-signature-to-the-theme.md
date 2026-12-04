@@ -16,7 +16,7 @@ paths:
   - "packages/email-renderer/tests/rendering.pw.ts"
   - "packages/email-renderer/viewer/main.ts"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(email): fit messages with a table signature to the theme
@@ -25,27 +25,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+An email with a table-based signature could render on a white design panel in dark mode, even when the message body used ordinary text.
 
 ## Root cause
 
-MACRO-7453. When an email comes from a sender who isn't personal and contains a table outside a signature, the reader shows it "as designed" on a white panel (`adaptColors = isPersonal || !body.hasTable`). Only Gmail (`.gmail_signature`) and Macro (`.macro-email-signature`) signatures were recognized. So a reply signed with a table from Outlook, Apple Mail, Thunderbird or a signature generator showed the whole message, body included, as a bright white box with black text in dark and tinted themes. Outlook inboxes saw this most, because their messages are never personal.
+Layout detection recognized only two signature marker families. It counted tables in other signatures as email layout.
 
 ## Fix
 
-One rule in `core/signature.ts` decides whether a table lays out the email. It runs on parse5 nodes (the reader's `hasTable`) and on the DOM (`hasLayoutTable`, which the compose quote and `HtmlRender` use) through a small `HtmlTree` adapter.
-
-```
-walk the body in document order
-  signature marker (class/id, incl. Outlook's x_ quoted copies) -> skip subtree
-  visible text after a candidate table                          -> layout
-  table:
-    no visible text before it | in a quoted message |
-    a page width on it or inside it | > 800 chars of text |
-    a style rule sizing anything >= 480px                       -> layout
-    otherwise                                                   -> candidate (trailing signature)
-no layout table found -> adapt to the theme
-```
+Share table classification between the parse5 reader and DOM paths in `packages/email-renderer/src/core/signature.ts`. Recognize additional client signature markers and classify narrow trailing tables as signatures when the rest of the message and its styles support that classification.
 
 ## How it was found
 
@@ -53,11 +41,8 @@ _not recorded_
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `packages/email-renderer/src/core/html.test.ts`
-- `packages/email-renderer/tests/rendering.pw.ts`
+Add client marker and designed-email cases in `packages/email-renderer/src/core/html.test.ts` and browser agreement checks in `rendering.pw.ts`.
 
 ## Prior art
 
-_not recorded_
+- [#11511](https://github.com/macro-inc/macro/pull/11511): Earlier email reader change to keep designed messages readable in dark mode.

@@ -8,7 +8,7 @@ paths:
   - "js/app/packages/channel/Media/MediaVideo.tsx"
   - "js/app/packages/core/component/VideoPreview.tsx"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix[channels]: video preview on safari
@@ -17,15 +17,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+iOS Safari could show a blank video preview in channels and other preview surfaces.
 
 ## Root cause
 
-_not recorded_
+With `preload="metadata"`, the browser loaded metadata without painting the first video frame.
 
 ## Fix
 
-_not recorded_
+Set `currentTime` to a small positive value on `loadedmetadata` in `js/app/packages/channel/Media/MediaVideo.tsx` and `js/app/packages/core/component/VideoPreview.tsx`. Seeking forces Safari to decode a frame.
 
 ## How it was found
 
@@ -33,8 +33,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

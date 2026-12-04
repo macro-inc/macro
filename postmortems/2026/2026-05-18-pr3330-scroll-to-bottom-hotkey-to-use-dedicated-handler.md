@@ -8,7 +8,7 @@ paths:
   - "js/app/packages/channel/Channel/Channel.tsx"
   - "js/app/packages/channel/Channel/create-channel-hotkeys.ts"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(channels): scroll-to-bottom hotkey to use dedicated handler
@@ -17,15 +17,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+The Go to latest message hotkey could stop short of the latest messages when the current query was anchored earlier in a channel.
 
 ## Root cause
 
-_not recorded_
+`create-channel-hotkeys.ts` selected the previous loaded message and scrolled to it, bypassing the channel's bottom-navigation handler.
 
 ## Fix
 
-Refactored the "go to latest message" hotkey implementation to use a dedicated `handleScrollToBottom` callback instead of inline logic, improving code organization and reusability.
+The hotkey calls `handleScrollToBottom` in `Channel.tsx`. The shared handler resets targeted pagination when needed and otherwise scrolls the current list to its end.
 
 ## How it was found
 
@@ -33,8 +33,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

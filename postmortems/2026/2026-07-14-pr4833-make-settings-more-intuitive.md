@@ -9,7 +9,7 @@ paths:
   - "apps/web/src/features/settings/Appearance.tsx"
   - "apps/web/src/features/theme/components/ThemeChipPill.tsx"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(themes): make settings more intuitive
@@ -22,11 +22,11 @@ _not recorded_
 
 ## Root cause
 
-_not recorded_
+Appearance settings used inset tabs for theme mode and showed theme pill actions without tooltips.
 
 ## Fix
 
-_not recorded_
+Rework the theme controls in `Appearance.tsx` around the system mode and display tooltips on the copy and edit actions. Give `ThemeChipPill.tsx` a label-width override for longer labels.
 
 ## How it was found
 
@@ -34,8 +34,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

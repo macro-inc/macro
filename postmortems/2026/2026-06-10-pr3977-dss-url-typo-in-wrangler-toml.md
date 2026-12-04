@@ -7,7 +7,7 @@ crates: []
 paths:
   - "rust/sync-service/wrangler.toml"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix: dss url typo in wrangler.toml
@@ -16,15 +16,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+The sync worker was configured to call an incorrect document storage hostname.
 
 ## Root cause
 
-_not recorded_
+The `DSS_URL` values in `rust/sync-service/wrangler.toml` used the old hostname prefix.
 
 ## Fix
 
-_not recorded_
+Use the cloud storage hostname for the development and production values. Apply the same correction to the local worker configuration that points at development storage.
 
 ## How it was found
 
@@ -32,8 +32,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

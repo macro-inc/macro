@@ -16,7 +16,7 @@ paths:
   - "crates/pipedream_mcp/src/outbound/api/test.rs"
   - "docs/agent-guide/settings.md"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(mcp): hide LinkedIn from the connector catalog
@@ -25,27 +25,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+The connector catalog offered a connector whose available tools could not search people or read the feed.
 
 ## Root cause
 
-LinkedIn's Pipedream tools can only post and look up profiles by ID; they
-can't search people or read a feed, which is what users connect it expecting.
-Stop offering it.
-
-Task: https://macro.com/app/task/01a189cc-c79d-7984-b825-f1bdfa115bec
+Catalog search and direct retrieval could both return that app's entry.
 
 ## Fix
 
-- `outbound/api.rs`: `HIDDEN_APP_SLUGS` (`linkedin`), checked in one
-  `offered_catalog_entry` filter shared by `search` and `retrieve`. That covers
-  catalog browsing, agent connector discovery, and agent MCP pinning, which
-  call `retrieve` directly, so a filter in the domain `browse_catalog` would
-  miss them. Also removes the duplicated entry mapping in `search`.
-- Existing LinkedIn connections are untouched and can still be disconnected.
-- Discovery's schema example no longer names LinkedIn; docs updated.
-
-🤖 Generated with [Claude Code](https://claude.com/claude-code)
+Apply the shared `offered_catalog_entry` filter and `HIDDEN_APP_SLUGS` in `pipedream_mcp/src/outbound/api.rs`. Both catalog search and direct lookup omit hidden entries.
 
 ## How it was found
 
@@ -53,8 +41,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+Added catalog filtering coverage in `pipedream_mcp/src/outbound/api/test.rs`.
 
 ## Prior art
 
-_not recorded_
+None found.

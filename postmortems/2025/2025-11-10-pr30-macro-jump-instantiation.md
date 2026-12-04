@@ -7,7 +7,7 @@ crates: []
 paths:
   - "js/app/packages/app/component/Root.tsx"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(big-chat): macro jump instantiation
@@ -20,12 +20,11 @@ _not recorded_
 
 ## Root cause
 
-_not recorded_
+`Root` in `js/app/packages/app/component/Root.tsx` instantiated the root-level `MacroJump` after the router and other children inside `ChannelsContextProvider`.
 
 ## Fix
 
-Run root level macro jump instantiation first.
-Eventually stack should be determined at runtime.
+`Root` moves `MacroJump` ahead of the router's `Suspense` boundary so the root-level instance initializes first. It also removes a duplicate call to `clearBodyInlineStyleColor`.
 
 ## How it was found
 
@@ -33,8 +32,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

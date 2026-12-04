@@ -8,7 +8,7 @@ paths:
   - "infra/stacks/cloud-storage-service/Pulumi.dev.yaml"
   - "infra/stacks/cloud-storage-service/Pulumi.prod.yaml"
 severity: internal
-source: backfilled
+source: enriched
 ---
 
 # fix[callkit]: fix pulumi config
@@ -21,11 +21,11 @@ _not recorded_
 
 ## Root cause
 
-_not recorded_
+The dev and production cloud storage stack configs lacked `cloud-storage-service:apple_bundle_id`.
 
 ## Fix
 
-_not recorded_
+Add the bundle ID configuration key to `Pulumi.dev.yaml` and `Pulumi.prod.yaml`. Both stacks reference the production bundle ID entry.
 
 ## How it was found
 
@@ -33,8 +33,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

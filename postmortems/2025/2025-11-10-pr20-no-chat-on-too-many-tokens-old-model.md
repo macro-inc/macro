@@ -7,7 +7,7 @@ crates: []
 paths:
   - "rust/cloud-storage/document_cognition_service/src/service/get_chat.rs"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix: no chat on too many tokens + old model
@@ -16,15 +16,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Opening an older chat whose token count exceeded all available model context windows failed.
 
 ## Root cause
 
-_not recorded_
+In `document_cognition_service/src/service/get_chat.rs`, `get_chat` propagated the model selection error with `?` when no model fit.
 
 ## Fix
 
-https://linear.app/macro-eng/issue/M-5119/user-lost-chat
+Handle selection errors by returning a `ModelSelection` with no available models and no replacement model. That lets `get_chat` return the chat even when selection fails.
 
 ## How it was found
 
@@ -32,8 +32,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

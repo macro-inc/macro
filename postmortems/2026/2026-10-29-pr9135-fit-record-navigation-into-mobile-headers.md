@@ -31,7 +31,7 @@ paths:
   - "apps/web/src/lib/i18n/locales/en/tabs.ts"
   - "docs/agent-guide/crm.md"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(crm): fit record navigation into mobile headers
@@ -40,21 +40,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Company and contact navigation could overflow narrow touch headers.
 
 ## Root cause
 
-Company and contact navigation overflows narrow touch headers, while record search and creation actions need consistent placement above the mobile dock.
+The CRM record header placed section tabs side by side in a space too narrow for all labels and actions.
 
 ## Fix
 
-- Replace company/contact touch tabs with a labeled header island and a Switch view drawer, preserving section availability and desktop tabs.
-- Honor compact split headers and keep phone record breadcrumbs and actions above the section switcher.
-- Keep section labels, neutral-ink selection feedback, dismissal, and focus restoration accessible.
-- Make copy-link islands square with larger touch icons.
-- Give record search more header spacing and full available width, with email and task filters beside it.
-- Replace the app-wide floating New action with each record section’s action, retaining its scope and disabled states.
-- Leave the main CRM mobile view strip unchanged and update the CRM guidance.
+Touch record headers use a labeled switcher that opens a drawer. The layouts also give search and create actions space above the dock and keep desktop tabs.
 
 ## How it was found
 
@@ -62,12 +56,8 @@ _not recorded_
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `apps/web/src/features/crm/browser-test/mobile-insets.browser.e2e.ts`
-- `apps/web/src/features/crm/record-tasks-adapter.test.tsx`
-- `apps/web/src/features/crm/views/company-contacts-section.test.tsx`
+`apps/web/src/features/crm/browser-test/mobile-insets.browser.e2e.ts` covers touch header layout. `.agents/rules/web/design-system.md` adds the drawer option for controls that outgrow a touch header.
 
 ## Prior art
 
-_not recorded_
+None found.

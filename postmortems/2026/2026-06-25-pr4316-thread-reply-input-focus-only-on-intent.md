@@ -18,7 +18,7 @@ paths:
   - "js/app/packages/channel/Thread/focus-request.ts"
   - "js/app/packages/channel/Thread/types.ts"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(channels): thread reply input focus only on intent
@@ -27,17 +27,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Scrolling the virtualized channel or restoring its history could focus a reply input unexpectedly.
 
 ## Root cause
 
-_not recorded_
+Reply inputs took focus as a side effect of mounting, including mounts triggered by virtualization.
 
 ## Fix
 
-Thread reply inputs were focused automatically on mount. This caused problematic behavior while scrolling the virtualized list—every time a reply input was mounted it would steal focus. This has caused centuries of havoc on mobile. Additionally created strange behavior on channel history restoration.
-
-Now, thread reply inputs focus only when user express focus intent, via the `onReply` message action.
+`Channel.tsx` requests focus through the thread's reply focus request when the user invokes Reply. `thread-manager.ts` provides that request per thread, and the input can restore snapshots without focusing.
 
 ## How it was found
 
@@ -45,8 +43,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

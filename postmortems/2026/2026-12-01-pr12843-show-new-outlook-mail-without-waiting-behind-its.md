@@ -21,7 +21,7 @@ paths:
   - "services/email_service/src/outbound/mailbox_projection.rs"
   - "services/email_service/src/outbound/mailbox_projection/test.rs"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(email): show new Outlook mail without waiting behind its import
@@ -30,35 +30,24 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+New Outlook messages could take minutes to show in Mail while the mailbox imported history.
 
 ## Root cause
 
-New Outlook mail that arrives while its inbox imports can take tens of seconds, or minutes, to show in Mail after it is stored. Two causes, measured in production over an hour of sampled traces (each projection paired with the read that stored its message):
-
-- **A refused attachment download left a message's other attachments claimed.** A projection pass claims all of a message's attachment uploads before it downloads any, and stopped at the first failure, releasing only that attachment. Microsoft's request gate often refuses a download while the mailbox imports, because the import's reads hold the mailbox's Graph slots. Every later try then found the other attachments claimed, as if by another worker (`attachment_upload_pending`), and backed off 30, 60 and 120 s until the claims expired after three minutes. About one import message in twenty took this path and showed about three and a half minutes after it was stored; new mail can take it too while its inbox is busy (one message in the sample).
-- **Projections were claimed first in, first out across every mailbox.** New mail's projection (the step that refreshes open lists and sends the notification) waited behind every queued import message. Production's queue is short today, because import reads are slow (new mail waits under a second at the 90th percentile), but a single loop during a re-import on dev showed new mail 31–43 s after it was stored, and faster import reads will build the same backlog in production.
+Projections were claimed in one FIFO queue, and a failed attachment download left the unprocessed attachments claimed until their leases expired.
 
 ## Fix
 
-- `release_unprocessed` (`services/email_service/src/outbound/mailbox_projection.rs`): a pass that stops early releases the upload claims of the attachments it never reached, each only while the claim is still the one this pass took, so the event's next try, a second later after a gate refusal, takes them again. Gmail's inbox sync already releases the claims of a refused fetch.
-- `claim_projection` (`crates/email/src/outbound/mailbox_pg/projection.rs`) orders by whether the event is an import message, then `available_at`, then `id`:
-
-```
-new mail, removals, organization and link changes   oldest first
-import messages                                     oldest first
-```
-
-  The flag is read from the payload (`is_import`, which every writer already sets) through the expression index `email_projection_outbox_claim`, so there is no new column and no writer changes. Import messages wait only while non-import events are due, which new mail's arrival rate bounds; among imports, first in first out stays fair because import reads, and so their projections, are spread across mailboxes.
+Claim non-import projections first in `email/src/outbound/mailbox_pg/projection.rs` and align the claim index with that order. Release unprocessed attachment claims in the email worker using the claim identity.
 
 ## How it was found
 
-_not recorded_
+Sampled production traces separated storage completion from projection delay and showed both queue waits and retained attachment claims.
 
 ## Prevention
 
-_not recorded_
+Add projection order cases in `crates/email/src/outbound/mailbox_pg/test/projection_order.rs` and attachment claim cases in `services/email_service/src/outbound/mailbox_projection/test.rs`.
 
 ## Prior art
 
-_not recorded_
+- [#11366](https://github.com/macro-inc/macro/pull/11366): Earlier adjustment for storing new Outlook mail during historical import.

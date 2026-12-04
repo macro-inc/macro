@@ -10,7 +10,7 @@ paths:
   - "apps/web/src/features/email-compose/core/recipient-conversion.ts"
   - "docs/agent-guide/email.md"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(email): address a reply to a mail you sent yourself back to you
@@ -19,15 +19,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Replying to mail sent only to oneself opened with no recipients, and sending failed with No recipients provided.
 
 ## Root cause
 
-_not recorded_
+`getReplyAllRecipients` removed the user's own addresses from the original To list even when doing so left it empty.
 
 ## Fix
 
-Replying to an email you sent only to yourself opened the reply with no recipients, and Send failed with "No recipients provided". A reply to your own message is addressed to the original's To recipients minus your own addresses, which left nobody. It now keeps the original's To when leaving you out would leave it empty, as other mail apps do. So a note to yourself is answered to you, and one sent To you with someone else on Cc replies To you and Cc them. Mail you sent to others still replies to only them. A message you sent with no To at all (Bcc only) is left as before.
+In `recipient-conversion.ts`, keep the original To list for a self-only message when filtering would remove everyone. Preserve other recipients on Cc.
 
 ## How it was found
 
@@ -35,10 +35,8 @@ _not recorded_
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `apps/web/src/features/email-compose/core/recipient-conversion.test.ts`
+`recipient-conversion.test.ts` covers self-only mail, self on To with another person on Cc, and a message also sent to someone else.
 
 ## Prior art
 
-_not recorded_
+None found.

@@ -18,7 +18,7 @@ paths:
   - "apps/web/src/lib/core/component/AI/constant/model-label.test.ts"
   - "apps/web/src/lib/core/component/AI/constant/model-label.ts"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(agents): name the model behind a runtime's default choice
@@ -27,19 +27,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+An agent's default model appeared simply as “default” in settings and pickers.
 
 ## Root cause
 
-Claude Code lists its own default model as `default`, so agents on it (including every Macro computer's agent) showed "default" in Settings → Agents and "Default (recommended)" in model pickers, never the model that actually runs.
+The label formatter used the catalog ID and name without reading the runtime description that identified the resolved model.
 
 ## Fix
 
-- `modelLabel` takes the option's description. For a `default` choice, it reads the resolved model that Claude Code ACP puts in the description (`Opus 4.8`, `claude-opus-4-8`, or an older SDK's `(currently Sonnet 4.5)`) and shows **Opus 4.8 (default)**. A `default` that the runtime named itself, such as Cursor's Auto, keeps its name.
-- New `catalogModelLabel(id, options)`. Session pills, composers, agent pickers and the Settings model picker now pass the description through it.
-- The Settings agent list loads model catalogs only for runtimes that have an agent on `default`, so it can name that model.
-
-Macro agent session: https://macro.com/app/agent/bf97f918-5798-560f-b633-bf3255b9b95d
+`model-label.ts` reads the resolved default from catalog descriptions and exposes `catalogModelLabel`. Agent pickers, settings, and composers use the resolved label.
 
 ## How it was found
 
@@ -47,11 +43,8 @@ _not recorded_
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `apps/web/src/features/settings/Agents.test.tsx`
-- `apps/web/src/lib/core/component/AI/constant/model-label.test.ts`
+`apps/web/src/lib/core/component/AI/constant/model-label.test.ts` and `apps/web/src/features/settings/Agents.test.tsx` cover default labels.
 
 ## Prior art
 
-_not recorded_
+None found.

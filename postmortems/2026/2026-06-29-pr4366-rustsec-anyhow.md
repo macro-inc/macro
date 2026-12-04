@@ -7,7 +7,7 @@ crates: []
 paths:
   - "rust/cloud-storage/Cargo.lock"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix rustsec anyhow
@@ -24,7 +24,7 @@ _not recorded_
 
 ## Fix
 
-_not recorded_
+`rust/cloud-storage/Cargo.lock` changes the locked `anyhow` version from 1.0.102 to 1.0.103. It updates the corresponding checksum.
 
 ## How it was found
 
@@ -32,8 +32,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

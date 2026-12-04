@@ -97,7 +97,7 @@ paths:
   - "js/app/packages/core/component/SlidableNumberInput.tsx"
   - "js/app/packages/core/component/TopBar/Bar.tsx"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(ui): replace all class={``} with cn() or class=""
@@ -114,8 +114,7 @@ _not recorded_
 
 ## Fix
 
-replace all class={``} with cn() or class=""
-using short circuits over ternaries where possible.
+Components across `js/app/packages` replace class template literals with static strings or `cn()`. Conditional classes use boolean expressions where applicable.
 
 ## How it was found
 
@@ -123,8 +122,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

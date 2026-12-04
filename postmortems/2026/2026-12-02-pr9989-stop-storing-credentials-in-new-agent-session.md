@@ -34,7 +34,7 @@ paths:
   - "crates/folds/agent_fold/src/domain/log.rs"
   - "crates/folds/agent_fold/src/domain/log/test.rs"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(agents): stop storing credentials in new agent session frames
@@ -43,15 +43,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+New agent session logs could retain credentials delivered to the runtime during session setup.
 
 ## Root cause
 
-Session-opening frames carry the MCP credentials a runtime needs, and nothing that reads the session log needs them, so new log rows should not store them.
+The storage and reader representation serialized session-opening request parameters directly.
 
 ## Fix
 
-`Message` serialization, which storage and every reader (HTTP, GraphQL, gateway realtime, Redis) go through, applies `redact_stored_frame`: allowlisted server-to-runtime methods keep their params, session-opening requests keep an allowlisted subset with an empty `mcpServers`, and any other method loses its params; inbound runtime frames also have the session's current MCP header values replaced before they are stored. This is fix-forward only: existing rows are not rewritten and there is no backfill job.
+Apply `redact_stored_frame` when serializing log messages, while preserving the runtime's separate setup data. Remove current session credential values from inbound frames before storing them.
 
 ## How it was found
 
@@ -59,8 +59,8 @@ _not recorded_
 
 ## Prevention
 
-Added tests for each writer and reader (single and batched Postgres writes, the session actor's opening frames, HTTP log for non-owner and public viewers, GraphQL, gateway realtime, Redis stream, inbound value scrub, an agent with no MCP servers). Ran `cargo test -p agent_fold -p agent_session` against a local MacroDB, plus `just check`.
+Added serialization and log read coverage in `agent_harness/src/domain/model/test.rs` and `agent_session/src/inbound/axum_router/test/log_credentials.rs`.
 
 ## Prior art
 
-_not recorded_
+None found.

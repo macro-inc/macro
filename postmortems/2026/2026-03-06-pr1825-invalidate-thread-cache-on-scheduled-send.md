@@ -9,7 +9,7 @@ paths:
   - "js/app/packages/block-email/component/Compose.tsx"
   - "js/app/packages/queries/email/thread.ts"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(email): Invalidate thread cache on scheduled send
@@ -18,19 +18,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Scheduling a new email could leave the thread's message cache stale.
 
 ## Root cause
 
-_not recorded_
+Only the reply composer invalidated the thread cache after scheduling. The shared mutation in `queries/email/thread.ts` had no thread ID to invalidate.
 
 ## Fix
 
-- Invalidate thread message cache when scheduling a send, matching the pattern used by `useSendMessageMutation`
-- Added optional `threadID` to `ScheduleMessageParams` and invalidate `emailKeys.threadMessages(threadID)` in the base mutation `onSuccess`
-- **BaseInput.tsx (thread replies):** passes `currentThread?.db_id` as `threadID`
-- **Compose.tsx (new messages):** passes `saveDraftMutation.data?.draft.thread_db_id` as `threadID` (available after draft save)
-- Moved thread invalidation from BaseInput.tsx callback into the base mutation to keep it consistent across callers
+The shared mutation accepts an optional thread ID and invalidates that thread's messages after a successful schedule. `BaseInput.tsx` and `Compose.tsx` provide the ID from the current thread or saved draft.
 
 ## How it was found
 
@@ -38,8 +34,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

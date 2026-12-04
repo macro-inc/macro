@@ -20,7 +20,7 @@ paths:
   - "js/app/packages/app/component/next-soup/soup-view/soup-view.tsx"
   - "js/app/packages/app/component/split-layout/componentRegistry.tsx"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(soup): add nested doctype and subtype support to front end soup AST utils
@@ -33,11 +33,15 @@ _not recorded_
 
 ## Root cause
 
-_not recorded_
+The Documents view used a file-association filter, and the Soup query compiler lacked
+support for nested document type and subtype clauses.
 
 ## Fix
 
-_not recorded_
+`js/app/packages/app/component/next-soup/filters/configs/document-type-query.ts` builds
+document filters by type. `filters/filter-store/compile.ts` normalizes and compiles
+nested document expressions, and `js/app/packages/app/component/app-sidebar/sidebar.tsx`
+uses the query builder for its Documents link.
 
 ## How it was found
 
@@ -45,11 +49,10 @@ _not recorded_
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `js/app/packages/app/component/next-soup/filters/configs/document-type-query.test.ts`
-- `js/app/packages/app/component/next-soup/filters/filter-store/compile.test.ts`
+`js/app/packages/app/component/next-soup/filters/configs/document-type-query.test.ts`
+and `filters/filter-store/compile.test.ts` add coverage for document type queries and
+their compiled filters.
 
 ## Prior art
 
-_not recorded_
+None found.

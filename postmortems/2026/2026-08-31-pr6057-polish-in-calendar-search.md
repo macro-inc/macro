@@ -10,7 +10,7 @@ paths:
   - "apps/web/src/lib/core/hotkey/tokens.ts"
   - "apps/web/src/lib/queries/calendar/mention-preview.ts"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(calendar): polish in-calendar search
@@ -19,15 +19,18 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+The in-calendar search popover could not be opened with Command+F.
 
 ## Root cause
 
-_not recorded_
+`CalendarSearch` had no registered find shortcut.
 
 ## Fix
 
-Polishes the in-calendar search popover: binds Cmd+F to open it (matching the channel find-bar), drops the input focus ring and the "type at least 3 characters" hint (the popover is just the input until you type), and changes the placeholder to "Search by event name".
+`apps/web/src/features/block-calendar/components/CalendarSearch.tsx` registers Command+F
+using the new calendar search token. It simplifies the initial input and adds a
+read-only result card for occurrences that cannot be navigated to, backed by
+`apps/web/src/lib/queries/calendar/mention-preview.ts`.
 
 ## How it was found
 
@@ -35,8 +38,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

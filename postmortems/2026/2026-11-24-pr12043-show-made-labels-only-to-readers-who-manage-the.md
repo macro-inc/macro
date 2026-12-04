@@ -30,7 +30,7 @@ paths:
   - "crates/email/src/outbound/email_pg_repo/test/thread_unread.rs"
   - "crates/email/src/outbound/mailbox_pg/commands/test.rs"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(email): show made labels only to readers who manage the inbox
@@ -39,19 +39,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+A thread viewer could see another inbox owner's custom Gmail labels or Outlook categories when opening shared mail.
 
 ## Root cause
 
-Gmail labels and Outlook categories that people make are theirs. The two reads behind a thread's and a message's labels went by id and never asked who was reading, so a thread opened through a share, a folder, a channel or a CRM Team view showed its reader every label its owner had made. That reached email rows, opened threads, message pages, live pushes, mutation replies, the REST thread route and the agent's read-email tool. A new test on two shared threads (one shared directly, one through a folder) fails on main for all seven reads it makes.
+`labels_by_thread_ids` and `labels_by_message_ids` selected labels by item ID without checking the reader's relationship to the inbox.
 
 ## Fix
 
-**Approach.** `labels_by_thread_ids` and `labels_by_message_ids` take the reader. They return a made label only when it belongs to an inbox the reader owns (`email_links.macro_id`) or manages (`macro_user_links.primary_macro_id`). System labels (Inbox, Unread, Spam, Trash, the Gmail categories) are message state the app reads, so every reader still gets them. A bot, a signed-out reader or an internal receipt gets system labels alone.
-
-**Who the reader is.** Receipt reads (threads, latest messages for GraphQL) use the receipt's signed-in person. A batch of receipts uses that person only when every receipt is theirs. Row reads, drafts, sends, follow-ups and mark-read pass the person they already authorize.
-
-**Query shape.** The id-bounded read is unchanged. It sits in a subquery fenced with `OFFSET 0`, and the reader condition is applied to its rows, so the planner can't check every label against the reader first. On a Postgres 14 seed (9M message labels, one inbox of 300k threads with 400 made labels), 500 threads take 14 to 15 ms and 200 messages take about 2 ms, both before and after, custom and generic plans.
+The reads take the reader and return custom labels only for an owned or managed inbox. System labels still represent message state for all authorized readers.
 
 ## How it was found
 
@@ -59,8 +55,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+`crates/email/src/outbound/email_pg_repo/test/label_readers.rs` covers custom-label visibility across reader roles.
 
 ## Prior art
 
-_not recorded_
+None found.

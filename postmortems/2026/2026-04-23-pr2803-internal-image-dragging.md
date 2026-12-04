@@ -13,7 +13,7 @@ paths:
   - "js/app/packages/core/directive/fileFolderDrop.ts"
   - "js/app/packages/core/directive/internalDragState.ts"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix: internal image dragging
@@ -22,15 +22,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Images dragged within the app could not be intentionally dropped through the file and folder drop handler.
 
 ## Root cause
 
-_not recorded_
+`fileFolderDrop.ts` rejected every drag with the internal marker, regardless of how far the image had moved.
 
 ## Fix
 
-There is now a 50px threshold for dragging internal images before `fileFolderDrop` will recognize them as droppable. Add `use:internalDrag` to add this to any other element.
+`internalDragState.ts` adds the `internalDrag` directive and tracks whether the pointer has moved 50 px. Image components use the directive, and `fileFolderDrop.ts` accepts a marked drag after it exceeds that threshold.
 
 ## How it was found
 
@@ -38,8 +38,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+- [#2062](https://github.com/macro-inc/macro/pull/2062): Introduced internal drag tagging and rejection to prevent duplicate images.

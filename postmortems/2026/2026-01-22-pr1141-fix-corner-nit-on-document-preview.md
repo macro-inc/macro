@@ -8,7 +8,7 @@ paths:
   - "js/app/packages/core/component/DocumentPreview.tsx"
   - "js/app/packages/macro-icons/macro-embed.svg"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(md): fix corner nit on document preview
@@ -25,7 +25,7 @@ _not recorded_
 
 ## Fix
 
-_not recorded_
+Remove the `bg-dialog` class from the popup container in `js/app/packages/core/component/DocumentPreview.tsx`. Replace the inline embed glyph with the shared `MacroEmbed` asset.
 
 ## How it was found
 
@@ -33,8 +33,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

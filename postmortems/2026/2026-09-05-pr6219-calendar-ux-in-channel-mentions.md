@@ -46,7 +46,7 @@ paths:
   - "services/email_service/src/lib.rs"
   - "services/email_service/src/main.rs"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(channel_bots): calendar UX in channel mentions
@@ -55,15 +55,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Channel assistants asked for time zones, calendar IDs rendered as Deleted mention chips, and renaming an event could leave a stale chip.
 
 ## Root cause
 
-_not recorded_
+The channel mention prompt lacked the user's calendar time zone and allowed calendar IDs in mention tags. Event mutations did not consistently invalidate mention previews.
 
 ## Fix
 
-The channel bot prompt now carries a `<current_time>` block in the user's primary-calendar time zone (EOD = 5 PM local, stated as an assumption), so it stops asking for time zones. The mention prompt now forbids putting calendar ids in mention tags, which rendered as dead "Deleted" chips. Calendar mutations now nudge viewers over the connection gateway and the frontend invalidates mention-chip previews on that signal and on local mutations, so renaming an event updates its chips in place.
+`channel_bots/src/domain/service.rs` supplies time in the primary calendar's zone, and `prompt/src/mentions.rs` disallows calendar IDs in mention tags. Calendar mutations send a gateway update, and the frontend invalidates mention previews on that update and local writes.
 
 ## How it was found
 
@@ -71,12 +71,8 @@ _not recorded_
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `apps/web/src/lib/queries/calendar/tests/mutations.test.tsx`
-- `apps/web/src/lib/queries/calendar/tests/sync.test.ts`
-- `crates/channel_bots/src/domain/service/tests.rs`
+`apps/web/src/lib/queries/calendar/tests/mutations.test.tsx` and `sync.test.ts` cover preview invalidation. `crates/channel_bots/src/domain/service/tests.rs` adds coverage for the calendar time prompt.
 
 ## Prior art
 
-_not recorded_
+None found.

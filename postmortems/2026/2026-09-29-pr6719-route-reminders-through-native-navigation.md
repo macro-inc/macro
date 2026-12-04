@@ -53,7 +53,7 @@ paths:
   - "apps/web/src/lib/split-router/tests/router.test.ts"
   - "docs/AGENT_GUIDE/navigation.md"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix: route reminders through native navigation
@@ -66,16 +66,11 @@ _not recorded_
 
 ## Root cause
 
-_not recorded_
+Reminder navigation encoded detail identity in component aliases and sometimes treated reminder IDs as document IDs.
 
 ## Fix
 
-- add native reminder list and detail routes at `/app/reminders`, `/app/reminder/:reminderId`, and `/app/home/reminder/:reminderId`
-- route Home, list rows, notifications, commands, copied links, and new tabs through Split Manager's content navigator and shared reminder claims
-- use the lightweight shared `ReminderDetails` editor with explicit source navigation and useful unavailable/access fallbacks, without treating reminder IDs as document IDs
-- expose reminders in desktop and mobile navigation behind `enable-reminders`
-- keep startup notification intents until the destination is actually applied, including router startup/replacement and mobile promotion
-- make a full native cutover: reminder-specific component aliases, encoded component identities, redirects, and Home query fallbacks are intentionally unsupported
+The app adds native reminder list and detail routes and shares `openReminderDetail` across rows, notifications, and links. The split manager applies the destination before startup clears the notification intent.
 
 ## How it was found
 
@@ -83,15 +78,8 @@ _not recorded_
 
 ## Prevention
 
-- focused Vitest: 14 files / 322 tests
-- upstream manager/router Vitest: 6 files / 288 tests
-- `NODE_OPTIONS=--max-old-space-size=12288 bun run type-check`
-- `just check`
-- `git diff --check`
-- production-built real-component browser fixture on owned port 3015: standalone editor and inaccessible fallback rendered, canonical native URL passed, reminder reads were intercepted, no writes were made, and zero document requests occurred
-
-The full app preview is owned by the integration stack and was not modified.
+`features/reminders/reminder-navigation.test.ts`, `features/notifications/tests/reminder-navigation.test.ts`, and `PendingNotificationNavigationEffect.test.tsx` add coverage for native reminder routing and pending intent.
 
 ## Prior art
 
-_not recorded_
+None found.

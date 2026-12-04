@@ -108,7 +108,7 @@ paths:
   - "apps/web/src/features/property/editors/inline/InlineTextEditor.tsx"
 paths_total: 142
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(tasks): refine list layout and property controls
@@ -117,28 +117,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Compact task rows had crowded controls, grouped lists lost their headers while scrolling, and project rows lacked completion counts.
 
 ## Root cause
 
-Task rows and property values were difficult to distinguish in compact layouts, with duplicated controls and excess space around icon-only columns. Project task-completion counts were not available to the list presentation. Long grouped lists lost their context while scrolling, and rapid selection invalidated unrelated rows.
+The list layouts duplicated property controls, and grouped list headers scrolled with their rows.
 
 ## Fix
 
-- Edit status and priority through leading task icons, preserving property editors, optimistic updates, and rollback.
-- Refine desktop column order, creator avatars, group-header alignment, and narrow-pane spacing with content-sized Updated columns and persistent desktop headers.
-- Animate automatic sidebar collapse at narrow widths while preserving the saved open preference.
-- Keep task and project group headers pinned within their scroller, preserving collapse controls, mobile chrome clearance, and keyboard visibility; synchronize geometry after pagination to prevent blank lists.
-- Use keyed row selection and focus subscriptions and disable list-checkbox motion for rapid selection.
-- Configure grid columns with typed arrays and default Project before Assignees; use explicit mutually exclusive rendering branches.
-- Compact phone rows while preserving unread indicators, selection, and property touch targets; keep tag pills compact.
-- Show up to three tag chips, preserve a lone named tag, and collapse more chips and folder labels on measured overflow while preserving navigation and title space.
-- Use ghost property controls, dim empty values, and show folder and assigned project values beneath their hover-card headings.
-- Show property-specific empty copy and icons in the properties panel, with touch sizing scoped to the relevant controls.
-- Add reusable borderless progress pills and rings, and show permission-aware project completion summaries with empty and completed states.
-- Unify task and empty-property icons and add configurable status and urgent-priority theme colors.
-- Remove unused priority/status SVG variants and the sticky-header test files.
-- Update task layout, property, icon, theme, list, and frontend convention guidance.
+Task rows expose status and priority editors from the leading icons and use tighter responsive columns. Project rows show progress through `ProgressPill`, while grouped lists pin headers and narrow views collapse the sidebar automatically.
 
 ## How it was found
 
@@ -146,21 +133,8 @@ _not recorded_
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `apps/web/src/components/app/PreviewPanel.test.tsx`
-- `apps/web/src/components/app/split-layout/tests/SplitToolbar.test.tsx`
-- `apps/web/src/components/list/create-list-controller.test.ts`
-- `apps/web/src/components/priority-collapse/createPriorityCollapser.test.ts`
-- `apps/web/src/components/ui/components/ProgressPill.test.ts`
-- `apps/web/src/components/view-shell/ViewShell.test.tsx`
-- `apps/web/src/features/channel/Channel/tests/channel-detail-top-bar.test.tsx`
-- `apps/web/src/features/entity/extractors-property/entity-key-properties.test.tsx`
-- `apps/web/src/features/projects/projects.test.tsx`
-- `apps/web/src/features/projects/queries/project-soup.test.ts`
-- `apps/web/src/features/property/component/ListPropertyValue.test.tsx`
-- `apps/web/src/features/property/core/Root.test.tsx`
+`ProgressPill.test.ts`, `ViewShell.test.tsx`, and `create-list-controller.test.ts` add or update coverage for progress, layout, and list state.
 
 ## Prior art
 
-_not recorded_
+None found.

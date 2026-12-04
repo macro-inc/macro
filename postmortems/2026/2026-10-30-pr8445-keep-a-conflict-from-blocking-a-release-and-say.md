@@ -28,7 +28,7 @@ paths:
   - "tooling/xtask/crates/xtask_workflows/src/workflows/steps.rs"
   - "tooling/xtask/crates/xtask_workflows/src/workflows/web_app_check_main/ios_native_check.rs"
 severity: ci
-source: backfilled
+source: enriched
 ---
 
 # fix(ci): keep a conflict from blocking a release and say why one failed
@@ -37,37 +37,24 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+iOS releases could build and upload but refuse submission after the PR developed an unrelated merge conflict. The failure comment omitted the reason.
 
 ## Root cause
 
-#8386's iOS release built and uploaded 2.0.11 (190), then refused to submit it ([run](https://github.com/macro-inc/macro/actions/runs/39620750009)). Two things went wrong that are still true on `main`:
-
-1. The PR had come to conflict with `main` while the build ran. The submission guard asks GitHub for the PR's merge result and treated "there is none" as "native code changed", though a conflict in any file gives the same answer.
-2. The PR comment said only "failed, see the run"; the reason lived in the log.
-
-The first has since recurred: #9077's iOS release ([run](https://github.com/macro-inc/macro/actions/runs/41017157658)) built, then refused to submit because the PR had come to conflict with `main`, though `main`'s iOS native code had not changed since that PR branched. The check below would have submitted it.
-
-(A third, a README edit on `main` moving the native hash, is fixed on `main` already: #8485 excludes Markdown from it.)
+The native guard treated a missing GitHub merge result as proof that the base's native code changed. The workflow reported only a generic failure in its PR comment.
 
 ## Fix
 
-- **Shared `merge_result_native_check`** for both platforms' preconditions and head guards. GitHub's merge result decides when it exists. Without one (conflicts, or GitHub hasn't computed it yet) it compares `main`'s native code with the PR's branch point: if `main`'s hasn't moved, merging can only carry the build's own native code, so the release goes ahead. A refusal lists the native files `main` changed, with a compare link.
-- **Native listings** back those file lists: `native_tree_listing` in `ios_native_tree.sh` and `android-native.mjs listing` print what each hash covers, and the hashes are now computed from them.
-- **Failure comments carry the reason.** `steps::logged_run` tees a step's output to `$RUNNER_TEMP`; the comment names the failed step and, when it is a logged one, quotes the end of its output. Build and credential steps are not logged, since the comment isn't secret-masked.
-- `pr_merge_commit` no longer emits error annotations; callers decide what a missing merge result means.
-- A Markdown-only case in `android-version-check.test.ts` pins the existing exclusion for the Android check.
+The Android and iOS workflows share a merge-result guard that compares base native code with the branch point when no merge result is available. Refusals list relevant native file changes, and failure reporting includes the reason.
 
 ## How it was found
 
-_not recorded_
+Two iOS release runs reproduced the refusal after builds completed.
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `apps/web/scripts/android-version-check.test.ts`
+The diff updates `apps/web/scripts/android-version-check.test.ts` and the workflows' native release check.
 
 ## Prior art
 
-_not recorded_
+- [#8485](https://github.com/macro-inc/macro/pull/8485): Excluded documentation changes from the native hash used in release checks.

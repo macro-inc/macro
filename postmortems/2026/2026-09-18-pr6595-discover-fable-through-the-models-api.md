@@ -27,7 +27,7 @@ paths:
   - "crates/claude_cloud_agents/src/outbound/http/test.rs"
   - "docs/CLAUDE_CLOUD_DEMO.md"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(claude-cloud): discover Fable through the models API
@@ -36,15 +36,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Claude Cloud model selection did not reliably expose the available models or launch with the chosen model.
 
 ## Root cause
 
-_not recorded_
+The harness did not use the authenticated Models API as the source for its model choices or carry the parsed selected model through session creation.
 
 ## Fix
 
-Load Claude Cloud model choices directly from the authenticated Models API and start sessions with the selected model while preserving the correct harness selection.
+Load model choices using the authenticated provider and use the selected model from the session row in `crates/agent_harness/src/domain/claude.rs`. Preserve the configured harness option in `apps/web/src/features/settings/Agents.tsx`.
 
 ## How it was found
 
@@ -52,10 +52,8 @@ _not recorded_
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `apps/web/src/features/settings/Agents.test.tsx`
+Update `Agents.test.tsx`, the harness model loading and creation tests, and the Claude Cloud model and HTTP tests.
 
 ## Prior art
 
-_not recorded_
+None found.

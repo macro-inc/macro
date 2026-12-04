@@ -7,7 +7,7 @@ crates: []
 paths:
   - "nix/cloud-storage.nix"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix: curl in flake
@@ -16,15 +16,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+The bundled librdkafka build required curl headers even with `WITH_CURL=0`.
 
 ## Root cause
 
-_not recorded_
+librdkafka 2.12 defined `WITH_OAUTHBEARER_OIDC` to zero or one. `rdkafka_conf.c` used `#ifdef`, which included the curl header even at zero.
 
 ## Fix
 
-_not recorded_
+`nix/cloud-storage.nix` adds `curl.dev` to the build libraries. It supplies headers for C compilation without adding a libcurl link.
 
 ## How it was found
 
@@ -32,8 +32,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+- [#4560](https://github.com/macro-inc/macro/pull/4560): Switched the build to statically linked Kafka.

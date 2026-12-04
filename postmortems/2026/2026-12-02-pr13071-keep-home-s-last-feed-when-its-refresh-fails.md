@@ -12,7 +12,7 @@ paths:
   - "apps/web/tests/native/fixtures/bootstrap.ts"
   - "apps/web/tests/native/runner.ts"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(desktop): keep Home's last feed when its refresh fails offline
@@ -21,25 +21,24 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Going offline could replace Home's previously loaded empty feed and tutorial with a full load error.
 
 ## Root cause
 
-Fixes Desktop Factory issue df-60: Offline: Home sidebar shows "Home couldn't be loaded" instead of the last loaded content
+`useWorkFeedHomeDataSource` treated an empty row list as evidence that nothing had loaded, even after a successful empty page.
 
 ## Fix
 
-Home's work feed source reported its load error whenever the feed had no rows, even when a page (an empty one) had loaded, so going offline replaced the empty feed and tutorial with the error. It now reports the error only when no page ever loaded, and otherwise keeps the loaded feed with the existing "Home could not be refreshed" warning and Retry.
+`home-work-feed.ts` distinguishes initial failure from refresh failure by whether a page loaded. It keeps the last feed and shows the existing refresh warning and retry action.
 
 ## How it was found
 
-_not recorded_
+An offline native reproduction and the new unit case both showed the full load error replacing the empty feed.
 
 ## Prevention
 
-- **Run after the fix (passes):** `/home/eric/state/factories/desktop-factory/log/fixes/df-60/evidence/after-native-e2e.log`: `native:e2e` exits 0 with "PASS: offline Home keeps its last feed" and "PASS: offline reload keeps Home's last feed". For both evidence runs the Calendar header-width check, which fails on main at 440px and below before the suite reaches Home, was temporarily made to log instead of throw (`evidence-only-header-skip.patch`; not committed). The harness also stopped earlier on main because its fixture did not serve `/calendar/time-zone`; the second commit adds that fixture.
-- **Checks:** `just check`; `bunx vitest run src/features/home` (the new `home-work-feed.test.ts` passes; `home-query.test.ts` fails identically without this change); `native:e2e:fixtures` (its one failure, the matrix backfill selection test, also fails without this change); `tsc -p tests/native/tsconfig.json` (only the existing `developmentProxy.ts` error)
+`apps/web/src/features/home/work-feed/home-work-feed.test.ts` covers failed refresh after an empty successful page.
 
 ## Prior art
 
-_not recorded_
+None found.

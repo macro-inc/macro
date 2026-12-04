@@ -45,7 +45,7 @@ paths:
   - "rules/ast-grep/rust-session-funding-built-by-hosts.yml"
   - "services/agent_harness_service/src/lib.rs"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(agent-sessions): decide agent-key funding in one gate
@@ -54,27 +54,24 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+An agent configured with its own API key could fail to open a session after its owner's included AI allowance ran out.
 
 ## Root cause
 
-An agent that runs on its own API key couldn't start a session once its owner's included AI was used up, because the session-open check never asked about the key while the turn checks did; the key decision should live in one place so it can't drift again.
+The harness's open path applied allowance unconditionally while turn admission already considered the agent key. Summary funding took another path.
 
 ## Fix
 
-`agent_api_keys::SessionFunding` is now the only admission for agent session work: the harness admits opens and turns through it, and the in-memory runtime funds each turn and its summaries through it, needing a `TurnFunding` only it can make. Two ast-grep rules refuse admitting session features, or holding a raw `AiAdmissionService`, anywhere else.
+Use `agent_api_keys::SessionFunding` for session opens, turns, and summary funding. Require a `TurnFunding` from that gate in the in-memory runtime.
 
 ## How it was found
 
-_not recorded_
+A production trace showed session initialization returning `AllowanceExhausted` without a key lookup.
 
 ## Prevention
 
-- `agent_api_keys`: new `funding` tests (keyed work never asks the allowance; unkeyed work is admitted as its feature or refused; an unreadable key is a retryable failure and never charged; a keyed turn on another provider's model is refused).
-- `agent_harness`: keyed in-memory agents open through the mention path and `open_managed_session` and take turns while billing denies; the same open without a key is refused; an unreadable key answers `Unavailable` without charging.
-- `agent_inmem`: a keyed agent's summaries run on the key with the session's model and never ask the allowance.
-- ast-grep rule tests for both new rules. `agent_api_keys` 19/19, `agent_harness` lib 605/605, `agent_inmem` 239/239, `just check` and clippy on the changed crates pass.
+Add tests in `agent_api_keys/src/domain/funding/test.rs` and `agent_harness/src/domain/service/test/quota.rs`. Add ast-grep rules for centralized session admission, runtime dependencies, and funding construction.
 
 ## Prior art
 
-_not recorded_
+None found.

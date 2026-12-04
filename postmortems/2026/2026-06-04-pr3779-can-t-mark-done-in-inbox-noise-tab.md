@@ -7,7 +7,7 @@ crates: []
 paths:
   - "js/app/packages/app/component/next-soup/actions/make-mark-done-action.ts"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(soup): can't mark done in inbox noise tab
@@ -16,15 +16,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Mark Done was unavailable in the Inbox Noise tab.
 
 ## Root cause
 
-_not recorded_
+The allowed views in `make-mark-done-action.ts` omitted `inbox-noise`.
 
 ## Fix
 
-_not recorded_
+`make-mark-done-action.ts` adds `inbox-noise` to the applicable views. The existing action can now run there.
 
 ## How it was found
 
@@ -32,8 +32,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

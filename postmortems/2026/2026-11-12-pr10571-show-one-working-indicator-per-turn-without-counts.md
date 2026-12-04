@@ -18,7 +18,7 @@ paths:
   - "crates/agent_session/src/outbound/activity_summarizer_prompt.md"
   - "docs/agent-guide/ai-chat.md"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(agents): show one working indicator per turn, without counts
@@ -27,20 +27,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+A running agent turn could display a live summary with a count, a separate counter, and a Running tools row at the same time.
 
 ## Root cause
 
-A running turn showed three working signals at once: a live line with a count ("Searching your workspace (7)…"), a separate step counter beside it, and a "Running tools" row under it.
+The activity summarizer received the step total, and `AgentMessage` rendered a working row independently of the live line in `ToolGroup`.
 
 ## Fix
 
-- **Server:** the live-line prompt forbids counts and no longer receives the step total. A trailing "(N)" the model adds anyway is dropped before the line is sent.
-- **Web:**
-  - The live line carries no step count.
-  - When it shows on the newest run, it is the turn's only working indicator, so the separate working row is hidden.
-  - Without a live line, the turn shows a single **Working** row.
-  - The settled **Used N tools** summary is unchanged.
+Remove the step count from the summary prompt and strip trailing model-added counts in `activity_summarizer.rs`. Render the live line as the sole working indicator when present and fall back to one Working row otherwise.
 
 ## How it was found
 
@@ -48,12 +43,8 @@ _not recorded_
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `apps/web/src/features/block-agent/component/AgentMessage.test.tsx`
-- `apps/web/src/features/block-agent/ui/ToolGroup.test.tsx`
-- `apps/web/src/features/block-agent/ui/WorkingLine.test.tsx`
+`AgentMessage.test.tsx`, `ToolGroup.test.tsx`, and `WorkingLine.test.tsx` cover the indicators. `agent_session/src/outbound/activity_summarizer/test.rs` checks count removal.
 
 ## Prior art
 
-_not recorded_
+None found.

@@ -52,7 +52,7 @@ paths:
   - "services/agent_harness_service/src/main.rs"
   - "services/agent_harness_service/src/runtime_gauges.rs"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(agent-harness): stop memory growing with every session touched
@@ -61,83 +61,24 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Agent harness memory grew with every session touched and stayed allocated until process replacement.
 
 ## Root cause
 
-agent-harness-service's resident memory grows from boot until the task is
-replaced and is never reclaimed. Over the 52 hours to 2026-11-10 both prod
-tasks went from 1.2 GB to 5.7-6.0 GB of their 8 GiB limit (87-92 MB/h); growth
-tracks activity, not time. At least 4,466 distinct sessions were active in that
-window, about 2 MB per session touched. Deploys every 1-3 days are the only
-reason nothing has been killed for memory yet.
-
-The process never released per-session state. These stayed until the session
-was deleted or the process restarted:
-
-- for in-process sessions: the conversation (`InMemAgentManager` `store`), the
-  agent task with its MCP tool schemas (`live`) and the egress token
-  (`tokens`);
-- the session's `agent_session` actor, which holds a fold of its entire log;
-- the harness's command worker: a task and an unbounded channel per session,
-  never exiting, not even after delete. Notification recovery creates one
-  for every pending session, including sessions another replica manages.
-
-glibc malloc adds fragmentation on top.
+In-memory conversation and tool state, session actors, and command workers had no idle release path.
 
 ## Fix
 
-An idle release is internal to the process: it writes nothing to the
-session's log, publishes nothing, sends no lifecycle event (so no
-`agent_session.stopped` webhook or SSE event, no tool-approval release) and
-changes no session state (`status`, `turn_state`, `modified_at`).
-
-```
-command worker (one per session, commands serialized)
-  recv ── command ──► run it ──► loop
-  │
-  └─ 15 min with no command (WORKER_IDLE_TIMEOUT)
-       release_idle (idle.rs), still on the worker, so commands queue behind it:
-         1 quiet?     nothing admitted and unresolved in `busy` (a running turn,
-                      held tool call, open question), local queue empty, no
-                      notification batch bound                    ── no ─► keep all
-         2 lossless?  (skipped for a copy left behind: no actor here and a peer
-                      manages the session)
-                      ContainerManager::idle_release_is_lossless: the in-process
-                      manager rebuilds the state from the log, as the next
-                      attach would, and compares it with the live one ── no ─► keep all
-         3 in-process actor attached here?
-             AgentSessionService::release_session (silent, not close_session):
-               actor refuses (Busy) unless its machine is live with no turn,
-               permission request, elicitation or queued action ── busy ─► keep all
-               else: flush buffered frames (bounded by the delivery
-                     timeout), stop with CloseReason::Released:
-                 no `disconnected` frame, no telemetry close, no
-                 session_stopped callback (so no SessionStopped command and no
-                 Stopped event); claim released under its own fence
-         4 ContainerManager::release_idle: drop the in-process conversation,
-           agent task and egress token (and its pooled MCP sessions)
-         5 forget the queue working copy and `hydrated` mark
-       retire_worker: remove_if(entry is this channel AND channel empty)
-         removed ─► worker exits;  not ─► a command arrived: run it
-
-next command
-  send_to_worker ─► no entry: new worker
-  deliver ─► send_action ─► Disconnected (no actor here) ─► reconnect():
-    containers.resume ─► attach: rebuild from the log, mint and store a new token
-    attach_session    ─► new actor; fold catches up on the log
-    restore_queue     ─► durable queue reloaded
-
-_Truncated; see [the PR](https://github.com/macro-inc/macro/pull/10248)._
+`agent_harness/src/domain/service/idle.rs` adds idle release of session resources. The harness and `InMemAgentManager` coordinate command workers and runtime state so inactive sessions can be reclaimed.
 
 ## How it was found
 
-_not recorded_
+Resident memory measurements rose with distinct session activity over multiple days.
 
 ## Prevention
 
-_not recorded_
+`service/test/idle_release.rs`, `service/test/command_workers.rs`, and `agent_inmem/src/outbound/manager/test.rs` cover release and worker lifecycle.
 
 ## Prior art
 
-_not recorded_
+None found.

@@ -8,7 +8,7 @@ paths:
   - "Cargo.lock"
   - "deny.toml"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(deps): clear RUSTSEC-2026-0387 from cargo-deny
@@ -17,27 +17,24 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Cargo Deny failed on open PRs after an advisory was published for `crypto-bigint`.
 
 ## Root cause
 
-cargo-deny fails on every open pull request since RUSTSEC-2026-0387 was published. The advisory covers non-constant-time operations in `crypto-bigint` below 0.7.6.
+The dependency graph contained an affected 0.7 release and a transitive 0.5 release with no patched version.
 
 ## Fix
 
-- **0.7 copy:** `cargo update -p crypto-bigint@0.7.5` takes it to the patched 0.7.6. Lockfile only.
-- **0.5 copy:** `crypto-bigint 0.5.5` has no patched release. It is reached only through `aws-sigv4`'s optional SigV4a (ECDSA) feature, via `aws-msk-iam-sasl-signer` → `kafka_util`. The advisory is ignored for it in `deny.toml`, with that reason, the same way earlier unpatched advisories are handled.
-
-`cargo deny check advisories` passes locally.
+The lockfile updates the 0.7 dependency to 0.7.6. `deny.toml` records the advisory exception and dependency reason for 0.5.5.
 
 ## How it was found
 
-_not recorded_
+Cargo Deny's advisory check reported `RUSTSEC-2026-0387`.
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

@@ -72,7 +72,7 @@ paths:
   - "packages/collaboration/src/websocket/tests/websocket-auto-connect.test.ts"
   - "packages/collaboration/src/websocket/tests/websocket-test-utils.ts"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(drive): open public links without account services
@@ -81,20 +81,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Public document links could stop at the authenticated Drive workspace. Signed-out viewers also triggered account authentication errors and encountered broken comment controls.
 
 ## Root cause
 
-Public document links stopped at the authenticated Drive workspace. Signed-out visitors also started account-only requests and WebSockets, causing authentication errors and broken comment controls.
+The shared route mounted the private Drive sources and initialized account queries and sockets before confirming authentication.
 
 ## Fix
 
-- Render shared document details without mounting private Drive sources; show sign-in controls for anonymous Drive list routes.
-- Gate account queries, comments, suggestions, and account sockets on confirmed authentication while preserving cross-tab sign-in.
-- Support deferred WebSocket startup, safe pre-connection getters, and fresh credentials after session replacement, including closure inside URL-resolution listeners.
-- Add linked session activation, URL-resolution, handshake, retry, and closure spans. Hash user identifiers and exclude credential URLs and raw errors.
-- Merge current `main` without rewriting the PR's review history, preserving both sets of authentication guidance.
-- Update the document interaction guide, observability guide, web agent guidance, and collaboration README.
+Render document detail independently of private Drive sources. Gate account queries, comments, suggestions, and sockets on authentication, and refresh credentials when replacing a session.
 
 ## How it was found
 
@@ -102,29 +97,8 @@ _not recorded_
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `apps/web/src/features/block-md/component/DocumentDiscussion.test.tsx`
-- `apps/web/src/features/channel/Input/tests/input-slots.test.tsx`
-- `apps/web/src/features/drive-view/route-views.test.tsx`
-- `apps/web/src/features/drive-view/views/signed-out-drive-workspace.test.tsx`
-- `apps/web/src/features/meetings/queries/meeting-teammates.test.ts`
-- `apps/web/src/features/notifications/tests/notification-source-auth.test.ts`
-- `apps/web/src/lib/core/auth/session-websockets.test.ts`
-- `apps/web/src/lib/core/component/AI/signal/globalAttachments.test.ts`
-- `apps/web/src/lib/core/component/TopBar/shareModal.test.tsx`
-- `apps/web/src/lib/core/context/channels.test.tsx`
-- `apps/web/src/lib/core/context/quickAccess/QuickAccessProvider.test.tsx`
-- `apps/web/src/lib/core/context/quickAccess/QuickAccessSource.test.ts`
-- `apps/web/src/lib/core/context/user-info-gate.test.ts`
-- `apps/web/src/lib/core/internal/BlockLoader.test.tsx`
-- `apps/web/src/lib/queries/auth/user-info-gate.test.tsx`
-- `apps/web/src/lib/queries/email/link-selection.test.tsx`
-- `apps/web/src/lib/queries/email/link.test.tsx`
-- `apps/web/src/lib/queries/favorites/favorites.test.tsx`
-- `apps/web/src/lib/queries/favorites/graphql.test.tsx`
-- `apps/web/src/lib/queries/history/tests/cache-refresh.test.tsx`
+Added signed-out route and socket lifecycle coverage in `signed-out-drive-workspace.test.tsx`, `session-websockets.test.ts`, and `websocket-auto-connect.test.ts`.
 
 ## Prior art
 
-_not recorded_
+None found.

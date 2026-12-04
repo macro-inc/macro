@@ -10,7 +10,7 @@ paths:
   - "apps/web/src/lib/service-clients/service-connection/client.ts"
   - "apps/web/src/routes/Root.tsx"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(comments): catch up on comments missed while the tab was in the background
@@ -19,15 +19,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Document or task Discussion could miss comments posted after a tab spent more than a minute in the background.
 
 ## Root cause
 
-_not recorded_
+Entity heartbeats ran only while focused, and the gateway stopped routing after 60 seconds without activity. The Discussion query stayed fresh indefinitely and did not refetch on focus.
 
 ## Fix
 
-Each tracked entity now records when the tab last opened or pinged it. A new `useRefreshTrackedEntitiesOnFocus`, mounted next to `useReopenTrackedEntitiesOnReconnect` in `Root.tsx`, pings every tracked entity as soon as the tab regains focus. When the last ping is older than the gateway's window, it also runs the entity's refresh callbacks, the same catch-up a reconnect runs; for message parents that is the timeline's incremental catch-up fetch.
+`service-connection/client.ts` tracks the last open or ping and pings watched entities when focus returns. It also runs their catch-up callbacks when the previous timestamp fell outside the gateway window. `Root.tsx` mounts the focus handler.
 
 ## How it was found
 
@@ -35,10 +35,8 @@ _not recorded_
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `apps/web/src/lib/queries/messages/tests/subscription.test.ts`
+`apps/web/src/lib/queries/messages/tests/subscription.test.ts` adds focus catch-up and invalidation coverage.
 
 ## Prior art
 
-_not recorded_
+- [#4821](https://github.com/macro-inc/macro/pull/4821): Earlier catch-up work for missed events after websocket reconnect.

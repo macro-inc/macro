@@ -7,7 +7,7 @@ crates: []
 paths:
   - "js/app/packages/notifications/notification-navigation.ts"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(notifications): open GitHub PR notifications in-app on mobile
@@ -16,24 +16,29 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Tapping a GitHub pull request notification in the mobile Inbox could leave the user on
+the Inbox.
 
 ## Root cause
 
-Mobile Inbox rows render through the notification stack and click through to `getSupportedHandler` in `notification-navigation.ts`. Every other notification type opens in-app via `openSplitIfNotOpen`, but the GitHub PR branch still called `openExternalUrl` (`window.open(url, '_blank')`) — left over from before in-app PR viewing existed (note the `TODO(dev-rb/github): Route GitHub PR notifications to /pr.` it carried). Mobile browsers/PWAs frequently no-op a `window.open('_blank')` silently due to stricter user-activation/tab rules, which produces exactly this symptom. Desktop's primary GitHub PR click path (`openEntityInSplitFromUnifiedList` in `next-soup/utils.ts`) already opens PRs in-app via the `pr` split type when `USE_MACRO_PR_SUMMARY_BLOCK` is enabled (on by default) — this path just never matched it.
+The GitHub branch of `getSupportedHandler` used the external URL path, which opened a
+separate tab instead of invoking the in-app pull request split.
 
 ## Fix
 
-On mobile, tapping a GitHub PR row in the Inbox did nothing — the PR never opened.
+With the pull request summary flag enabled,
+`js/app/packages/notifications/notification-navigation.ts` now calls
+`openSplitIfNotOpen` with the pull request entity ID. It preserves external navigation
+when the flag is disabled.
 
 ## How it was found
 
-_not recorded_
+A user reported that tapping a pull request in the mobile Inbox did nothing.
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

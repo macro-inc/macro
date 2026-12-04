@@ -9,7 +9,7 @@ paths:
   - "js/app/packages/block-channel/signal/channel.ts"
   - "js/app/packages/queries/channel/channel.ts"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(channel): duplicate thread messages and sending messages not updating list
@@ -18,15 +18,20 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Channel threads could show duplicate messages, and the channel query could stay stale
+after a send.
 
 ## Root cause
 
-_not recorded_
+`Channel.tsx` passed query message data into the rendered channel while sends updated
+the channel store. `sendMessage` did not invalidate the per-channel query.
 
 ## Fix
 
-_not recorded_
+`js/app/packages/block-channel/component/Channel.tsx` now reads messages from the
+channel store. `js/app/packages/block-channel/signal/channel.ts` invalidates the channel
+query after sending via `invalidateChannelWithID` in
+`js/app/packages/queries/channel/channel.ts`.
 
 ## How it was found
 
@@ -34,8 +39,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

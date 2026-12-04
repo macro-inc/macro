@@ -40,7 +40,7 @@ paths:
   - "packages/sdk/specs/auth.json"
   - "services/agent_harness_service/src/computers/default_agent/test.rs"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(computers): fail fast on rejected Incus creates and start macrod after late enrollment
@@ -49,38 +49,24 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+A hosted computer purchase stalled at Creating the Computer. A guest could also enroll after a retry and never start its runtime.
 
 ## Root cause
 
-A computer purchase on the dev host hung on "Creating the computer (1 of 3)", for two reasons:
-
-1. Every Incus create failed with `Failed add validation for device "data": Only additional disks coming from a shared storage pool are supported with migration.stateful=true`. The host's `macro-box` profile had `migration.stateful=true` (not from the Nix preseed, which never set it), the pool is local ZFS, and the fleet attaches a separate data volume. The fleet effect retried this validation error with backoff for minutes instead of failing.
-2. In the guest, `check-enrollment-source` ran before incus-agent had created `/dev/incus/sock` and failed. `macrod.service` had `Requires=macrod-enroll.service`, so its start failed for good. The enroll retry succeeded 10 s later, but nothing started macrod: `OnSuccess=` never fires for a `RemainAfterExit` oneshot, because the unit goes active, not inactive.
+The fleet inherited stateful migration, incompatible with the added local data volume, and retried permanent validation failures. The guest checked for its socket before it was ready and its service ordering did not recover after late enrollment.
 
 ## Fix
 
-```
-fleet effect fails
-  is_missing   -> InstanceLost (reprovision)       unchanged
-  is_permanent -> EffectFailed now -> Failed + page   new
-  otherwise    -> retry with backoff, then EffectFailed
-```
-
-- **Stateful migration:** `IncusFleet` sets `migration.stateful=false` on every instance, which overrides the profile. Nothing needs stateful migration: stop is always a cold shutdown and the core has no suspend. So there is no capability to report or degrade, and `nix/hosts` needs no change.
-- **Fail fast:** `FleetError::is_permanent` covers Incus 4xx rejections (except 408/409/423/425/429) and operations whose error says they failed validation. Transport errors, 5xx, timeouts and other operation failures keep retrying.
-- **Guest:** the check waits up to 60 s for the socket. macrod `Wants` the enroll unit, and the enroll unit's `ExecStartPost` runs `systemctl --no-block start macrod`.
+`incus_fleet.rs` disables stateful migration for created instances and classifies permanent rejections. `operator.rs` fails those effects immediately, and the guest configuration waits for the socket and starts the runtime after enrollment.
 
 ## How it was found
 
-_not recorded_
+A dev purchase reproduced the Incus device validation error and the late-enrollment startup failure.
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `nix/macro-box/_vm-test.nix`
+`crates/hosted_runtimes/src/outbound/incus_fleet/test.rs` and `crates/hosted_runtimes/src/domain/operator/test.rs` cover permanent failures. The `nix/macro-box` VM check covers runtime startup after late enrollment.
 
 ## Prior art
 
-_not recorded_
+None found.

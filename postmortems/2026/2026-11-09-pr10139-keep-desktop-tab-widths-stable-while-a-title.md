@@ -8,7 +8,7 @@ crates:
 paths:
   - "apps/web/src/components/app/tab-layout/DesktopTabStrip.tsx"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(tabs): keep desktop tab widths stable while a title changes
@@ -17,19 +17,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Editing a document title resized its desktop tab strip on every keystroke.
 
 ## Root cause
 
-The desktop tab list was sized from its tabs' title text, so each tab took the width of its title instead of its 18rem basis. Typing in a document title resized the tabs on every keystroke.
+`DesktopTabStrip.tsx` sized the list from the titles' intrinsic widths instead of the tab flex basis.
 
 ## Fix
 
-Size the tab list from the tabs' flex basis plus gaps. Tabs sit at full width while there is room and shrink evenly when there isn't. Their width no longer depends on their titles.
-
-MACRO-01a1c0f7-c7b1-7533-b586-fc71fc31f7da
-
-Macro agent session: https://macro.com/app/agent/dcbdef34-6517-5867-bda8-b5f5914fecb8
+The strip computes its width from the tabs' basis and gaps. Tabs use the full basis when there is room and shrink evenly under width constraints.
 
 ## How it was found
 
@@ -37,8 +33,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+- [#9364](https://github.com/macro-inc/macro/pull/9364): Earlier desktop tab sizing change that defined the browser-style basis.

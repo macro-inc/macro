@@ -10,7 +10,7 @@ paths:
   - "crates/coding_agent_worker/src/outbound/stream.rs"
   - "crates/coding_agent_worker/src/outbound/stream/test.rs"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(macrod): wait for the event stream's headers past the service's keep-alive
@@ -19,31 +19,24 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+A quiet macrod event stream could repeatedly time out before opening, leaving mentions unable to start sessions.
 
 ## Root cause
 
-Since v2026.11.23.0 (#11549), macrod gives the trigger event stream's response headers `ANSWER_TIMEOUT` (10 s). Behind the gateway, a quiet stream's headers can arrive only with its first body bytes: the next heartbeat, or the first `: keep-alive` comment, sent 20 s after open. When the service's heartbeats are paused, every connect fails with `StreamStartTimeout` ("the service did not start answering the event stream in time"), restarts included. While the stream is down, @mentions never become sessions, and its replay window is only 120 s.
-
-Customers on v2026.11.30.x report exactly this. Prod spans for Nov 26 – Dec 1 show 66 stream opens abandoned at about 10 s, across about 40 customers.
-
-This fix ships in macrod, which auto-updates, so it unblocks them without an early service deploy. The service-side fix (an opening SSE comment) is a separate PR for the next regular deploy.
+The gateway could hold response headers until the first body bytes. The ten-second `ANSWER_TIMEOUT` expired before the service's twenty-second keep-alive.
 
 ## Fix
 
-- `src/outbound/stream.rs`: the event stream's response head gets its own `STREAM_START_TIMEOUT` (45 s), documented as having to stay above the service's 20 s keep-alive interval. Lookups keep `ANSWER_TIMEOUT` (10 s).
-- Test: a server that holds the stream's headers for 20 s, as the gateway does until the first keep-alive. `connect` now opens the stream; before, it failed at 10 s.
-- **Keep-alives still don't reset the stall deadline.** Decision: they come from a timer in the service's HTTP layer, so they say nothing about the event source. A replica whose consumer stopped would otherwise hold macrod forever on a stream that never delivers. The stall reconnect resumes from the cursor and loses nothing.
-- `AGENTS.md` updated.
+Give stream startup its own 45-second deadline in `coding_agent_worker/src/outbound/stream.rs`. Keep the shorter lookup deadline and distinguish stream startup from later stall detection.
 
 ## How it was found
 
-_not recorded_
+User reports and production spans recorded repeated `StreamStartTimeout` failures.
 
 ## Prevention
 
-_not recorded_
+`coding_agent_worker/src/outbound/stream/test.rs` covers delayed headers and a connection that never starts.
 
 ## Prior art
 
-_not recorded_
+- [#11549](https://github.com/macro-inc/macro/pull/11549): Applied the original ten-second startup deadline.

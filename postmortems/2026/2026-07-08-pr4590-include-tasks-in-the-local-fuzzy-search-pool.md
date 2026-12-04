@@ -7,7 +7,7 @@ crates: []
 paths:
   - "js/app/packages/app/component/next-soup/search-context.tsx"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(search): include tasks in the local fuzzy search pool
@@ -16,15 +16,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Recent tasks could be missing from search until the service indexed them.
 
 ## Root cause
 
-_not recorded_
+The local fuzzy pool in `js/app/packages/app/component/next-soup/search-context.tsx` omitted tasks from `SEARCH_ENTITY_TYPES`.
 
 ## Fix
 
-Adds TASK to the search view's local fuzzy pool so recent/just-created tasks match by title from quick access even before the service indexes them. This is the local-fuzzy half only — full task search coverage still depends on the service index plus the separate create-menu indexing fix (019f1f63).
+Add `EntityType.TASK` to the pool. Recent tasks from quick access can now match locally by title.
 
 ## How it was found
 
@@ -32,8 +32,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+- [#1582](https://github.com/macro-inc/macro/pull/1582): also addressed immediate search availability for a newly added entity type.

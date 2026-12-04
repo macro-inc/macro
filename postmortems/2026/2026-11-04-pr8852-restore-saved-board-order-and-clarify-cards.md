@@ -79,7 +79,7 @@ paths:
   - "tooling/pii/scan.py"
   - "tooling/pii/test_scan.py"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(crm): restore saved board order and clarify cards
@@ -88,20 +88,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Pipeline board card order reverted after reload. Cards also truncated company names and field values.
 
 ## Root cause
 
-Pipeline boards saved card moves but never loaded their order after a reload, and cards truncated company names and field values. The blank-company insert path is already guarded on main by the Add deal composer.
+The pipeline board saved moves but did not load saved positions. Card layout constrained labels and values to truncated lines.
 
 ## Fix
 
-- Read saved positions through pipeline permissions and lifecycle checks, with database/table/view isolation, per-view caching, and protection against stale refetches. Retire pending visual moves when switching boards while preserving the originating write. Expose the same read as `PipelineView.positions()` in the SDK.
-- Wrap company names and field values, show field labels and readable empty values, and align the drag grip with the card edge. Touch controls use 44-pixel hit areas; lane swiping and the Move menu remain available.
-- Preserve the host composer and shared cell editors.
-- Keep merge-time secret scanning active while excluding only unchanged files inherited at the same path from a merge parent. Modified and copied files remain scanned.
-
-[Board screenshots](https://gab-dev.tail90e751.ts.net/crm-board-8852-0da/) show the preserved integration snapshot identified in the gallery; final-head verification remains pending.
+Pipeline position queries read saved positions per view with permission and lifecycle checks. The SDK exposes the same read through `PipelineView.positions()`. Shared board cards wrap company names and values and align their drag control.
 
 ## How it was found
 
@@ -109,22 +104,8 @@ _not recorded_
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `apps/web/src/features/block-database/queries/board-positions.test.tsx`
-- `apps/web/src/features/block-database/queries/views.test.ts`
-- `apps/web/src/features/crm/browser-test/board.browser.e2e.ts`
-- `apps/web/src/features/crm/browser-test/board.html`
-- `apps/web/src/features/crm/browser-test/board.tsx`
-- `apps/web/src/features/crm/queries/pipeline-positions.test.tsx`
-- `apps/web/src/features/crm/queries/pipeline-views.test.ts`
-- `apps/web/src/features/database/components/database-board.test.tsx`
-- `apps/web/src/features/database/components/grid-cell.test.tsx`
-- `apps/web/src/features/database/views/database-board-switch.test.tsx`
-- `crates/crm/tests/pipelines.rs`
-- `packages/sdk/tests/backlog-entities.test.ts`
-- `tooling/pii/test_scan.py`
+`apps/web/src/features/crm/queries/pipeline-positions.test.tsx`, `browser-test/board.browser.e2e.ts`, and `crates/crm/tests/pipelines.rs` cover saved order and access.
 
 ## Prior art
 
-_not recorded_
+None found.

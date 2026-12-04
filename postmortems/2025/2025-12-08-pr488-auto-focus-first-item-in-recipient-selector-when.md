@@ -7,7 +7,7 @@ crates: []
 paths:
   - "js/app/packages/core/component/RecipientSelector.tsx"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix: Auto focus first item in recipient selector when typing and mount
@@ -16,15 +16,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+The recipient selector did not automatically focus the first option when the list mounted or when a user typed.
 
 ## Root cause
 
-_not recorded_
+`RecipientSelector.tsx` mounted the listbox without a first-item autofocus setting. Its input callback only called `setInputValue`, leaving the listbox's keyboard focus state untouched.
 
 ## Fix
 
-Uses the undocumented `autoFocus` property for the list box to handle focusing the first item on mount. For focusing the first item after typing, we can send the `keydown` event manually to the listbox which will call Kobalte's internal systems to update their state and produce the desired output.
+`RecipientSelector` sets `autoFocus="first"` on the listbox. After updating the input, it dispatches a bubbling `ArrowDown` event to the listbox in a microtask so the combobox updates its focus state. It also enables focus wrapping.
 
 ## How it was found
 
@@ -32,8 +32,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

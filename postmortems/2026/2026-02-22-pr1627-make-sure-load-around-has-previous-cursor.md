@@ -8,7 +8,7 @@ paths:
   - "rust/cloud-storage/channels/src/inbound/axum_router.rs"
   - "rust/cloud-storage/channels/src/inbound/axum_router/test.rs"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(channels): make sure load around has previous cursor
@@ -17,15 +17,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+The channel messages endpoint omitted the previous cursor when loading around a message.
 
 ## Root cause
 
-_not recorded_
+`get_channel_messages_handler` suppressed the previous cursor when `load_around_message_id` was present.
 
 ## Fix
 
-_not recorded_
+The handler in `channels/src/inbound/axum_router.rs` allows a previous cursor for load-around and cursor-based requests. An initial request with neither still suppresses it.
 
 ## How it was found
 
@@ -33,8 +33,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+`messages_around_returns_previous_cursor_when_items_present` in `rust/cloud-storage/channels/src/inbound/axum_router/test.rs` verifies the load-around response.
 
 ## Prior art
 
-_not recorded_
+None found.

@@ -25,7 +25,7 @@ paths:
   - "docs/agent-guide/media/pipedream/native-waiting.png"
   - "docs/agent-guide/settings.md"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(connectors): complete native Pipedream authorization in the browser
@@ -34,19 +34,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Pipedream authorization could not complete in the desktop app.
 
 ## Root cause
 
-Pipedream connections fail on desktop because the native navigation plugin opens external OAuth popups in the system browser, breaking the embedded iframe's return channel.
-
-Requested in [Pipedream broke](https://macro.com/app/task/01a14639-b0d2-7ba5-9aa5-57c612f0af2f).
+The native navigation plugin opened external OAuth popups in the system browser, which broke the embedded iframe's callback channel.
 
 ## Fix
 
-Native connections open a standalone Macro handoff page in the system browser using the existing opener plugin. Pipedream consent runs there. **Return to Macro** sends the account ID and one-use state back to the waiting native session; the existing backend verifies ownership before saving the connection. The active chat and route stay in place.
-
-The short-lived token travels in the handoff URL fragment, which the page removes immediately. No Macro browser login is required. Web connections keep their embedded flow.
+Run consent on a standalone browser page and use a one-use callback to complete the waiting native session. Clear pending callback state on cancel, logout, or timeout, and retain server-side ownership checks.
 
 ## How it was found
 
@@ -54,14 +50,8 @@ _not recorded_
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `apps/web/src/lib/core/pipedream/connect-browser.test.ts`
-- `apps/web/src/lib/core/pipedream/connect-callback.test.ts`
-- `apps/web/src/lib/core/pipedream/connect-native.test.tsx`
-- `apps/web/src/lib/queries/pipedream-connectors.test.ts`
-- `apps/web/src/lib/tauri/navigation.test.ts`
+`lib/core/pipedream/connect-browser.test.ts`, `connect-callback.test.ts`, and `connect-native.test.tsx` cover handoff and callback handling. `lib/tauri/navigation.test.ts` covers native routing.
 
 ## Prior art
 
-_not recorded_
+None found.

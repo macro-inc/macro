@@ -10,7 +10,7 @@ paths:
   - "apps/web/src/lib/queries/notification/graphql/user-notifications.ts"
   - "apps/web/src/lib/service-clients/service-storage/graphql-soup.ts"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(gql): notification map
@@ -19,15 +19,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+The channel sidebar widget treated channels with unread notifications as read.
 
 ## Root cause
 
-_not recorded_
+The local `mapGraphqlNotification` in `queries/notification/graphql/user-notifications.ts` copied metadata without adding its tag.
 
 ## Fix
 
-`mapGraphqlNotification()` from `user-notifications.ts` was missing `metadata` `tag` and so the channel widget was seeing all channels as `read`. `graphql-soup.ts` has the correct one and so we use that.
+Remove the duplicate mapper and import `mapGraphqlNotification` from `graphql-soup.ts`. Use the shared mapping that supplies the metadata tag expected by unread handling.
 
 ## How it was found
 
@@ -35,8 +35,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+- [#5538](https://github.com/macro-inc/macro/pull/5538): Earlier fix for unread channels missing from the same sidebar widget.

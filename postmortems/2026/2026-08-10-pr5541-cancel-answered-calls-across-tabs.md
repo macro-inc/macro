@@ -13,7 +13,7 @@ paths:
   - "apps/web/src/features/channel/Call/use-call.ts"
   - "apps/web/src/lib/queries/call/call.ts"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(calls): cancel answered calls across tabs
@@ -22,15 +22,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Answering an incoming call in one tab could leave incoming-call UI active in another tab.
 
 ## Root cause
 
-_not recorded_
+The incoming call and notifier paths had no shared cross-tab call resolution.
 
 ## Fix
 
-_not recorded_
+`incoming-calls.ts` and `CallStartedNotifier.tsx` publish and observe call resolutions. The call join path uses the signed-in user so the other tabs can dismiss the resolved call.
 
 ## How it was found
 
@@ -38,10 +38,8 @@ _not recorded_
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `apps/web/src/features/channel/Call/tests/call-resolution.test.ts`
+`apps/web/src/features/channel/Call/tests/call-resolution.test.ts` adds call resolution coverage.
 
 ## Prior art
 
-_not recorded_
+None found.

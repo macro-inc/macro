@@ -9,7 +9,7 @@ paths:
   - "infra/stacks/mcp-server/Pulumi.prod.yaml"
   - "infra/stacks/mcp-server/index.ts"
 severity: internal
-source: backfilled
+source: enriched
 ---
 
 # fix(mcp): add anthropic key
@@ -26,7 +26,7 @@ _not recorded_
 
 ## Fix
 
-_not recorded_
+`infra/stacks/mcp-server/index.ts` resolves the configured provider credential through Secrets Manager and makes it available to the MCP service. The dev and production stack configurations supply the secret reference.
 
 ## How it was found
 
@@ -34,8 +34,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

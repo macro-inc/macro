@@ -15,7 +15,7 @@ paths:
   - "apps/web/src/features/calendar/events/multi-day-selection-rendering.ts"
   - "apps/web/src/features/calendar/events/types.ts"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(calendar): multi-day events rendering
@@ -24,7 +24,7 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+The calendar rendered multi-day events incorrectly.
 
 ## Root cause
 
@@ -32,7 +32,7 @@ _not recorded_
 
 ## Fix
 
-_not recorded_
+`event-mapper.ts` uses a local-date display range for multi-day timed events, and `EventContent.tsx` follows the rendered event's all-day flag. `CalendarPage.tsx` and the selection-rendering helper coordinate multi-day selection previews.
 
 ## How it was found
 
@@ -40,10 +40,8 @@ _not recorded_
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `apps/web/src/features/calendar/events/EventContent.test.tsx`
+`apps/web/src/features/calendar/events/EventContent.test.tsx` updates coverage for the rendered event layout.
 
 ## Prior art
 
-_not recorded_
+None found.

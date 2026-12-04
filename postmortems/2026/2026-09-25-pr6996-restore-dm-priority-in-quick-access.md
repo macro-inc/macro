@@ -10,7 +10,7 @@ paths:
   - "crates/client/cache-core/src/search.rs"
   - "crates/client/cache-core/tests/search.rs"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(search): restore DM priority in Quick Access
@@ -19,15 +19,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Matching DMs could rank below document results in cached Quick Access search.
 
 ## Root cause
 
-_not recorded_
+The cache's `fuzzy_freshness_score` blended relevance and freshness without the legacy DM boost.
 
 ## Fix
 
-Apply the legacy DM search boost before limiting cached results. Keep empty-query browsing ordered by recency.
+Boost the score of matching DM documents in `cache-core/src/search.rs` before result limiting. Leave the separate empty-query recency ordering in place.
 
 ## How it was found
 
@@ -35,10 +35,8 @@ _not recorded_
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `crates/client/cache-core/tests/search.rs`
+Add `matching_dms_rank_above_documents_without_changing_recent_browse` in `crates/client/cache-core/tests/search.rs`.
 
 ## Prior art
 
-_not recorded_
+None found.

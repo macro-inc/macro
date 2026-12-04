@@ -47,7 +47,7 @@ paths:
   - "services/agent_harness_service/src/harness_bindings/test.rs"
   - "services/agent_harness_service/src/main.rs"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(harnesses): stop a stale socket close marking a live harness offline
@@ -56,46 +56,24 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+A harness could appear offline for hours despite an active runtime connection, hiding its agents from availability surfaces.
 
 ## Root cause
 
-Harnesses read as offline for hours while macrod held a healthy runtime connection. The app then flags their agents as offline in mentions and reports them as unavailable coding agents.
-
-`connected` was `last_connected_at > last_disconnected_at`, and each close was guarded only inside its own replica. When a runtime redials onto another replica, the first replica has no way to know. It stamps the disconnect whenever it notices the old socket, that stamp is newer than the connect, and the harness reads offline until its next reconnect.
-
-In one production case a replica's runtime stalled for about 28 seconds. A daemon gave up on the silent socket and redialed the other replica. The stalled replica then woke 4.6 seconds after that connect and dropped its 50 connections, including the old one. That harness read offline for 4h23m while the new connection stayed attached.
-
-Production logs from a recent 3.5 day window show 249 such closes, on 54 to 58 harnesses per day at the peak. 125 of them lasted over five minutes, the longest about 16.7 hours, for roughly 590 harness-hours of false offline in total. These figures are derived from log ordering.
-
-Replica crashes had the opposite bug: they write no disconnect, so the harness read as connected indefinitely.
+Presence compared connect and disconnect timestamps. A delayed close on one replica could overwrite the apparent state of a newer connection on another.
 
 ## Fix
 
-```
-before: one pair of timestamps per harness, last writer wins
-
-  A: connect(old)  ............................ A: disconnect  -> offline
-  B:                  connect(new, still live)
-
-after: one leased row per connection
-
-  A: insert old .............................. A: delete old
-  B:             insert new, renew every 10s ................... -> connected
-```
-
-A harness is connected while a row with an unexpired lease exists. A close removes only its own row, so the order replicas notice closes in stops mattering. Each replica renews the leases of what it holds, so a crash reads offline within 30 seconds without any write.
+Assign each dial a `RuntimeConnectionId` and track presence with renewable leases per connection. Close only the matching lease so a stale close cannot mark a live harness offline.
 
 ## How it was found
 
-_not recorded_
+A runtime stall and later disconnect were correlated with a healthy connection on another replica.
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `crates/harnesses/src/outbound/pg_harness_repo/tests.rs`
+`agent_harness/src/outbound/runtime_registry/test.rs` and `agent_harness_service/src/harness_bindings/test.rs` exercise connection ownership and stale close behavior.
 
 ## Prior art
 
-_not recorded_
+None found.

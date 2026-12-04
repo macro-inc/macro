@@ -10,7 +10,7 @@ paths:
   - "apps/web/src/features/notifications/components/BrowserNotificationModal.tsx"
   - "docs/agent-guide/settings.md"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(notifications): use desktop wording for native permission prompt
@@ -19,16 +19,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+The desktop app asked users to enable browser notifications, although its Enable action requested native permission.
 
 ## Root cause
 
-Desktop users see “Enable Browser Notifications” even though Enable already requests native notification permissions.
+`NotificationToastTrigger` used the same title across platforms.
 
 ## Fix
 
-- Show “Enable Desktop Notifications” in the desktop app, preserving the existing native permission flow and browser wording on the web.
-- Document the platform-specific prompt in the web and settings guides.
+In `BrowserNotificationModal.tsx`, select the desktop title when running on desktop and keep the browser title on the web. The existing permission actions are preserved.
 
 ## How it was found
 
@@ -36,8 +35,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

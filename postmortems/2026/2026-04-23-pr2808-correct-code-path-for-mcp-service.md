@@ -7,7 +7,7 @@ crates: []
 paths:
   - ".github/services-config.json"
 severity: ci
-source: backfilled
+source: enriched
 ---
 
 # fix(ci): correct code path for mcp service
@@ -16,15 +16,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+CI's MCP service change detection used stale paths.
 
 ## Root cause
 
-_not recorded_
+The MCP entry in `.github/services-config.json` still tracked the old cognition-service binary and OAuth module paths.
 
 ## Fix
 
-_not recorded_
+Replace the obsolete paths with the `mcp_service` and `ai_tools` directory patterns. CI can then detect edits in the service and its tools.
 
 ## How it was found
 
@@ -32,8 +32,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

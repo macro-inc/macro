@@ -9,7 +9,7 @@ paths:
   - "js/app/packages/core/hotkey/utils.test.ts"
   - "js/app/packages/core/hotkey/utils.ts"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(hotkeys): leaking scoped commands
@@ -18,15 +18,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Hotkey commands accumulated as their scopes were destroyed, retaining detached DOM nodes and the data they referenced.
 
 ## Root cause
 
-_not recorded_
+`removeScope` in `core/hotkey/utils.ts` did not remove the scope's commands from the global token map. Those entries kept the command closures alive.
 
 ## Fix
 
-commands would infintely accumulate even when their hotkey scope was cleaned up. These commands would capture refs to detached dom nodes which in turn held references to data preventing it from being gc'd
+`removeScope` removes its commands from the global map and clears its own command collections. The new `removeCommandsFromTokenMap` helper filters by command identity and is also used by individual hotkey cleanup.
 
 ## How it was found
 
@@ -34,10 +34,8 @@ _not recorded_
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `js/app/packages/core/hotkey/utils.test.ts`
+`js/app/packages/core/hotkey/utils.test.ts` covers single and multiple removals, empty token entries, commands without tokens, and preserving the original map on a no-op.
 
 ## Prior art
 
-_not recorded_
+None found.

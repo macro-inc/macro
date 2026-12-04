@@ -11,7 +11,7 @@ paths:
   - "rust/cloud-storage/documents/src/domain/service.rs"
   - "rust/cloud-storage/github/src/domain/service/sync/test.rs"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(task): create task for non-team members
@@ -20,15 +20,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Users without a team could receive a `teamId is required` error when creating a task.
 
 ## Root cause
 
-_not recorded_
+The documents create flow called `resolve_task_team_id` for every task, forcing an inferred team when the caller omitted it.
 
 ## Fix
 
-_not recorded_
+Pass the optional team ID through in `documents/src/domain/create/mod.rs`. Remove the required team resolver from the document service and its ports.
 
 ## How it was found
 
@@ -36,8 +36,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+Update the document service stub in `github/src/domain/service/sync/test.rs` for the removed method.
 
 ## Prior art
 
-_not recorded_
+None found.

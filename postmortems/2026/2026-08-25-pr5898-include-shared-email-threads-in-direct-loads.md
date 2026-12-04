@@ -9,7 +9,7 @@ paths:
   - "crates/graphql_soup/src/loaders.rs"
   - "crates/graphql_soup/src/loaders/test.rs"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(graphql): include shared email threads in direct loads
@@ -18,15 +18,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Direct GraphQL loads could not resolve shared email threads.
 
 ## Root cause
 
-_not recorded_
+`entity_filter_ast` in `loaders.rs` built an email thread ID filter without opting into shared email.
 
 ## Fix
 
-Fixes an issue where graphql requests for shared emails would not resolve because we were implcitly querying for non-shared emails
+Combine the thread ID predicate with `SharedEmailFilter::Include`. Direct loads can now match shared threads.
 
 ## How it was found
 
@@ -34,8 +34,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+Update `crates/graphql_soup/src/loaders/test.rs` for the shared email predicate.
 
 ## Prior art
 
-_not recorded_
+None found.

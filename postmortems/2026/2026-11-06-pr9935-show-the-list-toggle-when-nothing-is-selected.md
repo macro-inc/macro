@@ -10,7 +10,7 @@ paths:
   - "apps/web/src/features/notifications-inbox/views/notifications-none-selected.tsx"
   - "apps/web/src/features/notifications-inbox/views/notifications-view.tsx"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(notifications-inbox): show the list toggle when nothing is selected
@@ -19,32 +19,24 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Collapsing the Notifications list with nothing selected left no on-screen button to reopen navigation.
 
 ## Root cause
 
-In the unified Notifications view, collapsing the list with nothing selected left a dead end. The preview pane showed only "No notification selected", with no control to bring the list back; only the keyboard shortcut did. Other views with an inner side panel show the shared **Show navigation** toggle in that spot.
+`notifications-view.tsx` rendered a standalone empty message without the shared top bar that appears when a preview is selected.
 
 ## Fix
 
-- `notifications-none-selected.tsx`: the empty preview now shows the shared `ViewShell.TopBar` with the view title while the list is collapsed or overlaid, as Home's idle pane (`HomeChatStart`) does. The top bar brings the shared toggle with it: same icon, tooltip, shortcut, and the persisted collapse state the view already saves. With a notification open, `PreviewPanel` already rendered this bar, so only the empty state changes.
-- `notifications-view.tsx` only swaps its inline empty state for the new component, which keeps it clear of the Unread work in progress in the same file.
-- Phone layout is unchanged: it has no side list.
-
-Proof: built app with synthetic data, before and after, with recordings of collapse and reopen (click and Ctrl+.), a reload while collapsed, light and dark, and phone; plus a test that fails without the fix.
-
-Created with Claude Opus 5.5 in Claude Code; reviewed with sol-loop: 1 round with gpt-6.1-sol. Sol verdict: approved.
+`notifications-none-selected.tsx` renders `ViewShell.TopBar` while desktop navigation is collapsed or overlaid. The empty pane now uses the existing navigation toggle and persisted collapse state.
 
 ## How it was found
 
-_not recorded_
+A built browser fixture reproduced the collapsed empty state and verified reopening by click and shortcut.
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `apps/web/src/features/notifications-inbox/views/notifications-none-selected.test.tsx`
+`apps/web/src/features/notifications-inbox/views/notifications-none-selected.test.tsx` adds regression coverage for the empty preview.
 
 ## Prior art
 
-_not recorded_
+None found.

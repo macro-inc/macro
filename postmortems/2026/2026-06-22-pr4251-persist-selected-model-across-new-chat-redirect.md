@@ -8,7 +8,7 @@ paths:
   - "js/app/packages/block-chat/component/Chat.tsx"
   - "js/app/packages/core/component/AI/signal/pendingSend.ts"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(chat): persist selected model across new-chat redirect (macro-1940)
@@ -17,17 +17,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+The model picker reset to the default when the unified list redirected into a new chat.
 
 ## Root cause
 
-_not recorded_
+`Chat.tsx` initialized its selector from stored chat or local draft state without reading the model carried in the pending send.
 
 ## Fix
 
-Seeds the new chat's model selector from the soup chat input's pending send so the selected model persists across the new-chat redirect instead of resetting to the default.
-
-Fixes macro-1940.
+`pendingSend.ts` adds `peekPendingSend`, which reads without consuming the pending request. `Chat` uses its model first when initializing the selector.
 
 ## How it was found
 
@@ -35,8 +33,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

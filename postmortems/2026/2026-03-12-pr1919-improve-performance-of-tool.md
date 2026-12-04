@@ -8,7 +8,7 @@ paths:
   - "rust/cloud-storage/email_service/src/bin/reverse_sfs_mappings/process.rs"
   - "rust/cloud-storage/email_service/src/bin/reverse_sfs_mappings/reverse_sfs_mappings.rs"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(email-reverse-sfs): Improve performance of tool
@@ -17,15 +17,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+The reverse-SFS email tool was slow when processing large groups of linked accounts.
 
 ## Root cause
 
-_not recorded_
+`fetch_messages_batch` in `process.rs` paged HTML-bearing messages with SQL `OFFSET` and `LIMIT` across the selected accounts.
 
 ## Fix
 
-Donkey did it in a silly way. Updating it to be much more performant for larger link_id groupings.
+`reverse_sfs_mappings.rs` processes supplied link IDs independently and uses the resume offset for the ID list. `process.rs` replaces the old offset-based fetch and debug count with a message count for the selected scope.
 
 ## How it was found
 
@@ -33,8 +33,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

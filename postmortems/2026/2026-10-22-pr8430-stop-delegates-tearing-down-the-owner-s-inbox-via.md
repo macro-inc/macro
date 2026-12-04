@@ -18,7 +18,7 @@ paths:
   - "packages/sdk/specs/email.json"
   - "services/email_service/src/api/email/sync/disable.rs"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(email): stop delegates tearing down the owner's inbox via DELETE/email/sync
@@ -27,21 +27,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+A delegated mailbox could be disconnected for its owner through the legacy sync-disable path.
 
 ## Root cause
 
-_not recorded_
+The legacy handler initiated a full mailbox teardown without applying the ownership policy used by the link removal handler.
 
 ## Fix
 
-`DELETE /email/sync` resolves its inbox through the link middleware, which accepts any inbox the caller can reach, including ones held through a `macro_user_links` delegation edge when `X-Email-Link-Id` names them. The handler then enqueued a full cascade teardown regardless of who the caller was, so a delegate could disconnect the owner's mailbox and purge its data.
-
-`DELETE /email/links/{link_id}` already routes through `InboxLifecycleService::remove`, which disconnects for owners and only detaches ordinary delegates. Route the legacy sync endpoint through the same policy and error mapping, so both removal paths behave identically.
-
-The endpoint now reports 403, 404 and 409 like its sibling; the generated web client, SDK spec, SDK code and SDK docs are refreshed to match.
-
-Resolves the "legacy delegated-inbox deletion authorization finding" left as a follow-up on #7461.
+`services/email_service/src/api/email/sync/disable.rs` delegates removal and error handling to the shared inbox lifecycle policy. Owners may disconnect the inbox, and ordinary delegates remove their own access. The client and SDK contract now reflect the endpoint's authorization outcomes.
 
 ## How it was found
 
@@ -49,8 +43,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

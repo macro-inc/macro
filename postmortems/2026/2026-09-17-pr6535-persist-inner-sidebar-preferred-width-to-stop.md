@@ -11,7 +11,7 @@ paths:
   - "apps/web/src/components/view-shell/view-shell-layout.ts"
   - "docs/AGENT_GUIDE/navigation.md"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(app-views): persist inner sidebar preferred width to stop jumping on resize
@@ -20,15 +20,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Dragging a view's inner sidebar to a preferred width could be undone by the next resize of its containing split.
 
 ## Root cause
 
-_not recorded_
+`Aside` in `ViewShell.tsx` reapplied configured sizing without preserving the user's width preference and the associated main-content width.
 
 ## Fix
 
-_not recorded_
+`ViewShell.tsx` records the resized width and uses it as the preferred target on subsequent container resizes. The layout can shrink the sidebar in tight space and restore the preference when space returns.
 
 ## How it was found
 
@@ -36,10 +36,8 @@ _not recorded_
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `apps/web/src/components/view-shell/ViewShell.test.tsx`
+`apps/web/src/components/view-shell/ViewShell.test.tsx` adds coverage for retaining the resized sidebar preference through container changes.
 
 ## Prior art
 
-_not recorded_
+None found.

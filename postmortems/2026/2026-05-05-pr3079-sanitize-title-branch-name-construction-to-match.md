@@ -24,7 +24,7 @@ paths:
   - "rust/cloud-storage/documents/src/inbound/toolset/read_metadata.rs"
   - "rust/cloud-storage/documents/src/inbound/toolset/read_metadata/test.rs"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix: sanitize title branch name construction to match GitHub support on backend
@@ -33,15 +33,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Copy Branch Name and agent dispatch could give different branch names for the same document.
 
 ## Root cause
 
-_not recorded_
+The separate builders in `core/util/branchName.ts` and `DispatchAgentMenu.tsx` placed the task ID differently and used different truncation rules.
 
 ## Fix
 
-_not recorded_
+Add a document branch-name endpoint backed by `documents/src/domain/branch_name.rs`. Use its canonical sanitized and length-limited name in clipboard actions and the agent dispatch prompt.
 
 ## How it was found
 
@@ -49,8 +49,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+`documents/src/domain/branch_name/test.rs` covers character cleanup, separator handling, suffix-only fallback, the length cap, and truncation at a hyphen boundary.
 
 ## Prior art
 
-_not recorded_
+None found.

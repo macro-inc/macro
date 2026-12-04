@@ -15,7 +15,7 @@ paths:
   - "apps/web/src/features/calendar/browser-test/stubs/view-shell.tsx"
   - "apps/web/src/features/calendar/browser-test/vite.config.ts"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(calendar): list booking links on phone while calendar access is off
@@ -24,15 +24,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+The phone calendar sidebar could hide saved booking links and show Connect calendar when no calendar could take bookings.
 
 ## Root cause
 
-_not recorded_
+`calendar-sidebar.tsx` prioritized calendar eligibility over the saved booking page and its query status.
 
 ## Fix
 
-On phone, the calendar sidebar's Booking links showed Connect calendar in place of saved booking links whenever none of the person's calendars could take bookings, such as a Gmail inbox without calendar access. The phone section now follows the desktop section's states: Connect calendar only before a booking page has been saved, and never while the page is loading or after an error. The section moves to its own phone view file and gets a browser regression over the real booking page, calendar and inbox queries.
+Move the phone booking links into `booking-links-section.tsx` and follow the desktop state order. Show a saved booking link regardless of current eligibility, and show Connect calendar only when the query has confirmed there is no saved page.
 
 ## How it was found
 
@@ -40,14 +40,8 @@ _not recorded_
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `apps/web/src/features/calendar/browser-test/booking-links.browser.e2e.ts`
-- `apps/web/src/features/calendar/browser-test/booking-links.html`
-- `apps/web/src/features/calendar/browser-test/booking-links.tsx`
-- `apps/web/src/features/calendar/browser-test/stubs/view-shell.tsx`
-- `apps/web/src/features/calendar/browser-test/vite.config.ts`
+Added coverage against the booking page, calendar, and inbox queries in `calendar/browser-test/booking-links.browser.e2e.ts`.
 
 ## Prior art
 
-_not recorded_
+None found.

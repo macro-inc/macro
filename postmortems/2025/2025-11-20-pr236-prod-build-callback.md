@@ -12,7 +12,7 @@ paths:
   - "js/app/src-tauri/src/lib.rs"
   - "js/app/src-tauri/tauri.conf.json"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(tauri): prod build callback
@@ -21,35 +21,24 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+The Tauri production build generated an incorrect authentication callback URL.
 
 ## Root cause
 
-_not recorded_
+The allowed URL scheme in the production build did not match the scheme required by the authentication callback.
 
 ## Fix
 
-This PR fixes an issue with the Tauri prod build not having the correct allowed scheme and subsequently not building the correct auth callback url.
-
-The scheme handler is now firing in the production build but the frontend is not handling it correctly.
-
-NOTE: this PR does not include the vite config changes that we did on the call because those would break the web app build
-
-
-When running in the prod build you are looking for something like this `NavigatePayload`. The frontend needs to correctly perform the solidjs router navigation when receiving this payload event.
-
-```
-2025-11-19T20:26:52.188459Z  INFO dispatch_message{msg=Msg { type: MethodCall, sender: UniqueName(":1.466"), path: ObjectPath("/org/com_macro_dev/SingleInstance"), iface: InterfaceName("org.SingleInstance.DBus"), member: MemberName("ExecuteCallback"), body: Signature("ass"), fds: [] }}:dispatch_method_call{msg=Msg { type: MethodCall, sender: UniqueName(":1.466"), path: ObjectPath("/org/com_macro_dev/SingleInstance"), iface: InterfaceName("org.SingleInstance.DBus"), member: MemberName("ExecuteCallback"), body: Signature("ass"), fds: [] }}:dispatch_method_call_try{msg=Msg { type: MethodCall, sender: UniqueName(":1.466"), path: ObjectPath("/org/com_macro_dev/SingleInstance"), iface: InterfaceName("org.SingleInstance.DBus"), member: MemberName("ExecuteCallback"), body: Signature("ass"), fds: [] }}: src/lib.rs:169: NavigatePayload { path: "/login", query: "session_code=QsJPH85kaXycGBMCtgXxs23p8" }
-```
+The production build's allowed scheme was corrected so the native callback handler could fire. The PR body records that the frontend still needed to route on `NavigatePayload`.
 
 ## How it was found
 
-_not recorded_
+A production-build `NavigatePayload` log confirmed that the native callback handler was firing after the change.
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

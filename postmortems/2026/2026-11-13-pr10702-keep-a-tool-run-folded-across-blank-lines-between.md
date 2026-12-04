@@ -13,7 +13,7 @@ paths:
   - "apps/web/src/features/block-agent/state/tool-groups.ts"
   - "docs/agent-guide/ai-chat.md"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(agents): keep a tool run folded across blank lines between calls
@@ -22,20 +22,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+A single sequence of tool calls could split into adjacent Used tools groups, leaving neighboring thoughts as loose rows.
 
 ## Root cause
 
-Models often emit a bare newline as a text part between tool calls (common in code-mode turns). The transcript's grouping treated it as prose, so one run of calls split into several adjacent "Used N tools" rows, and any thought next to the blank line was left as a loose row between them. The session fold already ignores whitespace-only text when it builds segments; the transcript's `segmentParts` did not.
+`segmentParts` treated whitespace-only text as prose even though the session fold ignored it.
 
 ## Fix
 
-- Whitespace-only text joins a tool run and renders nothing inside it. It never forms a group by itself, so thought-only runs still stay visible.
-- The activity browser replay now emits blank lines between calls. Without the fix it settles to 4 runs instead of 2.
-- A program whose saved record hasn't loaded (every reopen) or can't be read counts the fold's receipt rows, so a run of programs and thoughts folds immediately instead of rendering as loose thoughts until the records arrive.
-- Unit tests for `segmentParts` and `Message`, and a line in the AI chat agent guide.
-
-Macro agent session: https://macro.com/app/agent/83462655-dc53-5f2c-bb2b-9d094c292956
+Let blank text join existing tool runs and filter it from the rendered group in `AgentMessage.tsx`. Blank text alone does not create a group.
 
 ## How it was found
 
@@ -43,12 +38,8 @@ _not recorded_
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `apps/web/src/features/block-agent/browser-test/activity-turn.ts`
-- `apps/web/src/features/block-agent/component/AgentMessage.test.tsx`
-- `apps/web/src/features/block-agent/state/tool-groups.test.ts`
+Updated grouping and transcript cases in `tool-groups.test.ts` and `AgentMessage.test.tsx`.
 
 ## Prior art
 
-_not recorded_
+- [#10468](https://github.com/macro-inc/macro/pull/10468): Grouped code-mode steps by segment in the same transcript path.

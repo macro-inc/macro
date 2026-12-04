@@ -9,7 +9,7 @@ paths:
   - "apps/web/src/features/auth/banner/Banner.tsx"
   - "docs/AGENT_GUIDE/login.md"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(android): keep login banner above system navigation
@@ -18,19 +18,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Android's system navigation bar could cover the signed-out Login and Sign Up buttons.
 
 ## Root cause
 
-_not recorded_
+`Banner.tsx` fixed the mobile banner at the bottom of the viewport without applying the native safe-area inset.
 
 ## Fix
 
-Keep the signed-out Login / Sign Up banner above the native bottom safe area so Android’s system navigation bar no longer covers its buttons. Add the device verification step to the login guide.
-
-Android inset reporting is provided by #7237; this PR contains only the banner fix and guide update.
-
-Validation: `just check` passed after the history cleanup. Verified Login with a physical tap on a Samsung using the dev build with #7237 applied; the Android dev APK build also passed.
+The mobile banner uses `--safe-bottom` for its bottom offset. The buttons sit above the system navigation area.
 
 ## How it was found
 
@@ -38,8 +34,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+`docs/AGENT_GUIDE/login.md` adds a manual check for both Android navigation modes.
 
 ## Prior art
 
-_not recorded_
+- [#7237](https://github.com/macro-inc/macro/pull/7237): provided Android's native inset reporting.

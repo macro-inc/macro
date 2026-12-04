@@ -9,7 +9,7 @@ paths:
   - "apps/web/AGENTS.md"
   - "apps/web/src/features/block-md/component/TouchSelectionToolbar.tsx"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(ios): text selection menu focus bug
@@ -18,24 +18,24 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Tapping the Markdown text selection toolbar on an iPhone could move focus out of the editor.
 
 ## Root cause
 
-_not recorded_
+WKWebView on physical devices could still synthesize `mousedown` after canceled `pointerdown`. Its default action moved focus to a focusable ancestor.
 
 ## Fix
 
-_not recorded_
+In `TouchSelectionToolbar.tsx`, prevent the default mouse-down action at the toolbar level. Remove the individual pointer-down handlers made redundant by the shared handler.
 
 ## How it was found
 
-_not recorded_
+The behavior was documented on physical iPhones and did not reproduce in the iOS Simulator.
 
 ## Prevention
 
-_not recorded_
+Document the physical-device focus invariant in `apps/web/AGENTS.md`.
 
 ## Prior art
 
-_not recorded_
+None found.

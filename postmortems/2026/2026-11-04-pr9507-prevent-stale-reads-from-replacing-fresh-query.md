@@ -11,7 +11,7 @@ paths:
   - "apps/web/src/lib/graphql-cache/exchange/normalized-cache-exchange.test.ts"
   - "apps/web/src/lib/graphql-cache/exchange/normalized-cache-exchange.ts"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(cache): prevent stale reads from replacing fresh query results
@@ -20,21 +20,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Opening an unread email could briefly replace a fresh message list with an older one, causing the expanded card to jump.
 
 ## Root cause
 
-Opening an unread email thread could replace a fresh message list with an older cached list, then restore it again. The last-message expansion rule followed each replacement, making message cards jump during loading.
+An affected cache reread could start during a network request and publish its older result after the fresh result.
 
 ## Fix
 
-- Apply the shared cache-read version guard to affected rereads that start during a network request, so a newer published result supersedes them.
-- Reconcile pending optimistic edits against the persisted fresh snapshot through the existing watched-read and fallback paths.
-- Cover both sides of the persistence race and optimistic reconciliation, and update the cache ordering guide.
-
-[Cropped browser recording](https://gab-dev.tail90e751.ts.net/email-cache-race-pr9507/)
-
-[Agent session](https://macro.com/app/agent/d85644cf-e88c-534b-a05f-54225f35211a)
+Use the cache-read version guard for affected rereads in `normalized-cache-exchange.ts`. Reconcile pending optimistic edits against the newly persisted server snapshot.
 
 ## How it was found
 
@@ -42,10 +36,8 @@ _not recorded_
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `apps/web/src/lib/graphql-cache/exchange/normalized-cache-exchange.test.ts`
+`normalized-cache-exchange.test.ts` covers the read and persistence races and optimistic reconciliation.
 
 ## Prior art
 
-_not recorded_
+None found.

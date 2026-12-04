@@ -9,7 +9,7 @@ paths:
   - "js/analytics-proxy/wrangler.jsonc"
   - "js/app/packages/app/lib/analytics/analytics.ts"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(analytics): incorrect proxy url
@@ -22,11 +22,11 @@ _not recorded_
 
 ## Root cause
 
-_not recorded_
+`initializePosthog` in `js/app/packages/app/lib/analytics/analytics.ts` used the old worker hostname and ingest prefix.
 
 ## Fix
 
-_not recorded_
+The app points analytics at the renamed worker and its `/i/ph` path. `js/analytics-proxy/wrangler.jsonc` and `src/index.ts` define the corresponding worker name and forwarding route.
 
 ## How it was found
 
@@ -34,8 +34,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

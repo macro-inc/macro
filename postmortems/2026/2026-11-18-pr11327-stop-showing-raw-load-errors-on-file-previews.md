@@ -9,7 +9,7 @@ paths:
   - "apps/web/src/features/drive-view/components/FileDetail.test.tsx"
   - "apps/web/src/features/drive-view/components/FileDetail.tsx"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(drive): stop showing raw load errors on file previews
@@ -18,26 +18,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+A failed Drive file preview displayed raw internal error text below its user-facing message.
 
 ## Root cause
 
-When an opened file could not load (for example an image whose download failed),
-the file panel printed the raw error under its message:
-`ThrownResultError: Network error occurred`. That text means nothing to a user
-and exposes internal error classes.
+`FileDetailBodyState` rendered the load exception directly, and the content error boundary did not report render failures to telemetry.
 
 ## Fix
 
-- `FileDetailBodyState` (`drive-view/components/FileDetail.tsx`) shows only
-  "This <file> couldn’t be displayed." and a **Try again** button. Try again
-  reruns the load, which fetches the file again.
-- Load failures were already recorded on the `document.load` span. Render
-  errors caught by the content's `ErrorBoundary` were recorded nowhere; they
-  now go to `Telemetry.error` with `surface`, `doc.type` and `document.id`.
-  That button is now **Try again** as well, instead of "Reset".
-- Tests: a failed load shows no error text and Try again loads the file; a
-  render error reaches telemetry, not the DOM, and Try again re-renders.
+`FileDetail.tsx` shows a plain message and Try again action for load failures. It logs render failures through `Telemetry.error` and uses the same retry label in the render error boundary.
 
 ## How it was found
 
@@ -45,10 +34,8 @@ _not recorded_
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `apps/web/src/features/drive-view/components/FileDetail.test.tsx`
+`apps/web/src/features/drive-view/components/FileDetail.test.tsx` covers the plain load error, retry, and render error reporting.
 
 ## Prior art
 
-_not recorded_
+None found.

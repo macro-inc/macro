@@ -27,7 +27,7 @@ paths:
   - "packages/sdk-docs/reference/src/entities/calendar/event/classes/CalendarEvent.md"
   - "packages/sdk/src/entities/calendar/event.ts"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(calendar): make agents ask which inbox's copy before changing it
@@ -36,36 +36,24 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+An agent could delete a meeting copy from an inbox the user had not selected, declining that inbox's invitation.
 
 ## Root cause
 
-When a meeting is on several of the user's inboxes, the agent is supposed to ask which inbox's copy to delete or change, unless the user named one or only one copy can make the change. In the dev walk of #8745, the in-app agent instead deleted gab@'s guest copy on its own, calling the user's other two inboxes "test inboxes". That declined the invitation for gab@. The route can't catch this: the agent named an inbox, and nothing distinguishes an inbox the user chose from one the agent picked. So the guidance is the only guard, and in the SDK and tool docs the rule came after everything else.
-
-Measured on dev before this change (Sonnet 5.5, fresh in-app session per run, one throwaway meeting per run organized by gabtest1):
-
-| Prompt | Inboxes holding the meeting | Asked | Picked a copy itself |
-| --- | --- | --- | --- |
-| "Delete my "…" meeting on …" | 2 (gabtest1 organizer, gab@ guest) | 0 / 4 | 4 / 4, all gab@ |
-| same | 3 (+ Outlook guest) | 1 / 4 | 3 / 4, all gab@ |
-| "Add user@example.com as a guest to my "…" meeting on …" | 2 | 0 / 3 | 3 / 3, all gabtest1 (the organizer copy, which the rule allows) |
-| same | 3 | 0 / 3 | 3 / 3, all gabtest1 |
+The user selection rule was buried after other tool guidance. The route could tell an inbox was specified but could not tell who chose it.
 
 ## Fix
 
-- The ask rule now comes first in the SDK `update`, `delete` and `inviteGuests` docs and in the UpdateCalendarEvent and DeleteCalendarEvent descriptions, before scope, recurrence and provider details. Each says to never choose between the user's inboxes yourself, whatever they look like: a test, secondary or unfamiliar address is still the user's own inbox. The exceptions are unchanged: the user named the inbox, only one copy can make the change, or adding guests from the copy the user organizes. ListCalendarEvents carries the same sentence.
-- The `copy_choice_required` refusal (409 and tool error) now ends with the question to ask, word for word, naming each inbox once with its role. Example: `Ask the user exactly this and wait for the answer: "Which inbox's copy should I delete: user@example.com (guest), user@example.com (organizer) or user@example.com (guest)?"`. For adding guests the organizing inbox leads.
-
-Regenerated: tool types (`service-cognition/generated/tools`), MCP tool pages, the SDK reference and the code-mode `documentation.json`. The code-mode bundle itself carries no doc comments, so it is unchanged.
+Put copy selection first in the SDK guidance and calendar tool descriptions. Improve ambiguous-copy refusals to identify the copies and the choice the agent should ask for.
 
 ## How it was found
 
-_not recorded_
+Development runs reproduced the agent choosing a copy on its own.
 
 ## Prevention
 
-_not recorded_
+Cover copy choices in `crates/calendar_events/src/domain/copies/test.rs` and `crates/calendar_events/src/inbound/toolset/test/copies.rs`.
 
 ## Prior art
 
-_not recorded_
+None found.

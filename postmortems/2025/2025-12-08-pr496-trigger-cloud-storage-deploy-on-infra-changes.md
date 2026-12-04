@@ -7,7 +7,7 @@ crates: []
 paths:
   - ".github/workflows/deploy-cloud-storage-on-push.yml"
 severity: ci
-source: backfilled
+source: enriched
 ---
 
 # fix(iac): trigger cloud-storage deploy on infra changes
@@ -16,15 +16,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+A push that changed only infrastructure files did not trigger the cloud-storage deployment.
 
 ## Root cause
 
-_not recorded_
+The push path filter in `.github/workflows/deploy-cloud-storage-on-push.yml` omitted `infra/**`.
 
 ## Fix
 
-_not recorded_
+Add `infra/**` to the workflow's push paths. Infrastructure changes now qualify for the cloud-storage deployment workflow.
 
 ## How it was found
 
@@ -32,8 +32,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

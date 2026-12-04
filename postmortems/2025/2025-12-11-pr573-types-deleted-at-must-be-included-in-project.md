@@ -17,7 +17,7 @@ paths:
   - "js/app/packages/service-clients/service-storage/openapi.json"
   - "js/app/packages/service-clients/service-storage/projects.ts"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix (types): deleted at must be included in project schema :(
@@ -30,12 +30,11 @@ _not recorded_
 
 ## Root cause
 
-_not recorded_
+Project objects created in `block-project/definition.ts` and `service-storage/projects.ts` omitted the `deletedAt` field required by the project schema.
 
 ## Fix
 
-- **generate schemas**
-- **deletedAt = null**
+Regenerate the storage client schemas and set `deletedAt: null` in the project definition and `useCreateProject`. The locally constructed project objects now include the required nullable field.
 
 ## How it was found
 
@@ -43,8 +42,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

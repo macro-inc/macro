@@ -8,7 +8,7 @@ crates:
 paths:
   - "apps/web/src/features/block-call/component/CallBlockAdapter.tsx"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(call): give BlockContainer a single root element
@@ -17,24 +17,24 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+The call block rendered nothing and logged that `BlockContainer` required a single HTMLElement.
 
 ## Root cause
 
-_not recorded_
+`CallBlockAdapter.tsx` put `ModalsProvider` above the root element. Its sibling overlays made the children of the block container resolve to multiple elements.
 
 ## Fix
 
-The Option A change (#4790) wrapped the call block in DocumentBlockContainer, whose BlockContainer requires its children to resolve to a single HTMLElement — but ModalsProvider renders sibling overlays, so the block rendered nothing and logged "BlockContainer must be used with a single HTMLElement". Nest ModalsProvider inside the root div (its drawer/modal portal out of flow) so the container sees one element.
+`CallBlockAdapter` puts the provider inside the root div. The container receives one element, while the drawer and modal still render through portals.
 
 ## How it was found
 
-_not recorded_
+The runtime log reported the single-element requirement.
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+- [#4790](https://github.com/macro-inc/macro/pull/4790): The earlier call access-badge change introduced the block container wrapper.

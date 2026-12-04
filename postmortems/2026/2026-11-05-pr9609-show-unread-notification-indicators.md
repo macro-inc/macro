@@ -19,7 +19,7 @@ paths:
   - "apps/web/src/features/tasks-view/components/TasksSidebar.tsx"
   - "docs/agent-guide/navigation.md"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(favorites): show unread notification indicators
@@ -28,19 +28,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Sidebar favorites lacked unread notification indicators.
 
 ## Root cause
 
-Favorites lacked the unread notification indicators shown on other sidebar rows.
+Favorite rows did not receive the channel activity or entity notification state used by other sidebar rows.
 
 ## Fix
 
-- Show unread dots in both Chat sidebar designs and in Task, Drive, and Review favorites.
-- Include off-page favorite channels without inflating channel-section counts.
-- Hydrate other rendered favorites through the existing Soup entity query and read their attached notifications with the shared notification helpers.
-- Reuse existing notification subscriptions and local read/done overrides without a separate notification query or refresh registry.
-- Document the sidebar behavior and existing notification-system reuse.
+Include favorite channels in the rail activity lookup without adding them to section counts. Use `FavoriteUnreadIndicator.tsx` and existing entity queries for task, drive, and review favorites.
 
 ## How it was found
 
@@ -48,11 +44,8 @@ _not recorded_
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `apps/web/src/features/channels-view/components/rail/ChannelsRail.test.tsx`
-- `apps/web/src/features/channels-view/components/rail/hooks/useChannelRailActivity.test.ts`
+Extend `ChannelsRail.test.tsx` and `useChannelRailActivity.test.ts` for favorite-channel coverage.
 
 ## Prior art
 
-_not recorded_
+None found.

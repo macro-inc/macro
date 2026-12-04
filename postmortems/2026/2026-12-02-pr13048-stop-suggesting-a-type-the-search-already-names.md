@@ -14,7 +14,7 @@ paths:
   - "apps/web/src/features/universal-input/browser-test/mobile-input.browser.e2e.ts"
   - "docs/agent-guide/search.md"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(search): stop suggesting a type the search already names
@@ -23,21 +23,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Search suggestions offered entity kinds and file types that the query already named, including aliases of those kinds.
 
 ## Root cause
 
-_not recorded_
+The `type:` completion path built its rows without excluding kinds already set by preceding operators.
 
 ## Fix
 
-After `type:` beside types already in the search, the operator suggestions listed every type again. With `type:task OR type:meeting type:` they still offered type:task and type:calendar, and picking one wrote a duplicate operator that changed nothing. Desktop Search, Command K's **Search for** and phone Search (where the Type pill's tap opens these rows) share these suggestions.
-
-`searchOperatorCompletions` now leaves out a `type:` row for a kind or file type that the operators before it already name, by any of its names: `type:meeting` names the calendar, so `type:ca` offers only call and canvas. The filter applies only where rows are listed, not in `offeredRows`, so `searchOperatorTypedWhole` still treats a repeat typed whole as a finished operator, and Enter and Tab behave as before. `typeGroupsBefore` now does the reading of `type:` operators before the token that `kindsNamed` used to do alone.
-
-Behavior change: after a search that names documents, `type:` now offers the next file type (`type:markdown`) as its eighth row instead of `type:doc`. The Command K browser test that counts those rows now expects that.
-
-Docs: the Search guide for agents and the customer Search page say repeated types aren't suggested.
+In `search-operator-completions.ts`, the rows exclude kinds and file types recognized by `searchOperatorTypeNamed`. This also excludes a canonical kind when the draft used an alias.
 
 ## How it was found
 
@@ -45,12 +39,8 @@ _not recorded_
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `apps/web/src/features/next-soup/core/search-operator-completions.test.ts`
-- `apps/web/src/features/universal-input/browser-test/global-search.browser.e2e.ts`
-- `apps/web/src/features/universal-input/browser-test/mobile-input.browser.e2e.ts`
+`search-operator-completions.test.ts` and the universal-input `global-search.browser.e2e.ts` and `mobile-input.browser.e2e.ts` cover duplicate filtering.
 
 ## Prior art
 
-_not recorded_
+None found.

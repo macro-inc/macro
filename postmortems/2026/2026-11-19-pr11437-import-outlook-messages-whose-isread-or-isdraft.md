@@ -10,7 +10,7 @@ paths:
   - "crates/email_api_client/src/outbound/outlook/test.rs"
   - "crates/email_api_client/src/outbound/outlook/wire.rs"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(email): import Outlook messages whose isRead or isDraft is null
@@ -19,26 +19,24 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Outlook messages with a null read or draft flag could fail decoding and never import.
 
 ## Root cause
 
-Graph returns `"isRead": null` for some Outlook messages. The message decoder took `isRead` as a plain boolean, so the read failed with "invalid Microsoft Graph response: unexpected value at isRead". The message was refused as a permanent failure three times, abandoned, and never stored. A missing `isRead` already decoded as unread; only an explicit null was rejected.
-
-A public report of this Graph shape has `isDraft`, `createdDateTime`, `lastModifiedDateTime` and `receivedDateTime` null too. The decoder stops at its first bad field, and Graph sends `isDraft` right after `isRead`, so the error alone cannot rule out a null `isDraft` as well.
+The Graph wire model declared `is_read` and `is_draft` as plain booleans, so explicit nulls were rejected.
 
 ## Fix
 
-`wire::Message.is_read` and `is_draft` become `Option<bool>`, and `normalize` reads `None` (null or missing) as unread and not a draft. The dates were already optional. Every Outlook read that decodes a Graph message shares that decoder: the message read, the organization read and the recent-inbox read.
+Make both wire fields optional in `outlook/wire.rs` and normalize missing or null values to false in `outlook/messages.rs`. The normal decoder now accepts those messages.
 
 ## How it was found
 
-_not recorded_
+The sync failure named an unexpected value at `isRead`, and a fixture with null states reproduced it.
 
 ## Prevention
 
-_not recorded_
+Add null, missing, and true field coverage in `crates/email_api_client/src/outbound/outlook/test.rs`.
 
 ## Prior art
 
-_not recorded_
+- [#10685](https://github.com/macro-inc/macro/pull/10685): Earlier Outlook import fix for nullable address fields.

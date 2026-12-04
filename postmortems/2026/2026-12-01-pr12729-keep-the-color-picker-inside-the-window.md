@@ -11,7 +11,7 @@ paths:
   - "apps/web/src/features/calendar/browser-test/colors.tsx"
   - "apps/web/src/features/calendar/components/calendar-color-picker.tsx"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(calendar): keep the color picker inside the window
@@ -20,15 +20,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+The calendar color picker could extend beyond the viewport and hide its heading or controls.
 
 ## Root cause
 
-_not recorded_
+In `calendar-color-picker.tsx`, placement assumed the popover could fit fully on one side of its trigger.
 
 ## Fix
 
-A calendar's color picker, in the Calendar sidebar and in Settings → Calendar, ran off the top or bottom of the window when its square sat too far from both edges for the whole picker to fit above or below it, hiding its heading and Close button or Reset to default. Its popover now flips only to the other side and overlaps its square when neither side has room, the options the calendar's guest editors use, and the colors browser suite checks the picker from a mid-window row in both surfaces at 900px and 640px, and from the keyboard.
+Allow the picker to flip to the opposite side and overlap the trigger when neither side has enough room. Apply the same picker behavior in the sidebar and Calendar settings.
 
 ## How it was found
 
@@ -36,11 +36,8 @@ _not recorded_
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `apps/web/src/features/calendar/browser-test/colors.browser.e2e.ts`
-- `apps/web/src/features/calendar/browser-test/colors.tsx`
+Add midpoint, short viewport, and keyboard cases in `features/calendar/browser-test/colors.browser.e2e.ts`.
 
 ## Prior art
 
-_not recorded_
+None found.

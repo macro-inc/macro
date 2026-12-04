@@ -17,7 +17,7 @@ paths:
   - "apps/web/src/lib/queries/storage/project-preview.test.ts"
   - "apps/web/src/lib/queries/storage/project-preview.ts"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(drive): show folder paths without a request per row
@@ -26,19 +26,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Drive and My Files could issue one folder-path request per visible nested row.
 
 ## Root cause
 
-Drive's root lists every folder the user can reach, at any depth (intended, and unchanged here), and each nested row showed its parent folder's path by sending its own `POST /projects/preview`. After a large folder upload the root fills with that tree's subfolders, so one page load sent up to one request per row (up to 100). My Files does the same for document rows: on a small 13-folder tree, the Drive root sent 4 of these requests and My Files 8.
+`ProjectBreadCrumb` fetched the folder preview for each row even when the Drive sidebar already held the folder hierarchy.
 
 ## Fix
 
-- Drive provides the folders its sidebar already loads through a new `KnownFoldersProvider` (`features/entity/context/known-folders.ts`). `ProjectBreadCrumb` builds the path from them when it knows the folder and every folder above it (`utils/folder-path.ts`), so Drive's rows send no path requests.
-- A folder the host doesn't hold, or one whose ancestors it doesn't hold, falls back to the server through the shared preview loader (`previewDataLoader`), which batches the folders asked for together (up to 50 per request) instead of one request per row. The same holds on other surfaces that show folder breadcrumbs.
-- The project preview type declares the `path` the REST preview already returns.
-
-On a local stack with that tree, the Drive root and My Files show the same paths with 0 preview requests. Phone rows show no folder breadcrumbs, before or after.
+`drive-view.tsx` gives rows the known folders through `KnownFoldersProvider`. The breadcrumb builds complete local paths and falls back to preview requests for missing ancestors.
 
 ## How it was found
 
@@ -46,12 +42,8 @@ _not recorded_
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `apps/web/src/features/entity/components/ProjectBreadCrumb.test.ts`
-- `apps/web/src/features/entity/utils/folder-path.test.ts`
-- `apps/web/src/lib/queries/storage/project-preview.test.ts`
+`apps/web/src/features/entity/utils/folder-path.test.ts`, `components/ProjectBreadCrumb.test.ts`, and `apps/web/src/lib/queries/storage/project-preview.test.ts` cover path reuse and fallback.
 
 ## Prior art
 
-_not recorded_
+None found.

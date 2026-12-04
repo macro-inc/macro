@@ -7,7 +7,7 @@ crates: []
 paths:
   - "js/app/packages/app/component/split-layout/layoutManager.ts"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(layout): layoutManager shouldn't default create on reconcile
@@ -16,16 +16,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Reconciling the split layout could insert an extra default split when removing the last old split.
 
 ## Root cause
 
-_not recorded_
+ `reconcileSplits` in `layoutManager.ts` called `removeSplit`, which inserts a default split whenever the removal leaves the layout empty.
 
 ## Fix
 
-`reconcileSplits` is calling `removeSplit` which defaults to inserting a new default split on empty. This makes sense
-for when invoked from the ui, but not durign reconcile.
+ `removeSplit` accepts `createNewOnEmpty`, which defaults to true. `reconcileSplits` passes false so it can remove obsolete splits without creating a placeholder.
 
 ## How it was found
 
@@ -33,8 +32,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

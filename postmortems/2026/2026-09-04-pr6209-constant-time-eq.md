@@ -19,7 +19,7 @@ paths:
   - "services/sync-service/Cargo.toml"
   - "services/sync-service/src/auth.rs"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix constant time eq
@@ -32,11 +32,11 @@ _not recorded_
 
 ## Root cause
 
-_not recorded_
+The call service, calendar watch handler, and sync-service auth used ordinary equality for secret comparisons.
 
 ## Fix
 
-_not recorded_
+Each of those paths now uses `subtle::ConstantTimeEq` for the supplied token or internal key comparison. The workspace provides the shared dependency.
 
 ## How it was found
 
@@ -44,8 +44,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+- [#6205](https://github.com/macro-inc/macro/pull/6205): Applied constant-time equality in an earlier comparison fix.

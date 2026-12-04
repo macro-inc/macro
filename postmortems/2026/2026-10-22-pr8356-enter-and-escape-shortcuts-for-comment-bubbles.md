@@ -14,7 +14,7 @@ paths:
   - "apps/web/src/lib/core/messages/MessageThread.tsx"
   - "docs/agent-guide/documents.md"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(comments): Enter and Escape shortcuts for comment bubbles
@@ -23,37 +23,24 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Enter did nothing on a focused document comment bubble, and Escape did not consistently close the reply composer or bubble.
 
 ## Root cause
 
-Jude asked for the same keyboard shortcuts as chat when editing/replying to comments on docs. On a focused comment bubble, Enter did nothing — you had to click **Reply** to open the composer (chat opens reply on Enter). Escape also did not dismiss the bubble or reply composer consistently.
+Channel selection shortcuts did not apply to the document comment thread and the active card lacked its own focused keyboard scope.
 
 ## Fix
 
-Document comment bubbles are not channel-selected messages, so channel selection hotkeys never ran. When the margin card is active:
-
-1. The thread takes keyboard focus (`tabindex=-1`) so the hotkey DOM scope is live.
-2. **Enter** opens a reply (same as the Reply action); Enter inside the composer still sends.
-3. **Escape** exits the reply composer first (`onEscape` on the reply `ChannelInput`), then closes the card.
-
-```
-bubble focused → Enter → reply composer focused
-reply focused  → Enter → send
-reply focused  → Esc   → close composer, bubble stays
-bubble focused → Esc   → close bubble
-```
+Focus the active comment thread and add Enter reply handling in the shared thread UI. Wire Escape through the reply composer first and close the comment card when Escape reaches it.
 
 ## How it was found
 
-_not recorded_
+A user requested the comment bubble support the same reply and dismissal shortcuts as chat.
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `apps/web/src/lib/core/messages/MessageThread.test.tsx`
+Add comment thread key handling coverage in `apps/web/src/lib/core/messages/MessageThread.test.tsx`.
 
 ## Prior art
 
-_not recorded_
+None found.

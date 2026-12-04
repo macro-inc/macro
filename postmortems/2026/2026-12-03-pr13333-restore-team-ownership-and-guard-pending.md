@@ -19,7 +19,7 @@ paths:
   - "docs/guides/project-templates.md"
   - "docs/guides/task-templates.md"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(templates): restore team ownership and guard pending selections
@@ -28,18 +28,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+New task and project templates lost team ownership selection. Choosing a cached template could close its picker before the template applied.
 
 ## Root cause
 
-New task and project templates lost their team-ownership control when the redundant header control was removed. Cached template choices could also close the picker without applying while property definitions were loading.
+Removing the header control left no ownership input. Loaded template choices stayed actionable before their property definitions were ready.
 
 ## Fix
 
-- Use one shared footer ownership switch in both template editors. New templates can be personal or team-owned; existing ownership remains immutable.
-- Preserve the independent sharing defaults for created tasks and projects, without restoring a header control.
-- Disable loaded template choices and field actions until their property definitions are ready, while keeping the picker trigger usable on desktop and phone.
-- Correct the template guides and app walkthrough for footer ownership, bare icons, and the Immediately date label.
+Add a shared footer ownership toggle for new templates and keep existing ownership fixed. Disable pending template choices and field actions until definitions load, while preserving the picker trigger.
 
 ## How it was found
 
@@ -47,11 +44,8 @@ _not recorded_
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `apps/web/src/features/block-md/util/taskComposerStorage.test.ts`
-- `apps/web/src/features/projects/views/create-project.test.tsx`
+Update `apps/web/src/features/projects/views/create-project.test.tsx` and template composer tests for ownership and loading behavior.
 
 ## Prior art
 
-_not recorded_
+- [#13324](https://github.com/macro-inc/macro/pull/13324): It removed the earlier header control while updating template editor behavior.

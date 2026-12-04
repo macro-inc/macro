@@ -15,7 +15,7 @@ paths:
   - "apps/web/src/features/settings/core/initial-sync.ts"
   - "docs/agent-guide/calendar.md"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(settings): make account settings provider-neutral for Outlook
@@ -24,22 +24,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Outlook inboxes could finish importing without showing Initial sync complete. Connect Calendar could also open a new provider flow instead of reauthorizing the chosen account.
 
 ## Root cause
 
-Outlook users hit Gmail-only behavior in settings.
-
-- Settings → Email never showed "Initial sync complete" for an Outlook inbox. The row waited for a completed backfill job, and Outlook imports through its sync streams without one.
-- In Settings → Calendar, Connect calendar opened the provider picker and started a new connection, instead of asking the account it sits on to grant calendar access again.
-- A primary calendar read "CalendarPrimary".
-- The calendar tour told users to connect Google accounts.
+Settings waited for a completed Gmail-style backfill even for Outlook. The calendar enable callback did not receive the selected account.
 
 ## Fix
 
-`isInitialSyncComplete` in `features/settings/core` owns the rule. Every inbox must be up to date. The server derives Outlook's sync status from its sync streams, so up to date means the import finished. Gmail also reads up to date when it has no backfill job, so Gmail still needs its latest job complete.
-
-Connect calendar now passes the clicked account to `useAddInboxFlow` with its provider, link id, address and `calendarConsentScopes`. These are the options Settings → Email's Enable calendar already sends. Connect account still opens the picker.
+`initial-sync.ts` treats an up-to-date Outlook inbox as imported while requiring the Gmail backfill check for Gmail. `calendar-settings.tsx` sends the selected account's provider and consent options, and the connected-calendars component passes through the account.
 
 ## How it was found
 
@@ -47,11 +40,8 @@ _not recorded_
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `apps/web/src/features/calendar/calendar-settings.test.tsx`
-- `apps/web/src/features/settings/core/initial-sync.test.ts`
+`apps/web/src/features/settings/core/initial-sync.test.ts` covers provider-specific completion. `apps/web/src/features/calendar/calendar-settings.test.tsx` covers consent for the selected account.
 
 ## Prior art
 
-_not recorded_
+None found.

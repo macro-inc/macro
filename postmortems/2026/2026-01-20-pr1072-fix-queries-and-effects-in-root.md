@@ -82,7 +82,7 @@ paths:
   - "js/app/packages/service-clients/service-auth/client.ts"
   - "js/app/packages/service-clients/service-storage/projects.ts"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(auth): fix queries and effects in root
@@ -91,20 +91,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+The app could load its routes before the latest authentication state was available, affecting paywall state.
 
 ## Root cause
 
-_not recorded_
+Authentication and user data were read through separate hooks, and route initialization was not consistently sequenced after the user-info query.
 
 ## Fix
 
-- centralize auth to use new queries
-- fetchUserInfo ALWAYS happens first. Before the router loads we should always have up to date auth info (and refresh if needed)
-- Moved common user data into context
-- Removed ab testing that wasn't used
-- Fixes paywall state.
-- ...other stuff
+`Root.tsx` prefetches user info before loading the router and provides shared user data through `UserContextProvider`. Route and layout consumers use the centralized auth state, and login refreshes the user-info query.
 
 ## How it was found
 
@@ -112,8 +107,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

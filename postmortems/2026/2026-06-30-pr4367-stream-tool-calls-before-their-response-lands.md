@@ -8,7 +8,7 @@ paths:
   - "rust/cloud-storage/agent/src/hook.rs"
   - "rust/cloud-storage/agent/src/model/router.rs"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(chat): stream tool calls before their response lands (macro-2094)
@@ -17,17 +17,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+A pending tool call stayed hidden until the tool finished and its response arrived.
 
 ## Root cause
 
-_not recorded_
+The agent stream in `model/router.rs` depended on the next rig stream yield before forwarding the hook's output.
 
 ## Fix
 
-Drives the agent's rig stream on its own task so a tool call is streamed to the client the moment the model emits it—before the (often slow) tool executes—instead of staying hidden until rig's next stream yield delivers it alongside the response, so tool calls now render in their pending state immediately and update with the response when execution finishes.
-
-🤖 Generated with [Claude Code](https://claude.com/claude-code)
+`router.rs` drives the rig stream in a separate task so lifecycle hooks can emit calls immediately. `StreamBridge::sender` lets driver output and hook output use the same ordered channel.
 
 ## How it was found
 
@@ -35,8 +33,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

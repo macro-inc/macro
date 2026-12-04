@@ -8,7 +8,7 @@ paths:
   - "js/app/packages/core/component/AI/component/input/ToolsetSelector.tsx"
   - "js/app/packages/core/component/Properties/component/modal/shared/PropertyEntitySelector.tsx"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix [properties-fe] - save / filter of entity type tasks
@@ -17,15 +17,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Task references could be saved as documents, and tasks appeared among document choices in the property entity selector.
 
 ## Root cause
 
-_not recorded_
+`getEntityType` and the history filter used the top-level item type, which is `document` for tasks.
 
 ## Fix
 
-fix [properties-fe] - fix save / filter of entity type tasks
+`PropertyEntitySelector.tsx` maps documents with subtype `task` to `TASK` when deriving the saved entity type. The generic item history filter excludes task documents.
 
 ## How it was found
 
@@ -33,8 +33,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

@@ -19,7 +19,7 @@ paths:
   - "js/app/packages/macro-entity/src/components/Entity.tsx"
   - "js/app/packages/notifications/components/Playground.tsx"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix: remove all tailwind colors
@@ -32,11 +32,11 @@ _not recorded_
 
 ## Root cause
 
-_not recorded_
+Styles across the web app depended on hardcoded Tailwind palette classes.
 
 ## Fix
 
-removed all hardcoded tailwind colors
+The web styles replace those palette classes, including with explicit OKLCH values in `CollabStatus.tsx` and `CustomCursorTest.tsx`. `app/index.css` removes the `floating-transparent-*` utility.
 
 ## How it was found
 
@@ -44,8 +44,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

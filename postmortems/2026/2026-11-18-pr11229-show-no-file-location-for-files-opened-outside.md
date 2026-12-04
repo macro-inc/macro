@@ -18,7 +18,7 @@ paths:
   - "docs/agent-guide/documents.md"
   - "docs/agent-guide/files.md"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(drive): show no file location for files opened outside Drive
@@ -27,15 +27,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Documents opened from email, search, or other places outside Drive could incorrectly show My Files as their location.
 
 ## Root cause
 
-Every document opened from outside Drive (an email or channel attachment, search, Home, a link) lands on Drive's root route, which is the My Files tab, so its File location row read `My Files ›` even for email attachments and files shared with the viewer, which My Files never lists. The client cannot tell which list, or which email, such a file belongs to, so the row now shows no location instead of a wrong one.
+Drive's root route served both My Files and external opens. `DriveDetailView` inferred a location from that route without checking the navigation origin.
 
 ## Fix
 
-Folder and tab document routes (`/drive/folder/<id>/…`, `/drive/shared/…`, `/drive/recent/…`) are only ever reached from those lists, so they keep naming their location, including when rebuilt from the URL alone. The root route is shared by My Files and every outside open, so there Drive names My Files only when the detail's history entry records that it was opened from the My Files list (`fromList` on the trail's first target, which survives reload and Back/Forward).
+`drive-detail-navigation.tsx` marks opens originating in Drive lists and retains that state in the detail trail. `DriveDetailView.tsx` uses `showsLocation()` so only known list locations appear.
 
 ## How it was found
 
@@ -43,10 +43,8 @@ _not recorded_
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `apps/web/src/features/drive-view/drive-detail-navigation.test.tsx`
+`apps/web/src/features/drive-view/drive-detail-navigation.test.tsx` covers location handling across detail navigation.
 
 ## Prior art
 
-_not recorded_
+- [#8074](https://github.com/macro-inc/macro/pull/8074): Routed files and other items into inline Drive detail.

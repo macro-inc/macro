@@ -8,7 +8,7 @@ paths:
   - "js/app/packages/block-md/component/Block.tsx"
   - "js/app/packages/core/component/LexicalMarkdown/component/core/FocusClickTarget.tsx"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix: clicking bottom of page doesn't always unselect current selection
@@ -17,15 +17,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Clicking below a Markdown document did not always clear the selected text.
 
 ## Root cause
 
-_not recorded_
+In `FocusClickTarget.tsx`, the handler always prevented the default click behavior, suppressing selection clearing.
 
 ## Fix
 
-_not recorded_
+The handler reads the current editor selection first. It allows the default action when a selection is active and suppresses it otherwise.
 
 ## How it was found
 
@@ -33,8 +33,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

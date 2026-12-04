@@ -19,7 +19,7 @@ paths:
   - "apps/web/src/features/home/components/HomeEntityDetailRouteView.tsx"
   - "apps/web/src/features/projects/project-detail.tsx"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(web): update tab titles for routed details
@@ -28,15 +28,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+A tab's title could stay stale when navigating to routed details.
 
 ## Root cause
 
-_not recorded_
+Title updates were tied to split label components, which routed detail surfaces did not consistently mount.
 
 ## Fix
 
-_not recorded_
+Add `useSplitDisplayName` in the split layout utilities and use it in labels and routed detail hosts. Update and clean up the title through the active split handle.
 
 ## How it was found
 
@@ -44,10 +44,8 @@ _not recorded_
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `apps/web/src/features/channel/Channel/tests/channel-detail-navigation.test.tsx`
+Update `apps/web/src/features/channel/Channel/tests/channel-detail-navigation.test.tsx`.
 
 ## Prior art
 
-_not recorded_
+None found.

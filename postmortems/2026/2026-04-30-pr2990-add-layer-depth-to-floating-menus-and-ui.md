@@ -28,7 +28,7 @@ paths:
   - "js/app/packages/entity/src/extractors-notification/notification-stacks.tsx"
   - "js/app/packages/ui/components/Button.tsx"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(style): add layer depth to floating menus and ui
@@ -41,11 +41,11 @@ _not recorded_
 
 ## Root cause
 
-_not recorded_
+Floating controls used independent z-index classes without the shared layer-depth component.
 
 ## Fix
 
-_not recorded_
+Filter chips, the sort dropdown, and filter submenus wrap their floating content in `Layer` with an explicit depth. `InteractiveOnboarding.tsx` also supplies `depth={1}` to its panel.
 
 ## How it was found
 
@@ -53,8 +53,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+- [#2863](https://github.com/macro-inc/macro/pull/2863): Earlier work on the shared panel primitive used by these UI surfaces.

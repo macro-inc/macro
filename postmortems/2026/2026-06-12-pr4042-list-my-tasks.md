@@ -9,7 +9,7 @@ paths:
   - "rust/cloud-storage/soup/src/inbound/toolset/list_entities.rs"
   - "rust/cloud-storage/soup/src/inbound/toolset/test.rs"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(ai): list my tasks
@@ -22,11 +22,11 @@ _not recorded_
 
 ## Root cause
 
-_not recorded_
+The `list_entities` tool schema omitted guidance on when to use it for workspace tasks and how tasks are represented.
 
 ## Fix
 
-_not recorded_
+Update `list_entities.rs` to prefer workspace task lookup for unqualified task requests. Explain that tasks are returned as document items and which task filters to use.
 
 ## How it was found
 
@@ -34,8 +34,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+Added tool-schema and assigned/completed task filter tests in `soup/src/inbound/toolset/test.rs`.
 
 ## Prior art
 
-_not recorded_
+- [#3773](https://github.com/macro-inc/macro/pull/3773): Adjusted the tool description to steer another class of workspace queries.

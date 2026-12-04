@@ -19,7 +19,7 @@ paths:
   - "apps/web/src/observability/browser.ts"
   - "apps/web/vite.base.ts"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(observability): symbolicate web and native errors and drop browser noise
@@ -28,41 +28,24 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Web errors could remain minified, native frames could fail symbolication, and noisy errors reached telemetry. iOS also lacked a Datadog exporter.
 
 ## Root cause
 
-PostHog can't symbolicate most Macro errors, and Datadog is missing whole platforms:
-
-- **Web source map is too large.** The entry chunk's map is 44 MB. PostHog refuses maps over 25,000,000 bytes (`Response from https://macro.com/app/app-gifhAVYj.js.map exceeded the 25000000 byte limit`). Frames in that chunk stay minified, and each deploy files the same bugs under new issue IDs.
-- **Native frames can't be fetched.** iOS, Android and desktop frames point at `tauri://localhost/app/...` or `https://tauri.localhost/app/...`. PostHog reports "This frame had no source url or chunk id" for them.
-- **Noise filters miss.** The `ResizeObserver` filter used exact matching and missed the trailing period browsers add: 13k events from 405 users in three days. Extension errors, such as the `M_ID` failure from extension `eppiocemhmnlbhjplcgkofciiegomcon` (5,031 Datadog logs), reached both PostHog and Datadog.
-- **iOS sends nothing to Datadog.** The App Store workflow embeds only the PostHog key, so the iOS bundle has no OTLP exporter.
-
-Desktop's missing exporter in the Nix build is handled separately by the Nix build parity work; this PR does not touch `nix/tauri-desktop.nix`.
+The web entry source map exceeded the collector limit, native source URLs could not be fetched, and filtering required exact matches for errors whose messages varied. The iOS build omitted exporter configuration.
 
 ## Fix
 
-```
-before: app-[hash].js                       map 43.8 MB  (rejected by PostHog)
-after:  app-[hash].js         4.2 MB code   map 17.9 MB
-        vendor-[hash].js      2.8 MB code   map 11.9 MB  (modulepreload)
-        api-schemas-[hash].js 1.8 MB code   map 14.0 MB  (modulepreload)
-```
-
-`startupChunks()` assigns only modules that the entry already imports statically. Startup loads the same 8.87 MB, now as three parallel files, and lazy code stays lazy. A generated module moves to `api-schemas` only if it imports nothing but libraries and other generated modules. Otherwise the two chunks would import each other and could read uninitialized bindings. For example, `service-cognition/generated/tools/tool.ts` imports app code, so it stays in `app`. The new `vendor` stylesheet contains only `@font-face` rules, so CSS cascade order is unchanged.
+Split startup chunks to fit source-map limits and add build checks. Update source mapping and noise filtering for web and native errors, and pass exporter configuration into iOS builds.
 
 ## How it was found
 
-_not recorded_
+Source-map rejection logs, unresolved native frames, and repeated telemetry noise exposed the issues.
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `apps/web/src/lib/analytics/analytics.test.ts`
-- `apps/web/src/observability/browser.test.ts`
+Updated `analytics.test.ts` and `observability/browser.test.ts` and added build-time map checks.
 
 ## Prior art
 
-_not recorded_
+None found.

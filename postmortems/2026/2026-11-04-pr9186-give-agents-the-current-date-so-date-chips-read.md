@@ -43,7 +43,7 @@ paths:
   - "services/lexical-service/src/endpoints/agent-context.test.ts"
   - "services/lexical-service/src/endpoints/agent-context.ts"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(agents): give agents the current date so date chips read today
@@ -52,23 +52,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Agent-generated date chips could say Yesterday for the current day.
 
 ## Root cause
 
-Agent-written date chips showed "Yesterday" for today. Two causes:
-
-- Agent sessions are never told the date, so the model guesses it.
-- When a model writes a whole day as `2026-09-24` or `2026-09-24T00:00:00Z`, the chip parses it with `new Date`, which gives UTC midnight. West of Greenwich that is the evening before, so the chip shows "Yesterday".
-
-The legacy channel bot already added a `<current_time>` block from the user's primary calendar. The agent-harness path that now handles agent sessions never had one.
+Agent harness prompts lacked the current date, and the chip parsed whole-day representations as UTC midnight, yielding the previous calendar day in some zones.
 
 ## Fix
 
-- **Harness:** `LexicalAgentPromptComposer` now stamps every composed prompt with the current time. It uses the sender's primary calendar time zone, then the owner's, and falls back to UTC. The zone comes through a new `UserTimeZones` port, backed by `PrimaryCalendarTimeZones` over the calendar read service. `CurrentTime` formats the timestamp and has unit tests, including a case that crosses midnight.
-- **Agent context:** `/agent-context` accepts `currentTime`, and lexical-core renders it as `<current_time iso=… time_zone=…>`. Its note tells the model to resolve relative dates from it, to write a whole-day chip as a bare local date, and to write a timed chip as an ISO timestamp with the offset.
-- **Prompt:** the mention rules and the agent-session preamble now ask for those chip formats and name `<current_time>` as today's date.
-- **Web:** `parseMentionDate` reads a bare `YYYY-MM-DD` as that local calendar day. Document, spreadsheet, and cell-editor date chips use it, so a whole-day chip reads correctly in every zone, including chips written before this change.
+Stamp prompts through `LexicalAgentPromptComposer` using the available primary calendar time zone and a UTC fallback. Add `parseMentionDate` in `dateParser.ts` and use it in chip rendering to preserve local whole-day dates.
 
 ## How it was found
 
@@ -76,16 +68,8 @@ _not recorded_
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `apps/web/src/lib/core/component/LexicalMarkdown/component/core/browser-test/README.md`
-- `apps/web/src/lib/core/component/LexicalMarkdown/component/core/browser-test/date-chips.browser.e2e.ts`
-- `apps/web/src/lib/core/component/LexicalMarkdown/component/core/browser-test/date-chips.html`
-- `apps/web/src/lib/core/component/LexicalMarkdown/component/core/browser-test/date-chips.tsx`
-- `apps/web/src/lib/core/util/dateMention.test.ts`
-- `packages/lexical-core/tests/agent-context.test.ts`
-- `services/lexical-service/src/endpoints/agent-context.test.ts`
+The harness current-time tests cover a user-date transition at midnight.
 
 ## Prior art
 
-_not recorded_
+None found.

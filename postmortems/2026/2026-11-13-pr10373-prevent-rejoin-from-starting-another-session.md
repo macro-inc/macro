@@ -45,7 +45,7 @@ paths:
   - "crates/call/src/inbound/axum_router/test.rs"
   - "docs/agent-guide/calls.md"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(calls): prevent rejoin from starting another session
@@ -54,22 +54,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Joining or recovering a channel call that had ended could create a new call and a new history entry.
 
 ## Root cause
 
-Join and recovery requested a token through the channel's get-or-create API. If the selected call ended before that request, joining silently started another session and added another call-history entry.
+The join and retry flows used the channel's get-or-create token endpoint without binding to the selected call ID.
 
 ## Fix
 
-Join targets one live call ID and never falls back to creation. Only explicit Start and Call again actions can create a session. Last-participant archival remains unchanged. A retry waits for a timed-out Start's original response; if the response was lost, it can only look up and join an existing call.
-
-```
-Join / notification / recovery → selected call ID → join or report ended
-Start / Call again             → channel         → get or create
-```
-
-Deploy the backend change before the frontend. An older backend can reject a human join while the programmatic-call flag is off; the frontend deliberately does not fall back to get-or-create.
+The channel flows carry a call ID and request join-by-ID, which can report that the call ended. Start and Call again remain explicit creation intents, and the server permits authorized human joins through the existing endpoint.
 
 ## How it was found
 
@@ -77,19 +70,8 @@ _not recorded_
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `apps/web/src/features/block-call/component/CallRecording/CallRecordingBody.test.tsx`
-- `apps/web/src/features/block-call/component/use-call-again.test.ts`
-- `apps/web/src/features/channel/Call/tests/call-lifecycle.test.ts`
-- `apps/web/src/features/channel/Call/tests/callkit-answered-recovery.test.ts`
-- `apps/web/src/features/channel/Call/tests/channel-call-auto-join.test.tsx`
-- `apps/web/src/features/channel/Call/tests/join-channel-call.test.ts`
-- `apps/web/src/features/channel/Call/tests/native-call-lifecycle.test.ts`
-- `apps/web/src/features/channel/Call/tests/use-call.test.ts`
-- `apps/web/src/features/next-soup/soup-view/NewCallButton.test.tsx`
-- `apps/web/src/lib/service-clients/service-call/client.test.ts`
+`channel/Call/tests/call-lifecycle.test.ts` and `native-call-lifecycle.test.ts` check call identity through join and recovery.
 
 ## Prior art
 
-_not recorded_
+- [#8500](https://github.com/macro-inc/macro/pull/8500): Addressed related stale call lifecycle and leave behavior.

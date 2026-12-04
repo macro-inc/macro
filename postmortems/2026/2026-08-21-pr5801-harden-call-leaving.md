@@ -14,7 +14,7 @@ paths:
   - "apps/web/tauri/callkit_plugin/ios/Sources/CallKitPlugin.swift"
   - "apps/web/tauri/callkit_plugin/ios/Sources/IncomingCallCoordinator.swift"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(ios): harden call leaving
@@ -23,25 +23,24 @@ source: backfilled
 
 ## Symptom
 
-- Tapping Leave does nothing; the native call drawer never dismisses.
-- The system CallKit call screen stays active after a call has ended — in one report, ~3 hours after the server had archived the call
+On iOS, tapping Leave could fail to dismiss the call drawer, and the system call UI could stay active after the call ended.
 
 ## Root cause
 
-_not recorded_
+The coordinator's active UUIDs, the native media room, and the JavaScript mirror could diverge during overlapping ring, start, and leave events. Teardown depended on identifiers that those races could overwrite or clear.
 
 ## Fix
 
-_not recorded_
+`IncomingCallCoordinator.swift` and `CallKitPlugin.swift` use the existing media session when reconciling call teardown. `CallSessionController.ts`, `use-call.ts`, and `use-callkit.ts` reconcile captured state after leave and allow a later retry, while `LivekitJsCallController.ts` scopes disconnect cleanup to its original session.
 
 ## How it was found
 
-_not recorded_
+A report described the system call screen remaining active after the server archived the call.
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

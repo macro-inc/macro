@@ -7,7 +7,7 @@ crates: []
 paths:
   - "js/app/packages/ui/components/ScreencastHotkeys.tsx"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix: move screencast top right
@@ -16,15 +16,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+The screencast keyboard overlay appeared at the bottom right and stacked new entries below existing ones.
 
 ## Root cause
 
-_not recorded_
+`ScreencastHotkeys.tsx` used `bottom-3` and a standard flex column.
 
 ## Fix
 
-- Flip screencast hotkey overlay to `flex-col-reverse` so newest entries appear at the top and older entries stack below
+The overlay uses `top-3` and `flex-col-reverse`. New keystrokes now appear at the top right with older entries below.
 
 ## How it was found
 
@@ -32,10 +32,8 @@ _not recorded_
 
 ## Prevention
 
-- [ ] Enable screencast hotkeys and verify new keystrokes appear at the top, pushing older ones down
-
-🤖 Generated with [Claude Code](https://claude.com/claude-code)
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+- [#3433](https://github.com/macro-inc/macro/pull/3433): Moved the same screencast overlay to the right edge.

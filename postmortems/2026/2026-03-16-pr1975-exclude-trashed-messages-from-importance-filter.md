@@ -20,7 +20,7 @@ paths:
   - "rust/cloud-storage/email/src/outbound/email_pg_repo/preview_views/user_label.rs"
   - "rust/cloud-storage/email/src/outbound/email_pg_repo/test/dynamic_query.rs"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(email): exclude trashed messages from importance filter and use inbox emailView for signal/noise
@@ -29,17 +29,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Trashed drafts could pass the importance filter, and Inbox Signal and Noise could request all email.
 
 ## Root cause
 
-_not recorded_
+The importance predicate in `dynamic/filters.rs` accepted drafts independently of the trash label. The presets in `soup-filter-presets.ts` selected the all-mail view.
 
 ## Fix
 
-- **Importance filter excludes TRASH**: The dynamic query importance=true message filter now wraps its conditions with a NOT EXISTS check for the TRASH label. Previously, a trashed draft (is_draft=true + TRASH label) would still pass the importance filter since is_draft=TRUE was evaluated unconditionally.
-- **Inbox signal/noise emailView**: Changed the emailView for the inbox signal and noise tab presets from all to inbox so the backend correctly scopes the soup request to inbox messages. Also removed a duplicate emailView property that was outside queryFilters in the signal preset.
-- **Test coverage**: Added a trashed-draft fixture (thread 9) and an integration test (test_importance_true_excludes_trashed_drafts) plus a unit test (test_build_message_email_filter_importance_true_excludes_trash) to verify the TRASH exclusion.
+The dynamic filter excludes messages with the trash label from importance matches. The preview queries also add trash exclusions. The Signal and Noise presets request the inbox view.
 
 ## How it was found
 
@@ -47,10 +45,8 @@ _not recorded_
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `rust/cloud-storage/email/src/outbound/email_pg_repo/dynamic/tests.rs`
+`rust/cloud-storage/email/fixtures/email_dynamic_query.sql` adds a trashed draft. `rust/cloud-storage/email/src/outbound/email_pg_repo/dynamic/tests.rs` and `rust/cloud-storage/email/src/outbound/email_pg_repo/test/dynamic_query.rs` add filter-generation and integration coverage for trash exclusion.
 
 ## Prior art
 
-_not recorded_
+- [#1821](https://github.com/macro-inc/macro/pull/1821): Earlier correction to the email-view parameter sent from the list.

@@ -9,7 +9,7 @@ paths:
   - "apps/web/src/features/next-soup/actions/make-mark-done-action.ts"
   - "apps/web/src/features/next-soup/create-soup-state.ts"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(soup): focus after mark done not going to the correct item
@@ -18,15 +18,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Focus could move to the wrong row after marking a Soup item done.
 
 ## Root cause
 
-_not recorded_
+`make-mark-done-action.ts` chose an adjacent index directly, without skipping structural rows or other items being marked done.
 
 ## Fix
 
-_not recorded_
+The action searches for the next eligible row, skipping marked entities, group headers, and load-more rows. `create-soup-state.ts` exposes navigation options for those searches.
 
 ## How it was found
 
@@ -34,8 +34,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

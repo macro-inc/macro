@@ -9,7 +9,7 @@ paths:
   - "apps/web/src/features/projects/projects.test.tsx"
   - "apps/web/src/features/projects/queries/project-identity.ts"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(projects): show a deleted project attachment as unavailable
@@ -18,15 +18,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+A channel with a deleted or inaccessible project attachment could fall to the fatal error screen. The project page could also fail to show its unavailable state.
 
 ## Root cause
 
-_not recorded_
+In `project-identity.ts`, partial GraphQL data with no `user.initiative` reached mappers that assumed the field existed.
 
 ## Fix
 
-For a project the viewer can't load (deleted, or not shared with them), the GraphQL server answers `NOT_FOUND` next to a `user` object that simply lacks the non-null `initiative` field, and the project read passed that partial result to its mappers, which threw inside a memo with no nearby error boundary: a channel holding an attachment to such a project fell to the app's fatal error screen, and the project's own page showed "Could not load projects" in place of its header. The project read now treats a result without `initiative` as no data, so it settles as an error and the channel chip, task board, property pills and project page take their existing "Unavailable project" / "Project unavailable" states. The server returning partial data instead of nulling the parent is left as is here, since it applies to every non-null resolver error rather than only projects.
+Treat missing `initiative` as no usable data in the authorized query path. The project consumers can then use their existing unavailable states.
 
 ## How it was found
 
@@ -34,10 +34,8 @@ _not recorded_
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `apps/web/src/features/projects/projects.test.tsx`
+Add partial NOT_FOUND response coverage to `features/projects/projects.test.tsx`.
 
 ## Prior art
 
-_not recorded_
+- [#9461](https://github.com/macro-inc/macro/pull/9461): Earlier change to authorization handling in cached project identity reads.

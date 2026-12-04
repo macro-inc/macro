@@ -108,7 +108,7 @@ paths:
   - "apps/web/src/features/next-soup/soup-view/soup-view.tsx"
 paths_total: 123
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(home): retire the Assistant home and mount Home at /home
@@ -117,22 +117,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+The sidebar's Home opened the inbox route while the Home route still served the retired Assistant view.
 
 ## Root cause
 
-_not recorded_
+The sidebar, component registry, and navigation used separate inbox and legacy home IDs.
 
 ## Fix
 
-The sidebar's "Home" pointed at `/inbox` while `/home` still served the retired AI-first "Assistant" view. This change removes the old Home and makes the current Home live at `/home`.
-
-- **Old Home deleted**: `home.tsx`, `home-hub`, `home-examples`, `inbox-start`, `home-start-layout`, the old `view-home` route, the `Assistant` sidebar link, the `home` registry entry, and the `enable-home-view` / `enable-home-recommendations` flags. Composer pieces the new Home still uses (chat input, agent composer, preferences, getting-started link, backfill progress, chat tips) stay.
-- **`features/inbox-view` → `features/home`** with `Inbox*` → `Home*` across components, routes (`view-home`, `home-calendar/channel/document/preview`), queries, context, search namespace (`sN.home.tab`), and persistence keys.
-- **View id `inbox` → `home`**: `LIST_VIEWS`, `LIST_VIEW_PATHS.home = '/home'`, `DEFAULT_ROUTE`, component id, sidebar/mobile nav ids, `referredFrom`, `getViewPreset('home')`, `VIEW_TAB_LISTS.home`, hotkey token (`sidebar.goTo.home`).
-- Docs: `AGENT_GUIDE` navigation/surfaces/login updated to `/app/home`; Assistant row removed.
-
-Analytics note: the view's pageview id and the selection-toolbar `analyticsSource` change from `inbox*` to `home*` as part of the rename.
+Remove the old Assistant surface. Rename the inbox workspace to Home, use the Home route and IDs in navigation and persistence, and update the view documentation.
 
 ## How it was found
 
@@ -140,19 +133,8 @@ _not recorded_
 
 ## Prevention
 
-- `bun type-check`, `just check` (biome/oxlint/ast-grep) pass.
-- `vitest` on `features/home`, `split-layout`, `sidebar-next`, `mobile`, `view-shell`, `next-soup` presets/actions, `list-views`, `SettingsState`, `notifications`, `queries/soup`: 95 files / 1086 tests pass.
-- `knip`: no new dead code.
-- Browser (local stack): `/app/home` renders the Home list + composer; opening a row yields `/app/home/channel/<id>`; sidebar shows Home first with no Assistant; `g h`, `g i`, `g f`, `g e` navigate correctly.
-
-[Home at /app/home](https://cursor.com/agents/bc-ab06553c-1c6f-4a5f-9d06-981d75a68701/artifacts?path=%2Fopt%2Fcursor%2Fartifacts%2Fhome-route.png)
-
-
-<sub>To show artifacts inline, <a href="https://cursor.com/dashboard/cloud-agents#team-pull-requests">enable</a> in settings.</sub>
-
-
-<div><a href="https://cursor.com/agents/bc-ab06553c-1c6f-4a5f-9d06-981d75a68701?cursor_ref=pr_footer&cursor_cta=open_in_web"><picture><source media="(prefers-color-scheme: dark)" srcset="https://cursor.com/assets/images/open-in-web-dark.png"><source media="(prefers-color-scheme: light)" srcset="https://cursor.com/assets/images/open-in-web-light.png"></picture></a>&nbsp;<a href="https://cursor.com/background-agent?bcId=bc-ab06553c-1c6f-4a5f-9d06-981d75a68701&cursor_ref=pr_footer&cursor_cta=open_in_cursor"><picture><source media="(prefers-color-scheme: dark)" srcset="https://cursor.com/assets/images/open-in-cursor-dark.png"><source media="(prefers-color-scheme: light)" srcset="https://cursor.com/assets/images/open-in-cursor-light.png"></picture></a>&nbsp;</div>
+Update route and navigation coverage, including `apps/web/tests/e2e/local-sidebar.spec.ts` and the Home view tests.
 
 ## Prior art
 
-_not recorded_
+None found.

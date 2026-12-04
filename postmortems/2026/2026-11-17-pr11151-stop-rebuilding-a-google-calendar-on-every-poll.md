@@ -13,7 +13,7 @@ paths:
   - "crates/email_e2e/tests/calendar_sync.rs"
   - "docs/design/calendar-team-sharing.md"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(calendar): stop rebuilding a Google calendar on every poll
@@ -22,55 +22,24 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+A Google calendar could perform a full sync on every poll despite successfully saving a token each time.
 
 ## Root cause
 
-A Google calendar can lose its sync token at the start of every sync round
-and be read in full every time, though each round commits a fresh token.
-In production one calendar did this on every poll, about every five
-minutes, for at least 30 days: around 8,000 full reads, all logged as
-`plan: FullSnapshot, had_sync_token: false`. Each round's trace shows the
-snapshot committing and the job completing, and the next round starting with
-no token again.
-
-The token is cleared by `upsert_google_calendar` when it decides the
-calendar needs re-verification for team sharing (`needs_verification` in
-`upsert_calendar_tx`): the calendar was never certified, its access role
-changed, or any stored source carries a role other than the calendar's. A
-full snapshot cannot always clear that last condition. When the stored copy
-of an event differs from the one Google returns and is newer (a higher
-sequence, or the same sequence and a later `updated`), the freshness guard
-in `persist_source` keeps the stored copy and its role, by design. The next
-round finds the same mismatch, clears the token again, and the calendar is
-rebuilt forever, without ever verifying that source.
+In `calendar_events/src/outbound/pg.rs`, a stale source role could trigger token invalidation repeatedly. A full snapshot intentionally kept the newer stored source and its prior role.
 
 ## Fix
 
-```
-before: round N   clear token -> full snapshot (keeps the newer copy, old role) -> commit
-        round N+1 same source still mismatched -> clear token -> full snapshot -> ...
-
-after:  round N   clear token -> full snapshot (keeps the newer copy, old role) -> commit
-        round N+1 mismatched source predates the commit -> keep token -> incremental
-```
-
-A mismatched source now forces a full snapshot only if it was written at or
-after the calendar's last committed sync (`last_seen_at >= synced_at`).
-Uncertified calendars and role changes still force one through the
-certificate version and the role comparison, which the trigger on
-`calendars` resets whenever sync state is cleared.
+When checking source role mismatches, consider only sources seen at or after the last successful calendar sync. This limits the reset after a verification snapshot while preserving stored source freshness.
 
 ## How it was found
 
-_not recorded_
+Production traces showed about 8,000 full reads for one calendar with a token committed each time.
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `crates/email_e2e/tests/calendar_sync.rs`
+Add repository and sync regressions in `calendar_events/src/outbound/pg/test/source_access.rs` and `crates/email_e2e/tests/calendar_sync.rs`.
 
 ## Prior art
 
-_not recorded_
+None found.

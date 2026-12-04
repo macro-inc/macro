@@ -15,7 +15,7 @@ paths:
   - "apps/web/src/lib/core/util/create.ts"
   - "docs/AGENT_GUIDE/tasks.md"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(tasks): add explicit shared with team opt in toggle
@@ -24,15 +24,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+The task composer did not expose a choice about sharing a new task with the team.
 
 ## Root cause
 
-_not recorded_
+`ComposeTask` did not collect a sharing preference or forward it through the task creation helpers.
 
 ## Fix
 
-_not recorded_
+`ComposeTask.tsx` adds a persisted Shared with Team switch that defaults on. `taskComposerProperties.ts`, `create-project-task.ts`, and `lib/core/util/create.ts` pass the chosen value through to task creation.
 
 ## How it was found
 
@@ -40,10 +40,8 @@ _not recorded_
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `apps/web/src/features/projects/queries/create-project-task.test.ts`
+`apps/web/src/features/projects/queries/create-project-task.test.ts` checks that project task creation forwards an explicit false sharing choice.
 
 ## Prior art
 
-_not recorded_
+None found.

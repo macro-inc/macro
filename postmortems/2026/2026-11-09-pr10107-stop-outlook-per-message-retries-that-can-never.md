@@ -53,7 +53,7 @@ paths:
   - "docs/runbooks/outlook-sync.md"
   - "infra/stacks/monitoring/monitors/outlook-sync.ts"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(email): stop Outlook per-message retries that can never succeed
@@ -62,41 +62,24 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Outlook sync could repeatedly retry an unreadable message, keep its import open and return already-in-progress on resync. Disconnected mailboxes could also keep generating token errors.
 
 ## Root cause
 
-Outlook per-message reconciliation retried messages that can never succeed, without any limit. In production one message was on attempt 4,363. Three failure kinds loop like this:
-
-- Graph answers 500 on some invitations' `$value`. The calendar-part fetch was required, so the whole message failed and retried every 30 s.
-- A Graph 403 (`ErrorAccessDenied`) on a single message was reported as `auth_required` and retried every 300 s, but the mailbox's grant was fine and the link was never flagged.
-- "invalid Microsoft Graph response" (permanent) retried every 600 s and never said which field failed.
-
-Together these cost about 7.7k useless Graph calls a day. An import row stuck in one of these loops also kept the import open and made resync report "already in progress".
-
-Separately, a mailbox flagged `needs_reauth` was still claimed by every sync loop. Each of its folder streams asked authentication-service for a token every 300 s, which came to about 8k 401s a day for one mailbox.
+The message retry path had no terminal outcome for repeat failures, treated per-item forbidden errors like account authentication failures and required invitation MIME data. Claims continued for links marked `needs_reauth`.
 
 ## Fix
 
-```
-reconcile fails ──► message_retry(error, attempts)
-  RateLimited / CredentialsUnavailable / AuthRequired ─► retry after its delay, attempt given back
-  Permanent / Forbidden ─► 600 s; abandon on the 3rd attempt
-  anything else ─► 30 s doubling to 30 min; abandon on the 50th (about a day)
-
-abandoned row: available_at = 'infinity', attempts = 0
-  claims never reach it (claim index bound is available_at <= now())
-  any enqueue (Graph change, resync, reconnect) sets available_at = now() ─► revived
-```
+Bound retries with `message_retry` in `email/src/domain/mailbox.rs` and park abandoned rows until work is enqueued again. Exclude those rows from import completion checks, import invitations without unavailable calendar parts after bounded retries and skip claims for links needing reauthentication.
 
 ## How it was found
 
-_not recorded_
+Production telemetry recorded thousands of repeated message attempts and token failures.
 
 ## Prevention
 
-_not recorded_
+Add retry and abandonment cases in `crates/email/src/outbound/mailbox_pg/test/retries.rs` and Outlook response cases in `crates/email_api_client/src/outbound/outlook/test.rs`.
 
 ## Prior art
 
-_not recorded_
+None found.

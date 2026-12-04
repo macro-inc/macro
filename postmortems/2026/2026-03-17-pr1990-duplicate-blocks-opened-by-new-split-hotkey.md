@@ -7,7 +7,7 @@ crates: []
 paths:
   - "js/app/packages/app/component/GlobalHotkeys.tsx"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix: duplicate blocks opened by new split hotkey
@@ -16,15 +16,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+The new-split hotkey opened a duplicate of the currently active block.
 
 ## Root cause
 
-_not recorded_
+`GlobalShortcuts` used the active split content as the new split target and enabled duplication.
 
 ## Fix
 
-Changed to always open inbox list view
+Always pass the inbox list view as the target in `GlobalHotkeys.tsx`. The shortcut still requests a new split.
 
 ## How it was found
 
@@ -32,8 +32,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

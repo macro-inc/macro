@@ -27,7 +27,7 @@ paths:
   - "apps/web/src/lib/core/component/LexicalMarkdown/plugins/mentions/mentionsPlugin.ts"
   - "apps/web/src/lib/core/component/LexicalMarkdown/tests/mentionCallbacks.test.ts"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(ai): fix ask ai, invisible explicit attachments
@@ -36,17 +36,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Explicit Ask AI attachments could be invisible in the composer, and removing a mention could leave the entity attached.
 
 ## Root cause
 
-_not recorded_
+Attachment state and the editor's mention nodes did not stay synchronized across insertion and deletion.
 
 ## Fix
 
-- fixes issue #5156
-- Entities that are explicitly attached are inserted as mentions
-- deleting a mention before send should not attach document
+`ChatWithAgentButton.tsx` and `Chat.tsx` use attachment mentions to display explicitly attached entities. Chat, Soup, and home composer callbacks remove the corresponding attachment when the mention is deleted.
 
 ## How it was found
 
@@ -54,12 +52,8 @@ _not recorded_
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `apps/web/src/features/chat/ChatWithAgentButton.test.ts`
-- `apps/web/src/lib/core/component/AI/component/message/userMessageAttachments.test.ts`
-- `apps/web/src/lib/core/component/LexicalMarkdown/tests/mentionCallbacks.test.ts`
+`apps/web/src/features/chat/ChatWithAgentButton.test.ts`, `apps/web/src/lib/core/component/AI/component/message/userMessageAttachments.test.ts`, and `apps/web/src/lib/core/component/LexicalMarkdown/tests/mentionCallbacks.test.ts` cover attachment mentions and their handling.
 
 ## Prior art
 
-_not recorded_
+None found.

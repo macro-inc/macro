@@ -11,7 +11,7 @@ paths:
   - "apps/web/src/lib/core/component/DocumentPreview.tsx"
   - "docs/agent-guide/calendar.md"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(calendar): join a Macro call from the mention card instead of its raw link
@@ -20,15 +20,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+A calendar mention printed the same generated call link in both its description and location.
 
 ## Root cause
 
-_not recorded_
+The mention details rendered stored calendar fields containing generated meeting text without applying the event-details cleanup helpers.
 
 ## Fix
 
-The calendar mention card printed a Macro call's long `/app/meet/join/<token>` link in both its location and its description. It now removes both with the helpers event details uses and shows one `Join Macro call` button to viewers who hold the meeting, which also closes the phone sheet or meeting-notes dialog around it, since native apps join in-app behind them. A read-only channel share gets neither the generated link nor the button, because channel shares never carry the join link, and Google Meet and Teams events are unchanged.
+Strip the generated text and location in `DocumentPreview.tsx` and show one join action for viewers who hold the meeting. Close the surrounding sheet or dialog on join.
 
 ## How it was found
 
@@ -36,10 +36,8 @@ _not recorded_
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `apps/web/src/lib/core/component/DocumentPreview.test.tsx`
+`apps/web/src/lib/core/component/DocumentPreview.test.tsx` covers the single join row, channel-only shares, typed locations, other providers, and closing the sheet.
 
 ## Prior art
 
-_not recorded_
+None found.

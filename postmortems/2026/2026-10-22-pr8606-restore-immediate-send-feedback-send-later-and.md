@@ -36,7 +36,7 @@ paths:
   - "docs/agent-guide/email.md"
   - "docs/architecture/email.md"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(email): restore immediate send feedback, Send Later, and the full-screen phone composer
@@ -45,30 +45,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Immediate sends could show queue feedback and leave the sent message missing from its thread. Send Later could leave Scheduled empty, and the phone composer had dock and status-bar layout issues.
 
 ## Root cause
 
-The durable outbox (#8386) regressed several composer flows:
-
-- Online sends toasted "Email queued to send", left "Accepted by server" rows above the thread, and no longer showed the sent message in the thread straight away. The optimistic projection skipped every outbox send, and a new email's thread never had the composer's in-memory entry anyway.
-- Offline sends left the user on the email, and the "Queued on this device" panel sat under the phone's status bar.
-- Undo after the dispatcher had submitted gave up with "Cancellation pending". When the cancel landed, the open thread still showed the message as sent next to the restored draft until a reload.
-- Send Later went through the outbox. Admission makes the message non-draft, so the Scheduled view (which lists scheduled drafts) was always empty and the composer reported "Email sent".
-
-Separately, the phone composer's surface stopped above the navigation dock, and "Draft saved" kept flashing in the toolbar and mobile header chrome.
+The optimistic projection skipped durable outbox sends, while Send Later incorrectly used the immediate outbox admission path and lost draft status.
 
 ## Fix
 
-Thread surfaces now project approved immediate sends from the outbox journal instead of a per-surface memory, so a new email's thread shows its message too:
-
-```
-outbox journal ──outgoing()──▶ createOptimisticThreadSend ──▶ thread read + sent messages
-                                 │ delivered     → read the thread
-                                 └ left undelivered (Undo/failure) → read the thread
-```
-
-Send Later goes back to saving the draft and scheduling it through the REST endpoint, as before #8386.
+Project approved immediate sends from the outbox journal and refresh threads when delivery or cancellation changes the result. Schedule through the saved-draft REST flow. Update mobile insets and replace draft-saved flashes with in-composer failure feedback.
 
 ## How it was found
 
@@ -76,16 +61,8 @@ _not recorded_
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `apps/web/src/features/email-compose/components/draft-sync-status.test.tsx`
-- `apps/web/src/features/email-compose/primitives/compose-persistence.test.ts`
-- `apps/web/src/features/email-compose/primitives/draft-autosave.test.ts`
-- `apps/web/src/features/email-compose/primitives/draft-sync-status.test.ts`
-- `apps/web/src/features/email-compose/queued-send-status.test.tsx`
-- `apps/web/src/features/email-compose/undo-send.test.ts`
-- `apps/web/src/features/email-thread/primitives/optimistic-send.test.ts`
+Update queued status, undo, autosave and optimistic send coverage in `features/email-compose/queued-send-status.test.tsx`, `undo-send.test.ts`, `primitives/draft-autosave.test.ts` and `features/email-thread/primitives/optimistic-send.test.ts`.
 
 ## Prior art
 
-_not recorded_
+- [#8386](https://github.com/macro-inc/macro/pull/8386): Durable outbox change that introduced these send and scheduling regressions.

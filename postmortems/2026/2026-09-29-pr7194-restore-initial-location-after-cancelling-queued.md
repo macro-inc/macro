@@ -10,7 +10,7 @@ paths:
   - "apps/web/src/features/block-pdf/component/PdfDocument.tsx"
   - "docs/AGENT_GUIDE/surfaces.md"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(pdf): restore initial location after cancelling queued target
@@ -19,15 +19,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Clearing a PDF route target while the viewer loaded could leave the PDF at the wrong initial location.
 
 ## Root cause
 
-_not recorded_
+In `PdfDocument.tsx`, `imperativeNavigationQueued` permanently suppressed initial restoration as soon as a targeted navigation was queued.
 
 ## Fix
 
-Clearing a queued PDF route target before the viewer is ready now restores the normal initial location, while newer mention targets and already-applied navigation retain their position. Adds regression coverage for both readiness gates and completed navigation; 65 focused PDF/search tests, 9,470 CI tests, full frontend TypeScript checking, and `just check` pass. Preview browser checks pass for opening a PDF target, clearing it, and repeating it after scrolling away, with no page errors.
+Separate pending target state from `targetedNavigationStarted`. Restore the normal position when the target clears before navigation starts, while keeping newer imperative targets and applied positions.
 
 ## How it was found
 
@@ -35,10 +35,8 @@ _not recorded_
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `apps/web/src/features/block-pdf/component/PdfDocument.test.tsx`
+`block-pdf/component/PdfDocument.test.tsx` covers both readiness gates, a newer target, and cancellation after a target was applied.
 
 ## Prior art
 
-_not recorded_
+- [#7122](https://github.com/macro-inc/macro/pull/7122): Routed content targets through the shared pane navigation used by PDFs.

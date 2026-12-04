@@ -7,7 +7,7 @@ crates: []
 paths:
   - "infra/stacks/notification-service/index.ts"
 severity: internal
-source: backfilled
+source: enriched
 ---
 
 # fix(iac): correctly grab secret string for fusionauth_client_id in notification service
@@ -20,11 +20,11 @@ _not recorded_
 
 ## Root cause
 
-_not recorded_
+The notification service stack in `infra/stacks/notification-service/index.ts` used the configured Secrets Manager identifier as the FusionAuth audience value.
 
 ## Fix
 
-_not recorded_
+Look up the configured `fusionauth_client_id` with `getSecretVersionOutput`. Set `AUDIENCE` to the resolved version’s `secretString` so the service receives the client ID.
 
 ## How it was found
 
@@ -32,8 +32,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

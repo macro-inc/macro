@@ -9,7 +9,7 @@ paths:
   - "js/app/packages/channel/Channel/create-target-message-controller.ts"
   - "js/app/packages/channel/Channel/tests/create-target-message-controller.test.ts"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(channels): initial scroll race condition
@@ -18,15 +18,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Opening a channel at a target message could scroll away from the target shortly after opening.
 
 ## Root cause
 
-_not recorded_
+The target-message controller could run `goToMessage` while the thread list's initial scroll retry was still in progress.
 
 ## Fix
 
-_not recorded_
+Pass `didInitialScroll` from `js/app/packages/channel/Channel/Channel.tsx` into `create-target-message-controller.ts`. Wait for the initial scroll to finish before executing the pending target scroll.
 
 ## How it was found
 
@@ -34,10 +34,8 @@ _not recorded_
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `js/app/packages/channel/Channel/tests/create-target-message-controller.test.ts`
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+- [#2100](https://github.com/macro-inc/macro/pull/2100): previously addressed thread scrolling and channel navigation.

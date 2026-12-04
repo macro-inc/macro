@@ -8,7 +8,7 @@ paths:
   - "js/app/packages/core/component/LoadingSpinner.tsx"
   - "js/app/packages/icon/macro-brand-loader-2.svg"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(loader): add smoother loader animation
@@ -17,15 +17,17 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+The loading spinner's animation needed smoother motion.
 
 ## Root cause
 
-_not recorded_
+The loading component composited an animated noise grid with a separately overlaid logo.
 
 ## Fix
 
-_not recorded_
+`js/app/packages/core/component/LoadingSpinner.tsx` replaces the composition with
+`MacroBrandLoader`. The shared loader renders inside the existing 48-unit box with
+padding.
 
 ## How it was found
 
@@ -33,8 +35,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

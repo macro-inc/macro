@@ -7,7 +7,7 @@ crates: []
 paths:
   - "js/app/packages/ui/components/Button.tsx"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(ui): focus styling for `cta` button variant
@@ -16,15 +16,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+CTA buttons had no variant-specific keyboard focus background.
 
 ## Root cause
 
-_not recorded_
+The `cta` entry in `Button.tsx` defined hover and active colors but omitted `focus-visible`.
 
 ## Fix
 
-_not recorded_
+Add `focus-visible:bg-accent/90` to the CTA variant. Keyboard focus now applies the accent shade.
 
 ## How it was found
 
@@ -32,8 +32,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

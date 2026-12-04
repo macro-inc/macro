@@ -10,7 +10,7 @@ paths:
   - "tooling/xtask/crates/xtask_workflows/src/workflows/deploy_openbao.rs"
   - "tooling/xtask/crates/xtask_workflows/src/workflows/deploy_openbao/test.rs"
 severity: internal
-source: backfilled
+source: enriched
 ---
 
 # fix(openbao): offer only the dev stack in deploy-openbao
@@ -19,18 +19,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+OpenBao's manual production workflow always failed because the selected stack did not exist.
 
 ## Root cause
 
-`deploy-openbao` offered `env: prod`, but `infra/stacks/openbao` accepts only its dev stack and has no `Pulumi.prod.yaml`, so every prod preview or up failed. The always() cleanup also removed only the AWS profiles, and a comment in `openbao-ci` still described chained sessions, which nothing uses since each account gets its own GitHub OIDC session.
+The workflow generator offered `prod` even though the application stack only had development configuration.
 
 ## Fix
 
-- `deploy_openbao.rs`: the `env` choice is `dev` only, with a comment saying where `prod` goes back once its stack exists. The prod OIDC roles in `infra/stacks/openbao-ci` stay as they are.
-- The always() cleanup step, renamed "Remove the credentials", also deletes `~/.docker/config.json` so no registry login outlives the job.
-- Tests cover the single choice and the Docker config removal; `deploy-openbao.yml` regenerated.
-- `openbao-ci/index.ts`: the session-duration comment no longer mentions role chaining.
+Limit dispatch to `dev` in `deploy_openbao.rs` and the generated workflow. Extend the always-run cleanup to remove Docker registry credentials as well as AWS profiles.
 
 ## How it was found
 
@@ -38,8 +35,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+`xtask_workflows/src/workflows/deploy_openbao/test.rs` checks the supported stack and cleanup step.
 
 ## Prior art
 
-_not recorded_
+None found.

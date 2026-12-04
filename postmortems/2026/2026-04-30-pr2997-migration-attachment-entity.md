@@ -8,7 +8,7 @@ paths:
   - "rust/cloud-storage/macro_db_client/migrations/20260430120001_chat_attachment_to_entity.down.sql"
   - "rust/cloud-storage/macro_db_client/migrations/20260430120001_chat_attachment_to_entity.up.sql"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix: migration attachment -> entity
@@ -17,15 +17,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+The chat attachment migration could fail on an invalid attachment ID, and rollback could lack legacy fields for rows created after migration.
 
 ## Root cause
 
-_not recorded_
+The up migration cast legacy IDs to UUID without filtering invalid values. The down migration reused old columns that newer rows had never populated.
 
 ## Fix
 
-_not recorded_
+Delete rows whose legacy IDs fail the UUID pattern before the cast in `20260430120001_chat_attachment_to_entity.up.sql`. In the matching down migration, derive missing old attachment types and IDs from the new entity columns before restoring the old schema.
 
 ## How it was found
 
@@ -33,8 +33,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

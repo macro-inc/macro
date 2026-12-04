@@ -8,7 +8,7 @@ crates:
 paths:
   - "apps/web/src/features/next-soup/soup-view/empty-states.tsx"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(crm): center no-team and CRM-disabled empty states
@@ -17,19 +17,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+The CRM setup prompts for users without a team or with CRM disabled appeared left-aligned.
 
 ## Root cause
 
-_not recorded_
+The two setup branches in `empty-states.tsx` used the default `EmptyStatePanel` layout used for list data.
 
 ## Fix
 
-The empty states shown on the CRM/Companies tab when the user has no team ('Join a team to enable CRM') or when CRM is disabled ('CRM is disabled') were rendered with the default left-aligned `EmptyStatePanel` layout, which is designed for data empty states that stack with the chat input.
-
-These two panels are settings CTAs rather than data empty states, so they now use the `centered` variant (like the search / no-filter-match panels), centering them on the page.
-
-The 'No customers yet' state keeps the default layout to match the other list empty states.
+Both setup branches pass the `centered` option. Their calls to action now use the centered panel layout.
 
 ## How it was found
 
@@ -37,8 +33,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

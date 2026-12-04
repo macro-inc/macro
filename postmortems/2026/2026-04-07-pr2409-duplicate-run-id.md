@@ -8,7 +8,7 @@ paths:
   - ".github/workflows/deploy-all-services.yml"
   - ".github/workflows/deploy-cloud-storage-on-push.yml"
 severity: ci
-source: backfilled
+source: enriched
 ---
 
 # fix(ci): duplicate run-id
@@ -17,15 +17,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Deployment matrix jobs passed duplicate run IDs.
 
 ## Root cause
 
-_not recorded_
+`deploy-all-services.yml` and `deploy-cloud-storage-on-push.yml` used the shared workflow run ID by itself for each service.
 
 ## Fix
 
-_not recorded_
+Suffix the run ID with `matrix.service` in both workflows. Each service job now passes a distinct ID within a run.
 
 ## How it was found
 
@@ -33,8 +33,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

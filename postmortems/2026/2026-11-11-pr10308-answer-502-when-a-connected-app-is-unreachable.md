@@ -13,7 +13,7 @@ paths:
   - "services/agent_harness_service/src/code_mode/connected_apps.rs"
   - "services/agent_harness_service/src/code_mode/connected_apps/test.rs"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(agent-harness): answer 502 when a connected app is unreachable
@@ -22,19 +22,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Listing or calling a connected app's tools returned a generic HTTP 500 when the remote app could not be reached.
 
 ## Root cause
 
-Listing or calling a connected MCP app's tools returned a generic 500 ("could not read code execution") whenever the app's server could not be reached or dropped the connection. That is an upstream failure, not a fault in Macro, and the 500 gave the agent nothing it could act on or retry. These were the largest block of 500s on the connected-apps tools route.
+The code-mode egress mapping treated upstream failures as a generic configuration error.
 
 ## Fix
 
-- Add `CodeModeError::ConnectedAppUnreachable`, answered as 502 with a stable message that does not leak upstream detail.
-- Map egress upstream failures to it instead of the "code execution is not configured" catch-all. Upstream detail stays in the server warn log.
-- Unit tests for the status mapping and for the egress error mapping.
-
-The OpenAPI specs are unchanged.
+In `connected_apps.rs`, upstream failures map to `ConnectedAppUnreachable`. The code-mode Axum router returns HTTP 502 and keeps diagnostic detail in server logs.
 
 ## How it was found
 
@@ -42,8 +38,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+`agent_code_mode/src/inbound/axum_router/test.rs` and `agent_harness_service/src/code_mode/connected_apps/test.rs` verify the status and egress mappings.
 
 ## Prior art
 
-_not recorded_
+None found.

@@ -112,7 +112,7 @@ paths:
   - "docs/agent-guide/channels.md"
 paths_total: 110
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(ios): open channel notifications directly at their message
@@ -121,23 +121,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+An iOS channel notification tap could flash the previous route or an empty channel, and a WebContent restart could lose the tap.
 
 ## Root cause
 
-Tapping an iOS channel push can briefly show Home or the previous conversation, then an empty channel or full-screen spinner, before reaching the selected message. A WebContent restart can also lose the tap before the frontend listener attaches.
+The frontend previously depended on receiving the native tap after its listener attached, with the target resolved after navigation began.
 
 ## Fix
 
-The push carries a typed, account-bound channel destination. iOS saves the tap before delivering it to JavaScript, and the frontend reads it before mounting the router. Once the account is verified, it opens the exact message window and acknowledges the native receipt after the destination route has a frame to render.
-
-```text
-APNs channel/message/thread IDs
-  → durable native tap + neutral resume cover
-  → bootstrap → account verification → destination route
-  → exact message-window prefetch + stable channel placeholder
-  → matching acknowledgment reveals the destination
-```
+The iOS plugin persists the typed destination and hands it to the app before router mount. The frontend verifies the account, opens the exact message window, and acknowledges the tap when its destination can render.
 
 ## How it was found
 
@@ -145,26 +137,8 @@ _not recorded_
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `apps/web/src/features/channel/Channel/tests/channel-surface-navigation.test.tsx`
-- `apps/web/src/features/channel/Channel/tests/create-target-message-controller.test.ts`
-- `apps/web/src/features/channel/queries/prefetch-channel-target.test.ts`
-- `apps/web/src/features/channels-view/channels-view.test.tsx`
-- `apps/web/src/features/next-soup/utils.test.ts`
-- `apps/web/src/features/notifications/PendingNotificationNavigationEffect.test.tsx`
-- `apps/web/src/features/notifications/notification-navigation-intent.test.ts`
-- `apps/web/src/features/notifications/tests/calendar-join-request-navigation.test.ts`
-- `apps/web/src/features/notifications/tests/channel-notification-navigation.test.ts`
-- `apps/web/src/features/notifications/tests/crm-discussion-navigation.test.ts`
-- `apps/web/src/features/notifications/tests/reminder-navigation.test.ts`
-- `apps/web/src/features/notifications/tests/spreadsheet-comment-navigation.test.ts`
-- `apps/web/src/lib/core/component/EntityLoadGate.test.tsx`
-- `apps/web/src/lib/core/component/TopBar/shareModal.test.tsx`
-- `apps/web/src/lib/tauri/PushNotification.test.tsx`
-- `apps/web/src/lib/tauri/notification-launch.test.ts`
-- `apps/web/src/routes/BasePath.test.tsx`
+`apps/web/src/features/notifications/notification-navigation-intent.test.ts` and `apps/web/src/features/notifications/PendingNotificationNavigationEffect.test.tsx` cover startup intent handling, while channel notification tests cover routing.
 
 ## Prior art
 
-_not recorded_
+None found.

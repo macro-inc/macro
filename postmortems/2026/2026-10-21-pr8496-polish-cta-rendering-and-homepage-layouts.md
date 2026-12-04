@@ -25,7 +25,7 @@ paths:
   - "apps/marketing/src/features/marketing/core/migration-comparisons.ts"
   - "apps/marketing/src/features/setup/cream-preview.css"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(marketing): polish CTA rendering and homepage layouts
@@ -34,19 +34,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Safari could wrap the homepage hero description earlier than intended, the settled footer CTA could look blurry, and some homepage components used inconsistent spacing.
 
 ## Root cause
 
-Several small marketing UI inconsistencies remained: mismatched agent action buttons, Safari hero text wrapping, blurry scaled footer text, extra spreadsheet chrome and spacing, and a migration overview that differed from the product comparison tables.
+Hero descriptions shrink-wrapped, and the settled CTA retained scaling. Some demo and comparison sections used their own wrappers and spacing.
 
 ## Fix
 
-- Match Merge/Merged and Open session pill dimensions and touch sizing.
-- Give hero descriptions a stable width and render the settled Open app CTA at native resolution while preserving its animation.
-- Remove the spreadsheet status bar and redundant bottom spacer, and remove the landing CRM illustration’s decorative outer backdrop while retaining its native window.
-- Reuse the framed product comparison table on Migration, with contained horizontal scrolling and explained partial support.
-- Add regression coverage for hero wrapping, footer rendering/reset, and migration comparison behavior; update website guidance.
+Stabilize hero width and render the settled CTA at native size. Match action-pill sizing, simplify the spreadsheet and CRM demo styling, and align the migration overview with product comparisons.
 
 ## How it was found
 
@@ -54,10 +50,8 @@ _not recorded_
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `apps/marketing/src/features/marketing/components/comparisons/MigrationComparison.test.tsx`
+Updated `comparisons/MigrationComparison.test.tsx`.
 
 ## Prior art
 
-_not recorded_
+None found.

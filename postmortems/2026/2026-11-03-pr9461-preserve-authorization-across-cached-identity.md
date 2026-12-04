@@ -17,7 +17,7 @@ paths:
   - "apps/web/src/lib/queries/authorization.ts"
   - "docs/agent-guide/tasks.md"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(projects): preserve authorization across cached identity reads
@@ -26,15 +26,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+A cache-first project identity could reappear on remount after authorization had been denied. Cached identity data for a different viewer could remain hidden without a fresh request.
 
 ## Root cause
 
-A cache-first project identity could reappear after an authorization denial when its row remounted. Cached data for another viewer was hidden but did not trigger immediate recovery.
+Project identity queries relied on mount-local denial state, and authorization results were not tied to the denial version current when the request started.
 
 ## Fix
 
-Project reads share denial state for the client lifetime, keyed by operation, viewer, and project. Each dispatched request captures the current denial version so older responses cannot clear newer denials. Other authorization consumers retain their existing mount-local behavior.
+`project-identity.ts` shares denial state by client, operation, viewer, and project. `authorization.ts` and the revalidation exchange track request versions and initiate a fresh authorization for a rejected previous-viewer cache hit.
 
 ## How it was found
 
@@ -42,12 +42,8 @@ _not recorded_
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `apps/web/src/features/projects/projects.test.tsx`
-- `apps/web/src/lib/graphql-cache/exchange/network-revalidation-exchange.test.ts`
-- `apps/web/src/lib/queries/authorization.test.ts`
+`apps/web/src/features/projects/projects.test.tsx`, `apps/web/src/lib/queries/authorization.test.ts`, and `apps/web/src/lib/graphql-cache/exchange/network-revalidation-exchange.test.ts` cover remounts, viewer changes, and stale or revalidation responses.
 
 ## Prior art
 
-_not recorded_
+- [#9449](https://github.com/macro-inc/macro/pull/9449): Earlier adoption of cached project identities in task lists.

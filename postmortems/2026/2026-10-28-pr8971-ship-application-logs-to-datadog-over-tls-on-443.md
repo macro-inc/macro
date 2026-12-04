@@ -8,7 +8,7 @@ paths:
   - "infra/stacks/whatsapp-session-service/AGENTS.md"
   - "infra/stacks/whatsapp-session-service/service.ts"
 severity: internal
-source: backfilled
+source: enriched
 ---
 
 # fix(whatsapp-session): ship application logs to Datadog over TLS on 443
@@ -17,31 +17,24 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Application logs from the WhatsApp session service did not reach Datadog.
 
 ## Root cause
 
-The WhatsApp session service's security group only allows egress on 443,
-but its FireLens Datadog output used Fluent Bit's default of plain HTTP on
-port 80. In dev, every flush to `http-intake.logs.us5.datadoghq.com:80`
-times out and the chunk is dropped (`cannot be retried`), so none of the
-service's application logs reach Datadog. Other services allow all
-egress, which is why the same options work for them.
+The FireLens output used HTTP port 80 while the security group's egress only allowed 443.
 
 ## Fix
 
-- `infra/stacks/whatsapp-session-service/service.ts`: set `TLS on` and
-  `Port 443` on the Datadog log output.
-- The stack's `AGENTS.md` records why.
+Set TLS on and port 443 in `infra/stacks/whatsapp-session-service/service.ts`. Log delivery now uses the allowed outbound port.
 
 ## How it was found
 
-_not recorded_
+Development log forwarding showed flush timeouts and unretryable chunks.
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

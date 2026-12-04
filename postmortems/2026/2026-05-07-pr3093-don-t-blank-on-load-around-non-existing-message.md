@@ -9,7 +9,7 @@ paths:
   - "js/app/packages/queries/channel/channel-messages.ts"
   - "js/app/packages/queries/channel/tests/channel-messages.test.ts"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(channels): don't blank on load_around non existing message
@@ -18,15 +18,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Opening a notification for a deleted channel message could leave a blank screen.
 
 ## Root cause
 
-_not recorded_
+The channel tried to load around a missing message and kept that target on error.
 
 ## Fix
 
-- prevents notifications for deleted messages to take you to a blank screen
+Detect missing-message errors in `channel-messages.ts` and skip retrying them. `Channel.tsx` warns the user, clears stale restored state, and resets the target so the latest messages can load.
 
 ## How it was found
 
@@ -34,10 +34,8 @@ _not recorded_
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `js/app/packages/queries/channel/tests/channel-messages.test.ts`
+Added query retry cases for missing and other errors in `queries/channel/tests/channel-messages.test.ts`.
 
 ## Prior art
 
-_not recorded_
+None found.

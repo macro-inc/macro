@@ -35,7 +35,7 @@ paths:
   - "docs/agent-guide/ai-chat.md"
   - "docs/agent-guide/home.md"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(composer): accept item drops and clear drag previews
@@ -44,15 +44,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Dropping a library item onto an AI composer did nothing. A missed release or failed drop handler could leave the drag preview active.
 
 ## Root cause
 
-Dragging a library item onto an AI composer did nothing: composers handled native file drops, but app rows use a separate drag system. A missed mouse release or a throwing drop handler could also leave the drag preview active.
+Composers handled native files but did not register as destinations for app-item dragging. Drag termination depended on the ordinary release flow.
 
 ## Fix
 
-A shared composer drop primitive registers each composer surface and inserts the same mention nodes used by its library picker. The item drag sensor owns activation and termination, with cleanup even when delivery fails.
+Register composer surfaces through `create-composer-item-drop.ts` and insert supported items as mention context. Centralize drag activation and cleanup in `item-drag-sensor.ts`, including failed deliveries.
 
 ## How it was found
 
@@ -60,13 +60,8 @@ _not recorded_
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `apps/web/src/components/app/item-drag-sensor.test.tsx`
-- `apps/web/src/components/drag-drop/create-reorder.test.tsx`
-- `apps/web/src/features/agents-view/components/ChatComposer.test.tsx`
-- `apps/web/src/lib/core/component/AI/primitives/create-composer-item-drop.test.tsx`
+Add `item-drag-sensor.test.tsx` and `create-composer-item-drop.test.tsx`, and extend `ChatComposer.test.tsx` for item drops.
 
 ## Prior art
 
-_not recorded_
+None found.

@@ -107,7 +107,7 @@ paths:
   - "js/app/packages/block-md/component/FormatTools.tsx"
 paths_total: 386
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(ui): icon / phosphor package
@@ -120,11 +120,11 @@ _not recorded_
 
 ## Root cause
 
-_not recorded_
+Icon consumers imported from the older icon package path.
 
 ## Fix
 
-_not recorded_
+Update icon imports across the web app to use the `@icon` alias. For example, `ChatWithAgentButton.tsx` now resolves the animated star from `@icon/wide-star`.
 
 ## How it was found
 
@@ -132,8 +132,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+- [#3328](https://github.com/macro-inc/macro/pull/3328): Previously unified icon imports across many of the same components.

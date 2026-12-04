@@ -11,7 +11,7 @@ paths:
   - "js/app/packages/app/component/split-layout/componentRegistry.tsx"
   - "js/app/packages/core/hotkey/tokens.ts"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(soup): make g->d hotkey work
@@ -20,15 +20,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+The G then D shortcut did not open the Markdown-filtered Documents view.
 
 ## Root cause
 
-_not recorded_
+The sidebar lacked a dedicated hotkey registration and a way to apply the Markdown filter to an existing Documents split.
 
 ## Fix
 
-_not recorded_
+`sidebar.tsx` registers the shortcut and routes it through the Documents filter controller for an existing split. `componentRegistry.tsx` merges initial filter parameters for a newly opened view.
 
 ## How it was found
 
@@ -36,8 +36,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

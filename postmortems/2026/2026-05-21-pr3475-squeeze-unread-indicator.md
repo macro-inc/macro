@@ -9,7 +9,7 @@ paths:
   - "js/app/packages/entity/src/composed/ListEntity.css"
   - "js/app/packages/entity/src/composed/ListEntity.tsx"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(mobile): squeeze unread indicator
@@ -26,7 +26,7 @@ _not recorded_
 
 ## Fix
 
-_not recorded_
+`js/app/packages/entity/src/composed/ListEntity.css` reduces horizontal unread-indicator padding from 8 px to 7 px. Adjust row margins in `ListEntity.tsx` and `TaskListEntity.tsx` for mobile spacing.
 
 ## How it was found
 
@@ -34,8 +34,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

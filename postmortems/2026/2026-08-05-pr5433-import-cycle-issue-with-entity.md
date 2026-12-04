@@ -8,7 +8,7 @@ crates:
 paths:
   - "apps/web/src/features/channel/Input/ChannelInput.tsx"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix: import cycle issue with entity
@@ -21,11 +21,11 @@ _not recorded_
 
 ## Root cause
 
-_not recorded_
+`ChannelInput.tsx` eagerly imported `TaskComposer` and its entity dependencies. The Markdown thread-rendering path also imports the channel input, completing the cycle.
 
 ## Fix
 
-Temporary fix
+The channel input keeps only a type import and loads `TaskComposer` lazily. A local `Suspense` boundary handles the asynchronous component load.
 
 ## How it was found
 
@@ -33,8 +33,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

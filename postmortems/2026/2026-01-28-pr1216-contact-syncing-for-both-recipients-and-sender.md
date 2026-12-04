@@ -21,7 +21,7 @@ paths:
   - "rust/cloud-storage/contacts_service/src/queue.rs"
   - "rust/cloud-storage/email_service/src/pubsub/inbox_sync/operations/upsert_message.rs"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(contacts): contact syncing for both recipients and sender + frontend invalidations through cgw
@@ -30,16 +30,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Contacts synced after sending a channel message or email. Receiving one did not sync the sender into the recipient's contacts.
 
 ## Root cause
 
-_not recorded_
+Contact syncing was triggered only for the sender, and the frontend contact resource did not subscribe to gateway invalidation events.
 
 ## Fix
 
-- Contacts would only sync when you sent a message to a channel or an email. Not when someone sent you a message or an email.
-- Also invalidates contacts over connection-gateway
+Expand contact syncing to recipients as well as senders. Add `invalidate_contacts` to the connection gateway client and handle `contacts_invalidation` in `SyncProvider.tsx`. Move the frontend contact resource to an invalidatable query in `queries/contacts/contacts.ts`.
 
 ## How it was found
 
@@ -47,8 +46,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

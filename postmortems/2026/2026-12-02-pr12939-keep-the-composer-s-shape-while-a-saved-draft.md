@@ -25,7 +25,7 @@ paths:
   - "apps/web/tests/email-e2e/ways-faults-drafts.spec.ts"
   - "docs/agent-guide/email.md"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(email): keep the composer's shape while a saved draft loads
@@ -34,31 +34,20 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+A saved mail draft or reply showed a bare loading line before the composer appeared,
+causing its layout to jump. A failed load also needed clearer recovery.
 
 ## Root cause
 
-_not recorded_
+Draft loading and failure used separate placeholder content rather than preserving the
+composer frame and its focus path.
 
 ## Fix
 
-While a saved reply or draft is read back, Mail now keeps the composer's frame with the shared skeleton where its recipients and text appear, sized to the loaded composer so nothing jumps, instead of a bare "Loading draft…" line; the phone composers keep their header controls, send time included, so Back still works and the header keeps its width. A draft that can't be read shows "Unable to load this draft" with Retry in the look of the composer's draft banner, and after Retry the keyboard stays on the reloading draft, then returns to Retry if it fails again or moves into the composer once it can be edited. The email e2e specs, their ledger and the agent guide follow the new states.
-
-| | Before | After |
-| --- | --- | --- |
-| Reply loading, dark |  |  |
-| Reply loading, light |  |  |
-| Reply failed, dark |  |  |
-| Reply failed, light |  |  |
-| Draft composer loading, light |  |  |
-| Draft composer failed, dark |  |  |
-
-| Phone | Reply loading, dark | Reply failed, light | Draft loading, dark | Draft failed, light |
-| --- | --- | --- | --- | --- |
-| Before |  |  |  |  |
-| After |  |  |  |  |
-
-Every state in light and dark, desktop and phone: [pr-assets/draft-load-states](https://github.com/macro-inc/macro/tree/pr-assets/draft-load-states).
+`apps/web/src/features/email-compose/components/draft-load-states.tsx` supplies a
+composer-shaped skeleton and retry banner. `primitives/draft-load-retry.ts` and
+`reply-composer-focus.ts` keep focus through retry and hand it back to the editor when
+it loads.
 
 ## How it was found
 
@@ -66,20 +55,10 @@ _not recorded_
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `apps/web/src/features/email-compose/primitives/reply-retried-load-focus.test.ts`
-- `apps/web/src/features/email-compose/tests/reply.ts`
-- `apps/web/src/features/email-compose/views/email-compose.test.tsx`
-- `apps/web/src/features/email-compose/views/reply-input-close.test.tsx`
-- `apps/web/src/features/email-compose/views/reply-input.test.tsx`
-- `apps/web/tests/email-e2e/harness/states-send1.ts`
-- `apps/web/tests/email-e2e/harness/ways-faults.ts`
-- `apps/web/tests/email-e2e/ledger/manifest/send.ts`
-- `apps/web/tests/email-e2e/ledger/proofs.tsv`
-- `apps/web/tests/email-e2e/states-send1-load.spec.ts`
-- `apps/web/tests/email-e2e/ways-faults-drafts.spec.ts`
+`apps/web/src/features/email-compose/primitives/reply-retried-load-focus.test.ts` covers
+retry focus. `apps/web/tests/email-e2e/states-send1-load.spec.ts` and
+`ways-faults-drafts.spec.ts` cover loading and failure states.
 
 ## Prior art
 
-_not recorded_
+None found.

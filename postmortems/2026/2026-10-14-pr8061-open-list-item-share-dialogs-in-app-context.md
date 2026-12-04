@@ -12,7 +12,7 @@ paths:
   - "apps/web/src/routes/shells.tsx"
   - "docs/AGENT_GUIDE/surfaces.md"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(sharing): open list-item share dialogs in app context
@@ -21,29 +21,24 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Choosing Share from a list item's context menu could crash before the dialog opened.
 
 ## Root cause
 
-_not recorded_
+The imperative dialog host lived in `RootFrame` outside `GlobalAppStateProvider`, which the recipient composer required.
 
 ## Fix
 
-- Fix list-item context-menu Share crashing before the dialog opens because its recipient composer cannot access `GlobalAppStateProvider`.
-- Mount the app dialog host inside `AppProviders`, while retaining hosts on standalone auth, booking/form-response, and meeting shells.
-- Add regression coverage for app context, menu disposal, app teardown, and reopening with fresh context; update the browser guide.
+Mount `ImperativeDialogHost` inside `AppProviders` for app dialogs. Keep local hosts in `routes/shells.tsx` for standalone auth, focused pages, and meetings.
 
 ## How it was found
 
-_not recorded_
+The missing-app-context error was reproduced in the browser.
 
 ## Prevention
 
-- 79 focused tests passed across ShareModal, ShareButton, global sharing, and dialog suites.
-- `bun run type-check` passed.
-- `just check` passed (existing warn-only diagnostics unchanged).
-- Browser: reproduced the original missing-app-context error; verified right-click Share, recipient/message inputs, cancellation, reopening autofocus, and standalone confirmation using a synthetic row and mocked identity. No shares were submitted.
+`core/component/TopBar/shareModal.test.tsx` covers inherited app context, menu disposal, app teardown, and reopening.
 
 ## Prior art
 
-_not recorded_
+None found.

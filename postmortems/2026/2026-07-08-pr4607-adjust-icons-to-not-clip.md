@@ -34,7 +34,7 @@ paths:
   - "js/app/packages/icon/wide-users.svg"
   - "js/app/packages/icon/wide-users.tsx"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(icons): adjust icons to not clip
@@ -43,15 +43,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Some wide icons clipped, and the inbox icon animation did not work in WebKit.
 
 ## Root cause
 
-_not recorded_
+Several icon paths or transform origins extended too far into the available SVG bounds.
 
 ## Fix
 
-Make sure icons fit within viewboxes, change inbox icon animation to work with webkit
+The icon components under `js/app/packages/icon` adjust geometry to fit their viewboxes. The inbox animation is adjusted for WebKit.
 
 ## How it was found
 
@@ -59,8 +59,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

@@ -9,7 +9,7 @@ paths:
   - "js/app/packages/core/comments/discussion/Discussion.tsx"
   - "js/bun.lock"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(md): use keyed iteration for discussion threads
@@ -22,11 +22,11 @@ _not recorded_
 
 ## Root cause
 
-_not recorded_
+`Discussion.tsx` iterated threads and replies with identity-based `For` loops.
 
 ## Fix
 
-_not recorded_
+Use `Key` keyed by ID for both lists. The row renderers read updated items through accessors while retaining the row for the same ID.
 
 ## How it was found
 
@@ -34,8 +34,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

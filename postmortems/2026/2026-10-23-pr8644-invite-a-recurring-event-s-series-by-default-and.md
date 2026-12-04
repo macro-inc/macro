@@ -13,7 +13,7 @@ paths:
   - "apps/web/src/features/calendar/components/composer/EventGuestPolicyRow.tsx"
   - "docs/agent-guide/calendar.md"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(calendar): invite a recurring event's series by default and explain locked guest permissions
@@ -22,17 +22,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Adding a guest from recurring event details defaulted to one occurrence, while the composer defaulted to the series. The editor also gave no reason for locked guest permissions.
 
 ## Root cause
 
-On a recurring event, the Add guests editor in event details opened on `This event`, while the composer's recurring edits open on `All events`. A guest adding someone from details invited them to one occurrence unless they noticed the scope, and the same guest editing from the composer got the whole series. In the composer, choosing `This event` also disabled the Guest permissions row without saying why. Both were found in the persona walkthrough on dev on October 23.
+The details invite form initialized scope to `this_event`, and the permission row did not render explanatory text when editing one occurrence.
 
 ## Fix
 
-- **One default, the composer's.** `InviteGuestsForm` (`features/calendar-view/components/EventGuests.tsx`) starts on `All events`, matching `EventForm`'s recurring edit scope, which has defaulted to the whole series for a long time. `This event` stays one tap away, on desktop and in the phone sheet.
-- **Say why Guest permissions are locked.** While a recurring edit targets `This event`, `EventGuestPolicyRow` shows `Guest permissions apply to all events. Choose All events to change them.` after the switches and links it to the group as its description. It is shown as text rather than a tooltip because touch devices show no tooltips, the same reason the locked-details line sits under the pills.
-- `docs/agent-guide/calendar.md` states both.
+Initialize `InviteGuestsForm` to all events and keep single-occurrence scope selectable. Pass a disabled reason from `EventForm` and expose it as the permission group's accessible description.
 
 ## How it was found
 
@@ -40,11 +38,8 @@ _not recorded_
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `apps/web/src/features/calendar-view/components/EventGuests.test.tsx`
-- `apps/web/src/features/calendar/components/composer/EventForm.test.tsx`
+Update `EventGuests.test.tsx` for the recurring invite default and `EventForm.test.tsx` for the locked permission explanation.
 
 ## Prior art
 
-_not recorded_
+None found.

@@ -7,7 +7,7 @@ crates: []
 paths:
   - "js/app/packages/core/component/DocumentPreview.tsx"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix: channel thread/message mention hover text
@@ -16,15 +16,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Hovering a mention of a channel thread message lost the message-specific preview text.
 
 ## Root cause
 
-_not recorded_
+In `core/component/DocumentPreview.tsx`, `PopupPreview` passed the channel ID and item type to `useItemPreviewData` without the message ID from the link parameters.
 
 ## Fix
 
-for some reason this regressed, adding back the url param context
+Read `URL_PARAMS_CHANNEL.message` when the preview is for a channel. Pass that message ID to `useItemPreviewData` alongside the entity ID and type.
 
 ## How it was found
 
@@ -32,8 +32,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

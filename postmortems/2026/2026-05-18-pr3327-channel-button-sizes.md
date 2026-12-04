@@ -8,7 +8,7 @@ paths:
   - "js/app/packages/channel/Input/ActionButton.tsx"
   - "js/app/packages/channel/Input/SendAction.tsx"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(ui): channel button sizes
@@ -17,15 +17,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Channel composer action and send buttons used the medium icon size.
 
 ## Root cause
 
-_not recorded_
+Both `InputActionButton` and `SendAction` specified `icon-md`.
 
 ## Fix
 
-_not recorded_
+Switch the two channel input controls to `icon-sm` in `ActionButton.tsx` and `SendAction.tsx`. This makes the composer controls more compact.
 
 ## How it was found
 
@@ -33,8 +33,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

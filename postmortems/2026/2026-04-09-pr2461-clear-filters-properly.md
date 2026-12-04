@@ -7,7 +7,7 @@ crates: []
 paths:
   - "js/app/packages/app/component/next-soup/soup-view/filters-bar/search-filter-controls.tsx"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(search): clear filters properly
@@ -16,15 +16,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Switching search indices after setting channel or sender filters caused pagination problems.
 
 ## Root cause
 
-_not recorded_
+In `search-filter-controls.tsx`, `SearchIndexFilter` carried prior channel subfilters into the new query, including an empty `channel_filters` object. The server could fetch channels and documents while the client displayed documents alone.
 
 ## Fix
 
-if you have in/from channel filters in search and then you switch indices, the previous method for keeping state around would cause the channel filters to become empty -- not excluded. this would cause pagination issues because you'd be fetching soup for channels/documents but filtering to documents only. this will fix things if you navigate away and then back as a user. channel filter persistence can come later but it will be separated out
+Remove the saved channel and sender subfilter merge when selecting or clearing an index. Use the selected index's own filter configuration.
 
 ## How it was found
 
@@ -32,8 +32,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

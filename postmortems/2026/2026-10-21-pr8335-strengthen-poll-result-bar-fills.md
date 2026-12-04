@@ -8,7 +8,7 @@ crates:
 paths:
   - "apps/web/src/features/block-form/components/poll/poll-bars.tsx"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(forms): strengthen poll result bar fills
@@ -17,15 +17,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+The result bar for the viewer's poll choice could blend into its background, and other choices had barely visible fills.
 
 ## Root cause
 
-The viewer's own vote used `bg-accent-bg` for both the option button and the filled portion of the bar (8% accent), so the result fill disappeared. Other options used `bg-active` (6% ink), which barely read against the track. Wrapping of `100%` already landed in #8196; this is the remaining fill change from #7968.
+`poll-bars.tsx` used the same accent background for the voted option and its fill, and a low-contrast active token for other fills.
 
 ## Fix
 
-The overlay fill is stronger than the button background: 20% accent on the voted option, 10% ink on the others.
+The poll result bars use `bg-accent/20` for the voted option and `bg-ink/10` for the other options. Both fills stand out against their tracks.
 
 ## How it was found
 
@@ -33,8 +33,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+- [#8196](https://github.com/macro-inc/macro/pull/8196): Fixed percentage wrapping in the same poll result rows.

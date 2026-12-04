@@ -8,7 +8,7 @@ paths:
   - "js/app/packages/entity/src/composed/list-entity/wide-layout.tsx"
   - "js/bun.lock"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(call): soup record row alignment
@@ -17,15 +17,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Call recording rows in the wide soup layout did not align consistently.
 
 ## Root cause
 
-_not recorded_
+`WideLayout` gave the Call Again button and participant stack no fixed-width slots.
 
 ## Fix
 
-_not recorded_
+Reserve right-aligned, nonshrinking space for both controls in `wide-layout.tsx`. Keep the Call Again slot even when the active-call condition hides the button.
 
 ## How it was found
 
@@ -33,8 +33,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

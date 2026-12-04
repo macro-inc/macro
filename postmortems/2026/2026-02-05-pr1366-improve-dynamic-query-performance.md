@@ -9,7 +9,7 @@ paths:
   - "rust/cloud-storage/soup/src/outbound/pg_soup_repo/expanded/dynamic.rs"
   - "rust/cloud-storage/soup/src/outbound/pg_soup_repo/expanded/tests.rs"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(soup): Improve dynamic query performance
@@ -18,28 +18,24 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+The dynamic soup query took around 650 ms for a large account. Pagination also needed deterministic ordering when sort timestamps matched.
 
 ## Root cause
 
-_not recorded_
+`expanded_dynamic_cursor_soup` in `expanded/dynamic.rs` joined full row details before limiting the result and used `updated_at` as its secondary sort column.
 
 ## Fix
 
-This PR extends the query performance optimizations from #1362 to the dynamic query (`expanded_dynamic_cursor_soup`). The changes apply the same `TopItems` CTE pattern that dramatically improved performance for the generic cursor soup query.
-
-**Performance Impact:** Reduces query time for large accounts (Jacob's) from ~650ms to ~130ms.
+Introduce a `TopItems` CTE that applies cursor and frecency conditions, sorts, and limits candidates before joining detail columns. Use `id` as the secondary order key to break ties. The PR body reports around 130 ms after the change.
 
 ## How it was found
 
-_not recorded_
+The PR body records the before and after query timings.
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `rust/cloud-storage/soup/src/outbound/pg_soup_repo/expanded/tests.rs`
+Add `dynamic_query_exhaustive.sql` as a fixture and exercise the dynamic query in `rust/cloud-storage/soup/src/outbound/pg_soup_repo/expanded/tests.rs`, including `test_dyn_sort_updated_at`.
 
 ## Prior art
 
-_not recorded_
+- [#1362](https://github.com/macro-inc/macro/pull/1362): applied the same early candidate selection and deterministic ordering to the generic cursor soup query.

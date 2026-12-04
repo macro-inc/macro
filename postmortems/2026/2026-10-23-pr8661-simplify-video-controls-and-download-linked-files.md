@@ -24,7 +24,7 @@ paths:
   - "docs/agent-guide/channels.md"
   - "docs/agent-guide/files.md"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(downloads): simplify video controls and download linked files
@@ -33,24 +33,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Linked video previews had no download action, and channel videos used a separate controls footer.
 
 ## Root cause
 
-Video footers add noise, and system Share duplicates Macro's existing Share control on desktop. Linked video previews also lack a download action. Download confirmations repeat the filename and add unnecessary instructions.
+_not recorded_
 
 ## Fix
 
-- Replace channel video footers with Download and expand controls shown on hover or keyboard focus, always visible on touch.
-- Add Download to linked video preview cards using the current document version and original filename.
-- Keep system Share inside the mobile Download menu; desktop headers retain Macro's existing Share control.
-- Keep download confirmations title-only, preserving progress, cancellation, retry, and native save behavior.
-- Share file loading through the query layer, with metadata, location, and transfer spans explicitly attached to the download trace.
-- Update the download walkthroughs and isolate the browser fixture's Vite cache from the app server.
-
-[Channel hover controls](http://100.118.55.19:8724/implementation/download-hover-channel.png) · [Linked video preview](http://100.118.55.19:8724/implementation/download-linked-video.png) · [Drive video header](http://100.118.55.19:8724/implementation/download-drive-video.png)
-
-[Mobile Download menu](http://100.118.55.19:8724/implementation/download-mobile-menu.png) (browser touch emulation with Web Share capability mocked).
+Add a shared download path using the current document version and original filename. Move channel video Download and Expand to hover, focus, and touch controls, and keep system Share in the mobile Download menu. Simplify confirmation copy and trace the shared file loading path.
 
 ## How it was found
 
@@ -58,12 +49,8 @@ _not recorded_
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `apps/web/src/lib/core/component/FileDownload/browser-test/download.browser.e2e.ts`
-- `apps/web/src/lib/core/component/FileDownload/browser-test/main.tsx`
-- `apps/web/src/lib/core/component/FileDownload/browser-test/vite.config.ts`
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

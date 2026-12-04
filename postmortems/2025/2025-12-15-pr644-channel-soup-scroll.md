@@ -8,7 +8,7 @@ paths:
   - "js/app/packages/app/component/UnifiedListView.tsx"
   - "js/app/packages/block-channel/component/MessageList/MessageList.tsx"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix: channel soup scroll
@@ -17,15 +17,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Opening another split reset an existing channel's scroll position. Jumping to a message from a notification could fail to flash the target.
 
 ## Root cause
 
-_not recorded_
+Channel data reconciliation unset the virtualizer's scroll state when a split was added. `UnifiedListView.tsx` passed literal message and thread keys to channel navigation, and the highlight in `MessageList.tsx` depended on a deferred target element.
 
 ## Fix
 
-this pr fixes an issue where adding a new split would cause an existing channel split scroll state to unset. i also fix an issue in prod where the channel unsets. and there's another issue i fixed where clicking on a notificiation wouldn't flash the target message.
+Pass the keys from `CHANNEL_PARAMS` when navigating to a message. Activate the target highlight in the message jump handler and restore the previous end index in a microtask when the split count increases.
 
 ## How it was found
 
@@ -33,8 +33,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

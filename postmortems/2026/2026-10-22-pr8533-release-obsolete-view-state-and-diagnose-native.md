@@ -20,7 +20,7 @@ paths:
   - "apps/web/src/observability/navigation-lifecycle.ts"
   - "docs/agent-guide/search.md"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(navigation): release obsolete view state and diagnose native reloads
@@ -29,35 +29,24 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Replacing, discarding, or closing navigation entries retained obsolete view snapshots, including search results.
 
 ## Root cause
 
-Navigation retained every split-event payload and saved view state after its history entry was replaced, discarded, or closed. Search snapshots can include loaded result lists, so obsolete navigation state remained reachable for the document's lifetime.
-
-A controlled Chromium run with the real layout manager and router retained 100/100 synthetic 1 MiB snapshots after replacing their entries; the fix retained 0/100 after garbage collection. Back/Forward restoration also passed in Chromium and WebKit. This demonstrates the retention bug, not production memory usage or the cause of the reported iOS renderer restarts.
+The split event tracker kept old event payloads and the router did not release saved view state when its entries became unreachable.
 
 ## Fix
 
-- Keep only the latest split event and release saved state with its router entry. Preserve snapshots for reachable Back/Forward history.
-- Persist a content-free document lifecycle checkpoint and report the previous checkpoint on native startup, including visibility, observed pagehide, and navigation/pane/history/saved-state counts.
-- Coalesce navigation checkpoints within a JavaScript turn; add no polling, native IPC, or unload-time network export.
-- Validate stored checkpoints, expire stale evidence, and clear checkpoint ownership and callbacks on logout. These frontend diagnostics work on older native binaries.
-- Keep frontend checkpoint documentation in `apps/web/docs`; this PR changes no native files, contracts, or release floors.
-- Cover replacement, closed panes, discarded forward history, restoration, storage failures, and document/logout ownership; update navigation and diagnostic guidance.
+Keep the latest split event and release saved state with obsolete entries while preserving reachable history. Add a content-free lifecycle checkpoint and recover it on native startup to diagnose reloads.
 
 ## How it was found
 
-_not recorded_
+A Chromium reproduction using the real router showed replaced synthetic snapshots remaining reachable.
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `apps/web/src/components/app/split-layout/tests/stacked-panes.test.ts`
-- `apps/web/src/observability/browser.test.ts`
-- `apps/web/src/observability/document-lifecycle.test.ts`
+`apps/web/src/components/app/split-layout/tests/stacked-panes.test.ts` and the observability tests cover navigation cleanup and lifecycle reporting.
 
 ## Prior art
 
-_not recorded_
+- [#8354](https://github.com/macro-inc/macro/pull/8354): It added earlier diagnostics for native WebView reloads.

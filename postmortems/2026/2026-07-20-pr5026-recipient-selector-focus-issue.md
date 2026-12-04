@@ -10,7 +10,7 @@ paths:
   - "apps/web/src/features/block-email/component/MobileEmailComposeDrawer.tsx"
   - "apps/web/src/lib/core/component/RecipientSelector.tsx"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(ios): recipient selector focus issue
@@ -19,7 +19,7 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+The recipient selector had focus problems in the mobile email composer.
 
 ## Root cause
 
@@ -27,7 +27,7 @@ _not recorded_
 
 ## Fix
 
-_not recorded_
+Pass the compose portal scope through the recipient fields in `BaseInput.tsx`. Update combobox content placement in `RecipientSelector.tsx` and use the pointer-down outside-close strategy for the mobile drawer.
 
 ## How it was found
 
@@ -35,8 +35,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

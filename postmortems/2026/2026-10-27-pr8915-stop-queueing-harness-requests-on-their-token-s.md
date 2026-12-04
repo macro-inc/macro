@@ -12,7 +12,7 @@ paths:
   - "crates/macro_authorization/src/outbound/pg_harness_authorization.rs"
   - "crates/macro_authorization/src/outbound/pg_harness_authorization/test.rs"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(auth): stop queueing harness requests on their token's row lock
@@ -21,55 +21,24 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Harness-authenticated requests queued on token writes during a database stall, exhausting pool capacity and causing unrelated HTTP timeouts.
 
 ## Root cause
 
-Before serving any harness-authenticated request, `cloud-storage-service` and
-`agent-harness-service` run `UPDATE harness_tokens SET last_used_at = now()`.
-Production runs 25–28 of these a second around the clock, including weekends,
-across about 155 tokens: roughly 2.2 million writes a day. Requests with the
-same token queue on its row lock, each holding a pool connection while it waits.
-
-During the 2026-10-27 database stall, commits on the primary slowed and that
-queue grew:
-
-- **Queue:** from 14:57 to 15:05 UTC, 15 or more requests waited on one token's
-  row for up to about 7 minutes each.
-- **DB time:** the statement accounted for about 16,000 s of database time in the
-  hour, against 2 s in the same hour the day before.
-- **Impact:** the waiting requests held connections the rest of
-  `cloud-storage-service` needed. Its HTTP p95 reached 30 s, and unrelated
-  endpoints timed out at exactly 30 s.
+Each request updated `harness_tokens.last_used_at` synchronously. Concurrent writes for one token waited on its row lock while holding connections.
 
 ## Fix
 
-```sql
-UPDATE harness_tokens SET last_used_at = now()
-WHERE id = (
-    SELECT id FROM harness_tokens
-    WHERE id = $1
-      AND (last_used_at IS NULL OR last_used_at < now() - interval '1 minute')
-    FOR UPDATE SKIP LOCKED
-)
-```
-
-- **Throttle:** a timestamp less than a minute old is left alone, so a token
-  costs at most about one write a minute instead of one per request: at most
-  about 2.6 writes a second across all current tokens instead of 25–28.
-- **No waiting:** when another request is already updating the row,
-  `SKIP LOCKED` skips it instead of waiting, so authentication never waits on
-  this write.
-- **Precision:** `last_used_at` becomes accurate to about a minute.
+In `pg_harness_authorization.rs`, the timestamp write is limited to stale rows and skips locked rows. A request using an already-current or locked token does not wait for the timestamp update.
 
 ## How it was found
 
-_not recorded_
+Production database and HTTP timings showed token-lock waits and request timeouts during the stall.
 
 ## Prevention
 
-_not recorded_
+`pg_harness_authorization/test.rs` covers throttling and a concurrent token row lock.
 
 ## Prior art
 
-_not recorded_
+None found.

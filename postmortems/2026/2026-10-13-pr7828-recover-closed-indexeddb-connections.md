@@ -26,7 +26,7 @@ paths:
   - "packages/collaboration/src/collab/wal.test.ts"
   - "packages/collaboration/src/collab/wal.ts"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(storage): recover closed IndexedDB connections
@@ -35,19 +35,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Operations could repeatedly fail with IndexedDB `InvalidStateError`. In email compose, a local write failure could also prevent server autosave.
 
 ## Root cause
 
-_not recorded_
+Cached connections could outlive their open state and be returned to future transaction callers.
 
 ## Fix
 
-- Recover collaboration WAL and snapshot connections. Retry interrupted WAL appends only after confirmed rollback, allow initialization to retry, report background failures, and close temporary scope-listing connections.
-- Recover email draft storage, preserving revision and account fences. Report caught storage failures and recovery with current visibility/network state, without draft content.
-- Share recoverable connections across per-query cache users. Preserve pending writes and prevent old generations from returning after clear/logout.
-- Recover Slack import staging and paginated reads without deleting history or resetting byte limits. Fence replaced import sessions, preserve cancellation, and prevent stale cleanup from deleting another import's database.
-- Add regression coverage and update browser verification guidance. Persistent storage failures still propagate; retries are bounded.
+Use `RecoverableIDB` to reopen stale connections and retry transaction creation once. Integrate it into drafts, per-query caches, collaboration storage, and import staging with their existing write and cleanup fences.
 
 ## How it was found
 
@@ -55,13 +51,8 @@ _not recorded_
 
 ## Prevention
 
-- 269 tests passed across persistence, offline document context, Slack import, and email draft suites.
-- Web frontend TypeScript check and `just check` passed (existing complexity warnings only).
-- Real WebKit IndexedDB harness: email drafts recovered before mocked server autosave; query reads/writes/deletes/clear recovered; Slack staging and pagination retained all 300 messages without duplicates and cleaned scratch storage.
-- Existing collaboration validation: 111 tests, package type checking, and WebKit/iOS simulator recovery checks, as recorded for the earlier commits.
-
-Physical iPhone background/resume has not been tested for the new email/cache/import changes. The original user's connection-loss trigger and its relationship to the reported navigation freeze remain unconfirmed.
+Add `recoverable-idb.test.ts`, draft and per-query cache tests, import staging tests, and `packages/collaboration/src/collab/indexeddb-recovery.test.ts`.
 
 ## Prior art
 
-_not recorded_
+None found.

@@ -50,7 +50,7 @@ paths:
   - "packages/sdk/specs/auth.json"
   - "services/authentication_service/src/api/swagger.rs"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(team-agents): record a removed teammate's account as deactivated, and its DM says Removed
@@ -59,35 +59,24 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Removing an agent teammate could leave its DM silently accepting unanswered messages, and the confirmation did not explain which resources and shared work would remain.
 
 ## Root cause
 
-From the teammates QA plan (removal):
-
-- The remove confirm said "Its computer and files are deleted", but removing a teammate deactivates its account and keeps what it shared (decisions register 12-01, MACRO-7107).
-- After removal the DM went quiet: nothing told the viewer the teammate was gone, and new messages went unanswered with no word. The server didn't record the deactivation anywhere: removal only deleted the `team_agents` seat.
+The removal path deleted the teammate seat without persisting deactivation for the account or exposing it to the client.
 
 ## Fix
 
-- **Copy:** "Its computer, mailbox and workspace are deleted, and its connected apps are disconnected. What it shared stays. This can't be undone."
-- **Deactivation is recorded:** a new nullable `"User"."deactivatedAt"`. `remove_seat` deletes the seat and sets it in one statement (a repeat keeps the first time), so every removal path (remove, finish removal, undo invite) deactivates the account.
-- **The names APIs say so, typed:** `UserName` gains `status: AccountStatus` (`active` | `deactivated`, serde default `active`) from `get_name`, `get_names` and `get_names_with_email`. The auth OpenAPI, the web client and `packages/sdk` (`specs/auth.json`, `generated/auth`) are regenerated.
-- **Web:** the name cache keeps `status` (an unknown value reads as active and keeps the name); `isDeactivatedAccount(id)`. The DM header shows a **Removed** chip and, above the composer, "This agent was removed from the team. It won't answer messages here.", from `status = deactivated` alone. Removing a teammate re-reads its name, so its DM says Removed at once.
-- Docs: `docs/agent-guide/settings.md`, `crates/team_agents/AGENTS.md`, the `DELETE /team_agents/{id}` route doc.
+Set `User.deactivatedAt` when removing a seat and return typed account status through the name APIs. Surface Removed in the DM and clarify cleanup in the confirmation.
 
 ## How it was found
 
-_not recorded_
+The teammate removal QA pass identified the incorrect copy and missing DM state.
 
 ## Prevention
 
-- team_agents: removal sets `deactivatedAt` and keeps the account, its document and its team share (95 pass).
-- macro_db_client: a deactivated account reads `deactivated` and others `active` from `get_user_names` and `get_user_names_with_email`.
-- Web: `team-agent-dm-status.test.tsx` (removed shows chip and banner with no Retry; missing-but-active and running show nothing); vitest settings, auth queries and user 665 pass.
-- Browser: the team-agents fixture's new "a DM with a removed agent teammate says it was removed" passes on desktop and phone. Screenshots: desktop and phone `dm-removed`.
-- Pre-existing on main, not from this PR: clippy errors in `crates/macro_db_client/tests/normalize_macro_bot_mention_ids.rs`; 18 web type errors in untouched files.
+Cover persisted removal and DM display in `crates/team_agents/src/outbound/pg_team_agents_repo/test.rs` and `features/settings/views/team-agent-dm-status.test.tsx`.
 
 ## Prior art
 
-_not recorded_
+None found.

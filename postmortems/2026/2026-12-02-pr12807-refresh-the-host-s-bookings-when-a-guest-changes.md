@@ -13,7 +13,7 @@ paths:
   - "apps/web/src/lib/queries/sync/use-query-sync.ts"
   - "docs/agent-guide/calendar.md"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(scheduling): refresh the host's bookings when a guest changes one
@@ -22,30 +22,24 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+An open Scheduling Bookings list did not show guest bookings, moves, or cancellations until reload.
 
 ## Root cause
 
-A host with Scheduling → Bookings open never saw a guest's new booking, reschedule or cancellation; only a reload did. The bookings query had no live refresh: no subscription, no focus refetch, and the default 5-minute stale time.
+The bookings query did not listen for change signals from the host calendar.
 
 ## Fix
 
-It follows the path the calendar already uses instead of adding a timer.
-- **The signal:** every booking change writes the host's calendar event through the calendar mutation service, and that service already sends the inbox's viewers `refresh_calendar` `synced` for the link (`calendar_changed` → `calendar.refresh_inbox_viewers`). On dev that fan-out reaches the host for guest bookings, moves and cancels.
-- **The handler:** the connection websocket's `refresh_calendar` branch in `use-query-sync.ts` now also calls `handleSchedulingCalendarRefresh` (new `features/scheduling/queries/calendar-sync.ts`). On `synced` it invalidates the bookings queries, so an open list refetches. Insights need nothing: each load already reads fresh. A connection websocket reconnect invalidates them too, as `use-query-sync` already does for its other socket-fed queries.
-- **The settle window:** the booking's status is saved after its calendar write (`finish_operation`), so a refresh can still read the booking as `processing`. Recovery sets `processing` before its write too. The list therefore reads again while it holds a `processing` booking, the rule the guest's receipt already follows: every 2 s for the first 30 s, then once a minute. A booking still processing after that is stuck until recovery, whose calendar write refreshes the list again.
+`use-query-sync.ts` forwards calendar sync notifications to `features/scheduling/queries/calendar-sync.ts`, which invalidates bookings on sync and reconnect. `source.ts` also refreshes bookings while a change is settling.
 
 ## How it was found
 
-_not recorded_
+Development checks showed guest booking changes delivering calendar sync notifications to the host.
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `apps/web/src/features/scheduling/queries/calendar-sync.test.ts`
-- `apps/web/src/features/scheduling/queries/source.test.ts`
+`features/scheduling/queries/calendar-sync.test.ts` and `source.test.ts` cover invalidation and refresh behavior.
 
 ## Prior art
 
-_not recorded_
+None found.

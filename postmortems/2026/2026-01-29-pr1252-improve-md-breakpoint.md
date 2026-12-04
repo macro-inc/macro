@@ -7,7 +7,7 @@ crates: []
 paths:
   - "js/app/packages/block-md/component/Notebook.tsx"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix: improve md breakpoint
@@ -16,15 +16,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+The notebook could become too narrow in its small comment layout.
 
 ## Root cause
 
-_not recorded_
+The `sm` threshold in `BreaksPoints` did not account for the small layout's extra padding.
 
 ## Fix
 
-_not recorded_
+`Notebook.tsx` adds 260 pixels to the `sm` breakpoint. The layout changes modes at a wider viewport to accommodate the padding.
 
 ## How it was found
 
@@ -32,8 +32,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

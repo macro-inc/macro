@@ -8,7 +8,7 @@ paths:
   - "rust/cloud-storage/document_storage_service/src/config.rs"
   - "rust/cloud-storage/document_storage_service/src/main.rs"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix: add env var to dss
@@ -21,11 +21,11 @@ _not recorded_
 
 ## Root cause
 
-_not recorded_
+Document Storage Service loaded the task-embedding credential through separate local and deployed paths, including a runtime secret lookup.
 
 ## Fix
 
-_not recorded_
+In `document_storage_service/src/config.rs`, `OpenaiApiKey` becomes required. In `main.rs`, the service reads it from the injected configuration while retaining the empty-value startup guard.
 
 ## How it was found
 
@@ -33,8 +33,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+- [#3735](https://github.com/macro-inc/macro/pull/3735): Introduced the task deduplication embedder that consumes this setting.

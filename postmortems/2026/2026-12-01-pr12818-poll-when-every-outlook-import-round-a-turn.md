@@ -11,7 +11,7 @@ paths:
   - "crates/email/src/outbound/mailbox_pg/test/import_pacing.rs"
   - "docs/runbooks/outlook-sync.md"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(email): poll when every Outlook import round a turn claims is paced
@@ -20,24 +20,24 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Outlook folder polls lost throughput when all imports were already at their pacing limits.
 
 ## Root cause
 
-_not recorded_
+Import-first turns stopped when every eligible claim was paced, while finished folders could be polled only on the alternating turns.
 
 ## Fix
 
-Every other folder turn of an Outlook sync loop takes import rounds first (#12099), and when every importing mailbox already has its import queued, each of the eight rounds such a turn tries comes back paced and the turn reads nothing, so polls of finished folders got only half the turns: after that change shipped, enumerate spans in production tripled (about 30,000 to 95,000 an hour) while folder passes that read Graph fell from about 3,500 to 2,000 per 10 minutes. An import-first turn whose claims all come back paced now goes on as a longest-due turn and reads the longest-due folder instead. No SQL changes: the fallback runs the existing longest-due stream claim (one row off `email_sync_streams_claim`, `FOR UPDATE SKIP LOCKED`), at most eight more times per turn and in practice once, in place of a turn that ended without reading.
+After an import-first turn gets only paced claims, continue as a longest-due turn. It can poll a finished folder in the otherwise idle turn.
 
 ## How it was found
 
-_not recorded_
+Production enumerate spans increased while actual folder reads fell after the import-first change.
 
 ## Prevention
 
-_not recorded_
+Added paced-claim fallback coverage in `email/src/outbound/mailbox_pg/test/import_pacing.rs`.
 
 ## Prior art
 
-_not recorded_
+- [#12099](https://github.com/macro-inc/macro/pull/12099): Introduced alternating import-first folder turns.

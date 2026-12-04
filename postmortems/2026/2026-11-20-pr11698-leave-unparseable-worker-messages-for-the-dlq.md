@@ -12,7 +12,7 @@ paths:
   - "crates/contacts/src/inbound/worker.rs"
   - "crates/contacts/src/inbound/worker/test.rs"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(contacts): leave unparseable worker messages for the DLQ
@@ -21,31 +21,19 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Malformed or newer-format contacts queue messages could disappear after a warning
+instead of reaching the dead-letter queue.
 
 ## Root cause
 
-The contacts SQS worker deleted any message whose body did not parse as a
-`ContactsMessage`, logging only a warning. A malformed message, or one in a
-shape the running worker does not understand yet (for example during a
-rolling deploy of new contact-list messages), was silently lost.
+The contacts SQS worker deleted messages whose bodies failed to deserialize to
+`ContactsMessage`.
 
 ## Fix
 
-- `crates/contacts/src/inbound/worker.rs`: an unparseable message (no body,
-  invalid JSON, unknown shape) now fails processing and is not deleted. The
-  `process_message` span records `message_id` and `receive_count`.
-- The `contacts` queue (`infra/stacks/contacts-service`, shared `Queue`
-  component) already has a redrive policy: visibility timeout 30 s,
-  `maxReceiveCount` 5, DLQ `contacts-dlq-<stack>` kept for 14 days, with an
-  alarm on any visible DLQ message. A poison message therefore reaches the DLQ
-  after about 2.5 minutes instead of looping. No infra change is needed.
-- The local queue created by `xtask_local` has no DLQ, so locally such a
-  message redelivers every 30 s until retention expires; noted in
-  `crates/contacts/AGENTS.md`.
-- Tests (`worker/test.rs`, wiremock SQS double): unparseable bodies return an
-  error, write nothing and make no SQS call; a processed message is still
-  deleted.
+`crates/contacts/src/inbound/worker.rs` returns an error for an unparseable body and
+leaves the message in the queue. The existing redrive policy can then route it to the
+dead-letter queue, and the trace records receive context.
 
 ## How it was found
 
@@ -53,8 +41,9 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+`crates/contacts/src/inbound/worker/test.rs` uses a queue double to check that bad
+messages cause no write or deletion and valid processed messages are deleted.
 
 ## Prior art
 
-_not recorded_
+None found.

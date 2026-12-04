@@ -7,7 +7,7 @@ crates: []
 paths:
   - "js/app/packages/block-email/component/EmailMessageTopBar.tsx"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(email): Selectable recipients, expand direction
@@ -16,16 +16,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Expanding or collapsing an email header made the message list jump. Users also could not select the expanded recipient text.
 
 ## Root cause
 
-The message list uses `flex-col-reverse` layout, which causes content above to shift when the header expands. This PR adds scroll compensation logic to maintain a stable viewing experience.
+`EmailMessageTopBar.tsx` changed header height without compensating for the message list's `flex-col-reverse` scroll geometry. The expanded header lacked selectable styling.
 
 ## Fix
 
-- **Scroll position stability**: Fixed an issue where expanding/collapsing the email header would cause the message list to jump unexpectedly. The component now compensates for scroll position changes when toggling the header, keeping the visual position stable.
-- **Selectable recipients**: Made the expanded header text selectable, allowing users to copy email addresses and other header information.
+`toggleExpandedHeader` records the old scroll position and height, then subtracts the height delta from `scrollTop` after layout. `ExpandedHeader` makes its text selectable.
 
 ## How it was found
 
@@ -33,8 +32,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+- [#770](https://github.com/macro-inc/macro/pull/770): Earlier fix for scroll jumps in the email message view.

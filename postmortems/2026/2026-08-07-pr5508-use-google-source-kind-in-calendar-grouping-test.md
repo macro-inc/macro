@@ -8,7 +8,7 @@ crates:
 paths:
   - "crates/soup/src/outbound/pg_soup_repo/grouping/test.rs"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(soup): use google source kind in calendar grouping test
@@ -17,43 +17,25 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+The Soup grouped-property calendar test failed on main.
 
 ## Root cause
 
-_not recorded_
+The fixture in `grouping/test.rs` inserted a source kind that the calendar schema no longer accepted after #5483.
 
 ## Fix
 
-Follow-up to #5506 — **main is still red**.
-
-#5483 restricted `calendar_events.canonical_source_kind` to `'google'`. Two
-soup tests still inserted `'email_ics'`; nextest cancels the run on the first
-failure, so #5506 only surfaced the first one. This is the second:
-
-```
-FAIL soup::outbound::pg_soup_repo::grouping::test::tagged_calendar_event_participates_in_grouped_property_soup
-```
-
-`grep` confirms this is the **last** `email_ics` reference outside migrations
-and `.sqlx`, so this should fully unblock main.
-
-Same reasoning as #5506: the source kind is incidental to what the test covers
-(a tagged calendar event participating in grouped property soup), `'google'` is
-the only permitted value, and no `.sqlx` regeneration is needed — the offline
-`check` job runs `cargo clippy --workspace --all-features` without
-`--all-targets`/`--tests`, so test-only queries never compile offline.
-
-cc a teammate
+The fixture uses the allowed Google source kind. The test still checks that a tagged calendar event participates in grouped property Soup.
 
 ## How it was found
 
-_not recorded_
+The main test run reported `tagged_calendar_event_participates_in_grouped_property_soup` failing.
 
 ## Prevention
 
-_not recorded_
+`crates/soup/src/outbound/pg_soup_repo/grouping/test.rs` updates the calendar fixture used by the existing regression test.
 
 ## Prior art
 
-_not recorded_
+- [#5506](https://github.com/macro-inc/macro/pull/5506): fixed the other Soup test with the obsolete calendar source.
+- [#5483](https://github.com/macro-inc/macro/pull/5483): restricted the accepted calendar source kind.

@@ -17,7 +17,7 @@ paths:
   - "services/authentication_service/src/api/link/gmail.rs"
   - "services/authentication_service/src/api/link/gmail/test.rs"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(auth): request Google Calendar scope only on explicit opt-in
@@ -26,15 +26,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Connecting an email inbox could request calendar access even when the user had not chosen a calendar setup action.
 
 ## Root cause
 
-_not recorded_
+`/link/gmail` appended the calendar scope whenever its feature setting was enabled.
 
 ## Fix
 
-`/link/gmail` no longer appends the Google Calendar scope to every consent when `CALENDAR_SCOPE_ENABLED` is set — callers must pass `include_calendar=true`, which only the calendar entry points (per-inbox upgrade prompt, calendar setup CTAs) do, so plain Gmail connects never request calendar access.
+Require an explicit `include_calendar` parameter as well as the feature setting. Pass the opt-in from `CalendarPermissionPrompt.tsx` and `CalendarSetupStatus.tsx`.
 
 ## How it was found
 
@@ -42,8 +42,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+Updated consent-scope tests in `services/authentication_service/src/api/link/gmail/test.rs`.
 
 ## Prior art
 
-_not recorded_
+None found.

@@ -12,7 +12,7 @@ paths:
   - "rust/cloud-storage/search_service/src/api/search/email.rs"
   - "rust/cloud-storage/search_service/src/api/search/project.rs"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(search): scope result tags to the viewer
@@ -21,15 +21,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Raw search responses for shared entities included other users' personal tags.
 
 ## Root cause
 
-_not recorded_
+Document, email, chat, and project search fetched properties through an unfiltered getter before serializing results.
 
 ## Fix
 
-Document, email, AI chat, and project search enrichment fetched entity properties with the unfiltered getter, so another user's personal tags applied to a shared entity were serialized into the raw search response (the frontend second-gates rendering against the viewer's own tag sets, so it wasn't visible in-app, but the tag labels were still sent to the client). Switch these paths to the viewer-scoped `get_bulk_entity_properties_values_filtered` — system-property keys plus `Some(viewer)` — exactly like the soup path, so only the caller's own/team tags are returned while system properties (Status/Priority/etc.) stay intact.
+The search enrichment paths use `get_bulk_entity_properties_values_filtered` with the viewer and system property keys. This keeps system properties while scoping tags to the viewer's permitted sets.
 
 ## How it was found
 
@@ -37,8 +37,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

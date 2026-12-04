@@ -26,7 +26,7 @@ paths:
   - "js/app/packages/macro-entity/src/components/UnifiedInfiniteList.tsx"
   - "js/app/patches/virtua%400.48.1.patch"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix virtua list bugs and restore scroll
@@ -35,46 +35,24 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+The unified list could go blank after opening another panel or navigating back to the list. Returning to it also lost the scroll position.
 
 ## Root cause
 
-_not recorded_
+A Suspense boundary could suspend the unified list without exposing that state to the virtual list's scroll handling.
 
 ## Fix
 
-- Fix virtua "blank" list in unified-list, when adding new panels or navigating back to list.
-  - Issue is caused by Suspense triggering, so only Suspense components that render UnifiedList are replace with `<SuspenseContextComp/>`. SuspenseContextComp is a Suspense with context that exposes when suspense is pending, so watching on pending, virtua can restore scroll. 
-- Restore scroll when navigating back to unified-list view.
-- Update virtua to 0.48.1 which causes breaking changes
-- Added Root Suspense fallback warning log
-  - Root Suspense after initial render should never be triggered, but currently some resources trigger it, one of them is opening new split panel.
-
-```js
-// before
-handle.findStartIndex();
-// after
-handle.findItemIndex(handle.scrollOffset);
-
-// before
-handle.findEndIndex();
-// after
-handle.findItemIndex(handle.scrollOffset + handle.viewportSize);
-
-//before
-overscan={ITEM_COUNT}
-//after
-bufferSize={ITEM_COUNT * ITEM_SIZE)
-```
+Add `SuspenseContextComp` in `SuspenseContext.tsx` and use its pending state to restore virtual list scroll. Restore the scroll position on navigation back to the unified list. Upgrade `virtua` and migrate callers to offset-based item lookup and pixel-based buffering.
 
 ## How it was found
 
-_not recorded_
+The PR body identifies opening a panel and navigating back as triggers for the blank list.
 
 ## Prevention
 
-_not recorded_
+`Root.tsx` warns when the root Suspense fallback runs after the initial render.
 
 ## Prior art
 
-_not recorded_
+None found.

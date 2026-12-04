@@ -7,7 +7,7 @@ crates: []
 paths:
   - "js/app/packages/block-md/component/TitleEditor.tsx"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix: able to rename md with edit permissions
@@ -16,15 +16,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Users with edit access could not rename a Markdown document they did not own.
 
 ## Root cause
 
-_not recorded_
+In `block-md/component/TitleEditor.tsx`, `TitleEditor` used `useIsDocumentOwner` to decide whether the title was editable.
 
 ## Fix
 
-Matches Soup behavior.
+Use `useCanEdit` for the title's `contentEditable` state. Apply the same permission to the text-selection class so both behaviors agree.
 
 ## How it was found
 
@@ -32,8 +32,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

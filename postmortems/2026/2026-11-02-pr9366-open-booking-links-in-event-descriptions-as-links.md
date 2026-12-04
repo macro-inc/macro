@@ -9,7 +9,7 @@ paths:
   - "apps/web/src/features/calendar/utils/calendar-description.test.ts"
   - "apps/web/src/features/calendar/utils/calendar-description.ts"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(calendar): open booking links in event descriptions as links
@@ -18,16 +18,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Clicking Manage this booking in a calendar event description could open a file viewer that returned Resource not found.
 
 ## Root cause
 
-A booking event's description includes a "Manage this booking" link to `/app/booking/<id>#<token>`. Clicking it from the event details panel opened the booking id in the file viewer: the description click handler treated every `/app/<word>/<id>` URL as an entity, so the app requested `/dss/documents/<booking id>`, got a 404, and showed "Resource not found".
+`parseMacroAppLink` treated every app path with a type and ID as an entity route, including booking pages.
 
 ## Fix
 
-- `parseMacroAppLink` only recognizes `/app/<block>/<id>` links whose first segment is a registered block or block alias.
-- Other app pages, such as booking links, fall through to `openExternalUrl`, which keeps the private fragment. The description editor also no longer turns them into mention pills.
+`calendar-description.ts` checks the route type against registered blocks and aliases. Other app links open normally and keep their URL fragments.
 
 ## How it was found
 
@@ -35,10 +34,8 @@ _not recorded_
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `apps/web/src/features/calendar/utils/calendar-description.test.ts`
+`apps/web/src/features/calendar/utils/calendar-description.test.ts` checks that booking links remain ordinary anchors.
 
 ## Prior art
 
-_not recorded_
+- [#6130](https://github.com/macro-inc/macro/pull/6130): added entity mention handling to event descriptions.

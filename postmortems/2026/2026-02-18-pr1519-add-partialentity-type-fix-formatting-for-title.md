@@ -8,7 +8,7 @@ paths:
   - "js/app/packages/entity/src/extractors/entity-title.tsx"
   - "js/app/packages/entity/src/types/entity.ts"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(entity): add PartialEntity type, fix formatting for title extractor
@@ -17,15 +17,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Document titles were formatted without regard to file type.
 
 ## Root cause
 
-_not recorded_
+The document branch in `entity-title.tsx` called `formatDocumentName` with the name alone for every document.
 
 ## Fix
 
-_not recorded_
+The extractor passes `fileType` for ordinary documents and keeps name-only formatting for tasks and Markdown files. `entity.ts` adds `PartialEntity` for cases where only selected fields are required.
 
 ## How it was found
 
@@ -33,8 +33,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

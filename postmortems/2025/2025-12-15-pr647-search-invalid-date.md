@@ -7,7 +7,7 @@ crates: []
 paths:
   - "js/app/packages/macro-entity/src/queries/search.ts"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix: search invalid date
@@ -16,15 +16,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+An email search result with no usable message timestamps could show an invalid date.
 
 ## Root cause
 
-_not recorded_
+In `useMapSearchResponseItem` in `queries/search.ts`, `Math.max` returned negative infinity for an empty list of timestamps. The nullish fallback accepted that value.
 
 ## Fix
 
-math.max for [] is -infinity which goes through the null coalesce
+The mapper filters out missing timestamps before checking their count. It uses `null` for an empty list so the fallback can run and computes the maximum only for a nonempty list.
 
 ## How it was found
 
@@ -32,8 +32,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

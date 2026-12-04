@@ -11,7 +11,7 @@ paths:
   - "apps/web/src/lib/service-clients/service-cognition/generated/tools/types.ts"
   - "crates/documents/src/inbound/toolset/read_content.rs"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(documents): let ReadContent return unknown file types as text or a download url
@@ -20,15 +20,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+The ReadContent tool rejected documents with missing or unsupported file types.
 
 ## Root cause
 
-_not recorded_
+In `documents/src/inbound/toolset/read_content.rs`, type parsing was mandatory and returned an error before reaching the storage content path.
 
 ## Fix
 
-`ReadContent` refused any document without a recognized file type (an extensionless upload like a trace file, or types such as `.toml`, `.ics`, images and archives), so agents over MCP couldn't read or fetch them at all. Those files now fall back to the raw stored file: UTF-8 content up to 512 KiB comes back inline as text, and anything binary or larger comes back as a new `Content::Download { url }` variant holding a presigned download URL. The download stops reading as soon as the cap is exceeded, so large media is never buffered.
+Fall back to reading the stored object, returning valid UTF-8 inline up to 512 KiB. Stop buffering at the cap and return a presigned URL in the new `Content::Download` variant for binary or larger files.
 
 ## How it was found
 
@@ -36,8 +36,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

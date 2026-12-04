@@ -8,7 +8,7 @@ paths:
   - "js/app/packages/block-channel/component/AttachmentsModal.tsx"
   - "js/app/packages/core/component/References.tsx"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(channel): bad block name param in channel attachments
@@ -17,15 +17,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Clicking some channel attachments passed an invalid block type to navigation.
 
 ## Root cause
 
-_not recorded_
+The attachment click handler in `AttachmentsModal.tsx` cast `item.fileType` to `BlockName` without converting it.
 
 ## Fix
 
-_not recorded_
+The handler resolves the attachment type through `fileTypeToBlockName`. Its navigation callback and the one in `References.tsx` accept both block names and aliases.
 
 ## How it was found
 
@@ -33,8 +33,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

@@ -42,7 +42,7 @@ paths:
   - "crates/coding_agent_worker/src/herdr/acp_agent/test.rs"
   - "crates/macro_db_client/migrations/20261110150952_agent_session_turn_interrupted.sql"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(agent-harness): bound and back off runtime reattach
@@ -51,20 +51,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+An external runtime with many sessions could overload the harness on reconnect, miss WebSocket pings and repeat the reattach storm.
 
 ## Root cause
 
-On every dial, an external runtime that lists hundreds of sessions had all of them reattached at once. Each one claimed its session, provisioned egress and restored over ACP. That starved the replica until the runtime's WebSocket pings timed out and it redialed, which started the whole batch again.
-
-The hotfix PR #10223 carries the same commit, cut from the release currently deployed.
+`reattach_live_sessions` eagerly restored the whole listed inventory without a shared concurrency limit or controlled retry.
 
 ## Fix
 
-- A dial restores a listed session only when it has a command in flight, a durable queue, or user-visible activity (`modified_at`) in the last hour. Idle sessions bind on their next prompt or delivery, through the existing reconnect path. Durable notifications and conversation recovery keep reaching their sessions through their own sweeps.
-- At most `REATTACH_CONCURRENCY` (8) attaches run at once. A failed attach is retried up to 3 times with jittered exponential backoff, and only while the runtime stays connected.
-- The `agent.runtime.reattach` span records `reattach_eager`, `reattach_lazy`, `reattach_skipped` and `reattach_failures`.
-- Test: a redial restores a recent session and leaves an idle one for its next prompt. The existing queued-prompt test now backdates its session, so it covers the idle-but-queued case.
+Use `service/reattach.rs` to restore active, unfinished, queued or recent sessions eagerly and attach idle ones on demand. Bound concurrent restores and retry transient failures with jittered backoff while the runtime remains connected.
 
 ## How it was found
 
@@ -72,8 +67,9 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+Add recent, idle and queued reconnect coverage in `crates/agent_harness/src/domain/service/test/reattach.rs`.
 
 ## Prior art
 
-_not recorded_
+- [#10223](https://github.com/macro-inc/macro/pull/10223): Release hotfix carrying the same reattach change.
+- [#9225](https://github.com/macro-inc/macro/pull/9225): Earlier support for reattaching native sessions after reconnect.

@@ -8,7 +8,7 @@ crates:
 paths:
   - "apps/web/src/features/next-soup/soup-view/views/inbox/utils.ts"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(inbox): show relative time for activity under a minute old
@@ -17,15 +17,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Inbox activity less than a minute old displayed an absolute clock time beside older relative timestamps.
 
 ## Root cause
 
-_not recorded_
+`formatCompactRelativeTimestamp` called `format(date, 'p')` under 60 seconds.
 
 ## Fix
 
-The inbox activity badge rendered an absolute clock time ("10:09 AM") for rows under 60 seconds old instead of a relative indicator, so a just-created task looked out of place next to "9m"/"25m" siblings. It now shows "now" for the under-a-minute case, consistent with the compact scale.
+The formatter in inbox `utils.ts` returns `now` for ages under 60 seconds. Older items continue through the compact relative formatting branches.
 
 ## How it was found
 
@@ -33,8 +33,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

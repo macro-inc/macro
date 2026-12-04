@@ -8,7 +8,7 @@ crates:
 paths:
   - "apps/web/src/lib/core/component/EntityIcon.tsx"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(icons): use calendar icon for ICS files
@@ -17,15 +17,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Calendar invite attachments and documents displayed the unknown-file icon.
 
 ## Root cause
 
-_not recorded_
+The shared icon resolver in `apps/web/src/lib/core/component/EntityIcon.tsx` did not map the `.ics` extension.
 
 ## Fix
 
-Calendar invites such as `invite.ics` currently display the unknown-file icon. Map ICS files to the existing calendar icon in the shared icon resolver, covering email attachment pills and document icons in both regular and bold weights. File-opening behavior is unchanged.
+Both extension and document resolution now return the calendar icon for `ics`. Attachment pills and document icons use the shared mapping.
 
 ## How it was found
 
@@ -33,10 +33,8 @@ _not recorded_
 
 ## Prevention
 
-- 47 existing tests passed across shared entity icons, entity extractors, and email attachment pills.
-- `just check` passed.
-- Verified the real attachment component in a Chromium browser with `text/calendar`, plus document and bold calendar icons.
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

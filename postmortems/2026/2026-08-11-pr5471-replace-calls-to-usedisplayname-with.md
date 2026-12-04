@@ -54,7 +54,7 @@ paths:
   - "apps/web/src/lib/core/user/displayName.ts"
   - "apps/web/src/lib/core/user/index.ts"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(core/user): replace calls to useDisplayName with getDisplayName to remove stale username bugs
@@ -71,7 +71,7 @@ _not recorded_
 
 ## Fix
 
-_not recorded_
+`core/user/displayName.ts` adds `getDisplayName` and `getDisplayNameParts`. Call sites including the sidebar and notification resolvers switch to the getters and read them from their reactive accessors where needed.
 
 ## How it was found
 
@@ -79,11 +79,8 @@ _not recorded_
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `apps/web/src/features/channel/Call/tests/call-overlay-muted.test.tsx`
-- `apps/web/src/features/notifications/tests/notification-resolvers.test.ts`
+`apps/web/src/features/channel/Call/tests/call-overlay-muted.test.tsx` and `apps/web/src/features/notifications/tests/notification-resolvers.test.ts` update their display-name dependencies.
 
 ## Prior art
 
-_not recorded_
+None found.

@@ -9,7 +9,7 @@ paths:
   - "apps/web/src/features/database/components/grid-cell.preview.test.tsx"
   - "apps/web/src/features/database/components/grid-cell.tsx"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(database): edit reference cells as an @ mention in a text box
@@ -18,25 +18,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Clicking a reference cell opened its mention picker over an invisible input without a visible caret.
 
 ## Root cause
 
-Clicking a Document (or other reference) cell opened the mention menu over an invisible, caret-less input layered on the existing label. Typing filtered the menu, but nothing showed you could type. Before #7774 the cell read like a text box with `@` typed into it.
+`grid-cell.tsx` removed the leading `@` from the draft and hid the caret while the reference picker was open.
 
 ## Fix
 
-Clicking (or typing into) a reference cell turns it back into a text box seeded with a real `@`, with a visible caret and the old label hidden while picking. Typing after the `@` filters the same mention menu, scoped to the column's type. Escape restores the original label without writing; #7774's mounted-preview fix is kept.
-
-**Click an empty Document cell**
-
-
-
-**Type to filter**
-
-
-
-🤖 Generated with [Claude Code](https://claude.com/claude-code)
+`GridCell` seeds the editable draft with `@`, makes the caret visible, and hides the displayed value during editing. Escape restores the existing reference without writing.
 
 ## How it was found
 
@@ -44,10 +34,8 @@ _not recorded_
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `apps/web/src/features/database/components/grid-cell.preview.test.tsx`
+`apps/web/src/features/database/components/grid-cell.preview.test.tsx` checks the initial `@` and keeps coverage for preview identity through search and cancellation.
 
 ## Prior art
 
-_not recorded_
+- [#7774](https://github.com/macro-inc/macro/pull/7774): Kept the mounted preview stable while changing reference editing.

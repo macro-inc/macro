@@ -42,7 +42,7 @@ paths:
   - "services/whatsapp_session_service/src/outbound/whatsapp/events/test.rs"
   - "services/whatsapp_session_service/src/outbound/whatsapp/events/test/names.rs"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(whatsapp): show senders by their WhatsApp or contact name, else their number
@@ -51,38 +51,24 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+History imports could show group senders as WhatsApp participant with a generic avatar despite available contact names.
 
 ## Root cause
 
-In an added WhatsApp chat, messages from members who aren't the Macro owner showed as "WhatsApp participant" with a grey avatar. #9036 only covered senders bound to a Macro user.
-
-Root cause: the affected messages came from history import (on-demand history pages after the owner's Import). History pages carry almost no WhatsApp names, and their group senders arrive by LID. `inbound_message` copies only the message's own push name into `sender.display_name`, so `reserve_in` stored the person with `display_name` NULL. The account's contact store already held the names (a push-name history sync wrote several hundred push names to it two minutes before the import, plus the address book), but nothing read it for senders. After that, the timeline SQL mapped a NULL name straight to the generic placeholder, even when the sender's phone number was known from the roster pair. The name stayed missing until that member wrote live in the group again.
+`inbound_message` used only the message's push name, often missing in history pages, and the timeline converted a null name straight to a placeholder.
 
 ## Fix
 
-- Session service: a sender without a name takes the contact store's push name for either address, else the address-book or business name (`-` counts as none). Roster reads name LID participants the same way, from one contacts read.
-- `whatsapp_linked`: a roster read fills in people still stored without a name. At read time, `people` names any remaining unnamed sender or voter from the roster, the owner's chat with them, else their phone number. Names still update when a later message brings one.
-- `external_chat`: stored senders and voters keep an optional name, and `People::stored` resolves it. The SQL no longer substitutes the placeholder, which is now only the last resort.
-- Members carry a server-resolved `name`. The web renders it as sent, with no client-side fallback (API types and SDK regenerated).
-- Existing NULL rows pick up a name on read right away, and are written on the next message or group sync. No backfill migration.
-
-Builds on #9629 (telemetry), whose commit this branch includes; merge #9629 first. Its `whatsapp.history.page` `push_named` / `contact_named` / `unnamed` counts show the fix working after deploy.
-
-MACRO-4757
-
-🤖 Generated with [Claude Code](https://claude.com/claude-code)
+The sender lookup uses stored provider or contact names and falls back to the phone number when available. The external chat timeline and client use the resolved sender identity.
 
 ## How it was found
 
-_not recorded_
+The PR body traces the generic labels to imported history despite names already present in the contact store.
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `apps/web/tests/functional/whatsapp-linked.spec.ts`
+`whatsapp_linked/src/outbound/pg/test/names.rs`, `whatsapp_session_service` event `test/names.rs`, and `external_chat` timeline `view/test.rs` cover name resolution.
 
 ## Prior art
 
-_not recorded_
+- [#9036](https://github.com/macro-inc/macro/pull/9036): Fixed presentation for senders bound to an app user.

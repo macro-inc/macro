@@ -9,7 +9,7 @@ paths:
   - "js/app/packages/macro-entity/src/queries/email.ts"
   - "js/app/packages/macro-entity/src/types/entity.ts"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix: emails should show participant list, not user's own name
@@ -18,15 +18,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+The email name field in Soup could show the signed-in user's own name instead of the other participants.
 
 ## Root cause
 
-_not recorded_
+The email query in `queries/email.ts` did not pass participant addresses and names through to the email entity for the row to use.
 
 ## Fix
 
-Email name field in Soup now shows a list of participants first names. We use Macro names if they have one set, or Email names if not.
+The query and email entity type carry parallel participant email and name lists. `EntityWithEverything.tsx` skips the signed-in user and renders participant first names, preferring a profile display name and falling back to the email participant name.
 
 ## How it was found
 
@@ -34,8 +34,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

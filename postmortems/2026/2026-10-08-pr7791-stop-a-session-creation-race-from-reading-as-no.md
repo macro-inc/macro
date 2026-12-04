@@ -30,7 +30,7 @@ paths:
   - "packages/sdk/generated/agent-harness/types.gen.ts"
   - "packages/sdk/specs/agent-harness.json"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(agents): stop a session creation race from reading as no access
@@ -39,34 +39,24 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+A freshly created agent session could show a permanent access denial with no Retry.
 
 ## Root cause
 
-_not recorded_
+The first read could reach the harness before the row was visible, and the harness returned the same response for missing and unauthorized sessions.
 
 ## Fix
 
-- **`entity_access` tells a missing session from a refused one.** No row answers 404; no grant still answers 401. They were indistinguishable before, so a read that had overtaken its own create looked exactly like a refusal.
-- **Both refusals are now logged** with the session id, the viewer, and whether the row exists. This path emitted nothing at all — every denial we have on record is a client-side span, and none of them say why the server said no.
-- **The web client waits out a refusal of a session this tab just created** — five retries over nine seconds — instead of reporting a dead end. Past that it is a failed load *with* a Retry, never denied access. Retries are counted on the load span (`not_ready_retries`) so the race stays measurable once the fix has stopped anyone noticing it.
-
-The existence check runs only on the way to refusing, so a granted read costs nothing extra (pinned by a test).
+Return 404 for missing sessions and 401 for denied access. Retry a refusal for a session created by the current tab, then expose a retryable load error if the retries expire.
 
 ## How it was found
 
-_not recorded_
+Production traces showed that 16 of 25 access denials were for sessions less than 12 seconds old.
 
 ## Prevention
 
-- `cargo test -p entity_access` — 526 passed (needs `--test-threads=4`; default parallelism exhausts Postgres connections)
-- `cargo test -p agent_session` — 393 passed
-- `bun run test src/features/block-agent` — 483 passed; `AgentSession` + `recently-created` — 58 passed
-- `tsc --noEmit` clean, `just check` OK, clippy clean on both crates
-- Offline build verified against the committed `.sqlx` cache
-
-**Not verified in a browser.** The race is not reproducible on demand and the 404 half needs a local Rust stack. Both sides are covered by unit tests, but nobody has watched this in a real tab.
+Updated missing and denied access coverage in `entity_access/src/domain/service/test.rs` and creation retry cases in `core/agent-session/AgentSession.test.ts`.
 
 ## Prior art
 
-_not recorded_
+None found.

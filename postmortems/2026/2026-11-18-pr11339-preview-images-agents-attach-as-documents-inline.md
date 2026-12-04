@@ -19,7 +19,7 @@ paths:
   - "apps/web/src/lib/queries/storage/binary-document.ts"
   - "docs/agent-guide/channels.md"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(channel): preview images agents attach as documents inline
@@ -28,31 +28,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Images attached by agents appeared only as file chips in channel messages.
 
 ## Root cause
 
-Images that agents post (charts, screenshots) showed only as file chips,
-while images people upload preview inline. Agents store a file they made with
-`macro.documents.upload()` and send it with `channel.send(text, { documents })`,
-so the attachment is a `document`. The composer uploads people's images to
-static file storage and attaches them as `static/image`. Message attachments
-only rendered `static/image` and `static/video` inline, so an image document
-always fell through to the chip row.
+The attachments view gave inline media treatment to static image and video attachments, while uploaded agent images arrived as documents.
 
 ## Fix
 
-```
-attachment ─┬─ static/image | static/video ──────────────────────────────► MediaPreview
-            └─ document ─► item preview: fileType is an image? ── yes ──► MediaPreview (presigned URL)
-                                                              └─ always ─► file chip
-```
-
-An image-typed document goes through the same `MediaPreview` grid and
-lightbox that uploads use, loaded from the document's existing presigned URL
-(`useBinaryDocumentQuery`, the image viewer's source). Messages already sent
-pick this up too, as do images attached from Drive. Its chip stays below, so
-open, rename and share still work.
+The channel attachment view recognizes image documents and renders them using the shared media preview components. The media viewer and actions use the document's blob loader.
 
 ## How it was found
 
@@ -60,11 +44,8 @@ _not recorded_
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `apps/web/src/features/channel/Message/Attachments.test.tsx`
-- `apps/web/src/features/channel/Message/tests/document-image-attachments.test.tsx`
+`apps/web/src/features/channel/Message/Attachments.test.tsx` and `tests/document-image-attachments.test.tsx` cover image document previews.
 
 ## Prior art
 
-_not recorded_
+None found.

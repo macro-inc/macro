@@ -38,7 +38,7 @@ paths:
   - "services/email_service/src/util/upload_attachment.rs"
   - "services/email_service/src/util/upload_attachment/test.rs"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(email): give up failing Outlook attachments and store empty files
@@ -47,42 +47,24 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+The Outlook attachment projection could keep retrying the same attachment and replaying other projection effects.
 
 ## Root cause
 
-The Outlook mailbox projection retried a message's attachment step without limit (30 s per attempt, capped at ten minutes, never abandoned). Two attachment failures never stop failing, so they were retried forever:
-
-- Graph returns some inline images with an empty body. reqwest sends an empty request body with no `Content-Length` header, and S3 refuses a presigned PUT without one, so the static file upload failed with `411 Length Required` on every try. The document upload to DSS's presigned URL had the same cause.
-- Graph answers some attachment downloads with 200 and then cuts the body off, on every try, so the download failed as "Microsoft Graph attachment download was interrupted" each time.
-
-Each retry also repeats the projection's other effects (the reindex event, view refresh and CRM jobs), so one stuck attachment costs far more than its own download.
+Empty attachment uploads omitted `Content-Length` and received 411. Interrupted Graph downloads could also fail repeatedly, and projection stored no per-attachment retry limit.
 
 ## Fix
 
-The 411 is fixed at its cause: uploads declare their length. On top of that, a failed attachment download or upload is counted on the attachment, and the email domain decides, the way `message_retry` does for message reads, whether the failure counts and when the attachment is given up. A given-up attachment keeps its upload claim, which every claim query already skips, so the projection finishes the event and later events never download it again.
-
-```
-download/upload fails
-  -> attachment_failure_limit(error)
-       None       throttling, tokens, reauth, lost lease, lock timeout   claim released, not counted
-       Some(3)    permanent, forbidden, 404, unstorable                  failures + 1, then:
-       Some(50)   anything else                                            below the limit: claim released
-                                                                           at the limit: claim kept, upload_abandoned_at set,
-                                                                           next attachment tried in the same pass
-  each write: WHERE id = $1 AND upload_claimed_at = <the time the claiming statement returned>
-```
+Attachment upload clients send the explicit body length. `mailbox/projection.rs` classifies failures and limits retries per attachment, and the store records abandonment so projection can finish.
 
 ## How it was found
 
-_not recorded_
+Provider and storage responses showed repeatable interrupted downloads and `411 Length Required` on empty uploads.
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `services/email_service/src/outbound/inbox_lifecycle/inbox_sync/integration_test.rs`
+`crates/email/src/domain/mailbox/projection/test.rs` covers failure limits. `crates/email_db_client/src/attachments/provider/upload/test.rs` and `crates/static_file_service_client/src/put_file/test.rs` cover upload behavior.
 
 ## Prior art
 
-_not recorded_
+None found.

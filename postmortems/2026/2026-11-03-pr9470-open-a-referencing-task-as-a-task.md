@@ -9,7 +9,7 @@ paths:
   - "apps/web/src/lib/core/component/References.test.tsx"
   - "apps/web/src/lib/core/component/References.tsx"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(references): open a referencing task as a task
@@ -18,17 +18,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Opening a referencing task from References could open it as a Markdown document.
 
 ## Root cause
 
-_not recorded_
+The row in `References.tsx` selected the block from file type without considering document subtype.
 
 ## Fix
 
-A References row picked its block from the file type alone, so a task that mentions the current item opened in the markdown editor under My Files instead of as a task. The row now resolves its block with `itemToBlockName`, which honors the task subtype (and the snippet and skill subtypes) like other entity-opening paths, and a test covers task and plain document rows.
-
-Macro agent session: https://macro.com/app/agent/1c86b506-a2a7-5e51-9b5b-d228c8628b49
+Use `itemToBlockName` in `apps/web/src/lib/core/component/References.tsx`. The helper honors task and other document subtypes.
 
 ## How it was found
 
@@ -36,10 +34,8 @@ _not recorded_
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `apps/web/src/lib/core/component/References.test.tsx`
+Test task and plain document navigation in `apps/web/src/lib/core/component/References.test.tsx`.
 
 ## Prior art
 
-_not recorded_
+None found.

@@ -9,7 +9,7 @@ paths:
   - "apps/web/src/lib/queries/persistence-scopes.test.ts"
   - "apps/web/src/lib/queries/persistence-scopes.ts"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(queries): free the stale copy of the channel list left on disk
@@ -18,36 +18,24 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Installed clients could retain a large unused channel list on disk.
 
 ## Root cause
 
-Installed apps carry a dead copy of the channel list on disk. The channel
-list and channel activity queries used to be persisted under keys that did
-not name the account. Those records are never restored, and a persisted
-record is only removed when a query with its hash expires, so once no query
-used the old keys nothing could delete them.
-
-On a large account the stale list held 13,857 channels, about 38 MB, sitting
-beside the current copy.
+Old channel list and activity keys lacked an account component. The persistence store had no live query with those hashes to expire them.
 
 ## Fix
 
-- `lib/queries/persistence-scopes.ts`: when the channel persistence store is
-  created, remove the two hashes that have no account in their key.
-- `persistence-scopes.test.ts`: the old records go and an account-scoped
-  record stays. It fails on the old code.
+Delete the two legacy hashes when creating the channels store in `persistence-scopes.ts`. The current account-scoped store continues to persist new results.
 
 ## How it was found
 
-_not recorded_
+A large account's unused persisted list held about 38 MB.
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `apps/web/src/lib/queries/persistence-scopes.test.ts`
+Added legacy key cleanup coverage in `persistence-scopes.test.ts`.
 
 ## Prior art
 
-_not recorded_
+None found.

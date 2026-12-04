@@ -10,7 +10,7 @@ paths:
   - "js/app/packages/macro-entity/src/queries/email.ts"
   - "js/app/packages/macro-entity/src/types/entity.ts"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix: correctly handle display name when user is only participant in email
@@ -19,15 +19,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+An email whose sole participant was the signed-in user showed no participant name.
 
 ## Root cause
 
-_not recorded_
+The name memo in `macro-entity/src/components/EntityWithEverything.tsx` dropped the current user's address unconditionally, leaving an empty name set for a one-person thread.
 
 ## Fix
 
-_not recorded_
+The memo returns `me` when the sole participant is the signed-in user. The email and DSS query mappers now supply paired email and name values, and the memo chooses a display name, contact name, or address prefix for other participants.
 
 ## How it was found
 
@@ -35,8 +35,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+- [#124](https://github.com/macro-inc/macro/pull/124): Changed how the same email participant list treats the signed-in user's name.

@@ -7,7 +7,7 @@ crates: []
 paths:
   - "js/app/packages/block-channel/component/ParticipantManager.tsx"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(channels): better styles for multiple invites - participant selector
@@ -16,15 +16,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+The channel invite form used the singular Add Participant label with multiple selected invitees.
 
 ## Root cause
 
-_not recorded_
+`ParticipantManager` used a fixed-height invite row and a hard-coded singular submit label.
 
 ## Fix
 
-_not recorded_
+`ParticipantManager.tsx` gives the invite row a minimum height and padding on all sides so it can grow. The action label becomes plural when multiple invitees are selected.
 
 ## How it was found
 
@@ -32,8 +32,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

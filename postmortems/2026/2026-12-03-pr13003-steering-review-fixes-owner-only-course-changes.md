@@ -21,7 +21,7 @@ paths:
   - "packages/teammate/behavior/events/handlers/steer.ts"
   - "packages/teammate/behavior/prompt/test/__snapshots__/prompts.test.ts.snap"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(teammate): steering review fixes: owner-only course changes, no lost notes
@@ -34,11 +34,11 @@ _not recorded_
 
 ## Root cause
 
-_not recorded_
+The steering prompts treated any relayed message as authority to change a running job and made inaccurate assumptions about note freshness and job state.
 
 ## Fix
 
-_not recorded_
+`passed-on.md` and `steered.md` restrict course changes to owner instructions. The steering code requeues a claimed note that was never read, and the prompts handle unsuccessful steering and older notes.
 
 ## How it was found
 
@@ -46,11 +46,8 @@ _not recorded_
 
 ## Prevention
 
-- New steer tests: a reply's job with no channel is refused, leftover messages go back when the answering job can't be saved, a claimed note is recovered after a restart, and an unpublished note throws.
-- Locally: 925 teammate tests pass, starter-agent template tests pass, typecheck is clean, and `just check` is clean.
-
-🤖 Generated with [Claude Code](https://claude.com/claude-code)
+`packages/teammate/behavior/capabilities/steer/test/notes.test.ts` and `steer.test.ts` cover steering behavior, alongside the chat listener tests and prompt snapshots.
 
 ## Prior art
 
-_not recorded_
+- [#12958](https://github.com/macro-inc/macro/pull/12958): introduced the steering behavior addressed by the review.

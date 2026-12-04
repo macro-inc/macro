@@ -7,7 +7,7 @@ crates: []
 paths:
   - "js/app/packages/notifications/notification-navigation.ts"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix: unrolled list notifications opening in new split on mobile
@@ -20,11 +20,11 @@ _not recorded_
 
 ## Root cause
 
-_not recorded_
+`openSplitIfNotOpen` called `createNewSplit` directly for notification targets.
 
 ## Fix
 
-_not recorded_
+`notification-navigation.ts` uses `openWithSplit` with `preferNewSplit: true`. The target is still requested as active, and split placement goes through the normal opening logic.
 
 ## How it was found
 
@@ -32,8 +32,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

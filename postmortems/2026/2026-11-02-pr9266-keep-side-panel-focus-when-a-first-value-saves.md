@@ -11,7 +11,7 @@ paths:
   - "apps/web/src/features/property/side-panel/properties/EntityPropertiesSection.test.tsx"
   - "apps/web/src/features/property/side-panel/properties/EntityPropertiesSection.tsx"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(properties): keep side panel focus when a first value saves
@@ -20,15 +20,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Selecting the first value for an empty side-panel property could drop keyboard focus to the page body or send it to the title row.
 
 ## Root cause
 
-_not recorded_
+`EntityPropertiesSection.tsx` recreated rows as a placeholder became an optimistic and then saved assignment. `Property.Root` searched the whole document for a replacement trigger.
 
 ## Fix
 
-Picking a first value on an empty side panel property moves its row from a `pending:` placeholder through an optimistic ID to the saved one, and the panel's `For` remounted every row at each step, so keyboard focus fell to the page body. The panel now keys rows by definition ID, as the task title row has since #9195, and `Property.Root` looks for its trigger inside its own element, so a pick in the panel can't land on the title row's copy of the same property. Other lists with the same shape, such as the project overview pills, are left for a follow-up because their rows have real IDs and aren't on this path.
+The panel keys rows by property definition ID, preserving the element across assignment changes. `Root.tsx` scopes fallback focus lookup to its own component.
 
 ## How it was found
 
@@ -36,11 +36,8 @@ _not recorded_
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `apps/web/src/features/property/core/Root.test.tsx`
-- `apps/web/src/features/property/side-panel/properties/EntityPropertiesSection.test.tsx`
+`apps/web/src/features/property/core/Root.test.tsx` and `apps/web/src/features/property/side-panel/properties/EntityPropertiesSection.test.tsx` cover focus with duplicate controls and first assignment.
 
 ## Prior art
 
-_not recorded_
+- [#9195](https://github.com/macro-inc/macro/pull/9195): keyed the task title's copy of a property by stable definition ID.

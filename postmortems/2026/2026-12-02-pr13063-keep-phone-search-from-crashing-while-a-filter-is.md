@@ -9,7 +9,7 @@ paths:
   - "apps/web/src/features/command/mobile/MobileSearchResults.test.tsx"
   - "apps/web/src/features/command/mobile/MobileSearchResults.tsx"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(search): keep phone Search from crashing while a filter is typed
@@ -18,28 +18,24 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Phone Search could crash while typing a filter and show a generic fatal error screen.
 
 ## Root cause
 
-_not recorded_
+Name results read a non-keyed Solid `Match` accessor during the same reactive update that ended it. Depending on subscription order, readers could run before teardown and throw a stale read error.
 
 ## Fix
 
-Phone Search could fall to "Something went terribly wrong" while a filter was typed, with "Stale read from <Match>" thrown from `setQuery`. The name results sit in a non-keyed `<Match>` whose value reads the match's condition, so their own computations track it; once the typed text became an operator that ends the name results, any of them that ran in that update before the `Switch` disposed them read an ended match and threw, and which ran first depended on subscription order, so it happened only sometimes.
-
-The name results now read their search from the same `names()` memo the match tests, kept at its last value once it ends, so a late read gets the last search instead of throwing. The test reads the name results' query in the update that ends them, which throws without the change.
+Read the name query from the same memo that drives the match in `MobileSearchResults.tsx`. Retain its last value when the match ends so late reads remain valid.
 
 ## How it was found
 
-_not recorded_
+The exception was “Stale read from <Match>” from `setQuery`.
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `apps/web/src/features/command/mobile/MobileSearchResults.test.tsx`
+Add a same-update teardown case in `MobileSearchResults.test.tsx`.
 
 ## Prior art
 
-_not recorded_
+None found.

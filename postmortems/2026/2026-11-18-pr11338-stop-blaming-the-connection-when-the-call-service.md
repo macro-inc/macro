@@ -9,7 +9,7 @@ paths:
   - "apps/web/src/features/channel/Call/call-lifecycle.ts"
   - "apps/web/src/features/channel/Call/tests/call-lifecycle.test.ts"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(call): stop blaming the connection when the call service fails
@@ -18,36 +18,24 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+A call service error on Start or Join told the user to check their connection.
 
 ## Root cause
 
-When the call service answered a Start or Join with a server error (5xx),
-the call tab said "Unable to join the call. Please check your connection.",
-which sent users to check a network that was working.
+In `call-lifecycle.ts`, `joinFailureMessage` used the connection message for server responses as well as transport failures.
 
 ## Fix
 
-- `call-lifecycle.ts` `joinFailureMessage` now classifies on the typed error.
-  A `ThrownResultError` the server answered (anything but response-free
-  `NETWORK_ERROR`, via the existing `isResponseFreeNetworkError`) shows
-  "Couldn't start the call. Try again." for Start, or "Couldn't join the
-  call. Try again." for Join, above the existing Try again button.
-- Fetch rejections, timeouts and media connection failures keep the
-  connection copy. Conflict, ended-call and microphone messages are unchanged.
-- Tests in `call-lifecycle.test.ts` cover a 500 on Join, a 500 on Start and a
-  typed network error.
+Classify typed server responses and show action-specific retry copy for Start and Join. Keep the connection copy for response-free transport errors.
 
 ## How it was found
 
-_not recorded_
+A browser run compared injected HTTP 500 and network-aborted requests.
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `apps/web/src/features/channel/Call/tests/call-lifecycle.test.ts`
+Add Start and Join failures and a typed network failure in `features/channel/Call/tests/call-lifecycle.test.ts`.
 
 ## Prior art
 
-_not recorded_
+None found.

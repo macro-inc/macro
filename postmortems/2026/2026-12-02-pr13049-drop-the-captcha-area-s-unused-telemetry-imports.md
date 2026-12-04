@@ -8,7 +8,7 @@ crates:
 paths:
   - "packages/teammate/behavior/capabilities/captcha/index.ts"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(teammate): drop the CAPTCHA area's unused telemetry imports
@@ -17,24 +17,24 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Biome failed on main with two unused imports in the teammate CAPTCHA capability.
 
 ## Root cause
 
-Main fails Biome on two imports in `packages/teammate/behavior/capabilities/captcha/index.ts` that nothing uses since the plain-code solve replaced the solver process.
+`packages/teammate/behavior/capabilities/captcha/index.ts` kept telemetry imports after the code using them was replaced.
 
 ## Fix
 
-Remove the `agentTelemetryId` and `telemetryEnvironment` imports. Lint-only.
+The file drops `agentTelemetryId` and `telemetryEnvironment`. Removing the unused imports resolves the lint failure.
 
 ## How it was found
 
-_not recorded_
+Biome flagged both imports on main.
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

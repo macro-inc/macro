@@ -16,7 +16,7 @@ paths:
   - "apps/web/src/features/crm/crm-route.test.ts"
   - "docs/agent-guide/crm.md"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(crm): open a record tab link on that tab on phones
@@ -25,15 +25,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Customer links to specific company or contact sections opened Overview on touch.
 
 ## Root cause
 
-_not recorded_
+The touch redirect in `app-middleware.ts` discarded the section from the original route.
 
 ## Fix
 
-On phones and tablets, a Customers record URL redirects to the record's own page, and the redirect dropped the section, so a link like `/app/companies/company/<id>/team` or `/app/companies/contact/<id>/tasks` always opened on Overview. The redirect now adds the section to the page's search (`sN.crm-section.section`), keeping what else the link carried, and the company and contact pages open on it once through a shared `createRecordSection`, then take it out of the URL, so the section menu, Back and later section changes keep using the history entry as before; a section the record type lacks (Team on a contact) opens Overview.
+The redirect carries the section in the standalone record URL. Both record adapters use `createRecordSection` to apply it once, then remove it from the URL and persist later changes in history.
 
 ## How it was found
 
@@ -41,12 +41,8 @@ _not recorded_
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `apps/web/src/features/block-company/component/CompanyBlockAdapter.test.tsx`
-- `apps/web/src/features/block-contact/component/ContactBlockAdapter.test.tsx`
-- `apps/web/src/features/crm/crm-route.test.ts`
+`crm-route.test.ts`, `CompanyBlockAdapter.test.tsx`, and `ContactBlockAdapter.test.tsx` cover the redirect and record section handling.
 
 ## Prior art
 
-_not recorded_
+- [#12151](https://github.com/macro-inc/macro/pull/12151): Earlier work preserving destination tabs for merged-record links.

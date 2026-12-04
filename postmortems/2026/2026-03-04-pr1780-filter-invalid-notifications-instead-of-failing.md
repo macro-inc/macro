@@ -9,7 +9,7 @@ paths:
   - "rust/cloud-storage/notification/src/outbound/repository.rs"
   - "rust/cloud-storage/notification/src/outbound/repository/test.rs"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(notif): filter invalid notifications instead of failing the whole query
@@ -18,16 +18,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Fetching a notification list could fail when it contained even one malformed notification.
 
 ## Root cause
 
-_not recorded_
+The PostgreSQL implementation of `get_user_notifications` in `rust/cloud-storage/notification/src/outbound/repository.rs` collected row conversion results as one fallible result. Invalid entity types, IDs, or metadata could abort the whole collection.
 
 ## Fix
 
-- **filter out invalid notifications**
-- **add tests**
+`get_user_notifications` handles conversion failures per row and attaches the notification ID to the error context. Successfully decoded notifications remain in the result.
 
 ## How it was found
 
@@ -35,8 +34,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+`rust/cloud-storage/notification/src/outbound/repository/test.rs` covers skipping invalid entity types and metadata with `fixtures/user_notifications_with_invalid.sql`.
 
 ## Prior art
 
-_not recorded_
+None found.

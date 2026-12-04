@@ -9,7 +9,7 @@ paths:
   - "apps/web/src/features/block-call/component/CallRecording/CallRecordingVideo.test.tsx"
   - "apps/web/src/features/block-call/component/CallRecording/CallRecordingVideo.tsx"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(calls): call video recording view
@@ -18,15 +18,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Call recording playback could fail when the video response did not include CORS headers.
 
 ## Root cause
 
-_not recorded_
+`CallRecordingVideo` set `crossorigin="anonymous"`, causing the browser to require CORS for playback.
 
 ## Fix
 
-_not recorded_
+`CallRecordingVideo.tsx` removes the `crossorigin` attribute so normal video loading can proceed without the CORS requirement. The unsupported-format fallback stays available.
 
 ## How it was found
 
@@ -34,10 +34,8 @@ _not recorded_
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `apps/web/src/features/block-call/component/CallRecording/CallRecordingVideo.test.tsx`
+`CallRecordingVideo.test.tsx` checks the unsupported-format fallback and asserts that `crossorigin` is absent.
 
 ## Prior art
 
-_not recorded_
+None found.

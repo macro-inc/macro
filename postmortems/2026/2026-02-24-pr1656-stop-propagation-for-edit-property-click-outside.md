@@ -7,7 +7,7 @@ crates: []
 paths:
   - "js/app/packages/core/component/Properties/component/modal/EditPropertyValueModal.tsx"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(properties): stop propagation for edit property click-outside
@@ -16,15 +16,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Clicking outside the property editor could also trigger an ancestor click handler.
 
 ## Root cause
 
-_not recorded_
+The overlay in `EditPropertyValueModal` called `handleClose` without stopping propagation.
 
 ## Fix
 
-_not recorded_
+`EditPropertyValueModal.tsx` stops propagation on the overlay click and then calls `handleClose`. The same click dismisses the editor without bubbling to surrounding handlers.
 
 ## How it was found
 
@@ -32,8 +32,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

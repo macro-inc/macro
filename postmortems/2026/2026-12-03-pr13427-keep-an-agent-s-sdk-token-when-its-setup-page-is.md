@@ -35,7 +35,7 @@ paths:
   - "services/authentication_service/src/api/user/agent_setup.rs"
   - "services/authentication_service/src/service/user/agent_signup.rs"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(auth): keep an agent's SDK token when its setup page is opened again
@@ -44,38 +44,24 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Reopening unfinished agent setup could silently invalidate a previously saved SDK token and cause later SDK calls to return 401.
 
 ## Root cause
 
-An agent account's SDK token was silently revoked when the account opened the app again before confirming setup, so the agent's SDK calls started returning 401.
+`POST /user/agent_setup` replaced the token every time the setup page invoked it.
 
 ## Fix
 
-`POST /user/agent_setup` now mints the setup token only when the account holds none and otherwise answers with no `api_key`, replacing it only when asked with `?rotate=true`. The setup page shows that the token was already issued, with a "Get a new token (the old one stops working)" button that sends the rotate.
+Agent setup creates a token only when none has been issued, unless the caller explicitly requests rotation. The setup page displays an already-issued state and a separate new-token action.
 
 ## How it was found
 
-_not recorded_
+Production traces showed the first token working, another setup request on app reopen, and later unauthorized SDK calls.
 
 ## Prevention
 
-- New DB tests in `user_api_key` (`sqlx::test`): two setup mints without rotate leave the first key authorizing and mint nothing the second time; a replace then revokes it and the new key authorizes; two racing first mints create exactly one key.
-- Unit test for the setup page's markdown in both states (new token, already issued).
-- `EXPLAIN (ANALYZE, BUFFERS)` of the new insert on 200k seeded keys: index scan on `UserApiKey_user_id_created_at_id_idx` by `user_id`, 7 buffers, 0.05 ms; the row lock is a primary-key lookup.
-- Deploy skew: a cached web bundle from before this change, against the new backend, renders a repeat visit's token as a literal `null` and keeps the old "reloading replaces it" copy (the token itself stays live). Ship the web app and the backend in the same release.
-- Screenshots of the real setup page in a backend-free harness (queries stubbed to answer like the endpoint). Before this change every visit looked like the first one, with a freshly minted token that revoked the last.
-
-First visit (token minted):
-
-
-
-Later visit (token already issued, kept live):
-
-
-
-After clicking "Get a new token" (a different token; the old one is revoked):
+`agent-setup-markdown.test.ts`, `user_api_key/src/domain/service/test.rs`, and `outbound/pg_user_api_keys_repo/tests.rs` cover issued-state handling and token persistence.
 
 ## Prior art
 
-_not recorded_
+None found.

@@ -14,7 +14,7 @@ paths:
   - "tooling/xtask/crates/xtask_workflows/src/workflows/steps.rs"
   - "tooling/xtask/crates/xtask_workflows/src/workflows/steps/test.rs"
 severity: ci
-source: backfilled
+source: enriched
 ---
 
 # fix(ci): let a re-run of failed deploy jobs use earlier builds
@@ -23,24 +23,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Rerunning failed deploy jobs could fail to find handoff artifacts from builds that had already succeeded.
 
 ## Root cause
 
-"Re-run failed jobs" on a Dev deploy could never succeed. Each build uploads its handoff tarball under its own attempt (`handoff/<run_id>-<run_attempt>/<service>/<file>`), but a re-run keeps the builds that passed on an earlier attempt, and the deploy jobs read only their own attempt's key. After a failed migration was fixed and the failed jobs were re-run, the migration passed and every service deploy then failed with `Failed: handoff/<run>-2/<service>/prebuilt-binaries.tar.gz not found in namespace "main"`. The only way out was re-running every job, which rebuilds everything.
+The deploy step searched only its own attempt's object key, while a failed-jobs rerun reuses builds from earlier attempts.
 
 ## Fix
 
-The deploy side looks from its own attempt back to the first and takes the newest upload:
-
-```
-deploy on attempt N:  try handoff/<run>-N/<svc>/<file>
-                      not found -> try N-1 ... -> 1
-                      any other error -> fail (no fallback)
-                      none found -> fail: "re-run all jobs" (24h expiry)
-```
-
-Uploads stay attempt-scoped and immutable. The newest attempt wins: a build re-run on a later attempt replaces an earlier upload of the same service, including one that uploaded and then failed. Every attempt of a run builds the same commit.
+The reusable handoff download searches backward from the current attempt and selects the newest available upload. Both single-service and deploy-all workflows use the shared step.
 
 ## How it was found
 
@@ -48,8 +39,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+`tooling/xtask/crates/xtask_workflows/src/workflows/steps/test.rs` covers the handoff downloader.
 
 ## Prior art
 
-_not recorded_
+None found.

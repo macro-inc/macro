@@ -8,7 +8,7 @@ paths:
   - "infra/packages/resources/src/resources/queue.ts"
   - "infra/packages/resources/src/resources/queue_alarms.ts"
 severity: internal
-source: backfilled
+source: enriched
 ---
 
 # fix(iac): queue alarms
@@ -21,11 +21,11 @@ _not recorded_
 
 ## Root cause
 
-_not recorded_
+`Queue` and `QueueAlarms` used fixed Pulumi logical names for alarm resources across queues.
 
 ## Fix
 
-_not recorded_
+Name each `QueueAlarms` component after its queue in `infra/packages/resources/src/resources/queue.ts`. Derive the oldest-message `MetricAlarm` name from the component name in `queue_alarms.ts`, giving each queue distinct alarm resource names.
 
 ## How it was found
 
@@ -33,8 +33,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

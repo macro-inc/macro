@@ -7,7 +7,7 @@ crates: []
 paths:
   - "js/app/packages/app/component/mobile/MobileDock.tsx"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix: remove mobile dock gradient
@@ -16,15 +16,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+The mobile dock had a gradient background.
 
 ## Root cause
 
-_not recorded_
+`MobileDock.tsx` styled the dock with `bg-linear-to-t`, `from-page`, and `to-panel`.
 
 ## Fix
 
-_not recorded_
+Replace the gradient classes with `bg-page`. The mobile dock now uses a solid page background.
 
 ## How it was found
 
@@ -32,8 +32,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

@@ -12,7 +12,7 @@ paths:
   - "js/app/packages/app/component/next-soup/soup-view/soup-entity-actions-menu.tsx"
   - "js/app/packages/app/component/next-soup/soup-view/soup-view.tsx"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(soup): only allow marking supported entities as done
@@ -21,15 +21,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Users could invoke Mark Done from list views that did not support it.
 
 ## Root cause
 
-_not recorded_
+The mark-done action and its entry points lacked a shared eligibility check for the active view and tab.
 
 ## Fix
 
-This PR updates it so you can only mark entities as done in inbox signal and some mail tab views
+`make-mark-done-action.ts` allowlists Inbox Signal and the Important, All, and Noise mail tabs. The hotkey, menu, and mobile drawer use the same view restriction.
 
 ## How it was found
 
@@ -37,8 +37,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

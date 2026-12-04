@@ -10,7 +10,7 @@ paths:
   - "js/app/packages/core/auth/logout.ts"
   - "js/app/packages/core/constant/servers.ts"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix: force hitting fusionauth oauth logout endpoint on client
@@ -19,15 +19,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Client logout could leave the identity provider session active.
 
 ## Root cause
 
-_not recorded_
+`Account.tsx` sent `useLogout` to the current app origin, and `logout.ts` made that redirect optional. The browser did not visit the OAuth logout route.
 
 ## Fix
 
-_not recorded_
+`useLogout` always redirects to the configured logout destination after its local logout work. `servers.ts` defines the OAuth logout route for hosted environments, and `Account.tsx` no longer supplies a destination.
 
 ## How it was found
 
@@ -35,8 +35,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

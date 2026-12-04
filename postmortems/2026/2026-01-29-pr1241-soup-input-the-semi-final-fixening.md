@@ -11,7 +11,7 @@ paths:
   - "js/app/packages/core/component/LexicalMarkdown/utils/mentionsUtils.ts"
   - "js/app/packages/core/constant/featureFlags.ts"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(ai): soup input the semi-final-fixening
@@ -24,11 +24,11 @@ _not recorded_
 
 ## Root cause
 
-_not recorded_
+`handleBasicMention` invoked the async snapshot handler without awaiting it. The snapshot decorator lacked a local Suspense boundary.
 
 ## Fix
 
-_not recorded_
+Await `handleSnapshotMention` in `mentionsUtils.ts` and wrap the decorator in Suspense in `Snapshot.tsx`. Enable the unified-list AI input and reduce the single-line composer's right padding in `useChatInput.tsx`.
 
 ## How it was found
 
@@ -36,8 +36,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

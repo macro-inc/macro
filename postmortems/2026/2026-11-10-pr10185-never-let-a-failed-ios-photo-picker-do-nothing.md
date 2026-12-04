@@ -19,7 +19,7 @@ paths:
   - "apps/web/src/lib/core/mobile/nativePhotoLibrary.ts"
   - "apps/web/src/lib/i18n/locales/en/common.ts"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(channels): never let a failed iOS photo picker do nothing
@@ -28,23 +28,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+The iOS composer could do nothing on Attach files when the native photo picker failed.
 
 ## Root cause
 
-Attaching photos from the composer on mobile can do nothing at all: no picker, no error.
-
-In the iOS app, Attach files first asks the native photo library over IPC. When that call fails, the composer falls back to `fileInput.click()`. That click runs after the IPC round trip, and by then the tap's user activation is gone. WKWebView silently ignores a file-input click without user activation, so the fallback does nothing. The native error was only `console.warn`ed, so it never reached telemetry, and we can't see why the picker refused.
+The fallback clicked a file input after awaiting native IPC, when WebKit no longer had the tap's user activation.
 
 ## Fix
 
-```
-tap Attach ─► not the iOS app ─► file input opens inside the tap (unchanged path, now synchronous)
-          └─► iOS app ─► native photo library ─► picks ─► attach
-                                               └─► fails ─► Telemetry.error(native reason)
-                                                           └─► toast "Couldn't open your photo library"
-                                                                 [Choose files] ─► file input (fresh tap)
-```
+Centralize photo selection in `pickPhotoLibraryMediaOrFiles`. Log the native failure and offer a Choose files action whose fresh tap can open the picker. Open the browser file input directly within the initial tap on the browser path.
 
 ## How it was found
 
@@ -52,14 +44,8 @@ _not recorded_
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `apps/web/src/features/channel/Input/browser-test/README.md`
-- `apps/web/src/features/channel/Input/browser-test/attach.browser.e2e.ts`
-- `apps/web/src/features/channel/Input/browser-test/draft.tsx`
-- `apps/web/src/lib/core/comments/discussion/DiscussionInput.test.tsx`
-- `apps/web/src/lib/core/mobile/nativePhotoLibrary.test.ts`
+`apps/web/src/features/channel/Input/browser-test/attach.browser.e2e.ts` covers phone attaching and the native failure fallback.
 
 ## Prior art
 
-_not recorded_
+None found.

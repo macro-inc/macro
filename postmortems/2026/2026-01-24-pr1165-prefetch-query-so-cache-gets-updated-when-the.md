@@ -7,7 +7,7 @@ crates: []
 paths:
   - "js/app/packages/app/component/EntityModal/RenameView.tsx"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix: prefetch query so cache gets updated when the channel name is needed
@@ -16,15 +16,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+After renaming a channel, returning to Soup and reopening the channel could show the old name.
 
 ## Root cause
 
-_not recorded_
+The rename flow in `js/app/packages/app/component/EntityModal/RenameView.tsx` no longer invalidated the channel query, and the subsequent channel GET returned stale data.
 
 ## Fix
 
-even though https://github.com/macro-inc/macro/pull/1164 ensured that the channel name got updated in the top bar by removing the query invalidation, if you went back into soup and then clicked the channel again the subsequent GET channel/id call would return stale data. now we prefetch the query so the cache is fresh. this is still a workaround until backeng gets fixed tbf
+The rename mutation's `onSettled` handler prefetches the channel query by entity ID. This refreshes the cache used when the channel opens again.
 
 ## How it was found
 
@@ -32,8 +32,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+- [#1164](https://github.com/macro-inc/macro/pull/1164): Removed channel query invalidation to keep the renamed channel title current in the top bar.

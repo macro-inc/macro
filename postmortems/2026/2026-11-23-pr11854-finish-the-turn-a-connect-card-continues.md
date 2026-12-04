@@ -16,7 +16,7 @@ paths:
   - "crates/agent_session/src/domain/action_history.rs"
   - "crates/agent_session/src/domain/action_history/test.rs"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(agent_harness): finish the turn a connect card continues
@@ -25,24 +25,24 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Connecting an app from an agent session's card could leave the follow-up turn waiting for a bot approval.
 
 ## Root cause
 
-Continuing an agent session after its owner connects an app from the connect card should finish the job, not stall on an approval meant for bots.
+The notification-only continuation recorded a system prompter even when it only continued the owner's turn that offered the connection.
 
 ## Fix
 
-A wake made only of `app.connected` events, after the owner's own turn that offered those apps' connect buttons, now opens as a `Program` turn for the owner (their access, never their word); any other wake still acts for nobody. Separately, action history now reads a prompt resent after a disconnect as running, so a recovered wake is no longer resent on every reconcile.
+The harness recognizes matching app-connected wakes and runs them as a Program continuation for the owner. Delivery and replay carry the continuation state across interruption.
 
 ## How it was found
 
-_not recorded_
+Development QA inspected the session log and found the continuation held for bot approval.
 
 ## Prevention
 
-New tests, each failing before the fix: `an_app_connected_after_the_owners_turn_acts_for_the_owner`, `an_interrupted_continuation_resent_still_acts_for_the_owner` (a resend keeps the owner's access) and `a_prompt_resent_after_a_disconnect_is_running_again`. Also added: a continuation of someone else's turn, a stale button, and a mixed batch all stay `System`, plus `connect_buttons` parsing. The `agent_harness` notification tests and `agent_session` action history tests pass locally against a fresh Postgres. Not yet checked on dev; that needs this deployed.
+`agent_harness/src/domain/service/test/notifications.rs` covers owner continuations and resumed delivery.
 
 ## Prior art
 
-_not recorded_
+None found.

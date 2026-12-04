@@ -8,7 +8,7 @@ crates:
 paths:
   - "apps/web/src/features/theme/constants.ts"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(themes): RETVRN to previous dark mode
@@ -25,7 +25,7 @@ _not recorded_
 
 ## Fix
 
-_not recorded_
+Adjust the mobile `MACRO_DARK` theme in `apps/web/src/features/theme/constants.ts`. Reduce its depth and raise the lightness of the base and elevated surfaces.
 
 ## How it was found
 
@@ -33,8 +33,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

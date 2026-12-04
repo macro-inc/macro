@@ -14,7 +14,7 @@ paths:
   - "apps/web/src/features/dynamic-ui/widgets/Card.tsx"
   - "apps/web/src/features/dynamic-ui/widgets/Stat.tsx"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(dynamic-ui): delete the stat and card widgets
@@ -31,7 +31,7 @@ _not recorded_
 
 ## Fix
 
-https://macro.com/app/task/019fec13-d6d0-7c51-9db2-4e8cf05683f7?referral_code=5BZrYHkjenoC6H3JdCa7Q2
+Remove the Stat and Card renderers from `features/dynamic-ui/widgets/`. Remove their gallery examples, schema variants, tool schema entries, and dispatch cases.
 
 ## How it was found
 
@@ -39,8 +39,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

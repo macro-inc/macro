@@ -29,7 +29,7 @@ paths:
   - "js/app/packages/ui/components/GlitchText.tsx"
   - "js/app/packages/ui/index.ts"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(ui): frontend pruning
@@ -46,7 +46,7 @@ _not recorded_
 
 ## Fix
 
-_not recorded_
+The patch removes the `MacroJump` implementation. That deleted component managed keyboard jump labels, target visibility, and scroll positioning.
 
 ## How it was found
 
@@ -54,8 +54,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

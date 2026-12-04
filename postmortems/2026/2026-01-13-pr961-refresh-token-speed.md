@@ -59,7 +59,7 @@ paths:
   - "rust/cloud-storage/macro_db_client/src/advisory_lock/test.rs"
   - "rust/cloud-storage/macro_db_client/src/lib.rs"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(authentication_service): refresh token speed
@@ -68,15 +68,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Token refreshes slowed down when several calls reached the identity provider at once.
 
 ## Root cause
 
-_not recorded_
+The refresh handler in `rust/cloud-storage/authentication_service/src/api/jwt/refresh.rs` allowed concurrent refresh requests for the same user to call the provider.
 
 ## Fix
 
-This PR adds in an advisory lock to be used on the `refresh token` api call. This is necessary because the more calls to FA refresh at a time result in the refresh calls slowing down. If the advisory lock is acquired we return 429 to the user now.
+Use a per-user transaction-scoped advisory lock through `try_acquire_user_refresh_xact_lock`. Return HTTP 429 when another transaction holds the lock.
 
 ## How it was found
 
@@ -84,8 +84,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+Add SQLx coverage for acquisition, concurrent contention, and release on commit in `rust/cloud-storage/macro_db_client/src/advisory_lock/test.rs`.
 
 ## Prior art
 
-_not recorded_
+None found.

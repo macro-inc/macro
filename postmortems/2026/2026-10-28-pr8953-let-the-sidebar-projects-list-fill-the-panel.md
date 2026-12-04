@@ -9,7 +9,7 @@ paths:
   - "apps/web/src/features/projects/views/projects-sidebar.tsx"
   - "apps/web/src/features/tasks-view/components/TasksSidebar.tsx"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(projects): let the sidebar projects list fill the panel
@@ -18,22 +18,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+My projects in the Tasks sidebar scrolled inside a short fixed-height box while space remained below it.
 
 ## Root cause
 
-The Tasks sidebar capped **My projects** at a fixed 13rem, so the list clipped and scrolled inside a small box while the panel below it sat empty. The import card at the bottom took layout space and pushed the list up.
+In `projects-sidebar.tsx`, the list was capped at 13 rem, and the connector import card occupied normal layout space in `TasksSidebar.tsx`.
 
 ## Fix
 
-- The projects section grows to fill the sidebar's remaining height when expanded, and its list scrolls within that space (minimum 10rem).
-- The Tasks import card overlays the bottom of the sidebar instead of taking layout space.
-
-| Card dismissed | Card showing |
-| --- | --- |
-|  |  |
-
-Before:
+Let the expanded project section fill the available height and scroll its inner list. Position the import card at the bottom as an overlay.
 
 ## How it was found
 
@@ -41,8 +34,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

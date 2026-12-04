@@ -9,7 +9,7 @@ paths:
   - "apps/web/src/features/drive-view/components/FileDetail.test.tsx"
   - "apps/web/src/lib/core/component/LexicalMarkdown/collaboration/CollabProvider.tsx"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(markdown): show an editor error when a document has no initial state
@@ -18,16 +18,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+A collaborative document with no initial state stayed on the loading skeleton.
 
 ## Root cause
 
-When the sync manager produced no initial state, the collaborative editor returned without becoming ready, so the document skeleton stayed up forever.
+In `CollabProvider.tsx`, the no-state branch returned without setting readiness or an editor error.
 
 ## Fix
 
-- `CollabProvider` reports `MarkdownEditorErrors.EMPTY_SOURCE` there, which the editor already renders as "No document content could be found."
-- `FileDetail.test.tsx` covers late document resources with `main`'s `FileDetailLoadGate` `dispose`: a sync source returned after its view is disposed, and one returned after access was revoked, are each released once, and a later grant reloads.
+The branch reports `MarkdownEditorErrors.EMPTY_SOURCE`. The editor can then show its existing missing-content message.
 
 ## How it was found
 
@@ -35,10 +34,8 @@ _not recorded_
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `apps/web/src/features/drive-view/components/FileDetail.test.tsx`
+`features/drive-view/components/FileDetail.test.tsx` checks release of late sync sources after disposal or access revocation.
 
 ## Prior art
 
-_not recorded_
+None found.

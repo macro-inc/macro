@@ -37,7 +37,7 @@ paths:
   - "services/email_service/src/api/email/drafts/scheduled/upsert.rs"
   - "services/email_service/src/pubsub/scheduled/process.rs"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(activity): record email sender
@@ -46,15 +46,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Sent emails were missing from the activity feed.
 
 ## Root cause
 
-_not recorded_
+The email send data lacked the actor ID used for activity attribution.
 
 ## Fix
 
-Sent Emails were not being recorded by activity due to the lack of a sender / actor field.
+Pass the authenticated actor into send inputs from the HTTP handler and AI tool. Carry the actor through draft and scheduled email models and persistence, including the scheduled-message migration.
 
 ## How it was found
 
@@ -62,8 +62,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+Update the email repository tests in `crates/email/src/outbound/email_pg_repo/test/draft.rs` and `test/message.rs` for the actor field.
 
 ## Prior art
 
-_not recorded_
+None found.

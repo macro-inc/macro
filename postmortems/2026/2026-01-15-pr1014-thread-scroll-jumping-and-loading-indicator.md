@@ -10,7 +10,7 @@ paths:
   - "js/app/packages/block-email/component/MessageList.tsx"
   - "js/app/packages/core/component/FloatingInputLoader.tsx"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(email): thread scroll jumping and loading indicator
@@ -19,15 +19,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Refetching an email thread could jump the scroll position and remove focus from an open draft. The message loader also appeared after draft edits.
 
 ## Root cause
 
-_not recorded_
+`MessageList.tsx` used identity-based `For` rendering for refreshed message objects, and `EmailContext.tsx` exposed the query's broad `isFetching` state.
 
 ## Fix
 
-This PR fixes an issue where refetching of data would cause the messages list to rerender and cause scroll jumping and loss of input focus on drafts. Also, this updates the `isFetching` state to only occur during the initial load and when subsequent pages are fetched instead of anytime data is being fetched. This stops the loading indicator from showing after draft edits.
+Render email messages with Solid's `Index` so stable positions retain their existing inputs as values refresh. Limit the loader to initial loading and next-page requests, and move it to the top of `Email.tsx`.
 
 ## How it was found
 
@@ -35,8 +35,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+- [#770](https://github.com/macro-inc/macro/pull/770): Addressed earlier scroll jumping and suspense behavior in the email thread view.

@@ -16,7 +16,7 @@ paths:
   - "packages/teammate/capabilities/git/index.ts"
   - "packages/teammate/capabilities/telemetry/index.ts"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(desktop): keep Home's mode names whole in narrow windows
@@ -25,25 +25,28 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Home's Auto, Chat, and Code mode labels could truncate to initials in a narrow desktop
+window.
 
 ## Root cause
 
-Fixes Desktop Factory issue df-58: Home composer mode switch truncates Auto/Chat/Code labels in a narrow window
+The equal-width options reserved 52px for their icon and padding even as the switch
+narrowed.
 
 ## Fix
 
-Each option of Home's equal-width Auto/Chat/Code switch had a fixed 52px of icon and padding, so once the switch shrank with the composer the names were cut to "A… C… C…"; each option is now a container that drops its icon and most of its padding below 92px, keeping the names whole down to a 320px window (wide windows are unchanged). The native E2E suite gains a Home check at 420/400/360/320px and the restored size, and its fixture now serves the calendar time-zone read that main's app makes, which otherwise failed the suite before any UI check.
+`apps/web/src/components/ui/components/Tabs.tsx` lets the mode selector style its icon
+container. Narrow options hide the icon and reduce horizontal padding so the label fits.
 
 ## How it was found
 
-_not recorded_
+The native smoke regression measured clipped labels at widths down to 320px.
 
 ## Prevention
 
-- **Run after the fix (passes):** `/home/eric/state/factories/desktop-factory/log/fixes/df-58/evidence/after-native-e2e-smoke.log`: `PASS: Home mode switch shows Auto, Chat and Code in full at 420, 400, 360, 320px`. The suite then stops at the existing Calendar header check (`Choose month` cut off at 440px), which fails the same way without this change and is not touched here.
-- **Checks:** `just check`, `bun run test -- src/components/ui/components/Tabs.test.tsx src/features/agents-view` (433 pass), `bun run type-check`, `bun run native:e2e:smoke`; `native:e2e:fixtures` (matrix selections test) and `native:e2e:check` (`developmentProxy.ts`) fail identically on main
+`apps/web/tests/native/runner.ts` and `driver.ts` verify full labels at 420, 400, 360,
+and 320px and after restoring the window.
 
 ## Prior art
 
-_not recorded_
+None found.

@@ -7,7 +7,7 @@ crates: []
 paths:
   - "js/app/packages/channel/Input/SendAction.tsx"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix: show mobile send button when only attachments are present
@@ -16,15 +16,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+The mobile channel send button stayed hidden when the composer contained only an attachment.
 
 ## Root cause
 
-_not recorded_
+`SendAction` used a separate text-only check for mobile visibility even though sendability already included attachments.
 
 ## Fix
 
-The mobile send button was hidden whenever there was no text input, even if the user had attached an image. Use hasSendableInputContent so the button shows whenever there is text or attachments.
+Use `isBlockedByEmptyInput()` for the mobile visibility rule in `channel/Input/SendAction.tsx`. This shares the composer sendability check and shows the button for attachment-only input.
 
 ## How it was found
 
@@ -32,8 +32,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+- [#2103](https://github.com/macro-inc/macro/pull/2103): addressed empty-input validation in the channel send action.

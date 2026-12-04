@@ -9,7 +9,7 @@ paths:
   - "js/app/packages/channel/Thread/ChannelThread.tsx"
   - "js/app/packages/channel/Thread/types.ts"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(channels): untarget message on click
@@ -18,15 +18,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Clicking the targeted root message in a channel thread left its navigation target active.
 
 ## Root cause
 
-_not recorded_
+In `ChannelThread.tsx`, root clicks had no callback to release a navigation target for the thread itself.
 
 ## Fix
 
-_not recorded_
+Detect a root target from the thread ID and absence of a targeted reply. Call the new `onClearTarget` callback on click and wire it to `releaseSelectionAndTarget` in `Channel.tsx`.
 
 ## How it was found
 
@@ -34,8 +34,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+- [#2100](https://github.com/macro-inc/macro/pull/2100): Earlier change to channel thread navigation highlights.

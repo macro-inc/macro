@@ -9,7 +9,7 @@ paths:
   - "services/search_processing_service/src/process/properties.rs"
   - "services/search_processing_service/src/process/properties/test.rs"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(search): index property changes on calendar events
@@ -18,15 +18,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Calendar search could return old event properties after an edit until the event was fully indexed again.
 
 ## Root cause
 
-_not recorded_
+`process_entity_property_update` fell through to the unindexed-type arm for `EntityType::CalendarEvent`.
 
 ## Fix
 
-The property handler had no arm for calendar events, so a property change on one was logged as an unindexed type and its search document kept the old properties until the event was next indexed in full. Calendar events now go to the calendar event index's properties update, as the other indexed types do, and the types without a properties index are named instead of caught by a wildcard, so a new indexed type fails to compile rather than being skipped. Documents that are already stale are repaired by `POST /internal/backfill/calendar-events`, which re-reads each event's properties.
+`properties.rs` calls `update_calendar_event_properties` for calendar events. It names unindexed entity types explicitly so the compiler flags a newly added type.
 
 ## How it was found
 
@@ -34,8 +34,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+`services/search_processing_service/src/process/properties/test.rs` checks the calendar event index update request.
 
 ## Prior art
 
-_not recorded_
+None found.

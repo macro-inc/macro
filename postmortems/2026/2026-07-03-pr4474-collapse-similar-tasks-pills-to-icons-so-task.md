@@ -7,7 +7,7 @@ crates: []
 paths:
   - "js/app/packages/block-md/component/TaskDuplicateList.tsx"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix: collapse Similar Tasks pills to icons so task names stay readable
@@ -16,15 +16,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Names in the task composer's Similar Tasks section could truncate to a few characters because the property pills stayed full-width.
 
 ## Root cause
 
-_not recorded_
+`TaskDuplicateList.tsx` lacked the named `u-list` container required by the task row's compact layout queries.
 
 ## Fix
 
-In the task composer's Similar Tasks section, the status/priority/assignee pills rendered at full width, truncating task names down to a few characters. Task names are the most important part of a duplicate candidate, so the pills now collapse to icon-only in constrained widths.
+The Similar Tasks list declares the `u-list` container. The existing row queries can collapse property pills to icons or avatars when space is constrained.
 
 ## How it was found
 
@@ -32,8 +32,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+- [#3745](https://github.com/macro-inc/macro/pull/3745): Earlier fixes to the duplicate-task frontend.

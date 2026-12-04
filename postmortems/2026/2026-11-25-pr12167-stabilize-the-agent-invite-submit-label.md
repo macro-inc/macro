@@ -15,7 +15,7 @@ paths:
   - "apps/web/src/lib/i18n/locales/en/team-agents.ts"
   - "docs/agent-guide/settings.md"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(settings): stabilize the agent invite submit label
@@ -24,22 +24,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+A long agent name could crowd the live computer rate in the invite dialog footer.
 
 ## Root cause
 
-The invite submit button put the typed agent name alongside the live computer
-rate. Long names could compete with the rate for space in the dialog footer.
+In `invite-agent-form.tsx`, the submit label included the typed agent name alongside the rate.
 
 ## Fix
 
-- Use **Add agent** in every submit state and keep the formatted live rate
-  wherever the button already showed a charge.
-- Update the invite guide and cover long names, size changes, and no-price
-  states.
-
-The existing browser harness shows the long-name case at both viewport
-widths after selecting the $80.00/month rate. [Desktop screenshot](https://github.com/macro-inc/macro/blob/pr-assets/12167/desktop-add-agent-long-name.png) · [Phone screenshot](https://github.com/macro-inc/macro/blob/pr-assets/12167/phone-add-agent-long-name.png)
+Use the fixed “Add agent” label across states. Preserve the formatted price for chargeable selections.
 
 ## How it was found
 
@@ -47,12 +40,8 @@ _not recorded_
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `apps/web/src/features/settings/browser-test/team-agents/team-agents.browser.e2e.ts`
-- `apps/web/src/features/settings/components/invite-agent-form.test.tsx`
-- `apps/web/src/features/settings/invite-to-team-dialog.test.tsx`
+Add long-name, rate-change, and no-price cases in `invite-agent-form.test.tsx` and `team-agents.browser.e2e.ts`.
 
 ## Prior art
 
-_not recorded_
+None found.

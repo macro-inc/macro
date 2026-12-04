@@ -7,7 +7,7 @@ crates: []
 paths:
   - "js/app/packages/app/component/next-soup/soup-view/soup-view-tabs.tsx"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(tags): preserve tag filter when switching task tabs
@@ -16,15 +16,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Switching task tabs cleared previously selected tag filters.
 
 ## Root cause
 
-_not recorded_
+`applyTabPreset` rebuilt the query from `soup.predicates`. Tag filters exist only in the query and had no predicate to carry over.
 
 ## Fix
 
-Tag filters were lost when switching between the task tabs while every other filter carried over. The tab-switch preservation in `applyTabPreset` rebuilds the query from `soup.predicates` refinements, but tags are a query-only refinement with no backing predicate, so they were dropped. Carry the active `tagFilters` forward explicitly.
+`soup-view-tabs.tsx` captures the active `tagFilters` explicitly. The rebuilt query retains that selection when switching tabs.
 
 ## How it was found
 
@@ -32,8 +32,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

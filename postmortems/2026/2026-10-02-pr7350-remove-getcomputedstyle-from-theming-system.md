@@ -37,7 +37,7 @@ paths:
   - "apps/web/src/lib/utils/favicon.ts"
   - "docs/AGENT_GUIDE/navigation.md"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(ui): remove getComputedStyle from theming system
@@ -50,11 +50,11 @@ _not recorded_
 
 ## Root cause
 
-_not recorded_
+Theme consumers relied on `getComputedStyle` to obtain resolved colors from the DOM.
 
 ## Fix
 
-_not recorded_
+The theme system adds `resolvedThemeColors.ts` and routes affected consumers such as favicon, call UI, and email rendering through resolved theme values. `GlobalHotkeys.tsx` also schedules the end of theme previews.
 
 ## How it was found
 
@@ -62,11 +62,8 @@ _not recorded_
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `apps/web/src/features/notifications/tests/notification-platform.test.ts`
-- `apps/web/src/features/theme/utils/__tests__/resolvedThemeColors.test.ts`
+`apps/web/src/features/theme/utils/__tests__/resolvedThemeColors.test.ts` adds resolved color tests. The notification-platform tests update their theme input expectations.
 
 ## Prior art
 
-_not recorded_
+None found.

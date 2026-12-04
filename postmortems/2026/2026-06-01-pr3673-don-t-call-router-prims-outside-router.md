@@ -7,7 +7,7 @@ crates: []
 paths:
   - "js/app/packages/app/component/interactive-onboarding/InteractiveOnboarding.tsx"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(onboarding): don't call router prims outside router
@@ -16,15 +16,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Onboarding could run where the router context was unavailable.
 
 ## Root cause
 
-_not recorded_
+`InteractiveOnboardingInner` in `InteractiveOnboarding.tsx` called `useLocation` and `useNavigate` outside the router.
 
 ## Fix
 
-_not recorded_
+It reads query parameters from the browser location, using an empty string outside the browser. Completion uses `window.location.replace(ROUTER_BASE)` to leave onboarding.
 
 ## How it was found
 
@@ -32,8 +32,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

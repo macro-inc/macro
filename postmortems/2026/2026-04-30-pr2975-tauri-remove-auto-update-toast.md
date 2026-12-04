@@ -7,7 +7,7 @@ crates: []
 paths:
   - "js/app/packages/app/component/BundleUpdateProgressBar.tsx"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix[tauri]: remove auto-update toast
@@ -24,7 +24,7 @@ _not recorded_
 
 ## Fix
 
-_not recorded_
+`BundleUpdateProgressBar.tsx` no longer watches for the transition to `Completed`. Remove the download-complete toast and its button that invoked `perform_update`.
 
 ## How it was found
 
@@ -32,8 +32,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

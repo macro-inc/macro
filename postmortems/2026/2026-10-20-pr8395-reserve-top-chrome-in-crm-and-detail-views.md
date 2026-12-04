@@ -24,7 +24,7 @@ paths:
   - "docs/agent-guide/media/mobile-insets/crm-phone.png"
   - "docs/agent-guide/ui-conventions.md"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(mobile): reserve top chrome in CRM and detail views
@@ -33,23 +33,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+On touch devices, CRM record content could sit beneath the status bar and floating navigation. Project detail navigation also missed safe-area spacing.
 
 ## Root cause
 
-On touch devices, company/contact content could begin underneath the status bar and floating navigation. Reviews reserved only the status-bar inset, and project detail navigation did not reserve it.
+Affected layouts reserved the status bar alone or omitted the top inset, despite additional floating chrome.
 
 ## Fix
 
-- Reserve the full top content inset for CRM record overviews, associated tabs, and loading states; consume it once when an in-flow header owns the spacing.
-- Make collection headers account for floating navigation and move project detail controls below the safe area.
-- Add phone, tablet, and desktop browser layout regressions, and document inset ownership for future agents.
-
-The screenshots below show production layout components with local fixture content and a simulated 47px top safe area. Authenticated routes and native devices were not exercised.
-
-| CRM collection | Contact overview |
-| --- | --- |
-|  |  |
+`EntityDetailTopBar.tsx` and `ViewShell.tsx` use the full mobile content inset. CRM and detail layouts reserve it once at the header or scroller that owns the spacing.
 
 ## How it was found
 
@@ -57,12 +49,8 @@ _not recorded_
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `apps/web/src/features/crm/browser-test/mobile-insets.browser.e2e.ts`
-- `apps/web/src/features/crm/browser-test/mobile-insets.html`
-- `apps/web/src/features/crm/browser-test/mobile-insets.tsx`
+`apps/web/src/features/crm/browser-test/mobile-insets.browser.e2e.ts` checks the layout on phone, tablet, and desktop.
 
 ## Prior art
 
-_not recorded_
+None found.

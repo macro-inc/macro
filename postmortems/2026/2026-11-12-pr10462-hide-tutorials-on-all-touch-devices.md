@@ -22,7 +22,7 @@ paths:
   - "docs/agent-guide/home.md"
   - "docs/agent-guide/settings.md"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(video-tutorials): hide tutorials on all touch devices
@@ -31,24 +31,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Video tutorials still appeared on tablets, landscape phones, and native touch layouts above the phone breakpoint.
 
 ## Root cause
 
-Video tutorials were hidden only in the phone layout (touch and under 640px), so tablets, phones turned to landscape and the native iOS and Android apps at wider widths still showed them. Tutorials should not show on any touch device.
-
-Task: https://macro.com/app/task/01a1d08a-62a7-79d0-9772-4126c6a1cb89
+The shared tutorial entries used the narrow mobile-layout gate instead of touch-device detection.
 
 ## Fix
 
-The three entry components in `features/video-tutorials/views/BlockTutorial.tsx` (`TutorialRow`, `TutorialPill`, `TutorialSidebarItem`) are still where the gate sits. Every entry mounts through them, so on a touch device no entry, dialog, `<video>` or poster mounts and nothing is fetched. They now check `isTouchDevice()` from `@core/mobile/isTouchDevice` instead of `isMobile()`.
-
-`isTouchDevice()` is the app's existing touch check. It is the same signal that sets `html[data-touch-device]` and the `touch:` / `not-touch:` variants, and other touch-only UI decides with it. It reads `(pointer: coarse)`, which is the device's **primary** pointer. The result, at any width:
-
-- Phones in either orientation, tablets, and the iOS and Android apps report a coarse primary pointer, so they show no tutorials.
-- A desktop with a mouse or trackpad, including a narrow window, still shows them.
-- A touchscreen laptop reports its trackpad or mouse as the primary pointer, so it is treated as a desktop and still shows tutorials. That holds even while someone taps the screen. Per-input switching (`isModality('touch')`) is deliberately not used.
-- The helper latches on when the pointer turns coarse and re-reads on resize or rotation, so entries mount or unmount when the device class changes.
+Use `isTouchDevice()` in `video-tutorials/views/BlockTutorial.tsx` to suppress all tutorial entry types on touch. Remove unused touch tutorial layout wrappers across the host views.
 
 ## How it was found
 
@@ -56,10 +47,8 @@ _not recorded_
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `apps/web/src/features/video-tutorials/BlockTutorial.test.tsx`
+`features/video-tutorials/BlockTutorial.test.tsx` covers the gate on touch devices.
 
 ## Prior art
 
-_not recorded_
+- [#10355](https://github.com/macro-inc/macro/pull/10355): Previously hid tutorials for the narrower mobile layout.

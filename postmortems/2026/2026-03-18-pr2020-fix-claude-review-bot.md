@@ -8,7 +8,7 @@ paths:
   - ".github/workflows/claude-code-review.yml"
   - ".github/workflows/claude.yml"
 severity: ci
-source: backfilled
+source: enriched
 ---
 
 # fix(ci): fix claude review bot
@@ -17,15 +17,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+The automated review workflow lacked permission to write to pull requests.
 
 ## Root cause
 
-_not recorded_
+`.github/workflows/claude-code-review.yml` and `.github/workflows/claude.yml` granted read-only pull request access.
 
 ## Fix
 
-_not recorded_
+Both workflows grant `pull-requests: write`. This gives the review jobs the permission needed to write pull request updates.
 
 ## How it was found
 
@@ -33,8 +33,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

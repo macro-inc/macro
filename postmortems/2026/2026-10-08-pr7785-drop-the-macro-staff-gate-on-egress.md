@@ -9,7 +9,7 @@ paths:
   - "crates/agent_egress/src/domain/service.rs"
   - "crates/agent_egress/src/domain/service/test.rs"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(agent-egress): drop the Macro-staff gate on egress
@@ -18,29 +18,25 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Non-staff owners of in-process agent sessions could not use workspace or connected-app MCP tools. Each turn retried the refused connections.
 
 ## Root cause
 
-Every a teammate (in-process) turn for a non-staff owner dials its MCP servers (Macro, `macro_internal`, connected apps) through the egress service in-process. The staff gate refused all of them except preview, so:
-
-- non-staff a teammate sessions got no Macro or connected-app tools at all
-- failed dials aren't pooled, so every turn re-dialed every server and rmcp logged `worker quit with fatal ... the session owner is not Macro staff` once per server. That's 649 prod errors today, up from about 50–200 a day earlier in the week.
+`EgressServiceImpl::proxy` rejected destinations other than preview for non-staff owners even when a valid owner grant supplied the connection's authorization.
 
 ## Fix
 
-- Remove the staff check from `EgressServiceImpl::proxy`.
-- Replace the refusal tests with one asserting that an outside owner's call resolves against their own credentials and is forwarded.
+`agent_egress/src/domain/service.rs` removes the staff gate for these proxy requests. Credential resolution remains scoped to the session owner's grant.
 
 ## How it was found
 
-_not recorded_
+Production logs showed repeated connection failures because rejected dials were not pooled.
 
 ## Prevention
 
-- `cargo test -p agent_egress`: 113 passed. Run with `SQLX_OFFLINE=true` because the local DB has drifted; these tests don't touch Postgres.
-- `cargo clippy -p agent_egress -p agent_harness_service --tests` clean; `cargo fmt --check` clean.
+`crates/agent_egress/src/domain/service/test.rs` replaces refusal coverage with a case that resolves and forwards an outside owner's own credentials.
 
 ## Prior art
 
-_not recorded_
+- [#7159](https://github.com/macro-inc/macro/pull/7159): Addressed preview availability and MCP connection failures.
+- [#7164](https://github.com/macro-inc/macro/pull/7164): Addressed the preview exception and MCP failure observability in the same path.

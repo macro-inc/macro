@@ -7,7 +7,7 @@ crates: []
 paths:
   - "js/app/packages/notifications/components/DebouncedNotificationReadMarker.tsx"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(email-service): Always call /seen endpoint when opening thread
@@ -16,15 +16,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Reopening a seen email thread did not update its last-viewed timestamp.
 
 ## Root cause
 
-_not recorded_
+`EmailDebouncedReadMarker` skipped the mutation when the cached first page had `is_read` set.
 
 ## Fix
 
-Always call the endpoint, even if the thread has already been seen, as the endpoint tracks opens for `last_viewed`.
+Remove the cached read check in `DebouncedNotificationReadMarker.tsx`. The debounced callback now calls the seen endpoint for every open so it can record `last_viewed`.
 
 ## How it was found
 
@@ -32,8 +32,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+- [#770](https://github.com/macro-inc/macro/pull/770): It guarded the same mark-seen mutation for already-read threads.

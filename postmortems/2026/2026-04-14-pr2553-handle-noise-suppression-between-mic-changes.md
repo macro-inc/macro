@@ -7,7 +7,7 @@ crates: []
 paths:
   - "js/app/packages/channel/Call/CallContext.tsx"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(call): handle noise suppression between mic changes
@@ -16,15 +16,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Noise suppression could stop working after switching microphones during a call.
 
 ## Root cause
 
-_not recorded_
+`CallContext.tsx` attached the processor when enabling suppression but did not reattach it to a replacement microphone track.
 
 ## Fix
 
-_not recorded_
+Factor processor setup into `ensureKrispOnMicTrack` and call it after microphone changes. The helper checks support and the enabled setting, destroys the old processor, and attaches a new one to the current track.
 
 ## How it was found
 
@@ -32,8 +32,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

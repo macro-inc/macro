@@ -55,7 +55,7 @@ paths:
   - "packages/sdk/specs/storage.json"
   - "packages/sdk/src/entities/external-chat/message.ts"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(external-chat): name WhatsApp people by contact name, WhatsApp name, then number
@@ -64,44 +64,25 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Imported chat timelines showed generic names for some senders, voters, and members, and reaction tooltips did not name reactors.
 
 ## Root cause
 
-In WhatsApp timelines, senders, poll voters and members without a stored WhatsApp name showed as "WhatsApp participant", and reactors were never named at all ("1 other person"):
-
-- History messages (and poll votes) carry no WhatsApp push name, so their senders were stored with `display_name = NULL`. In dev, 13 of 13 history messages had an unnamed sender.
-- The timeline SQL fell back to the literal `'WhatsApp participant'` even when the person's phone alias was known, and never consulted the owner's own contact names (they live only in `whatsapp_chat`, the chat list).
-- Reactions reported counts only.
+History did not supply all display names. The timeline SQL used a fixed fallback without consulting contact aliases, and reactions carried only counts.
 
 ## Fix
 
-- **Session service**: `complete_sender_name` fills a missing sender name from the account's contact store for either the LID or the phone address. Contact-store failures warn and allow ingestion to continue unnamed. Roster reads complete missing participant names from the same contacts.
-- **Read-time naming** (`whatsapp_linked::domain::people::ChatNames`): every person a page shows (sender, reactor, voter, mention, system line, member) goes by the chat owner's chat-list name for any of their aliases (their address book), then their WhatsApp name, then their phone number. `ChatProvider::people` now also takes stored person ids; `external_chat`'s SQL no longer names anyone.
-- **Reactions** list their `reactors` (`ExternalChatReaction.count` is replaced; storage client and SDK regenerated). The channel `ReactionChip` tooltip names reactors outside Macro.
-
-Names are resolved on read, so existing rows need no backfill or migration. Only senders of already-imported history whom the owner hasn't saved still show their number instead of their push name until a later message, roster sync or history import provides their name.
-
-
-
-MACRO-4794
-
-🤖 Generated with [Claude Code](https://claude.com/claude-code)
+Complete missing names during ingestion where possible. Use `ChatNames` in `whatsapp_linked/src/domain/people` to resolve contact, provider, or phone labels on read. Return reactor identities and render them in `ReactionChip.tsx`.
 
 ## How it was found
 
-_not recorded_
+A development history sample had unnamed senders on all 13 messages observed.
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `apps/web/src/features/channel/Message/tests/reactions.test.tsx`
-- `apps/web/src/features/external-chat/core/message-data.test.ts`
-- `apps/web/src/features/external-chat/queries/production-api.test.ts`
-- `apps/web/src/features/external-chat/tests/fake-capabilities.ts`
-- `apps/web/tests/functional/whatsapp-linked.spec.ts`
+Add naming and timeline tests in `whatsapp_linked/src/domain/people/test.rs` and `outbound/pg/test/timeline.rs`, and reaction label coverage in `features/channel/Message/tests/reactions.test.tsx`.
 
 ## Prior art
 
-_not recorded_
+- [#9639](https://github.com/macro-inc/macro/pull/9639): Earlier work on contact, provider, and phone display names.
+- [#9036](https://github.com/macro-inc/macro/pull/9036): Fixed naming for imported messages whose authors already resolve to an app user.

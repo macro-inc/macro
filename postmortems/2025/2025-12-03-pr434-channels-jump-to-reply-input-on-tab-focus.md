@@ -8,7 +8,7 @@ paths:
   - "js/app/packages/block-channel/component/BaseInput.tsx"
   - "js/app/packages/block-channel/component/ReplyInputsPortaler.tsx"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix[channels]: jump to reply input on tab focus
@@ -17,17 +17,18 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Returning to a channel's browser tab could move focus to a thread reply input.
 
 ## Root cause
 
-_not recorded_
+The portal effect in `ReplyInputsPortaler` restored reply input focus when its mount
+target changed, including during the refetch on tab focus.
 
 ## Fix
 
-The reply input portaller had some logic that if a thread reply portal mount changed, we should refocus that reply input. This allows a thread reply input to stay focused as it gets moved around the DOM as other thread messages come in.
-
-However, when we refetched channel data on browser tab focus, this effect was running. Now the effect checks if a thread reply input was the previously focused element before focusing it.
+`js/app/packages/block-channel/component/BaseInput.tsx` reports focus and blur to the
+reply portaler. `ReplyInputsPortaler.tsx` tracks the focused thread with a short delay
+before clearing it on blur, and only restores focus for that thread.
 
 ## How it was found
 
@@ -35,8 +36,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+- [#41](https://github.com/macro-inc/macro/pull/41): Also addresses focus behavior in channel reply inputs.

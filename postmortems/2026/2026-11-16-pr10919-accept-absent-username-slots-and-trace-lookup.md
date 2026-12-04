@@ -18,7 +18,7 @@ paths:
   - "crates/passwords/src/outbound/openbao/test/username.rs"
   - "docs/agent-guide/passwords.md"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(passwords): accept absent username slots and trace lookup failures
@@ -27,18 +27,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Reading or copying a username could return `vault_unavailable` for a vault item with no username field.
 
 ## Root cause
 
-Username-only reads reject a missing stored username field as `vault_unavailable`, even though an empty identifier is valid. Default an absent slot to empty and make lookup failures diagnosable without logging values.
+The provider username projection required the field, even though an empty username was valid.
 
 ## Fix
 
-- Default only the provider's username projection; malformed non-string values still fail. Empty strings already succeed, and no re-import or data rewrite is needed for the username lookup.
-- Record `empty`, `present` or `failed` on the domain username span. Warn on username GET/copy failures with the existing fixed error code and HTTP status, using the same mapping as the response.
-- Record the original fixed failure code on the browser's `passwords.username` span before mapping it to the visible error. Preserve genuine errors and existing empty-Key rendering.
-- Cover missing/empty/malformed provider fields and frontend empty-success/error propagation. Import serialization already emits the username slot for every kind, so it needs no change.
+Default an absent username to an empty string and retain validation for malformed values. Add categorical outcomes and fixed failure codes to username telemetry without recording values.
 
 ## How it was found
 
@@ -46,10 +43,8 @@ _not recorded_
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `apps/web/src/features/passwords/tests/source.test.ts`
+`crates/passwords/src/outbound/openbao/test/username.rs` covers the provider projection, and `features/passwords/tests/source.test.ts` covers lookup failure tracing.
 
 ## Prior art
 
-_not recorded_
+None found.

@@ -46,7 +46,7 @@ paths:
   - "packages/sdk/src/utils/pagination.ts"
   - "packages/sdk/tests/iterator-options.test.ts"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(sdk): cap iterators with maxItems and reject options they do not take
@@ -55,37 +55,24 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Agent programs could pass unsupported limit options to SDK iterators, scan far more rows than intended and hit execution timeouts.
 
 ## Root cause
 
-Agent programs pass a total `limit` to auto-paginating iterators that do not take one: `email.inbox({limit: 15})` and `documents.recent({limit: 50})`. The option was dropped silently and the loop scanned everything: one execution read 43 inbox pages and a thread per preview until its 30 s timeout; another made 27 list and 1,319 detail requests in 30 s. Code-mode programs are untyped JavaScript, so nothing caught the wrong key.
-
-Before / after (`tests/iterator-options.test.ts`: every public auto-paginating iterator called with an unknown key, plus request counts under `maxItems`):
-
-```
-before: 0 pass, 38 fail
-(fail) auto-paginating iterators > email.inbox rejects an option it does not take, naming maxItems
-(fail) maxItems > email.inbox stops fetching once it has yielded maxItems threads
-...
-after:  38 pass, 0 fail
-```
+Unrecognized options were silently dropped and the public pagination helpers had no consistent total cap.
 
 ## Fix
 
-Every public iterator is built with `iterate(method, options, allowed, source)` (`utils/pagination.ts`). It throws at the call, before any request, on an option the iterator does not take, naming the ones it does (`email.inbox does not take \`limit\`; its options are \`pageSize\`, \`sort\`, \`maxItems\`.`). It then yields at most `maxItems` items and returns before asking the source for the next item, so no page past the cap is fetched. The allow-lists are typed `Record<keyof Options, true>`, so the compiler flags one that misses an option.
+Use the shared `iterate` helper in `packages/sdk/src/utils/pagination.ts` to reject unknown options and stop at `maxItems`. Keep supported page-size settings distinct from the total cap.
 
 ## How it was found
 
-_not recorded_
+Execution observations reported dozens of unnecessary pages and, in one case, over a thousand detail requests.
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `packages/sdk/src/entities/channels/namespace.test.ts`
-- `packages/sdk/tests/iterator-options.test.ts`
+Add public iterator option and request-count cases in `packages/sdk/tests/iterator-options.test.ts` and update channel namespace tests.
 
 ## Prior art
 
-_not recorded_
+- [#10548](https://github.com/macro-inc/macro/pull/10548): Earlier SDK fix for rejecting unknown options and naming supported keys.

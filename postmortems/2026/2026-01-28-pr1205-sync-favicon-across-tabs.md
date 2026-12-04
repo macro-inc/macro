@@ -10,7 +10,7 @@ paths:
   - "js/app/packages/app/component/ReactiveFavicon.tsx"
   - "js/app/packages/app/util/favicon.ts"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(favicon): sync favicon across tabs
@@ -19,15 +19,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+The unread badge on the favicon could differ between tabs.
 
 ## Root cause
 
-_not recorded_
+`ReactiveFavicon.tsx` updated badge state from notifications and focus events within each tab, with no shared channel between tabs.
 
 ## Fix
 
-Create broadcast channel so that favicon updates on one tab are reflected across all tabs.
+`ReactiveFavicon` broadcasts badge changes when notifications arrive and when the badge clears. Receiving tabs apply the message to their own favicon.
 
 ## How it was found
 
@@ -35,8 +35,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

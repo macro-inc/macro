@@ -7,7 +7,7 @@ crates: []
 paths:
   - "js/app/packages/core/component/Properties/hooks/usePropertyEntityDisplay.tsx"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix [tasks] - route task entity pills to task instead of md
@@ -16,15 +16,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Clicking a task entity pill opened the Markdown view for the task.
 
 ## Root cause
 
-_not recorded_
+`usePropertyEntityDisplay` let task-typed entities and document previews with subtype `task` fall through to generic document routing.
 
 ## Fix
 
-fix [tasks] - route task entity pills to task instead of md
+In `usePropertyEntityDisplay.tsx`, return the `task` route for explicit `TASK` types. Use the same route for document previews whose `subType` is `task`.
 
 ## How it was found
 
@@ -32,8 +32,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

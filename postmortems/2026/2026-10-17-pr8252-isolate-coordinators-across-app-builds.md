@@ -14,7 +14,7 @@ paths:
   - "apps/web/src/lib/graphql-cache/worker/coordinator-page-adapter.ts"
   - "apps/web/src/lib/graphql-cache/worker/coordinator-takeover.ts"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(cache): isolate coordinators across app builds
@@ -23,32 +23,24 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+After a deployment, drafting an email forward could fail with an unknown GraphQL schema type.
 
 ## Root cause
 
-_not recorded_
+A new tab could share the old build's coordinator if the SharedWorker script URL stayed the same, sending new fragments to an older engine.
 
 ## Fix
 
-- Include the frontend build timestamp in the SharedWorker coordinator identity, using the same timestamp sent during tab registration. Tabs running the same build continue sharing one coordinator and cache engine.
-- Keep the account scope and database identity stable so the existing newer-build takeover opens the persisted database with the matching engine and schema. The existing ownership lock prevents different builds from owning the database concurrently.
-- Exercise the default worker factory in the browser takeover regression, including identical coordinator assets across builds, preserved data, and rejection of older builds.
-- Update the cache lifecycle documentation to describe explicit isolation between builds.
+In `coordinator-page-adapter.ts`, the worker name includes the build timestamp used for registration. Per-build coordinators still use the same persisted database identity and its ownership arbitration.
 
 ## How it was found
 
-_not recorded_
+An email forward failure during draft saving supplied the incompatible schema error.
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `apps/web/src/lib/graphql-cache/worker/browser-test/coordinator.browser.e2e.ts`
-- `apps/web/src/lib/graphql-cache/worker/browser-test/production-tab.ts`
-- `apps/web/src/lib/graphql-cache/worker/browser-test/production-takeover-harness.ts`
-- `apps/web/src/lib/graphql-cache/worker/coordinator-page-adapter.test.ts`
+`coordinator-page-adapter.test.ts` checks worker-name isolation with an unchanged script URL. `browser-test/coordinator.browser.e2e.ts` exercises newer-build takeover and rejection of older builds.
 
 ## Prior art
 
-_not recorded_
+None found.

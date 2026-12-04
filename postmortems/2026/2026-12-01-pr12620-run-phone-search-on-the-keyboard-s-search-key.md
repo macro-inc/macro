@@ -15,7 +15,7 @@ paths:
   - "apps/web/src/features/universal-input/browser-test/mobile-input.browser.e2e.ts"
   - "docs/agent-guide/search.md"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(search): run phone Search on the keyboard's Search key
@@ -24,17 +24,20 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Pressing Return on phone Search inserted a newline instead of running a full-text
+search.
 
 ## Root cause
 
-_not recorded_
+The universal input converted the field into a textarea with the Enter hint and removed
+its search submission behavior.
 
 ## Fix
 
-Phone Search's keyboard key added a line break instead of searching: when the universal input landed, the field became a textarea with `enterkeyhint="enter"` and lost its Enter handling, and its tests were changed to expect the new line. While the field is a search, the key now reads Search, and Return runs the full-text search (the same call as tapping "Search full text for …") and drops the keyboard to show the results, as Mail's phone field does; with typed search on, an operator still being typed at the end (`after:`, `from:`) gets a space first, as Search's opener already does, so the results replace its suggestion rows. Return is read from the line break it would insert (`beforeinput`), which an input method's candidate commit never sends, and while Universal Input's form is showing the field stays that composer's editor and Return still adds a line; the agent guide and the customer Search page describe the key.
-
-Unrelated work included: the phone browser test that opens a filtered channel hit had gone stale since channel message results are named by their channel (an unnamed one reads "Unknown channel"); its fixture search reply now carries the channel's name, as the service sends it, and the test taps that name. The test that replaces phone Search's starters with Universal Input's card had broken when the starters went behind the typed-search flag; the browser fixture gains a `typed-search` switch and that test turns it on.
+`apps/web/src/features/command/mobile/MobileSearchInput.tsx` uses the Search hint and
+handles line-break input as search submission when the field is in search mode. It ends
+an unfinished operator and dismisses the keyboard, while the Universal Input composer
+still accepts newlines.
 
 ## How it was found
 
@@ -42,13 +45,11 @@ _not recorded_
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `apps/web/src/features/command/mobile/MobileSearchInput.test.tsx`
-- `apps/web/src/features/universal-input/browser-test/feature-flags-fixture.ts`
-- `apps/web/src/features/universal-input/browser-test/global-search-service-fixture.ts`
-- `apps/web/src/features/universal-input/browser-test/mobile-input.browser.e2e.ts`
+`apps/web/src/features/command/mobile/MobileSearchInput.test.tsx` covers full-text
+submission and unfinished operators.
+`apps/web/src/features/universal-input/browser-test/mobile-input.browser.e2e.ts` updates
+phone search coverage.
 
 ## Prior art
 
-_not recorded_
+None found.

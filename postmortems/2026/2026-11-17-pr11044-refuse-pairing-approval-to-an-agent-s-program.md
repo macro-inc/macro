@@ -14,7 +14,7 @@ paths:
   - "crates/harnesses/src/inbound/axum_router/test.rs"
   - "packages/sdk/src/entities/harnesses/pairing.ts"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(harnesses): refuse pairing approval to an agent's program
@@ -23,24 +23,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+The harness pairing approval route could accept a program identity where approval requires a person.
 
 ## Root cause
 
-Approving a harness pairing lets the waiting daemon claim a long-lived harness token for the user's account. Pairing creation and claim take no credential, so a code-mode program could do the whole flow:
-1. Start a pairing.
-2. Approve it with its own credential.
-3. Claim the token, or let someone else's macrod claim it.
-
-`approve_pairing_handler` only refused scoped sessions.
+`approve_pairing_handler` checked scoped sessions without enforcing the shared program-identity guard.
 
 ## Fix
 
-- `POST /harness-pairings/{code}/approve` refuses `macro_authorization::is_program_run` with 403. That is a credential signed for an agent or a routine run, or the code-mode header. The message tells the user to approve in Macro, under Settings, Machines.
-- A person's approval from the web app is unchanged.
-- The crate's router test depends on the crate with `test-utils`, which is listed in `cargo-shear`'s ignore list.
-
-Red/green: `a_program_cannot_approve_a_pairing` failed on main, where the program reached the approve service. It passes now, and a person still approves.
+Use `is_program_run` in the harness pairing handler and return forbidden for program approvals. Operator approvals remain available.
 
 ## How it was found
 
@@ -48,8 +39,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+Added approval authorization coverage in `harnesses/src/inbound/axum_router/test.rs`.
 
 ## Prior art
 
-_not recorded_
+None found.

@@ -11,7 +11,7 @@ paths:
   - "apps/web/src/features/next-soup/trash-emails.test.ts"
   - "apps/web/src/features/next-soup/utils.ts"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(email): resolve TRASH label by linkId for multi-inbox
@@ -20,17 +20,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Deleting a thread from another linked inbox could return HTTP 404 with “Label not found.”
 
 ## Root cause
 
-_not recorded_
+`trashEmails` selected the first TRASH label from a multi-inbox label response without matching the thread's `linkId`.
 
 ## Fix
 
-When an account has multiple inboxes linked, `getUserLabels()` returns labels across all inboxes. Previously `trashEmails` used `labels.find(l => l.providerLabelId === 'TRASH')`, which always picked the first TRASH label regardless of which inbox the thread belongs to.
-
-When deleting threads belonging to subsequent inboxes, this resulted in a `404 Not Found (Label not found)` error from the backend because `email_labels.id` did not match the thread's `link_id`.
+Pass link IDs from call sites and resolve missing ones through the thread or list cache and query fallback. Select and store each thread's inbox-specific TRASH label for deletion and undo.
 
 ## How it was found
 
@@ -38,10 +36,8 @@ _not recorded_
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `apps/web/src/features/next-soup/trash-emails.test.ts`
+`apps/web/src/features/next-soup/trash-emails.test.ts` covers multi-inbox trash and undo and resolving a missing link ID.
 
 ## Prior art
 
-_not recorded_
+None found.

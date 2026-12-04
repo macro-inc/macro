@@ -10,7 +10,7 @@ paths:
   - "apps/web/src/features/block-md/comments/commentsResource.ts"
   - "apps/web/src/lib/core/component/LexicalMarkdown/plugins/comments/commentPlugin.ts"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix: comments staying highlighted after duplicating doc
@@ -19,16 +19,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+A duplicated Markdown document could retain highlights for comments that did not exist in the copy.
 
 ## Root cause
 
-_not recorded_
+The editor retained comment marks whose anchor IDs were absent from the fetched comment threads.
 
 ## Fix
 
-My stab at https://github.com/macro-inc/macro/pull/5158
-Small change on frontend to remove orphaned highlights. I think it's much cleaner this way (and will generally be more robust)
+`CommentsProvider.tsx` collects valid anchor IDs once the fetch has completed successfully. It dispatches `REMOVE_ORPHANED_COMMENT_MARKS_COMMAND` so the editor can strip marks that have no matching thread.
 
 ## How it was found
 
@@ -36,8 +35,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+- [#5158](https://github.com/macro-inc/macro/pull/5158): Addressed orphaned comment highlights after document duplication.

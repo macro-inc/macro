@@ -9,7 +9,7 @@ paths:
   - "js/app/packages/app/component/next-soup/soup-view/filters-bar/mobile-filter-drawer.tsx"
   - "js/app/packages/app/component/next-soup/soup-view/filters-bar/search/search-facets.tsx"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(multi-inbox): unchecking the last inbox selects all instead of none
@@ -18,15 +18,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Deselecting the last mailbox left the email view or search showing “No inboxes.”
 
 ## Root cause
 
-_not recorded_
+The desktop selector, mobile drawer, and search facet forwarded an empty array to the inbox picker as an explicit selection.
 
 ## Fix
 
-Unchecking the only selected inbox produced an empty "No inboxes" view; now an empty selection collapses back to the all-inboxes default. Applied to the email view inbox selector (incl. the mobile drawer) and the search inbox facet in separate commits.
+Call `reset` for empty selections in `inbox-selector.tsx`, `mobile-filter-drawer.tsx`, and `search/search-facets.tsx`. Keep the normal change handler for nonempty selections.
 
 ## How it was found
 
@@ -34,8 +34,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

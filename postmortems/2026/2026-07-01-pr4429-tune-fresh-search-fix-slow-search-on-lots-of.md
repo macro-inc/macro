@@ -7,7 +7,7 @@ crates: []
 paths:
   - "js/app/packages/core/component/RecipientSelector.tsx"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(recipient-selector): tune fresh-search, fix slow search on lots of contacts
@@ -16,7 +16,7 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Recipient search slowed down with many candidates.
 
 ## Root cause
 
@@ -24,7 +24,7 @@ _not recorded_
 
 ## Fix
 
-_not recorded_
+Tune the freshness and brevity weights in `RecipientSelector.tsx` and favor people while a search is active. Include channel view and interaction timestamps in the ranking.
 
 ## How it was found
 
@@ -32,8 +32,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

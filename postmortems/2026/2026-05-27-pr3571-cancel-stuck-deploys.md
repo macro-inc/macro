@@ -7,7 +7,7 @@ crates: []
 paths:
   - ".github/workflows/cancel-stuck-cloud-storage-deploys.yml"
 severity: ci
-source: backfilled
+source: enriched
 ---
 
 # fix(ci): cancel stuck deploys
@@ -16,15 +16,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Stuck cloud storage deployment workflows could remain active for three hours before meeting the cancellation threshold.
 
 ## Root cause
 
-_not recorded_
+`cancel-stuck-cloud-storage-deploys.yml` used 180 minutes for both the workflow input default and environment fallback.
 
 ## Fix
 
-_not recorded_
+Lower both defaults to 90 minutes. Scheduled and default manual runs now use the same shorter cutoff.
 
 ## How it was found
 
@@ -32,8 +32,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

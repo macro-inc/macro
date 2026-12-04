@@ -12,7 +12,7 @@ paths:
   - "apps/web/src/features/channel/Channel/tests/channel-detail-navigation.test.tsx"
   - "docs/AGENT_GUIDE/channels.md"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix channel height introduced by channel tabs
@@ -21,15 +21,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Channel tab content could exceed the available height after laying out the channel header.
 
 ## Root cause
 
-_not recorded_
+The tab bar and body did not share a height-constrained layout.
 
 ## Fix
 
-_not recorded_
+Use `ChannelTabLayout` in `NewChannelBlockAdapter.tsx` and `ChannelDetail.tsx`. Size tab content against the remaining height.
 
 ## How it was found
 
@@ -37,10 +37,8 @@ _not recorded_
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `apps/web/src/features/channel/Channel/tests/channel-detail-navigation.test.tsx`
+`apps/web/src/features/channel/Channel/tests/channel-detail-navigation.test.tsx` checks height after the channel chrome.
 
 ## Prior art
 
-_not recorded_
+None found.

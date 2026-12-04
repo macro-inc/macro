@@ -53,7 +53,7 @@ paths:
   - "tooling/xtask/crates/xtask_local/src/local/resources.rs"
   - "tooling/xtask/crates/xtask_local/src/local/resources/test.rs"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(email): stop inbox removals waiting behind the daily removal sweep
@@ -62,34 +62,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Inbox removal and subsequent reconnection could be delayed behind scheduled maintenance work.
 
 ## Root cause
 
-Removing an inbox goes through the link manager's queue, and so does everything the hourly refresh handler sends: watch refreshes, health polls, and, once a day, the removal of every unused and inactive inbox. Each task runs one link-manager consumer that handles one message at a time, and a large mailbox's purge runs inside its delivery for minutes. Every morning the sweep's removals filled all the consumers, so a person's removal, and the reconnect that is refused with `inbox_being_removed` until it finishes, waited behind them for a long time. Outside that window the hourly refresh and health-poll bursts still delayed it.
+One link-manager consumer per task handled both user requests and background watch, health, and inactive-mailbox work. A purge occupied the consumer for its whole delivery.
 
 ## Fix
 
-The link manager gets two queues. The existing one keeps only what a person waits on; a new maintenance queue takes the sweep's periodic work, and each task runs one consumer per queue.
-
-```
-refresh handler (hourly) ── Refresh, HealthCheck, removal sweeps ──▶ link-maintenance queue ─▶ maintenance consumer
-                                                                         ▲
-lifecycle effect publisher ── purge of an unused/inactive removal ───────┘
-                           ── purge of a person's or deleted account's removal ──────┐
-API, auth service, token refresh ── DeleteUser, reauth notices, asked-for health checks ┴─▶ refresh queue ─▶ interactive consumer
-```
-
-`LinkManagerMessage::lane(sender)` is the one routing function. A sweep removal reaches the link manager twice: the sweep's message marks the inbox disconnecting, and the lifecycle's effect publisher then sends the removal that purges it, with the same reason. So unused and inactive removals stay on the maintenance lane by their reason, whoever sends them, and the sweep's purges never touch the interactive queue. A deleted owner's removal reads like an account deletion's, so only the sweep's first message of it moves.
-
-| Message | Sweep sends | Anything else sends |
-| --- | --- | --- |
-| `Refresh` | maintenance | maintenance |
-| `HealthCheck` | maintenance | interactive |
-| `DeleteLink` unused / inactive | maintenance | maintenance |
-| `DeleteLink` user deleted | maintenance | interactive |
-| `DeleteLink` manually disabled / access revoked | interactive | interactive |
-| `DeleteUser`, `NotifyReauthRequired` | interactive | interactive |
+The email service routes maintenance through a separate `link-maintenance` queue and keeps user-triggered operations on the link-manager path. The local stack and integration coverage include both queues.
 
 ## How it was found
 
@@ -97,12 +78,8 @@ _not recorded_
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `crates/email_e2e/tests/maintenance.rs`
-- `docker/docker-compose.local-e2e.yml`
-- `infra/stacks/monitoring/routing.test.ts`
+`crates/email_e2e/tests/maintenance.rs` and `services/email_service/src/pubsub/link_manager/worker/test.rs` cover maintenance routing and handling.
 
 ## Prior art
 
-_not recorded_
+- [#8410](https://github.com/macro-inc/macro/pull/8410): addressed pacing and concurrent mailbox purges in the same background flow.

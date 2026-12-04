@@ -17,7 +17,7 @@ paths:
   - "docs/agent-guide/settings.md"
   - "rules/ast-grep/tsx-no-document-has-selector.yml"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(notifications): remove the prompt region's body:has rule that lags typing
@@ -26,44 +26,25 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Typing became slow across several app composers.
 
 ## Root cause
 
-Typing in any composer (channel, comment, AI chat, agent) became very laggy after #8641 and #8707. Those PRs hid the persistent prompt region with a Tailwind class that compiles to `body:has([role=dialog],[role=alertdialog],[data-holds-prompts]:not([inert],[inert] *))`.
-
-While any `body:has()` rule is in the stylesheet, Chrome restyles the whole document on every element insertion or removal. Text and class changes are unaffected. `createComposerLayout` inserts and removes a measuring probe on every editor update. With the rule present, each probe forces a full-document style recalc. A user profile showed 1.85 s spent at the probe's `getBoundingClientRect()` while typing.
-
-Measured in headless Chrome with the production CSS, a real Lexical editor and the probe code verbatim:
-
-| DOM elements | probe measure, with rule | without | keydown → next frame, with rule | without |
-|---|---|---|---|---|
-| 5k | 28 ms | 0.6 ms | 61 ms | 4.5 ms |
-| 20k | 120 ms | 0.6 ms | 255 ms | 11 ms |
-| 50k | 340 ms | 0.6 ms | 720 ms | 32 ms |
-
-Every variant of the selector costs the same, including #8641's original `body:has([aria-modal=true])` and a version without `:not()`. The cost is paid even when no prompt is showing, so the selector has to leave the stylesheet entirely.
+A document-wide `body:has()` selector made Chrome recalculate styles when the composer measurement probe was inserted or removed on updates.
 
 ## Fix
 
-- `ToastRegion.tsx`: removes the `in-[body:has(...)]:hidden` class from both prompt regions. Prompts no longer step aside for dialogs, popovers or `data-holds-prompts` surfaces. That behavior isn't worth a document-wide restyle on every DOM insertion.
-- Removes the prompt-region browser regression and the guide text (`apps/web/AGENTS.md`, `.agents/rules/web/mobile.md`, `docs/agent-guide/settings.md`) that described the step-aside behavior.
-- `rules/ast-grep/tsx-no-document-has-selector.yml`: rejects `html`, `body` or `:root` anchored `:has()` selectors in `apps/web` string literals, so the regression can't come back through a Tailwind arbitrary variant.
+Remove the selector from both prompt regions in `ToastRegion.tsx`. Remove the browser test that required the old prompt hiding behavior.
 
 ## How it was found
 
-_not recorded_
+A user performance profile attributed the pause to the probe measurement. A headless browser benchmark reproduced the selector cost.
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `apps/web/src/lib/core/component/Toast/browser-test/index.html`
-- `apps/web/src/lib/core/component/Toast/browser-test/main.tsx`
-- `apps/web/src/lib/core/component/Toast/browser-test/playwright.config.ts`
-- `apps/web/src/lib/core/component/Toast/browser-test/prompt.browser.e2e.ts`
-- `apps/web/src/lib/core/component/Toast/browser-test/vite.config.ts`
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+- [#8641](https://github.com/macro-inc/macro/pull/8641): introduced a document-wide selector to hide the prompt.
+- [#8707](https://github.com/macro-inc/macro/pull/8707): extended the prompt hiding selector.

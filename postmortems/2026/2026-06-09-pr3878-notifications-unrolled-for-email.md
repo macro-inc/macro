@@ -7,7 +7,7 @@ crates: []
 paths:
   - "js/app/packages/app/component/next-soup/soup-view/soup-view.tsx"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(soup): notifications unrolled for email
@@ -16,15 +16,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Email notifications appeared unrolled in the unified list.
 
 ## Root cause
 
-_not recorded_
+The corrected `toNotificationEntity` mapping matched emails to notifications, and the unroll condition in `SoupViewList` did not exclude email rows.
 
 ## Fix
 
-This is was caused by the mapping fix in #3792 for `toNotificationEntity` that correctly mapped the emails to their corresponding notification type. This was originally not mapped before this PR either by mistake or intentionally.
+`soup-view.tsx` excludes email from the notification unroll condition. Email rows keep their ordinary rendering even when a notification now matches them.
 
 ## How it was found
 
@@ -32,8 +32,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+- [#3792](https://github.com/macro-inc/macro/pull/3792): The corrected email notification mapping exposed the row rendering issue.

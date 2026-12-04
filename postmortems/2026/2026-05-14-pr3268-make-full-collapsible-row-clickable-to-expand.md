@@ -7,7 +7,7 @@ crates: []
 paths:
   - "js/app/packages/entity/src/components/CollapsibleList.tsx"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(notif): make full collapsible row clickable to expand
@@ -16,16 +16,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Clicking the open space on a collapsed notification group's Show More row did not expand it.
 
 ## Root cause
 
-_not recorded_
+The button in `CollapsibleList.tsx` occupied only part of the padded row, leaving the wrapper outside its click target.
 
 ## Fix
 
-show more should be clickable anywhere in the row
-also disables right click context menu
+`ToggleButton` makes the row itself the full-width button. Its context-menu handler prevents right-click from opening a menu.
 
 ## How it was found
 
@@ -33,8 +32,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

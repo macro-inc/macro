@@ -66,7 +66,7 @@ paths:
   - "tooling/xtask/crates/xtask_workflows/src/workflows/mod.rs"
   - "tooling/xtask/crates/xtask_workflows/src/workflows/steps.rs"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(docs): repair MCP tool page generator and gate it in CI
@@ -75,15 +75,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+The MCP documentation listed only 17 of 51 tools after its generator crashed.
 
 ## Root cause
 
-_not recorded_
+The script `apps/docs/scripts/generate-mcp-tool-pages.ts` could not process the current `tools.json` schema.
 
 ## Fix
 
-Fixes the MCP tool page generator, which had been crashing against the current `tools.json` schema and left the docs site at 17 of 51 tools, and adds a `Docs Check` workflow that regenerates on PRs and fails on drift.
+Repair the generator and refresh the tool pages and navigation. Add the `Docs Check` workflow and its xtask source to catch generated-page drift.
 
 ## How it was found
 
@@ -91,8 +91,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+Add `.github/workflows/docs-check.yml` to regenerate the MCP documentation on relevant PRs and fail when generated files differ.
 
 ## Prior art
 
-_not recorded_
+None found.

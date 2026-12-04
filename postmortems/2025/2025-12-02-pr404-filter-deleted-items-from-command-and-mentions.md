@@ -8,7 +8,7 @@ paths:
   - "js/app/packages/app/component/command/useCommandItems.ts"
   - "js/app/packages/core/component/LexicalMarkdown/component/menu/MentionsMenu.tsx"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(history): filter deleted items from command and mentions menus
@@ -17,15 +17,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Deleted history items appeared in the command menu and the editor mentions menu.
 
 ## Root cause
 
-_not recorded_
+The filters in `useCommandItems.ts` and `MentionsMenu.tsx` did not check the deletion timestamp.
 
 ## Fix
 
-_not recorded_
+Filter out command items with `deletedAt` in `useCommandItems`. In `allItemFilter`, apply the same check to mention candidates whose kind is `item`.
 
 ## How it was found
 
@@ -33,8 +33,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

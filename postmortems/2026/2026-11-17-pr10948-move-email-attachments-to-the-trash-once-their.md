@@ -61,7 +61,7 @@ paths:
   - "services/document_storage_service/src/server.rs"
   - "services/search_processing_service/src/inbound/kafka_consumer/document.rs"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(drive): move email attachments to the Trash once their mail is gone
@@ -70,46 +70,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Files opened from email attachments could appear as ordinary My Files entries after the original message or mailbox was removed.
 
 ## Root cause
 
-An email attachment opened from mail becomes a Drive document. Drive tells it apart from the owner's own files only by its `document_email` link: My Files lists documents without one. That link is deleted by cascade whenever the mail goes: a mailbox purge (disconnect, reconnect, account deletion, the automatic removal of inactive mailboxes), a message deleted at the provider, a draft sent or discarded, or a replaced attachment. The document has no foreign key to the mail, so it survives as a plain file and shows up in My Files. A removed mailbox can leave thousands of them for one user. Re-importing the mail never reclaims them, because reuse by content hash only matches documents that still carry a link.
+Cascading deletion removed the `document_email` link without removing or trashing the attachment document. Drive used that link to distinguish attachments from owned files.
 
 ## Fix
 
-```
-DELETE ... (any path; cascades included)
-  └─ document_email AFTER DELETE, FOR EACH STATEMENT (transition table)
-       └─ INSERT every existing document it unlinked INTO released_email_attachment_documents
-          ON CONFLICT DO UPDATE released_at; pg_notify('email_attachment_documents_released')
-
-document_storage_service: released_attachments::run (LISTEN + 1 min sweep)
-  └─ ReleasedAttachmentService::drain, at most 20 batches per round
-       └─ per batch, one transaction:
-            claim up to 500 rows (FOR UPDATE SKIP LOCKED, deleted from the queue)
-            lock the documents in id order (FOR UPDATE)
-            classify each: relinked / trash / keep (adopted, or already in the Trash)
-            trash: Pin + UserHistory rows, "deletedAt", entity registry mark
-          after commit: one document.email_attachments_released event per batch
-          (trashed and kept ids)
-```
-
-The trigger only records ids, so a purge statement pays for one indexed insert per released document and nothing else. The trash itself happens in the documents domain, through the same writes as a document's own trash, and announces itself on Kafka like the documents of a trashed folder do.
-
-Each claimed id is checked again at trash time, and its queue row is deleted whatever the outcome:
-
-- it still has a `document_email` link, or has one again: skipped (relinked);
-- it is gone: skipped (missing);
-- it is already in the Trash: kept as it is;
-- its owner adopted it (it is in a folder; someone other than the owner has a grant on it; its sharing was changed after import; it has a second version; it has a PDF highlight or placed comment; or it has a comment thread): kept as it is;
-- otherwise it goes to the Trash.
-
-Trashed and kept documents alike are no longer email attachments, and the event names both, so search (a follow-up indexes the attachment status) can update every one of them. Queueing documents already in the Trash means a later restore brings back a plain file.
-
-The trigger queues documents that still look linked too: two transactions removing a document's last two links each still see the other's link, so only the worker can tell once both commit. A document already queued is updated rather than skipped; the update's row lock keeps the worker's `SKIP LOCKED` claim off it until the deleting transaction commits, so the worker never decides while a link is still being removed.
-
-`document_email.document_id` references `Document`, so writing a link takes a key-share lock on the document's row. Once the batch holds `FOR UPDATE` on the row, nothing can relink the document before the batch commits. Reuse by content hash reads its candidate outside that lock, so the link now goes through `create::link_live_document_email`, which takes the key-share lock and checks `deletedAt` in the link's own transaction: a document the drain trashed after the lookup is never linked, and the import creates a new one instead.
+A database trigger queues documents whose links were removed. The document storage worker drains the queue, verifies that a file was not relinked or adopted, and trashes eligible documents through the normal document writes.
 
 ## How it was found
 
@@ -117,12 +86,8 @@ _not recorded_
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `crates/documents/src/outbound/pg_document_repo/tests.rs`
-- `crates/documents/src/outbound/pg_document_repo/tests/email_link_trashed.rs`
-- `crates/macro_db_client/tests/released_email_attachment_documents.rs`
+`crates/macro_db_client/tests/released_email_attachment_documents.rs` covers the queue trigger. `crates/documents/src/domain/released_attachments/test.rs` and `crates/documents/src/outbound/pg_released_attachments/test.rs` cover processing and trash decisions.
 
 ## Prior art
 
-_not recorded_
+None found.

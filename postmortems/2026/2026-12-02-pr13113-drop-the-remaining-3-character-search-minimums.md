@@ -18,7 +18,7 @@ paths:
   - "crates/suggestions/src/domain/prompt/test.rs"
   - "docs/agent-guide/calendar.md"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(search): drop the remaining 3-character search minimums
@@ -27,21 +27,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Calendar search and calendar mentions sent no request for one- or two-character queries, and the suggestions agent was told to avoid them.
 
 ## Root cause
 
-Search takes one- and two-character queries, but two places kept the old three-character floor:
-
-- Calendar search and the calendar part of the @ mention menu each had their own `MIN_QUERY_LENGTH = 3` over the same search service. With two characters, calendar search shows "Type at least 3 characters to search events." and sends nothing, and the mention menu lists no events.
-- The suggestions brief told its session that targeted searches need at least three characters.
+`CalendarSearch.tsx` and `useCalendarEventMention.ts` each retained a local three-character minimum. The suggestions prompt encoded the same limit.
 
 ## Fix
 
-- `CalendarSearch.tsx` and `useCalendarEventMention.ts` gate on `validateSearchServiceText`, the check the rest of search uses, including the mention menu's other searches. Everything that keyed off the old floor now keys off it: the request, the current-results check, the loading state, the hint, and the results list.
-- The calendar search hint now reads "Type part of an event's title." and shows only while the field is empty. Only the English changed; the periodic translation update carries the other languages.
-- `crates/suggestions/src/domain/prompt.md` drops "at least 3 characters" from its search guidance. A test checks that every trigger's brief sets no minimum search length.
-- The browser agent guide no longer gives calendar search or event mentions a three-character minimum. It also says the hint shows on the calendar search page; the header popover stays closed while its field is empty.
+The two UI paths use the shared search-text validator and update their state and hints to match. `suggestions/src/domain/prompt.md` drops the obsolete minimum.
 
 ## How it was found
 
@@ -49,11 +43,8 @@ _not recorded_
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `apps/web/src/features/calendar-view/components/CalendarSearch.test.tsx`
-- `apps/web/src/lib/core/component/LexicalMarkdown/component/menu/MentionsMenu/hooks/useCalendarEventMention.test.ts`
+`apps/web/src/features/calendar-view/components/CalendarSearch.test.tsx`, `apps/web/src/lib/core/component/LexicalMarkdown/component/menu/MentionsMenu/hooks/useCalendarEventMention.test.ts`, and `crates/suggestions/src/domain/prompt/test.rs` cover the changed validation and guidance.
 
 ## Prior art
 
-_not recorded_
+None found.

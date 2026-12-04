@@ -63,7 +63,7 @@ paths:
   - "services/unfurl_service/src/api/proxy.rs"
   - "services/unfurl_service/src/unfurl.rs"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(observability): log expected auth, access and client failures below error
@@ -72,27 +72,24 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Routine expired credentials, access denials, dropped sockets, and duplicate email deletions generated error logs that obscured service faults.
 
 ## Root cause
 
-_not recorded_
+Several Rust layers logged expected client failures at ERROR. Email deletion also treated a row already removed by another sync as a failure.
 
 ## Fix
 
-_not recorded_
+Lower expected cases to appropriate levels and remove redundant reporting across service layers. In `email_db_client/src/messages/delete.rs`, return an explicit `AlreadyDeleted` outcome when no row is deleted.
 
 ## How it was found
 
-_not recorded_
+The PR body reports roughly half a million weekly ERROR entries for the identified conditions.
 
 ## Prevention
 
-- New test `authorization_failures_log_at_the_level_of_their_cause` installs a `tracing_subscriber` layer that records event levels. It asserts exactly one event per rejection, at the expected level: expired → INFO, invalid bearer → WARN, invalid internal key → WARN, forbidden bot → WARN, unavailable bot lookup → ERROR, unavailable API key lookup → ERROR. I confirmed it fails when expired tokens log at ERROR again.
-- New test `delete_message_reports_already_deleted_message` deletes the same message twice and asserts `Deleted { .. }` then `AlreadyDeleted`. The existing delete tests are updated to the typed outcome.
-- `cargo test` (live Postgres, `SQLX_OFFLINE` unset) passes for `macro_authorization` (112), `email_db_client` (270), `entity_access` (564), `email_service` (127), `authentication_service` (197), `connection_gateway`, `unfurl`, `unfurl_service`, `models_pagination` and `ai_projections`.
-- `cargo clippy --all-features -- -D warnings -D clippy::disallowed_methods` is clean on all ten packages. `just check` and `cargo run -p xtask --locked -- deps --check` pass.
+`email_db_client/src/messages/test.rs` covers repeated deletion. `threads/update/test.rs` checks the new deletion result, and `macro_authorization/src/inbound/axum/test.rs` covers authorization behavior.
 
 ## Prior art
 
-_not recorded_
+None found.

@@ -25,7 +25,7 @@ paths:
   - "apps/web/src/features/crm/views/contact-discussion-section.tsx"
   - "docs/agent-guide/crm.md"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(crm): scroll record Discussion links to their message
@@ -34,20 +34,21 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Links to CRM discussion messages could highlight the message without scrolling to it,
+especially on phones or after following a merged record link.
 
 ## Root cause
 
-A link to a message in a person's or company's Discussion could highlight the message without scrolling to it:
-
-- **Phone.** A Customers record link opens the record's own page, which never read the message from the link: the URL keeps it in the `crm-record` pane search, and the page only looked at in-memory navigation props and a bare `comment_id`. A merged record's old link lost the message the same way on its way to the record that stays.
-- **Late pipeline cards.** When the messages rendered before the Pipelines cards above them, the message sat in view on a page still too short to scroll. The scroll counted it as arrived, then the cards pushed it below the fold. A merged record's old link hit this most, because the record that stays loads its cards fresh after the redirect, but a record's own link hits it too on a first visit.
+The mobile adapters did not consume the message from scoped pane search, and
+survivor-split reuse could lose the target. Discussion scrolling could also run before
+late pipeline cards above it changed the layout.
 
 ## Fix
 
-- **Phone:** `followRecordCommentLink` (`crm-record-block.ts`) gives the contact and company block adapters the rule the desktop Customers page already follows in `RecordContent`. The message an in-place open hands over, then each new `commentId:seek` in the `crm-record` search, becomes a `comment_id` navigation on the Discussion's params. The company phone sheet already opens itself at a targeted message.
-- **A split that already shows the record that stays:** `useOpenMergedRecord` brought that split up without the message. It now writes the message to that pane's `crm-record` search with a new `seek` before bringing it up, as Customers' own merge redirect does for the pane it is in.
-- **Layout:** the contact and company Discussion sections pass `EntityDiscussion`'s existing `scrollReady`, the hook a document's Discussion uses while its editor lays out, until the header has its record and the Pipelines card has answered. The new `CrmContext.createPipelineEntriesLoading` reads the card's own `CrmRecordPipelineEntries` query cache-first, as the Add to pipeline menu does, so it adds no request.
+`apps/web/src/features/crm/crm-record-block.ts` gives both phone adapters the scoped
+comment target. `crm-merged-record.ts` forwards a fresh seek to an existing survivor
+split. The discussion sections wait for record and pipeline layout readiness before
+scrolling.
 
 ## How it was found
 
@@ -55,14 +56,12 @@ _not recorded_
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `apps/web/src/features/block-company/component/CompanyBlockAdapter.test.tsx`
-- `apps/web/src/features/block-contact/component/ContactBlockAdapter.test.tsx`
-- `apps/web/src/features/crm/browser-test/stage-requirements.tsx`
-- `apps/web/src/features/crm/crm-merged-record.test.ts`
-- `apps/web/src/features/crm/discussion-sections.test.tsx`
+`apps/web/src/features/crm/crm-merged-record.test.ts` and `discussion-sections.test.tsx`
+cover target handoff and scroll readiness. The company and contact block adapter tests
+cover phone navigation.
 
 ## Prior art
 
-_not recorded_
+- [#12151](https://github.com/macro-inc/macro/pull/12151): Preserves tab and message data in merged-record links.
+- [#12145](https://github.com/macro-inc/macro/pull/12145): Adds navigation from an old contact to its surviving record.
+- [#12159](https://github.com/macro-inc/macro/pull/12159): Routes linked record tabs on phones.

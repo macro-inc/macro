@@ -10,7 +10,7 @@ paths:
   - "rust/cloud-storage/call/src/outbound/ai_call_summarizer.rs"
   - "rust/cloud-storage/call/src/outbound/ai_call_summarizer/test.rs"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(call): better ai summary
@@ -19,15 +19,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Calls with no substantive transcript could get a saved placeholder summary.
 
 ## Root cause
 
-_not recorded_
+The `CallSummarizer` interface in `rust/cloud-storage/call/src/domain/ports.rs` required a summary string even for silence or fragmented speech.
 
 ## Fix
 
-_not recorded_
+Return an optional summary, have `ai_call_summarizer.rs` parse the null sentinel, and skip persistence in `service.rs` when the result is absent. The caller can now leave the summary empty for an uninformative transcript.
 
 ## How it was found
 
@@ -35,8 +35,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+Test the sentinel, empty input, and preservation of real summary text in `rust/cloud-storage/call/src/outbound/ai_call_summarizer/test.rs`.
 
 ## Prior art
 
-_not recorded_
+None found.

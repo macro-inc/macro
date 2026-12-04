@@ -12,7 +12,7 @@ paths:
   - "docs/development/running-locally.md"
   - "tooling/xtask/crates/xtask_local/src/local/proxy.rs"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(local): let a run_local stack answer on Tailscale MagicDNS names
@@ -21,26 +21,24 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+The local stack's Vite server returned a host-not-allowed 403 when shared through Tailscale Serve.
 
 ## Root cause
 
-Agents on a dev machine kept getting Vite's 403 "host not allowed" when sharing a `just run_local` stack through Tailscale Serve.
+In `apps/web/scripts/local-dev-server.ts`, `localDevServer` allowed only the configured local hostname and did not include the Tailscale host suffix used by the standalone dev server.
 
 ## Fix
 
-The stack's dev server (`localDevServer`) now allows `.ts.net` hosts beside the machine's hostname, as the standalone HTTPS dev server (`devHttps`) already does.
+Include the Tailscale suffix in the local stack's allowed hosts. Keep rejection for arbitrary hosts.
 
 ## How it was found
 
-_not recorded_
+A reported failure reproduced in the Vite integration test.
 
 ## Prevention
 
-`bunx vitest run scripts/local-dev-server` (unit and integration; the integration test now sends a `*.ts.net` host and still expects 403 for an arbitrary host) and `just check`.
-
-🤖 Generated with [Claude Code](https://claude.com/claude-code)
+Update `apps/web/scripts/local-dev-server.test.ts` and `local-dev-server.integration.test.ts` to cover allowed and rejected hosts.
 
 ## Prior art
 
-_not recorded_
+None found.

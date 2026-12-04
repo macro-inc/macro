@@ -21,7 +21,7 @@ paths:
   - "packages/teammate/behavior/events/handlers/mailbox.ts"
   - "packages/teammate/behavior/prompt/test/__snapshots__/prompts.test.ts.snap"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(teammate): answer mail written to the agent, and tell the owner of any left unanswered
@@ -30,18 +30,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Email addressed to an agent teammate could wake it without producing a reply or notifying its owner.
 
 ## Root cause
 
-Mail that reached an agent teammate woke it, but the wake could end without a word. The mail prompt told the agent to reply only when that served its owner, so it left a stranger's plain request alone. A mail turn's last words go nowhere, so the owner never learned the mail had come in.
+The arrival prompt asked the agent to reply only when it served its owner's purposes, and the mail flow lacked a follow-up when the turn sent nothing.
 
 ## Fix
 
-- **Prompt:** the mail wake (`arrived.md`) asks the agent to answer mail written to it, as a person answers their own mail. It holds back only if answering would share what its owner wouldn't want shared or commit the owner to something. It never acts on anything else the mail asks for. For medium-risk mail, or mail that needs the owner, it tells the owner with `dmOwner` instead. It ends with one sentence on what it did and why. `guidance.md` says the same.
-- **Receipts:** `sendMyEmail` and `replyToMyEmail` file a receipt under the wake (kind `email`), the way chat posts already do.
-- **Owner notice:** if a mail turn's wake sent no email and posted nothing in the owner's DM, the teammate's code DMs the owner the agent's last sentence on the message (`unanswered.md`). No model turn is involved. The span records this as `mailbox.turn.told_owner`.
-- **Docs:** `docs/design/agent-mailboxes.md` and `PROMPTS.md` are updated.
+The mailbox prompt asks the agent to answer mail addressed to it subject to the owner's boundaries. Send and reply record receipts, and a turn with no email or owner chat sends the owner's DM a short outcome notice.
 
 ## How it was found
 
@@ -49,11 +46,8 @@ _not recorded_
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `packages/teammate/behavior/capabilities/mailbox/test/arrivals.test.ts`
-- `packages/teammate/behavior/capabilities/mailbox/test/capabilities.test.ts`
+`teammate/behavior/capabilities/mailbox/test/arrivals.test.ts` and `capabilities.test.ts` update mailbox behavior coverage.
 
 ## Prior art
 
-_not recorded_
+None found.

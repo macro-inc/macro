@@ -7,7 +7,7 @@ crates: []
 paths:
   - "rust/cloud-storage/search_service/src/api/search/document.rs"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(search): enrich properties for all documents, not just markdown
@@ -16,15 +16,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Tagged non-Markdown files could match the server tag filter and then disappear from search results.
 
 ## Root cause
 
-_not recorded_
+`enrich_documents` in `search_service/src/api/search/document.rs` fetched properties only for Markdown. The client tag guard dropped other matches once they arrived without properties.
 
 ## Fix
 
-Document search enrichment only fetched properties for `file_type == "md"`, a leftover from before tags on non-markdown documents — so a tagged non-md file matched the server-side tag filter but came back without `properties`, and the client-side tag guard dropped the row from the results list.
+The enrichment step builds entity references for every returned document. It fetches properties for those references so the client receives the matching tag on non-Markdown files.
 
 ## How it was found
 
@@ -32,8 +32,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

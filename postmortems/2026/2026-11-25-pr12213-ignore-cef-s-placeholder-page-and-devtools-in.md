@@ -13,7 +13,7 @@ paths:
   - "flake.nix"
   - "nix/tauri-desktop.nix"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(desktop): ignore CEF's placeholder page and DevTools in page-load hooks
@@ -22,24 +22,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+CEF could report the startup placeholder or a DevTools load as a Tauri webview page load.
 
 ## Root cause
 
-The CEF runtime's load handler fired Tauri's `on_page_load` for loads that are not the webview's own page:
-
-- the `data:` placeholder every webview is created at before its real navigation, on every webview start in the macOS app;
-- browsers the webview does not own, such as a DevTools window in a Chrome style browser (Windows and Linux CEF; on macOS DevTools opens without the webview's client).
-
-A plugin that reads `on_page_load` (the HTTP plugin's cached `Origin`, for one) would take either as the webview's current page.
+The runtime load handler did not exclude the placeholder navigation or browsers that the webview did not own.
 
 ## Fix
 
-- Pin desktop-cef's Tauri crates to macro-inc/tauri `92842818` (macro-inc/tauri#4), which skips both in the load handler.
-- Bump the vendored source hash in `nix/tauri-desktop.nix` and the `tauri-cef` flake input that builds the CEF Tauri CLI.
-- Update the checkout path in `desktop-cef/AGENTS.md`.
-
-Nothing in this repo or the Tauri plugins at their pinned revisions listens to `on_page_load`, so no consumer loses events it relied on. The pin points at the fork PR's head; it moves to the merged commit once that PR lands.
+Pin the CEF Tauri dependencies in `apps/web/tauri/desktop-cef/Cargo.toml` to a patched load handler. Update the CLI flake input and vendored source hash in `nix/tauri-desktop.nix`.
 
 ## How it was found
 
@@ -47,8 +38,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

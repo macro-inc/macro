@@ -13,7 +13,7 @@ paths:
   - "crates/import/src/domain/service/tracker_workspace/test.rs"
   - "crates/import/src/domain/service/tracker_workspace/values.rs"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(import): let tracker imports create projects
@@ -22,41 +22,24 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Tracker workspace imports could fail to create projects and their child tasks. Oversized project or task titles also failed validation.
 
 ## Root cause
 
-Linear and Jira workspace imports never created projects. Every epic or
-project failed with "surface ids must be random UUIDs", titles longer than
-Macro's limits failed with "name too long", and every child task then failed
-because its parent had not imported. An import of a few hundred issues wrote
-nothing.
-
-Project descriptions are collab surfaces, which only accept random-version
-(v4/v7) UUIDs since #7192. The tracker importer derives each target id with
-`Uuid::new_v5` so a replay reuses the same id, and the surface rejected it.
-The tests use a fake creator, so they never reached the surface check.
+`tracker_workspace/values.rs` derived stable UUIDv5 IDs, but project collaboration surfaces required a random-version UUID. `import_trackers.rs` forwarded tracker titles without applying the target limits.
 
 ## Fix
 
-- `tracker_workspace/values.rs`: `target_id` still derives stable bytes from
-  the ledger row (itself a random v7), but stamps them as v4 so the surface
-  accepts them. Replays keep reusing one id.
-- `ai_tools/src/import_trackers.rs`: cap project names at
-  `MAX_INITIATIVE_NAME_GRAPHEMES` (100) and task names at
-  `MAX_DOCUMENT_NAME_GRAPHEMES` (200). The body still links to the source item.
-- A test that target ids are stable and random-version.
-
-Rows that already failed retry by planning the import again.
+`target_id` keeps stable derived bytes while setting the UUID version to v4. `import_trackers.rs` caps project and document titles at their grapheme limits.
 
 ## How it was found
 
-_not recorded_
+An import of hundreds of issues recorded rejected surface IDs and names, and child tasks failed when parents were absent.
 
 ## Prevention
 
-_not recorded_
+`crates/import/src/domain/service/tracker_workspace/test.rs` adds `target_ids_are_stable_random_uuids`.
 
 ## Prior art
 
-_not recorded_
+- [#7192](https://github.com/macro-inc/macro/pull/7192): Introduced the random-version ID requirement for collaboration surfaces.

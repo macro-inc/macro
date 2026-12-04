@@ -24,7 +24,7 @@ paths:
   - "services/search_processing_service/src/outbound/publisher.rs"
   - "services/search_processing_service/src/outbound/source/test.rs"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(search): fail a backfill whose messages SQS would not queue
@@ -33,18 +33,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+A search backfill could report completed while some entities never reached the indexing queue.
 
 ## Root cause
 
-`SendMessageBatch` can answer 200 and still refuse some of a batch's entries. The search event queue's bulk send ignored those, so a backfill job read `completed` while some of its calls, chats, threads or documents were never queued and never indexed.
+The bulk SQS send treated a successful HTTP response as success for every entry and ignored individual failures.
 
 ## Fix
 
-- `sqs_client::search`: each batch resends the entries SQS refused for a reason on its side, twice at most (100 ms, then 200 ms). Entries SQS blames on the request are not resent. The entries it still refuses come back to the caller as `UnqueuedEntry` (id, code, sender fault). The send's span records `resent` and `unqueued`, and one warning lists the refused codes and up to 10 refused ids, so an operator can rerun just those.
-- `SearchEventPublisher::publish` returns how many messages the queue would not take. The offset and cursor drains add them to the job as `not_queued` and to the receipt.
-- `BackfillJobs::finish`: a job with any `not_queued` ends `failed` with the count in `error`, also when it was cancelled. `GET /internal/backfill/{job_id}` reports `not_queued`, counted in messages: one email message carries several threads.
-- README: what `completed` now promises and what to do on a `failed` job with `not_queued` (rerun the refused ids or the same scope; upserts are idempotent).
+`sqs_client/src/search.rs` retries eligible refused entries and returns the remaining failures. Backfill drains expose `not_queued`, and jobs with unqueued entries finish failed.
 
 ## How it was found
 
@@ -52,8 +49,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+`sqs_client/src/search/test.rs` and `search_processing_service/src/domain/jobs/test.rs` and `service/test.rs` cover partial failure and job reporting.
 
 ## Prior art
 
-_not recorded_
+- [#11389](https://github.com/macro-inc/macro/pull/11389): Addressed partial failure later in the search indexing pipeline.

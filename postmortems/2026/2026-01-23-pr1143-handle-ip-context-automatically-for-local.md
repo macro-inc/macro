@@ -9,7 +9,7 @@ paths:
   - "rust/cloud-storage/macro_middleware/Cargo.toml"
   - "rust/cloud-storage/macro_middleware/src/tracking/mod.rs"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix: handle ip context automatically for local environment
@@ -18,15 +18,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Local Docker runs did not automatically attach IP context when built without `local_auth`.
 
 ## Root cause
 
-_not recorded_
+In `macro_middleware/src/tracking/mod.rs`, the automatic IP context path depended on the compile-time `local_auth` feature.
 
 ## Fix
 
-Since we don't use the `local_auth` feature when running in docker by default we need a way to automatically handle making the IP context when running locally
+Use `Environment::new_or_prod()` to select the local IP context path at runtime. Add the `macro_env` dependency needed for that check.
 
 ## How it was found
 
@@ -34,8 +34,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

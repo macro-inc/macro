@@ -15,7 +15,7 @@ paths:
   - "apps/web/tauri/src-tauri/src/macos_notification_permission.rs"
   - "apps/web/tauri/src-tauri/src/macos_notification_permission/test.rs"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(desktop): restore macOS notification delivery
@@ -24,15 +24,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+macOS desktop notifications could be silently dropped.
 
 ## Root cause
 
-_not recorded_
+The app requested permission using UserNotifications but still delivered desktop alerts through the legacy sender.
 
 ## Fix
 
-Use UserNotifications for macOS permission and delivery to prevent silently dropped desktop alerts, with native and adapter regression tests and verified local notification delivery.
+Add `send_macos_notification` to the native Tauri app and use it from `lib/tauri/notification.ts`. Show a native-update prompt once when the command is unavailable.
 
 ## How it was found
 
@@ -40,10 +40,8 @@ _not recorded_
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `apps/web/src/lib/tauri/notification.test.ts`
+`lib/tauri/notification.test.ts` covers adapter routing and the update-required error. `src-tauri/src/macos_notification_permission/test.rs` adds native notification coverage.
 
 ## Prior art
 
-_not recorded_
+- [#7532](https://github.com/macro-inc/macro/pull/7532): Previously changed desktop notification preferences and bundle update behavior.

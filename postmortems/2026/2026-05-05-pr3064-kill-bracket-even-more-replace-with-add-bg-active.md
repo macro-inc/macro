@@ -72,7 +72,7 @@ paths:
   - "js/app/packages/entity/src/components/MultiSelectCheckbox.tsx"
   - "js/app/packages/ui/components/Button.tsx"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(ui): kill bracket even more. replace with add bg-active
@@ -81,15 +81,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+UI controls still showed bracket-based focus styling.
 
 ## Root cause
 
-_not recorded_
+Components including the rename views and launcher explicitly used bracket focus utilities.
 
 ## Fix
 
-_not recorded_
+Use active backgrounds for focused inputs and actionable items in components such as `RenameView.tsx`, `BulkRenameEntitiesView.tsx` and `Launcher.tsx`. Remove obsolete bracket utilities from the affected wrappers and controls.
 
 ## How it was found
 
@@ -97,8 +97,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

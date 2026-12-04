@@ -11,7 +11,7 @@ paths:
   - "tooling/agent-session-view/template.html"
   - "tooling/agent-session-view/test_agent_session_view.py"
 severity: internal
-source: backfilled
+source: enriched
 ---
 
 # fix(agent-session-view): match deploy runs whatever their conclusion
@@ -20,28 +20,24 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Agent session reconstruction could select an older release and report false prompt or SDK differences.
 
 ## Root cause
 
-`--reconstruct` finds the commit that served a turn by matching the harness task definition's registration time to the "Deploy Production Release" run that registered it. The lookup kept only runs that concluded `success`. The last three production releases all concluded `failure`, because one unrelated Cloudflare worker job failed, even though every service including the harness deployed. So a harness task registered at 18:55:51Z during the v2026.11.18.0 run (18:24–19:02Z) matched nothing. The fallback then chose the last *successful* deploy, two days and three releases older, and the macro prompt and `<macro_sdk>` showed a false mismatch.
+The registration-time lookup in `reconstruct.py` kept only successful workflows. A release could still deploy the harness while an unrelated job marked the run failed.
 
 ## Fix
 
-- Match the registration against production deploy runs of every conclusion. A non-success conclusion is named in the reason. A run that is still in progress counts as open-ended.
-- Without a match, infer the **newest release deployed before the turn**: one whose deploy run finished before the turn, or, if no run is listed for it, one published before the turn. Releases are ordered by when they started deploying, and a re-run counts from its start. Prereleases are skipped. This is labelled `inferred` instead of `closest`, with the reason.
-- Odd `aws`/`gh` output becomes a handled error instead of crashing the export. An inferred commit is worked out per turn instead of being cached per task.
+Match registration times against deployments of every conclusion, treating in-progress runs as open-ended. Use the latest prior deployment as the inferred fallback and expose the match reason in exports.
 
 ## How it was found
 
-_not recorded_
+A recorded harness registration fell within a failed workflow whose harness deploy had succeeded.
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `tooling/agent-session-view/test_agent_session_view.py`
+`tooling/agent-session-view/test_agent_session_view.py` covers deployment matching and inferred fallback.
 
 ## Prior art
 
-_not recorded_
+None found.

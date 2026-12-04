@@ -7,7 +7,7 @@ crates: []
 paths:
   - "js/app/packages/app/component/mobile/MobileSearch.tsx"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix[mobile]: update full text search label
@@ -16,15 +16,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Mobile Search labeled the full-text action “Search.”
 
 ## Root cause
 
-_not recorded_
+The action in `MobileSearch.tsx` used a generic label in `ResultsContainer`.
 
 ## Fix
 
-_not recorded_
+Change the label to “Full-text search for” in `ResultsContainer`. Keep appending the current query when one is present.
 
 ## How it was found
 
@@ -32,8 +32,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

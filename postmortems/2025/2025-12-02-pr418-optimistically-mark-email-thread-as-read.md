@@ -9,7 +9,7 @@ paths:
   - "js/app/packages/macro-entity/src/queries/email.ts"
   - "js/app/packages/notifications/components/DebouncedNotificationReadMarker.tsx"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix: optimistically mark email thread as read
@@ -18,15 +18,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+An inbox row could remain unread after the debounced email read marker ran.
 
 ## Root cause
 
-_not recorded_
+`EmailDebouncedReadMarker` sent the seen request without updating the inbox query cache. `isNewerEntity` in `UnifiedInfiniteList.tsx` also rejected replacements with unchanged timestamps.
 
 ## Fix
 
-_not recorded_
+Call `optimisticMarkEmailAsRead` from `DebouncedNotificationReadMarker.tsx` before the server request. The helper in `queries/email.ts` marks the matching cached inbox thread as read, and `isNewerEntity` now accepts equal timestamps so the list can display the update.
 
 ## How it was found
 
@@ -34,8 +34,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

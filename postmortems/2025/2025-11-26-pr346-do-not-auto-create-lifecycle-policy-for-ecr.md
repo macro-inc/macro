@@ -7,7 +7,7 @@ crates: []
 paths:
   - "infra/packages/service/src/ecr.ts"
 severity: internal
-source: backfilled
+source: enriched
 ---
 
 # fix(iac): do not auto-create lifecycle policy for ecr repositories
@@ -16,15 +16,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Provisioning an ECR image repository also provisioned a lifecycle policy.
 
 ## Root cause
 
-_not recorded_
+ `EcrImage` in `infra/packages/service/src/ecr.ts` used repository options that left the default lifecycle policy enabled.
 
 ## Fix
 
-_not recorded_
+ `EcrImage` sets `lifecyclePolicy.skip` to true. This suppresses automatic lifecycle policy creation for those repositories.
 
 ## How it was found
 
@@ -32,8 +32,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

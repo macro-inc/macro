@@ -26,7 +26,7 @@ paths:
   - "crates/soup_filter_cache_adapter/src/notifications/test/target_type.rs"
   - "static_assets/schema.graphql"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(notifications): stop labeling routine runs as Soup documents
@@ -35,27 +35,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Routine run notifications could be labeled as documents and emit repeated ScheduledAction errors.
 
 ## Root cause
 
-cloud-storage-service logs about 1k `ERROR` lines an hour whose message is `ScheduledAction`, from `GraphqlSoupEntityType::new` in `crates/graphql_common/src/entity_type.rs`. That function logged an error and fell back to `DOCUMENT` for any entity type outside Soup.
-
-Its only caller is the deprecated `GraphqlNotification.entityType` field. Routine runs notify their owner with a `routine_run_finished` notification whose entity is the routine, a scheduled action (`services/agent_harness_service/src/scheduling/routine_run_notifications.rs`). Clients still select `entityType`, including in the realtime `notificationUpdates` subscription. So every routine run logged one error per connected client and reported the routine as a document. In production the errors arrive in pairs on different tasks at the same millisecond, which fits that subscription fan-out. External chat, user and team notifications took the same path.
-
-Soup lists, item hydration and the inbox and work-feed candidate types already exclude scheduled actions; only this field leaked them.
+The deprecated notification type field used the broad `GraphqlSoupEntityType::new` fallback, which logged and returned Document for entity types outside Soup.
 
 ## Fix
 
-`entityType` is non-null and deprecated until 2026-12-01, and `cargo x graphql-schema-compat` rejects making it nullable before then. It now reports a new value instead of a wrong one:
-
-```
-target entity      targetEntityType   entityType (deprecated)
-document           DOCUMENT           DOCUMENT
-scheduled action   SCHEDULED_ACTION   DOCUMENT + ERROR log  ->  OUTSIDE_SOUP
-```
-
-Current clients already read `targetEntityType` (`mapGraphqlNotification` in the web client, and the Soup cache adapter prefers it), and the client cache does not validate enum values, so the added value is safe for deployed bundles. `HARNESS` was added to the same enum the same way.
+The legacy notification field reports `OUTSIDE_SOUP` for such targets, and canonical target types remain available. Other conversions use `try_new` and reject unsupported input.
 
 ## How it was found
 
@@ -63,8 +51,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+`graphql_common/src/entity_type/test.rs` and `complete_graph/src/schema/test.rs` cover the outside-Soup type behavior.
 
 ## Prior art
 
-_not recorded_
+None found.

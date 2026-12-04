@@ -7,7 +7,7 @@ crates: []
 paths:
   - "infra/stacks/fusionauth-instance/docker-compose.yml"
 severity: internal
-source: backfilled
+source: enriched
 ---
 
 # fix(local): bound FusionAuth's health check curl
@@ -16,24 +16,24 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+A local FusionAuth stack could accumulate zombie processes from timed-out health checks.
 
 ## Root cause
 
-On timeout Docker kills the shell, not the pipeline, so a hung `curl | grep` outlives the probe. That's how a local stack left running from Oct 30 built up 18,248 zombies in 6 days. `init: true` is already on this service in main and handles the reaping; running stacks created before it don't have it until they're recreated. This line stops the orphans being made.
+The shell probe piped an unbounded curl to grep. Docker could time out the shell while children from the pipeline remained.
 
 ## Fix
 
-Adds `--max-time 4` to FusionAuth's health check curl, inside the 5s health check timeout.
+Set curl's maximum runtime to four seconds in `infra/stacks/fusionauth-instance/docker-compose.yml`. This lets curl exit before the probe's five-second deadline.
 
 ## How it was found
 
-_not recorded_
+A local stack left running for six days accumulated thousands of zombie processes.
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

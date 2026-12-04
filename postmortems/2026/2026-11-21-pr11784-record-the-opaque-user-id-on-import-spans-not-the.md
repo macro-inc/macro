@@ -21,7 +21,7 @@ paths:
   - "crates/import/src/outbound/pg_import_repo/plan.rs"
   - "deny.toml"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(import): record the opaque user id on import spans, not the email
@@ -30,25 +30,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Import traces could contain the user's email address as a span field.
 
 ## Root cause
 
-Import spans recorded the user's email: route spans as `user_id = macro_user_id`, tool spans as the tool request's user id, repository and workspace-import spans through an unskipped `user` argument or an explicit `%user` field. Spans must carry opaque ids only.
+Import routes and tools recorded an email-derived user ID and some repository instrumentation included raw user arguments.
 
 ## Fix
 
-- The `/import/*` route spans (`axum_router.rs`, `axum_router/ledger.rs`) record `fusionauth_user_id` (the FusionAuth UUID from the user context), the field `email_service` already uses.
-- The import tool spans (`toolset.rs`, `toolset/import_from_notion.rs`) drop the user field: `ai_toolset::RequestContext` carries no opaque user id.
-- Every instrumented function in `crates/import` that takes the user id skips it, and the explicit user fields on `workspace_import.plan`, `write_plan` and `workspace_import.adopt` are dropped (no opaque id is in scope there).
-- `finalize_document` records property and tag counts instead of the page's name and property values.
-- A test installs a span-capture layer around the Slack discovery route and asserts the recorded user field is the FusionAuth id and that no span field holds the email.
-
-Live Tempo check not run: no traced local stack available; covered by the span-capture test, which asserts the recorded user_id is the FusionAuth id and no field holds an email.
-
-The span-capture test fails against the old route attribute (`fields(user_id = %user.authorization.user.macro_user_id)` on `discover_handler`) and passes with this change.
-
-Follow-up, not in this change: about 70 span fields outside import still record `macro_user_id` (ai_billing, documents, onboarding, github, projects, connection_gateway, agent_harness_service, document_storage_service, authentication_service).
+Record the opaque identity ID in the import routes. Skip email-derived IDs where no opaque ID is in scope and replace document names and raw properties with counts in `finalize_document`.
 
 ## How it was found
 
@@ -56,8 +46,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+`crates/import/src/inbound/axum_router/test.rs` captures discovery spans and asserts the opaque ID is present and email addresses are absent.
 
 ## Prior art
 
-_not recorded_
+None found.

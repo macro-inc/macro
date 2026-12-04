@@ -15,7 +15,7 @@ paths:
   - "crates/graphql_soup/AGENTS.md"
   - "crates/graphql_soup/src/objects.rs"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(graphql): let databases be favorited without a Soup effect
@@ -24,20 +24,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Favoriting a database or form could save successfully but return a GraphQL error that led to retries.
 
 ## Root cause
 
-`setFavorite` saved a favorite on a database or form, then failed the whole GraphQL response while hydrating its Soup update, because those kinds have no Soup record. The client treated the committed write as lost and kept retrying it instead of confirming the favorite.
+The mutation hydrated a Soup update for an entity kind that had no corresponding Soup record.
 
 ## Fix
 
-- `SoupPatch::hydrate_updated` omits entity kinds Soup does not represent, so these mutations return empty effects.
-- Comments in the database and form GraphQL schemas and the favorites client describe the new behavior.
-- A test covers mutation effects for entities Soup does not represent.
-
-
-Macro agent session: https://macro.com/app/agent/beabb984-aba1-5c04-870f-9aef934dfb23
+Skip unsupported entity kinds in `SoupPatch::hydrate_updated`. The favorite write can then return successfully with empty Soup effects.
 
 ## How it was found
 
@@ -45,8 +40,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+Cover those mutation effects in `crates/complete_graph/src/schema/test/soup_patches.rs`.
 
 ## Prior art
 
-_not recorded_
+None found.

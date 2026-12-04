@@ -11,7 +11,7 @@ paths:
   - "apps/web/src/features/next-soup/utils.ts"
   - "apps/web/src/lib/queries/soup/transform-utils.ts"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(search): target the clicked channel search hit, not the channel's notification
@@ -20,15 +20,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Clicking a channel search result could navigate to a notification's message instead of the clicked message.
 
 ## Root cause
 
-_not recorded_
+Search rows received the channel-wide notifications accessor. `getChannelEntityTarget` let an attached notification override the search target.
 
 ## Fix
 
-A channel search hit in a channel with notifications navigated to the notification's message instead of the clicked hit: the unified list attaches a channel-wide notifications() accessor to every row (search results included), and getChannelEntityTarget let any notification override the hit. Channel-family rows now carry an explicit `target` stamped at construction — the search mapper stamps the matched message — and the resolver activates a stamped target unconditionally, only falling back to the driving notification (inbox behavior, unchanged) for container rows without one.
+The search mapper stamps the matched message and optional thread in a `ChannelEntityTarget`. The resolver uses that target when present and falls back to the driving notification for container rows.
 
 ## How it was found
 
@@ -36,10 +36,8 @@ _not recorded_
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `apps/web/src/features/next-soup/utils.test.ts`
+`apps/web/src/features/next-soup/utils.test.ts` checks that a stamped search-hit target wins over attached notifications.
 
 ## Prior art
 
-_not recorded_
+None found.

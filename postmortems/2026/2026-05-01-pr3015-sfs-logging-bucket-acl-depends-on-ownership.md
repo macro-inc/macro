@@ -7,7 +7,7 @@ crates: []
 paths:
   - "infra/stacks/static-file-service/distribution.ts"
 severity: internal
-source: backfilled
+source: enriched
 ---
 
 # fix: sfs logging bucket ACL depends on ownership controls
@@ -16,28 +16,24 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+The production static-file deployment failed with `AccessControlListNotSupported` when applying the log bucket ACL.
 
 ## Root cause
 
-_not recorded_
+Pulumi could apply `BucketAclV2` in parallel with the bucket ownership controls on which it depended.
 
 ## Fix
 
-- Add `dependsOn: [logBucketOwnership]` to the `BucketAclV2` resource so it waits for `BucketOwnershipControls` to propagate before setting the ACL
-- Fixes prod deploy failure: `AccessControlListNotSupported: The bucket does not allow ACLs`
+Retain the ownership resource as `logBucketOwnership` in `distribution.ts` and declare it as a dependency of the ACL. The deployment now applies ownership controls first.
 
 ## How it was found
 
-_not recorded_
+The production deployment returned the S3 ACL error.
 
 ## Prevention
 
-- [ ] Pulumi preview shows no diff on dev (already deployed)
-- [ ] Prod deploy succeeds
-
-🤖 Generated with [Claude Code](https://claude.com/claude-code)
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+- [#3007](https://github.com/macro-inc/macro/pull/3007): It introduced the access log bucket and its ACL.

@@ -14,7 +14,7 @@ paths:
   - "crates/whatsapp_linked/src/outbound/pg/test/concurrency.rs"
   - "deny.toml"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(whatsapp): stop a group added during its first message waiting forever
@@ -23,44 +23,24 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+An imported group could remain stuck at `waiting_for_message` when added during its first incoming message.
 
 ## Root cause
 
-`whatsapp_e2e::test::backfill_waits_for_an_offline_phone_and_never_duplicates_live_messages` intermittently timed out with the chat stuck at `waiting_for_message`.
-
-The test sends a group message and adds the group straight away. Two read-committed transactions ran at the same time:
-
-```
-replica: update_chats_in                 DSS: adopt
-  upsert whatsapp_chat.anchor  ─┐
-                                │          INSERT external_chat
-                                │            CASE anchor exists? → no (uncommitted)
-                                │            → 'waiting_for_message'
-  UPDATE external_chat         │
-    SET 'waiting_for_phone'    │
-    → 0 rows (insert uncommitted)
-  COMMIT                       ─┘          COMMIT
-```
-
-Each transaction missed the other's write, so the group never became importable. In production this can leave a group added during its first message stuck the same way.
+The anchor writer and adoption ran as separate read-committed transactions. Each could check state before the other's write became visible.
 
 ## Fix
 
-- `chats::lock_anchors_in` takes a per-user advisory lock. `update_chats_in` takes it before writing anchors, and `adopt` takes it after the account row. Both paths lock the account row first, so the two locks are always taken in the same order.
-- New test `concurrency::adding_a_group_waits_for_its_first_message_in_flight` holds an anchor update open and checks that adding the group waits for it, then ends up `waiting_for_phone`. Without the fix the add returns immediately and the group stays `waiting_for_message`.
-- `deny.toml` ignores RUSTSEC-2026-0441. The advisory is new and says `pin-utils` is unmaintained (it isn't unsound). It arrives through the AWS smithy crates, none of which has a release without it, and it fails cargo-deny on every PR that touches a Cargo.toml.
-
-MACRO-4608
+`chats::lock_anchors_in` serializes anchor writes and chat adoption for the same user. Both paths take the lock in the same order.
 
 ## How it was found
 
-_not recorded_
+The offline-phone backfill end-to-end test intermittently timed out at `waiting_for_message`.
 
 ## Prevention
 
-_not recorded_
+`whatsapp_linked/src/outbound/pg/test/concurrency.rs` covers the overlapping writes.
 
 ## Prior art
 
-_not recorded_
+- [#9765](https://github.com/macro-inc/macro/pull/9765): Earlier fix for a group added during its first message.

@@ -8,7 +8,7 @@ paths:
   - "js/app/packages/app/index.css"
   - "js/app/packages/core/component/HoverCard.tsx"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(ui): hover card z-index
@@ -17,15 +17,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Hover cards could render below modal content.
 
 ## Root cause
 
-_not recorded_
+`HoverCard` did not use the tooltip stacking level.
 
 ## Fix
 
-_not recorded_
+`index.css` defines the modal and tooltip z-index tokens. `HoverCard.tsx` applies `z-tool-tip` to the card content.
 
 ## How it was found
 
@@ -33,8 +33,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

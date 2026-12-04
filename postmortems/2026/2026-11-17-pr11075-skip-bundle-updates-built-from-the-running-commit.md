@@ -26,7 +26,7 @@ paths:
   - "crates/native_app_service/src/tests.rs"
   - "nix/tauri-desktop.nix"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(desktop): skip bundle updates built from the running commit
@@ -35,26 +35,24 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+The desktop updater downloaded an OTA bundle immediately after release even when both bundles came from the same commit.
 
 ## Root cause
 
-https://macro.com/app/task/01a1ea26-02d1-7dc5-8c5c-4d8801416f80
+The embedded bundle used commit time for its build number while OTA used its later build time. The server compared those numbers without seeing that the embedded source revision matched.
 
 ## Fix
 
-A desktop release numbers its embedded bundle by commit time while the web deploy numbers the OTA bundle from the same commit by its later build time, so the server always offered it. The release now records its commit in the embedded manifest, the desktop updater sends it as `current_git_sha` while the embedded bundle is active, and the server returns no update when the deployed bundle comes from that commit.
+`desktop-release.mjs` records the commit and `write-bundle-manifest.mjs` writes it into the embedded manifest. The updater reports it only while the embedded bundle is active, and the service suppresses a same-commit update.
 
 ## How it was found
 
-_not recorded_
+Production update spans showed the embedded build number followed within seconds by an OTA build from the same revision.
 
 ## Prevention
 
-- New tests: server same-commit/other-commit and route param (`cargo test -p native_app_service`), updater sends the sha only while embedded and URL encoding (`cargo test -p macro_bundle_updater_plugin`), `GIT_SHA` in `write-bundle-manifest.test.mjs`.
-- After `desktop-release.mjs prepare refs/tags/v2026.11.17.0` on a dirty tree, `nix eval .#packages.x86_64-linux.tauri-frontend.buildPhase` contains `GIT_SHA='<HEAD sha>'`; `build.rs` emits `MACRO_EMBEDDED_BUNDLE_GIT_SHA` from a manifest with `gitSha` (`cargo check -p app`). No full Nix desktop build was run.
-- Rollout: old clients send no sha and old servers ignore it; the fix takes effect from the first desktop release built after the server deploys. Mobile behaviour is unchanged (sha sent on desktop only).
+`write-bundle-manifest.test.mjs`, `macro_bundle_updater_plugin/src/outbound/api_client/test.rs`, and `crates/native_app_service/src/tests.rs` cover commit propagation and update selection.
 
 ## Prior art
 
-_not recorded_
+None found.

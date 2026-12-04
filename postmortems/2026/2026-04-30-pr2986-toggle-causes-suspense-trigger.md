@@ -8,7 +8,7 @@ paths:
   - "js/app/packages/notifications/components/PlatformNotificationProvider.tsx"
   - "js/app/packages/notifications/notification-settings.ts"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(notifications): toggle causes suspense trigger
@@ -17,15 +17,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Toggling notification settings could trigger a Suspense fallback.
 
 ## Root cause
 
-_not recorded_
+The platform notification context exposed the permission resource, so consumers could read a pending resource during an update.
 
 ## Fix
 
-_not recorded_
+Expose an accessor in `PlatformNotificationProvider.tsx` that returns `permission.latest` or the default state. `notification-settings.ts` consumes that accessor.
 
 ## How it was found
 
@@ -33,8 +33,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

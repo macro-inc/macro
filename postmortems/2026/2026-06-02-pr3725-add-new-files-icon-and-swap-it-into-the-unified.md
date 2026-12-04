@@ -9,7 +9,7 @@ paths:
   - "js/app/packages/core/component/EntityIcon.tsx"
   - "js/app/packages/icon/wide-files.svg"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(icon): Add new files icon and swap it into the unified filter dropdown
@@ -18,17 +18,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+The Files filter showed the generic unknown-file icon.
 
 ## Root cause
 
-_not recorded_
+The Files entry in `unified-filter-dropdown.tsx` requested the `unknown` target type.
 
 ## Fix
 
-Old:
-
-New:
+Add a `files` icon configuration to `js/app/packages/core/component/EntityIcon.tsx` and use it for the Files filter in the unified dropdown.
 
 ## How it was found
 
@@ -36,8 +34,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

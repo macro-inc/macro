@@ -34,7 +34,7 @@ paths:
   - "packages/lexical-core/transformers/transformers.ts"
   - "packages/lexical-core/utils/auto-link.ts"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(markdown): recognize bare URLs across message imports
@@ -43,15 +43,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Bare URLs in static agent messages could render as plain text while explicit Markdown links worked.
 
 ## Root cause
 
-Agent messages containing a bare App Store URL render it as plain text, while an explicit `[label](url)` link works. URL recognition previously ran in the live composer but not in the shared Markdown importer used by static messages.
+URL detection lived in the composer, outside the shared static Markdown import path.
 
 ## Fix
 
-Move the existing URL matcher into lexical-core and apply it during inline Markdown import. This gives messages and editors the same URL recognition and validation, before Markdown formatting can consume punctuation inside a URL. Existing messages benefit when rendered without rewriting their stored content.
+Move URL recognition to `packages/lexical-core/utils/auto-link.ts` and apply it during inline import before formatting consumes URL punctuation. Preserve explicit unlink markers.
 
 ## How it was found
 
@@ -59,17 +59,8 @@ _not recorded_
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `apps/web/src/lib/core/component/LexicalMarkdown/component/core/browser-test/README.md`
-- `apps/web/src/lib/core/component/LexicalMarkdown/component/core/browser-test/links.browser.e2e.ts`
-- `apps/web/src/lib/core/component/LexicalMarkdown/component/core/browser-test/links.html`
-- `apps/web/src/lib/core/component/LexicalMarkdown/component/core/browser-test/links.tsx`
-- `apps/web/src/lib/core/component/LexicalMarkdown/component/core/browser-test/proof/autolinks-desktop.png`
-- `apps/web/src/lib/core/component/LexicalMarkdown/component/core/browser-test/proof/autolinks-mobile.png`
-- `apps/web/src/lib/core/component/LexicalMarkdown/plugins/links/linksPlugin.test.ts`
-- `packages/lexical-core/tests/auto-link.test.ts`
+Updated `packages/lexical-core/tests/auto-link.test.ts` and `LexicalMarkdown/plugins/links/linksPlugin.test.ts`.
 
 ## Prior art
 
-_not recorded_
+None found.

@@ -95,7 +95,7 @@ paths:
   - "apps/web/src/lib/service-clients/service-storage/graphql-soup.ts"
   - "docs/agent-guide/email.md"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(graphql-cache): no fault turns the cache off until a reload
@@ -104,17 +104,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+During cache ownership handover, tabs could wait indefinitely, lose access until reload, or lose queued writes in a database wipe.
 
 ## Root cause
 
-The local cache has one engine per profile, in one tab, and hands it from tab to tab. Faults around a handover could wipe the database with every write still queued in it, leave every open tab without its cache until it was reloaded, or make a wait last forever. When that happened, nothing said why.
-
-This lands five reviewed pull requests together: #11987, #12003, #12014, #12019 and the work that was already here. They build on each other and were reviewed as one stack. The diff against main is exactly the sum of the five, 88 files.
+Recovery conflated a lost owner with engine damage, some waits had no bounded failure path, and an unavailable engine could terminate the page's cache host.
 
 ## Fix
 
-While no engine can open the database the coordinator goes on trying at a capped rate (at once, then 100 ms doubling to 30 s). The handshake with a later engine ends the pause. `getGraphqlSoupCacheHost()` changes at both ends, reactively.
+The coordinator and host bound handover waits and detect lost owners. Recovery preserves storage on owner loss and pauses the browser cache while network service continues, keeping the client and queued work for a retry.
 
 ## How it was found
 
@@ -122,29 +120,9 @@ _not recorded_
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `apps/web/src/lib/core/context/quickAccess/projected-list.test.ts`
-- `apps/web/src/lib/core/util/reloadForNewerBuild.test.ts`
-- `apps/web/src/lib/graphql-cache/checker/handover-plants.checker.test.ts`
-- `apps/web/src/lib/graphql-cache/checker/handover.checker.test.ts`
-- `apps/web/src/lib/graphql-cache/exchange/mutation-queue-owner.test.ts`
-- `apps/web/src/lib/graphql-cache/exchange/mutation-queue-runner.test.ts`
-- `apps/web/src/lib/graphql-cache/exchange/normalized-cache-exchange.test.ts`
-- `apps/web/src/lib/graphql-cache/host/read-availability.test.ts`
-- `apps/web/src/lib/graphql-cache/host/registration-retry.test.ts`
-- `apps/web/src/lib/graphql-cache/host/retirable-host.test.ts`
-- `apps/web/src/lib/graphql-cache/host/visible-timeout.test.ts`
-- `apps/web/src/lib/graphql-cache/host/worker-host.integration.test.ts`
-- `apps/web/src/lib/graphql-cache/host/worker-host.test.ts`
-- `apps/web/src/lib/graphql-cache/lifecycle.test.ts`
-- `apps/web/src/lib/graphql-cache/protocol.test.ts`
-- `apps/web/src/lib/graphql-cache/scope.test.ts`
-- `apps/web/src/lib/graphql-cache/telemetry-otel.test.ts`
-- `apps/web/src/lib/graphql-cache/telemetry-relay.test.ts`
-- `apps/web/src/lib/graphql-cache/telemetry.test.ts`
-- `apps/web/src/lib/graphql-cache/worker/browser-test/bench-harness.ts`
+`apps/web/src/lib/graphql-cache/checker/handover.checker.test.ts` and `handover-plants.checker.test.ts` exercise handover faults.
 
 ## Prior art
 
-_not recorded_
+- [#12014](https://github.com/macro-inc/macro/pull/12014): separated owner loss from storage damage.
+- [#12019](https://github.com/macro-inc/macro/pull/12019): bounded owner waits and added coordinator loss detection.

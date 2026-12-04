@@ -51,7 +51,7 @@ paths:
   - "rust/cloud-storage/task_dedup/src/outbound/reranker.rs"
   - "rust/cloud-storage/task_dedup/tests/empty_task_embedding.rs"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix: task dup detection
@@ -60,17 +60,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+New tasks could miss duplicates among tasks that predated the embedding pipeline.
 
 ## Root cause
 
-_not recorded_
+The live pipeline embedded on creation, so existing tasks needed a backfill before they could be matched.
 
 ## Fix
 
-- working backfill script
-- multiple vector stores for task / body
-- embedding crate
+The task dedup changes introduce separate task and body vector stores and an `embedding` crate. `document_storage_service/src/main.rs` wires `PgTaskMatchRepo`, `PgTaskVectorDb`, and the shared embedder, and the backfill moves out of the old service binary.
 
 ## How it was found
 
@@ -78,10 +76,8 @@ _not recorded_
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `rust/cloud-storage/task_dedup/tests/empty_task_embedding.rs`
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+- [#3678](https://github.com/macro-inc/macro/pull/3678): Earlier fix to the same task deduplication pipeline.

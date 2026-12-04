@@ -8,7 +8,7 @@ paths:
   - "js/app/packages/core/component/LexicalMarkdown/builder/MarkdownShell.tsx"
   - "js/app/packages/core/component/LexicalMarkdown/utils.ts"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(channels/lexical): fix input focus causing scroll instability
@@ -17,15 +17,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Autofocusing a Markdown editor could cause the surrounding view to scroll unexpectedly.
 
 ## Root cause
 
-_not recorded_
+`MarkdownShell.tsx` invoked `editor.focus()` without suppressing Lexical's scroll-into-view behavior.
 
 ## Fix
 
-_not recorded_
+The shell calls `focusEditorWithoutScroll` from `LexicalMarkdown/utils.ts`. The helper wraps the focus in an editor update with `SKIP_SCROLL_INTO_VIEW_TAG`.
 
 ## How it was found
 
@@ -33,8 +33,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

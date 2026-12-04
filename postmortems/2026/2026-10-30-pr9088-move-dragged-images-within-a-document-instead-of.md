@@ -9,7 +9,7 @@ paths:
   - "apps/web/src/lib/core/component/LexicalMarkdown/component/decorator/MarkdownImage.tsx"
   - "apps/web/src/lib/core/component/LexicalMarkdown/plugins/draggable-block/draggableBlockPlugin.ts"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(markdown): move dragged images within a document instead of copying
@@ -18,26 +18,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Dragging an image within a Markdown document inserted a duplicate and left the original in place.
 
 ## Root cause
 
-Dragging an image to a new spot in a markdown document left the original
-in place and inserted a second copy. The image's drag never reached the
-block-move plugin, so the drop fell through to the editor's file-drop
-handler, which reads a dragged `` as new content: it fetched the
-image from its URL, uploaded it as a new file and inserted that.
-
-Task: MACRO-4264
+The drag from `MarkdownImage.tsx` did not identify the source node to the block-move plugin, so the file-drop handler treated it as new content.
 
 ## Fix
 
-```
-before: drag  ─▶ drop ─▶ fileFolderDrop ─▶ fetch src, upload, insert   (copy)
-after:  drag  ─▶ dragstart tags node key ─▶ draggableBlockPlugin
-                         same editor?  yes ─▶ move node, show drop line     (move)
-                                       no  ─▶ fileFolderDrop                (copy, as before)
-```
+The image drag includes its node key and `draggableBlockPlugin.ts` uses that key for moves started in the same editor. A drop into another editor still follows its normal copy path.
 
 ## How it was found
 
@@ -45,8 +34,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

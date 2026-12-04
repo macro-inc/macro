@@ -39,7 +39,7 @@ paths:
   - "crates/channel_labels/src/outbound/pg_channel_labels_repo/test/team_channels.rs"
   - "docs/AGENT_GUIDE/channels.md"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(channels): restrict labels to team channels
@@ -48,25 +48,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Labels could apply to public, private, direct, or unrelated team channels.
 
 ## Root cause
 
-_not recorded_
+Assignment and smart membership did not consistently require a team channel or match shared labels to their own team.
 
 ## Fix
 
-Restrict manual and smart labels to team channels using the existing channel type and team ID. Shared labels also require the channel to belong to the label's team.
-
-Enforce eligibility during atomic creation and assignment, and apply it to label lists, counts, smart matching, and previews. Public/private channels and DMs retain normal navigation, with label menus and drag targets hidden. Previously saved ineligible assignments no longer group channels. Shared smart memberships stay server-authoritative so local name matching cannot add another team's channel.
-
-Team ownership is checked by the backend. Frontend entity rows expose the channel type but not its team ID, so another team's channel may offer a label action that the backend rejects.
-
-Validation:
-- 26 Rust tests, including 12 PostgreSQL tests against an isolated migrated local database.
-- 42 focused frontend tests, TypeScript checking, and `just check`.
-- Chromium verification of actual rail/menu/dialog behavior with mocked backend and outer app capabilities: grouping, normal navigation, menu/drag eligibility, guarded actions, unloaded-member unread actions, and drag registration after type changes and reordering.
-- Workspace SQLx metadata regenerated with test queries included.
+`channel_labels` checks eligibility for creation, assignment, listing, and smart matching. The Channels rail uses `channel-label-eligibility.ts` to hide ineligible actions and respects server membership for shared labels.
 
 ## How it was found
 
@@ -74,13 +64,8 @@ _not recorded_
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `apps/web/src/features/channels-view/components/rail/ChannelLabelRows.test.tsx`
-- `apps/web/src/features/channels-view/components/rail/build-channel-rail-rows.test.ts`
-- `apps/web/src/features/channels-view/core/channel-label-eligibility.test.ts`
-- `apps/web/src/features/channels-view/core/smart-tags.test.ts`
+`crates/channel_labels/src/outbound/pg_channel_labels_repo/test/team_channels.rs` covers team-scoped database behavior. `apps/web/src/features/channels-view/core/channel-label-eligibility.test.ts` and `smart-tags.test.ts` cover frontend eligibility and smart matching.
 
 ## Prior art
 
-_not recorded_
+None found.

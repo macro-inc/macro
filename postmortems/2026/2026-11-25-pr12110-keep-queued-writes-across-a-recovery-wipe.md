@@ -106,7 +106,7 @@ paths:
   - "crates/client/turso-opfs/src/browser/test/sidecar.rs"
   - "crates/client/turso-opfs/src/lib.rs"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(graphql-cache): keep queued writes across a recovery wipe
@@ -115,52 +115,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+A local cache recovery wipe could silently lose queued mutations.
 
 ## Root cause
 
-When an engine dies in a live page, the next open wipes the database, because nobody can tell what a killed writer left behind. The mutation queue is in that database. Writes the cache had accepted, and may never have sent, were gone with it, and pages were told nothing about them. Production opens this way about a hundred times a week.
+The mutation queue lived in the database the engine recreated after a crash.
 
 ## Fix
 
-A recovery wipe now copies the queue out of the old database first and puts it into the new one under the same IDs.
-
-```
- lock ─ read side file ─ read queue from the old database ─ append it to <scope>-salvage, flush
-      ─ wipe ─ open ─ one transaction: import the queue + marker ─ remove the side file
-```
-
-Killed before the append is durable: the old database still has the queue. Killed after it: the side file has it, with a checksum, and the next open imports it. Killed after the import: the marker says this queue is already held. Reading is tried three times and importing three times, then the cache goes on without the queue and says so, so no damaged file can hold the cache off.
-
-Every page learns `preserved` or `reset` with the handshake; `reset` is what any recovery wipe reported so far. A host that is told `reset` ends the waits of its own accepted writes as it did before.
-
-| Crosses | Stays behind |
-| --- | --- |
-| `mutation_queue` rows: ID, operation, lease, attempts, account, creation time | `records` nothing queued refers to: they are fetched again |
-| `optimistic_layers` of those rows | Exact, search and index tables: rebuilt |
-| `optimistic_index_documents` with their exact, integer and sort facts and their uncertainty | `meta` of the database itself: storage generation, namespace |
-| `mutation_retry` counts | |
-| `records` rows that alias a local key the queue uses | |
-| Account and access-policy `meta` (`__meta:identity`, authority) | |
-| The queue's `sqlite_sequence` position, so an ID is never given out twice | |
-
-| Commit | Change |
-| --- | --- |
-| `name the metadata a database's queue depends on` | No behavior change. |
-| `keep a side file that a database wipe leaves alone` | `Sidecar` in `turso-opfs`. |
-| `copy the mutation queue from one database into the next` | Reading, framing and importing in `cache-turso`. |
-| `keep queued writes across a recovery wipe` | `cache-wasm` uses it on the recovery open. |
-| `remember that an import lost a queue's ids` | A queue renumbered once is never called whole later. |
-| `tell pages whether a wipe kept the mutation queue` | `queue` in the engine and page handshakes, hosts and telemetry (`queueOutcome`, `queueKept`, `queueDropped`). |
-| `check that a wipe keeps the queue in every explored schedule` | The checker's wipe entries become violations. |
-| `build the browser harness again` | The harness had lost its JSX plugin and one export. |
-| `kill engines anywhere in a recovery wipe` | The kill fuzz. |
-| `know a wiped-for database that has no generation` | A queue copied from a database that never wrote a generation was imported twice. |
-| `never call a queue whole that followed an unread one` | an older copy imported after an unread database reported `preserved`. |
-| `end a queue's copy with the account it belongs to` | a leftover side file survived a logout and could be imported for the next account. `clear()` and logout wipes remove it and fail when they cannot. |
-| `carry a queue only u
-
-_Truncated; see [the PR](https://github.com/macro-inc/macro/pull/12110)._
+Before wiping, salvage the queue under its original IDs. Import it with a durable completion marker and report queue preservation separately from database recovery.
 
 ## How it was found
 
@@ -168,29 +131,8 @@ _not recorded_
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `apps/web/src/features/projects/queries/create-project.test.ts`
-- `apps/web/src/lib/core/context/quickAccess/projected-list.test.ts`
-- `apps/web/src/lib/graphql-cache/checker/handover-plants.checker.test.ts`
-- `apps/web/src/lib/graphql-cache/exchange/normalized-cache-exchange.test.ts`
-- `apps/web/src/lib/graphql-cache/exchange/replacement-read.test.ts`
-- `apps/web/src/lib/graphql-cache/host/retirable-host.test.ts`
-- `apps/web/src/lib/graphql-cache/host/tauri-host.test.ts`
-- `apps/web/src/lib/graphql-cache/host/worker-authority.test.ts`
-- `apps/web/src/lib/graphql-cache/host/worker-host.integration.test.ts`
-- `apps/web/src/lib/graphql-cache/host/worker-host.test.ts`
-- `apps/web/src/lib/graphql-cache/telemetry-otel.test.ts`
-- `apps/web/src/lib/graphql-cache/telemetry.test.ts`
-- `apps/web/src/lib/graphql-cache/worker/browser-test/cache-lifecycle-harness.ts`
-- `apps/web/src/lib/graphql-cache/worker/browser-test/cache-lifecycle.browser.e2e.ts`
-- `apps/web/src/lib/graphql-cache/worker/browser-test/cache-recovery-harness.ts`
-- `apps/web/src/lib/graphql-cache/worker/browser-test/fake-cache.engine-worker.ts`
-- `apps/web/src/lib/graphql-cache/worker/browser-test/playwright.config.ts`
-- `apps/web/src/lib/graphql-cache/worker/browser-test/playwright.production.config.ts`
-- `apps/web/src/lib/graphql-cache/worker/browser-test/queue-salvage-harness.ts`
-- `apps/web/src/lib/graphql-cache/worker/browser-test/queue-salvage.browser.e2e.ts`
+Cover crash and queue retention in `crates/client/cache-turso/src/storage/queue_salvage/test.rs`, `crates/client/cache-wasm/src/shell/test/queue_salvage.rs`, and `queue-salvage.browser.e2e.ts`.
 
 ## Prior art
 
-_not recorded_
+None found.

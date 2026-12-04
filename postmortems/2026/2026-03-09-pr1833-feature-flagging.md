@@ -9,7 +9,7 @@ paths:
   - "rust/cloud-storage/document_storage_service/Cargo.toml"
   - "rust/cloud-storage/frecency/Cargo.toml"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix: feature flagging
@@ -26,7 +26,7 @@ _not recorded_
 
 ## Fix
 
-_not recorded_
+The `authentication_service` manifest enables the `inbound` feature on a dependency. The `document_storage_service` and `frecency` manifests also update their dependency declarations.
 
 ## How it was found
 
@@ -34,8 +34,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

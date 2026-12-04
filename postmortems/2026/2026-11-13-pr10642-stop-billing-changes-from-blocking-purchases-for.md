@@ -37,7 +37,7 @@ paths:
   - "services/authentication_service/src/api/swagger/test.rs"
   - "services/authentication_service/src/server.rs"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(computers): stop billing changes from blocking purchases for minutes
@@ -46,79 +46,24 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Releasing a computer and immediately buying another could leave the purchase waiting for minutes while it showed Creating the computer.
 
 ## Root cause
 
-On dev, releasing a computer and buying another a couple of seconds later
-left the purchase waiting on billing for about six minutes, with the UI
-showing "Creating the computer" the whole time. Three things combined:
-
-- The removal opened its Stripe item change and left it pending: its sender
-  went away while the harness pool was timing out. The subscription guard
-  refuses every other change while a pending one is younger than
-  `PENDING_SETTLE_AFTER` (5 min), so the purchase's add was refused with
-  `ItemChangeInFlight`.
-- The removal's own retries were refused too: they used a new key per attempt
-  (`computer-remove:{effect}:{attempt}`), and the guard only lets the caller's
-  own key through.
-- Pool timeouts in the harness were logged as `computer pass failed` errors,
-  and the status showed the first fleet step while the real blocker was
-  billing.
+A removal left a billing mutation pending during a pool timeout. The guard rejected the purchase and also rejected removal retries that used a new idempotency key.
 
 ## Fix
 
-**Retries keep their key.** `RemoveBillingItem` sends its removal as
-`computer-remove:{effect}:{generation}`. Every retry uses the same generation;
-it moves to the next one only after that generation definitely did not apply
-(abandoned), and a generation that applied ends the effect. Existing rows
-stay valid, since old attempt numbers are generations. The other item-change
-callers already had stable keys: the purchase (`computer-add:{id}`), undo and
-restore (per cancellation, attempt advanced only past a finished key),
-compensation (per item) and stray removal (per snapshot). Seat and plan
-changes send no idempotency key and take no receipt, so the guard never
-waits on them.
-
-**A pending change whose sender is gone no longer blocks for 5 minutes.**
-The guard is a Postgres advisory lock that the sender holds for the whole
-send. So when another caller holds the guard and still sees a pending row,
-nothing of ours is sending it anymore. The only open question is whether
-Stripe is still running the first request. Instead of waiting out the
-window, the guard now sends the row's exact stored request again under the
-row's own `Idempotency-Key` (`finish_in_flight_locked`). For one key, Stripe
-runs the request at most once:
-
-- a first request that finished answers with its saved result, so the
-  outcome is learned (succeeded, or declined → `payment_failed`);
-- a first request still running answers 409, and the guard refuses with
-  `ItemChangeInFlight` as before;
-- a first request that never arrived runs now. This is the change its owner
-  was retrying anyway, and the owner then finds the receipt settled.
-
-This cannot double-charge. The body and key are the stored ones, the marker
-is checked first, and only rows younger than 5 minutes are replayed (well
-inside Stripe's 24-hour key retention). Older rows are settled by the marker
-as before. Any other answer keeps the old refusal. I chose this over a
-sender lease or heartbeat: a lease only says our sender is gone, which the
-advisory lock already tells us. It cannot say whether Stripe is done, and
-the idempotency key can. It also needs no schema change.
-
-**Pool timeouts are transient.** `PgComputerError` maps
-`sqlx::Error::PoolTimedOut` to a domain marker, `ports::StorageUnavailable`
-(`ComputerError::is_storage_unavailable`). A fleet effect or billing removal
-that hits it returns its lease without spending an attempt, so a busy
-database never fails a computer or abandons a removal. The harness passes
-
-_Truncated; see [the PR](https://github.com/macro-inc/macro/pull/10642)._
+Keep one idempotency key for the removal effect and treat storage pool timeouts as deferred work without spending retries. Report the billing setup phase while the purchase waits.
 
 ## How it was found
 
-_not recorded_
+The PR body records reproducing the delay in development by releasing a computer and quickly buying another.
 
 ## Prevention
 
-_not recorded_
+`crates/hosted_runtimes/src/domain/operator/test.rs` adds `a_pool_timeout_never_spends_an_effect_attempt`.
 
 ## Prior art
 
-_not recorded_
+None found.

@@ -9,7 +9,7 @@ paths:
   - "apps/web/src/lib/queries/connectors/connect.test.ts"
   - "apps/web/src/lib/queries/connectors/connect.ts"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(connectors): stop trying to navigate the consent tab after a connect
@@ -18,24 +18,24 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+A completed integration could show a failure toast, and a timed-out cross-origin consent tab could stay open.
 
 ## Root cause
 
-A prod E2E of https://github.com/macro-inc/macro/pull/9603 showed its tab-retiring claim doesn't hold, and the same write makes a finished connect report failure.
+`finishTab` tried to navigate the consent tab after `reserveOauthPopup` had severed its opener. In Chromium that cross-origin write could throw after the server finished connecting.
 
 ## Fix
 
-Drop `finishTab`: `reserveOauthPopup` sets `opener = null`, so Chromium refuses to navigate or close the tab cross-origin from the app, and no script path can retire it without reopening that hole. The vendor's redirect to the self-closing callback page still retires it when consent finishes.
+`connect.ts` drops the attempted tab navigation. The provider redirect can still close the tab through the callback page when consent completes.
 
 ## How it was found
 
-_not recorded_
+A Chromium prod check showed the blocked navigation, and a two-origin local reproduction confirmed the thrown security error.
 
 ## Prevention
 
-`connect.test.ts`: the three tab tests now assert the tab is never navigated or closed; they fail on main's code (3 red) and pass with this change. A new test gives the tab Chromium's throwing setter and expects a connection made while it is still cross-origin to resolve `connected` and be recorded: red on main (SecurityError), green here (21/21). Web type-check clean. The other three claims of 9603 passed the same E2E and are unchanged.
+`apps/web/src/lib/queries/connectors/connect.test.ts` updates completion coverage.
 
 ## Prior art
 
-_not recorded_
+- [#12104](https://github.com/macro-inc/macro/pull/12104): Added the consent-tab retirement attempt.

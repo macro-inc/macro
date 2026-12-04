@@ -18,7 +18,7 @@ paths:
   - "crates/client/cache-wasm/src/shell.rs"
   - "crates/client/cache-wasm/src/shell/test.rs"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(cache): close gaps left by merging main into #7512
@@ -27,28 +27,25 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+A cache identity reset could omit restored calendar events, a stale queue attempt could roll back a replacement, and a watch patch could send an unsafe integer to JavaScript.
 
 ## Root cause
 
-_not recorded_
+Turso reset wrote only search rows, the queue runner failed to recheck the active attempt after asynchronous recovery, and WASM validated hit values without checking patch values.
 
 ## Fix
 
-_not recorded_
+`cache-turso/src/storage.rs` writes derived rows on reset. `mutation-queue-runner.ts` checks the attempt before and after rollback, and `cache-wasm/src/shell.rs` checks the values from watch patches as well as hits.
 
 ## How it was found
 
-_not recorded_
+PR review flagged two gaps, and the queue runner extraction pinned the stale rollback with an expected-failure test.
 
 ## Prevention
 
-- `cargo test -p cache-turso`: 109 passed. The new conformance test fails on Turso without the fix.
-- wasm tests in Chrome (`cargo test --target wasm32-unknown-unknown -p cache-wasm --lib`, filtered): the new test and the existing conversion tests pass. The new test fails without the fix.
-- `bunx vitest run src/lib/graphql-cache`: 740 passed, with no expected failures left.
-- Chromium functional tests: 32 passed, with the wasm rebuilt.
-- Web type check passes. Biome on changed files is clean. clippy with `-D warnings` is clean for cache-turso and cache-wasm (host and wasm32), and `cargo fmt` is clean.
+`calendar_points.rs` adds reset conformance coverage, `shell/test.rs` checks unsafe integers in patches, and `normalized-cache-exchange.test.ts` changes the stale-rollback test to require success.
 
 ## Prior art
 
-_not recorded_
+- [#7512](https://github.com/macro-inc/macro/pull/7512): The merge that left the cache integration gaps.
+- [#7824](https://github.com/macro-inc/macro/pull/7824): Queue extraction that recorded the rollback failure.

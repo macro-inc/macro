@@ -7,7 +7,7 @@ crates: []
 paths:
   - "js/app/packages/app/component/next-soup/soup-view/filters-bar/soup-view-search-bar.tsx"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(search): blur soup search on ArrowDown to navigate results
@@ -16,17 +16,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+ArrowDown in the Soup search input did not move focus toward the results.
 
 ## Root cause
 
-_not recorded_
+`MarkdownShell` stopped keydown propagation before the wrapper handler in `SoupSearchbar` could receive it.
 
 ## Fix
 
-- ArrowDown in the soup search bar now blurs the editor so focus can move into the results list.
-- Previously the wrapper div's `onKeyDown` never fired because `MarkdownShell` calls `e.stopPropagation()` on its own wrapper. Fixed by hooking Lexical's `KEY_ARROW_DOWN_COMMAND` — same pattern as the Tab fix in #2730.
-- The mention-menu bailout is preserved so ArrowDown still navigates mention items while the `@` menu is open.
+`soup-view-search-bar.tsx` handles `KEY_ARROW_DOWN_COMMAND` in Lexical and blurs the editor when the mention menu is closed. The open menu still handles the key itself.
 
 ## How it was found
 
@@ -34,8 +32,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+- [#2730](https://github.com/macro-inc/macro/pull/2730): used a Lexical command for Tab handling in the same search input.

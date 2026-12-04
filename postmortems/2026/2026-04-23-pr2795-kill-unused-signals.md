@@ -12,7 +12,7 @@ paths:
   - "js/app/packages/core/component/UserTooltip.tsx"
   - "js/app/packages/core/signal/beveledCorners.ts"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(theme): kill unused signals
@@ -29,7 +29,7 @@ _not recorded_
 
 ## Fix
 
-kill beveledCorners, gutterSize, and blackBezel
+Removed the beveled-corner, black-bezel, and gutter-size signals from the theme code. The email composer uses the default `ClippedPanel` wrapper, and affected preview and tooltip components drop their beveled-corner dependency.
 
 ## How it was found
 
@@ -37,8 +37,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

@@ -9,7 +9,7 @@ paths:
   - "js/app/packages/queries/notification/user-notifications.ts"
   - "js/app/packages/queries/soup/transform-utils.ts"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(email): refetch new email thread on WS notification
@@ -18,19 +18,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+A new email thread could remain absent from the inbox until refresh. Never-viewed email could sort or display as 1970.
 
 ## Root cause
 
-_not recorded_
+In `user-notifications.ts`, notification handling bumped the timestamp only on a cached entity. The email list transformation treated an epoch `sortTs` sentinel as a real timestamp.
 
 ## Fix
 
-When a `new_email` WS notification arrives for a thread not already in the soup cache, refetch it so brand-new threads show up in the inbox/email list without a manual refresh (previously the optimistic timestamp bump no-opped on uncached entities). Also normalizes the email `sortTs` epoch sentinel to `undefined` so a never-viewed thread sorts/displays by the active view's own column (updated/created/viewed) instead of being pinned to 1970.
-
-Task: https://macro.com/app/task/019e947b-4f71-74e6-85a8-59802c7ab161
-
-🤖 Generated with [Claude Code](https://claude.com/claude-code)
+Refetch the thread when the notification references an uncached entity, and retain the timestamp bump for cached items. Treat the epoch sentinel as undefined in `queries/soup/transform-utils.ts` so the view's timestamp column applies.
 
 ## How it was found
 
@@ -38,10 +34,8 @@ _not recorded_
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `js/app/packages/queries/notification/tests/user-notifications.test.tsx`
+Extend `queries/notification/tests/user-notifications.test.tsx` to cover fetching an uncached thread and skipping the timestamp bump when a cached entity has no creation timestamp.
 
 ## Prior art
 
-_not recorded_
+- [#2238](https://github.com/macro-inc/macro/pull/2238): Introduced the email thread sort timestamp used by the list.

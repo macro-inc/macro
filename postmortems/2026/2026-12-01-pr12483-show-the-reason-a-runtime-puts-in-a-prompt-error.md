@@ -22,7 +22,7 @@ paths:
   - "crates/folds/agent_fold/src/domain/test/fold.rs"
   - "packages/sdk/generated/agent-fold/index.ts"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(agents): show the reason a runtime puts in a prompt error's data
@@ -31,27 +31,24 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+A failed self-hosted agent prompt could display only “Internal error” even when the runtime returned a reason.
 
 ## Root cause
 
-MACRO-6765: a self-hosted agent session failed with only "Internal error" and no reason.
+The fold and prompt telemetry used the JSON-RPC error's generic message and ignored readable details in its data field.
 
 ## Fix
 
-A failed prompt's message now appends the readable reason a runtime puts in the JSON-RPC error's `data` (a string, or a `details`/`message` field) in both the fold and the `invoke_agent` span, so a bare `-32603 "Internal error"` from codex-acp, Hermes or our in-memory agent says what went wrong; a `data` that is a `FailureNotice` still renders as the notice.
+`failure_message` in `agent_runtime_protocol/src/domain/turn.rs` extracts and bounds a readable detail. The fold and invocation telemetry use that message, and structured failure notices still render through their existing path.
 
 ## How it was found
 
-_not recorded_
+An affected self-hosted session and its invocation span both showed the generic refusal.
 
 ## Prevention
 
-- `failure_message` unit tests (string and object details, notices, unreadable data, empty message, a detail repeating the message, long detail cut on a char boundary).
-- Fold tests: a bare `Internal error` with string or `details` data fails the turn with the detail; the existing unrelated-data test now expects the detail as the message, still with no notice.
-- Telemetry test: a refused prompt's span error reads `Internal error: <data>`.
-- `cargo test -p agent_runtime_protocol`, `-p agent_fold`, `-p agent_session --lib` (602 pass) and `just check` pass locally.
+`crates/agent_runtime_protocol/src/domain/turn/test.rs`, `crates/agent_session/src/domain/session/telemetry/test.rs`, and `crates/folds/agent_fold/src/domain/test/fold.rs` cover error detail propagation.
 
 ## Prior art
 
-_not recorded_
+None found.

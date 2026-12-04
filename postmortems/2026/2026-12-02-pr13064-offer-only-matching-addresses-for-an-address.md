@@ -9,7 +9,7 @@ paths:
   - "apps/web/src/features/channel/Channel/channel-find-query.test.ts"
   - "apps/web/src/features/channel/Channel/channel-find-query.ts"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(channels): offer only matching addresses for an address typed after from:
@@ -18,15 +18,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Typing a partial address after `from:` in channel Find could suggest other members whose names shared its prefix.
 
 ## Root cause
 
-_not recorded_
+`channel-find-query.ts` ran name-prefix matching even when the term contained an address separator.
 
 ## Fix
 
-Find in a channel split an address typed after `from:` at the "@" when matching member names, so `from:gab@` also offered members whose addresses start "gabtest", not "gab@". Typed text holding an "@" now matches addresses only, as the Search view's people do.
+The query always checks address prefixes and checks names only for terms without the address separator. Address input therefore matches addresses only.
 
 ## How it was found
 
@@ -34,10 +34,8 @@ _not recorded_
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `apps/web/src/features/channel/Channel/channel-find-query.test.ts`
+`apps/web/src/features/channel/Channel/channel-find-query.test.ts` covers partial address matching.
 
 ## Prior art
 
-_not recorded_
+- [#13047](https://github.com/macro-inc/macro/pull/13047): changed viewer matching in the same sender suggestion function.

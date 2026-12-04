@@ -11,7 +11,7 @@ paths:
   - "crates/documents/src/inbound/toolset/edit_document.rs"
   - "crates/documents/src/inbound/toolset/edit_document/test.rs"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(documents): guard EditDocument on content location
@@ -20,26 +20,24 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Calling EditDocument on an object-storage document could stall at initial sync and return an opaque 502.
 
 ## Root cause
 
-_not recorded_
+`EditDocument` forwarded the ID to an editing worker that expects a collaborative Loro document, without first enforcing the document type the worker supports.
 
 ## Fix
 
-`EditDocument` handed any document id to the editing worker, but the worker only drives documents backed by a Loro doc in sync-service — on a `.py` (or any object-storage) document its initial-sync handshake stalled for 10s and surfaced as an opaque 502. The tool now reads the document's content location after the access check and rejects anything that isn't `sync_service` with an error naming the constraint, so the model gets an actionable answer immediately.
-
-Gating on location rather than file extension also covers markdown that never made it into sync-service; prod has 415 such `unknown` rows (0.4% of markdown, none created in the last 180 days) against 103.8k on `sync_service`, so this doesn't regress working edits.
+`crates/documents/src/inbound/toolset/edit_document.rs` checks the accessible document before dispatch and documents that the tool edits Markdown. Unsupported documents receive a tool error before the worker starts.
 
 ## How it was found
 
-_not recorded_
+The PR body records the initial-sync timeout and HTTP 502 from editing an object-storage document.
 
 ## Prevention
 
-_not recorded_
+`crates/documents/src/inbound/toolset/edit_document/test.rs` adds coverage for the edit tool's document checks.
 
 ## Prior art
 
-_not recorded_
+None found.

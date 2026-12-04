@@ -23,7 +23,7 @@ paths:
   - "packages/sdk-docs/reference/generated/auth/types.gen/type-aliases/TrialEligibility.md"
   - "packages/sdk-docs/reference/generated/notification/types.gen/type-aliases/DeviceRequest.md"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(desktop): restore browser file drop uploads
@@ -32,17 +32,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Files dropped from Finder into Markdown and attachment inputs in the macOS app did not upload.
 
 ## Root cause
 
-Files dragged from Finder into Markdown editors and attachment inputs do not upload in the macOS app. Tauri's default native drop handler consumes them before the shared browser handlers receive events.
+The default Tauri window drop handler intercepted the native event before the existing browser upload directives could run.
 
 ## Fix
 
-- Disable native drop interception in the macOS Tauri window configuration so WKWebView delivers file drops to the existing upload handlers. Preserve the shared window settings because Tauri replaces arrays when merging platform configuration.
-- Document the native desktop rebuild requirement and the Finder verification walkthrough.
-- Regenerate the SDK reference, bundled SDK, and operation catalog for existing trial-eligibility types and the native-call capability field. These outputs were stale on the base branch and blocked the required CI check; SDK source is unchanged.
+`tauri.macos.conf.json` disables native drop handling in the macOS window so WKWebView can deliver browser drop events. The platform override retains the other window settings because the configuration merge replaces the window array.
 
 ## How it was found
 
@@ -50,8 +48,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added. The Finder-drop verification walkthrough is recorded in `docs/agent-guide/documents.md`.
 
 ## Prior art
 
-_not recorded_
+None found.

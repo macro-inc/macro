@@ -13,7 +13,7 @@ paths:
   - "js/app/packages/core/component/AI/component/tool/Tool.tsx"
   - "js/app/packages/core/component/AI/component/tool/email/ChatCompose.tsx"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(ai): email tool body rendering and clickable tool previews
@@ -22,18 +22,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Email tool drafts and sent messages could display garbled body text. Sent body text was not selectable, and tool card entity references were not clickable.
 
 ## Root cause
 
-_not recorded_
+In `tool/email/ChatCompose.tsx`, the compose tool supplied the encoded body as initial Markdown and overlaid the read-only body. Tool card components used `InlineItemPreview`.
 
 ## Fix
 
-- Decode base64url-encoded HTML email bodies before rendering in the chat compose tool, fixing garbled characters in edited drafts and the sent email view
-- Stop rendering the read-only click-shield overlay for sent emails so the rendered body is selectable and interactive
-- Replace InlineItemPreview with ItemPreview in the CreateDocument, ReadMetadata, ReadChat, ReadContent, and SendEmail tool cards so entity previews are clickable and show hover previews
-- Remove the ring border from those tool card previews
+Decode base64url HTML before initializing the body and remove the click shield for sent emails. Use `ItemPreview` in the create, read, and send tool cards so their references can be opened or hovered.
 
 ## How it was found
 
@@ -41,8 +38,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+- [#2432](https://github.com/macro-inc/macro/pull/2432): Changed the AI email send flow to use HTML bodies.

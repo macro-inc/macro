@@ -20,7 +20,7 @@ paths:
   - "services/connection_gateway/src/service/mod.rs"
   - "services/connection_gateway/src/service/stream_event.rs"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(connection-gateway): fix connectivity bug
@@ -37,9 +37,7 @@ _not recorded_
 
 ## Fix
 
-Fixes a connection gateway connectivity bug.
-
-@coderabbitai ignore
+The connection gateway initializes `EntityGrants` for each authenticated connection. `entity_grants.rs` uses the entity access service to authorize tracked subscriptions, and the WebSocket loop rechecks grants that may have been lost.
 
 ## How it was found
 
@@ -47,8 +45,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+`services/connection_gateway/src/service/entity_grants/test.rs` adds grant admission coverage.
 
 ## Prior art
 
-_not recorded_
+None found.

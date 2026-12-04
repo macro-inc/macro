@@ -8,7 +8,7 @@ paths:
   - "infra/stacks/web-app/app-route.test.ts"
   - "infra/stacks/web-app/appRouteLambda/index.mjs"
 severity: internal
-source: backfilled
+source: enriched
 ---
 
 # fix(app-route): serve the app when the title lookup is slow
@@ -17,17 +17,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Opening an app URL directly could return a CloudFront 502 when title lookup was slow.
 
 ## Root cause
 
-_not recorded_
+The route Lambda awaited document preview without a timeout of its own, so that optional lookup could exhaust the Lambda's time limit.
 
 ## Fix
 
-Opening an app URL directly runs the route Lambda, which waited with no limit for a page title from the document preview service; when that service is slow (on dev it has been waiting seconds for database connections) the Lambda hit its 3 s timeout and CloudFront showed a 502 page, on booking links and every other app route. The title fetch now gives up at 2.5 s and serves the app without a title, which leaves prod untouched: its slowest requests, cold starts, finish within 2.4 s. Booking routes skip the lookup, since their ids are not documents, and keep the "Macro - AI Workspace" title they get today.
-
-Also included: the title is now inserted with a replacer function, so a document name containing `$'` or `$&` no longer pulls template text into the `<title>`.
+`appRouteLambda/index.mjs` bounds the fetch at 2.5 seconds and serves the app with a fallback title. Booking routes skip lookup, and title insertion uses a replacement function.
 
 ## How it was found
 
@@ -35,10 +33,8 @@ _not recorded_
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `infra/stacks/web-app/app-route.test.ts`
+`infra/stacks/web-app/app-route.test.ts` adds route title handling coverage.
 
 ## Prior art
 
-_not recorded_
+None found.

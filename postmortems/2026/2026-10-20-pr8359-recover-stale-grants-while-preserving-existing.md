@@ -36,7 +36,7 @@ paths:
   - "services/authentication_service/AGENTS.md"
   - "services/authentication_service/src/api/oauth2/github.rs"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(github): recover stale grants while preserving existing links
@@ -45,24 +45,23 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+GitHub link status could fail after deletion of the owner of a shared grant.
+Reconnecting could remove the existing link before consent succeeded or return without
+refreshing it.
 
 ## Root cause
 
-Deleting a Macro account can leave other accounts sharing its GitHub grant
-pointing to a missing FusionAuth identity. Status checks then fail instead
-of asking for reauthentication. Reconnect also deleted the Macro link
-before OAuth completed, and an existing-link callback could return without
-refreshing the grant.
-
-This is independent of the frontend scrolling fix in #8329.
+Surviving links still referenced the removed identity. The client deleted its current
+link before OAuth, and the service had no reliable recovery path for an existing stale
+link.
 
 ## Fix
 
-OAuth first verifies the GitHub account. The service then refreshes its
-grant, or stores it under the current identity if the former owner is
-gone, before updating the surviving shared links. User and GitHub-account
-locks coordinate reconnects and disconnects.
+`apps/web/src/lib/service-clients/service-auth/client.ts` starts reconnect while
+retaining the link. `crates/github/src/domain/service/` verifies the account, stores the
+refreshed grant under a surviving identity when needed, and coordinates link updates
+with locks. `crates/fusionauth/src/identity_provider/` classifies missing users and
+bounds grant requests.
 
 ## How it was found
 
@@ -70,11 +69,11 @@ _not recorded_
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `apps/web/src/lib/service-clients/service-auth/client.test.ts`
-- `crates/github/src/domain/service/link_test.rs`
+`crates/github/src/domain/service/link_test/recovery.rs` covers grant and link recovery.
+`crates/fusionauth/src/identity_provider/test.rs`, the GitHub repository and client
+tests, and `apps/web/src/lib/service-clients/service-auth/client.test.ts` cover related
+request and reconnect behavior.
 
 ## Prior art
 
-_not recorded_
+- [#7888](https://github.com/macro-inc/macro/pull/7888): Also maps missing GitHub link state to a recoverable status.

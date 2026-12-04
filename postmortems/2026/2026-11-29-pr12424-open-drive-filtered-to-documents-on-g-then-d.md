@@ -11,7 +11,7 @@ paths:
   - "apps/web/src/components/app/split-layout/tests/fixtures.ts"
   - "apps/web/src/features/drive-view/primitives/drive-search.ts"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(desktop): open Drive filtered to documents on g then d
@@ -20,25 +20,24 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+G then D opened unfiltered Drive instead of the Documents view.
 
 ## Root cause
 
-Fixes Desktop Factory issue df-53: G then D (Go to Documents) opens unfiltered My Files instead of Drive filtered to documents
+The sidebar link passed the filter in one-shot split params that could be read before the new content was active or dropped during resume.
 
 ## Fix
 
-The Documents link passed its type filter as one-shot split params, which Drive read before its split showed the new entry (it still held Home) and which a resumed Drive dropped, so Drive opened unfiltered. The link now names the filter in Drive's route search, as the Email links name their tab, so every open lands on `#/drive?s0.drive.type=doc-markdown`.
+Pass the document type filter as Drive route search using `driveFacetsSearchUpdate`. Opening or resuming Drive through the shortcut now applies the explicit filter.
 
 ## How it was found
 
-_not recorded_
+A native desktop reproduction observed the shortcut land on the bare Drive route.
 
 ## Prevention
 
-- **Run after the fix (passes):** `log/fixes/df-53/evidence/after-run.out.json` (native Linux app, fresh profile): G then D from Home, from Mail (resumed Drive) and from Drive all land on `#/drive?s0.drive.type=doc-markdown` with the `1` badge on Filter files. Unit test: `log/fixes/df-53/evidence/after-unit.txt`.
-- **Checks:** `just check`, apps/web type check, `bun run test src/components/app/app-sidebar src/components/app/split-layout src/features/drive-view` (339 tests, including the new `go-to-documents.test.ts`)
+Add navigation regressions in `components/app/app-sidebar/go-to-documents.test.ts`.
 
 ## Prior art
 
-_not recorded_
+None found.

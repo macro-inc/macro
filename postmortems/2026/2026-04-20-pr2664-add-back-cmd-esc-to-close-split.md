@@ -8,7 +8,7 @@ paths:
   - "js/app/packages/app/component/settings/Shortcuts.tsx"
   - "js/app/packages/app/component/split-layout/registerSplitHotkeys.ts"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix: add back cmd+esc to close split
@@ -17,15 +17,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Cmd+Esc no longer closed the active split or went home.
 
 ## Root cause
 
-_not recorded_
+`registerSplitHotkeys.ts` did not bind Cmd+Esc to that action.
 
 ## Fix
 
-_not recorded_
+`registerSplitHotkeys` registers Cmd+Esc alongside Option+Esc. `Shortcuts.tsx` lists Cmd+Esc for the go-home or close-split action.
 
 ## How it was found
 
@@ -33,8 +33,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

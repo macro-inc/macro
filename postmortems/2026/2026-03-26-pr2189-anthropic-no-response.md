@@ -13,7 +13,7 @@ paths:
   - "rust/cloud-storage/ai/src/tool/tool_loop/constant.rs"
   - "rust/cloud-storage/ai/src/tool/tool_loop/mod.rs"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix: anthropic no response
@@ -22,7 +22,7 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Some chat requests returned no response.
 
 ## Root cause
 
@@ -30,7 +30,7 @@ _not recorded_
 
 ## Fix
 
-coin flip ass anthropic
+`ai_client.rs` removes the `chained` constructor and the tool loop drops `chained.rs`. The new `chat/agent.rs` exposes `Chat::send_message`, which stores the request and initial message state before building the response stream.
 
 ## How it was found
 
@@ -38,8 +38,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+`ai/src/tool/tool_loop/chat/mod.rs` registers the added `chat/test.rs` module.
 
 ## Prior art
 
-_not recorded_
+None found.

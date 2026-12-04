@@ -7,7 +7,7 @@ crates: []
 paths:
   - "js/app/scripts/generate-api-schema.ts"
 severity: ci
-source: backfilled
+source: enriched
 ---
 
 # fix(ci): gen-api timeout and better logging
@@ -16,24 +16,24 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+The API generation step could hang during type checking, with little indication of which binary failed.
 
 ## Root cause
 
-_not recorded_
+`generate-api-schema.ts` ran built binaries without an execution timeout or stderr reporting.
 
 ## Fix
 
-This should help us find out why things are hanging/failing in the typecheck
+The shared `runBinary` helper caps a binary run at 120 seconds. It captures stderr and includes it in failure reporting.
 
 ## How it was found
 
-_not recorded_
+The PR body records hangs and failures during type checking.
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

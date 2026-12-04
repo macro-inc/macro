@@ -16,7 +16,7 @@ paths:
   - "apps/web/src/features/drive-view/views/MarkdownDetail.tsx"
   - "apps/web/src/features/home/components/HomeEntityDetailRouteView.tsx"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(md): use 'New Document' as placeholder, make home use reactive title
@@ -25,15 +25,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Untitled Markdown documents could show different fallback titles across views.
 
 ## Root cause
 
-_not recorded_
+Breadcrumbs and compose code used independent defaults such as Untitled and New Note.
 
 ## Fix
 
-_not recorded_
+`block-md/definition.ts` sets the default to New Document, and `MarkdownDetailBreadcrumbItem.tsx` and `compose-document.tsx` use the shared block default. The patch also adds a Markdown download helper shared by the document tooling.
 
 ## How it was found
 
@@ -41,8 +41,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

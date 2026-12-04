@@ -26,7 +26,7 @@ paths:
   - "packages/sdk/src/entities/calendar/namespace.ts"
   - "packages/sdk/src/entities/email/thread.ts"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(calendar): say a meeting already on the user's calendar can't go on another
@@ -35,15 +35,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+After the agent's calendar tool refused to add a duplicate meeting, the agent could offer to add it to another calendar even though the server would refuse that too.
 
 ## Root cause
 
-_not recorded_
+The duplicate responses and tool documentation did not explain that the rule applied across the user's calendars.
 
 ## Fix
 
-When AddSharedCalendarEvent refused a duplicate with "This event is already on one of the user's calendars", the agent offered to add the meeting to another of the user's calendars instead. The server refuses a copy on every calendar while the user holds the meeting, so that offer can never succeed. The refusal now says so: the MCP tool's message, the 409 text REST and GraphQL return to code-mode agents, the tool description, and the SDK docs for `addToCalendar` and the email thread's `addEventToCalendar`. The rule is also on the `CalendarNamespace` page, since code mode sends only that page when the calendar section is over its budget. The SDK reference, the code-mode documentation, the web tool types and the MCP tool page are regenerated. The web matches the `already_on_calendar` code, not the text, so its toasts are unchanged.
+`calendar_events/src/inbound/toolset.rs` and `mutation_router.rs` explain the cross-calendar duplicate rule in their refusal messages. The tool description and generated SDK and code-mode documentation carry the same constraint.
 
 ## How it was found
 
@@ -51,8 +51,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

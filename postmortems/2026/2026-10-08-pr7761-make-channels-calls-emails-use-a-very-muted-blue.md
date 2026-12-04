@@ -9,7 +9,7 @@ paths:
   - "apps/web/src/features/entity/extractors/entity-icon.tsx"
   - "apps/web/src/index.css"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(channels): make, channels, calls, emails use a very muted blue
@@ -18,15 +18,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Channel, call and email icons used inconsistent communication colors.
 
 ## Root cause
 
-_not recorded_
+The communication token was saturated blue, while email still used the main ink token in `index.css`.
 
 ## Fix
 
-_not recorded_
+Blend the communication token with muted ink and use it for email. Forward the icon theme through `features/entity/extractors/entity-icon.tsx`.
 
 ## How it was found
 
@@ -34,8 +34,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

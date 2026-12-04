@@ -19,7 +19,7 @@ paths:
   - "docs/agent-guide/home.md"
   - "services/document_storage_service/src/service/activity.rs"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(home): list a chat started from Home as soon as it opens
@@ -28,23 +28,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+A conversation started from desktop Home opened immediately but could take minutes to appear in the list, and it was not highlighted there.
 
 ## Root cause
 
-A conversation sent from the desktop Home composer opened in Home's detail pane, but its row joined Home's list only after the session's first reply notified its owner, which takes seconds to minutes when the sandbox is cold. It was also never highlighted while open. The work feed had nothing to list earlier: starting a session recorded no activity for the person who started it.
+The agent lifecycle recorded no activity when a person started a session, so Home waited for the first reply notification.
 
 ## Fix
 
-- The agent session domain maps a person-started session's `opened` lifecycle event to their Created activity, and deleting a session purges its activity (`crates/agent_session/src/domain/lifecycle_activity.rs`). Sessions started by an agent or a routine are ignored, as before.
-- DSS's activity consumer subscribes to `macro.agent_session_lifecycle`. The harness publishes `opened` once the session's row and grants commit and before the sandbox boots, so the work feed lists the row, and pushes it live to every signed-in device, while the session is still starting.
-- Home highlights the composer's new session like a clicked row as soon as the list contains it, without moving keyboard focus out of the conversation.
-- Creating the session stays a REST write that the server answers authoritatively, with no optimistic row: there is no GraphQL mutation for it to queue through the normalized cache.
-- Agent guide (`docs/agent-guide/home.md`) and `crates/agent_session/AGENTS.md` describe the behaviour.
-
-Phone Home has no composer (it is the notifications feed), so it is unchanged.
-
-MACRO-4312
+`lifecycle_activity.rs` maps a person-started session's opened event to Created activity. The harness publishes after commit and before sandbox startup. `HomeList.tsx` highlights the started session when its row arrives without taking keyboard focus from the conversation.
 
 ## How it was found
 
@@ -52,10 +44,8 @@ _not recorded_
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `apps/web/src/features/home/home-agent-composer.test.tsx`
+`crates/agent_session/src/domain/lifecycle_activity/test.rs` and `apps/web/src/features/home/home-agent-composer.test.tsx` cover activity mapping and Home composer behavior.
 
 ## Prior art
 
-_not recorded_
+None found.

@@ -13,7 +13,7 @@ paths:
   - "docs/agent-guide/tasks.md"
   - "docs/agent-guide/ui-conventions.md"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(desktop): keep the Tasks header's New and Search on screen in a narrow window
@@ -22,25 +22,24 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+The Tasks list header could push New, Search, Sort, and Group beyond the pane in a narrow desktop window.
 
 ## Root cause
 
-Fixes Desktop Factory issue df-32: Tasks list header pushes Search, New, Sort and Group by off screen in a narrow window
+`TasksHeader.tsx` put all actions into one row without using available width to collapse them.
 
 ## Fix
 
-The Tasks list header kept all its actions in one row that scrolled out of the pane, so in a narrow window New and Search, then Sort and Group by, ended up past its edge. It now uses `createLabelCollapse`, as Email's header does: it hides the layout switch, then Sort and Group by (and the `s` sort key), before New or Search would leave the pane, and brings them back once there is room.
+The header uses `createLabelCollapse` to hide the layout switch, then Sort and Group, before New or Search overflow. It restores the controls when there is room and disables the sort hotkey while Sort is hidden.
 
 ## How it was found
 
-_not recorded_
+A desktop test run reproduced the overflow in a narrow Tasks pane.
 
 ## Prevention
 
-- **Run after the fix (passes):** `/home/eric/state/factories/desktop-factory/log/fixes/df-32/evidence/after-smoke.log`: `native:e2e:smoke` passes, including "Tasks header fits 520px to 400px windows and restores its controls". At each width every header control is inside the header and New and Search are shown; after the restore the layout switch and Group by are back.
-- **Checks:** `just check`, `bun run type-check`, `bunx vitest run src/features/tasks-view src/components/view-shell/ListHeader.test.tsx src/lib/core/signal` (188 pass). The Tasks Playwright suites (`task-filters`, `project-grouping`) couldn't run on this host because its Playwright Chromium lacks `libnspr4.so`, so CI covers them. `native:e2e:check` reports one error in `developmentProxy.ts`, which is the same on main.
+`apps/web/tests/native/runner.ts` adds coverage for Tasks header overflow.
 
 ## Prior art
 
-_not recorded_
+None found.

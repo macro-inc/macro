@@ -11,7 +11,7 @@ paths:
   - "apps/web/src/features/agents-view/primitives/routed-conversation.ts"
   - "apps/web/src/features/agents-view/views/AgentsView.tsx"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(agents): open the conversation Back lands on
@@ -20,24 +20,24 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Browser Back could restore the URL for an agent conversation while showing the empty Agents workspace.
 
 ## Root cause
 
-Browser Back to an agent conversation (`/app/agents/<id>`) showed the empty Agents page instead of the conversation.
+Agents could mount while the split still reported the page being left, and the route-following effect deferred its first pass even after the conversation route arrived.
 
 ## Fix
 
-On Back the Agents workspace mounts while its split still reports the page being left, and the effect that follows the route skipped its first run, so it never selected the conversation. The effect now lives in `primitives/routed-conversation.ts` and runs from its first pass.
+`routed-conversation.ts` follows the route on its first effect pass. It selects the conversation when the split entry names it.
 
 ## How it was found
 
-_not recorded_
+A browser run reproduced the mismatch, and workspace logging showed the route changing before the deferred effect ran.
 
 ## Prevention
 
-Added `routed-conversation.test.ts`, which fails with the old `defer: true` and passes now. In the browser, Back and Forward between Home, `/app/agents` and `/app/agents/<id>` each show the right page after the fix.
+`apps/web/src/features/agents-view/primitives/routed-conversation.test.ts` covers the first route-following pass.
 
 ## Prior art
 
-_not recorded_
+None found.

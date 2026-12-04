@@ -13,7 +13,7 @@ paths:
   - "apps/web/src/lib/core/email-link/return-layout.test.ts"
   - "apps/web/src/lib/core/email-link/return-layout.ts"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(email): preserve the split layout across Gmail consent
@@ -22,17 +22,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Completing email consent discarded the open splits and sent users to a mail and settings layout.
 
 ## Root cause
 
-_not recorded_
+Consent replaced the page, and `features/auth/EmailAuth.tsx` had no saved layout URL to reconstruct the previous splits.
 
 ## Fix
 
-The Gmail consent round trip is a full page navigation, and the split layout lives only in the URL — so the callback had nothing to rebuild from and hard-navigated everyone to a mail plus settings layout, throwing away whatever they had open. The flow now stashes its layout URL (and `settingsReturnTo`) against the link id init mints and restores it on return; with nothing to restore the callback lands on the default route with Connections docked instead of picking mail over calendar.
-
-Verified against dev by starting the real flow from the calendar toast and from Settings, stopping at Google's consent screen, and replaying the redirect back: a calendar/files/agents layout comes back intact, solo settings comes back with "Back to app" still pointing at the layout behind it, and `?preview=0` survives.
+Store the layout URL and Settings return route in session storage keyed by the new link ID. Restore them in the callback, or open the default layout with Connections docked when there is no saved state.
 
 ## How it was found
 
@@ -40,10 +38,8 @@ _not recorded_
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `apps/web/src/lib/core/email-link/return-layout.test.ts`
+Add return-layout coverage in `lib/core/email-link/return-layout.test.ts`.
 
 ## Prior art
 
-_not recorded_
+- [#5167](https://github.com/macro-inc/macro/pull/5167): Earlier fix to preserve URL parameters when opening and closing Settings.

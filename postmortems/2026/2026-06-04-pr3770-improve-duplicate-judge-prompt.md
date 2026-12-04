@@ -8,7 +8,7 @@ paths:
   - "js/app/packages/block-md/component/TaskDuplicateList.tsx"
   - "rust/cloud-storage/task_dedup/src/outbound/judge.rs"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(task-dedup): improve duplicate judge prompt
@@ -25,7 +25,7 @@ _not recorded_
 
 ## Fix
 
-_not recorded_
+`rust/cloud-storage/task_dedup/src/outbound/judge.rs` gives the duplicate judge a concrete equivalence rule based on whether completing one task would substantially complete the other. `TaskDuplicateList.tsx` increases the request debounce from 150 to 300 ms.
 
 ## How it was found
 
@@ -33,8 +33,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+- [#3735](https://github.com/macro-inc/macro/pull/3735): addressed task duplicate detection in the same flow.

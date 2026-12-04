@@ -7,7 +7,7 @@ crates: []
 paths:
   - "js/app/packages/block-channel/component/NewChannelBlockAdapter.tsx"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix: channel tabs
@@ -16,15 +16,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Supported channel tabs other than the call tab were replaced with the default tab.
 
 ## Root cause
 
-_not recorded_
+`NewChannelBlockAdapter.tsx` only returned the requested tab when it was a supported call tab.
 
 ## Fix
 
-oops
+Preserve the requested tab unless it is the call tab and inline calls are unavailable. Only that unsupported case falls back to `DEFAULT_CHANNEL_TAB`.
 
 ## How it was found
 
@@ -32,8 +32,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

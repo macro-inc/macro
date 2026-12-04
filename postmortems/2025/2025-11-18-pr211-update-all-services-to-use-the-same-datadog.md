@@ -31,7 +31,7 @@ paths:
   - "infra/stacks/unfurl-service/datadog.ts"
   - "infra/stacks/unfurl-service/unfurl-service.ts"
 severity: internal
-source: backfilled
+source: enriched
 ---
 
 # fix(iac): update all services to use the same datadog sidecar configuration and remove the back OTLP setup
@@ -40,19 +40,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Services using the infrastructure monitoring sidecar wrote data to disk at about 1.4 GB/s, as reported in the PR body.
 
 ## Root cause
 
-_not recorded_
+The sidecar definitions enabled OTLP logs and the gRPC listener on port `4317` even though services did not use OTLP. The same settings appeared in stack-local copies.
 
 ## Fix
 
-This PR updates all services in infra to use the same datadog configuration from @resources. This standardizes things making updates easier. It also removes the bad OTLP configuration that was setup which was causing 1.4GB/s to be written to disk for all of the services using this datadog container.
-
-We do not use OTLP anywhere at the moment so this is not needed to keep in the datadog configuration.
-
-This spike should quickly resolve next time a service is deployed with this updated configuration.
+Disable those settings and remove the port mapping from `datadogAgentContainer` in `infra/packages/resources/src/resources/datadog.ts`. Switch the affected service stacks to the shared agent and log-router definitions and remove their local copies.
 
 ## How it was found
 
@@ -60,8 +56,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

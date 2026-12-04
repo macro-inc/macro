@@ -7,7 +7,7 @@ crates: []
 paths:
   - "js/app/packages/macro-entity/src/components/Provider.tsx"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix: invalidate cached auth token before it expires
@@ -16,24 +16,24 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+The entity list and channels could stop loading after requests returned a 401 for an expired JWT.
 
 ## Root cause
 
-_not recorded_
+`Provider.tsx` marked the cached auth query fresh for 60 minutes, matching the token's full lifetime and leaving no refresh margin.
 
 ## Fix
 
-we also need to add retry logic to the soup/channels calls which is why they were never loading data after a 401 for jwt expiry but this should fix things by preventing the expiry from happening in the first place
+`Provider` changes the auth query's stale time to 55 minutes. The cached query becomes eligible for refresh five minutes before the token expires.
 
 ## How it was found
 
-_not recorded_
+The PR body records 401 responses after JWT expiry.
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

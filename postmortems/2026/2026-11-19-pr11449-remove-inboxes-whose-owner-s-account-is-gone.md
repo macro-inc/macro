@@ -16,7 +16,7 @@ paths:
   - "services/email_refresh_handler/src/outbound/postgres.rs"
   - "services/email_refresh_handler/src/test.rs"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(email): remove inboxes whose owner's account is gone
@@ -25,51 +25,24 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+An inbox could remain connected after its owner's account was deleted.
 
 ## Root cause
 
-Deleting an account removes its inboxes through one message, the link
-manager's `DeleteUser`, which the authentication service enqueues from
-FusionAuth's `user.delete.complete` webhook. Two ways it can miss an inbox,
-leaving it connected for good, owned by an account that no longer exists:
-
-- The enqueue runs in a spawned task whose failure is only logged. FusionAuth
-  never redelivers this event (it is non-transactional; a failed delivery is
-  reported once and dropped, which production logs confirm), and the account
-  rows are deleted either way, so nothing ever retries it.
-- `DeleteUser` finds the account's inboxes by credential holder
-  (`email_links.fusionauth_user_id`), so an inbox the account owned while
-  another account held its credentials is never found.
-
-A leftover Gmail inbox now also blocks its address: #11438 answers "still being
-removed" to anyone connecting a Gmail inbox whose owner's account is gone.
+The deletion event could fail to enqueue with no redelivery. Its inbox lookup used the credential holder, who could differ from the owner.
 
 ## Fix
 
-The hourly refresh cron (`email_refresh_handler`), which already queues link
-maintenance, also sweeps for inboxes whose owner's `"User"` row is gone and
-whose removal has not started, and queues the existing removal for each:
-
-```
-email_links whose owner "User" row is gone, removal not started (<= 100 per run)
-  -> LinkManagerMessage::DeleteLink { reason: UserDeleted }
-  -> email_service link manager: disconnect, then purge (as for any removed inbox)
-```
-
-Every live inbox's owner is a `"User"` row: a person's or agent's account, or
-the account minted for a promoted shared mailbox, whose row is deleted only
-after its link. So the predicate cannot match an inbox someone still owns. A
-queued inbox drops out of the next run as soon as its removal starts.
+Have the hourly `email_refresh_handler` sweep for inboxes with no surviving owner and queue normal removal. Skip those whose removal has started.
 
 ## How it was found
 
-_not recorded_
+Production logs confirmed that failed deletion webhook delivery was not retried.
 
 ## Prevention
 
-_not recorded_
+Added orphan sweep coverage in `email_refresh_handler/src/domain/service/test.rs` and `src/test.rs`.
 
 ## Prior art
 
-_not recorded_
+None found.

@@ -11,7 +11,7 @@ paths:
   - "apps/web/src/features/dictation/components/dictation-controls.tsx"
   - "apps/web/src/features/dictation/components/volume-timeline.tsx"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(dictation): stop the mic sliding, polish the panel on touch
@@ -20,15 +20,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+The mic button shifted sideways when an empty mobile composer expanded.
 
 ## Root cause
 
-_not recorded_
+The expanded composer made its Send button transparent but preserved its width, while `CollapsedInput.tsx` unmounted Send.
 
 ## Fix
 
-_not recorded_
+`SendButton.tsx` removes hidden buttons from the layout, and `CollapsedInput` uses the same hidden setting. Dictation controls adopt the touch composer spacing and button fills, and the volume strip uses proportional bar heights.
 
 ## How it was found
 
@@ -36,12 +36,9 @@ _not recorded_
 
 ## Prevention
 
-- `bunx vitest run src/features/dictation src/features/channel/Input src/components/ui src/features/email-compose` — 230 passing.
-- `just check` clean.
-- Rendered the collapsed composer at 390x844 with and without a draft (mic flush right when empty, mic + send when not), and the recording panel in all three phases. Desktop strip measures identically to before.
-
-Note: the email reply composer also hides its send button on touch when the body is empty, so its trailing controls tighten up the same way.
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+- [#6814](https://github.com/macro-inc/macro/pull/6814): Earlier dictation change cited as context for this follow-up.
+- [#6816](https://github.com/macro-inc/macro/pull/6816): Earlier dictation change cited as context for this follow-up.

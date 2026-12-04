@@ -15,7 +15,7 @@ paths:
   - "js/app/packages/service-clients/service-comms/openapi.json"
   - "rust/cloud-storage/comms_service/src/api/channels/patch_message.rs"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(comms): persist mention edits on patch_message
@@ -24,24 +24,24 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Search and downstream mention consumers missed mentions added while editing a channel message.
 
 ## Root cause
 
-_not recorded_
+The patch endpoint wrote `comms_messages.content` without updating `comms_entity_mentions`.
 
 ## Fix
 
-Editing a channel message updates `comms_messages.content` but never touches `comms_entity_mentions`, so any `<m-user-mention>` added in the edit is invisible to the search indexer and downstream consumers (the original linked message had Sean's mention added on edit, which is why `@sean` filtering didn't include it). Patch now accepts `mentions`, replaces the message's mention rows in a transaction, and fans out share permissions for non-user entity mentions the same way `post_message` does. Frontend threads the snapshot's expanded mentions through `usePatchMessageMutation`.
+Pass expanded snapshot mentions through `create-message-editor.ts` and the patch mutation. `patch_message.rs` replaces existing mention rows in a transaction and handles sharing for non-user mentions using the send flow's behavior.
 
 ## How it was found
 
-_not recorded_
+A message with an edited-in mention was absent from mention-filtered search.
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+- [#2783](https://github.com/macro-inc/macro/pull/2783): Updated the same message edit path to persist attachments supplied by an edit.

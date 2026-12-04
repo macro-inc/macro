@@ -14,7 +14,7 @@ paths:
   - "apps/web/src/lib/service-clients/service-storage/util/fetchBinary.ts"
   - "apps/web/src/lib/service-clients/service-storage/util/fetchPresigned.ts"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(native): show network failures as network errors
@@ -23,37 +23,24 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+An Android canvas open failure displayed raw transport text and an internal host. Browser transport failures could also be presented as unknown errors.
 
 ## Root cause
 
-In the native apps, a request that got no response showed the person raw transport text. Opening a canvas on Android failed with "An unknown error occurred: error sending request for url (https://sync-service-prod2.macroverse.workers.dev/document/<id>/exists) Retry", which names an internal host and explains nothing.
-
-The native HTTP plugin rejects with its Rust error text (a string) when no response arrives. Browser fetch rejects with a `TypeError`. `safeFetch` only recognised Chrome's exact `TypeError('Failed to fetch')`, so every native DNS, connect or TLS failure became `UNKNOWN_ERROR` with the raw text as its message. Safari's "Load failed" was misread the same way. The canvas then rendered that message as-is.
-
-Task: https://macro.com/app/task/01a1d18b-5960-7c9f-844c-500f518553b3
+`safeFetch` only recognized one exact browser TypeError string, missing other browser messages and string errors from native HTTP.
 
 ## Fix
 
-```
-plugin-http rejects "error sending request for url (...)"   (string)
-  └─ platformFetch: not aborted, not a scope denial → throw TypeError(same text)
-       └─ tracedFetch span records the text (unchanged telemetry)
-       └─ safeFetch / fetchBinary / fetchPresigned: any TypeError → NETWORK_ERROR
-            └─ canvas open fails with NETWORK_ERROR → friendly message, Retry
-```
+`platformFetch.ts` normalizes native transport failures, and `safeFetch.ts` and `fetchBinary.ts` classify fetch TypeErrors. `canvas-session.ts` shows a user-facing network message without the transport internals.
 
 ## How it was found
 
-_not recorded_
+A failed Android canvas open showed the native transport string in the error view.
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `apps/web/src/lib/core/util/platformFetch.test.ts`
-- `apps/web/src/lib/core/util/safeFetch.spec.ts`
+`apps/web/src/lib/core/util/platformFetch.test.ts` covers native fetch error normalization.
 
 ## Prior art
 
-_not recorded_
+None found.

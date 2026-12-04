@@ -8,7 +8,7 @@ paths:
   - "js/app/packages/channel/Channel/Channel.tsx"
   - "js/app/packages/core/component/AI/component/tool/Search.tsx"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(search): go to target message on result click, reusing mention navigation
@@ -17,17 +17,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Clicking a channel-message result in the AI search tool could fail to scroll to or highlight the message. A target outside the initial page could lose its highlight while loading.
 
 ## Root cause
 
-_not recorded_
+Search results did not use the channel target-navigation API. Message selection was automatically cleared while a target outside the loaded page was absent from the index.
 
 ## Fix
 
-Clicking a channel-message search-tool result now opens/focuses the split and scrolls to + highlights the target message, reusing the same `goToLocationFromParams` navigation API as channel mentions and notifications. Also fixes the highlight being dropped when navigating to a message that isn't on the channel's initially loaded page — the selection that drives the highlight was auto-cleared before the load-around resolved, so the channel re-asserts it once the target message loads.
-
-Closes MACRO-1759.
+Search-tool results now open and target the message through `goToLocationFromParams`. `Channel.tsx` reasserts selection once the pending target enters the loaded message index.
 
 ## How it was found
 
@@ -35,8 +33,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+- [#2100](https://github.com/macro-inc/macro/pull/2100): Addressed target navigation and highlighting in the new channel implementation.

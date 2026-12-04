@@ -17,7 +17,7 @@ paths:
   - "apps/web/tauri/src-tauri/src/desktop/pasteboard.rs"
   - "apps/web/tauri/src-tauri/src/lib.rs"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(desktop): upload large pasted files from Rust
@@ -26,23 +26,18 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Pasting a large video into the desktop app could crash it.
 
 ## Root cause
 
-Pasting a large video into the desktop app crashed it. The Tauri HTTP plugin copies an upload body into the renderer, so the whole file was read into JS memory.
+The Tauri HTTP upload path copied the full body into renderer memory.
 
 ## Fix
 
-```
-desktop paste with a file of 16 MB or more
-  Rust: clone the pasteboard's files into the staging directory and hash them
-  web: tag the pasted Files with the staged token
-  upload: stream the staged copy through upload_staged_file_to_presigned_url
-  preview: keep using the real File
-```
-
-This follows the approach the iOS pasteboard plugin already uses.
+`apps/web/tauri/src-tauri/src/desktop/pasteboard.rs` stages large macOS pasteboard files
+in Rust. The Lexical file paste plugin tags the browser file with the staged handle so
+native upload can stream the staged copy while the original file still supplies the
+preview.
 
 ## How it was found
 
@@ -50,10 +45,9 @@ _not recorded_
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `apps/web/src/lib/core/component/LexicalMarkdown/plugins/file-paste/desktopPasteboardFiles.test.ts`
+`apps/web/src/lib/core/component/LexicalMarkdown/plugins/file-paste/desktopPasteboardFiles.test.ts`
+covers the desktop paste staging path.
 
 ## Prior art
 
-_not recorded_
+None found.

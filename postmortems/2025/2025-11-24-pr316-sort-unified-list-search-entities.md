@@ -7,7 +7,7 @@ crates: []
 paths:
   - "js/app/packages/macro-entity/src/components/UnifiedInfiniteList.tsx"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix: sort unified list search entities
@@ -16,15 +16,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Unified-list search results appeared in inconsistent order.
 
 ## Root cause
 
-_not recorded_
+The search branch of `createUnifiedInfiniteList` in `js/app/packages/macro-entity/src/components/UnifiedInfiniteList.tsx` returned the merged entities without applying its search comparator.
 
 ## Fix
 
-the ordering wasn't being deterministic
+Apply `toSorted(sortEntitiesForSearch)` in the search branch. The comparator puts channels first and then prefers local results within each group.
 
 ## How it was found
 
@@ -32,8 +32,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+- [#93](https://github.com/macro-inc/macro/pull/93): addressed reactivity in the same unified list’s entity sorting.

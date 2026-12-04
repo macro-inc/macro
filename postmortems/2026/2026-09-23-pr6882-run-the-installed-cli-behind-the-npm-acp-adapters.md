@@ -38,7 +38,7 @@ paths:
   - "crates/coding_agent_worker/src/tui/runner.rs"
   - "crates/coding_agent_worker/src/tui/ui.rs"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(macrod): run the installed CLI behind the npm ACP adapters, and own the child spawn
@@ -47,33 +47,25 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Codex adapter sessions could reject every prompt with HTTP 400 when the configured model required a newer CLI.
 
 ## Root cause
 
-_not recorded_
+The npm ACP adapter selected its bundled older CLI from `PATH`. The worker also used process-wide or shell-based working directory workarounds for spawning adapters.
 
 ## Fix
 
-_not recorded_
+`coding_agent_worker` passes the absolute installed executable through the adapter environment and keeps adapter installations for direct invocation. `AcpProcess` sets the child working directory itself and owns supervision through the SDK transport.
 
 ## How it was found
 
-_not recorded_
+The adapter listed the configured model as a synthetic entry and returned an upgrade-required error for prompts. The model appeared as a real catalog entry when the installed CLI was selected explicitly.
 
 ## Prevention
 
-86 tests, including the seam these two changes created: the configured
-environment reaches the spawned child, and it *adds to* rather than replaces the
-inherited one — the adapters still need `PATH` and `HOME`.
-
-Supervision tests are ported from the SDK's own: exit status preserved, stderr
-tail and truncation notice, a grandchild killed through a wrapper, a
-half-closed stdout not hanging, plus cwd applied and untouched on spawn failure.
-
-`process_is_running` reads `/proc/<pid>/stat` rather than shelling out to `ps`,
-which answered differently in CI's container and reported live processes as dead.
+`crates/coding_agent_worker/src/outbound/acp_process/test.rs` exercises inherited and configured environment, working directory, exit handling, stderr, and process cleanup.
 
 ## Prior art
 
-_not recorded_
+- [#6859](https://github.com/macro-inc/macro/pull/6859): Earlier change to select the installed CLI through the adapter environment.
+- [#6877](https://github.com/macro-inc/macro/pull/6877): Earlier ACP process spawn rewrite combined with the CLI selection fix.

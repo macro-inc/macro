@@ -10,7 +10,7 @@ paths:
   - "crates/agent_inmem/src/outbound/rig_engine/test.rs"
   - "crates/agent_inmem/src/rig_engine.rs"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(agent): skip the fast opening line in sessions with their own instructions
@@ -19,24 +19,24 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+An agent with custom instructions could show a generic opening line that contradicted its eventual reply.
 
 ## Root cause
 
-A custom agent's reply opened with a generic acknowledgement from the fast opening-line model, which its own reply then contradicted.
+The fast opener ran on eligible streamed turns without receiving the session's custom instructions.
 
 ## Fix
 
-Sessions with their own instructions no longer race the fast opening line, since that model never reads them, and their model is told no line precedes its reply.
+Have `opens_replies` exclude sessions with instructions in `crates/agent_inmem/src/rig_engine.rs`. Tell the reply model that no opening line preceded its response while preserving the shared prompt prefix.
 
 ## How it was found
 
-_not recorded_
+A reported custom-agent session showed the contradictory acknowledgement before the instructed answer.
 
 ## Prevention
 
-Added `a_session_with_instructions_gets_no_opening_line` (opener gating, and the `NOT_OPENED` note in the prompt without changing the cached shared block). `cargo test -p agent_inmem` passes.
+Add `a_session_with_instructions_gets_no_opening_line` in `crates/agent_inmem/src/outbound/rig_engine/test.rs`.
 
 ## Prior art
 
-_not recorded_
+None found.

@@ -14,7 +14,7 @@ paths:
   - "rust/cloud-storage/call_recording_preview_handler/src/key.rs"
   - "rust/cloud-storage/call_recording_preview_handler/src/key/test.rs"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(calls): change the key used for call image preview generation
@@ -27,11 +27,11 @@ _not recorded_
 
 ## Root cause
 
-_not recorded_
+Call preview keys used the recording filename including `.mp4` as their directory name.
 
 ## Fix
 
-`/calls/{channel_id}/{date}.mp4/PREVIEW.jpg` -> `/calls/{channel_id}/{date}/PREVIEW.jpg`
+`call_recording_preview_handler/src/key.rs` derives the preview directory from the recording stem. The call service tries both stem and legacy filename paths when no preview key is stored.
 
 ## How it was found
 
@@ -39,8 +39,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+`call/src/domain/service/test.rs` covers stem derivation and legacy fallback, and `call_recording_preview_handler/src/key/test.rs` covers nested paths and dotted filenames.
 
 ## Prior art
 
-_not recorded_
+None found.

@@ -9,7 +9,7 @@ paths:
   - "apps/web/src/features/email-view/email-search-navigation.test.tsx"
   - "apps/web/src/features/email-view/email-view-context.tsx"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(email): release Mail's search field after the view is torn down
@@ -18,27 +18,24 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Leaving Mail could throw a null-property error during the split router's commit and leave navigation broken.
 
 ## Root cause
 
-Leaving Mail could fail the split router's navigation commit with `TypeError: Cannot read properties of null (reading '1')`, after which navigation stays broken. Mail's search field (desktop header and touch search page) registers with the view and, on unmount, cleared that registration by writing a signal from its `onCleanup`. That write happens while Solid is still disposing the view: it marks memos that depend on the search state stale, and a later cleanup that reads one of them re-runs the owner being disposed. That owner is then disposed a second time, which empties the cleanup list Solid is still iterating.
+The search input's cleanup in the email view wrote a signal during Solid disposal. A later cleanup read invalidated state and reentered the owner being disposed.
 
 ## Fix
 
-- Release the search-field registration in a microtask, once the teardown has finished. The release still only clears the field it registered, so a field remounted in the same commit keeps its registration.
-- A test that leaves Mail with the real view provider and header mounted; it throws the production error without the fix.
+`email-view-context.tsx` defers release of the search-field registration to a microtask. It clears only the original field, so same-commit remounts keep their new registration.
 
 ## How it was found
 
-_not recorded_
+A regression with the real Mail provider and header reproduced the production exception.
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `apps/web/src/features/email-view/email-search-navigation.test.tsx`
+`apps/web/src/features/email-view/email-search-navigation.test.tsx` checks navigation away from Mail.
 
 ## Prior art
 
-_not recorded_
+None found.

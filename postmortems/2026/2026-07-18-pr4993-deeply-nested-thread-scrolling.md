@@ -28,7 +28,7 @@ paths:
   - "tooling/seed_cli/seed/local_e2e/manifest.json"
   - "tooling/seed_cli/seed/local_e2e/reset.sql"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(channels): deeply nested thread scrolling
@@ -37,25 +37,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Navigating to a deeply nested channel reply could scroll inconsistently and visibly jump.
 
 ## Root cause
 
-_not recorded_
+Target navigation scrolled the entire virtual row before positioning the nested reply, while the row could still be mounting or changing size.
 
 ## Fix
 
-Fixes targeted channel scrolling by positioning exact message/reply elements after virtualized layout settles, avoiding two-pass jank. Adds realistic E2E coverage for cached/uncached navigation via Cmd+K, mentions, unread items, URLs, and mobile layouts, plus deterministic seed/test infrastructure.
-
-
-
-before: (dev) inconsitency and flakiness when navigating to deeply nested threads
-
-https://github.com/user-attachments/assets/4dae40c0-fddb-449e-bcfd-f6e55474dc60
-
-after: 
-
-https://github.com/user-attachments/assets/1380be2e-1c0b-4cb4-9b9e-ff3adff884e3
+The channel keeps the pending target row mounted. `ThreadList.tsx` can position the exact element using measured coordinates, and the channel thread controller handles nested reply position after layout.
 
 ## How it was found
 
@@ -63,16 +53,8 @@ _not recorded_
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `apps/web/src/features/channel/Channel/tests/create-target-message-controller.test.ts`
-- `apps/web/src/features/channel/Thread/tests/create-target-reply-navigation-controller.test.ts`
-- `apps/web/src/features/channel/Thread/tests/create-target-reply-scroller.test.ts`
-- `apps/web/tests/e2e/fixtures/local-e2e-seed.ts`
-- `apps/web/tests/e2e/helpers/scroll-presentation.ts`
-- `apps/web/tests/e2e/local-channel-actions.spec.ts`
-- `apps/web/tests/e2e/local-channel-thread-navigation.spec.ts`
+`apps/web/tests/e2e/local-channel-thread-navigation.spec.ts` exercises cached and uncached navigation from search, mentions, unread items, and URLs, including mobile layouts.
 
 ## Prior art
 
-_not recorded_
+- [#4958](https://github.com/macro-inc/macro/pull/4958): Addressed visible positioning jumps when opening channel threads.

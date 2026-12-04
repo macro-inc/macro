@@ -17,7 +17,7 @@ paths:
   - "tooling/xtask/crates/xtask_local/src/local/frontend.rs"
   - "tooling/xtask/crates/xtask_local/src/local/stack.rs"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(web): disable onboarding in just run_local unless --enable-onboarding
@@ -26,15 +26,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Signing into the local stack could open onboarding by default.
 
 ## Root cause
 
-_not recorded_
+The local frontend launcher did not set an explicit off value for the onboarding flag.
 
 ## Fix
 
-Make is so that just run local by default does not enable onboarding, but you can use --enable-onboarding if you need
+The local CLI adds `--enable-onboarding` and passes the choice to Vite as `VITE_ENABLE_ONBOARDING_V4`. `Root.tsx` also honors the explicit off override before mounting interactive onboarding.
 
 ## How it was found
 
@@ -42,8 +42,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+`xtask_local/src/local/cli/test.rs` checks that onboarding defaults to off and can be enabled from the command line.
 
 ## Prior art
 
-_not recorded_
+None found.

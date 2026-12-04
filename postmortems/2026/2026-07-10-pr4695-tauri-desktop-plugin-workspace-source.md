@@ -10,7 +10,7 @@ paths:
   - "js/app/tauri/src-tauri/Cargo.toml"
   - "nix/tauri-desktop.nix"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix tauri desktop plugin workspace source
@@ -23,11 +23,11 @@ _not recorded_
 
 ## Root cause
 
-_not recorded_
+The desktop Nix source hashes still targeted an older plugin workspace source.
 
 ## Fix
 
-This PR fixes an outdated hash for the macro-inc tauri plugin http source
+Point the HTTP and WebSocket Tauri dependencies in `Cargo.toml` at the updated workspace revision. Update both lockfiles and the corresponding source hash in `nix/tauri-desktop.nix`.
 
 ## How it was found
 
@@ -35,8 +35,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

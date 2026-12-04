@@ -18,7 +18,7 @@ paths:
   - "rust/cloud-storage/task_dedup/tests/eval/cases/eval_similarity_rerank_floor.rs"
   - "rust/cloud-storage/task_dedup/tests/eval/util/harness.rs"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(tasks): add rerank-score floor to similarity search and exclude closed tasks from dedup
@@ -27,29 +27,26 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Similarity search could return low-relevance matches or completed and canceled tasks. Those inactive tasks could also appear in the active-duplicates list.
 
 ## Root cause
 
-_not recorded_
+The draft similarity path had no judge or minimum rerank score, and task eligibility did not exclude those statuses.
 
 ## Fix
 
-Similarity search now floors results on the reranker's relevance score (0.05, chosen by a new eval that reranks the labeled corpus with the production Cohere model and gates 100% recall), and completed/canceled tasks are excluded from both similarity-search candidates and the active-duplicates list.
+`task_dedup/src/domain/service.rs` adds a default rerank score floor of `0.05`. The candidate and active-duplicate queries also exclude completed and canceled tasks.
 
 ## How it was found
 
-_not recorded_
+An evaluation swept score floors against the labeled duplicate corpus and checked recall.
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `rust/cloud-storage/task_dedup/tests/eval/cases/eval_recall_at_k.rs`
-- `rust/cloud-storage/task_dedup/tests/eval/cases/eval_retrieval_recall.rs`
-- `rust/cloud-storage/task_dedup/tests/eval/cases/eval_similarity_rerank_floor.rs`
-- `rust/cloud-storage/task_dedup/tests/eval/util/harness.rs`
+`task_dedup/tests/eval/cases/eval_similarity_rerank_floor.rs` checks recall at the score floor. The domain service and Postgres tests under `task_dedup/src/` cover the search and eligibility changes.
 
 ## Prior art
 
-_not recorded_
+- [#3678](https://github.com/macro-inc/macro/pull/3678): Earlier fix in task deduplication.
+- [#3735](https://github.com/macro-inc/macro/pull/3735): Earlier fix to duplicate-task detection.
+- [#4450](https://github.com/macro-inc/macro/pull/4450): Earlier task deduplication fix in the same service.

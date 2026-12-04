@@ -7,7 +7,7 @@ crates: []
 paths:
   - "js/app/packages/app/component/GlobalHotkeys.tsx"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(hotkey): new split hotkey not working
@@ -16,15 +16,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+The new-split keyboard shortcuts could fail to open another entity list when one was already open.
 
 ## Root cause
 
-_not recorded_
+`GlobalShortcuts` used `insertSplit`, which delegates to `openWithSplit` with duplicate views disallowed by default.
 
 ## Fix
 
-The `openWithSplit` logic doesn't allow duplicate views by default and the hotkey was using `insertSplit` which uses `openWithSplit` underneath. This PR updates the hotkeys to use `openWithSplit` instead and pass `allowDuplicate`
+`GlobalHotkeys.tsx` calls `openWithSplit` with `allowDuplicate: true` for both shortcuts. The capacity guard now uses `canAppendSplit`.
 
 ## How it was found
 
@@ -32,8 +32,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

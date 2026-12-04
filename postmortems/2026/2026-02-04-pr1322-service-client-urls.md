@@ -9,7 +9,7 @@ paths:
   - "js/app/packages/service-clients/service-notification/client.ts"
   - "js/app/packages/service-clients/service-storage/client.ts"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(core): service client urls
@@ -18,15 +18,18 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+The cognition, notification, and storage clients constructed request URLs with an extra
+slash.
 
 ## Root cause
 
-_not recorded_
+`dcsFetch`, `notificationFetch`, and `dssFetch` inserted a slash between the host and
+the supplied path.
 
 ## Fix
 
-This pr https://github.com/macro-inc/macro/commit/747e2521fe103e3f252aa54effdf5f9b38926988 accidentally added a extra `/` to three service clients
+`js/app/packages/service-clients/` changes each affected `client.ts` to concatenate the
+host and path directly. The path already supplies its separator.
 
 ## How it was found
 
@@ -34,8 +37,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

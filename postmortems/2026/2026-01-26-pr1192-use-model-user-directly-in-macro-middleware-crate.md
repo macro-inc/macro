@@ -11,7 +11,7 @@ paths:
   - "rust/cloud-storage/macro_middleware/src/cloud_storage/ensure_access/document.rs"
   - "rust/cloud-storage/macro_middleware/src/cloud_storage/ensure_access/project.rs"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix: use model_user directly in macro_middleware crate
@@ -24,11 +24,11 @@ _not recorded_
 
 ## Root cause
 
-_not recorded_
+The access middleware in `chat.rs`, `document.rs`, and `project.rs` imported user types through `model`.
 
 ## Fix
 
-_not recorded_
+The `macro_middleware` manifest adds a direct optional `model_user` dependency with its Axum feature. The access middleware imports the user context and extractor directly from that crate.
 
 ## How it was found
 
@@ -36,8 +36,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

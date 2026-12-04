@@ -14,7 +14,7 @@ paths:
   - "apps/web/src/lib/service-worker/register.ts"
   - "apps/web/vite.base.ts"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(web): remove app-shell service worker caching
@@ -23,19 +23,19 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+A browser with the installed app service worker could continue serving a cached app
+shell and assets.
 
 ## Root cause
 
-Serve app HTML and assets directly instead of retaining cached app shells through a service worker. Removing registration alone leaves workers already installed in users' browsers active.
+The app registered a production service worker that intercepted requests and managed
+build refreshes. An installed worker remains active until it is retired.
 
 ## Fix
 
-- Remove worker registration, asset/shell caching, and worker-triggered reloads.
-- Keep `/app/sw.js` as a retirement endpoint that clears only its shell/asset caches and unregisters without reloading open tabs. New visitors never register a worker.
-- Preserve async Loro WASM loading, HTML preloads, native updates, and deployment retention of older hashed assets.
-- Keep deployment scripts, CDN invalidation, and cache policies unchanged. Existing workers retire through normal browser update checks.
-- Update startup guidance; omit the dedicated retirement test file as requested.
+`apps/web/src/index.tsx` removes registration and the app drops its registration module.
+`apps/web/public/sw.js` becomes a retirement worker that deletes its owned caches and
+unregisters without reloading tabs.
 
 ## How it was found
 
@@ -43,8 +43,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

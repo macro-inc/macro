@@ -57,7 +57,7 @@ paths:
   - "apps/web/tests/email-e2e/ways-thread-state.spec.ts"
   - "docs/agent-guide/email.md"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(email): keep an open thread steady when new mail arrives
@@ -66,63 +66,24 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+A thread refresh could fold the message the reader was viewing, change the hidden count, or leave freshly received mail collapsed. Marking the thread read on open could fold unread cards again.
 
 ## Root cause
 
-Mail looked glitchy when new messages loaded into a thread that was already open. Three things moved under the reader:
-
-- **Opening a thread with new mail reshuffled it.** The cached copy rendered first. About 300 ms later the network answer added the new messages, and the list re-derived its layout from the new length. The message being read folded into the hidden run, the hidden count jumped (3 → 5 in the recordings), and the first new message rendered collapsed. About 0.5 s after opening, the read-on-open mark flipped `is_read`, so the messages that had been expanded because they were unread folded too, and the middle run closed.
-- **Mail arriving in an open thread never showed until the thread was reopened.** The thread's `new_email` listener matched notifications on the entity type `email`, but notifications carry `email_thread`, so it never fired.
-- **An open reply box closed when new mail landed below it.** The bottom reply belonged to "the last message", and the keyboard went with it. A saved draft kept it open, so this only hit an empty box or text not yet autosaved.
+Thread layout and expansion were re-derived from the changing message count and read flags while the same thread was mounted.
 
 ## Fix
 
-The thread view records, for each message, what it was the first time the open thread showed it. The layout decides from that record instead of from the current snapshot.
-
-```
-first shown            later snapshots (refetch, read mark, new mail)
-a  read      → a…      a…                ← unchanged
-b–d read     → hidden  hidden (still 3)  ← hidden run stays on the opened messages, by id
-e  read      → e…      e…
-f  newest    → f       f                 ← stays expanded after it stops being newest
-                       g        → g      ← newer than f: expanded when first shown,
-                       h        → h         read or not
-```
-
-Read state can't decide the arrivals: opening a thread marks its mail read right away, so when the cached copy is behind, the messages it was missing load already read. Inside the thread they look the same as mail read on another device.
-
-Two things still fold cards. A reply the reader sends from the open thread folds the cards they had seen above it, as before; the thread knows its own sends by the ids the outbox gave them (the draft's, then the server's), so mail the reader sent from another client or address folds nothing. And a revisit: the read mark updated the thread's read state but not its messages', so the cache kept their read flags from earlier reads. The next visit rendered those cached copies as unread, expanded, and folded them when the network answer landed. Marking a thread that reads as unread now asks for its messages' read flags in the mark's own reply.
+The thread state preserves its opening expansion choices and brings arriving messages into the open thread without rearranging already rendered cards. The reply composer keeps its text and focus through refreshes.
 
 ## How it was found
 
-_not recorded_
+Screen recordings showed the hidden-message count and card expansion changing during the first live refresh.
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `apps/web/src/features/block-email/browser-test/new-mail.browser.e2e.ts`
-- `apps/web/src/features/block-email/browser-test/new-mail.html`
-- `apps/web/src/features/block-email/browser-test/new-mail.tsx`
-- `apps/web/src/features/block-email/browser-test/page-keys.tsx`
-- `apps/web/src/features/block-email/browser-test/thread-fixture.tsx`
-- `apps/web/src/features/block-email/component/EmailThreadLoadGate.test.tsx`
-- `apps/web/src/features/email-thread/core/thread-stops.test.ts`
-- `apps/web/src/features/email-thread/primitives/email-thread-state.test.ts`
-- `apps/web/src/features/email-thread/primitives/new-mail-refresh.test.ts`
-- `apps/web/src/features/email-thread/primitives/optimistic-send.test.ts`
-- `apps/web/src/features/email-thread/primitives/scroll-to-message.test.ts`
-- `apps/web/src/features/email-thread/primitives/thread-navigation.test.ts`
-- `apps/web/src/features/email-thread/thread-read-adapter.test.ts`
-- `apps/web/src/features/notifications/tests/debounced-notification-read-marker.test.tsx`
-- `apps/web/src/features/notifications/tests/row-notification-read.test.ts`
-- `apps/web/src/lib/queries/email/read-state-graphql.test.tsx`
-- `apps/web/src/lib/queries/mutation-coverage.test.ts`
-- `apps/web/tests/email-e2e/harness/drafts.ts`
-- `apps/web/tests/email-e2e/harness/list.ts`
-- `apps/web/tests/email-e2e/harness/states-thread.ts`
+`apps/web/src/features/block-email/browser-test/new-mail.browser.e2e.ts` covers a new arrival during compose, and `apps/web/src/features/email-thread/primitives/new-mail-refresh.test.ts` covers thread refresh state.
 
 ## Prior art
 
-_not recorded_
+None found.

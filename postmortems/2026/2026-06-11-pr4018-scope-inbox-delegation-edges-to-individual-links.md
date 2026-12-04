@@ -37,7 +37,7 @@ paths:
   - "rust/cloud-storage/macro_db_client/src/shared_inbox.rs"
   - "rust/cloud-storage/macro_db_client/src/shared_inbox/test.rs"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(email): scope inbox delegation edges to individual links
@@ -46,15 +46,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+After sharing one inbox, connecting another mailbox could make the new mailbox visible to the existing delegates.
 
 ## Root cause
 
-_not recorded_
+`macro_user_links` scoped delegation to a child account, and email link queries matched grants by the account ID.
 
 ## Fix
 
-Adds a required `link_id` to `macro_user_links` (FK to `email_links` ON DELETE CASCADE, part of the new PK), scoping every delegation edge to the specific inbox being connected, so a delegatee connecting another mailbox later no longer silently exposes it to their delegates. The migration pins the few existing dev edges to the links that exist at migration time (prod has none, each dev child owns exactly one link, verified live), which let link_id be NOT NULL with no legacy account-wide branch in the read paths; the FK cascade also replaces the manual edge pruning on link teardown.
+The migration requires a specific email `link_id` on every grant and cascades grant deletion on link removal. Email link reads join on that ID so access is limited to the granted mailbox.
 
 ## How it was found
 
@@ -62,8 +62,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+`rust/cloud-storage/email/src/outbound/email_pg_repo/test/link.rs` checks that a second inbox is excluded. `scoped_delegation_sees_only_its_link` in `rust/cloud-storage/email_db_client/src/links/get/test.rs` covers the scoped lookup.
 
 ## Prior art
 
-_not recorded_
+- [#3771](https://github.com/macro-inc/macro/pull/3771): required an email link to exist before creating the delegation edge.

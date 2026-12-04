@@ -7,7 +7,7 @@ crates: []
 paths:
   - "nix/cloud-storage.nix"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(deploy): build deps-only artifacts with the real vendored crates
@@ -16,29 +16,24 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Deploy on Push failed warming the release and Lambda dependencies with a missing `sqlx_postgres::Postgres` type.
 
 ## Root cause
 
-Deploy on Push has failed on every run since the vendored `sqlx-postgres` patch merged. The "Warm shared release deps" and "Warm shared lambda deps" steps build `deployCargoArtifacts` and `lambdaDeployCargoArtifacts`, and both stop in `sqlx-macros-core` with `error[E0425]: cannot find type Postgres in crate sqlx_postgres`.
-
-Crane's `buildDepsOnly` compiles `mkDummySrc`, which stubs every path crate, the `[patch.crates-io]` crates under `vendor/` included. Until now only workspace crates used the patched crates' items, so the empty stubs compiled. `sqlx-macros-core` is a crates.io crate that needs `sqlx-postgres`'s real types. PR CI builds with plain Cargo, so it never saw this.
+Crane's dependency-only source stubs path crates, including the vendored PostgreSQL implementation. `sqlx-macros-core` needs that crate's real types during dependency compilation.
 
 ## Fix
 
-```
-before:  buildDepsOnly ── mkDummySrc(src) ── vendor/sqlx-postgres = stub ── sqlx-macros-core fails
-after:   buildDepsOnly ── depsDummySrc = mkDummySrc(src) + real vendor/<patched crates>
-```
+`nix/cloud-storage.nix` derives the vendor patch paths from the root Cargo manifest and includes their real sources in dependency-only builds. Both deployment artifact paths get the vendored implementation.
 
 ## How it was found
 
-_not recorded_
+Both warm-dependencies jobs reported compiler error E0425 in `sqlx-macros-core`.
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

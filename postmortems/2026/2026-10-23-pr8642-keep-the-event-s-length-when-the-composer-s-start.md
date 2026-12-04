@@ -13,7 +13,7 @@ paths:
   - "apps/web/src/features/calendar/components/composer/event-form-model.ts"
   - "docs/agent-guide/calendar.md"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(calendar): keep the event's length when the composer's start moves
@@ -22,32 +22,24 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Moving an event's start in the composer could leave the end behind and display an end-before-start error.
 
 ## Root cause
 
-In the persona walkthrough on dev, moving an event's start in the composer left the end where it was, so moving the start past the end showed "End time must be after the start time." Google Calendar keeps the event's length and moves the end with the start.
+`setStart` did not preserve duration for timed ranges and did not distinguish an untouched end from one the user had explicitly set.
 
 ## Fix
 
-- `moveTimedRange` in `event-form-model.ts` moves a timed range's end with its start, keeping the length in minutes. It mirrors `moveAllDayRange`, which already did this for all-day dates. A range with no positive length keeps its end.
-- The form controller gets `setEnd`, which the end field now calls. Until the end has been picked in this edit, `setStart` carries it along, for timed and all-day events alike. After that, the end stays where the user put it, and a start past it shows the existing end-before-start error.
-- The "end picked" mark resets whenever both times are rewritten: toggling All day, resetting locked details after a refused save, or replacing the form from outside.
-- The calendar agent guide describes the behavior.
-
-Before this change, the all-day path moved the end even after it had been picked. It now follows the same rule as timed events, so the two don't behave differently in one composer.
+`event-form-model.ts` adds `moveTimedRange`. The controller preserves duration for timed and all-day events until `setEnd` is called, then keeps the chosen end and applies existing validation.
 
 ## How it was found
 
-_not recorded_
+A walkthrough reproduced the error by moving the start past the end.
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `apps/web/src/features/calendar/components/composer/EventForm.test.tsx`
-- `apps/web/src/features/calendar/components/composer/create-calendar-event-form-controller.test.ts`
+`apps/web/src/features/calendar/components/composer/EventForm.test.tsx` and `create-calendar-event-form-controller.test.ts` cover start and end edits.
 
 ## Prior art
 
-_not recorded_
+None found.

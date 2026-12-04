@@ -14,7 +14,7 @@ paths:
   - "services/email_service/AGENTS.md"
   - "services/email_service/src/bin/pubsub_workers/pubsub_workers.rs"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(email): finish Gmail draft moves while Outlook writes are off
@@ -23,28 +23,24 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Moving a draft between Gmail inboxes could leave the copy pending indefinitely and prevent send or schedule.
 
 ## Root cause
 
-When you move a draft to another inbox, the transfer row is committed in `cleanup`. Only `run_transfers` (`DraftRetirementService`) moves it out of that state. But `pubsub_workers` started that worker only when `OUTLOOK_WRITES_ENABLED` was on, and that flag is off in every deployed environment. So every inbox move stayed in `cleanup`. The copy showed "move pending", and send or schedule failed with "Resolve the original draft before sending this copy". The client can't resolve the draft while the move is still pending.
-
-I reproduced this on the local stack with the Outlook flags off. The Gmail-to-Gmail transfer was still in `cleanup` 74 seconds later, the operation reported `MOVE_PENDING`, and `POST /email/messages` returned 400.
+The email pubsub worker started `run_transfers` only when Outlook writes were enabled. Transfer retries also went through the terminal update path and advanced the revision.
 
 ## Fix
 
-The worker now always runs. Most of its decisions only need the database. An original with no provider id is marked removed. A Gmail original with a provider id becomes the `move_original_remains` conflict, the same as when the flags are on. Only an Outlook original that needs a Graph inspect or delete call checks `writes_enabled`. With writes off, the worker releases that row and retries it later. It never calls Graph.
-
-Before this change, a retry went through the terminal-outcome UPDATE. That bumped the transfer revision and queued a projection refresh every 30 seconds. KeepOriginal resolution checks the revision the client read, so a retry landing in between made it fail. Now a retry only drops its lease and reschedules the row.
+Always run draft retirement and gate just the Outlook provider operations on the writes flag. Change `email_pg_repo/draft_transfer.rs` so retry releases the claimed row without advancing the revision.
 
 ## How it was found
 
-_not recorded_
+A local Gmail-to-Gmail move stayed in cleanup with Outlook writes disabled, and its send returned HTTP 400.
 
 ## Prevention
 
-_not recorded_
+Add paused-Outlook and successful Gmail retirement coverage in `crates/email/src/outbound/email_pg_repo/draft_transfer/test.rs`.
 
 ## Prior art
 
-_not recorded_
+None found.

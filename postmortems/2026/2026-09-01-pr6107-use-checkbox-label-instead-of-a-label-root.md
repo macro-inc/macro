@@ -11,7 +11,7 @@ paths:
   - "apps/web/src/features/calendar/components/SourceControls.tsx"
   - "apps/web/src/features/theme/components/ThemeTokenEditor.tsx"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(calendar): use Checkbox.Label instead of a label root
@@ -20,15 +20,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Clicking a calendar checkbox itself did not toggle its visible state.
 
 ## Root cause
 
-_not recorded_
+A label root forwarded the control's click to the hidden input after the control had already toggled, reversing the first toggle.
 
 ## Fix
 
-Rendering the `Checkbox` root as a `<label>` made `Checkbox.Control` toggle twice — Kobalte's control toggles on click, then the label forwards the same click to the hidden input and toggles it back — so the calendars list only responded to clicks outside the checkbox. Wrapping the row content in `Checkbox.Label` instead keeps the whole row clickable and leaves the control with a single toggle. Same fix applied to the mobile calendar drawer and the theme token editor, which had the same shape.
+Use `Checkbox.Label` around row content with a regular checkbox root in `CalendarSettingsDropdown.tsx` and the theme token editor. Row clicks still work and the control toggles once.
 
 ## How it was found
 
@@ -36,10 +36,8 @@ _not recorded_
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `apps/web/src/features/calendar/components/SourceControls.test.tsx`
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

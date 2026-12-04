@@ -12,7 +12,7 @@ paths:
   - "docs/agent-guide/tasks.md"
   - "docs/design/date-property-queries.md"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(tasks): restore urgent-first priority groups
@@ -21,17 +21,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Task priority groups could appear in low-to-high order.
 
 ## Root cause
 
-Priority groups started following the stored low-to-high option order after generic property sorting was introduced. Group presentation must remain highest-priority first, independently of the selected item sort.
+The shared grouped comparator used the stored order of generic property options for the system Priority property.
 
 ## Fix
 
-- Reuse the board's canonical priority sequence in the shared REST/GraphQL group comparator, with the unset group last.
-- Preserve item-sort direction and stored ordering for Status and custom properties.
-- Add regression coverage for server ordering and absent option metadata, and document the presentation rule.
+`grouped/api.ts` uses the board's canonical sequence for Priority groups and puts the unset group last. The comparator preserves the other property orders and item sorting.
 
 ## How it was found
 
@@ -39,10 +37,8 @@ _not recorded_
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `apps/web/src/lib/queries/soup/grouped/api.test.ts`
+`apps/web/src/lib/queries/soup/grouped/api.test.ts` covers Priority order with and without option metadata.
 
 ## Prior art
 
-_not recorded_
+None found.

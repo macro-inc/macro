@@ -20,7 +20,7 @@ paths:
   - "js/app/packages/core/component/AI/component/AIChatEmptyState.tsx"
   - "js/app/packages/core/component/Message.tsx"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix[channels]: message shift at small widths
@@ -29,19 +29,20 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Channel messages and the composer could shift out of alignment in narrow panes.
 
 ## Root cause
 
-_not recorded_
+`macro-message-width` bundled responsive margins with width. Some consumers also applied
+their own spacing, and viewport and container breakpoints switched layouts at different
+widths.
 
 ## Fix
 
-I ended up separating out the margins from `macro-message-width` into `macro-message-padding` and `macro-message-margin`. This is a little hacky but allows correct spacing in styling contexts where we were relying on other padding/margins on that element. 
-
-Additionally found that in tailwind `sm:` and `@sm:` have different breakpoints. `@sm:` is 384 px, if you're trying to find a container-query equivalent for `sm:` you want `@min-[40rem]:`. Corrected that across the code-base.
-
-Also fixed the issues with timestamp hover.
+`js/app/packages/app/index.css` separates width, margin, and padding utilities. Channel
+components select the spacing appropriate to their wrapper and use a 40-rem container
+breakpoint for responsive layout. The message rendering changes also address timestamp
+hover.
 
 ## How it was found
 
@@ -49,8 +50,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

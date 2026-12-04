@@ -14,7 +14,7 @@ paths:
   - "apps/web/src/lib/core/component/LexicalMarkdown/component/menu/MentionsMenu/utils/mention-ranking.ts"
   - "docs/agent-guide/navigation.md"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(mentions): rank matching names before recent people
@@ -23,20 +23,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+A recent scattered-letter match could appear before a literal person match in scoped mentions and then be pinned on mobile.
 
 ## Root cause
 
-Scoped mention lists gave scattered-letter matches the same match score as literal names, allowing recent interactions to put the wrong people first. The phone menu then pinned those results.
+Scoped people gave the matches equivalent relevance before recency and mobile pinning.
 
 ## Fix
 
-- Apply the shared exact full-name/first-name, prefix, literal and subsequence tiers to scoped people before recency and phone pinning.
-- Preserve exact first-name priority in mixed phone results below the pinned rows.
-- Use display names for relevance while retaining email matching, native directory order and existing source scopes.
-- Cover stale and missing interaction history, plus desktop keyboard and phone tap selection beside CRM results; document the ordering.
-
-[Desktop screenshot](https://gab-dev.tail90e751.ts.net/mention-name-ranking/desktop.png) · [Phone screenshot](https://gab-dev.tail90e751.ts.net/mention-name-ranking/phone.png) — synthetic composer data.
+`useUsersMention.ts` uses shared name tiers for scoped people, and `mention-ranking.ts` marks person items for that ranking in mixed results. Recency breaks ties within the relevance tiers.
 
 ## How it was found
 
@@ -44,12 +39,8 @@ _not recorded_
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `apps/web/src/features/channel/Input/browser-test/mention-ranking.tsx`
-- `apps/web/src/features/channel/Input/browser-test/people-ranking.browser.e2e.ts`
-- `apps/web/src/lib/core/component/LexicalMarkdown/component/menu/MentionsMenu/hooks/useUsersMention.test.ts`
+`useUsersMention.test.ts` and `features/channel/Input/browser-test/people-ranking.browser.e2e.ts` cover ordering and selection.
 
 ## Prior art
 
-_not recorded_
+None found.

@@ -11,7 +11,7 @@ paths:
   - "crates/email/src/outbound/email_pg_repo/test/thread.rs"
   - "crates/email/src/outbound/email_pg_repo/thread.rs"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(email): order thread messages null-safe so previews resolve the subject
@@ -20,15 +20,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+An email mention could show No Subject even when opening the thread showed its subject.
 
 ## Root cause
 
-_not recorded_
+`messages_by_thread_id_paginated` sorted by nullable `internal_date_ts DESC` without a tiebreaker. A dateless row sorted first and could supply the single-message preview.
 
 ## Fix
 
-Email mention previews re-resolve the subject via `getThread(limit:1)` and read `messages[0].subject`, but `messages_by_thread_id_paginated` ordered by a bare `internal_date_ts DESC` (NULLS FIRST, no tiebreaker), so a NULL-date message floated to the page head and a single-row fetch landed on it — rendering "No Subject" while opening the thread showed the real one. Reorders by `COALESCE(internal_date_ts, sent_at, created_at) DESC, id DESC` (matching `latest_content_message_rows`) so the page head is deterministic and null-safe.
+In `email_pg_repo/thread.rs`, sort by the first available internal, sent, or created timestamp, then by ID, both descending. The preview reads the deterministic first row.
 
 ## How it was found
 
@@ -36,8 +36,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+Added a dateless and subjectless fixture in `email/fixtures/email_thread.sql` and a limit-one regression in `email_pg_repo/test/thread.rs`.
 
 ## Prior art
 
-_not recorded_
+None found.

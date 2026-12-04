@@ -10,7 +10,7 @@ paths:
   - "js/app/packages/core/component/AI/component/McpSetupCards.tsx"
   - "js/app/packages/design/empty-state-ai.svg"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(style): Update email disconnected and AI empty state
@@ -27,10 +27,7 @@ _not recorded_
 
 ## Fix
 
-- Remove banner from email disconnected page, empty state now handles that
-- Add graphic to AI empty state
-- Add + New Agent button to AI empty state
-- Default MCP config drawers to closed state
+`empty-states.tsx` adds an illustration and New Agent action to the AI empty state. The disconnected email view uses its empty state for guidance, and the MCP setup drawers start closed.
 
 ## How it was found
 
@@ -38,8 +35,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

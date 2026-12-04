@@ -11,7 +11,7 @@ paths:
   - "apps/web/src/components/icon/system/regular/plug.svg"
   - "apps/web/src/components/icon/system/regular/plugs.svg"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(ui): redraw the connector plug to match its dock neighbors
@@ -20,16 +20,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+The connector plug glyph looked narrower and lighter than neighboring navigation icons.
 
 ## Root cause
 
-The External (connectors) plug in the desktop rail and the mobile views sheet was 11 units wide, narrower and lighter than the bell, calendar, chat and folder glyphs next to it, so it read as a stray mark rather than "connectors".
+The plug drawing occupied 11 units of width in the navigation icon family.
 
 ## Fix
 
-- Redraw `plug`, its active `plug-fill` and the shared `plugs` drawing: two prongs over a 13-unit rounded body with restrained top radii and a short cord, filling the family's 18-unit optical area at the same 2-unit stroke. The active variant keeps the outline's silhouette and center.
-- Document the geometry in the icon system README.
+Redraw `plug.svg`, `plug-fill.svg`, and `plugs.svg` to share a larger centered silhouette. Document the geometry in the icon system README.
 
 ## How it was found
 
@@ -37,8 +36,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

@@ -11,7 +11,7 @@ paths:
   - "infra/packages/utils/tsconfig.json"
   - "infra/stacks/web-app/index.ts"
 severity: internal
-source: backfilled
+source: enriched
 ---
 
 # fix(iac): deny deployment if localPath does not contain files
@@ -20,15 +20,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+A web app deployment could proceed with missing or empty local build output.
 
 ## Root cause
 
-_not recorded_
+`infra/stacks/web-app/index.ts` did not verify that `localPath` contained build artifacts before deployment.
 
 ## Fix
 
-_not recorded_
+Add `hasItems` in `infra/packages/utils/src/index.ts` to check whether a path exists and contains entries. Throw before web app deployment when the output check fails.
 
 ## How it was found
 
@@ -36,8 +36,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+`infra/stacks/web-app/index.ts` requires a nonempty output directory before deploying.
 
 ## Prior art
 
-_not recorded_
+- [#3180](https://github.com/macro-inc/macro/pull/3180): Addressed the web app archive deployment that uses this output.

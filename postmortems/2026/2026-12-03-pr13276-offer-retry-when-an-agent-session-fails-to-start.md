@@ -14,7 +14,7 @@ paths:
   - "apps/web/src/features/block-agent/context/pending-session.ts"
   - "apps/web/src/features/block-agent/context/resolve-session-id.ts"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(desktop): offer Retry when an agent session fails to start
@@ -23,25 +23,24 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Sending a Home prompt without an API connection could open an agent startup error page with no Retry action.
 
 ## Root cause
 
-Fixes Desktop Factory issue df-66: Sending a Home prompt while the API is unreachable opens a dead-end 'Unable to start this agent' page with no Retry
+The pending session create did not expose a way to rerun the operation after failure.
 
 ## Fix
 
-A failed session create left the session page with only the error, since nothing could run the create again. The pending session can now re-run its create with the same id and first prompt, and both session pages show Retry while the create itself is what failed.
+The pending session can retry creation with the same ID and first prompt. `AgentSessionPane.tsx` and the agent block display Retry when the startup create failed.
 
 ## How it was found
 
-_not recorded_
+A native desktop run with a disconnected fixture reproduced the startup dead end.
 
 ## Prevention
 
-- **Run after the fix (passes):** `/home/eric/state/factories/desktop-factory/log/fixes/df-66/evidence/after-native.out`: the same page shows Retry, and clicking it sends `POST /agent-harness/agent-sessions` again (it fails again because the API is still offline); `/home/eric/state/factories/desktop-factory/log/fixes/df-66/evidence/after-unit.log`: 20/20 pass, including a retry that creates the same session with the same first prompt and opens it, and no Retry once the session exists and only its first prompt failed
-- **Checks:** `just check`, `bun run type-check`, `bun run test src/features/block-agent src/features/agents-view` (885 passed)
+`apps/web/src/features/block-agent/context/pending-session.test.tsx` checks retry after a failed create.
 
 ## Prior art
 
-_not recorded_
+None found.

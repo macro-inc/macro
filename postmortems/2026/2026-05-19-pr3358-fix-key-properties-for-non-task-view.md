@@ -7,7 +7,7 @@ crates: []
 paths:
   - "js/app/packages/entity/src/extractors-property/entity-key-properties.tsx"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(soup): fix key properties for non task view
@@ -24,7 +24,7 @@ _not recorded_
 
 ## Fix
 
-_not recorded_
+`entity-key-properties.tsx` updates rendering to use the shared `Property` component. It checks whether values are present and distinguishes user entity properties when rendering key properties.
 
 ## How it was found
 
@@ -32,8 +32,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

@@ -18,7 +18,7 @@ paths:
   - "crates/macro_db_client/migrations/20261118010438_calendar_projection_team_ooo_hint.sql"
   - "docs/design/calendar-team-sharing.md"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(calendar): stop Outlook sync blanking teammates' out-of-office rows
@@ -27,38 +27,24 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Outlook sync could repeatedly blank teammates' out-of-office overlays and show sidebar loading placeholders.
 
 ## Root cause
 
-A calendar refresh that says teammates' out-of-office rows may have changed (`team_ooo_changed: true`) makes every open calendar drop those rows from the grid and show loading placeholders in the "Team out of office" sidebar list until the refetch lands. Since #9349, Google sync raises the hint only when a change touches an out-of-office source. Outlook still raised it for everything:
-
-- The projection relay sends one refresh per committed Outlook event revision, always with `true`.
-- Every account discovery (every five minutes per account) sent one with `true` too, even when nothing changed.
-
-A first import writes one revision per event, and since #11155 eight claim loops run at once, so teammates' overlays switched between placeholders and data several times a second. On the dev environment, turning one Outlook calendar off and on sent 126 `true` refreshes in under a minute, one per deleted and re-created event, and the discoveries afterwards kept sending one every few minutes.
+The Outlook projection relay and account discovery always sent the team out-of-office refresh hint, even when an event was unrelated or discovery changed nothing.
 
 ## Fix
 
-```
-change to an Outlook calendar_events row (sync, Macro edit, disable, inbox removal)
-  └─ trigger calendar_outlook_projection_changed
-       └─ calendar_projection_outbox, one row per event
-            team_ooo_changed = old event_type = 'out_of_office'
-                            OR new event_type = 'out_of_office'
-                            OR the hint the waiting revision already carries
-  └─ CalendarProjectionRelay
-       └─ calendar_changed(owner, link, row.team_ooo_changed)
-```
+The projection outbox records the hint when an event becomes or was out of office and preserves it across pending revisions. Outlook discovery refreshes only on calendar changes and scopes the hint to relevant changes.
 
 ## How it was found
 
-_not recorded_
+A dev calendar reimport reproduced rapid switching between overlay data and placeholders.
 
 ## Prevention
 
-_not recorded_
+`crates/calendar_events/src/outbound/pg/test/outlook.rs` and `crates/email_api_client/src/outbound/outlook/calendar/test/sync.rs` cover event and discovery changes.
 
 ## Prior art
 
-_not recorded_
+- [#9349](https://github.com/macro-inc/macro/pull/9349): scoped the equivalent refresh hint for Google sync.

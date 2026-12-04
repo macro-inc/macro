@@ -14,7 +14,7 @@ paths:
   - "crates/macro_db_client/migrations/20261026191007_outlook_organizers_hold_their_meetings.sql"
   - "docs/agent-guide/calendar.md"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(calendar): store an Outlook organizer as holding their meeting
@@ -23,21 +23,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+An Outlook meeting could show its own organizer as unanswered, including immediately after creation.
 
 ## Root cause
 
-_not recorded_
+The Outlook normalizer mapped the organizer's unanswered response from Graph to `needs_action` even when the organizer held the meeting.
 
 ## Fix
 
-- **Normalization (`email_api_client` `outlook/calendar/normalize.rs`).** An organizer row Graph reports as unanswered (`"none"`, `"notResponded"` or missing) is stored as accepted. This is also what the normalizer already does when it adds an organizer Graph left off the list. Explicit answers and every other attendee keep their mapping.
-- **Repair (`20261026191007_outlook_organizers_hold_their_meetings.sql`).** Graph's delta on the primary calendar resends only events that changed, so already-stored events would keep the old status until they next change. The migration rewrites the organizer's `needs_action` rows to `accepted` in three places:
-  - the series attendees of Outlook entities;
-  - their occurrences' attendees;
-  - every Outlook copy's stored projection (`normalized_payload`), which change detection and restores replay.
-
-  It logs one change-log upsert per event, so calendar caches refetch it. It follows the `DO` pattern of `20261024085050_delete_orphaned_calendar_event_grants.sql`: one read, then a commit per event. Each commit locks what a calendar write to that event locks, its rows and then its inbox's change counter last, so it adds no new deadlock pattern. A rerun finds nothing left to fix. The selection also catches an Outlook copy whose stored projection still holds the old status after its entity was fixed. Dev has 26 such events, all in one inbox.
+`outlook/calendar/normalize.rs` treats an unanswered organizer as accepted and preserves explicit responses. `20261026191007_outlook_organizers_hold_their_meetings.sql` repairs stored organizer rows.
 
 ## How it was found
 
@@ -45,8 +39,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+`email_api_client/src/outbound/outlook/calendar/test.rs` covers a newly created meeting, and `calendar_events/src/outbound/pg/test/outlook.rs` covers the stored data repair.
 
 ## Prior art
 
-_not recorded_
+None found.

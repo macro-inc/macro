@@ -96,7 +96,7 @@ paths:
   - "apps/web/src/lib/queries/team/teams.ts"
   - "apps/web/src/lib/queries/user-api-keys/user-api-keys.ts"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix: query memory leaks
@@ -105,15 +105,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Scrolling large channels could cause excessive browser memory growth as unmounted UI stayed alive.
 
 ## Root cause
 
-_not recorded_
+Cached query callbacks created in component scope could retain reactive accessors, Solid owners, and detached DOM through their closure environments.
 
 ## Fix
 
-Cached query callbacks were keeping unmounted UI alive, causing excessive memory growth while scrolling large channels. We separated those callbacks from component state so the UI can be garbage-collected while query data remains cached.
+The web query code moves cached callbacks into module-scope query factories that accept resolved IDs and plain data. Reactive inputs are resolved in the observer's options accessor so the cache retains data without retaining the unmounted UI.
 
 ## How it was found
 
@@ -121,13 +121,8 @@ _not recorded_
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `apps/web/src/features/block-pr/views/PrDetail.test.ts`
-- `apps/web/src/features/next-soup/soup-view/soup-view-context.mount.test.tsx`
-- `apps/web/src/lib/queries/soup/items.transport-refetch.test.ts`
-- `apps/web/src/lib/queries/storage/github-pull-requests.test.ts`
+`apps/web/src/features/next-soup/soup-view/soup-view-context.mount.test.tsx` adds mount coverage. `apps/web/src/lib/queries/storage/github-pull-requests.test.ts` and `soup/items.transport-refetch.test.ts` update query behavior checks.
 
 ## Prior art
 
-_not recorded_
+None found.

@@ -8,7 +8,7 @@ paths:
   - "js/app/packages/block-channel/component/Message/MessageContainer.tsx"
   - "js/app/packages/block-channel/component/MessageList/MessageList.tsx"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix: thread scrolling behavior
@@ -25,7 +25,7 @@ _not recorded_
 
 ## Fix
 
-_not recorded_
+Use nearest alignment for the thread scroll in `MessageContainer.tsx`. Scroll directly to offset zero in `MessageList.tsx` to reach the bottom of the reversed list.
 
 ## How it was found
 
@@ -33,8 +33,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+- [#691](https://github.com/macro-inc/macro/pull/691): It addressed scroll position jumps in the channel message list.

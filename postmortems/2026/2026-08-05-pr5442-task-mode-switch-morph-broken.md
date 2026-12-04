@@ -11,7 +11,7 @@ paths:
   - "apps/web/src/features/channel/Input/TaskModeChannelInput.tsx"
   - "apps/web/src/features/channel/Input/tests/task-mode.test.tsx"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(channel): task mode switch morph broken
@@ -20,15 +20,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Switching a channel input into task mode broke the transition animation.
 
 ## Root cause
 
-_not recorded_
+The task composer was lazy-loaded inside `ChannelInput.tsx`, so the mode change could occur before that composer was ready.
 
 ## Fix
 
-Broken temporarily by #5433 because of the lazy load
+Give the full channel its own `TaskModeChannelInput.tsx` wrapper to manage task loading and mode state. Keep the base input message-only and use the wrapper in `Channel.tsx`.
 
 ## How it was found
 
@@ -36,10 +36,8 @@ _not recorded_
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `apps/web/src/features/channel/Input/tests/task-mode.test.tsx`
+`apps/web/src/features/channel/Input/tests/task-mode.test.tsx` covers the message-only base and task toggle at the normal input width.
 
 ## Prior art
 
-_not recorded_
+- [#5433](https://github.com/macro-inc/macro/pull/5433): Introduced the lazy loading associated with the regression.

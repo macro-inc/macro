@@ -7,7 +7,7 @@ crates: []
 paths:
   - "js/app/packages/app/component/Layout.tsx"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix[mobile]: hide dock when not authed
@@ -16,15 +16,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+The mobile dock could appear on sign-in routes or while signed out.
 
 ## Root cause
 
-_not recorded_
+The mobile dock guard in `Layout.tsx` checked device mode and virtual keyboard visibility only.
 
 ## Fix
 
-_not recorded_
+The dock guard also requires an authenticated user. It excludes routes listed in `AUTH_URLS`.
 
 ## How it was found
 
@@ -32,8 +32,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

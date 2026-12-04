@@ -11,7 +11,7 @@ paths:
   - "js/app/packages/core/constant/SettingsState.tsx"
   - "js/app/packages/core/constant/settingsPath.ts"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(settings): fix hotkey nav and cmd k from settings
@@ -20,15 +20,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Sidebar navigation shortcuts and Cmd+K did not work from Settings.
 
 ## Root cause
 
-_not recorded_
+The navigation shortcuts were bound through the sidebar, and split actions had no route transition out of Settings.
 
 ## Fix
 
-_not recorded_
+`Layout.tsx` mounts `GoToHotkeys` at layout scope. `useSplitLayout` handles the Settings route using shared `settingsPath.ts` helpers and the default route.
 
 ## How it was found
 
@@ -36,8 +36,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

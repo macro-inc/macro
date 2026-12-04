@@ -8,7 +8,7 @@ paths:
   - "js/app/packages/app/component/next-soup/soup-view/filters-bar/filter-controls.tsx"
   - "js/app/packages/app/component/next-soup/soup-view/filters-bar/filter-primitives.tsx"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(soup): virtualize combobox filter list
@@ -21,11 +21,11 @@ _not recorded_
 
 ## Root cause
 
-_not recorded_
+`FilterCombobox` in `filter-primitives.tsx` rendered option lists without virtualization.
 
 ## Fix
 
-_not recorded_
+Add a virtualized rendering path using `virtua` and enable it for Assignee, Folder, and From Sender in `filter-controls.tsx`. The virtualizer mounts only a window of options.
 
 ## How it was found
 
@@ -33,8 +33,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

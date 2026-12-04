@@ -11,7 +11,7 @@ paths:
   - "js/app/packages/core/component/GeneralizedPopup/Popup.tsx"
   - "js/app/packages/macro-entity/src/components/EntityWithEverything.tsx"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(md): fix md menu close on submenu, fix(soup): fix no focus events for checkbox clicks
@@ -20,15 +20,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+The Markdown formatting popup closed when focus moved into a submenu. Clicking a Soup checkbox interfered with row focus handling.
 
 ## Root cause
 
-_not recorded_
+`MarkdownPopup.tsx` hid the popup on editor focus-out regardless of destination. `EntityWithEverything.tsx` attached navigation handlers without checking the event target.
 
 ## Fix
 
-_not recorded_
+`MarkdownPopup.tsx` now checks whether the new focus target is inside the menu and closes the popup on `NODE_TRANSFORM`. `EntityWithEverything.tsx` checks for a descendant marked `data-blocks-navigation` before running the row click handlers.
 
 ## How it was found
 
@@ -36,8 +36,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+- [#74](https://github.com/macro-inc/macro/pull/74): Adjusted mouse-down handling in Soup to preserve focus.

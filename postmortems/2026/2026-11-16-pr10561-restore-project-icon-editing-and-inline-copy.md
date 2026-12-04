@@ -108,7 +108,7 @@ paths:
   - "apps/web/src/lib/core/component/DocumentPreview.tsx"
 paths_total: 118
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(menus): restore project icon editing and inline copy feedback
@@ -117,36 +117,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Editable task-project header icons navigated away instead of opening appearance editing, and copying from a menu dismissed it.
 
 ## Root cause
 
-Task-project header icons navigated instead of opening appearance editing.
-Action menus used inconsistent icons and dismissed after copying, moving
-confirmation away from the action. Appearance and tag actions also handed
-off to separate popovers rather than keeping their menu context.
+Breadcrumb icons shared the navigation affordance, and menu copy actions lacked shared inline feedback state.
 
 ## Fix
 
-- Separate editable project-header icons from breadcrumb navigation while
-  preserving read-only and flag-disabled navigation.
-- Use the same action glyphs across header, context, preview, and mobile
-  menus; document canonical icons and keep mute-duration choices text-only.
-- Share debounced copy state across buttons, dropdowns, context menus, and
-  mobile action sheets. Transition explicit icons to a plain green check
-  without success toasts or duplicate icons.
-- Embed the existing appearance and tag pickers in desktop submenus; keep
-  header appearance popovers and mobile sheets.
-- Use a picker-shaped skeleton while the icon submenu loads instead of the
-  branded logo loader.
-- Keep tag checkbox toggles open for multiple selections, while desktop row
-  picks save and close. Add Back navigation through tag creation without
-  losing the draft or keyboard selection.
-- Preserve picker state during optimistic updates, keyboard navigation,
-  failed-write handling, and tag editing after parent-menu dismissal.
-- Remove the redundant document Add icon pill while retaining header and
-  menu editing.
-- Update interaction guidance and regression coverage.
+Editable task-project icons open appearance editing while breadcrumbs handle navigation. Shared copy controls show inline confirmation, and desktop menus embed appearance and tag pickers.
 
 ## How it was found
 
@@ -154,22 +133,8 @@ _not recorded_
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `apps/web/src/components/ui/components/CopyButton.test.tsx`
-- `apps/web/src/components/ui/components/CopyMenuItem.test.tsx`
-- `apps/web/src/components/ui/components/Dropdown.test.tsx`
-- `apps/web/src/features/block-database/views/database-page-actions.test.tsx`
-- `apps/web/src/features/entity-appearance/components/appearance-picker.test.ts`
-- `apps/web/src/features/next-soup/actions/make-copy-branch-name-action.test.ts`
-- `apps/web/src/features/next-soup/actions/make-copy-link-action.test.ts`
-- `apps/web/src/features/projects/components/project-row-menu.test.tsx`
-- `apps/web/src/features/projects/projects.test.tsx`
-- `apps/web/src/features/projects/views/projects-collection.test.tsx`
-- `apps/web/src/features/property/tags/EntityTagSubmenu.test.tsx`
-- `apps/web/src/features/routines/routine-detail.test.tsx`
-- `apps/web/src/features/soup/SoupEntityActionsMenu.test.tsx`
+`CopyButton.test.tsx`, `CopyMenuItem.test.tsx`, `appearance-picker.test.ts`, and `EntityTagSubmenu.test.tsx` cover the changed controls.
 
 ## Prior art
 
-_not recorded_
+None found.

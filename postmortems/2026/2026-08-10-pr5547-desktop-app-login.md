@@ -8,7 +8,7 @@ crates:
 paths:
   - "services/authentication_service/src/api/login/sso.rs"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix desktop app login
@@ -17,15 +17,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Desktop SSO rejected the return target for the welcome screen.
 
 ## Root cause
 
-_not recorded_
+The custom-scheme branch in `authentication_service/src/api/login/sso.rs` allowed only the login host.
 
 ## Fix
 
-The frontend now uses /welcome as the original_url which is not allowed by the existing login handler. This fixes the gap
+The allowlist accepts the `welcome` host alongside `login`. The desktop frontend's new target passes the check.
 
 ## How it was found
 
@@ -33,8 +33,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+- [#5108](https://github.com/macro-inc/macro/pull/5108): Introduced the return-URL allowlist being updated.

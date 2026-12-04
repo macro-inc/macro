@@ -13,7 +13,7 @@ paths:
   - "apps/web/src/features/channel/Thread/types.ts"
   - "apps/web/src/lib/core/util/debounce.ts"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(channel): restore thread reply fetch debounce
@@ -22,17 +22,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Briefly mounted virtual thread rows could trigger immediate reply requests.
 
 ## Root cause
 
-[PR #3305](https://github.com/macro-inc/macro/pull/3305) unintentionally removed the existing reply-fetch debounce while optimizing in-channel search. That allowed transiently mounted virtualized threads to enable reply queries immediately. Normal expansion and non-search deep-link navigation are now debounced; Cmd+F retains immediate targeted-reply navigation.
+`ChannelThread.tsx` enabled reply queries immediately for expanded threads, targeted replies, or threads over the visible-reply limit.
 
 ## Fix
 
-- Restore a 300 ms cold-start debounce before channel thread reply queries become enabled.
-- Keep the immediate path only for the currently targeted reply while the channel Cmd+F find bar is open.
-- Cancel pending debounce timers when transiently mounted threads unmount.
+`create-thread-replies-fetch-gate.ts` delays normal cold-start requests by 300 ms and keeps immediate fetching for the currently targeted reply while Find is open. `apps/web/src/lib/core/util/debounce.ts` cancels the pending gate timer on cleanup.
 
 ## How it was found
 
@@ -40,9 +38,8 @@ _not recorded_
 
 ## Prevention
 
-- `bunx vitest run src/features/channel/Thread/tests` — 27 tests passed
-- `bun run check` — type-check and Biome passed
+`apps/web/src/features/channel/Thread/tests/create-thread-replies-fetch-gate.test.ts` covers delayed enabling, the targeted Find exception, and cleanup when transient rows unmount.
 
 ## Prior art
 
-_not recorded_
+- [#3305](https://github.com/macro-inc/macro/pull/3305): Removed the original debounce during in-channel search work.

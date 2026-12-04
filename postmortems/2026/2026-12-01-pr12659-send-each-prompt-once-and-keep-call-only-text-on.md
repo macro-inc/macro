@@ -27,7 +27,7 @@ paths:
   - "packages/teammate/behavior/prompt/test/prompts.test.ts"
   - "packages/teammate/index.ts"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(teammate): send each prompt once and keep call-only text on calls
@@ -36,35 +36,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+A reply could send the same conversation to the model twice, and call-only instructions appeared in unrelated wakes.
 
 ## Root cause
 
-The prompt map (`packages/teammate/PROMPTS.md`, part 2) listed wording fixes
-to make once the package stack landed: a reply's messages reached the model
-twice, a call that hadn't learned who it is got no "you are new" text but did
-get the repository's developer guide, call-only tools sat in every wake's
-charter, the tool-name rule was written twice, and every heartbeat tick
-carried repository recipes whether or not that section was present.
+The prompt builder attached the event payload even when it was already in the request, and shared charter sections were not gated by the event type.
 
 ## Fix
 
-- A request that already shows its event's data (a reply's conversation)
-  gets only the event's name, not the payload again (`shownInRequest` on the
-  Claude brain).
-- Calls: an agent with no identity gets the unknown-identity text; the call
-  brain runs with no setting sources, like a wake, so the repository's
-  `CLAUDE.md` stays out; its charter is headed "Your charter".
-- The charter's Calls section keeps what a wake needs; on-call manner moves to
-  the call rules, which only calls get.
-- The reply request points at the charter's "Talking in Macro" for the
-  tool-name rule instead of restating it.
-- The heartbeat adds its repository recipes only when the snapshot has a
-  repository section.
-
-Every wording change shows as a snapshot diff. Left for later, and why, is in
-`PROMPTS.md`. The package version is unchanged: a bump changes the root lock
-and with it the node_modules hashes, so it goes with the next release.
+Use `shownInRequest` to avoid repeating the payload. Scope call-only text and tools to call wakes and include repository recipes only where needed.
 
 ## How it was found
 
@@ -72,13 +52,8 @@ _not recorded_
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `packages/teammate/behavior/agent/test/claude.test.ts`
-- `packages/teammate/behavior/capabilities/calls/test/brain.test.ts`
-- `packages/teammate/behavior/capabilities/heartbeat/test/tick.test.ts`
-- `packages/teammate/behavior/prompt/test/prompts.test.ts`
+Updated teammate prompt snapshots and cases in `behavior/prompt/test/prompts.test.ts`, `capabilities/calls/test/brain.test.ts`, and `capabilities/heartbeat/test/tick.test.ts`.
 
 ## Prior art
 
-_not recorded_
+None found.

@@ -15,7 +15,7 @@ paths:
   - "docs/AGENT_GUIDE/ai-chat.md"
   - "docs/AI_QUOTA_ENFORCEMENT.md"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(ai_usage): stop charging users for chat_rename
@@ -24,23 +24,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Automatic chat and agent-session naming consumed users' AI allowance, credits, or overage.
 
 ## Root cause
 
-_not recorded_
+`is_billable_feature` in `crates/ai_usage/src/domain/counting.rs` classified `ChatRename` as billable.
 
 ## Fix
 
-Automatic chat and agent-session naming (`AiFeature::ChatRename`) was classified as a billable AI feature, so every new chat's title generation consumed the user's AI allowance, prepaid credits, or overage. This moves `ChatRename` into `NON_BILLABLE_AI_FEATURES` in the `ai_usage` crate.
-
-Because `ai_billing` reads that single policy, the change covers every path:
-
-- `AiUsageEnforcement::should_count` now returns `false`, so the usage row is recorded for analytics but `count_usage` stays `false`.
-- `BillingAdmissionService::admit` short-circuits before any billing I/O, so naming is never blocked by quota.
-- `accounting_route` routes it as `ExemptFeature`, and `FundingService::authorize` refuses to fund it, matching Memory, AiProjection, CallSummary, and Dictation.
-
-The admission calls in the DCS chat renamer and the agent-session name generator are left in place; they now return immediately like the other exempt features.
+The shared policy adds `ChatRename` to `NON_BILLABLE_AI_FEATURES`. Usage is still recorded for analytics, while admission and funding treat naming as exempt.
 
 ## How it was found
 
@@ -48,11 +40,8 @@ _not recorded_
 
 ## Prevention
 
-- `cargo test -p ai_usage -p ai_billing --no-fail-fast` with a live `DATABASE_URL`: 64 and 235 tests pass.
-- `cargo test -p macro_db_client history::upsert_history`: 3 tests pass.
-- `cargo fmt --check` and the ast-grep rules from `just check` pass on the changed files. The full `just check` recipe hit an unrelated rustup component download error on this machine, so its steps were rerun by hand.
-- No browser verification: the change is backend policy only, with no UI or API shape change.
+`crates/ai_usage/src/domain/counting/test.rs` checks the exempt classification, and `crates/ai_billing/src/domain/admission/test.rs` switches its billable example to Automation.
 
 ## Prior art
 
-_not recorded_
+- [#6997](https://github.com/macro-inc/macro/pull/6997): Earlier exclusion of free features through the shared AI billing policy.

@@ -9,7 +9,7 @@ paths:
   - "apps/web/src/features/setup/flow/EmailStep.tsx"
   - "apps/web/src/features/setup/flow/OnboardingFlow.tsx"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(onboarding): limit to two emails, handle overflow on connect summary
@@ -18,16 +18,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Onboarding offered more than the two email connections supported by the base plan, and the connection summary could overflow.
 
 ## Root cause
 
-_not recorded_
+`EmailStep.tsx` kept offering another slot for any nonempty link list. `OnboardingFlow.tsx` put scrolling on the outer shell around vertically centered content.
 
 ## Fix
 
-- limit connected emails in onboarding to two, since only two are allowed on the base plan
-- fix overflow on connection summary step
+`EmailStep` stops offering slots at two connected accounts. `FlowContent` confines vertical scrolling to the inner step layout so overflowing summary content can be reached.
 
 ## How it was found
 
@@ -35,8 +34,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

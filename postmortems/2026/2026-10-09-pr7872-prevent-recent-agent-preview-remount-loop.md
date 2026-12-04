@@ -10,7 +10,7 @@ paths:
   - "apps/web/src/lib/core/component/LexicalMarkdown/component/core/StaticMarkdown.tsx"
   - "docs/AGENT_GUIDE/channels.md"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(channels): prevent Recent agent preview remount loop
@@ -19,33 +19,24 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Chats → Recent could freeze when a latest-message preview contained an agent-session mention.
 
 ## Root cause
 
-_not recorded_
+`StaticMarkdown.tsx` called `AgentSessionMentionDecorator` directly, making synchronous query reads dependencies of the enclosing render effect. Preview updates repeatedly remounted the mention and reacquired the query.
 
 ## Fix
 
-Opening Chats → Recent can freeze the main thread when a latest-message preview contains an agent-session mention. The static renderer calls the mention component directly, allowing synchronous query setup reads to become dependencies of its enclosing render effect. Live preview results then repeatedly dispose and recreate the mention and reacquire the same batch without yielding.
-
-Render the mention through JSX so Solid establishes its normal component boundary. Preview titles still update, while the component and its query remain mounted. Add a regression test for DOM identity and mount count across a preview update, plus visible-browser verification steps in the channels guide.
-
-Validation:
-- The new regression test failed before the fix and passes afterward; all 4 StaticMarkdown tests pass.
-- `just check` passes (one pre-existing oxlint warning in unchanged code).
-- Verified in visible Chrome against dev using a local response override of the compiled fix: Recent loads, the preview title resolves, scrolling down and back works, and All → Recent remains responsive. This verification did not deploy a change.
+The static renderer creates the decorator through JSX, giving it its own Solid component boundary. Titles can then change without remounting the mention.
 
 ## How it was found
 
-_not recorded_
+A new regression test reproduced the remount before the fix.
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `apps/web/src/lib/core/component/LexicalMarkdown/component/core/StaticMarkdown.test.tsx`
+`apps/web/src/lib/core/component/LexicalMarkdown/component/core/StaticMarkdown.test.tsx` checks DOM identity and mount count after a preview update.
 
 ## Prior art
 
-_not recorded_
+None found.

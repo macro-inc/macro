@@ -15,7 +15,7 @@ paths:
   - "js/app/packages/core/mobile/safeAreaInsets.ts"
   - "js/app/packages/core/mobile/virtualKeyboard.ts"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix: mentions menu usable on mobile
@@ -24,15 +24,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+The Markdown mentions menu could extend into the space occupied by the mobile keyboard.
 
 ## Root cause
 
-_not recorded_
+The Lexical floating menu placement did not receive the keyboard height or use it to constrain menu space.
 
 ## Fix
 
-_not recorded_
+Record keyboard heights in `useAppSquishHandlers.ts` and clear them when the keyboard hides. Update the Lexical floating directives and menus to account for iOS safe padding and available height.
 
 ## How it was found
 
@@ -40,8 +40,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+- [#1029](https://github.com/macro-inc/macro/pull/1029): Earlier work on the mobile keyboard's effect on app layout touched the same keyboard handling.

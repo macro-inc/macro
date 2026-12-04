@@ -16,7 +16,7 @@ paths:
   - "docs/agent-guide/agent-screen.md"
   - "docs/design/agent-screen.md"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(agent-screen): remove the hand-back note field
@@ -25,19 +25,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+The Hand back confirmation included an optional note field when the action only required confirmation.
 
 ## Root cause
 
-Handing an agent teammate its screen back only needs a confirmation.
+_not recorded_
 
 ## Fix
 
-- Keep the **Hand back** button, confirmation title and description, and Cancel on desktop and phone. Remove the optional note field.
-- Confirm with a null note through the existing lease-aware hand-back path. Continue to accept the existing wire format for other clients.
-- Cover confirmation by keyboard and touch, cancel and Escape without releasing the lease, and exact null-note dispatch from the current or another tab. Update the [agent screen guide](docs/agent-guide/agent-screen.md#taking-over) and design notes.
-
-The local fixture reproduced the flow in Chromium on desktop and phone in both themes. All 223 Agent Screen and localization tests passed, and the full Web check and `just check` passed.
+Remove the note input from `hand-back-dialog.tsx` on desktop and phone. Submit a null note through the existing lease-aware hand-back action.
 
 ## How it was found
 
@@ -45,12 +41,8 @@ _not recorded_
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `apps/web/src/features/agent-screen/browser-test/viewer.browser.e2e.ts`
-- `apps/web/src/features/agent-screen/browser-test/viewer.tsx`
-- `apps/web/src/features/agent-screen/views/agent-screen.test.tsx`
+Add keyboard, touch, cancel, and dispatch tests in `features/agent-screen/browser-test/viewer.browser.e2e.ts` and `views/agent-screen.test.tsx`.
 
 ## Prior art
 
-_not recorded_
+None found.

@@ -7,7 +7,7 @@ crates: []
 paths:
   - "nix/cloud-storage.nix"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(nix): add the calendar-service deploy binary package
@@ -16,24 +16,28 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+The deploy-on-push calendar-service build failed to evaluate its Nix package, which
+caused the shared migrate and deploy jobs to be skipped.
 
 ## Root cause
 
-_not recorded_
+The matrix included calendar-service without a matching Nix entry in
+`deployServiceBinaryDefinitions`.
 
 ## Fix
 
-PR #6623 added calendar-service to the Deploy-on-Push build matrix but never added the matching Nix package, so the "Build calendar-service binaries" job fails to evaluate `deploy-service-binaries-calendar-service`. Because that matrix job fails, the pipeline's migrate-db and deploy-services jobs are skipped for the whole run, so every push to main currently deploys nothing to dev for all services. This adds the missing `calendar-service` entry to `deployServiceBinaryDefinitions` in `nix/cloud-storage.nix`, in the same shape as its neighbours, which restores the derivation the CI job builds.
+`nix/cloud-storage.nix` adds the calendar-service definition with the `calendar_service`
+package and binary. The matrix can now resolve the requested build derivation.
 
 ## How it was found
 
-_not recorded_
+The calendar-service matrix job failed while evaluating
+`deploy-service-binaries-calendar-service`.
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+- [#6623](https://github.com/macro-inc/macro/pull/6623): Adds calendar-service to the deploy build matrix.

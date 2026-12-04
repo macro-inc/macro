@@ -38,7 +38,7 @@ paths:
   - "packages/sdk/generated/email/types.gen.ts"
   - "packages/sdk/specs/email.json"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(calendar): isolate per-calendar Google sync failures
@@ -47,15 +47,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+An error reading a single provider calendar could fail the entire account sync.
 
 ## Root cause
 
-_not recorded_
+The sync service propagated per-calendar read failures at the account level and classified unknown 4xx responses as terminal.
 
 ## Fix
 
-A single calendar's provider error (such as a transient Google 412) no longer fails the whole account sync: the failure is recorded on the calendar row, skipped, and retried on the next poll, and the run only fails when every synced calendar errors. Unknown 4xx reads including 412 are now classified retryable, Google's `reason` strings are kept in the error message, and a persistently failing calendar shows a warning badge in the calendar settings source list.
+Record each calendar's error and retry it on the next poll. Fail the run only when every synced calendar errors, treat unknown read 4xx responses as retryable, and expose persistent failures in `SourceControls.tsx`.
 
 ## How it was found
 
@@ -63,10 +63,8 @@ _not recorded_
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `apps/web/src/features/calendar/components/SourceControls.test.tsx`
+Update calendar service and provider tests under `crates/calendar_events/src` and the warning badge test in `apps/web/src/features/calendar/components/SourceControls.test.tsx`.
 
 ## Prior art
 
-_not recorded_
+None found.

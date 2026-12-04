@@ -7,7 +7,7 @@ crates: []
 paths:
   - "js/app/packages/block-md/component/TaskDuplicateMatches.tsx"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(tasks): soften duplicate-detection badge copy
@@ -16,24 +16,24 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+A title-similarity match displayed a definitive “Duplicate Detected” badge even for a false positive.
 
 ## Root cause
 
-_not recorded_
+The label in `TaskDuplicateMatchPill` overstated what the title-only matcher established and differed from the tooltip's wording.
 
 ## Fix
 
-The task duplicate-match pill (`TaskDuplicateMatchPill` in `TaskDuplicateMatches.tsx`) labels itself "Duplicate Detected" in confident red/failure styling. The underlying matcher works off title similarity alone and can false-positive on short or generic titles, so the label overstates its own confidence. The pill's own tooltip already says "Possible duplicate tasks" — this change aligns the visible label with that same, more accurate framing ("Possible duplicate").
+`TaskDuplicateMatches.tsx` changes the badge text to “Possible duplicate.” The label now communicates the uncertainty already conveyed by the tooltip.
 
 ## How it was found
 
-_not recorded_
+A user reported a false positive that persisted after adding distinguishing detail to the task.
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

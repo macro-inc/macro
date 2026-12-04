@@ -13,7 +13,7 @@ paths:
   - "services/document_storage_service/src/config.rs"
   - "services/document_storage_service/src/main.rs"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(calls): extend recording link expiry to six hours
@@ -22,17 +22,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Call recording playback could fail after its link expired, and the player described the failure as a media format issue.
 
 ## Root cause
 
-_not recorded_
+Recording links shared the 15-minute expiry, and `CallRecordingVideo.tsx` used a format-specific playback warning.
 
 ## Fix
 
-Give call recording links a dedicated six-hour expiry to prevent playback failures after the shared 15-minute timeout. Update the playback warning with reload guidance.
-
-Verified player tests, Chrome, TypeScript, and `just check`. Rust service tests were blocked by a local PostgreSQL missing-file error.
+The recording link path uses a dedicated six-hour expiry. `CallRecordingVideo.tsx` shows a general playback error with reload or download guidance.
 
 ## How it was found
 
@@ -40,10 +38,9 @@ _not recorded_
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `apps/web/src/features/block-call/component/CallRecording/CallRecordingVideo.test.tsx`
+`apps/web/src/features/block-call/component/CallRecording/CallRecordingVideo.test.tsx` updates the expected playback warning and recovery guidance.
 
 ## Prior art
 
-_not recorded_
+- [#4871](https://github.com/macro-inc/macro/pull/4871): Changed delivery of call recording links.
+- [#4869](https://github.com/macro-inc/macro/pull/4869): Added the recording playback view.

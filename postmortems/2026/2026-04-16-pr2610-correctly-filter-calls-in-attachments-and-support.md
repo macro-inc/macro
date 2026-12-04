@@ -9,7 +9,7 @@ paths:
   - "js/app/packages/channel/Attachments/ChannelAttachmentEntitySection.tsx"
   - "js/app/packages/channel/Attachments/attachment-utils.ts"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(call): correctly filter calls in attachments and support click on attachment to go to call record
@@ -18,15 +18,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Channel attachment results could include calls from other channels.
 
 ## Root cause
 
-_not recorded_
+`buildAttachmentEntityFilters` in `attachment-utils.ts` built filters from the attachments alone and did not constrain calls by channel.
 
 ## Fix
 
-_not recorded_
+`ChannelAttachmentEntitySection.tsx` passes the current channel ID to the builder. The filter uses `call_filters.channel_ids` to scope calls to that channel.
 
 ## How it was found
 
@@ -34,8 +34,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

@@ -7,7 +7,7 @@ crates: []
 paths:
   - "js/app/packages/notifications/notification-source.ts"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(notifications): fix reconcile in notification source
@@ -16,15 +16,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+A notification could stay visible after an optimistic removal, when it was the last one for its entity.
 
 ## Root cause
 
-_not recorded_
+In `notifications/notification-source.ts`, `createNotificationSource` reconciled groups present in the incoming map and left stored groups that had disappeared.
 
 ## Fix
 
-Fixes reconciles when a notification is optmimistically removed from the tanstack query.
+Compare the stored entity keys to the incoming keys during reconciliation. Reconcile missing groups with an empty list keyed by `NOTIFICATION_KEY` so their notifications are cleared.
 
 ## How it was found
 
@@ -32,8 +32,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

@@ -10,7 +10,7 @@ paths:
   - "crates/soup_filter_cache_adapter/src/notifications/test.rs"
   - "crates/soup_filter_cache_adapter/src/notifications/test/target_type.rs"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(soup-cache): read notification targetEntityType so backfill pages complete
@@ -19,33 +19,24 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Soup backfill pages failed as incomplete, and cached notification updates could miss their parent entity.
 
 ## Root cause
 
-#8536 changed `SoupNotificationStateFields` to select `entityType: targetEntityType`. The Soup cache adapter stores selected fields by schema name, not response alias, so cached notifications carry `targetEntityType` and no `entityType`. The adapter read only `entityType`:
-
-- `snapshot_facts` failed on every notification, so the parent projection was marked incomplete and `authoritative_projection_mutations` rejected the whole page with "SoupBackfill page contains an incomplete required cache projection". The page is never checkpointed, so clients refetch it indefinitely.
-- `association` found no parent for cached notifications, so marking a notification seen or done stopped updating the parent's notification state locally.
-
-Since the web build that shipped #8536 this error runs at roughly 1,100 per hour in production. Watch it in Datadog with:
-
-```
-service:web-app env:prod "incomplete required cache projection"
-```
+The cache stored the schema field `targetEntityType`, while snapshot and association readers expected the GraphQL alias `entityType`.
 
 ## Fix
 
-Both readers now take `targetEntityType` first and fall back to the deprecated `entityType`. `targetEntityType` is canonical: `entityType` maps types outside Soup (external chats) to `DOCUMENT`, so preferring it keeps those notifications from counting toward a document. For the partitions the adapter projects (`DOCUMENT`, `PROJECT`, `CHAT`, `CHANNEL`, `DATABASE_ROW`) both enums use the same values. The fallback covers older web bundles and records already cached with `entityType`.
+In `soup_filter_cache_adapter/src/notifications.rs`, both readers prefer the canonical type and fall back to the legacy alias. The cached projection can recognize notification parents again.
 
 ## How it was found
 
-_not recorded_
+Production logs showed repeated incomplete required cache projection errors.
 
 ## Prevention
 
-_not recorded_
+`notifications/test/target_type.rs` covers canonical and legacy type selections.
 
 ## Prior art
 
-_not recorded_
+- [#8536](https://github.com/macro-inc/macro/pull/8536): Changed the notification selection to alias `targetEntityType` as `entityType`.

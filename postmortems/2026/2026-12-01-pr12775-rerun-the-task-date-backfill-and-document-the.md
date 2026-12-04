@@ -12,7 +12,7 @@ paths:
   - "crates/macro_db_client/migrations/20261201132354_backfill_task_date_firings_again.sql"
   - "crates/task_date_firings/AGENTS.md"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(routines): rerun the task date backfill and document the triggers
@@ -21,25 +21,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+A task date set during the rollout gap could leave a routine trigger missing or scheduled at the old time.
 
 ## Root cause
 
-The release that added the "Task is due" and "Task starts" routine triggers backfilled task dates in its migration, before its consumer of property events was running. The consumer starts at the latest offset. A date set or moved between that backfill and the consumer joining therefore has no row, or an outdated one, and won't fire on time. The triggers also show on dev and in previews, and the customer docs don't describe them yet.
+The task date migration ran before the new property consumer started at the latest offset, so intervening events were skipped.
 
 ## Fix
 
-- **`20261201132354_backfill_task_date_firings_again`** runs the first backfill's statement again, with one change: it skips dates whose row is already as new as the property (`NOT EXISTS ... set_at >= updated_at`).
-  - The first statement left those rows to the `ON CONFLICT` filter instead. `ON CONFLICT DO UPDATE` locks every row it meets until the transaction commits, including rows its filter doesn't update.
-  - The sweep claims with `SKIP LOCKED`, but reads its next wake without locking. A locked due row would keep every agent harness instance sweeping with nothing to claim until the migration commits.
-  - With the anti-join, the migration writes, and so locks, only dates set or moved in that window.
-- **Whole-day dates already fired today.** One can be written again, because its 9:00 is up to 10 hours after the stored instant. The sweep drops it once it is more than 30 minutes late. Within those 30 minutes, the same firing id is admitted again. Routine runs are keyed by routine and event id (`scheduled_action_event_run`, `ON CONFLICT DO NOTHING`), so no routine runs twice.
-- **Customer docs** (`apps/docs/product/routines.mdx`) describe the two triggers under Tasks:
-  - When they run, and that whole-day dates run at 9:00 in **Your time zone** from **Settings → Calendar**.
-  - When they don't run: a moved date runs at its new time only, and a cleared date, a task completed, canceled or deleted by then, or a date already past when it is set doesn't run.
-  - That dates set by agents and other routines still run them.
-  - The triggers stay behind `enable-task-date-triggers` in production. The page describes them before that rollout because they already show on dev and in previews.
-- **`crates/task_date_firings/AGENTS.md`** notes the second backfill, and that row locks on due rows make the sweep spin.
+Rerun the backfill in `20261201132354_backfill_task_date_firings_again.sql`. Skip firing rows already as new as the source and document the start and due triggers.
 
 ## How it was found
 
@@ -47,8 +37,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

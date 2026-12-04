@@ -28,7 +28,7 @@ paths:
   - "packages/lexical-core/utils/agent-context.ts"
   - "services/lexical-service/src/endpoints/agent-context.ts"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(agent-context): include thread attachments in mention prompts
@@ -37,32 +37,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+An agent mentioned in a thread reply could not see an image attached to the root or an earlier reply.
 
 ## Root cause
 
-When someone mentions an agent in a thread reply, only files on the
-mentioning message reached the agent. An image on the thread root or an
-earlier reply never appeared in `<m-agent-context>` or as a prompt
-attachment, so the agent said the screenshot did not come through.
+The mention trigger included attachments on the triggering message but did not carry attachments with the other context messages.
 
 ## Fix
 
-Each `ContextMessage` carries its attachments on the trigger wire. The
-harness fills each static file's `url` from `StaticFileLinks` (the same
-`StaticFileServiceUrl` the ACP links use), and the XML lists
-`<attachment type id url/>` on every message.
-
-```
-mention message files ──┐
-thread root / replies ──┴──► ACP resource_links on the first turn
-                              (mention first, deduped, cap 8)
-quote + channel background ─► XML only
-follow-up in a session ─────► its own files only
-```
-
-Context messages are read under the invoking user's access receipt, so
-only files the user can see are listed or attached.
+`trigger_context` carries per-message attachment metadata, and the harness fills in static file links. `trigger_router.rs` attaches first-turn thread media in mention-first order, deduplicates it, and caps the attachment count.
 
 ## How it was found
 
@@ -70,10 +53,8 @@ _not recorded_
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `packages/lexical-core/tests/agent-trigger-context.test.ts`
+`crates/trigger_context/src/test.rs`, `crates/agent_trigger/src/outbound/discussion_context/test.rs`, and `packages/lexical-core/tests/agent-trigger-context.test.ts` update coverage for attachment context and rendering.
 
 ## Prior art
 
-_not recorded_
+- [#7009](https://github.com/macro-inc/macro/pull/7009): Earlier change to pass the mention prompt's thread and reply target.

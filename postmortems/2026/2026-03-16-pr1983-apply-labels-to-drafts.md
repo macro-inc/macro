@@ -9,7 +9,7 @@ paths:
   - "rust/cloud-storage/email_service/src/api/email/threads/archived.rs"
   - "rust/cloud-storage/email_service/src/api/email/threads/seen.rs"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(email): Apply labels to drafts
@@ -18,19 +18,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Trashed email threads with drafts could still appear in importance-filtered inbox results.
 
 ## Root cause
 
-_not recorded_
+`thread_labels.rs` skipped messages with no provider ID, so local drafts did not receive the trash label.
 
 ## Fix
 
-- **thread_labels.rs**: Draft messages (no provider_id) are now separated from provider messages. Drafts are added directly to `successful_ids` for DB label updates instead of being skipped entirely. Gmail API calls are only made for provider messages.
-- **archived.rs**: Drafts get their INBOX label added/removed in the DB when archiving/unarchiving, but are excluded from the Gmail API batch call since they don't exist in Gmail.
-- **seen.rs**: Same pattern — drafts get their UNREAD label removed and read status updated in the DB, but aren't sent to the Gmail API.
-
-Previously, label operations (TRASH, INBOX, UNREAD, etc.) completely skipped draft messages, which meant trashed threads with drafts would still appear in importance-filtered inbox queries because the draft messages never received the TRASH label.
+Seed the successful local label updates with draft IDs. In `archived.rs` and `seen.rs`, update draft state in the database while sending only messages with provider IDs to the provider API.
 
 ## How it was found
 
@@ -38,8 +34,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

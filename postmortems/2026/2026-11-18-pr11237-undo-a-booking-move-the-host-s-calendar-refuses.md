@@ -17,7 +17,7 @@ paths:
   - "crates/calendar_scheduling/src/outbound/postgres/test.rs"
   - "docs/design/calendar-scheduling-v1.md"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(calendar): undo a booking move the host's calendar refuses
@@ -26,35 +26,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+If a host calendar refused a booking move, the booking could show the requested time despite the unchanged event and continue to reserve both times.
 
 ## Root cause
 
-When a host's calendar refused a booking's move (no writable calendar, a
-read-only calendar, an event the host can no longer see), recovery abandoned
-the operation and left the booking failed at the requested time. The booking
-kept both the old and the new interval reserved, while the calendar event had
-never moved. The booker's meeting still sat at the original time on the
-calendar, the booking said something else, and the time the move asked for
-stayed blocked for other bookers.
+The recovery handler abandoned a refused move without compensating for the booking and reservation changes made before the calendar write.
 
 ## Fix
 
-```
-reschedule ─► move_booking (new time, both intervals, processing)
-          └─► calendar move
-                ├─ ok ─────────────────────────────► confirmed at the new time
-                ├─ refused, first attempt ─────────► back to the original time and
-                │                                    status, new interval released, 422
-                ├─ refused after an uncertain one ─► abandoned at the requested time
-                └─ other failure ──────────────────► retried until the meeting starts
-```
-
-A refusal is decided before anything reaches the calendar, so on the first
-attempt nothing moved. A later attempt runs only because an earlier one left
-no recorded outcome (a crash, or a failure such as a lost response or a
-read-back error that may follow a write that landed). That event may already
-be at the new time, so it keeps the abandon behavior from #11207.
+`calendar_scheduling/src/domain/recovery.rs` rolls back a move refused on its first attempt, restoring the prior time and releasing the new reservation. Later refusals keep the existing recovery behavior when an earlier outcome is unknown.
 
 ## How it was found
 
@@ -62,8 +42,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+`crates/calendar_scheduling/src/domain/service/test.rs` and `outbound/postgres/test.rs` cover calendar refusal and booking rollback.
 
 ## Prior art
 
-_not recorded_
+- [#11207](https://github.com/macro-inc/macro/pull/11207): addressed retry behavior when the host calendar refused a booking.

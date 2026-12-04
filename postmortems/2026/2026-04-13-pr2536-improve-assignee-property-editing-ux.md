@@ -10,7 +10,7 @@ paths:
   - "js/app/packages/core/component/Properties/component/propertyValue/EntityIcon.tsx"
   - "js/app/packages/core/component/Properties/component/propertyValue/EntityValue.tsx"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(tasks): improve assignee property editing UX
@@ -19,19 +19,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+The assignee badge could only be edited through a small hover action, multi-select assignees lacked that edit action, and removing an assignee could open the edit modal.
 
 ## Root cause
 
-_not recorded_
+`EntityValue.tsx` restricted `onEdit` to single-select properties, and badge actions in `EntityIcon.tsx` did not isolate removal clicks.
 
 ## Fix
 
-- Made the entire entity badge clickable to open the assignee edit modal, instead of only the small hover edit button
-- Always pass `onEdit` to `EntityIcon` for all entity properties (not just single-select), fixing multi-select assignee editing
-- Added `stopPropagation` on the delete button container to prevent edit modal from opening when removing an assignee
-
-🤖 Generated with [Claude Code](https://claude.com/claude-code)
+Make the badge open the editor and provide `onEdit` for all entity properties. Stop propagation from the remove control. In `EditPropertyValueModal.tsx`, capture the original selections and add Cancel and Done controls for multi-select editing.
 
 ## How it was found
 
@@ -39,8 +35,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

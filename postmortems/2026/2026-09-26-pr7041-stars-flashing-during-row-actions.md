@@ -10,7 +10,7 @@ paths:
   - "apps/web/src/features/email-view/primitives/row-action-state.test.tsx"
   - "apps/web/src/features/email-view/primitives/row-action-state.ts"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(email): stars flashing during row actions
@@ -19,28 +19,24 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Starring or unstarring one email briefly dimmed every visible star.
 
 ## Root cause
 
-_not recorded_
+`EmailList` passed a shared pending boolean to the row controls.
 
 ## Fix
 
-Starring or unstarring one email briefly dimmed every visible star because all row controls shared one pending boolean. Track the active row so only its controls show the pending state; unrelated stars retain their brightness and favorite state.
-
-The mutation guard still prevents overlapping writes, clears after failures, and preserves the existing favorite/archive actions and transport selection. This follows the merged #7036.
+`row-action-state.ts` tracks the pending row ID, and `EmailList.tsx` dims only that row. The helper prevents overlapping writes and releases the guard after failure.
 
 ## How it was found
 
-_not recorded_
+A browser check reproduced all stars dimming. A component test reproduced an unrelated star becoming disabled.
 
 ## Prevention
 
-- Added a regression test using the real star button: it failed when an unrelated star became disabled, then passed with row-scoped pending state. Also covers duplicate-write protection and recovery after a failed mutation.
-- 5 focused tests, TypeScript, and `just check` passed.
-- Reproduced in-browser: all 38 rendered stars dimmed before the fix; only the clicked row dimmed afterward. No other favorite state changed. Restored the test email to its original state.
+`apps/web/src/features/email-view/primitives/row-action-state.test.tsx` covers other rows, overlapping writes, and recovery.
 
 ## Prior art
 
-_not recorded_
+- [#7036](https://github.com/macro-inc/macro/pull/7036): preceding change to the email row action flow.

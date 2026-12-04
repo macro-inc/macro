@@ -97,7 +97,7 @@ paths:
   - "rules/ast-grep/tsx-feature-layers-use-context.yml"
   - "static_assets/schema.graphql"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(channel): channel unread notification behavior
@@ -106,15 +106,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+The Channels view could show unread badges for reply notifications or open a channel at an unread target instead of the latest messages.
 
 ## Root cause
 
-_not recorded_
+The unread view did not consistently distinguish top-level message notifications from thread replies. The channel list open path used unread targeting.
 
 ## Fix
 
-Channel view now shows an unread badge only for unread notifications on top level messages. Opening a channel from channel view always opens the channel to the bottom. Channels now have a "unread notification" chip to take user to unread notifications in threads.
+The Channels view limits row badges to unread top-level messages and opens a channel at the latest messages. `ChannelUnreadNotifications.tsx` and `unread-thread-navigation.ts` add a separate chip for jumping to unread thread notifications.
 
 ## How it was found
 
@@ -122,29 +122,8 @@ _not recorded_
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `apps/web/src/components/app/sidebar-next/queries/use-sidebar-unread.test.ts`
-- `apps/web/src/features/channel/Channel/tests/ChannelUnreadNotifications.test.tsx`
-- `apps/web/src/features/channel/Channel/tests/unread-thread-navigation.test.ts`
-- `apps/web/src/features/channel/Thread/tests/create-thread-replies-fetch-gate.test.ts`
-- `apps/web/src/features/channel/Thread/tests/create-thread-reply-view.test.ts`
-- `apps/web/src/features/channels-view/channels-view.test.tsx`
-- `apps/web/src/features/channels-view/components/ChannelDetailView.test.tsx`
-- `apps/web/src/features/channels-view/components/ChannelsMobileView.test.tsx`
-- `apps/web/src/features/channels-view/components/rail/ChannelsRail.test.tsx`
-- `apps/web/src/features/channels-view/components/rail/hooks/useChannelRailActivity.test.ts`
-- `apps/web/src/features/channels-view/primitives/create-channel-detail.test.ts`
-- `apps/web/src/features/channels-view/queries/channel-detail-source.test.ts`
-- `apps/web/src/features/email-view/queries/use-email-query.test.ts`
-- `apps/web/src/features/home/queries/use-home-query.test.ts`
-- `apps/web/src/features/next-soup/utils.test.ts`
-- `apps/web/src/features/notifications/tests/mark-message-notifications.test.tsx`
-- `apps/web/src/features/notifications/top-level-channel-notification.test.ts`
-- `apps/web/src/features/reviews-view/queries/use-reviews-query.test.ts`
-- `apps/web/src/lib/core/util/request-error.test.ts`
-- `apps/web/src/lib/graphql-cache/exchange/normalized-cache-exchange.test.ts`
+`apps/web/src/features/channel/Channel/tests/ChannelUnreadNotifications.test.tsx` and `apps/web/src/features/channel/Channel/tests/unread-thread-navigation.test.ts` cover the chip and target selection. `apps/web/src/features/notifications/top-level-channel-notification.test.ts` covers the top-level predicate.
 
 ## Prior art
 
-_not recorded_
+- [#7136](https://github.com/macro-inc/macro/pull/7136): Earlier correction to read behavior when opening channels.

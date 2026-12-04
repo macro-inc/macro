@@ -7,7 +7,7 @@ crates: []
 paths:
   - "js/app/packages/app/component/next-soup/create-soup-state.ts"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(soup): incorrect navigation with collapsed group headers
@@ -16,15 +16,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Keyboard navigation could land on hidden rows when groups in the unified list were collapsed.
 
 ## Root cause
 
-_not recorded_
+`create-soup-state.ts` did not consistently apply the same visibility check during index traversal and initial focus selection.
 
 ## Fix
 
-_not recorded_
+Add a shared `shouldSkipRow` predicate for collapsed children and optionally skipped group headers. Use it when entering the list and while stepping through rows, retaining the last valid index.
 
 ## How it was found
 
@@ -32,8 +32,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

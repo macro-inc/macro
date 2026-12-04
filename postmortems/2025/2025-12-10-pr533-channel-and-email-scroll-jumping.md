@@ -12,7 +12,7 @@ paths:
   - "js/app/packages/block-email/component/Email.tsx"
   - "js/app/packages/block-email/constants.ts"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # Fix: Channel and email scroll jumping
@@ -21,15 +21,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Channel and email views could jump while scrolling. Opening a link to a channel message did not initially target the message.
 
 ## Root cause
 
-_not recorded_
+The channel's target signal started empty even when URL parameters specified a message, and its virtual list waited for a size observation before mounting. In `Email.tsx`, the old handler scrolled before applying focus styling that changed the message size.
 
 ## Fix
 
-Also fixes no initial target message when sharing a link to a particular message in a channel
+In `Channel.tsx` the target signal initializes from the channel-specific URL parameters, and `getUrlToMessage` writes the same keys. `MessageList.tsx` mounts the virtual list as soon as it has messages and supplies a base item size. `Email.tsx` defers the scroll to a microtask after applying focus.
 
 ## How it was found
 
@@ -37,8 +37,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

@@ -7,7 +7,7 @@ crates: []
 paths:
   - "js/app/packages/core/component/RecipientSelector.tsx"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix: RecipientSelector to preserve filtered-out selected options
@@ -16,15 +16,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Searching the recipient picker could silently clear selected recipients that disappeared from the visible results.
 
 ## Root cause
 
-_not recorded_
+The combobox resolved selections against its `options` prop, which `RecipientSelector` provided as the filtered list.
 
 ## Fix
 
-Fixed an issue in RecipientSelector where selected options that were filtered out by search would be silently dropped by Kobalte's option resolution logic.
+Keep the filtered-out selections in the collection using `optionsWithSelected`. Use `visibleOptionKeys` in `defaultFilter` to keep those entries hidden from the dropdown.
 
 ## How it was found
 
@@ -32,8 +32,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

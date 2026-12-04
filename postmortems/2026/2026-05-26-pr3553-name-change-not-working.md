@@ -7,7 +7,7 @@ crates: []
 paths:
   - "js/app/packages/app/component/settings/Account.tsx"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(settings): name change not working
@@ -16,15 +16,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Changing the account name could fail to save when the input lost focus.
 
 ## Root cause
 
-_not recorded_
+`NameInput` in `Account.tsx` cleared its focused state before calling `commit()` in `onBlur`.
 
 ## Fix
 
-_not recorded_
+The blur handler commits the name first. It clears the focused state after submitting the edit.
 
 ## How it was found
 
@@ -32,8 +32,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

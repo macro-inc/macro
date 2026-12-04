@@ -9,7 +9,7 @@ paths:
   - "infra/stacks/document-cognition-service/document-cognition-service.ts"
   - "infra/stacks/document-cognition-service/index.ts"
 severity: internal
-source: backfilled
+source: enriched
 ---
 
 # fix: DCS update connection gateway table env var + add perms
@@ -22,11 +22,11 @@ _not recorded_
 
 ## Root cause
 
-_not recorded_
+The document cognition service stack did not consume the connection-gateway table name or include its access policy in the task role's managed policies.
 
 ## Fix
 
-_not recorded_
+The connection-gateway stack exports the table name and policy ARN. The document cognition stack sets `CONNECTION_GATEWAY_TABLE` from that name and adds the exported policy to its role in `document-cognition-service.ts`.
 
 ## How it was found
 
@@ -34,8 +34,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

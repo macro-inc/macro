@@ -7,7 +7,7 @@ crates: []
 paths:
   - "js/app/packages/core/component/ImagePreview.tsx"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix: channel image delete
@@ -16,15 +16,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+The image preview could show Delete for the current user's image without the channel attachment identifiers needed for deletion.
 
 ## Root cause
 
-_not recorded_
+`ImagePreview.tsx` rendered Delete based on `isCurrentUser` alone, and the delete handler started with an `isDss` guard.
 
 ## Fix
 
-v simple
+`showDeleteMediaButton` requires `channelId`, `messageId`, `attachmentId`, and `isCurrentUser`. The button calls `handleDeleteChannelMedia`, which drops the `isDss` guard.
 
 ## How it was found
 
@@ -32,8 +32,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

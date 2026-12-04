@@ -10,7 +10,7 @@ paths:
   - "apps/web/src/features/channel/Message/SenderIcon.tsx"
   - "docs/agent-guide/navigation.md"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(channels): open the user card from an agent's message avatar
@@ -19,17 +19,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+An agent avatar beside a channel message did not open a card, so the agent settings were inaccessible from the avatar.
 
 ## Root cause
 
-Hovering a person's avatar beside a channel message opens their user card, but an agent's avatar opened nothing, so there was no way to reach an agent's settings from its messages.
+`SenderIcon.tsx` rendered bot avatars without `UserCardTrigger`.
 
 ## Fix
 
-- `SenderIcon` wraps bot sender avatars (team agents drawn by `BotIcon`, first-party agents drawn by `UserIcon`) in `UserCardTrigger`, which already carries the agent Settings action. On touch, a tap opens the same card as a sheet.
-- Tests cover team agents, first-party agents, and people (unchanged).
-- Agent guide notes the agent avatar card.
+The icon wraps first-party and team agent avatars in the shared trigger. Hover opens the user card on desktop and tap opens its sheet on touch.
 
 ## How it was found
 
@@ -37,10 +35,8 @@ _not recorded_
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `apps/web/src/features/channel/Message/SenderIcon.test.tsx`
+`apps/web/src/features/channel/Message/SenderIcon.test.tsx` covers the two agent types and people.
 
 ## Prior art
 
-_not recorded_
+None found.

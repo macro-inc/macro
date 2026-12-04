@@ -7,7 +7,7 @@ crates: []
 paths:
   - "js/app/packages/app/component/Layout.tsx"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(layout): hide sidebar when not authenticated
@@ -16,15 +16,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+The app sidebar was visible when the viewer was unauthenticated.
 
 ## Root cause
 
-_not recorded_
+`Layout.tsx` rendered `AppSidebar` without checking authentication state.
 
 ## Fix
 
-_not recorded_
+`Layout` wraps `AppSidebar` in `Show` with `isAuthenticated()` as its condition. Signed-out viewers no longer render the sidebar.
 
 ## How it was found
 
@@ -32,8 +32,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

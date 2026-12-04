@@ -7,7 +7,7 @@ crates: []
 paths:
   - "js/app/packages/block-email/component/BaseInput.tsx"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(email): cap reply recipient list to 3 people max
@@ -16,16 +16,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+The inline email reply could show more than three recipient names when there was enough room.
 
 ## Root cause
 
-_not recorded_
+The width-based loop in `block-email/component/BaseInput.tsx` considered the entire recipient list.
 
 ## Fix
 
-- Caps the visible recipient count in the email reply "to" line to a maximum of 3 people, with remaining recipients shown as "+N more"
-- The existing width-based responsive truncation still works for narrower screens — this just lowers the upper bound from unlimited to 3
+The loop considers at most `MAX_VISIBLE_RECIPIENTS`, set to three. The existing width limit can still show fewer names, with overflow represented by the existing count.
 
 ## How it was found
 
@@ -33,13 +32,8 @@ _not recorded_
 
 ## Prevention
 
-- [ ] Open an email thread with many recipients (e.g. a calendar invite with 15+ people)
-- [ ] Verify the reply box "to" line shows at most 3 names followed by "+N more"
-- [ ] Resize the window narrower and verify it still truncates below 3 when space is limited
-- [ ] Open a thread with 1-3 recipients and verify no "+N more" appears
-
-🤖 Generated with [Claude Code](https://claude.com/claude-code)
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

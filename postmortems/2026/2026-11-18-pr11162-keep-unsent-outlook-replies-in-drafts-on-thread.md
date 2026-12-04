@@ -18,7 +18,7 @@ paths:
   - "crates/email/src/outbound/email_pg_repo/mailbox_action.rs"
   - "crates/email/src/outbound/mailbox_pg/drafts/test.rs"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(email): keep unsent Outlook replies in Drafts on thread restore
@@ -27,25 +27,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+A refused Outlook reply could fail on retry with This draft changed in your mailbox. Cancel and resend could also move the sent copy out of Sent Items.
 
 ## Root cause
 
-In an Outlook mailbox, a reply the provider refused could not be sent again:
-
-- **Retry send** ended in "This draft changed in your mailbox." and the reply never went out. On main this happened in 45 of 90 runs of its browser test.
-- **Cancel, then Send again** ended in the same conflict. Or the reply went out, but its sent copy was moved out of Sent Items into Archive. On main this happened in 22 of 90 runs.
-
-Sending a reply archives its thread, and a refused send restores the thread. The restore picked up the reply as well: a reply waiting to send has `is_draft = false` and `is_sent = false`, so it looked like received mail outside the Inbox. Organization then moved the provider draft into the Inbox. That move changes the draft's Outlook version, so the next send's version check found a write it did not make. When the move landed after a resend, it carried the sent copy out of Sent Items instead.
+Restoring a thread after a send failure selected the reply as received mail because its waiting state had neither draft nor sent set. The provider move changed the draft's version.
 
 ## Fix
 
-```
-send refused ─► restore thread (Archived(false))
-                  targets: received message + reply still waiting to send
-before: reply ─► MoveToFolder(Inbox) ─► new changeKey ─► Retry/resend: draft conflict
-after:  reply reads as a draft ─► drafts never move on restore ─► no provider write
-```
+The mailbox query treats a reply awaiting delivery as an unsent draft, and its folder restore leaves it alone. Received messages still return to the inbox.
 
 ## How it was found
 
@@ -53,13 +43,8 @@ _not recorded_
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `apps/web/tests/email-e2e/ledger/proofs.tsv`
-- `apps/web/tests/email-e2e/ledger/waivers.tsv`
-- `apps/web/tests/email-e2e/send-delivery.spec.ts`
-- `apps/web/tests/email-e2e/send-outcome.spec.ts`
+`email/src/domain/mailbox/commands/test.rs`, `src/outbound/mailbox_pg/drafts/test.rs`, and `apps/web/tests/email-e2e/send-delivery.spec.ts` cover thread restore and resend.
 
 ## Prior art
 
-_not recorded_
+None found.

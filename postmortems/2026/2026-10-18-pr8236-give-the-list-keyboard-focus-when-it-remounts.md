@@ -8,7 +8,7 @@ crates:
 paths:
   - "apps/web/src/features/email-view/components/EmailList.tsx"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(email): give the list keyboard focus when it remounts
@@ -17,15 +17,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Closing an email thread left keyboard focus on the page body. The remounted list's active descendant was no longer announced.
 
 ## Root cause
 
-Closing a thread remounts the list, but focus stayed on the page body. Keys still reached the list through the split's hotkey scope, but the grid's `aria-activedescendant` cursor wasn't announced, and anything that checks for a focused element treated the view as unfocused.
+`EmailList` lacked a mount-time focus handoff when the thread view unmounted.
 
 ## Fix
 
-The email list takes focus when it mounts with nothing focused on desktop (`createSplitAutofocus`), as thread views already do.
+Use `createSplitAutofocus` in `EmailList.tsx` to focus the grid on desktop when its panel is active and nothing else holds focus.
 
 ## How it was found
 
@@ -33,8 +33,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

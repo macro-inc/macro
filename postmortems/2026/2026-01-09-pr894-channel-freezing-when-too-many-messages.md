@@ -7,7 +7,7 @@ crates: []
 paths:
   - "js/app/packages/block-channel/component/MessageList/MessageList.tsx"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(channel): channel freezing when too many messages
@@ -16,15 +16,18 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+A channel with many messages could freeze as its message list rendered.
 
 ## Root cause
 
-_not recorded_
+Virtua calculated its visible range from many items that initially had size zero in
+`MessageListImpl`.
 
 ## Fix
 
-This was caused by `virtua` miscalculating the range because of a large amount of elements having an initial size of 0. Adding a default `itemSize` should resolve the issue so that `virtua` does not have to wait to auto measure the sizes of the elements
+`js/app/packages/block-channel/component/MessageList/MessageList.tsx` gives the virtual
+list `BASE_ITEM_SIZE` as its initial size estimate and reduces its buffer. The prepend
+effect now waits for a message change and skips initial execution.
 
 ## How it was found
 
@@ -32,8 +35,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

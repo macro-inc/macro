@@ -8,7 +8,7 @@ crates:
 paths:
   - "apps/web/src/features/block-email/component/MessageList.tsx"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(email): keep messages with draft replies expanded in thread view
@@ -17,17 +17,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+On desktop, a draft reply could disappear from view after a newer email arrived in the thread.
 
 ## Root cause
 
-_not recorded_
+`MessageList.tsx` used manual expansion, last-message status, and unread state without checking for an inline draft.
 
 ## Fix
 
-In the email thread view, a draft reply renders inline inside the message it replies to — but only while that message is expanded. If you started a draft on a message and then a newer message arrived, the drafted-on message collapsed (it was no longer the last/unread message) and the draft vanished from view.
-
-Messages with an in-progress draft reply now always stay expanded, matching Gmail and Superhuman behavior.
+`MessageList` adds a reactive draft lookup to the desktop expansion condition. This keeps the drafted-on message expanded after the newer message arrives.
 
 ## How it was found
 
@@ -35,8 +33,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

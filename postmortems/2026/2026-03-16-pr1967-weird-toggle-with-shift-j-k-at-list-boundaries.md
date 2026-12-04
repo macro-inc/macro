@@ -7,7 +7,7 @@ crates: []
 paths:
   - "js/app/packages/app/component/next-soup/soup-view/use-soup-navigation-hotkeys.ts"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(soup): weird toggle with shift+j/k at list boundaries
@@ -16,15 +16,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Shift+J or Shift+K could toggle the focused row at the bottom or top of the soup list.
 
 ## Root cause
 
-_not recorded_
+`peekOffset` clamps at the boundaries and returns the current row. `useSoupNavigationHotkeys` treated that row as a different target.
 
 ## Fix
 
-_not recorded_
+Compare `nextRow.id` with the focused entity ID in `use-soup-navigation-hotkeys.ts`. Consume the shortcut without toggling selection when the IDs match.
 
 ## How it was found
 
@@ -32,8 +32,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

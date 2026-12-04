@@ -15,7 +15,7 @@ paths:
   - "docs/agent-guide/crm.md"
   - "docs/agent-guide/files.md"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(drive): let Enter play or dismiss a tutorial beside the file list
@@ -24,15 +24,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Pressing Enter on a Watch tutorial or Dismiss button could open the selected file instead.
 
 ## Root cause
 
-_not recorded_
+Drive and shared Soup list shortcuts captured Enter before button activation and did not yield to these controls.
 
 ## Fix
 
-Drive's file list runs its Enter (open the selected file) from the document's capture phase over the whole pane and never yielded it, so Enter on a "Watch tutorial" entry or its Dismiss opened the selected file instead; the lists on the Soup list keys (CRM Companies, Calls) did the same to their tutorial row. The tutorial buttons now carry `data-owns-enter`, Drive's list leaves Enter to such a control while other buttons and a row's checkbox still leave it to the list, and moving with the arrows or j/k focuses Drive's list (as Agents' does) so Enter opens the file the highlight landed on.
+Mark tutorial buttons with `data-owns-enter` and have Drive and Soup list handlers yield to them. Keep keyboard movement focused on the grid when it changes the selected file.
 
 ## How it was found
 
@@ -40,11 +40,8 @@ _not recorded_
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `apps/web/src/features/drive-view/drive-list-activation.test.tsx`
-- `apps/web/src/features/video-tutorials/components/TutorialEntries.test.tsx`
+Add activation coverage in `features/drive-view/drive-list-activation.test.tsx` and `features/video-tutorials/components/TutorialEntries.test.tsx`.
 
 ## Prior art
 
-_not recorded_
+None found.

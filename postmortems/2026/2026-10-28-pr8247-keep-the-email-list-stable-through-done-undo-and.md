@@ -62,7 +62,7 @@ paths:
   - "docs/agent-guide/email.md"
   - "docs/agent-guide/soup-live-updates.md"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(email): keep the email list stable through Done, Undo and new mail
@@ -71,68 +71,25 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+The email list could flicker, lose loaded pages, or jump when marking a thread Done, undoing, or receiving mail.
 
 ## Root cause
 
-The email list flickered, jumped and lost its place around Done and new mail:
-- rows briefly reappeared or moved to the wrong date group;
-- the list collapsed back to its first page;
-- the scroll position jumped when mail arrived;
-- the cursor and reading pane lost a thread that moved to another date.
-
-Every write also read the lists again. Measured on a seeded inbox against current main:
-
-| Action | List and notification queries after the write, main | This PR |
-| --- | --- | --- |
-| Done (`e`) | 15 (11 `Soup`, 4 `ChannelUnreadPresence`) | 0 |
-| Undo (`cmd+z`) | 5 | 0 |
-| Opening a thread (marks it seen) | 7 (6 `Soup`, 1 `ChannelUnreadPresence`) | 0 |
-
-The normalized cache already had each change through the optimistic write and the returned records. The refetches only cost requests. Since they read a replica that can lag the write, they could also bring back the read or archive state the user had just changed.
+Mutations refetched cached list pages from a replica that could still return pre-write state. List changes above the viewport also lacked scroll compensation.
 
 ## Fix
 
-```
-before  write ─► optimistic cache write ─► lists re-evaluate from the cache
-              └► commit ─► read every loaded page again (replica) ─► rows swap, can revert
-
-after   write ─► optimistic cache write ─► lists re-evaluate from the cache
-              └► commit ─► returned records into the cache, no list query
-
-new mail ─► SoupUpdates push ─► record ─► Mail page re-read through its last loaded row (#8909)
-                                        └► rows above the viewport: scroll offset compensated
-```
+Use optimistic writes and returned records to update cache-maintained GraphQL lists, and refetch only where the cache cannot maintain results. Keep server paging caught up to the local list and restore the scroll anchor when rows move.
 
 ## How it was found
 
-_not recorded_
+A seeded inbox showed 15 list and notification requests after Done and five after Undo.
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `apps/web/src/features/email-view/primitives/scroll-anchor.test.ts`
-- `apps/web/src/features/email-view/queries/use-email-query.test.ts`
-- `apps/web/src/features/home/queries/use-home-unread-query.test.ts`
-- `apps/web/src/features/next-soup/actions/graphql-done-operation.test.ts`
-- `apps/web/src/features/next-soup/actions/make-mark-done-action.pending.test.tsx`
-- `apps/web/src/features/next-soup/actions/make-mark-done-action.test.ts`
-- `apps/web/src/features/notifications/tests/notification-source.test.ts`
-- `apps/web/src/features/soup/collection/rows.test.ts`
-- `apps/web/src/lib/graphql-cache/worker/coordinator-protocol.test.ts`
-- `apps/web/src/lib/queries/channel/unread-presence.test.ts`
-- `apps/web/src/lib/queries/email/graphql/draft.test.ts`
-- `apps/web/src/lib/queries/email/integration.test.ts`
-- `apps/web/src/lib/queries/email/read-state-graphql.test.tsx`
-- `apps/web/src/lib/queries/notification/tests/graphql-revalidation.test.ts`
-- `apps/web/src/lib/queries/notification/tests/state-cache.test.ts`
-- `apps/web/src/lib/queries/reminders/email-followup-query.test.ts`
-- `apps/web/src/lib/queries/reminders/email-followup.test.ts`
-- `apps/web/src/lib/queries/soup/graphql/active-queries.test.ts`
-- `apps/web/src/lib/queries/soup/graphql/items.test.ts`
-- `apps/web/src/lib/queries/soup/items.transport-refetch.test.ts`
+Add coverage in `email-view/primitives/scroll-anchor.test.ts`, `email-view/queries/use-email-query.test.ts`, and `next-soup/actions/graphql-done-operation.test.ts`, with cache revalidation tests.
 
 ## Prior art
 
-_not recorded_
+- [#8165](https://github.com/macro-inc/macro/pull/8165): Earlier fix for Signal rows flickering after marking them Done.
+- [#7300](https://github.com/macro-inc/macro/pull/7300): Earlier change to optimistic Done and Undo behavior.

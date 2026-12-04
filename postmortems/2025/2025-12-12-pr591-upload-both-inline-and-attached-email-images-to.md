@@ -11,7 +11,7 @@ paths:
   - "rust/cloud-storage/email_db_client/src/attachments/provider/upload/test.rs"
   - "rust/cloud-storage/email_db_client/src/attachments/provider/upload_filters.rs"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(email-service): Upload both inline and attached email images to sfs
@@ -20,15 +20,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Inline email images were omitted from static file storage when ingesting new mail or backfilling a thread.
 
 ## Root cause
 
-_not recorded_
+The shared media filter in `rust/cloud-storage/email_db_client/src/attachments/provider/upload_filters.rs` required image attachments to have a null `content_id`. That condition excluded inline images.
 
 ## Fix
 
-Previously we were only uploading attached and not inline email images to SFS. We actually want to upload inline email images as well.
+Remove the null check from `ATTACHMENT_MIME_TYPE_FILTERS_WITH_MEDIA`. The backfill and new-mail queries now select both inline and attached images along with videos.
 
 ## How it was found
 
@@ -36,8 +36,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+Update the fixtures and assertions in `rust/cloud-storage/email_db_client/src/attachments/provider/upload/test.rs` and the corresponding SQL fixture files to expect inline images in both query results.
 
 ## Prior art
 
-_not recorded_
+None found.

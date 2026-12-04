@@ -25,7 +25,7 @@ paths:
   - "docs/agent-guide/search.md"
   - "docs/design/contact-name-search-proposal.md"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(contacts): list server contacts when the local cache is unusable
@@ -34,39 +34,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+People suggestions stayed unavailable when the browser tab had no usable local GraphQL cache.
 
 ## Root cause
 
-People suggestions in pickers (calendar guests, assignees, recipients) read
-only from the tab's local GraphQL cache. When a tab has no usable cache, the
-picker shows "Options unavailable" and never recovers. A tab can lose its
-cache in these ways:
-
-- a newer build opened in another tab supersedes it;
-- the browser lacks the APIs the cache worker needs;
-- the host is retired or disabled.
-
-Two cache-host bugs made this worse:
-
-- **Unsupported browsers were treated as enabled.** The rollout policy counted
-  the cache as on, the host was a disabled no-op, and every cache-backed
-  surface waited on a cache that never fills.
-- **Disabled hosts were handed out.** `getGraphqlSoupCacheHost` returned
-  disabled hosts, so each caller had to re-check `.disabled`, and some did not.
+Pickers depended only on the local cache. The rollout could report enabled on unsupported browsers, and the host getter could return disabled hosts.
 
 ## Fix
 
-```
-picker page request
-  ├─ server cursor? ───────────────────────────► server page
-  ├─ usable local cache? ── yes ──► local page (unchanged)
-  └─ no ── online? ── yes ──► user.contacts(limit, after, search)
-                    └─ no ──► ContactDirectoryUnavailableError (recovers on cache change)
-```
-
-A page's cursor records where the page came from, so paging stays on one
-source.
+Use the server contacts directory when online without a usable local cache, and retain the selected source in paging cursors. Reject unsupported rollout and disabled host states.
 
 ## How it was found
 
@@ -74,14 +50,8 @@ _not recorded_
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `apps/web/src/lib/core/context/quickAccess/QuickAccessSource.test.ts`
-- `apps/web/src/lib/graphql-cache/rollout-policy.test.ts`
-- `apps/web/src/lib/graphql-cache/rollout.test.ts`
-- `apps/web/src/lib/queries/contacts/directory.test.ts`
-- `apps/web/src/lib/service-clients/service-storage/graphql-soup.test.ts`
+Cover directory fallback in `apps/web/src/lib/queries/contacts/directory.test.ts` and host availability in the GraphQL cache rollout tests.
 
 ## Prior art
 
-_not recorded_
+None found.

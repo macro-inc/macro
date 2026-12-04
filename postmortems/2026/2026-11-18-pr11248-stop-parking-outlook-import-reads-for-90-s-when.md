@@ -36,7 +36,7 @@ paths:
   - "services/email_service/src/mailbox_sync_worker/test.rs"
   - "services/email_service/src/pubsub/link_manager/worker.rs"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(email): stop parking Outlook import reads for 90 s when busy
@@ -45,68 +45,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Initial Outlook sync could take minutes for a small mailbox even though provider requests usually completed quickly.
 
 ## Root cause
 
-Outlook imports ran far below what Graph allows a mailbox. Every Graph request
-passes the per-mailbox Redis gate (three requests in flight, 9,000 per ten
-minutes). When the three slots were taken, the gate refused the request and
-asked for a retry when the oldest permit's lease would expire: up to 90 s,
-because the lease outlasts the Graph timeout so that a crashed caller's slot
-frees itself. A request finishes in about 100 ms, so the slot was free again
-long before then.
-
-Several sync workers claim the same importing mailbox's work, so most of them
-were refused and their messages and folder pages parked for about 90 s each.
-On average the mailbox used fewer than one of its three slots. A parked folder
-page also stops feeding new messages to the import, and a small mailbox's first
-sync took minutes for a handful of messages.
+On concurrency refusal, the Redis gate deferred requests until the old permit lease expired. Parked folder pages also stopped producing new import work.
 
 ## Fix
 
-```
-                      shared per mailbox: in-flight set, request window, cooldown
-                                   │
-  Live   (calendar, user actions, live sync) ── up to 3 in flight, 9,000/window
-                                   │            refused → retry in 1 s
-  Import (an import's folder walk, message reads) ── up to 2 in flight, 7,500/window
-                                                refused → 2 per mailbox wait ≤ 20 s for
-                                                room, the rest retry in 1 s
-```
-
-- A concurrency refusal asks for a retry in a second, as the Gmail gate does.
-  The 90 s lease still frees a crashed caller's slot, but it is no longer used
-  as a retry delay.
-- The gate takes a `RequestBudget`. Both budgets count against the same Redis
-  state, so together they never exceed the mailbox's limits; the import budget
-  only stops lower, so an import cannot take the last slot or the end of the
-  window from calendar sync, new mail and the user's own actions. Up to two
-  refused import requests per mailbox (one per import slot) wait in the gate
-  for room and take a freed slot at once; the rest defer, so one mailbox cannot
-  hold every sync worker. A message read takes two requests, so the two
-  import slots cap an import near one message per Graph round trip.
-- A waiting request re-runs the admission script every 100 ms, about once per
-  Graph request. Two waiters cost an importing mailbox about 20 script calls a
-  second on the shared Redis. Each waiter is a sync loop, so the total is
-  bounded by the number of loops. On a local bench (eight workers on one
-  importing mailbox, real Redis), polling every 50 ms or 200 ms imported at the
-  same pace as 100 ms. Polling every 25 ms was about 9% faster when requests
-  took 110 ms and no faster when they took 300 ms, at four times the calls.
-- `MailboxSyncService` reads through two gateways: an import's folder pages
-  and messages go through the import budget, everything else through the live
-  one.
-- The sync loop claims a due folder page before every message read. A gate
-  refusal used to end a worker's cycle early, so the next cycle soon claimed
-  another folder page. Now that a busy mailbox waits instead, cycles run all 32
-  message reads, and a folder with new mail waited behind them.
-- An import round's folder reads its next page only while its mailbox has
-  fewer than 200 import messages due (two pages); otherwise it is put back
-  for 10 s without a Graph request. Messages backed off after their own
-  failures don't count, so they never hold the walk. Without the 90 s deferral, the walk queued
-  a whole import within minutes, and message claims are first in, first out
-
-_Truncated; see [the PR](https://github.com/macro-inc/macro/pull/11248)._
+Use a one-second concurrency retry and distinct live and import budgets backed by the same mailbox state. Bound waiting for import slots and pace first-round folder paging with the import backlog.
 
 ## How it was found
 
@@ -114,8 +61,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+Added mailbox pacing and read cases in `mailbox_pg/test/import_pacing.rs` and `import_reads.rs`, and gate coverage in `email_api_client/src/outbound/microsoft_gate/test.rs`.
 
 ## Prior art
 
-_not recorded_
+None found.

@@ -40,7 +40,7 @@ paths:
   - "services/document_storage_service/src/outbound/mod.rs"
   - "services/document_storage_service/src/server.rs"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(projects): return a deleted folder's databases and forms to the root
@@ -49,29 +49,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+A database or form could keep showing a trashed folder in Drive after reload.
 
 ## Root cause
 
-After a folder was deleted, a database or form that had been filed in it still showed that folder's chip in Drive, even after a full reload. Moving a folder to the trash marks its documents, chats and subfolders deleted, but databases and forms are not trashed with their folder. Their `project_id` kept pointing at the trashed folder, along with the grants it passed down. Only a permanent purge cleared the link, through the `ON DELETE SET NULL` foreign key.
+Folder trash did not delete databases or forms, so their `project_id` and inherited access persisted until permanent purge.
 
 ## Fix
 
-- **Owner crates unfile their own rows.** Each takes the team-share guard, clears `project_id` for items filed directly in the given folders, and drops the grants inherited from those folders and the folders above them, in one transaction:
-  - `databases`: `PgDatabaseFolders::unfile_from_projects`.
-  - `forms`: `PgFormsRepo::unfile_from_projects`. This includes trashed forms, so restoring one never puts it back into a trashed folder.
-- **Projects calls them through a port.** `soft_delete_project` calls a new `FiledItemsUnfiler` port with every trashed folder id after the trash commits. DSS implements the port over the two repositories, so each crate keeps owning its `project_id` writes. `ai_tools` never trashes folders and gets `UnavailableFiledItemsUnfiler`, which fails loudly if called.
-- **Data migration.** Databases and forms already filed in a trashed folder go back to the root and lose their inherited grants. An item filed in one folder can only have inherited grants from that folder's chain, so every `granted_from_project_id` row on such an item goes.
-- **Web.** Deleting a folder re-reads the database and form lists, so the chip clears without a reload.
-- **Docs.** `docs/agent-guide/files.md`, plus the `projects`, `databases` and `forms` `AGENTS.md` files.
-
-Decisions:
-- Trashing a folder returns its databases and forms to the root rather than trashing them. That is what purging the folder already did, and what the folder migrations describe. Restoring the folder does not file them again.
-- The unfile runs after the trash commits, like the search-index and event side effects in the same function. A new item can't be filed into a trashed folder, so nothing slips in between. A failure is logged with the folder ids, and the folder stays trashed.
-- Documents in a deleted folder are trashed with it, so they show no stale chip.
-- Email threads have the same stale link: they aren't trashed with their folder either. Their folder grants go through the entity-access management service rather than the email repository, so they're left for a follow-up PR.
-
-MACRO-4971
+Unfile surviving databases and forms when their folder becomes unavailable, and clear references to existing trashed folders. Invalidate the Drive list queries after folder deletion.
 
 ## How it was found
 
@@ -79,12 +65,8 @@ _not recorded_
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `apps/web/src/features/entity/queries/dss.test.tsx`
-- `crates/macro_db_client/tests/unfile_from_trashed_folders.rs`
-- `crates/projects/src/domain/service/tests.rs`
+Added folder coverage in the databases and forms repository `test/folders.rs` files and in `macro_db_client/tests/unfile_from_trashed_folders.rs`.
 
 ## Prior art
 
-_not recorded_
+None found.

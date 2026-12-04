@@ -23,7 +23,7 @@ paths:
   - "docs/agent-guide/calls.md"
   - "docs/agent-guide/channels.md"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(calls): open sidebar live calls in the waiting room
@@ -32,25 +32,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Selecting a live call in the Chat sidebar could immediately start joining before showing the waiting room.
 
 ## Root cause
 
-Selecting a live channel or DM call in Chat's Live section immediately
-started joining, before the call's pre-join screen was shown.
+Sidebar navigation opened the call tab without distinguishing an existing session's waiting room from return or join behavior.
 
 ## Fix
 
-- Open the selected call's existing waiting room from both Chat sidebar
-  layouts, keeping click, touch, Enter, and Space on the same action.
-- Preserve the selected session through navigation and explicit Join or
-  retry, rather than joining a replacement call.
-- Keep already-joined calls on their existing return-to-call path and
-  quick calls on their meeting-link setup path.
-- Allow session-bound pre-join navigation without expanding native call
-  media, while preserving native return-to-call behavior.
-- Extend existing navigation and join regressions and update the call
-  navigation guides.
+`open-channel-call-tab.ts`, `ChannelDetail.tsx`, and `ChannelCallTab.tsx` carry a prejoin call ID through navigation. Explicit Join or retry stays bound to the selected session.
 
 ## How it was found
 
@@ -58,14 +48,9 @@ _not recorded_
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `apps/web/src/features/block-channel/component/NewChannelBlockAdapter.test.tsx`
-- `apps/web/src/features/channel/Call/tests/channel-call-auto-join.test.tsx`
-- `apps/web/src/features/channel/Call/tests/open-channel-call-tab.test.ts`
-- `apps/web/src/features/channel/Channel/tests/channel-detail-navigation.test.tsx`
-- `apps/web/src/features/meetings/components/live-calls-sidebar.test.tsx`
+`live-calls-sidebar.test.tsx`, `channel-call-auto-join.test.tsx`, and the call navigation tests cover prejoin and return behavior.
 
 ## Prior art
 
-_not recorded_
+- [#10373](https://github.com/macro-inc/macro/pull/10373): Prevented rejoin from opening a different call session.
+- [#11345](https://github.com/macro-inc/macro/pull/11345): Fixed return navigation for active calls.

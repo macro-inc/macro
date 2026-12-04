@@ -10,7 +10,7 @@ paths:
   - "rust/cloud-storage/soup/src/outbound/pg_soup_repo/expanded/dynamic.rs"
   - "rust/cloud-storage/soup/src/outbound/pg_soup_repo/expanded/tests.rs"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(soup): chat owners filter
@@ -19,19 +19,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Filtering the unified list by chat owner returned HTTP 500.
 
 ## Root cause
 
-_not recorded_
+The dynamic filters in `soup/src/outbound/pg_soup_repo/expanded/dynamic.rs` referenced `owner` for chat and project rows, where the ownership column is `userId`.
 
 ## Fix
 
-Fixes the 500 when querying soup for chat owners
-
-- **add api level test**
-- **add db test**
-- **fix sql formatting**
+Use the ownership column in `build_chat_filter` and `build_project_filter`. Owner filters can then run against the chat and project tables.
 
 ## How it was found
 
@@ -39,11 +35,8 @@ _not recorded_
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `rust/cloud-storage/soup/src/inbound/axum_router/tests.rs`
-- `rust/cloud-storage/soup/src/outbound/pg_soup_repo/expanded/tests.rs`
+`it_can_filter_chat_owners` in `soup/src/inbound/axum_router/tests.rs` checks API filter parsing. `test_all_filter_types_combined` in `soup/src/outbound/pg_soup_repo/expanded/tests.rs` exercises combined filters against the database.
 
 ## Prior art
 
-_not recorded_
+None found.

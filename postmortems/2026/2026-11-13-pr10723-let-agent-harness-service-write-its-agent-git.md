@@ -7,7 +7,7 @@ crates: []
 paths:
   - "infra/stacks/agent-harness-service/agent_harness_service.ts"
 severity: internal
-source: backfilled
+source: enriched
 ---
 
 # fix(infra): let agent-harness-service write its agent git repos
@@ -16,28 +16,24 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Inviting an agent teammate in development failed during workspace setup.
 
 ## Root cause
 
-Inviting an agent teammate on dev fails with "Couldn't set up the agent's workspace". Datadog (dev AHS, `agent git request failed`, `crates/agent_git/src/domain/service.rs:88`) shows `create staging directory` at `/data/agent-git/.staging-<id>/work` failing with `PermissionDenied`.
-
-The repos access point maps every client to uid/gid 0, the container's user. With IAM authorization, EFS squashes root unless the caller has `elasticfilesystem:ClientRootAccess`. Neither the task role's policy nor the file system policy grants it, so writes land as nobody on the root-owned 0755 `/agent-git`.
+The EFS access point mapped clients to root, but its IAM policies did not grant root access, so staging writes ran as an identity without directory write permission.
 
 ## Fix
 
-Grant `elasticfilesystem:ClientRootAccess` in both policies. They stay scoped to the task role and the access point, so root is confined to `/agent-git`.
-
-🤖 Generated with [Claude Code](https://claude.com/claude-code)
+Grant the scoped EFS root action in the task and filesystem policies in `infra/stacks/agent-harness-service/agent_harness_service.ts`. This lets the agent Git service create staging directories through its access point.
 
 ## How it was found
 
-_not recorded_
+Development logs reported a permission denied error while creating the staging directory.
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

@@ -7,7 +7,7 @@ crates: []
 paths:
   - "js/app/packages/app/component/app-sidebar/channels-unread-widget.tsx"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(style): subtly style unread channel images
@@ -24,7 +24,7 @@ _not recorded_
 
 ## Fix
 
-_not recorded_
+Style `ChannelLetterIcon` in `channels-unread-widget.tsx` with a muted foreground and background. Display the initials without a leading hash.
 
 ## How it was found
 
@@ -32,8 +32,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

@@ -7,7 +7,7 @@ crates: []
 paths:
   - "js/app/packages/core/component/RecipientSelector.tsx"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix: tab behavior in combobox
@@ -24,7 +24,7 @@ _not recorded_
 
 ## Fix
 
-_not recorded_
+Import and use the combobox context in the recipient selector change in `js/app/packages/core/component/RecipientSelector.tsx`. The patch also reworks the selected-option renderer.
 
 ## How it was found
 
@@ -32,8 +32,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+- [#488](https://github.com/macro-inc/macro/pull/488): changed keyboard focus on the first option in the same recipient selector.

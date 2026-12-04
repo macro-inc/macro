@@ -11,7 +11,7 @@ paths:
   - "js/app/packages/app/component/split-layout/layoutUtils.ts"
   - "js/app/packages/app/component/split-layout/utils/createHeaderCollapser.ts"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(split-layout): collapse header items by priority and recover via trial-expand
@@ -20,15 +20,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Choosing a single inbox could collapse the whole header and leave tabs, compose, and search hidden after there was room again.
 
 ## Root cause
 
-_not recorded_
+The longer inbox selector label caused overflow, and `createHeaderCollapser.ts` only attempted recovery after panel growth.
 
 ## Fix
 
-Selecting a single inbox widened the inbox selector label, which made the header collapser collapse the whole top bar (tabs, compose, search) and latch there permanently, since it only un-collapsed on panel growth. The collapser now collapses items one at a time by their declared priority and recovers via a silent pre-paint trial expansion, so the bar restores itself when the selection (or panel size) frees up space.
+The collapser hides registered items one at a time by priority. It tests expansion before paint so a shorter label or a wider panel can restore controls.
 
 ## How it was found
 
@@ -36,8 +36,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

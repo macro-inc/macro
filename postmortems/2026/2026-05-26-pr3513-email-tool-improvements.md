@@ -18,7 +18,7 @@ paths:
   - "rust/cloud-storage/soup/src/inbound/toolset/list_entities.rs"
   - "rust/cloud-storage/soup/src/inbound/toolset/test.rs"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(ai): Email tool improvements
@@ -27,30 +27,24 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+The assistant could not list email labels, used the wrong mailbox view for signal email, and defaulted to a different Soup ordering from the app.
 
 ## Root cause
 
-_not recorded_
+`ListLabels` was absent from the email toolset. `ListEntities` defaulted to recently viewed and its schema lacked the inbox-plus-signal guidance.
 
 ## Fix
 
-Updating soup ai tool to sort by updated_at by default, to match FE (ehayes approved)
-
-Wiring up ListLabels tool because for some reason it wasn't made available to the AI.
-
-Adding good instructions to ListLabels and UpdateThreadLabels tools so AI realizes it can perform all types of operations with them, instead of us needing to make separate tools for each (tested and it works perfectly)
-
-Added fix for asking for signal emails had buddy using the "important" inbox when it should be using "inbox"
+`email/src/inbound/toolset/mod.rs` registers `ListLabels`, and the frontend adds a matching tool renderer. The label tools describe the supported thread operations, while `soup/src/inbound/toolset/list_entities.rs` defaults to recently updated and specifies the signal email settings.
 
 ## How it was found
 
-_not recorded_
+The PR body records manual testing of the email label operations.
 
 ## Prevention
 
-_not recorded_
+`rust/cloud-storage/soup/src/inbound/toolset/test.rs` updates `test_default_values` for the sort default. `js/app/scripts/generate-dcs-tools.ts` emits a type alias for empty interfaces to satisfy linting.
 
 ## Prior art
 
-_not recorded_
+None found.

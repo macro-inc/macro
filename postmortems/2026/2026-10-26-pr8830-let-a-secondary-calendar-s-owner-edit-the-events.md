@@ -42,7 +42,7 @@ paths:
   - "crates/email_api_client/src/outbound/outlook/calendar.rs"
   - "docs/agent-guide/calendar.md"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(calendar): let a secondary calendar's owner edit the events made on it
@@ -51,43 +51,36 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+A user who created an event on a secondary Google calendar could see only RSVP controls
+and two copies in Google.
 
 ## Root cause
 
-A customer who creates events in Macro on one of their other Google calendars can't edit them afterwards: event details say "Only the organizer can change this event.", offer only Yes/Maybe/No, and Google shows the event twice.
-
-Google names the calendar an event is made on as its organizer, so an event on a secondary calendar is organized by `c_…@group.calendar.google.com`, not by the user's address. Two older choices collide with that:
-
-- Since #8477 and #8556, `ViewerCapabilities` counts the viewer as organizer only when the organizer email equals the copy's inbox address, and since #8557 the composer and `update_event` enforce `editDetails`.
-- Since #5891, every event Macro creates lists the inbox's address as an accepted guest. On a secondary calendar that address is a plain guest, so Google also invites the user's primary calendar: two blocks in Google. Macro merges both copies into one event, and that invitation, a guest copy, becomes its canonical copy.
-
-Reproduced on dev with a test account's new secondary calendar: the stored organizer is the calendar id, the primary calendar's invitation synced six seconds after the create, and the composer locks.
+Organizer capability compared the organizer address only with the inbox address, though
+Google identified the secondary calendar as organizer. Event creation also added the
+user's primary inbox as a guest, letting a guest copy become canonical.
 
 ## Fix
 
-```
-event made on "Personal" (user@example.com), listing me@ as a guest
-
-  Macro event (one entity per inbox)
-  ├─ copy on primary  me@      invitation, canonical   ← web addresses this one
-  └─ copy on Personal          organizer's own copy
-
-  viewerCan:  organizer = me@  or a calendar me@ can write   → organizer
-  edit / guests / guest policy / delete ──▶ organizer's copy, then read the invitation back
-  reminders / availability / RSVP ───────▶ the invitation itself
-```
+`crates/calendar_events/src/domain/acting.rs` and `capabilities.rs` recognize writable
+organizer calendars. Mutation routing writes through the organizer copy. Secondary
+calendar creation avoids inviting the inbox to solo events, and the web guest editor
+keeps the organizer's own row when present.
 
 ## How it was found
 
-_not recorded_
+A development repro showed a primary-calendar invitation syncing seconds after creation
+and the composer locking.
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `apps/web/src/features/calendar/hooks/use-event-editor.test.ts`
+Organizer capability, mutation routing, and repository coverage were added in
+`crates/calendar_events/src/domain/capabilities/test.rs`,
+`domain/mutations/test/organizer_copy.rs`, and `outbound/pg/test/organizer_calendar.rs`.
+`apps/web/src/features/calendar/hooks/use-event-editor.test.ts` covers the editor.
 
 ## Prior art
 
-_not recorded_
+- [#8557](https://github.com/macro-inc/macro/pull/8557): Enforces organizer and guest edit capability in the composer.
+- [#8556](https://github.com/macro-inc/macro/pull/8556): Uses the copy's own inbox and provider for capability checks.
+- [#5891](https://github.com/macro-inc/macro/pull/5891): Adds the inbox address to created events as an accepted guest.

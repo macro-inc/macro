@@ -9,7 +9,7 @@ paths:
   - "apps/web/src/components/app/mobile/SwipableRow.tsx"
   - "apps/web/src/features/block-email/component/EmailContext.tsx"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix: mobile channel message sending bug
@@ -18,15 +18,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Sending a channel message on mobile could fail during cleanup.
 
 ## Root cause
 
-_not recorded_
+A downstream cleanup accessed a prop narrowed by a Solid `Show` after the narrowed branch was torn down. `EmailContext.tsx` used the same pattern.
 
 ## Fix
 
-Bug caused by reading `prop` narrowed by a `<Show>` in a downstream `onCleanup()`. Also fixed same pattern in `EmailContext.tsx`.
+Capture the row ID while the effect runs in `SwipableRow.tsx` and use it in cleanup. Capture the thread ID in the same way before removing a saved draft's thread cache.
 
 ## How it was found
 
@@ -34,8 +34,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

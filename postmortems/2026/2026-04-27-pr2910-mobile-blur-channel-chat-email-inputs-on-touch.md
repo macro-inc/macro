@@ -10,7 +10,7 @@ paths:
   - "js/app/packages/core/component/AI/component/input/ChatInput.tsx"
   - "js/app/packages/core/mobile/useTouchOutsideToDismissKeyboard.ts"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix[mobile]: blur channel, chat, email inputs on touch outside input
@@ -19,15 +19,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Tapping outside a channel, AI chat, or email composer on mobile could leave its keyboard open.
 
 ## Root cause
 
-_not recorded_
+Those composer roots lacked a shared touch handler that checked whether the focused editor was inside and the touch was outside.
 
 ## Fix
 
-_not recorded_
+Add `useTouchOutsideToDismissKeyboard.ts` and attach it to the three composer containers. When the mobile keyboard is visible, an outside touch moves focus out of the editor, and the hook removes its listener on cleanup.
 
 ## How it was found
 
@@ -35,8 +35,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

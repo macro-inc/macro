@@ -29,7 +29,7 @@ paths:
   - "docs/agent-guide/ai-chat.md"
   - "packages/sdk/generated/agent-fold/index.ts"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(agents): mark failed sessions with a red dot
@@ -38,17 +38,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Failed agent turns looked like idle sessions in Home and Agents.
 
 ## Root cause
 
-Failed agent turns look like ordinary idle sessions in Home and Agents.
+_not recorded_
 
 ## Fix
 
-- Show a small red dot in the existing row status position; open the session to read its existing error details.
-- Preserve terminal failure in the existing persisted turn projection. Install and validate the widened database constraint in separate transactions.
-- Clear failure when another turn starts and keep the composer ready to send that next prompt.
+Persist terminal failure in the turn projection and display a red status dot on affected rows. Clear failure when the next turn starts and widen the database constraint in separate install and validation transactions.
 
 ## How it was found
 
@@ -56,10 +54,8 @@ _not recorded_
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `apps/web/src/features/block-agent/component/AgentComposer.test.tsx`
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

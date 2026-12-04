@@ -9,7 +9,7 @@ paths:
   - "apps/web/src/features/next-soup/soup-view/empty-states.test.tsx"
   - "apps/web/src/features/next-soup/soup-view/search-empty-reading.ts"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(search): offer the closest channel before the channel list has loaded
@@ -18,26 +18,24 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Search could show the no-channel message immediately and delay its Did you mean suggestion until all channel pages had loaded.
 
 ## Root cause
 
-_not recorded_
+`createSearchEmptyReading` used only the paginated channel directory, although the operator lookup already fetched joined channel names.
 
 ## Fix
 
-After a search for a misspelled channel, Search said at once that no channel or label has that name, but its **Did you mean …?** appeared only once the whole channel list had paged in (on an account with about a hundred channels, missing at 7 s and there at 25 s, on desktop and phone alike). The line already reads every joined channel's name from the server while the list loads (`joinedChannelNamesQueryOptions`, in the operator lookup); the fix took its candidates from the paged list alone. While the channel directory is still loading, `createSearchEmptyReading` now also offers among those joined names, read under the same query key as the lookup, so no second request goes out.
+`search-empty-reading.ts` includes names from `joinedChannelNamesQueryOptions` while the directory loads. It shares the operator lookup's query key.
 
 ## How it was found
 
-_not recorded_
+A development account showed the correction missing at seven seconds and present at 25 seconds on desktop and phone.
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `apps/web/src/features/next-soup/soup-view/empty-states.test.tsx`
+`apps/web/src/features/next-soup/soup-view/empty-states.test.tsx` checks that a joined channel can be suggested before directory paging finishes.
 
 ## Prior art
 
-_not recorded_
+None found.

@@ -23,7 +23,7 @@ paths:
   - "tooling/xtask/crates/xtask_workflows/src/workflows/scripts/publish_desktop_updates.sh"
   - "tooling/xtask/crates/xtask_workflows/src/workflows/scripts/sign_desktop_updates.sh"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(desktop-release): publish each platform independently
@@ -32,35 +32,24 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+A Linux AppImage build failure could hold back Mac and Windows releases from the same desktop tag.
 
 ## Root cause
 
-`Build Desktop on Tag` attached installers only when both the Linux AppImage and the Apple silicon DMG built, and promoted the update feed only after the Mac QA passed. On a recent tag only the AppImage failed, and that held back the Mac and Windows releases too. The signing, manifest and download-link scripts also hard-required the `darwin-aarch64` and `linux-x86_64` entries. (MACRO-7516)
+The tag workflow bundled installer publication behind the Linux and Apple silicon builds, and release scripts required both platforms in their inputs.
 
 ## Fix
 
-```
-build-appimage ──► publish-linux ─────────────┐
-build-dmg ───────► publish-macos ─────────────┤
-   └─► qa-macos ───────────────── (Mac gate) ─┤
-build-dmg-x86_64 ► publish-macos-x86_64 ──────┼─► publish-release
-build-windows ─► launch-windows ► publish-windows ┘   (feed + links)
-```
-
-Each installer job runs on its build's success alone (default `success()`), downloads only its own artifact by name and attaches it to the versioned release. `publish-release` waits for all of them and runs when at least one platform may join the feed: `!cancelled() && resolve-ref ok && (linux || (macos && qa) || (macos-x86_64 && qa) || windows) && tag ref`. It downloads exactly those platforms' artifacts, so the feed and the fixed-name download links cover only them; every other platform keeps its previous feed absence (installed apps stay on their version, as Intel and Windows already did) and its previous download link.
+`build_desktop_on_tag.rs` gives each platform its own installer publication job and limits Mac QA to Mac feed promotion. Release scripts accept the available platforms, merge same-version reruns into the feed, and update only the download links they published.
 
 ## How it was found
 
-_not recorded_
+A desktop tag saw the AppImage build fail and the other releases held back.
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `apps/web/scripts/desktop-release.test.ts`
-- `tooling/xtask/crates/xtask_workflows/src/workflows/scripts/desktop_release_watch.test.ts`
+`apps/web/scripts/desktop-release.test.ts` covers partial platform manifests. `tooling/xtask/crates/xtask_workflows/src/workflows/build_desktop_on_tag/test.rs` covers independent publication and feed gating.
 
 ## Prior art
 
-_not recorded_
+- [#7830](https://github.com/macro-inc/macro/pull/7830): previously separated installer publication from updater signing.

@@ -8,7 +8,7 @@ paths:
   - ".github/services-config.json"
   - "rust/cloud-storage/Dockerfile.convert_service.prebuilt"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix convert service deployment configuration
@@ -25,9 +25,7 @@ _not recorded_
 
 ## Fix
 
-This PR removes the checksum check on the collabora asset.
-
-I investigated vendoring this file but its quite large to be committing to this repo and I don't want to stand something else up right now.
+`.github/services-config.json` registers the conversion service's source, stack, and binary with deployment configuration. `rust/cloud-storage/Dockerfile.convert_service.prebuilt` removes the checksum verification step for the Collabora archive.
 
 ## How it was found
 
@@ -35,8 +33,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

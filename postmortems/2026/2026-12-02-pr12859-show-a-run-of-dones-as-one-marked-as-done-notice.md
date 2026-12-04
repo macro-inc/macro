@@ -22,7 +22,7 @@ paths:
   - "apps/web/src/lib/core/component/Toast/Toast.tsx"
   - "docs/agent-guide/home.md"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(mark-done): show a run of dones as one "Marked as done" notice
@@ -31,26 +31,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Marking several items done stacked identical notices, leaving the newest Undo queued behind older notices.
 
 ## Root cause
 
-Marking several items done in a row opened one "Marked as done" notice per done, each with its own Undo and close button. The toast region shows the three oldest notices and queues the rest. So a quick run of dones stacked three identical notices whose Undo buttons belonged to the oldest items, while the newest item's notice waited unseen. Closing one let the next queued notice slide in at once, so the close button looked like it did nothing.
+Each mark-done action opened a separate toast, and the region displayed its three oldest entries first.
 
 ## Fix
 
-Every mark-done notice goes through `createMarkedDoneNotice` (`next-soup/actions/marked-done-notice.ts`). The app keeps one open done notice. Each done changes it in place through the toast's existing `replace` option, which also restarts its 3-second timer. Each done still has its own entry on the undo stack:
-
-```
-done A ──▶ [ ✓ Marked as done · Undo(A) · × ]
-done B ──▶ [ ✓ Marked as done · Undo(B) · × ]   same notice, changed in place, timer restarts
-Cmd+Z  ──▶ undoes B, the notice closes
-Cmd+Z  ──▶ undoes A
-```
-
-A done can take the notice down (its Undo, a failed write, a disposed entry) only while the notice still shows that done. Undoing an earlier done therefore leaves the latest done's notice up.
-
-A toast changed in place keeps its place in the region. So if another toast opened after the notice (a partial-done alert, a failure, the inbox's Cleared notice), changing the notice would change a card that toast covers. The notice changes in place only while it is still the newest toast in its region (`toast.isNewest`). Otherwise it closes and the done opens a fresh notice in front.
+Reuse the newest open notice through `createMarkedDoneNotice` and the toast replacement option. Update its timer and Undo to the latest item while retaining individual history entries.
 
 ## How it was found
 
@@ -58,14 +47,8 @@ _not recorded_
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `apps/web/src/features/entity/extractors-notification/notification-actions.test.tsx`
-- `apps/web/src/features/next-soup/actions/make-mark-done-action.pending.test.tsx`
-- `apps/web/src/features/next-soup/actions/marked-done-notice.test.tsx`
-- `apps/web/src/features/notifications-inbox/views/inbox-notices.test.tsx`
-- `apps/web/src/lib/core/component/Toast/Toast.test.tsx`
+`marked-done-notice.test.tsx`, `inbox-notices.test.tsx`, and `Toast.test.tsx` cover shared notice replacement and ordering.
 
 ## Prior art
 
-_not recorded_
+None found.

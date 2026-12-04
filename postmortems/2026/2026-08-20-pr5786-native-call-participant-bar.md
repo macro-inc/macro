@@ -10,7 +10,7 @@ paths:
   - "apps/web/tauri/callkit_plugin/ios/Sources/CallVideoOverlayController.swift"
   - "apps/web/tauri/callkit_plugin/ios/Sources/NativeLiveKitCallSession.swift"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(ios): native call participant bar
@@ -23,12 +23,15 @@ _not recorded_
 
 ## Root cause
 
-_not recorded_
+The native call session could republish participant state even when display names or
+video participant state had not changed.
 
 ## Fix
 
-- **wip**
-- **fix comments**
+`apps/web/tauri/callkit_plugin/ios/Sources/CallVideoOverlayController.swift` updates the
+participant overlay and makes its participant model equatable.
+`NativeLiveKitCallSession.swift` tracks the last published participants and primary
+participant, and skips redundant name updates.
 
 ## How it was found
 
@@ -36,8 +39,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

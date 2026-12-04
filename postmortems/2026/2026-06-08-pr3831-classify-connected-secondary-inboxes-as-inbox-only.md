@@ -7,7 +7,7 @@ crates: []
 paths:
   - "rust/cloud-storage/email_service/src/api/email/links/list.rs"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix: classify connected secondary inboxes as inbox-only
@@ -16,15 +16,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+A secondary mailbox linked to a user could be treated like a standalone user, and a standalone mailbox still needed to support direct messages and assignments.
 
 ## Root cause
 
-_not recorded_
+The `is_inbox_only` check in `list_links_handler` compared the link's account identifiers against those of the requesting user.
 
 ## Fix
 
-Follow-up to #3819. `is_inbox_only` is now true when a link's email differs from its macro user's own email — a secondary mailbox connected onto an account, which is just a mailbox, not a separately-loggable user. Separate accounts with their own macro id (a shared inbox you can log into) stay real users, so DM/assign keep working for them.
+Compare each link's mailbox address against the email encoded in its own user ID, ignoring case. A mismatch identifies a connected secondary mailbox.
 
 ## How it was found
 
@@ -32,8 +32,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+- [#3819](https://github.com/macro-inc/macro/pull/3819): Previous change to classification of inbox-only links, cited in the PR body.

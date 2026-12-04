@@ -37,7 +37,7 @@ paths:
   - "docs/AGENT_GUIDE/surfaces.md"
   - "static_assets/schema.graphql"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(email): preserve sender names across search and mail
@@ -46,42 +46,24 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Loading a notification email could change another email's sender display name in Mail or Search.
 
 ## Root cause
 
-_not recorded_
+Normalization used the sender's shared contact ID, although each message supplied its own From display name.
 
 ## Fix
 
-GitHub notifications share `user@example.com` while each message has its own From display name. Macro normalized those senders by contact ID, so loading another notification could overwrite sender names across Mail and empty-query Search rows and hover cards.
-
-Add embedded GraphQL sender values and select them in the web client. Keep the legacy participants field available and deprecated for older clients. Mail previews now prefer the message's From name, with the address-book name as fallback. Update the schema, generated client, SQLx query metadata, and cache-wasm version.
-
-Deploy the backend before the frontend so the new `senders` field is available. No database migration or search reindex is needed.
-
-Validation after merging main:
-- 487 email tests, 93 GraphQL tests, and 294 cache tests passed (one existing ignored cache test).
-- 57 focused frontend tests and full TypeScript checking passed.
-- Chromium regression passed through the real worker/WASM cache, preserving distinct sender names after another thread loads. Full Mail UI verification against a deployed backend remains for rollout.
-- `just check` and `cargo deny check` passed. The exported SDL matches the combined schema, and the GraphQL client was regenerated from it.
+Select embedded `senders` in GraphQL and map them with `contactId`. Mail previews prefer the message's From name and fall back to the contact name.
 
 ## How it was found
 
-_not recorded_
+The PR records a Chromium reproduction using the real worker cache.
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `apps/web/src/lib/graphql-cache/worker/browser-test/email-participants.browser.e2e.ts`
-- `apps/web/src/lib/graphql-cache/worker/browser-test/email-participants.html`
-- `apps/web/src/lib/graphql-cache/worker/browser-test/email-participants.ts`
-- `apps/web/src/lib/graphql-cache/worker/browser-test/playwright.config.ts`
-- `apps/web/src/lib/graphql-cache/worker/browser-test/vite.config.ts`
-- `crates/client/cache-core/tests/email_participants.rs`
-- `crates/complete_graph/src/sdl_test.rs`
+Added coverage in `cache-core/tests/email_participants.rs`, `cache-core/src/search/changes/test.rs`, and `email_pg_repo/test/sender_names.rs`.
 
 ## Prior art
 
-_not recorded_
+None found.

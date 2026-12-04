@@ -12,7 +12,7 @@ paths:
   - "js/app/packages/channel/Thread/ThreadReplyList.tsx"
   - "js/app/packages/channel/Thread/types.ts"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(channel): drill participant list into inline edit input
@@ -21,15 +21,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+The inline channel message and thread reply editors lacked the channel participant list.
 
 ## Root cause
 
-_not recorded_
+The channel and thread components did not pass the participant accessor down to `MessageEditorContent` in `InlineMessageEditor.tsx`.
 
 ## Fix
 
-_not recorded_
+Thread the participant accessor through `ChannelMessage`, `ChannelThread`, and `ThreadReplyList`. Forward it to the inline input when editing.
 
 ## How it was found
 
@@ -37,8 +37,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

@@ -18,7 +18,7 @@ paths:
   - "docs/agent-guide/tasks.md"
   - "rules/ast-grep/tsx-no-device-composition.yml"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(projects): fit project names on phones and in narrow lists
@@ -27,15 +27,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Phone project detail headers left very little room for the project name. Narrow desktop Projects lists still clipped headings and reserved space for the hidden Updated column.
 
 ## Root cause
 
-_not recorded_
+The breadcrumb, editable icon, and extra header actions took space in the phone bar. The narrow row hid the timestamp cell without collapsing its track.
 
 ## Fix
 
-_not recorded_
+`EntityDetailTopBar.tsx` and `project-breadcrumb.tsx` compact the back crumb and project icon, while the project action menu retains Share and Copy link. `project-row.tsx` and `project-row.css` use narrow icon headings and collapse the timestamp track.
 
 ## How it was found
 
@@ -43,8 +43,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+- [#11228](https://github.com/macro-inc/macro/pull/11228): Updated touch Projects rows and tabs before the narrow-width follow-up.

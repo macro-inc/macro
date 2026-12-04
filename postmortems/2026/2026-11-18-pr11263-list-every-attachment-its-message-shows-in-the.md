@@ -14,7 +14,7 @@ paths:
   - "apps/web/src/features/channel/Message/AttachmentChip.tsx"
   - "apps/web/src/features/channel/Message/Attachments.tsx"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(channels): list every attachment its message shows in the Attachments tab
@@ -23,15 +23,19 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+A channel's Attachments tab could omit deleted, inaccessible, or pull request
+attachments that were still shown in messages.
 
 ## Root cause
 
-_not recorded_
+The Documents list in `ChannelAttachmentEntitySection` rendered only entities returned
+by Soup, which does not return every referenced attachment.
 
 ## Fix
 
-A channel's Attachments tab hydrated its Documents list through Soup, which returns only live entities the viewer can list, so an attachment to a trashed or deleted document, one the viewer cannot open, or a pull request vanished from the tab, and a channel holding only those said "No documents in this channel yet." while its messages showed them. The list now keeps its loading state until Soup answers, then shows Soup's entities as rows and every attachment still missing from the answer as the same chip its message shows (moved into a shared `AttachmentChip`, truncating inside the row on phones).
+`apps/web/src/features/channel/Attachments/ChannelAttachmentEntitySection.tsx` keeps the
+loading state until Soup returns, then renders unmatched attachments as chip rows.
+`Message/AttachmentChip.tsx` shares the message's chip with the attachment list.
 
 ## How it was found
 
@@ -39,10 +43,9 @@ _not recorded_
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `apps/web/src/features/channel/Attachments/ChannelAttachmentEntitySection.test.tsx`
+`apps/web/src/features/channel/Attachments/ChannelAttachmentEntitySection.test.tsx`
+covers attachment hydration and fallback chips.
 
 ## Prior art
 
-_not recorded_
+- [#8818](https://github.com/macro-inc/macro/pull/8818): Also fixes the display of shared pull request attachments.

@@ -11,7 +11,7 @@ paths:
   - "apps/web/tests/functional/whatsapp-linked.spec.ts"
   - "docs/agent-guide/external.md"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(whatsapp): drop the account-ban note from the connect card
@@ -20,18 +20,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+The WhatsApp connection card displayed an account-risk note that was removed from the product copy.
 
 ## Root cause
 
-The connect card warned that WhatsApp may restrict or ban accounts that
-use an unofficial client. The product no longer shows that note.
+_not recorded_
 
 ## Fix
 
-- Remove the note from the connect card.
-- Update the page test, the functional spec and the External agent guide,
-  which also still described a pairing switch the server no longer has.
+`account-card.tsx` removes the note. The External guide reflects the current connect flow.
 
 ## How it was found
 
@@ -39,11 +36,8 @@ _not recorded_
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `apps/web/src/features/whatsapp-linked/views/whatsapp-page.test.tsx`
-- `apps/web/tests/functional/whatsapp-linked.spec.ts`
+`apps/web/src/features/whatsapp-linked/views/whatsapp-page.test.tsx` and `apps/web/tests/functional/whatsapp-linked.spec.ts` remove assertions for the old copy.
 
 ## Prior art
 
-_not recorded_
+None found.

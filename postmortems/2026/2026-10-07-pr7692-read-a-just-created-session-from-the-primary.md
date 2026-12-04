@@ -16,7 +16,7 @@ paths:
   - "services/document_storage_service/src/api/graphql_soup.rs"
   - "services/document_storage_service/src/server.rs"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(agent-session): read a just-created session from the primary
@@ -25,37 +25,24 @@ source: backfilled
 
 ## Symptom
 
-New agent sessions in prod sometimes fail with **"The agent could not be started: agent session is not accessible to this user"**. After a reload the session opens but is empty. Sending a message then works.
-
-Datadog: 9 `agent.prompt` failures in 7 days, **all with `new_session: true`**, starting 2026-10-06 20:35Z, when #7206 shipped. Example trace `2ce2397c51986d7bf5f1faae3f3d459b`:
-
-- 02:05:47.686 the harness writes the session (primary)
-- 02:05:47.920 the web client loads it. Harness REST `GET /agent-sessions/{id}` returns **200**, but the GraphQL log query returns `agentSession: null`, so the client throws `AgentSessionAccessDenied`
+A new agent session could fail with an access error. Reloading could open an empty session because the first prompt was never sent.
 
 ## Root cause
 
-GraphQL Soup in DSS reads from the **read replica**. Prod `macro-db-prod-read-replica` lag is routinely 1–9s. Since #7206 the client reads a brand-new session's log through `user.agentSession(id).log`, ~200ms after creating it. The replica doesn't have the row yet, the access-filtered lookup answers null, and the client treats that as a denial. The first prompt is never issued, which is why the session is empty after a reload.
-
-The same lookup gates `agentSessionLogAppended`. The log's subscribe-then-query protocol also needs every row committed before the subscription, which a lagging replica cannot provide.
+The GraphQL session log lookup read from the Soup replica before the newly written session was visible there.
 
 ## Fix
 
-- `AgentSessionEntityLoader`: a primary-backed Soup loader for single agent-session lookups. It has the same shape as the existing `InitiativeEntityLoader` and reuses its primary Soup service (renamed `primary_entity_soup`).
-- The agent-session log loader reads the primary.
-- Soup lists keep the replica.
+Wire a primary-backed `AgentSessionEntityLoader` into GraphQL for the specific session lookup. Continue using the existing list loader for list reads.
 
 ## How it was found
 
-_not recorded_
+Production traces showed a successful REST load and a null GraphQL lookup for new sessions.
 
 ## Prevention
 
-- New test `agent_session_is_read_from_the_primary_not_the_list_replica`: the replica loader holds nothing and the primary holds the session. Without the fix it fails with `agentSession: null` (the prod symptom); with the fix it passes.
-- `cargo test -p graphql_soup -p complete_graph --lib`: all pass. I compiled with `SQLX_OFFLINE=true` because my local DB has drifted; these tests use fakes, not a DB.
-- `cargo check -p document_storage_service --tests`, `cargo fmt --check`, `just check`: pass.
-
-Not reproduced on a local stack: the local readonly URL is the same database, so there is no lag to race against.
+`crates/complete_graph/src/schema/test.rs` adds `agent_session_is_read_from_the_primary_not_the_list_replica`.
 
 ## Prior art
 
-_not recorded_
+- [#7206](https://github.com/macro-inc/macro/pull/7206): It moved the client session log read to GraphQL.

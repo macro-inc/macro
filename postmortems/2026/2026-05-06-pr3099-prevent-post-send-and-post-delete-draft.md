@@ -7,7 +7,7 @@ crates: []
 paths:
   - "js/app/packages/block-email/component/BaseInput.tsx"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(email): prevent post-send and post-delete draft resurrection
@@ -16,15 +16,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Sending or deleting a draft reply could leave behind a newly saved draft after the action completed.
 
 ## Root cause
 
-_not recorded_
+`BaseInput.tsx` could leave a debounced autosave queued across send or delete. Resetting the form and editor during send could schedule another save.
 
 ## Fix
 
-Fixes two bugs in the thread-reply compose (`BaseInput.tsx`) where a stale draft-save timer fires after the user takes a terminal action, creating a zombie draft that conflicts with — or resurrects — the action just performed.
+The reply composer guards autosave with pending-send and pending-deletion state and clears deferred saves as those operations complete. It also clears the timer on cleanup.
 
 ## How it was found
 
@@ -32,8 +32,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

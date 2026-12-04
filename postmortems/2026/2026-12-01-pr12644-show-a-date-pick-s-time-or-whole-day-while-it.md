@@ -9,7 +9,7 @@ paths:
   - "apps/web/src/features/property/core/Root.test.tsx"
   - "apps/web/src/features/property/utils/transforms.ts"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(tasks): show a date pick's time or whole day while it saves
@@ -18,15 +18,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+While a date property saved, removing its time could display midnight and adding a time could still display only the day.
 
 ## Root cause
 
-_not recorded_
+In `withApiValues`, the optimistic rendering merged the picked value while retaining the old `hasTime` flag.
 
 ## Fix
 
-A property pill shows the picked value until its save lands, but for a date `withApiValues` took only the new value and kept the property's old `hasTime`. After Remove time, the pill read the new midnight as a time ("Dec 6, 12am") for as long as the cache took to apply the write, and after Add time it briefly showed the day alone. The shown date now takes the pick's `hasTime`, leaving it out for a whole day as the server converter does, and Root's test holds a save and checks both directions.
+Use the selected `hasTime` in `apps/web/src/features/property/utils/transforms.ts` and omit it for a whole day. The pill shows the picked representation during the save.
 
 ## How it was found
 
@@ -34,10 +34,8 @@ _not recorded_
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `apps/web/src/features/property/core/Root.test.tsx`
+Hold the save and test both directions in `apps/web/src/features/property/core/Root.test.tsx`.
 
 ## Prior art
 
-_not recorded_
+- [#9124](https://github.com/macro-inc/macro/pull/9124): introduced the picked-value display while a save runs.

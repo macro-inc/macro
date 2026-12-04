@@ -7,7 +7,7 @@ crates: []
 paths:
   - "js/app/packages/app/component/command/CommandMenu.tsx"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(command): track recency for parent-scope commands
@@ -16,15 +16,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Commands that open a nested scope, such as Change theme, did not appear in command menu recency.
 
 ## Root cause
 
-_not recorded_
+`CommandMenuInner` returned after activating a nested scope before reaching `trackCommandUsage`.
 
 ## Fix
 
-Parent-scope commands (e.g. "Change theme") returned early before calling `trackCommandUsage`, so they never showed up in kommand recency. Track them when the nested scope is activated.
+Move `trackCommandUsage(item.id)` earlier in `CommandMenu.tsx`. Activating a parent-scope command now records it before entering its nested list.
 
 ## How it was found
 
@@ -32,8 +32,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

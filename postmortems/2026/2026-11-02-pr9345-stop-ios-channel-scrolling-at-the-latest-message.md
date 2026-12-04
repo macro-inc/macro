@@ -11,7 +11,7 @@ paths:
   - "apps/web/src/features/channel/docs/sticky-scrolling.md"
   - "docs/agent-guide/channels.md"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(channels): stop iOS channel scrolling at the latest message
@@ -20,47 +20,24 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+An iOS channel could scroll beyond its latest message into a large blank area during a fling.
 
 ## Root cause
 
-On iOS, flinging up into history in a channel opened for the first time and then
-flinging back down scrolled past the latest message into blank space, a full
-screen or more of nothing, until the gesture settled and the list snapped back.
-In the simulator a channel with tall messages showed up to ~5,300px of blank
-space below the last row.
-
-While a touch or wheel gesture is active, WebKit compensation shifts the rows by
-the pending adjustment instead of writing `scrollTop` (writes during momentum are
-dropped). The sizer kept the full logical height, so a positive adjustment left
-that many pixels of scrollable space past the last row. A cold channel has no
-measured rows, so first measurements of tall messages above the viewport (plus
-history prepended mid-gesture) build adjustments of several thousand pixels.
-#9232 removed the edge release that used to commit the adjustment at the
-bottom, which made the gap reachable.
+WebKit momentum compensation shifted rows but left the virtual sizer at its full logical height, so the native scroll range extended beyond the last shifted row.
 
 ## Fix
 
-```
-             before                          after
- rows      shifted up by adj               shifted up by adj
- sizer     total                           total - adj
- native    scrolls adj px past last row    stops at the last row
-```
-
-When compensation ends, the sizer returns to the full total before the logical
-offset is written, so committing the adjustment still does not move the content.
+Adjust the sizer in `apps/web/src/features/channel/Channel/ThreadList.tsx` with the active gesture compensation. The scroll range ends with the shifted rows.
 
 ## How it was found
 
-_not recorded_
+The simulator reproduced thousands of pixels of blank space with tall messages in a cold channel.
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `apps/web/src/features/channel/Channel/tests/thread-list-pagination.test.tsx`
+Update `apps/web/src/features/channel/Channel/tests/thread-list-pagination.test.tsx`.
 
 ## Prior art
 
-_not recorded_
+- [#9232](https://github.com/macro-inc/macro/pull/9232): removed the bottom-edge release that previously obscured this gap.

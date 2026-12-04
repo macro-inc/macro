@@ -29,7 +29,7 @@ paths:
   - "docs/agent-guide/ai-chat.md"
   - "docs/agent-guide/channels.md"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(agents): show code-mode steps in one tool group per segment
@@ -38,20 +38,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Code-mode activity showed duplicate tool groups, generic failed rows, and no live status line.
 
 ## Root cause
 
-A code-mode agent turn showed "Called 4 tools" for the agent's own tool lookups, then a separate "Calling 7 tools" group of identical generic rows, one shouting a red "Failed", and no live status line. People must never see that the agent writes and runs code.
+The renderer gave code executions their own nested group and included internal tool discovery calls in visible activity.
 
 ## Fix
 
-- One tool group per turn segment. A code execution joins its segment's group and shows only its observed steps as rows; the program, its card and its own nested group are gone.
-- Tool lookups (`SearchTools`, `LoadTools`, `DescribeCodeTools`, `ReadCodeDocs`) are hidden and not counted (`state/code-mode-support.ts`, shared with the in-flight code-mode leak work).
-- The group counts the steps people see: shown calls plus each program's steps, from the same execution record its rows use.
-- Running: the live status line (or "Using N tools") with the step count. Settled: one collapsed "Used N tools" that expands to the steps.
-- A group with a program never opens on its own, so a step that failed and was recovered from shows only inside the expanded list. Ordinary tool runs keep opening their window as before.
-- The status-line prompt forbids code, script, program, SDK, request and tool-lookup wording (takes effect when the harness deploys).
+Flatten execution steps into the surrounding segment's tool group in `AgentMessage.tsx`. Hide internal lookups and use visible rows to compute the count and running status.
 
 ## How it was found
 
@@ -59,15 +54,9 @@ _not recorded_
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `apps/web/src/features/block-agent/component/AgentMessage.test.tsx`
-- `apps/web/src/features/block-agent/component/parts/CodeExecutionToolCall.test.tsx`
-- `apps/web/src/features/block-agent/component/parts/ToolCallPart.test.tsx`
-- `apps/web/src/features/block-agent/state/tool-groups.test.ts`
-- `apps/web/src/features/block-agent/ui/ToolGroup.test.tsx`
-- `apps/web/src/features/block-agent/views/LiveToolGroup.test.tsx`
+Update `apps/web/src/features/block-agent/component/AgentMessage.test.tsx` and the `parts/CodeExecutionToolCall.test.tsx` and `parts/ToolCallPart.test.tsx` coverage for grouping and rendering.
 
 ## Prior art
 
-_not recorded_
+- [#10446](https://github.com/macro-inc/macro/pull/10446): It restored live status for tool executions.
+- [#8384](https://github.com/macro-inc/macro/pull/8384): It introduced visible SDK operation rows.

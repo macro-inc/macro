@@ -7,7 +7,7 @@ crates: []
 paths:
   - "js/app/packages/core/util/currentBlockDocumentName.ts"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(block-names): add fallback to block-metadata for reactive names
@@ -16,15 +16,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+A block name could fail to reflect its document title when the primary name was unavailable.
 
 ## Root cause
 
-_not recorded_
+`useBlockDocumentName` in `currentBlockDocumentName.ts` did not read `documentName` from `blockMetadataSignal` as a fallback.
 
 ## Fix
 
-_not recorded_
+The hook now reads reactive block metadata before falling back to its default name. It returns the metadata title when available.
 
 ## How it was found
 
@@ -32,8 +32,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+- [#1201](https://github.com/macro-inc/macro/pull/1201): Changed reactivity in the same document name hooks.

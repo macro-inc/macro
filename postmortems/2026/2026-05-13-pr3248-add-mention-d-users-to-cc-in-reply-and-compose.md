@@ -10,7 +10,7 @@ paths:
   - "js/app/packages/block-email/util/mentionToCc.ts"
   - "js/app/packages/core/component/LexicalMarkdown/utils/mentionsUtils.ts"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(email): add @mention'd users to CC in reply and compose
@@ -19,19 +19,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Mentioning a person in an email reply or a new email did not add a usable CC recipient.
 
 ## Root cause
 
-_not recorded_
+`BaseInput` split a bare user ID as though it contained an email. `ComposeBody` lacked the mention callback, and `handleUserMention` gated the callback on a block ID that the compose split did not have.
 
 ## Fix
 
-Mentioning a user in the email composer is supposed to add them to CC. It was silently broken in two ways:
-
-**Reply (`BaseInput.tsx`)** — `handleUserMention` parsed `mention.mentions[0]` as a `name|email` string (`.split('|')[1]`), but the producer in `mentionsUtils.ts` populates `mentions: [user.id]` — a bare user-ID UUID. The split returned `undefined`, the "already in to/cc" checks didn't match anything, and the CC fallback added a malformed recipient with no email.
-
-**Compose (`ComposeBody.tsx`)** — `<MarkdownTextarea>` was rendered without `onUserMention` at all. Even after wiring it up, `handleUserMention` short-circuited because the new-message Compose flow mounts as a registered split-layout component (`componentRegistry.tsx:279`), outside any `<BlockContext.Provider>`, so `useMaybeBlockId()` returned `undefined`. The outer `if (blockId)` gate suppressed the callback entirely.
+`mentionsUtils.ts` carries the email in `UserMentionRecord` and runs the callback outside the block ID gate. `BaseInput.tsx` and `ComposeBody.tsx` use `addUserMentionToCc` to add the recipient while avoiding duplicates in To and CC.
 
 ## How it was found
 
@@ -39,8 +35,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

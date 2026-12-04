@@ -18,7 +18,7 @@ paths:
   - "crates/contacts/src/outbound/repository/lists/record_interactions.sql"
   - "crates/contacts/src/outbound/repository/lists/test.rs"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(contacts): match legacy-cased accounts in list writes and deletion checks
@@ -27,41 +27,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Interactions could skip older accounts, and contact list cleanup could classify those accounts as deleted.
 
 ## Root cause
 
-The list-aware contacts writes check that every id names a Macro account,
-but they compared the canonical (lowercase) id with `"User".id` exactly.
-Some older accounts have a `"User".id` stored with capitals, so:
-
-- `record_interactions.sql` skipped them: they never got `interacted`
-  rows, live or in the backfill.
-- `missing_profiles.sql` reported them as deleted, so if one reached
-  `drop_deleted_accounts` its lists would be dropped, inbox rows included.
-- The `delete_user_lists` guard did not see their profile, so it would
-  delete their rows while the account still existed.
-
-This must ship before `contacts-list-writes` is turned on.
-Task: https://macro.com/app/task/01a1fbca-f50c-7ef3-a460-815d11e9ad0e
+The list SQL matched canonical lowercase IDs to the stored user ID exactly, missing legacy IDs containing uppercase characters.
 
 ## Fix
 
-- All three checks match a profile by id or by `lower(email) =
-  substr(id, 7)` (`User_lower_email_idx`), the same match the backfill's
-  orphan sweep uses. Rows still name the canonical input id, which is what
-  the directory reads.
-- `record_interactions.sql` materializes the user and peer lists, so each
-  id is checked once. With the `OR`, the planner otherwise re-ran the peer
-  checks for every user (4,000 probes instead of 500).
-- The `EXISTS` subqueries carry `OFFSET 0`. Without it, when `"User"`
-  statistics are stale, Postgres hashed the whole table for these checks;
-  that happens on main too (2.6 s for the insert, 47 s for
-  `missing_profiles` with a generic plan).
-- DB tests: an interaction with a legacy-cased account lists it and
-  notifies both sides; `missing_profiles` does not report it; deleting its
-  lists is refused until the profile is gone, then succeeds. All three
-  fail on main.
+Match accounts by ID or canonical email in the interaction insert, missing-profile check, and deletion guard. Share the legacy lookup in `legacy_user.sql`.
 
 ## How it was found
 
@@ -69,8 +43,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+The contacts repository tests cover canonical interaction writes and profile recognition for legacy cased accounts.
 
 ## Prior art
 
-_not recorded_
+None found.

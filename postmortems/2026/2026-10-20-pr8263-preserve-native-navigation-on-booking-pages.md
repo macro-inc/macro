@@ -12,7 +12,7 @@ paths:
   - "apps/web/src/routes/shells.tsx"
   - "docs/agent-guide/calendar.md"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(scheduling): preserve native navigation on booking pages
@@ -21,21 +21,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Opening a booking mention in the native app could leave the user on a page without app navigation.
 
 ## Root cause
 
-Opening a booking mention in the native iOS or Android app leaves users on a page without app navigation. An exit must remain available even when the booking link is loading, unavailable, or showing a private receipt.
-
-Task: MACRO-3904
+The focused booking route did not provide a persistent navigation control independent of page loading and receipt state.
 
 ## Fix
 
-- Add one sticky **Back to Macro** control in the booking route shell, outside page loading boundaries.
-- Replace the current route through the router, preserving native hash routing and avoiding a webview reload or an extra booking history entry.
-- Respect the shared top and horizontal safe-area insets and provide the standard navigation haptic.
-- Keep browser pages and embedded booking dialogs unchanged.
-- Cover route replacement, suspended content, receipts, and browser/embed visibility with regression tests; document the behavior in the calendar agent guide.
+The booking shell adds a sticky Back to Macro button outside the loading boundaries. It replaces the route through the native hash router and respects safe-area insets.
 
 ## How it was found
 
@@ -43,10 +37,8 @@ _not recorded_
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `apps/web/src/routes/public-booking-shell.test.tsx`
+`routes/public-booking-shell.test.tsx` covers route replacement, suspended content, receipts, and browser or embed visibility.
 
 ## Prior art
 
-_not recorded_
+None found.

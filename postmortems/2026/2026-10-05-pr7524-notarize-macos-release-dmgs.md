@@ -12,7 +12,7 @@ paths:
   - "tooling/xtask/crates/xtask_workflows/src/workflows/scripts/validate_signed_dmg.sh"
   - "tooling/xtask/crates/xtask_workflows/src/workflows/vars.rs"
 severity: ci
-source: backfilled
+source: enriched
 ---
 
 # fix(ci): notarize macOS release DMGs
@@ -25,11 +25,11 @@ _not recorded_
 
 ## Root cause
 
-_not recorded_
+The macOS release workflows did not notarize or staple their DMGs before publishing.
 
 ## Fix
 
-Notarize and staple macOS DMGs using scoped Doppler credentials before publishing, with Gatekeeper verification and final checksums; validated against Apple locally, all 44 workflow tests, generated workflow checks, and just check.
+`build_dmg_on_tag.rs` adds the shared DMG notarization step to release workflows. `notarize_dmg.sh` submits the image, staples its ticket, and validates it before final checksums and publication.
 
 ## How it was found
 
@@ -37,8 +37,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+The release workflows run `notarize_dmg.sh` and `validate_signed_dmg.sh` to check the final macOS release artifact.
 
 ## Prior art
 
-_not recorded_
+None found.

@@ -25,7 +25,7 @@ paths:
   - "docs/AGENT_GUIDE/ai-chat.md"
   - "docs/AGENT_GUIDE/navigation.md"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(agents): open focused composer from create shortcut
@@ -34,15 +34,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+The Create Agent shortcut launched a separate composer modal.
 
 ## Root cause
 
-_not recorded_
+`componentRegistry.tsx` registered `agent-session-compose` with its own `ComposeAgentSession` instead of using the Agents workspace composer.
 
 ## Fix
 
-Replace the Create Agent modal with navigation to the Agents page, focusing the new-chat input while preserving existing drafts.
+`openAgentComposer` navigates to the Agents page and requests focus for its new-chat input, preserving the workspace draft. `AgentsView.tsx` handles the request even when the target workspace is already mounted.
 
 ## How it was found
 
@@ -50,16 +50,8 @@ _not recorded_
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `apps/web/src/components/app/split-layout/tests/activity-registration.test.tsx`
-- `apps/web/src/features/agents-view/primitives/open-composer.test.ts`
-- `apps/web/src/features/block-agent/component/AgentPicker.test.tsx`
-- `apps/web/src/features/block-agent/component/ComposeAgentSession.test.tsx`
-- `apps/web/src/features/block-agent/component/SessionStartToggle.test.tsx`
-- `apps/web/src/features/block-agent/component/compose-agent-session-options.test.ts`
-- `apps/web/src/features/block-agent/component/create-session-start-mode.test.ts`
+`apps/web/src/features/agents-view/primitives/open-composer.test.ts` adds opener coverage.
 
 ## Prior art
 
-_not recorded_
+None found.

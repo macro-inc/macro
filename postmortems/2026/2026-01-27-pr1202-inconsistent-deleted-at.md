@@ -84,7 +84,7 @@ paths:
   - "rust/cloud-storage/soup/src/outbound/pg_soup_repo/unexpanded/by_cursor.rs"
   - "rust/cloud-storage/soup/src/outbound/pg_soup_repo/unexpanded/by_ids.rs"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(dss|properties): inconsistent deleted at
@@ -93,7 +93,7 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+The properties service handled access to deleted entities inconsistently.
 
 ## Root cause
 
@@ -101,7 +101,7 @@ _not recorded_
 
 ## Fix
 
-This PR addresses the inconsistency issues around handling deleted item access in properties service. It also adds the `deletedAt` field to DocumentMetadata
+The item lookup adds `get_owner_and_deleted` to return ownership and deletion status together for documents, chats, and projects. `DocumentMetadata` gains `deleted_at`, and document reads populate it from `deletedAt`.
 
 ## How it was found
 
@@ -109,10 +109,8 @@ _not recorded_
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `rust/cloud-storage/soup/src/domain/service/tests.rs`
+`rust/cloud-storage/soup/src/domain/service/tests.rs` updates its fixture for the new metadata field.
 
 ## Prior art
 
-_not recorded_
+None found.

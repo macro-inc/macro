@@ -7,7 +7,7 @@ crates: []
 paths:
   - "js/app/packages/core/component/AI/signal/attachment.ts"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(chat): Attach email found from search
@@ -16,15 +16,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+An email selected from search could fail to attach to a chat when it was absent from the email list.
 
 ## Root cause
 
-_not recorded_
+`getEmailAttachment` in `attachment.ts` looked up the ID in `emails()` and returned early if the local list had no match.
 
 ## Fix
 
-_not recorded_
+`mentionToAttachment` passes the full `ItemMention` for email and channel attachments. `getEmailAttachment` constructs the attachment from the mention's `itemId` and `documentName`, with `No Subject` as the fallback.
 
 ## How it was found
 
@@ -32,8 +32,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

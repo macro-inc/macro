@@ -12,7 +12,7 @@ paths:
   - "crates/email_api_client/src/outbound/outlook/calendar/conference_body/test.rs"
   - "crates/email_api_client/src/outbound/outlook/calendar/test.rs"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(calendar): keep Outlook's Teams block when a description is edited
@@ -21,17 +21,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+After editing a Teams event description, removing its online meeting could fail because the details could no longer be separated safely.
 
 ## Root cause
 
-_not recorded_
+The editor flattened the invitation block into paragraphs. `preserve_meeting_details` accepted that rewrite when it still contained the join URL, losing Outlook's block markers.
 
 ## Fix
 
-Macro's description editor shows a Teams meeting's invitation block and hands it back as plain paragraphs, so saving an edited description wrote that flattened copy to Outlook without the `me-email*` markers the block is found by; afterwards replacing the event to drop Teams refused with "This meeting's online details cannot be separated safely". `preserve_meeting_details` now removes the flattened block with the replacement's `without_meeting` matcher whenever the edited description still holds the old join link (compared entity-decoded, as the editor writes `&amp;`) and writes Outlook's own block from the current body back in its place, so the stored body keeps its markers. A description it cannot separate, such as a body an earlier save already flattened or one quoting the join link in the person's own text, is written as given, as before; events flattened before this change stay so until edited in Outlook.
-
-This sends Microsoft no new kind of call: it is the same `PATCH` of `body.content` that `preserve_meeting_details` already sends in production when an edited description lacks the join link, which appends Outlook's own block from the current body. That existing re-append path is the precedent, and this change takes it for descriptions that still hold the flattened block too, so it is verified on dev after merge with the Outlook test inbox already linked there.
+The Outlook client recognizes the retained link after decoding HTML entities. The conference-body helper replaces the rewritten invitation with the original Outlook block.
 
 ## How it was found
 
@@ -39,8 +37,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+`crates/email_api_client/src/outbound/outlook/calendar/conference_body/test.rs` and `calendar/test.rs` cover preserving and replacing the meeting block.
 
 ## Prior art
 
-_not recorded_
+None found.

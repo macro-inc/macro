@@ -10,7 +10,7 @@ paths:
   - "js/app/packages/core/component/ForwardToChannel.tsx"
   - "js/app/packages/service-clients/service-storage/client.ts"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(channel): render call and empty-subject email shares correctly
@@ -19,17 +19,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Shared calls appeared as Deleted and email shares without subjects showed Unknown Filename.
 
 ## Root cause
 
-_not recorded_
+`stringToItemType` omitted `call`, the channel attachment filter did not collect call IDs, and the email block had no default filename.
 
 ## Fix
 
-Call shares rendered as "Deleted" because `stringToItemType` returned `undefined` for `'call'`; added the case in both the inline message renderer and the channel Attachments-tab filter builder. Empty-subject email shares rendered as "Unknown Filename" because the email block had no `defaultFilename`; added `'[No subject]'` to match the email viewer.
-
-Follow-up for the underlying type-safety drift (16 distinct `entity_type` values on dev, 102 rows still rendering as Deleted): macro task `019e27ab-6fb9-733f-9105-78b0b68120b1`.
+Recognize calls in `service-storage/client.ts` and collect call IDs in `attachment-utils.ts`. Set the email block's fallback filename to `[No subject]`.
 
 ## How it was found
 
@@ -37,8 +35,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

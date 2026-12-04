@@ -9,7 +9,7 @@ paths:
   - "apps/web/src/features/time-tracking/components/time-pill.tsx"
   - "docs/agent-guide/tasks.md"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(time-tracking): match the task's Time chip to the chips beside it
@@ -18,22 +18,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+The Time chip in a task read darker and had a larger icon than adjacent properties.
 
 ## Root cause
 
-_not recorded_
+`time-pill.tsx` used the outline variant and a fixed 14-pixel clock.
 
 ## Fix
 
-The Time chip in a task's property row used the `outline` pill and a 14px clock, so it read darker than the chips beside it, which use `secondary` with a `size-3 touch:size-4` icon. It now uses the same variant and icon size, so it shows the same fill, border, text color, height and icon as Status, Priority and the rest in light and dark, at desktop and on touch, with or without logged time. The change stays in `time-pill.tsx`; the chip appears only in that row, and the agent guide notes its look. There's no unit test, since the only thing to assert would be the class list.
-
-| | Before | After |
-| --- | --- | --- |
-| Desktop, light |  |  |
-| Desktop, dark |  |  |
-| Phone, light |  |  |
-| Phone, dark |  |  |
+The Time chip uses the secondary variant and the same responsive icon sizes as neighboring properties. The task agent guide describes the appearance.
 
 ## How it was found
 
@@ -41,8 +34,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

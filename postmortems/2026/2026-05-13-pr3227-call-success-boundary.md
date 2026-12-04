@@ -7,7 +7,7 @@ crates: []
 paths:
   - "js/app/packages/channel/Call/CallContext.tsx"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(call): call success boundary
@@ -16,15 +16,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+A user could enter a call and then be kicked out when join timed out.
 
 ## Root cause
 
-_not recorded_
+`createCallState` in `CallContext.tsx` awaited microphone and device setup after the room connection succeeded. Slow device setup could trigger failed-join cleanup for the connected room.
 
 ## Fix
 
-_not recorded_
+The join returns after the room connects and runs `finishLocalMediaSetup` in the background. The setup checks that the target room is still current before changing local media.
 
 ## How it was found
 
@@ -32,8 +32,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

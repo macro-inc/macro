@@ -8,7 +8,7 @@ paths:
   - "js/app/packages/app/component/next-soup/actions/make-mark-done-action.ts"
   - "js/app/packages/app/component/next-soup/utils.ts"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(email): Always archive when marking as done
@@ -17,15 +17,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+In the All view, marking an already-done email as done could move it back to undone.
 
 ## Root cause
 
-_not recorded_
+`makeMarkDoneAction` passed the entity's existing done state to `archiveEmail`, which inverted it before calling `flagArchived`.
 
 ## Fix
 
-Always archive the email when marking as done - don't unarchive it if it's already done. Was resulting in weird behavior where marking as done in All view was actually marking is as Undone
+`make-mark-done-action.ts` passes an explicit `archive: true`. `archiveEmail` in `next-soup/utils.ts` forwards that value unchanged, making repeated Mark Done actions idempotent for email.
 
 ## How it was found
 
@@ -33,8 +33,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

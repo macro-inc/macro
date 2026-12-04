@@ -13,7 +13,7 @@ paths:
   - "apps/web/tauri/src-tauri/src/desktop/macrod.rs"
   - "docs/agent-guide/settings.md"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(desktop): set up local agents in place and run them with the shell environment
@@ -22,21 +22,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Home setup redirected users to Settings, and a locally installed agent could report an expired OAuth session despite working in a terminal.
 
 ## Root cause
 
-Setting up local agents from the Home invitation sent people to Settings › Runtimes instead of setting up where they were. Once set up, Claude Code failed with "OAuth session expired and could not be refreshed". The desktop app copied only `PATH` from a non-interactive login shell into macrod. Agents therefore missed the credentials and config a terminal has (variables exported from `.zshrc` and similar files), and fell back to stale stored credentials.
+The prompt navigated away instead of opening setup locally. The desktop runtime copied only the path from a non-interactive login shell, missing credentials exported by interactive shell setup.
 
 ## Fix
 
-- The invitation's **Set up** opens the existing setup dialog in place and starts setup right away. The dialog stays open if the runtime starts while setup is running.
-- macrod runs with the user's interactive login-shell environment. It is read once, with a timeout and output markers so shell startup text is ignored. `PATH` is merged as before.
-- Updated the settings walkthrough.
-
-MACRO-01a1a2bc-e31f-7ea1-9b53-49ec59fc2205
-
-Macro agent session: https://macro.com/app/agent/87d3759e-ac19-5360-94cb-a67c2ee916cb
+The Home prompt opens the existing setup dialog and starts setup in place. The desktop `macrod.rs` launcher uses the shell environment for runtime startup.
 
 ## How it was found
 
@@ -44,11 +38,8 @@ _not recorded_
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `apps/web/src/features/local-runtime/views/local-runtime-setup-panel.test.tsx`
-- `apps/web/src/features/settings/components/local-runtime-prompt.test.tsx`
+`apps/web/src/features/settings/components/local-runtime-prompt.test.tsx` and the local setup panel test cover the in-place flow.
 
 ## Prior art
 
-_not recorded_
+None found.

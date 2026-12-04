@@ -51,7 +51,7 @@ paths:
   - "docs/AGENT_GUIDE/channels.md"
   - "docs/AGENT_GUIDE/navigation.md"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(web): route inbox previews by block target
@@ -60,7 +60,7 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Opening an Inbox or Home preview could use route parameters that did not match the selected block.
 
 ## Root cause
 
@@ -68,7 +68,7 @@ _not recorded_
 
 ## Fix
 
-Fixes the params used for the inbox/home view for the open item to use the proper params and search params for that view
+Route selection by `PreviewBlockTarget` and let `PreviewFrame` host the route content in `PreviewPanel.tsx`. Update inbox navigation and target handling across drive, channels, and calendar.
 
 ## How it was found
 
@@ -76,18 +76,8 @@ _not recorded_
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `apps/web/src/components/app/PreviewPanel.test.tsx`
-- `apps/web/src/components/app/split-layout/tests/layoutManager.test.ts`
-- `apps/web/src/features/calendar-view/calendar-navigation.test.ts`
-- `apps/web/src/features/calendar-view/route.test.ts`
-- `apps/web/src/features/channels-view/channels-view-context.test.tsx`
-- `apps/web/src/features/channels-view/channels-view.test.tsx`
-- `apps/web/src/features/inbox-view/inbox-view-context.test.tsx`
-- `apps/web/src/features/next-soup/utils.test.ts`
-- `apps/web/src/lib/split-router/tests/router.test.ts`
+Update `apps/web/src/components/app/PreviewPanel.test.tsx`, inbox and channel view tests, calendar route tests, and the split router tests for target-based previews.
 
 ## Prior art
 
-_not recorded_
+- [#6428](https://github.com/macro-inc/macro/pull/6428): It addressed routing to channel reply targets in previews.

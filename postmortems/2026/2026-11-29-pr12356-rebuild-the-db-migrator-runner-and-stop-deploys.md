@@ -24,7 +24,7 @@ paths:
   - "tooling/xtask/crates/xtask_workflows/src/workflows/scripts/migration_runner_watchdog.test.ts"
   - "tooling/xtask/crates/xtask_workflows/src/workflows/scripts/migration_runner_watchdog.ts"
 severity: ci
-source: backfilled
+source: enriched
 ---
 
 # fix(ci): rebuild the db-migrator runner and stop deploys waiting on it silently
@@ -33,53 +33,24 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Development deployments stopped for two days while waiting for their database migration job.
 
 ## Root cause
 
-Dev had no successful deploy from 2026-11-25 until the runner was rebooted on
-2026-11-27, and nothing reported it.
-
-Every MacroDB migration, dev and prod, runs on one self-hosted runner in the
-VPC (label `db-migrator`). It was a hand-made 1 GiB instance outside any stack.
-A rollout job compiled Rust on it, it ran out of memory and stopped answering.
-A self-hosted job with no runner to take it waits in the queue for a day, so
-each deploy's "Run Database Migrations" sat queued, with no error, until the
-hourly `cancel_stuck_cloud_storage_deploys.yml` cancelled the run after 90
-minutes. Nothing restarted the runner process or the instance.
+The single self-hosted database runner ran out of memory during a Rust build. Migration jobs stayed queued without a runner until the stuck-deploy cancellation workflow stopped them.
 
 ## Fix
 
-```
-deploy_all_services.yml
-  builds ──┬─> Run Database Migrations (db-migrator) ──> deploy services
-           └─> Wait for the migration runner (Namespace, actions: write)
-                 every minute: has a runner taken the migration?
-                   yes ──────────────────────────────────> pass
-                   no, after 20 min ──> other jobs of the run started or queued?
-                                          yes: wait for them, up to 30 min
-                                        read the migration job alone again
-                                          taken meanwhile ─> pass
-                                          still queued ───> cancel the run, then
-                                                            fail: "Migration
-                                                            runner unavailable"
-                                                            (annotation + summary,
-                                                            linking the runbook)
-```
-
-The runner itself is now defined in `infra/stacks/github-runners`, sized so a
-job's memory cannot take the machine down, and it recovers by itself.
+The change rebuilds the runner with managed infrastructure and uses the installed `sqlx` binary instead of building on the runner. `.github/workflows/deploy_all_services.yml` adds a watchdog for stuck migration jobs.
 
 ## How it was found
 
-_not recorded_
+Deploy history showed migration jobs queued until cancellation and deployments resuming after the runner rebooted.
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `tooling/xtask/crates/xtask_workflows/src/workflows/scripts/migration_runner_watchdog.test.ts`
+`deploy_all_services/test.rs` and `scripts/migration_runner_watchdog.test.ts` cover the workflow and watchdog.
 
 ## Prior art
 
-_not recorded_
+None found.

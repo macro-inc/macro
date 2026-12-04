@@ -19,7 +19,7 @@ paths:
   - "crates/comms_db_client/fixtures/threads.sql"
   - "crates/comms_db_client/src/participants/get_participants.rs"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(channels): notification participants should not include people from deleted messages
@@ -28,15 +28,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Deleted channel replies could still influence who was counted as a notification participant.
 
 ## Root cause
 
-_not recorded_
+Participant queries included reply authors or mentions without excluding rows with `deleted_at` set.
 
 ## Fix
 
-_not recorded_
+Check for null `deleted_at` in the relevant query branches in `pg_channels_repo.rs`, `pg_side_effect_context.rs`, and `get_participants.rs`. Both deleted authorship and deleted mentions are skipped.
 
 ## How it was found
 
@@ -44,11 +44,8 @@ _not recorded_
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `crates/channels/src/outbound/pg_channels_repo/tests.rs`
-- `crates/channels/src/outbound/pg_side_effect_context/tests.rs`
+Add deleted-reply fixtures and participant coverage in `crates/channels/src/outbound/pg_channels_repo/tests.rs` and `pg_side_effect_context/tests.rs`.
 
 ## Prior art
 
-_not recorded_
+None found.

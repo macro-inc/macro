@@ -9,7 +9,7 @@ paths:
   - "apps/web/src/features/property/editors/popover/EntityEditor.test.tsx"
   - "apps/web/src/features/property/editors/selectors/PropertyEntitySelector.tsx"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(tasks): clear the project when the selected one is clicked again
@@ -18,15 +18,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Clicking the selected Project option on a task did not clear the project.
 
 ## Root cause
 
-_not recorded_
+`PropertyEntitySelector` cleared its single-select set and immediately re-added the clicked entity, so the editor saw no change to save.
 
 ## Fix
 
-Clicking the selected project in a task's Project property did nothing: the single-select entity picker cleared and then re-added the clicked entity, so the selection never changed and the editor skipped the save. The picker now deselects the clicked entity when it is already selected, as its pinned options already did. The editor then saves an empty Project and the task drops out of the project. This fixes the task page, list, board and mobile pills, which all share the same popover editor.
+`PropertyEntitySelector.tsx` re-adds the ID only if it was not selected. Clicking the active project leaves an empty selection that the editor can save.
 
 ## How it was found
 
@@ -34,10 +34,8 @@ _not recorded_
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `apps/web/src/features/property/editors/popover/EntityEditor.test.tsx`
+`apps/web/src/features/property/editors/popover/EntityEditor.test.tsx` covers clearing the selected project.
 
 ## Prior art
 
-_not recorded_
+- [#7384](https://github.com/macro-inc/macro/pull/7384): Updated assignment from shared task and project views.

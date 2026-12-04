@@ -7,7 +7,7 @@ crates: []
 paths:
   - "js/app/packages/block-channel/component/Message/MessageReactions.tsx"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # Fix: Display names not showing in mentions menu for channel users
@@ -16,15 +16,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Display names were missing from the channel mentions menu when a batched lookup failed with HTTP 422.
 
 ## Root cause
 
-_not recorded_
+For a single reaction, `MessageReactions` in `js/app/packages/block-channel/component/Message/MessageReactions.tsx` passed an already resolved display string back to `idToDisplayName`. A loading fallback could therefore enter the shared lookup batch as an invalid user ID.
 
 ## Fix
 
-The second call to `idToDisplayName` would queue up a possible invalid id, like just the email fallback that `useDisplayName` returns while the resource is loading, which would lead to the entire fetch call for names to fail with a 422
+The single-reactor tooltip returns the value already produced by mapping the reactor IDs. This avoids enqueueing a second lookup using a display string.
 
 ## How it was found
 
@@ -32,8 +32,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

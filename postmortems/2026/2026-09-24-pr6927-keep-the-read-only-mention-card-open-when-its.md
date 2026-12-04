@@ -10,7 +10,7 @@ paths:
   - "apps/web/src/lib/core/component/HoverCard.tsx"
   - "apps/web/src/lib/core/component/LexicalMarkdown/component/decorator/DocumentMention.tsx"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(calendar): keep the read-only mention card open when its chip is clicked
@@ -19,17 +19,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Clicking a read-only calendar mention made its preview card flash.
 
 ## Root cause
 
-_not recorded_
+Pointer-down on the trigger counted as outside the hover card, so the dismissable layer closed it before the click handler reopened it.
 
 ## Fix
 
-Clicking a calendar mention chip for a meeting that is on none of your calendars made its preview card flash. The pointer-down landed on the trigger, outside the card content, so Kobalte's dismissable layer closed the card, and then the click's read-only branch reopened it. `HoverCard` now takes an opt-in `keepOpenOnTriggerPress` that cancels that outside-pointer-down dismissal when the target is the card's own trigger, and `DocumentMention` sets it only for read-only calendar mentions. Other hover cards, and calendar mentions that open your copy of the meeting, still dismiss on press. Keyboard Enter on a selected chip still opens the card.
-
-Kobalte forwards `onPointerDownOutside` to the hover-card content's `DismissableLayer` but leaves it out of the content types, so it is passed through a spread. The new `HoverCard.test.tsx` runs against real Kobalte and fails if that passthrough ever stops working.
+The shared `HoverCard.tsx` adds `keepOpenOnTriggerPress`, which cancels outside dismissal for its own trigger. `DocumentMention.tsx` opts in for read-only calendar mentions.
 
 ## How it was found
 
@@ -37,10 +35,8 @@ _not recorded_
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `apps/web/src/lib/core/component/HoverCard.test.tsx`
+`HoverCard.test.tsx` exercises the pointer-down passthrough using the real dismissable layer.
 
 ## Prior art
 
-_not recorded_
+None found.

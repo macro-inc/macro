@@ -19,7 +19,7 @@ paths:
   - "apps/web/src/features/setup/flow/shared.tsx"
   - "apps/web/src/lib/core/internal/ThemeDebug.tsx"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(style): add xl button for onboarding
@@ -36,7 +36,7 @@ _not recorded_
 
 ## Fix
 
-_not recorded_
+Add an `xl` size to `components/ui/components/Button.tsx` and support it in `ButtonGroup.tsx`. Apply it to login and onboarding actions, including the plan step.
 
 ## How it was found
 
@@ -44,10 +44,8 @@ _not recorded_
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `apps/web/src/components/ui/components/Button.test.tsx`
+Update `apps/web/src/components/ui/components/Button.test.tsx` for the new size.
 
 ## Prior art
 
-_not recorded_
+None found.

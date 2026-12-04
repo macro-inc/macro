@@ -38,7 +38,7 @@ paths:
   - "services/agent_harness_service/src/harness_bindings/test.rs"
   - "services/agent_harness_service/src/main.rs"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(macrod): reattach native sessions after macrod reconnects
@@ -47,38 +47,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Native Herdr sessions stopped forwarding their transcript after the daemon restarted or the gateway reconnected.
 
 ## Root cause
 
-Native Herdr sessions stopped syncing to Macro after macrod restarted or its runtime gateway reconnected. Each new connection spawns a fresh `macrod herdr-acp`, whose transcript observers start only on `session/new` or `session/load`. The harness binds sessions lazily, so nothing loaded them again until someone sent a control from Macro. Work done directly in Herdr kept running but never reached Macro.
+Each connection started a fresh adapter whose observers began only after an ACP session load or creation. The harness bound sessions lazily and did not load them again on reconnect.
 
 ## Fix
 
-Reconnection uses native ACP: `initialize`, then `session/list`, then the existing load path.
-
-- **Connection** (`agent_session`):
-  - `RuntimeConnection::list_sessions()` waits for the runtime to report ready, then runs the connection's one `initialize`. It publishes the result through the handshake every session shares, so sessions that bind later reuse it and don't initialize again. If a session already claimed the handshake, it waits for that session's result instead.
-  - When the agent advertises `sessionCapabilities.list`, it pages through `session/list`. An agent without the capability lists nothing.
-  - If the caller gives up while `initialize` is still in flight, the handshake goes back to a waiting session, so no session is stuck behind it.
-  - Answers to the connection's own requests are routed to the connection, never into a session transcript.
-- **Harness** (`agent_harness`):
-  - `RuntimeRegistry` lists the sessions on each new dial, with a 30 s deadline.
-  - `AgentHarnessService::reattach_live_sessions` resolves them to sessions whose bot is bound to *that* harness now. That scoping is the authorization.
-  - For each one it runs an internal `HarnessCommand::Reattach` on the session's own command worker. `Reattach` restores the transport through the existing `reconnect` path (`session/load` or `session/resume`) without prompting. It skips sessions that are already attached, archived or managed, so repeated reports and retries are no-ops, and one failing session never stops the others.
-  - Spans: `agent.runtime.live_sessions` → `agent.runtime.reattach` (follows-from) → per-session `reattach`.
-- **Service**: adds `PgHarnessBindings::sessions_on_harness` (scoped by `agent_configs.harness_id`, ignoring deleted harnesses), wires the registry → harness channel in `main.rs`, and adds the `.sqlx` entry.
-- **macrod** (`coding_agent_worker`):
-  - `herdr-acp` advertises `sessionCapabilities.list` and answers `session/list`, optionally filtered by `cwd`. The answer holds the stored sessions of its agent kind whose Herdr agent still runs.
-  - Only an explicit `agent_not_found` means an agent is closed. Other lookup failures are retried up to three times. Agents closed in Herdr are never reopened.
-  - The following `session/load` replays history Macro missed, once and in order, and restarts the observer that forwards later local turns and their completion.
-
-Model, permissions and a running native turn are untouched: the reattach is the same load a Macro control already triggers, and it never prompts.
-
-Macro tasks:
-- MACRO-4274
-
-https://macro.com/app/task/01a18439-b56d-7def-a838-70bb13e80a80
+Have `RuntimeConnection` list live sessions after the shared ACP handshake. Have `AgentHarnessService::reattach_live_sessions` restore the listed sessions bound to that harness, replay missed history, and restart observation.
 
 ## How it was found
 
@@ -86,8 +63,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+Add reconnect and replay coverage in `agent_harness/src/domain/service/test/reattach.rs`, connection handshake tests in `agent_session/src/domain/connection/test.rs`, and native adapter coverage in `coding_agent_worker/src/herdr/acp_agent/test.rs`.
 
 ## Prior art
 
-_not recorded_
+- [#6233](https://github.com/macro-inc/macro/pull/6233): Earlier recovery work used ACP load and transcript replay for hosted sessions.

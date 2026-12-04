@@ -108,7 +108,7 @@ paths:
   - "apps/web/src/lib/queries/history/tests/graphql.test.ts"
 paths_total: 245
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(soup): return Soup rows from entity, CRM, appearance and create mutations
@@ -117,60 +117,43 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Writes could trigger duplicate Soup requests or allow a mounted list to show stale or
+duplicated rows. Some writes also could not replay through the durable GraphQL queue.
 
 ## Root cause
 
-After a write, the web app read every mounted Soup list again: twice without the normalized cache (the network revalidation exchange already re-reads every mounted query), and needlessly with it, because the cache can keep a list current from the rows the write returns (FE-58). Several writes also could not return rows at all (REST-only CRM creates and edits, pipeline imports, appearance and composer tag saves, Drive's one-mutation-per-row actions), so they could not enter the durable GraphQL queue or replay offline. The server built returned rows through the replica, so a lagging replica returned a stale row or none.
+Client mutations explicitly refreshed lists already handled by revalidation, and several
+REST paths returned no normalized row effects. Server readback could use the replica
+before it caught up.
 
 ## Fix
 
-| PR | Change | Carried verification (measured on the original head) |
-| --- | --- | --- |
-| #12373 | Mail archive, bulk archive, mark seen and mark unread no longer run a second Soup refresh without the cache; paged lists re-read their own pages in cursor order, so a write that moves a page boundary no longer shows a row twice and drops another. | Soup reads per write, 3/6 lists: 6 → 3 and 12 → 6; duplicated/missing rows after an archive 1/1 → 0/0. |
-| #12394 | Same for notification writes (by entity and by ID) and renames, including the rename preview refresh. | 3 lists: 9 → 3 (entity), 6 → 3 (IDs and rename). |
-| #12408 | Entity moves, trash, restore, delete, duplicate and share-policy writes read only the lists the write leaves stale, after commit; mutation effects hydrate from the primary. | Uncached double reads removed; cached lists maintained from returned rows; primary-read test. |
-| #12378 | Drive moves, removals and copies send one batched GraphQL mutation and apply returned effects. | Chromium, 100 entities, 3 lists: 303 → 3 reads cache off, 3 → 0 cache on. |
-| #12383 | CRM company and contact creates return Soup rows through GraphQL. | 58 focused web tests and browser measurements; DB plans at 1.1M rows. |
-| #12387 | CRM renames, domain edits and merges return effects (updated rows and merge tombstones). | Focused tests; same exact-ID queries as #12383. |
-| #12391 | Pipeline imports return normalized rows. | Focused tests; 500-row batch plans at 1.1M rows. |
-| #12407 | The device cache maintains CRM lists (CRM partitions, `viewed_updated` sort, Quick Access contacts). | Real app, team contact create: CRM list reads 5 → 1. |
-| #12409 | Appearance saves go through GraphQL and return Soup rows; a missing changed row is reported so the client reads its lists again. | Initiative save, cache off: 16 → 8 reads (8 lists), 32 → 16 (16 lists). |
-| #12410 | Done and bulk-delete overlays release on returned rows instead of re-reading lists. | GraphQL delete: 8 → 0 / 16 → 0 maintained; 16 → 8 / 32 → 16 cache unavailable. |
-| #12414 | Composer tag saves go through GraphQL and the shared replay queue. | Tag-save reads unchanged (16/32): the reply has no notification snapshot; regression test red on the old head, green on the final one. |
-
-Proof pages for every PR except #12407 were recorded off GitHub; their summaries are in the originals' bodies.
+`crates/graphql_entity_mutation/src/mutations.rs` supplies primary-backed effect rows
+for eligible mutations. The web GraphQL clients apply returned rows and tombstones,
+reconcile unavailable effects, and use the durable queue for additional writes. Drive
+sends batched operations and other clients remove redundant refreshes.
 
 ## How it was found
 
-_not recorded_
+The constituent changes measured redundant list reads after writes, including six reads
+for three mounted lists on the uncached mail path.
 
 ## Prevention
 
-On the head with `main` (7e07617406e, with #12500 and #12504 squash-merged) merged:
-
-- The nine conflicted files took this branch's version (`main`'s matched the merged #12500 or #12504 head). One cleanly merged file, `create-soup-live-query.ts`, had #12500's two hook types twice and took this branch's version too. The diff against `main` touches the same 245 files the stack changes. `bun run check`, `just check`, the schema and generated GraphQL types (regenerated, no diff) and `cargo check` of `document_storage_service` and `graphql_soup_filter_input` pass; `vitest related` over the resolved files and `merges.ts` ran 687 files, 8,108 tests, all passing.
-
-On the earlier `main` merge (53d77b72623):
-
-- `bun run check` (schema checks, TypeScript, Biome) and `just check` pass; `static_assets/schema.graphql` and the generated GraphQL types were regenerated, not hand-merged. `vitest related` over the files both sides changed (normalized cache operations, mutation coverage, Soup utils, email client) and the calendar color hook ran 566 files, 6,070 tests, all passing.
-
-On the earlier `main` merge (62ca4163c56):
-
-- `bun run check` and `just check` pass; `vitest related` over the CRM and Soup files both sides changed and `merges.ts` ran 307 files, 3,490 tests, all passing. The exchange, CRM edit and CRM query tests (36 files, 285 tests) pass, with new tests for the answer-first read, its failure and a lost answer, and for the merge refresh reading its lists only when that read failed. `vitest related` over the exchange and the CRM edits ran 583 files, 6,516 tests, all passing. An independent review of the fix found nothing left.
-- CRM, on the earlier `main` merge (9d9911447ec): the 89 CRM feature test files and the CRM edit tests pass (`crm/architecture.test.ts` times out at 5 s under load and passes alone); `vitest related` over `merges.ts` ran 291 files, 3,308 tests, all passing.
-- `bun run check` and `just check` pass after both merges; `static_assets/schema.graphql` and the generated GraphQL types regenerate with no diff. Vitest over the 110 test files changed against `main` (109 run, 2,577 tests) and `vitest related` over `mutation-queue-runner.ts` and `logout.ts` (642 files, 7,465 tests) pass.
-- `CI gate` passed on the #12500 merge commit (2b1ffaefe04) with `main` as the run's base.
-
-With #12500 merged:
-
-- `bun run check` (schema checks, TypeScript, Biome) and `just check` pass; `static_assets/schema.graphql` and the generated GraphQL types regenerate with no diff; schema compatibility with the merge base passes.
-- Vitest (`--maxWorkers=4`): the 83 test files this branch changes against `main` pass (1,769 tests); `vitest related` over the five conflicted source files ran 608 files, 6,704 tests, all passing.
-- Rust, against a local migrated Postgres: `complete_graph`, `graphql_crm`, `graphql_email`, `graphql_entity_mutation`, `graphql_soup`, `graphql_soup_filter_input`, `soup` (all features, 478 tests) and `soup-filter-cache-adapter` pass.
-- An indep
-
-_Truncated; see [the PR](https://github.com/macro-inc/macro/pull/12519)._
+`crates/complete_graph/src/schema/test/appearance_effects.rs`,
+`entity_property_effects.rs`, and `crates/graphql_entity_mutation/src/mutations/test.rs`
+cover effect responses. Web tests including
+`apps/web/src/lib/queries/soup/graphql/reconciliation.test.ts` and
+`apps/web/src/lib/graphql-cache/exchange/normalized-cache-exchange.test.ts` cover
+reconciliation and cache behavior.
 
 ## Prior art
 
-_not recorded_
+- [#12373](https://github.com/macro-inc/macro/pull/12373): Removes redundant mail refreshes and restores cursor-order rereads.
+- [#12408](https://github.com/macro-inc/macro/pull/12408): Adds primary-backed effect rows for entity mutations.
+- [#12378](https://github.com/macro-inc/macro/pull/12378): Batches Drive mutations and applies their effects.
+- [#12383](https://github.com/macro-inc/macro/pull/12383): Returns normalized rows for CRM creates.
+- [#12387](https://github.com/macro-inc/macro/pull/12387): Returns CRM edit and merge effects.
+- [#12409](https://github.com/macro-inc/macro/pull/12409): Returns normalized rows from appearance saves.
+- [#12410](https://github.com/macro-inc/macro/pull/12410): Uses returned rows to release Done and delete overlays.
+- [#12414](https://github.com/macro-inc/macro/pull/12414): Moves composer tag saves into the durable queue.

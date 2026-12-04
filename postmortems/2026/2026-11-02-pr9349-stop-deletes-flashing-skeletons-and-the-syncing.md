@@ -23,7 +23,7 @@ paths:
   - "docs/agent-guide/calendar.md"
   - "docs/design/calendar-team-sharing.md"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(calendar): stop deletes flashing skeletons and the syncing banner
@@ -32,28 +32,24 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Deleting a regular calendar event could flash out-of-office skeletons and show the calendar sync banner.
 
 ## Root cause
 
-Deleting an event flashed open calendars. Team time off in the sidebar dropped to skeleton rows, teammates' out-of-office blocks left the grid, and "Syncing your calendar…" appeared above it. The delete itself had worked. Both effects come from the server telling clients something changed when, for them, nothing had. Both were reproduced on dev through the REST calendar path production uses.
+Every retirement raised `team_ooo_changed`, and routine Google polls temporarily marked ready accounts as syncing.
 
 ## Fix
 
-**Skeleton flash.** `team_ooo_changed` tells every open calendar to clear teammates' out-of-office rows before refetching. Any retirement raised it, because a retirement could not tell what it removed. A deleted meeting reaches each attendee's inbox sync over the following seconds, so one delete cleared the overlay once per sync, for the whole team. On dev one delete produced three flashes in ten seconds.
-
-The overlay reads sources by their typed `event_type`, so the retirement statements now return whether a removed source was out of office. `RetiredCalendarEvent` carries that as `team_ooo_changed`, and the mutation nudge and the sync report read it instead of assuming the worst.
-
-**Banner.** `mark_google_account_syncing` flipped the account to `syncing` at the start of every run, including quiet incremental polls. A read landing in that window got `syncing`, showed the import banner and started the 5 second poll. A `ready`, already synced account now stays `ready` for the run, as on Outlook.
+`RetiredCalendarEvent` carries whether a removed source was out-of-office so the mutation and sync report clear the overlay only when needed. Routine Google syncs preserve the ready state.
 
 ## How it was found
 
-_not recorded_
+The production REST path was reproduced in development, where one delete caused multiple flashes.
 
 ## Prevention
 
-_not recorded_
+`calendar_events/src/domain/mutations/test.rs`, `domain/service/test.rs`, and `outbound/pg/test.rs` cover retirement and sync-state behavior.
 
 ## Prior art
 
-_not recorded_
+- [#8150](https://github.com/macro-inc/macro/pull/8150): Preserved team out-of-office rows during unrelated syncs.

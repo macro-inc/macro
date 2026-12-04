@@ -16,7 +16,7 @@ paths:
   - "crates/gmail_emulator/src/mailbox.rs"
   - "crates/gmail_emulator/src/test/mail.rs"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(email): restore a Gmail thread from Trash to the inbox
@@ -25,15 +25,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Restoring a received Gmail thread from Trash could leave it archived instead of back in the inbox.
 
 ## Root cause
 
-_not recorded_
+Gmail removes INBOX when adding TRASH, but restore only removed TRASH. The local copy could temporarily retain INBOX and cause an immediate restore to skip that write.
 
 ## Fix
 
-_not recorded_
+In `set_gmail_thread_trash`, add INBOX before removing TRASH for received mail and remove INBOX after trashing. Match this provider behavior in the emulator.
 
 ## How it was found
 
@@ -41,8 +41,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+`crates/email/src/outbound/email_pg_repo/test/folders.rs` and `crates/gmail_emulator/src/test/mail.rs` cover label transitions.
 
 ## Prior art
 
-_not recorded_
+None found.

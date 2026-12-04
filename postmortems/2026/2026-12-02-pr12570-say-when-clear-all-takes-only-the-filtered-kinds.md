@@ -16,7 +16,7 @@ paths:
   - "apps/web/src/lib/i18n/locales/en/notifications-inbox.ts"
   - "docs/agent-guide/notifications.md"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(notifications): say when Clear all takes only the filtered kinds
@@ -25,36 +25,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+The Notifications menu said Clear all even when the action would only clear the filtered types.
 
 ## Root cause
 
-With a type filter on in Notifications, Clear today, Clear all and Clear by
-kind already clear only the filtered kinds (`clearFor`), but the menu said
-plain "Clear all", which reads as the whole inbox. Someone filtered to
-Mentions had no way to tell from the menu that their other notifications
-would stay.
+The clear operation honored type filters, but its menu and drawer labels did not reflect that scope.
 
 ## Fix
 
-- While a type filter is on, the clear menu (desktop `InboxClearMenu`) and the
-  touch sheet (`InboxClearDrawer`) open with a line under the filter's funnel
-  that names what a clear takes: "Filtered to Mentions and Replies". Past three
-  kinds it names two and counts the rest ("Mentions, Replies, and 4 more"),
-  in the filter menu's order.
-- The two bulk choices read "Clear today’s filtered" and "Clear all filtered"
-  ("… filtered unread" under Unread). Naming the kinds inside each label was
-  rejected: it ran long and wrapped in the menu.
-- Clear by kind lists only the filtered kinds and is left out when one kind is
-  filtered, since it would repeat Clear all. Under Unread its heading reads
-  "Clear unread by kind".
-- With no type filter on, the menu and sheet are unchanged.
-- The menu and sheet share the label helpers, which take the filtered kinds
-  instead of the old `isShown` callback (removed from the filter primitive).
-- New `inbox-clear-menu.test.tsx` covers no filter, one kind (and that Clear
-  all filtered still sends `{ kind: 'all' }`), several kinds under Unread, and
-  the "and N more" line. The inbox guide and the notifications agent guide
-  describe the new labels.
+Show the active kinds and label the bulk actions as filtered in `InboxClearMenu` and `InboxClearDrawer`. Limit the per-kind list to filtered kinds.
 
 ## How it was found
 
@@ -62,11 +41,8 @@ _not recorded_
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `apps/web/src/features/notifications-inbox/components/inbox-clear-menu.test.tsx`
-- `apps/web/src/features/notifications-inbox/primitives/inbox-filters.test.ts`
+Cover copy and scope in `inbox-clear-menu.test.tsx` and `inbox-filters.test.ts`.
 
 ## Prior art
 
-_not recorded_
+None found.

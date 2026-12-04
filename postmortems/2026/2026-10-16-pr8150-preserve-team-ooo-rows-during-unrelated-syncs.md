@@ -41,7 +41,7 @@ paths:
   - "services/email_service/src/calendar_refresh.rs"
   - "services/email_service/src/pubsub/util.rs"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(calendar): preserve team ooo rows during unrelated syncs
@@ -50,15 +50,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Unrelated calendar syncs flashed loading placeholders in Team OOO and could close open details.
 
 ## Root cause
 
-Ordinary calendar syncs reset the Team OOO cache, flashing skeletons and closing open details even when only unrelated meetings changed. The same reset is necessary when visibility may have been revoked, so retaining stale data for every refresh would expose withdrawn titles.
+Every refresh reset the team out-of-office query, with no signal to distinguish unrelated updates from changes that could revoke visibility.
 
 ## Fix
 
-Persisted source writes and backfill reports carry a conservative `team_ooo_changed` hint through inbox and teammate refresh notifications. Only an explicit `false` lets the frontend refetch OOO data in the background. OOO edits, privacy/type transitions, sharing changes, calendar metadata changes, cancellations, retirements, failures, and legacy or malformed hints retain immediate clearing.
+Carry `team_ooo_changed` from storage and sync outcomes into refresh notifications. In `calendar/team-cache.ts`, refetch in the background only on explicit false, and clear cached teammate data when visibility may have changed.
 
 ## How it was found
 
@@ -66,11 +66,8 @@ _not recorded_
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `apps/web/src/lib/queries/calendar/tests/sync.test.ts`
-- `apps/web/src/lib/queries/calendar/tests/team-cache.test.ts`
+`queries/calendar/tests/team-cache.test.ts` and `sync.test.ts` cover invalidation versus reset. `calendar_events/src/outbound/pg/test/team_refresh.rs` covers the persistence hint.
 
 ## Prior art
 
-_not recorded_
+None found.

@@ -12,7 +12,7 @@ paths:
   - "services/email_service/src/util/process_pre_insert/sfs_map/public_http.rs"
   - "services/email_service/src/util/process_pre_insert/sfs_map/public_http/test.rs"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(email): harden inbound image fetching
@@ -25,17 +25,11 @@ _not recorded_
 
 ## Root cause
 
-Email image rehosting fetches the images that signatures (saved or imported from Gmail) and contact photos reference. It used a client that connected to any address the image host resolved to, followed redirects without checking them, honoured system proxy settings, and was rebuilt for every image.
+Email image rehosting used an HTTP client without outbound destination validation.
 
 ## Fix
 
-- One shared client (`sfs_map/public_http.rs`) used by every public image fetch:
-  - its DNS resolver refuses a name when any address it resolves to is non-public (private, loopback, link-local and metadata, CGNAT, `0/8`, unique-local, multicast, reserved; IPv6 that wraps IPv4 is judged as that IPv4). The check runs on the lookup reqwest connects with.
-  - IP-literal hosts, which skip the resolver, are checked before the request and on every redirect hop; redirects stop after five.
-  - system proxies are ignored.
-- Timeouts and the 10 MB streaming cap are unchanged. A refused fetch fails like any other failed fetch, leaving the image as it was.
-- Fetch and upload errors name only the host, not the full URL.
-- The guard is a local copy on purpose; it moves to a shared fetch crate in a follow-up.
+Route image fetches through one shared client in `sfs_map/public_http.rs`. Validate that destinations are public for both initial requests and redirects, and disable system proxies.
 
 ## How it was found
 
@@ -43,8 +37,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+The public HTTP client and signature image tests cover address checks and rehosting only from public destinations.
 
 ## Prior art
 
-_not recorded_
+None found.

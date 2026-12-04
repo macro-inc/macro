@@ -50,7 +50,7 @@ paths:
   - "apps/web/src/features/sharing/native-share-sheet/NativeShareSheet.tsx"
   - "apps/web/src/features/team-invitations/invite-modal.tsx"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(web): handle floating promises in soup, commands, entities and channels
@@ -59,38 +59,24 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Frontend lint reported 125 floating promises in the affected features, leaving rejections unhandled at those call sites.
 
 ## Root cause
 
-`apps/web` has 593 `typescript/no-floating-promises` violations, and each dropped rejection becomes an unhandled rejection. We're fixing them rather than suppressing them, then enforcing the rule. This PR is 3 of 4, after #8257 and #8258; the lint-enabling PR merges last.
-
-This PR fixes 125 violations in `features/next-soup`, `command`, `entity`, `channel`, `channels-view`, `notifications`, `auth`, `team-invitations` and `sharing` (43 files).
+Async calls such as `onSuccessfulAuth()` in `EmailAuth.tsx` were started without being awaited, returned, or given an error handler.
 
 ## Fix
 
-The decision order matches #8257:
-
-1. `await` or `return` it.
-2. Otherwise, a single `.catch` reporting through `Telemetry.error` or an existing toast.
-3. `void` only when the promise can't reject.
-
-Each feature gets a small module-level `report…Error` helper with its own Telemetry `surface`, so `.catch` sites stay one line.
-
-Counts in this PR: `await` 11 (6 in tests), `return` 0, `.catch` 55, `void` 48, restructured 11.
+Await or return promises where callers can own them. Report remaining failures through existing toasts or feature-specific `Telemetry.error` handlers across the affected web modules.
 
 ## How it was found
 
-_not recorded_
+The PR body records the `typescript/no-floating-promises` lint counts.
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `apps/web/src/features/auth/GithubReauthenticationPrompt.test.tsx`
-- `apps/web/src/features/channel/Channel/tests/create-channel-message-actions.test.ts`
-- `apps/web/src/features/next-soup/search-navigation-readers.test.tsx`
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+- [#8257](https://github.com/macro-inc/macro/pull/8257): established the handling order used in this lint cleanup.

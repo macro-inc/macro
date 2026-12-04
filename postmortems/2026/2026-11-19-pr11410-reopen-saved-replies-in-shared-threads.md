@@ -19,7 +19,7 @@ paths:
   - "docs/agent-guide/email.md"
   - "docs/architecture/email.md"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(email): reopen saved replies in shared threads
@@ -28,19 +28,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+A reader's saved Outlook reply could disappear from the editor after reloading a shared thread.
 
 ## Root cause
 
-A reader can save a reply in Drafts and lose the editor when they reload the thread shared with them.
-
-The reply lookup used a missing provider ID to identify Macro drafts. Gmail saves this reply in Macro without creating a provider draft in this flow, so the ID stays unset. Outlook creates a provider copy during draft sync and assigns an ID to the same live draft.
+The cross-inbox reply lookup identified local drafts by a missing provider ID. Outlook draft sync assigned an ID to the same live draft.
 
 ## Fix
 
-- Reopen the reader’s saved reply in a thread shared at Edit when the reply belongs to their Drafts scope.
-- Recognize the existing mailbox draft record after Outlook sync. Exclude the draft’s own thread from the cross-inbox lookup so the same draft appears once in either thread.
-- Wait for the Outlook draft’s provider ID in the reload regression, and verify the saved reply with a fresh thread read.
+Recognize provider-bound mailbox draft records for replies in the reader's authorized Drafts scope. Apply the shared-thread Edit check and exclude the draft's own thread from the cross-inbox lookup.
 
 ## How it was found
 
@@ -48,12 +44,8 @@ _not recorded_
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `apps/web/tests/email-e2e/ledger/manifest/thread.ts`
-- `apps/web/tests/email-e2e/ledger/proofs.tsv`
-- `apps/web/tests/email-e2e/states-send3-shared.spec.ts`
+Add reload coverage in `apps/web/tests/email-e2e/states-send3-shared.spec.ts` and repository cases in `email_pg_repo/test/shared_thread_reply.rs` and `draft.rs`.
 
 ## Prior art
 
-_not recorded_
+None found.

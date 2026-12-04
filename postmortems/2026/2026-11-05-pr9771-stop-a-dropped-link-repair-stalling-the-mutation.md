@@ -9,7 +9,7 @@ paths:
   - "apps/web/src/lib/graphql-cache/exchange/normalized-cache-exchange.test.ts"
   - "apps/web/src/lib/graphql-cache/exchange/normalized-cache-exchange.ts"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(graphql-cache): stop a dropped link repair stalling the mutation queue
@@ -18,35 +18,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+After an optimistic edit had saved, later GraphQL mutations could wait for a 60-second timeout.
 
 ## Root cause
 
-An optimistic edit can stall the GraphQL mutation queue for a full minute. The save has already succeeded on the server, but the mutation stays pending until a 60 s timeout, and the queue is strict, so later edits wait behind it.
-
-What a user would see: they change a tag and it shows at once, so nothing looks wrong. Later optimistic edits look applied but don't reach the server for up to a minute, and the incomplete relation the repair was meant to fix stays unrepaired after the timeout. It takes an entity whose cached property relation is incomplete, plus a reread in flight at the moment the save commits, so it should be uncommon. I haven't measured how often it happens in production.
-
-Measured with `optimistic-mutations.spec.ts:452`, pinned to 4 CPUs with 8 workers. This was surfaced by running that suite in parallel:
-
-| | Failures | Time to settle |
-| --- | --- | --- |
-| Before | 10 of 120 tests, all in one of the 4 variants (10 of its 30 runs) | 415 ms median; stuck runs 60.3-60.8 s (3 of 40) |
-| Own key for every revalidation | 0 of 120 | |
-| This change, own key for link repairs | 0 of 120 | |
+The cached relation repair shared a key with an outstanding reread, so urql dropped the repair query while the strict mutation queue waited for its result.
 
 ## Fix
 
-Traces of the failures all show the same order:
-
-```
-affected reread dispatched   urql marks the query's key as dispatched
-save commits
-link repair issued           same key, so urql silently drops it: no request
-reread is fenced             returns no result, so nothing clears the mark
-repair promise never settles -> the queue waits out QUEUE_REQUEST_TIMEOUT_MS
-```
-
-A link repair now gets its own operation key, so urql can't merge it with the reread.
+Give link repair queries distinct operation keys in `normalized-cache-exchange.ts`. The awaited repair can dispatch even while a reread is outstanding.
 
 ## How it was found
 
@@ -54,10 +34,8 @@ _not recorded_
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `apps/web/src/lib/graphql-cache/exchange/normalized-cache-exchange.test.ts`
+Added overlapping-reread coverage in `normalized-cache-exchange.test.ts`.
 
 ## Prior art
 
-_not recorded_
+None found.

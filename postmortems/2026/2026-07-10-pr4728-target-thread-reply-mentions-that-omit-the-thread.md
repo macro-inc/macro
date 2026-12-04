@@ -10,7 +10,7 @@ paths:
   - "js/app/packages/queries/channel/keys.ts"
   - "js/app/packages/service-clients/service-storage/client.ts"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(channel): target thread-reply mentions that omit the thread id
@@ -19,15 +19,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Opening a mention that only specified a reply's message ID did not highlight the reply in its channel thread.
 
 ## Root cause
 
-_not recorded_
+The navigation path in `NewChannelBlockAdapter.tsx` interpreted a message ID without a thread ID as a top-level message.
 
 ## Fix
 
-A mention or link to a thread reply may carry only `channel_message_id` (the reply) without `channel_thread_id`, so `goToLocationFromParams` treated it as a top-level message that never loads and the reply was never highlighted; navigation now resolves a bare message id to its channel/thread position and targets the reply within its parent thread. Resolution is cache-first, so the common inbox-row click on an already-open channel highlights with no network roundtrip and only a genuinely unknown id (an old mention opening a cold channel) hits `resolveChannelMessage`.
+Resolve the parent thread from cached channel messages first. Use `resolveChannelMessage` for an unknown ID, then target the reply in its thread.
 
 ## How it was found
 
@@ -35,8 +35,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

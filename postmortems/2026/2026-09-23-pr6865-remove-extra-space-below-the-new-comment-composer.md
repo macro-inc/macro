@@ -9,7 +9,7 @@ paths:
   - "apps/web/src/features/channel/Input/ChannelInput.tsx"
   - "apps/web/src/features/channel/Input/tests/input-slots.test.tsx"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(comments): remove extra space below the new-comment composer
@@ -18,15 +18,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+A new comment card in the document margin had an extra 16-pixel gap beneath its composer.
 
 ## Root cause
 
-_not recorded_
+The flat `ChannelInput` inherited the reply mode's `mb-4` margin from `Input.Root` despite already being inside a padded card.
 
 ## Fix
 
-The new-comment card in a document's margin hosts a flat `ChannelInput` in reply mode, and `Input.Root` gives every inline reply input an `mb-4` to space it from the channel thread below. Inside the card that margin became an empty 16px band under the composer's action row, on top of the card's own padding. A flat composer now drops the margin; inline reply inputs in channel threads keep it.
+Set `mb-0` on the root only for flat composers. Regular inline replies retain their spacing.
 
 ## How it was found
 
@@ -34,10 +34,8 @@ _not recorded_
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `apps/web/src/features/channel/Input/tests/input-slots.test.tsx`
+`channel/Input/tests/input-slots.test.tsx` compares the margin on flat and ordinary reply inputs.
 
 ## Prior art
 
-_not recorded_
+None found.

@@ -10,7 +10,7 @@ paths:
   - "js/app/packages/core/email-link/index.ts"
   - "js/app/packages/queries/email/link.ts"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix: clean up multi-inbox settings toast and optimistic add/remove
@@ -19,17 +19,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Linked inbox changes in Account settings took time to appear after removal or returning from authorization.
 
 ## Root cause
 
-_not recorded_
+Removal lacked an optimistic links-cache update, and `EmailAuth` navigated away without refreshing the links cache.
 
 ## Fix
 
-Shortens the inbox-removal toast to "Inbox removed" and makes the inbox settings panel optimistic: removals drop the row immediately and roll back (with the existing error toast) on failure, and the add flow primes the links cache on OAuth return so the new inbox shows without waiting for a refetch.
-
-Leaves the FA IdP unlink path untouched (handled in the sibling remove_link task).
+`queries/email/link.ts` adds a removal mutation that removes the row immediately and restores it on failure. `EmailAuth.tsx` awaits a links refetch before navigating back, and `Account.tsx` shortens the removal confirmation.
 
 ## How it was found
 
@@ -37,8 +35,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

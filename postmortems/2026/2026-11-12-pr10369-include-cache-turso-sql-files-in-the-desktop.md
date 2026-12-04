@@ -7,7 +7,7 @@ crates: []
 paths:
   - "nix/tauri-desktop.nix"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(nix): include cache-turso SQL files in the desktop build's source fileset
@@ -16,26 +16,24 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+The desktop Nix build could not read the embedded contact search SQL file.
 
 ## Root cause
 
-`nix build .#tauri-desktop` fails on main: crane's filtered source omits `crates/client/cache-turso/src/storage/contact_search.sql`, which `contact_search.rs` embeds with `include_str!`. The desktop release workflows (`build_appimage_on_tag.yml`, `build_desktop_on_tag.yml`) build with this expression, so Linux desktop releases from main are broken.
-
-Found by the Desktop Factory's Linux lane on big-pickle.
+The filtered desktop source excluded SQL under `crates/client/cache-turso/src`, though the Rust module embedded it with `include_str!`.
 
 ## Fix
 
-Add every `*.sql` under `crates/client/cache-turso/src` to the Tauri app's `extraFileset` in `nix/tauri-desktop.nix`, so future embedded queries don't need another entry. No other non-Rust `include_str!` assets in the desktop app's path crates were missing from the fileset (`schema.graphql` was already included).
+In `nix/tauri-desktop.nix`, the desktop extra fileset includes SQL files under the cache storage source. Embedded queries are therefore available during compilation.
 
 ## How it was found
 
-_not recorded_
+The desktop Linux build lane reported the missing file.
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

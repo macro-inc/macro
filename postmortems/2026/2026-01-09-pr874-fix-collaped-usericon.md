@@ -7,7 +7,7 @@ crates: []
 paths:
   - "js/app/packages/core/component/UserIcon.tsx"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(core): fix collaped UserIcon
@@ -16,15 +16,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+The user icon could collapse.
 
 ## Root cause
 
-_not recorded_
+The affected branch in `UserIcon.tsx` lacked the icon container sizing class.
 
 ## Fix
 
-_not recorded_
+`UserIcon` applies `sizeClasses().container` to the affected branch so it takes the configured dimensions.
 
 ## How it was found
 
@@ -32,8 +32,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

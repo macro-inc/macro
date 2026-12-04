@@ -9,7 +9,7 @@ paths:
   - "js/app/packages/app/component/settings/Settings.tsx"
   - "js/app/packages/core/constant/SettingsState.tsx"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(settings): propper settings view on mobile
@@ -18,15 +18,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+On mobile, Settings replaced the current split and hid parts of the Appearance editor and the Shortcuts tab.
 
 ## Root cause
 
-_not recorded_
+`useSettingsState` used a mobile-only replacement path. `Settings.tsx` and `Appearance.tsx` also had mobile-specific visibility and layout rules.
 
 ## Fix
 
-_not recorded_
+Always insert a Settings split in `SettingsState.tsx`. Use bottom tabs and a scrollable content region in `Settings.tsx`, and remove the mobile-only hiding rules from `Appearance.tsx`.
 
 ## How it was found
 
@@ -34,8 +34,9 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+- [#1410](https://github.com/macro-inc/macro/pull/1410): Previously changed mobile settings state.
+- [#1768](https://github.com/macro-inc/macro/pull/1768): Previously revised the mobile settings interface.

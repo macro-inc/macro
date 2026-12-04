@@ -13,7 +13,7 @@ paths:
   - "services/agent_harness_service/Cargo.toml"
   - "services/agent_trigger_service/Cargo.toml"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(agent-trigger): keep rdkafka out of the self-hosted daemon
@@ -22,26 +22,24 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+The self-hosted daemon's musl build failed on the librdkafka include for `curl/curl.h`.
 
 ## Root cause
 
-_not recorded_
+The required `agent_trigger` dependency on `lexical_client` pulled librdkafka into the daemon through search and notification dependencies.
 
 ## Fix
 
-Implicit quote-reply detection added lexical_client to agent_trigger as a required dep. That pulls models_search → notification → rdkafka into coding_agent_worker, so the musl zigbuild dies on librdkafka 2.12's unconditional curl/curl.h include.
-
-Gate the outbound adapters behind a feature. The trigger and harness services enable it; the daemon only needs domain events.
+Put the outbound adapter module and its dependency chain behind an opt-in feature in `crates/agent_trigger`. Enable it in the agent trigger and harness services, leaving the daemon on domain events.
 
 ## How it was found
 
-_not recorded_
+The failure surfaced during the musl zigbuild at the librdkafka header include.
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

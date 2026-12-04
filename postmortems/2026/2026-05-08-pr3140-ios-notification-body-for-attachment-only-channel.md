@@ -13,7 +13,7 @@ paths:
   - "rust/cloud-storage/notification_service/src/api/user_notification/test.rs"
   - "rust/rust-toolchain.toml"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix ios notification body for attachment-only channel messages
@@ -22,15 +22,20 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+An iOS push for an attachment-only channel message did not show that the message
+contained attachments.
 
 ## Root cause
 
-_not recorded_
+Channel notification dispatch did not carry attachment presence, so title
+implementations derived their bodies solely from message text.
 
 ## Fix
 
-This PR adds support for `[attached items]` display inside ios push notification bodies
+`rust/cloud-storage/comms_service/src/api/channels/post_message.rs` sends an attachment
+flag through notification dispatch.
+`rust/cloud-storage/model_notifications/src/metadata.rs` uses the flag for an attachment
+placeholder when message text is empty and skips the flag in serialized metadata.
 
 ## How it was found
 
@@ -38,8 +43,10 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+The fixtures in `rust/cloud-storage/comms_service/src/notification/test.rs` and
+`rust/cloud-storage/notification_service/src/api/user_notification/test.rs` supply the
+new flag while preserving dispatch and serialization checks.
 
 ## Prior art
 
-_not recorded_
+None found.

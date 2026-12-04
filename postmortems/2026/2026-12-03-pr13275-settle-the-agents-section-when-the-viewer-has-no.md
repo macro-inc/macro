@@ -10,7 +10,7 @@ paths:
   - "apps/web/src/features/agents-view/core/teammate-agents.ts"
   - "apps/web/src/features/agents-view/views/agents-sidebar/teammate-agents-section.tsx"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(agents): settle the Agents section when the viewer has no team
@@ -19,25 +19,24 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+The Agents sidebar could show loading skeletons indefinitely for someone with no team or when their team lookup failed.
 
 ## Root cause
 
-Fixes Desktop Factory issue df-64: Agents sidebar 'Agents' section shows a loading skeleton forever when the user has no team or the team read fails
+The disabled agents query remained pending, and the section used that status before deciding whether a team existed.
 
 ## Fix
 
-With no team (or a failed team read) the agents read is disabled, and a disabled TanStack query with no data reports `pending`, which the section treated as loading forever. The section now derives its state from the team read first (`teammateListState`): no team settles and hides the section, a failed team read shows the load-failure line, and only a known team waits on the agents read.
+Derive the section state with `teammateListState` in `teammate-agents.ts`. Hide it when there is no team, show the failure state when lookup fails without a team and wait for agents once a team is known.
 
 ## How it was found
 
-_not recorded_
+Native exploration observed persistent skeletons, and tests showed the section stayed in loading for both the no-team and failed-read cases.
 
 ## Prevention
 
-- **Run after the fix (passes):** `/home/eric/state/factories/desktop-factory/log/fixes/df-64/evidence/after-unit.log`: all 8 tests in `teammate-agents.test.ts` pass, including no-team, failed team read and kept-team-after-failed-refresh cases.
-- **Checks:** `just check`, `bun run type-check` (apps/web), `bun run test src/features/agents-view` (32 files, 413 tests pass)
+Add cases in `apps/web/src/features/agents-view/core/teammate-agents.test.ts`.
 
 ## Prior art
 
-_not recorded_
+None found.

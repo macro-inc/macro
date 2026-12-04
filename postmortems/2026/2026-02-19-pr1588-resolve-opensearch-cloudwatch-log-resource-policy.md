@@ -7,7 +7,7 @@ crates: []
 paths:
   - "infra/stacks/opensearch/index.ts"
 severity: internal
-source: backfilled
+source: enriched
 ---
 
 # fix(infra): resolve OpenSearch CloudWatch log resource policy
@@ -16,27 +16,28 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+The OpenSearch stack failed to enable CloudWatch log publishing.
 
 ## Root cause
 
-_not recorded_
+The log resource policy in `infra/stacks/opensearch/index.ts` serialized unresolved
+Pulumi outputs, producing invalid log group resources in the JSON.
 
 ## Fix
 
-- Pulumi Output values were passed directly into JSON.stringify() for the CloudWatch Logs resource policy, which resulted in error messages instead of actual log group ARNs
-- This caused OpenSearch to fail enabling CloudWatch log publishing because the resource policy did not grant permissions on the correct resources
-- Fixed by using pulumi.all() to resolve the ARNs before calling JSON.stringify()
+`opensearchLogsPolicy` resolves all three log group ARNs with `pulumi.all` before
+serialization. It adds the resource suffix to the resolved strings so the policy grants
+log publishing access to the correct groups.
 
 ## How it was found
 
-_not recorded_
+The PR records the CloudWatch log-publishing failure when OpenSearch applied the
+configuration.
 
 ## Prevention
 
-- [x] Verified fix on dev: pulumi up succeeded and CloudWatch logs now show as enabled in AWS console
-- [ ] Deploy to prod via pulumi up on the opensearch prod stack
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

@@ -16,7 +16,7 @@ paths:
   - "crates/ai_billing/src/outbound/stripe_gateway.rs"
   - "crates/ai_billing/src/outbound/stripe_gateway/test.rs"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(ai): billing should find correct default payment method
@@ -25,15 +25,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+AI overage billing could select the wrong payment method for a payer with both team and personal subscriptions.
 
 ## Root cause
 
-_not recorded_
+The charge path lacked a funding subscription scope, so it could not isolate the relevant subscription's default method.
 
 ## Fix
 
-_not recorded_
+Introduce `SubscriptionScope` in `crates/ai_billing/src/domain/models.rs` and carry it from the entitlement into charge creation. Resolve the method against the matching subscription in the Stripe gateway and honor stored invoice scope on collection.
 
 ## How it was found
 
@@ -41,8 +41,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+Cover personal and team scopes in `crates/ai_billing/src/domain/service/test.rs` and payment selection in `crates/ai_billing/src/outbound/stripe_gateway/test.rs`.
 
 ## Prior art
 
-_not recorded_
+None found.

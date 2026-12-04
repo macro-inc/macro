@@ -9,7 +9,7 @@ paths:
   - "js/app/packages/queries/channel/reconcile.ts"
   - "js/app/packages/queries/channel/tests/channel-optimistic.test.ts"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(channels): optimistic deletion of top-level messages without replies
@@ -18,15 +18,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Deleting a top-level channel message with no replies left a deleted-message placeholder while the optimistic update was visible.
 
 ## Root cause
 
-_not recorded_
+`optimisticDeleteChannelMessage` in `queries/channel/message.ts` soft-deleted all top-level messages without checking their cached reply counts.
 
 ## Fix
 
-This PR updates the optimistic message deletion logic to properly handle top-level messages based on whether they have thread replies. Messages with replies are soft-deleted (preserving the thread), while messages without replies are completely removed from the cache.
+`topLevelMessageHasReplies` reads the reply count from the paginated and by-ID caches. The optimistic mutation keeps a placeholder only for a parent with replies and records the removed message for rollback when it can remove the entry entirely.
 
 ## How it was found
 
@@ -34,10 +34,8 @@ _not recorded_
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `js/app/packages/queries/channel/tests/channel-optimistic.test.ts`
+`js/app/packages/queries/channel/tests/channel-optimistic.test.ts` verifies optimistic removal and restoration of a parent without replies and updates the fixture for the soft-delete case.
 
 ## Prior art
 
-_not recorded_
+- [#3431](https://github.com/macro-inc/macro/pull/3431): Earlier change to keep deleted parents with replies in the channel cache.

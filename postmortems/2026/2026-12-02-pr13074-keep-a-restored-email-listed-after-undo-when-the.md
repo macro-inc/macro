@@ -13,7 +13,7 @@ paths:
   - "apps/web/src/lib/service-clients/service-storage/graphql/generated/graphql.ts"
   - "apps/web/tests/email-e2e/organise-state.spec.ts"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(email): keep a restored email listed after Undo when the Trash is confirmed first
@@ -22,27 +22,24 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Undo after trashing a thread could briefly restore it, then let it vanish again until the restore response arrived.
 
 ## Root cause
 
-_not recorded_
+The optimistic restore predicted empty inbox sort time or a projection capsule without an outbound time. Mail treated those values as cleared sort facts and dropped the row once the old server page no longer carried it.
 
 ## Fix
 
-_not recorded_
+`mailbox-state.ts` omits empty sort values from the thread prediction. The restore fragment in `email-mailbox-state.graphql` includes the outbound timestamp so Sent membership can be preserved when it exists.
 
 ## How it was found
 
-_not recorded_
+Development observations showed the row disappearing after a fresh Trash read and returning two to five seconds later with the restore.
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `apps/web/src/lib/queries/email/mailbox-state.test.ts`
-- `apps/web/tests/email-e2e/organise-state.spec.ts`
+`mailbox-state.test.ts` and `apps/web/tests/email-e2e/organise-state.spec.ts` cover the restore prediction and retained rows in Mail.
 
 ## Prior art
 
-_not recorded_
+- [#13026](https://github.com/macro-inc/macro/pull/13026): Added optimistic restore after Trash Undo.

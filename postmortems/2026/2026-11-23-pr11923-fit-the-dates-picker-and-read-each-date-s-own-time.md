@@ -16,7 +16,7 @@ paths:
   - "apps/web/src/features/task-composer/views/shared/task-composer-parts.tsx"
   - "docs/agent-guide/tasks.md"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(tasks): fit the dates picker and read each date's own time
@@ -25,15 +25,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+The task date picker could clip its calendar or footer, close after Add time, and truncate the due day in narrow cells.
 
 ## Root cause
 
-_not recorded_
+The change-day calendar exceeded the picker width, picker height did not adapt to placement, and composer property objects remounted the pills after edits.
 
 ## Fix
 
-_not recorded_
+The date editor fits the calendar and popover to available space. The composer keys pills by definition, and `start-due.ts` formats narrow ranges and reads whole-day versus timed ends independently.
 
 ## How it was found
 
@@ -41,12 +41,8 @@ _not recorded_
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `apps/web/src/features/property/editors/popover/StartDueEditor.test.tsx`
-- `apps/web/src/features/property/editors/selectors/StartDueSelector.test.tsx`
-- `apps/web/src/features/property/utils/start-due.test.ts`
+`features/property/utils/start-due.test.ts` covers date interpretation and formatting.
 
 ## Prior art
 
-_not recorded_
+- [#11911](https://github.com/macro-inc/macro/pull/11911): Corrected which endpoint a task date edit changes.

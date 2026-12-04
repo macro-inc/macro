@@ -16,7 +16,7 @@ paths:
   - "apps/web/src/lib/core/component/LexicalMarkdown/component/decorator/browser-test/poll-card.tsx"
   - "docs/agent-guide/forms.md"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(forms): size poll cards in messages to their content
@@ -25,23 +25,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Poll cards in channel messages clipped the header or vote footer when a question or option wrapped.
 
 ## Root cause
 
-A poll card posted in a channel message was cut off. `DocumentCard` pinned the card to a height estimated from the poll's option count, and its body scrolled inside that box. When the question or an option wrapped, the content grew taller than the estimate. Depending on scroll position, the card then hid either the "Poll" row or the "N votes · one vote each / Responses" footer.
-
-Macro tasks:
-- MACRO-4514
+`DocumentCard` fixed the height to the option-count estimate and made the body scroll within that box.
 
 ## Fix
 
-```
-before: card height = f(optionCount)   body overflow-y: auto  → clipped
-after:  card min-height = f(optionCount), height: auto, no inner scroll → grows to fit
-```
-
-The option-count estimate still reserves space before the form's data loads. It is now a floor, not a fixed height. It equals a one-line poll exactly, so nothing jumps on load, and wrapped text only grows the card.
+Use the estimate from `poll-card-layout.ts` as a minimum height in `DocumentCard.tsx`. Let the loaded poll grow with wrapped content and remove inner scrolling.
 
 ## How it was found
 
@@ -49,14 +41,8 @@ _not recorded_
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `apps/web/src/features/block-form/core/poll-card-layout.test.ts`
-- `apps/web/src/lib/core/component/LexicalMarkdown/component/decorator/DocumentCard.test.tsx`
-- `apps/web/src/lib/core/component/LexicalMarkdown/component/decorator/browser-test/poll-card.browser.e2e.ts`
-- `apps/web/src/lib/core/component/LexicalMarkdown/component/decorator/browser-test/poll-card.html`
-- `apps/web/src/lib/core/component/LexicalMarkdown/component/decorator/browser-test/poll-card.tsx`
+`poll-card-layout.test.ts`, `DocumentCard.test.tsx`, and `poll-card.browser.e2e.ts` cover reserved space and content fit.
 
 ## Prior art
 
-_not recorded_
+None found.

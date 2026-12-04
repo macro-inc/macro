@@ -10,7 +10,7 @@ paths:
   - "js/app/packages/app/component/settings/Settings.tsx"
   - "js/app/packages/channel/Call/CallOverlay.tsx"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(ui): settings dropdown
@@ -23,11 +23,11 @@ _not recorded_
 
 ## Root cause
 
-_not recorded_
+The settings header rendered the full tab strip without a collapsed version.
 
 ## Fix
 
-_not recorded_
+Wrap the tab strip in `CollapsibleHeaderItem` in `Settings.tsx`. Provide a dropdown for choosing a settings tab when space is constrained.
 
 ## How it was found
 
@@ -35,8 +35,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

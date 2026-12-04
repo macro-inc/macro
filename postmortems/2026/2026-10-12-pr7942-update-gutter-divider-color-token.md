@@ -8,7 +8,7 @@ crates:
 paths:
   - "apps/web/src/lib/core/component/Resize/Resize.tsx"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(resize): update gutter divider color token
@@ -17,23 +17,16 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+The resize gutter divider used a muted edge color instead of the frame boundary color.
 
 ## Root cause
 
-_not recorded_
+`Gutter` assigned the `border-edge-muted` token.
 
 ## Fix
 
-Update the gutter divider color in the Resize component to use the correct design token.
-
-**Changes:**
-- Changed gutter divider border color from `border-edge-muted` to `border-edge-frame` in the Resize component
-
-**Details:**
-The gutter divider styling now uses `border-edge-frame` instead of `border-edge-muted`, which better aligns with the intended visual hierarchy for frame boundaries in the resize component.
-
-https://claude.ai/code/session_01KPV7GED9sju5AB2cwpe5oX
+`apps/web/src/lib/core/component/Resize/Resize.tsx` uses `border-edge-frame` on the
+gutter. It now uses the design token for a frame boundary.
 
 ## How it was found
 
@@ -41,8 +34,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

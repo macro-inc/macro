@@ -10,7 +10,7 @@ paths:
   - "apps/web/src/components/app/split-layout/components/SplitHeader.tsx"
   - "apps/web/src/components/app/split-layout/tests/createPriorityCollapser.test.ts"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix: truncate block names correctly
@@ -19,15 +19,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Long split titles could be clipped at the edge instead of showing an ellipsis.
 
 ## Root cause
 
-_not recorded_
+`PriorityCollapseOverflowSensor` could still have overflow after all registered items collapsed, and its max-content element lacked a final width cap.
 
 ## Fix
 
-_not recorded_
+Register a last-priority cap equal to the sensor width. This allows shrinkable title content to ellipsize after the other items have collapsed.
 
 ## How it was found
 
@@ -35,10 +35,8 @@ _not recorded_
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `apps/web/src/components/app/split-layout/tests/createPriorityCollapser.test.ts`
+Added last-resort cap coverage in `split-layout/tests/createPriorityCollapser.test.ts`.
 
 ## Prior art
 
-_not recorded_
+None found.

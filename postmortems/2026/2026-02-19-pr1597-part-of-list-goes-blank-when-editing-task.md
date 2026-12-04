@@ -7,7 +7,7 @@ crates: []
 paths:
   - "js/app/packages/entity/src/extractors-property/entity-key-properties.tsx"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(soup): part of list goes blank when editing task properties
@@ -16,15 +16,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Part of the list went blank when editing a task.
 
 ## Root cause
 
-_not recorded_
+In `entity-key-properties.tsx`, `Modals` had no local Suspense boundary.
 
 ## Fix
 
-_not recorded_
+Wrap `Modals` in `Suspense` inside `EntityKeyProperties`. A pending modal can suspend without clearing the surrounding list.
 
 ## How it was found
 
@@ -32,8 +32,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

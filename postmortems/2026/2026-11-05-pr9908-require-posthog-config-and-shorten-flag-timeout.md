@@ -24,7 +24,7 @@ paths:
   - "tooling/xtask/crates/xtask_local/src/local/local_env.rs"
   - "tooling/xtask/crates/xtask_local/src/local/local_env/test.rs"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(calls): require PostHog config and shorten flag timeout
@@ -33,18 +33,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Missing PostHog configuration silently disabled channel call threads, and its flag check could add up to three seconds to call setup.
 
 ## Root cause
 
-Stacked on #9878. Missing PostHog configuration silently disables channel-call threads, and remote flag evaluation can add up to three seconds to call creation.
+The flag adapter was optional during startup and remote evaluation used a three-second budget.
 
 ## Fix
 
-- Require `POSTHOG_API_KEY` at startup and always wire the flag adapter.
-- Bound call-start flag evaluation to 300 ms, retaining the existing per-call fallback to `call_chat`.
-- Supply a no-Doppler boot placeholder and cover missing-key startup rejection and local required-key emission.
-- Update the configuration and rollout documentation.
+Startup requires `POSTHOG_API_KEY` and always constructs the adapter. Call startup limits the flag check to 300 ms and retains the `call_chat` fallback.
 
 ## How it was found
 
@@ -52,11 +49,8 @@ _not recorded_
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `apps/web/src/features/channel/Call/discussion/CallDiscussionContent.test.tsx`
-- `apps/web/src/features/channel/Call/discussion/browser-test/call-thread.browser.e2e.ts`
+The PR records checks for missing-key startup rejection and local required-key emission.
 
 ## Prior art
 
-_not recorded_
+None found.

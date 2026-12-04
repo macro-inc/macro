@@ -10,7 +10,7 @@ paths:
   - "js/app/packages/core/component/LexicalMarkdown/component/core/MarkdownTextarea.tsx"
   - "js/app/packages/core/component/LexicalMarkdown/plugins/pluginManager.ts"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(md): plugins.useReactive util to correctly re-register plugins on reactive props
@@ -23,11 +23,17 @@ _not recorded_
 
 ## Root cause
 
-_not recorded_
+Lexical plugin registration in the canvas text box and shared markdown textarea read
+changing props once. The markdown editor also called `plugins.use` inside a title-editor
+effect without cleaning up the previous plugin on each rerun.
 
 ## Fix
 
-_not recorded_
+`js/app/packages/core/component/LexicalMarkdown/plugins/pluginManager.ts` adds
+`useReactive`, which cleans up the current registration before replacing it on a
+dependency change and disposes the effect at teardown. `TextBox.tsx`,
+`MarkdownEditor.tsx`, and `MarkdownTextarea.tsx` use it for root styles or keyboard
+plugins tied to changing inputs.
 
 ## How it was found
 
@@ -35,8 +41,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

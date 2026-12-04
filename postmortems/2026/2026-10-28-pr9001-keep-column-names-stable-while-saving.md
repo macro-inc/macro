@@ -16,7 +16,7 @@ paths:
   - "apps/web/src/features/block-database/queries/editor-api.ts"
   - "docs/agent-guide/databases.md"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(databases): keep column names stable while saving
@@ -25,41 +25,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+A renamed database column could briefly show its old label while the schema refreshed.
 
 ## Root cause
 
-Saving a column rename could briefly restore the old header label before
-its schema refetch finished.
-
-MACRO-01a1792e-6c8c-7b39-8bf3-6d47c567ea8e
+The cached schema's display label was not patched before the rename request.
 
 ## Fix
 
-- Patch column placement labels in the cached database schema before sending
-  rename operations. Cancel older reads first and restore only refused column
-  labels on failure, preserving unrelated edits and newer renames.
-- Keep the existing header keys by column ID. They already preserve header
-  identity, so no header rendering change is needed.
-- Update only the display label optimistically; keep the SQL identifier until
-  the service confirms the schema, so pending reads use the stored name.
-- Add adapter regressions and a desktop/phone browser regression covering
-  delayed writes, delayed schema refreshes, header identity, and reload.
-  Browser proof uses the real schema query, mutation adapter, controller,
-  and grid with an intercepted synthetic service; no hosted data is changed.
-- Document the rename behavior and browser regression command.
-
-Preview: https://wolf-macro-google:3023/app/ (hosted dev backend; sign in on
-this hostname and trust the repository development CA).
-
-Both desktop screenshots show the committed rename while the schema refresh
-is held: before it returns to **Name**, after it stays **Task**.
-
-| Before | After |
-| --- | --- |
-|  |  |
-
-Phone after:
+The database editor patches column labels optimistically and cancels older detail reads. `detail-cache.ts` rolls back only refused changes, and the SQL identifier stays unchanged until confirmation.
 
 ## How it was found
 
@@ -67,14 +41,8 @@ _not recorded_
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `apps/web/src/features/block-database/browser-test/rename-data.ts`
-- `apps/web/src/features/block-database/browser-test/rename.browser.e2e.ts`
-- `apps/web/src/features/block-database/browser-test/rename.html`
-- `apps/web/src/features/block-database/browser-test/rename.tsx`
-- `apps/web/src/features/block-database/queries/editor-api.test.ts`
+`apps/web/src/features/block-database/queries/editor-api.test.ts` checks optimistic cache behavior. `apps/web/src/features/block-database/browser-test/rename.browser.e2e.ts` tests delayed responses, header identity, and reload.
 
 ## Prior art
 
-_not recorded_
+None found.

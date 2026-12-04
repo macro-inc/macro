@@ -101,7 +101,7 @@ paths:
   - "packages/sdk/specs/storage.json"
   - "static_assets/schema.graphql"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(runtimes): show machine access requests in the inbox, Home and Settings
@@ -110,44 +110,24 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+A machine owner did not see an access request in the inbox even though the requester saw it as pending.
 
 ## Root cause
 
-On dev, Wolf asked for access to Eric's machine `big-pickle`; Wolf saw "Your access: Requested", Eric saw nothing. Read-only checks on dev:
-
-- The request row exists: `entity_access_request` `01a1c6ae-…68` (harness `f689bf3c-…8f`, requester wolf, `pending`, 2026-11-10 18:18Z), and its outbox event was delivered 2 s later.
-- The notification exists: `notification` `entity_access_requested` on `harness`, with a `user_notification` for Eric (`unseen`, `sent = false`).
-- No push: Eric has no registered device on dev. The connection-gateway fan-out ran (trace `8e8ac5e04e27fa1bebac7bad9708623b`), but a toast only shows to someone online.
-- The inbox never lists it. The attention candidate query (`crates/soup/.../attention/query.sql`) gates by entity type and had no `harness` case (`ELSE FALSE`). `notification_inbox::CANDIDATE_TYPES` didn't include it either, and inbox rows need a Soup-hydrated entity, which a runtime didn't have. So every runtime access notification (request, grant, removal) was dropped.
-
-No feature flag is involved. Dev's web build has #10160: Wolf's "Requested" state ships with it.
+The attention query and notification inbox candidate types omitted harness entities. The inbox also had no hydrated entity for a machine notification row.
 
 ## Fix
 
-The runtime becomes an attention-only Soup kind, the way CRM records are: it is a candidate only through the notifications filed under it, and it has no list of its own.
-
-```
-user_notification (harness) ─▶ attention query: harness gate ─▶ by-ids leg ─▶ SoupItem::Harness
-   ─▶ GraphqlSoupHarness ─▶ web HarnessEntity ─▶ inbox row ─click─▶ newest notification's handler
-   ─▶ Settings → Machines, that machine pointed out, Share open for a request
-```
-
-Visibility: the viewer owns the machine, or shares a team with it or its owner. Runtimes are only ever shared among teammates (`require_teammate`), so this covers the owner, everyone who asked, and everyone whose access was removed. Deleted machines are left out.
+Add harness hydration for attention and by-ID queries, and map the resulting entity to a notification inbox row that opens machine sharing. Surface pending requests in the machine settings UI.
 
 ## How it was found
 
-_not recorded_
+Development checks found the pending request and delivered notification records while the inbox omitted them.
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `apps/web/src/features/notifications-inbox/queries/decode.test.ts`
-- `apps/web/src/features/runtime-sharing/core/pending-requests.test.ts`
-- `apps/web/src/features/settings/Harness.test.tsx`
-- `apps/web/src/features/settings/components/pending-requests-section.test.tsx`
+Add attention and harness repository tests under `crates/soup/src/outbound/pg_soup_repo/`, plus inbox decode and pending-request UI tests.
 
 ## Prior art
 
-_not recorded_
+- [#10160](https://github.com/macro-inc/macro/pull/10160): Introduced the requester-side Requested state observed during diagnosis.

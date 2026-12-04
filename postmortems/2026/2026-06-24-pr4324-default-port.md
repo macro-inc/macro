@@ -7,7 +7,7 @@ crates: []
 paths:
   - "rust/cloud-storage/mcp_service/src/config.rs"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(mcp): default port
@@ -20,11 +20,11 @@ _not recorded_
 
 ## Root cause
 
-_not recorded_
+The MCP service declared 8090 as its fallback listen port in `mcp_service/src/config.rs`.
 
 ## Fix
 
-_not recorded_
+Change the default port to 8080. Update the configuration field's documentation to match.
 
 ## How it was found
 
@@ -32,8 +32,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

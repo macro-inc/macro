@@ -8,7 +8,7 @@ crates:
 paths:
   - "apps/web/src/features/next-soup/soup-view/soup-view-context.tsx"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(inbox): filter default to 'all' instead of 'unread'
@@ -17,15 +17,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Soup initially showed unread items when there was no saved read filter.
 
 ## Root cause
 
-_not recorded_
+`soup-view-context.tsx` defaulted the `soup.readFilter` entry state to unread.
 
 ## Fix
 
-_not recorded_
+The entry state's default is now all items. An explicit filter still controls which rows are shown.
 
 ## How it was found
 
@@ -33,8 +33,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

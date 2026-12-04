@@ -7,7 +7,7 @@ crates: []
 paths:
   - "js/app/packages/app/component/next-soup/soup-view/soup-view.tsx"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(soup): empty state showing while switching views
@@ -16,15 +16,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Switching entity-list views could briefly display the empty state while results were still fetching.
 
 ## Root cause
 
-_not recorded_
+`SoupViewList` used `isLoading` for the loading branch and allowed empty rows alone to trigger the empty branch.
 
 ## Fix
 
-_not recorded_
+`soup-view.tsx` displays the loading state while fetching with no rows. The ordinary empty state requires fetching to finish.
 
 ## How it was found
 
@@ -32,8 +32,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

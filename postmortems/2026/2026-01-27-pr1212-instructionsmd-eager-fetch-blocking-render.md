@@ -7,7 +7,7 @@ crates: []
 paths:
   - "js/app/packages/core/component/AI/constant/prompts.ts"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(ai): instructionsMd eager fetch blocking render
@@ -16,15 +16,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+The first render waited for the user's instructions Markdown to load.
 
 ## Root cause
 
-_not recorded_
+`useAdditionalInstructions` returned a `createMemo` that evaluated the instructions query eagerly when the hook ran.
 
 ## Fix
 
-Because the additionalContext hook was being called top level and returning a memo with eagerly evaluated the instructionsMd query. We where blocking first render on the fetch of the instructions md content.
+`prompts.ts` returns a lazy function and reads query data only once `isSuccess` is true. Calling the hook no longer reads the instructions during the initial render.
 
 ## How it was found
 
@@ -32,8 +32,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

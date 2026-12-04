@@ -8,7 +8,7 @@ crates:
 paths:
   - "apps/web/src/features/email-compose/primitives/email-composer.ts"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(email-compose): declare the composer's disposed flag once
@@ -17,26 +17,24 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+The web app type check, build, and tests failed with `TS2451` for `disposed`.
 
 ## Root cause
 
-Two changes merged the same day each declared `let disposed` in the email composer's setup function. Each passed CI on its own; together `email-composer.ts` fails with `TS2451: Cannot redeclare block-scoped variable 'disposed'`, so the web app's type check, build and tests fail on `main` and on every PR that merges it.
+Two merged changes declared `let disposed` in the same `createEmailComposer` scope.
 
 ## Fix
 
-- Remove the second declaration and its `onCleanup`. The already-sent settlement now reads the flag the sent-thread follower declares earlier in the same function, which is set by the same cleanup.
-
-Proved by `PR CI` on this branch: the web app type check and build are the checks that fail on `main`.
+`email-composer.ts` removes the second declaration and its cleanup. The already-sent settlement uses the shared flag set by the existing cleanup.
 
 ## How it was found
 
-_not recorded_
+CI reported the duplicate block-scoped declaration.
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

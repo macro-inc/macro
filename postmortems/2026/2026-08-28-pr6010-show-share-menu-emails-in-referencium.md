@@ -20,7 +20,7 @@ paths:
   - "crates/channels/src/outbound/pg_channels_repo.rs"
   - "crates/channels/src/outbound/pg_channels_repo/tests.rs"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(email): show share-menu emails in referencium
@@ -29,15 +29,20 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Sharing an email into a channel from the share menu did not show that channel in the
+email's References panel.
 
 ## Root cause
 
-_not recorded_
+`ForwardToChannel` wrote the attachment type as `email`, while mentions and reference
+lookups used `thread`.
 
 ## Fix
 
-_not recorded_
+`apps/web/src/lib/core/component/ForwardToChannel.tsx` uses
+`itemTypeToReferenceEntityType` to write the canonical thread type.
+`crates/channels/src/domain/models.rs` accepts both legacy spellings, and
+`pg_channels_repo.rs` queries all three and normalizes stored attachments.
 
 ## How it was found
 
@@ -45,11 +50,11 @@ _not recorded_
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `apps/web/src/lib/service-clients/service-storage/itemType.test.ts`
-- `crates/channels/src/outbound/pg_channels_repo/tests.rs`
+`apps/web/src/lib/service-clients/service-storage/itemType.test.ts` checks frontend
+normalization. The channel model, service, and repository tests in
+`crates/channels/src/domain/models/test.rs`, `src/domain/service/test.rs`, and
+`src/outbound/pg_channels_repo/tests.rs` cover aliases, sharing, and reference lookups.
 
 ## Prior art
 
-_not recorded_
+None found.

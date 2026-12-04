@@ -8,7 +8,7 @@ paths:
   - "js/app/packages/core/component/Toast/Toast.tsx"
   - "js/app/packages/core/component/Toast/ToastRegion.tsx"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix: toast positioning
@@ -21,11 +21,11 @@ _not recorded_
 
 ## Root cause
 
-_not recorded_
+`ToastRegion` set the list width and placed the mobile region 80 pixels from the bottom.
 
 ## Fix
 
-_not recorded_
+`Toast.tsx` puts the 90-viewport-width-percent sizing on individual toast content. `ToastRegion.tsx` drops the list width utilities and raises the mobile region to a 94-pixel bottom offset.
 
 ## How it was found
 
@@ -33,8 +33,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+- [#2247](https://github.com/macro-inc/macro/pull/2247): Adjusted mobile toast sizing in the same components.

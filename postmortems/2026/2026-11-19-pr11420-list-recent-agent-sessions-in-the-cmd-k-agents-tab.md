@@ -9,7 +9,7 @@ paths:
   - "apps/web/src/features/command/queries/entity-search.ts"
   - "apps/web/src/features/command/useCommandItems.test.ts"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(command): list recent agent sessions in the Cmd+K Agents tab
@@ -18,24 +18,24 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+The Command-K Agents tab showed legacy chats but omitted recent agent sessions.
 
 ## Root cause
 
-https://macro.com/app/task/01a1f159-794a-7b44-adc4-0796953f4914
+The `chats` category mapping only included the `chat` Quick Access bucket, while sessions were indexed under `agent_session`.
 
 ## Fix
 
-Cmd+K's Agents category read only the legacy `chat` Quick Access bucket; agent sessions live in `agent_session`, so they showed in All but never in Agents. The category now includes both buckets.
+Add `agent_session` to the category mapping in `features/command/queries/entity-search.ts`. The tab can now show sessions alongside legacy chats.
 
 ## How it was found
 
-_not recorded_
+Code reading traced the Agents tab to the narrower Quick Access bucket mapping.
 
 ## Prevention
 
-Added a regression test in `useCommandItems.test.ts` (fails before the fix, passes after); `just check` passes. Before/after on the dev backend below.
+`apps/web/src/features/command/useCommandItems.test.ts` adds a recent-session test for the Agents category.
 
 ## Prior art
 
-_not recorded_
+None found.

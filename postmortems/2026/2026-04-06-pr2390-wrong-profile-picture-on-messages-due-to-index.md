@@ -7,7 +7,7 @@ crates: []
 paths:
   - "js/app/packages/core/component/UserIcon.tsx"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(email): wrong profile picture on messages due to Index reuse
@@ -16,16 +16,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Email messages could show the wrong sender photo after the message list updated or paginated.
 
 ## Root cause
 
-_not recorded_
+The indexed list reused component instances across messages, but `useProfilePictureUrl` captured the sender identity when the picture component was created.
 
 ## Fix
 
-- `useProfilePictureUrl` captures the sender ID at component creation time, but `<Index>` in `MessageList` reuses component instances when the message list updates (new message arrives, pagination, etc.), causing `ProfilePicture` to display a stale sender's photo
-- Fixed by adding `keyed` to the `<Match>` blocks in `UserIcon`, which forces `ProfilePicture` to recreate whenever the ID value changes (not just its truthiness)
+Key both identity branches in `UserIcon.tsx`. Changes to the user ID or email now recreate `ProfilePicture` and its lookup.
 
 ## How it was found
 
@@ -33,13 +32,8 @@ _not recorded_
 
 ## Prevention
 
-- [ ] Open an email thread with multiple senders
-- [ ] Verify each message shows the correct sender's profile picture
-- [ ] Send/receive a new message in the thread and verify avatars remain correct
-- [ ] Collapse and expand messages — avatars should stay correct
-
-🤖 Generated with [Claude Code](https://claude.com/claude-code)
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

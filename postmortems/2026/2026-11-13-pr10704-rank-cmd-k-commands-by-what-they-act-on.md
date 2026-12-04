@@ -9,7 +9,7 @@ paths:
   - "apps/web/src/features/command/rank-command-search-items.test.ts"
   - "apps/web/src/features/command/rank-command-search-items.ts"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(search): rank Cmd+K commands by what they act on
@@ -18,26 +18,24 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Searching Cmd+K for settings, mail, or calendar could bury the corresponding navigation command under unrelated names.
 
 ## Root cause
 
-_not recorded_
+`rank-command-search-items.ts` scored the destination inside a verb-first label as a contains match.
 
 ## Fix
 
-A Cmd+K command's label starts with its verb ("Go to Settings", "Change theme"), so a query for the thing it opens only matched inside the label and ranked below every title starting with the query: on dev, "settings" listed eight tasks above Go to Settings, and "email" or "calendar" pushed Go to Email and Go to Calendar off the first screen. A command whose label ends in the query from a later word now ranks under exact names and above names that only start with the query, and a later word starting with the query ranks with names starting with it, while scores still use the whole label, so an entity titled exactly "Settings" stays first and commands in one tier keep their order. The tier is set inside the existing ranking call, so typing adds no ranking pass; verb-last labels (German "Einstellungen ein-/ausblenden") are unchanged, and the touch search screen lists no commands.
+The ranker promotes a command whose final words exactly match the query above prefix matches and recognizes later-word prefixes. Exact entity names still rank first.
 
 ## How it was found
 
-_not recorded_
+Development results showed navigation commands below multiple unrelated matches or outside the first screen.
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `apps/web/src/features/command/rank-command-search-items.test.ts`
+`apps/web/src/features/command/rank-command-search-items.test.ts` adds cases for exact destination and later-word prefix ranking.
 
 ## Prior art
 
-_not recorded_
+- [#9111](https://github.com/macro-inc/macro/pull/9111): Earlier exact-name and prefix ranking policy for Cmd+K.

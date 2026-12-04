@@ -17,7 +17,7 @@ paths:
   - "apps/web/src/features/database/views/database-records-view.tsx"
   - "docs/agent-guide/databases.md"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(databases): open file references on click and edit on right-click
@@ -26,30 +26,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Clicking a populated document or file reference in a database opened the picker instead of the referenced file.
 
 ## Root cause
 
-Clicking a populated document/file reference opened the picker instead of the file, and replacing a reference had no cell-level context action.
-
-MACRO-01a17a7d-7863-775e-ba84-6cdd868cb127
-MACRO-01a180a6-54e0-7c12-8299-4c2e136c9b42
+Reference cells had no separate open callback or context action for replacing a populated value.
 
 ## Fix
 
-- Open document/file references from any column, including record fields, through the existing split layout. Resolve the authorized preview first so each file uses its own viewer and unavailable references do not navigate.
-- Keep the database open in another desktop split. Use the existing forward-navigation policy on touch rather than creating a desktop split.
-- Right-click an editable, populated reference to choose a replacement. Preserve Enter to open, F2 to edit, Escape to cancel, and click-to-pick for empty references. Read-only references remain openable.
-- Cover the shared cell, records-view integration, file-type navigation, and touch behavior. Browser proof uses the real records view over local sample data with an injected picker and navigation host; production preview and split routing are covered separately by adapter tests.
-- Update the database interaction guide and web verification instructions.
-
-Before and after (local sample-data fixture):
-
-| Before: click opens picker | After: click opens referenced file |
-| --- | --- |
-|  |  |
-
-Right-click opens the replacement picker:
+`DatabaseGrid.tsx` and `database-records-view.tsx` pass the open callback through to the record fields. `navigation-adapter.ts` resolves the authorized preview and opens the appropriate viewer. `grid-cell.tsx` opens the replacement editor on right-click when the cell is editable.
 
 ## How it was found
 
@@ -57,13 +42,8 @@ _not recorded_
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `apps/web/src/features/block-database/browser-test/records.tsx`
-- `apps/web/src/features/block-database/browser-test/references.browser.e2e.ts`
-- `apps/web/src/features/block-database/navigation-adapter.test.ts`
-- `apps/web/src/features/database/components/grid-cell.test.tsx`
+`apps/web/src/features/block-database/browser-test/references.browser.e2e.ts`, `apps/web/src/features/block-database/navigation-adapter.test.ts`, and `apps/web/src/features/database/components/grid-cell.test.tsx` cover reference opening, editing, and routing.
 
 ## Prior art
 
-_not recorded_
+None found.

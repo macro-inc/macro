@@ -9,7 +9,7 @@ paths:
   - "infra/k8s/observability/cluster/manifests/prod/mimir/StatefulSet-mimir.yaml"
   - "infra/k8s/observability/cluster/modules/backends/mimir.nix"
 severity: internal
-source: backfilled
+source: enriched
 ---
 
 # fix(observability): queue a whole dashboard's queries in Mimir
@@ -18,25 +18,24 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Opening the agents dashboard could leave most panels displaying HTTP 429 errors.
 
 ## Root cause
 
-Mimir queues each query's work, after sharding and time splitting, and refuses with 429 once 100 parts are queued on a pod. A Grafana dashboard loads every panel at once: the agents dashboard sends 43 queries, and one Mimir pod refused 38 of them, so most of its panels show an error instead of data.
+A dashboard submitted all panel queries at once, and the Mimir scheduler refused requests beyond the 100-part queue limit per pod.
 
 ## Fix
 
-- Mimir queues up to 2000 query parts per pod (`query_scheduler.max_outstanding_requests_per_tenant`). In a local replay, two loads of that dashboard at once fit. How many queries run at the same time doesn't change.
-- Rendered manifests.
+`ConfigMap-mimir.yaml` raises `query_scheduler.max_outstanding_requests_per_tenant` to 2,000. The change increases queue capacity while preserving execution concurrency.
 
 ## How it was found
 
-_not recorded_
+One dashboard load sent 43 queries and Mimir refused 38. A local replay checked the new limit with two simultaneous loads.
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

@@ -8,7 +8,7 @@ paths:
   - "js/app/packages/queries/soup/normalized-cache/grouped-operations.ts"
   - "js/app/packages/queries/soup/normalized-cache/operations.test.ts"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(soup): keep websocket entity updates out of non-matching grouped views
@@ -17,15 +17,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+A websocket update could insert an email into a grouped Tasks view.
 
 ## Root cause
 
-_not recorded_
+`syncGroupedParents` in `normalized-cache/grouped-operations.ts` computed entity memberships without applying the grouped query's `meta.itemFilter`.
 
 ## Fix
 
-`syncGroupedParents` reconciled membership across every grouped soup query without checking `meta.itemFilter`, so a websocket update to an already-cached entity (e.g. an email) got bucketed into unrelated grouped views — emails landing in the tasks view. Gates `nextGroupKeys` on the query item filter, mirroring `syncGroupQueries`. Fixes macro-1872.
+A nonmatching item now supplies an empty group list to membership reconciliation. That prevents insertion into unrelated groups and removes membership already present there.
 
 ## How it was found
 
@@ -33,10 +33,8 @@ _not recorded_
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `js/app/packages/queries/soup/normalized-cache/operations.test.ts`
+`js/app/packages/queries/soup/normalized-cache/operations.test.ts` verifies that filtered entities are excluded from new groups and removed from existing ones.
 
 ## Prior art
 
-_not recorded_
+None found.

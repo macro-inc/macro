@@ -19,7 +19,7 @@ paths:
   - "rust/cloud-storage/channels/src/domain/service/test.rs"
   - "rust/cloud-storage/channels/src/outbound/pg_channels_repo.rs"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(channels): allow any participant to delete bot messages
@@ -28,19 +28,23 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Channel participants could not delete a bot-authored message. Deleting a thinking
+placeholder during generation also did not reliably keep the bot response out of the
+thread.
 
 ## Root cause
 
-_not recorded_
+The channel service and UI used ownership checks that excluded bot-authored messages
+from participant deletion. The bot's final update path still resolved owners of
+soft-deleted messages.
 
 ## Fix
 
-- Backend: `delete_message` now authorizes deletion when the message owner is a bot, so any channel participant can delete bot-authored messages. Editing remains restricted to the author and admins/owners.
-- Frontend: split `canEditOrDeleteMessage` into `canEditMessage`/`canDeleteMessage` so the delete action (menu + backspace hotkey, channel and thread views) is offered on bot messages while edit stays author-only.
-- If a participant deletes the bot's "thinking" placeholder while the agent is running, the bot now drops its response instead of silently rewriting the deleted message (`get_message_owner` excludes soft-deleted rows, and the bot treats `NotFound` on the final patch as "no response wanted").
-
-https://claude.ai/code/session_01MQunuuSKkc4rqUASHYBvHZ
+`rust/cloud-storage/channels/src/domain/service.rs` allows participants to delete bot
+messages. Channel and thread action and hotkey helpers in `js/app/packages/channel/`
+separate delete eligibility from edit eligibility. The channel owner lookup ignores
+deleted messages and `rust/cloud-storage/channel_bots/src/domain/service.rs` drops the
+response when the placeholder is gone.
 
 ## How it was found
 
@@ -48,11 +52,11 @@ _not recorded_
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `js/app/packages/channel/Thread/tests/message-actions.test.ts`
-- `rust/cloud-storage/channel_bots/src/domain/service/tests.rs`
+`js/app/packages/channel/Thread/tests/message-actions.test.ts` covers bot message action
+eligibility. The diff also updates
+`rust/cloud-storage/channels/src/domain/service/test.rs` and
+`rust/cloud-storage/channel_bots/src/domain/service/tests.rs` for the server behavior.
 
 ## Prior art
 
-_not recorded_
+None found.

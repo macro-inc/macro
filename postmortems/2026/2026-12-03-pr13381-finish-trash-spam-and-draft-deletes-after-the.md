@@ -13,7 +13,7 @@ paths:
   - "crates/graphql_email/src/mutation/folders.rs"
   - "crates/graphql_email/src/mutation/test.rs"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(email): finish Trash, Spam and draft deletes after the request is dropped
@@ -22,28 +22,32 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Closing a tab during a direct Mail Trash, Junk, or draft-delete request could leave the
+write undone. A Gmail thread could also return from Trash once its pending local labels
+expired.
 
 ## Root cause
 
-_not recorded_
+Dropping the GraphQL resolver cancelled inline service work, including at the await
+between applying local labels and enqueuing the provider write.
 
 ## Fix
 
-`set_folder_states` and `delete_email_draft` now run their service work on a spawned task and wait for it, through a new `run_on_own_task` helper in `graphql_email`'s mutation module. Once DSS has the request, a dropped connection can't cancel the write, for Gmail and Outlook alike.
-
-- This follows the helper that Drive's folder trash and purge already use (`services/document_storage_service/src/service/entity_mutation.rs`), and the projects crate's delete.
-- The spawned task carries the request's span and the agent correlation context, because the email domain records the agent session and routine on the actions it writes.
-- A panic in the task is resumed, so it unwinds the request as it did when the write ran inline. Only a task cancelled at shutdown becomes a failed write, with the same `INTERNAL` code as other failed writes.
+`crates/graphql_email/src/mutation.rs` adds `run_on_own_task` for the bulk folder-state
+and draft-delete service operations. The task retains tracing and agent context and
+finishes after the client disconnects, while the response reload remains tied to the
+request.
 
 ## How it was found
 
-_not recorded_
+The issue was reported while the folder-state mutation took more than ten seconds in
+development.
 
 ## Prevention
 
-_not recorded_
+`crates/graphql_email/src/mutation/test.rs` uses a write gate to exercise mutations that
+continue after the request is dropped.
 
 ## Prior art
 
-_not recorded_
+None found.

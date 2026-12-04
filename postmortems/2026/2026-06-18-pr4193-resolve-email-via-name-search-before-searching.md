@@ -8,7 +8,7 @@ paths:
   - "rust/cloud-storage/prompt/src/tool_usage.rs"
   - "rust/cloud-storage/prompt/tests/compose.rs"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(ai): resolve email via name search before searching emails (macro-1915)
@@ -17,17 +17,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+The assistant missed emails to or from a person when it searched by display name alone.
 
 ## Root cause
 
-_not recorded_
+The tool guidance did not direct the model to resolve an address before content search. A display-name query only matched messages with that literal name on an address.
 
 ## Fix
 
-Fixes **macro-1915 "Failing to find emails"**.
-
-The AI was searching for a person's emails by their NAME, which only matches messages where that display name literally appears on an address — so most of the thread was missed.
+The tool-usage prompt now directs a name lookup first and a quoted-address `ContentSearch` second. It keeps a name search as the fallback when address resolution fails.
 
 ## How it was found
 
@@ -35,11 +33,8 @@ _not recorded_
 
 ## Prevention
 
-- `cargo check -p prompt -p ai_tools` passes.
-- `cargo test -p ai_tools content_search_schema` passes (tool schema still validates).
-
-🤖 Generated with [Claude Code](https://claude.com/claude-code)
+`prompt/tests/compose.rs` updates the rendered-prompt assertion for the new guidance.
 
 ## Prior art
 
-_not recorded_
+None found.

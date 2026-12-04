@@ -9,7 +9,7 @@ paths:
   - "js/app/packages/channel/Message/ReactionChip.tsx"
   - "js/app/packages/channel/Message/Reactions.tsx"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(channel): prevent default click reactions
@@ -18,15 +18,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Clicking channel reactions or the message action bar could also trigger a parent click handler.
 
 ## Root cause
 
-_not recorded_
+`ActionMenu.tsx`, `ReactionChip.tsx`, and `Reactions.tsx` let click events propagate beyond their controls.
 
 ## Fix
 
-_not recorded_
+Stop propagation at the channel action menu, reaction chips, and reaction picker trigger. These clicks stay within the control that handles them.
 
 ## How it was found
 
@@ -34,8 +34,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

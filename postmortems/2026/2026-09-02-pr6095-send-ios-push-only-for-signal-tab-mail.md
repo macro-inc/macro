@@ -9,7 +9,7 @@ paths:
   - "services/email_service/src/pubsub/inbox_sync/operations/upsert_message.rs"
   - "services/email_service/src/pubsub/inbox_sync/operations/upsert_message/test.rs"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(email): send iOS push only for Signal-tab mail
@@ -18,19 +18,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Staff received iOS lock-screen alerts for ordinary inbox messages outside the Signal tab.
 
 ## Root cause
 
-_not recorded_
+`send_notifications` attached APNs to staff inbox notifications without distinguishing which threads matched Signal.
 
 ## Fix
 
-Staff lock-screen APNS for `new_email` was firing for every inbox message. It now fires only when the thread is on the **Signal** tab (inbox + importance + not shared).
-
-- Signal mail: staff still get inbox/websocket **and** APNS
-- Other inbox mail: staff still get the in-app row (dogfood), no lock-screen alert
-- Customers stay websocket-only and Signal-only, unchanged
+`services/email_service/src/pubsub/inbox_sync/operations/upsert_message.rs` tags eligible messages as Signal or staff inbox. Signal uses the importance and sharing predicates, and only staff Signal notifications include APNs.
 
 ## How it was found
 
@@ -38,14 +34,8 @@ _not recorded_
 
 ## Prevention
 
-- [x] `cargo test -p email_service -- upsert_message::test` — 21 passed
-- [x] `cargo clippy -p email_service --tests` — clean
-- [ ] On a registered iOS device as `@macro.com`, confirm a Signal email still pushes and a Noise/inbox email does not
-
-
-
-<div><a href="https://cursor.com/agents/bc-19f1a309-c72a-4d76-aead-4f3c202be525?cursor_ref=pr_footer&cursor_cta=open_in_web"><picture><source media="(prefers-color-scheme: dark)" srcset="https://cursor.com/assets/images/open-in-web-dark.png"><source media="(prefers-color-scheme: light)" srcset="https://cursor.com/assets/images/open-in-web-light.png"></picture></a>&nbsp;<a href="https://cursor.com/background-agent?bcId=bc-19f1a309-c72a-4d76-aead-4f3c202be525&cursor_ref=pr_footer&cursor_cta=open_in_cursor"><picture><source media="(prefers-color-scheme: dark)" srcset="https://cursor.com/assets/images/open-in-cursor-dark.png"><source media="(prefers-color-scheme: light)" srcset="https://cursor.com/assets/images/open-in-cursor-light.png"></picture></a>&nbsp;</div>
+`upsert_message/test.rs` updates the filter assertion to verify that Signal requires importance and an unshared thread.
 
 ## Prior art
 
-_not recorded_
+None found.

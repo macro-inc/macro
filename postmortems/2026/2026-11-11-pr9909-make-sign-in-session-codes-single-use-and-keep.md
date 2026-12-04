@@ -32,7 +32,7 @@ paths:
   - "services/authentication_service/src/api/session/session_login/test.rs"
   - "services/authentication_service/src/api/trace_capture.rs"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(auth): make sign-in session codes single-use and keep them out of traces
@@ -41,51 +41,24 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Native and proxied sign-in codes could be accepted more than once, and sensitive sign-in values appeared in telemetry.
 
 ## Root cause
 
-Native mobile, desktop and dev-proxy SSO sign-in hand off through a session
-code: `/oauth/redirect` stores a refresh token under a random code, puts the
-code on the redirect URL as `?token=`, and the app redeems it at
-`/session/login/{session_code}`.
-
-- Redemption was a plain Redis `GET`, so a code worked any number of times
-  for its 5 minutes. A test firing 32 concurrent redemptions of one code
-  got 32 successes.
-- The code reached telemetry: `#[instrument(ret)]` on the redirect helpers
-  recorded the URL with `token=`, `SessionCode` derived `Debug`, the
-  redemption handler's span recorded `session_code`, the shared HTTP span's
-  `url.path` recorded `/session/login/<code>`, the cache client's Redis
-  errors named the key (which embeds the code), and on the web the fetch
-  span and PostHog's `$current_url` kept it. Native routes by hash, so
-  `?token=` sits in the hash there.
+The session login path retrieved codes without consuming them atomically. Server and web telemetry recorded sensitive sign-in fields or URLs.
 
 ## Fix
 
-```
-take:     EVAL  GET k; PTTL k; DEL k      -> (refresh_token, remaining_ms) | nil
-refresh:  ok    -> 200, code gone
-          error -> SET k refresh_token NX PX remaining_ms; 500 (client retries)
-replay:   nil   -> 400
-```
-
-The take is one Lua script, so concurrent requests yield one success.
-Clients retry `sessionLogin` on 5xx, so a failed token refresh puts the code
-back for the rest of its original lifetime instead of burning it; it never
-outlives the first deadline and never overwrites a live key.
+Make session code consumption atomic in `macro_cache_client`, and preserve the original expiry if a provider refresh fails. Redact sign-in values in the authentication service, shared HTTP tracing, and web telemetry.
 
 ## How it was found
 
-_not recorded_
+A concurrency test confirmed multiple successful redemptions of a single test code.
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `apps/web/src/lib/core/util/telemetryUrl.test.ts`
-- `services/authentication_service/src/api/oauth/oauth_redirect/tests.rs`
+Add redemption and telemetry coverage in `macro_cache_client/src/auth/test.rs`, `authentication_service/src/api/session/session_login/test.rs`, and `lib/core/util/telemetryUrl.test.ts`.
 
 ## Prior art
 
-_not recorded_
+None found.

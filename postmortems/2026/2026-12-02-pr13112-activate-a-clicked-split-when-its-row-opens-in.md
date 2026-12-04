@@ -14,7 +14,7 @@ paths:
   - "apps/web/src/components/app/split-layout/tests/splitFocusTracker-order.test.ts"
   - "docs/agent-guide/navigation.md"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(split-layout): activate a clicked split when its row opens in place
@@ -23,40 +23,24 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Clicking a row in an inactive Tasks or Mail split could open the item there while keyboard input remained in another split.
 
 ## Root cause
 
-With two splits open, clicking a row in the split that isn't active opened the item there but left the other split active, so keys kept going to the other split. On dev it happened on every try in Tasks and Mail (lists that open a row in place), and never in Notifications, Home or Search, which open the row in a preview beside the list.
-
-A trace of one click shows why. The press focuses the row, the click opens the item, and the open removes the row about 40 ms later. Focus falls to the page before the split focus tracker's 40 ms timer acts on the row's focus, and a removed row no longer belongs to any split, so nothing activates the split that was clicked.
+Opening replaced the focused row before the split focus tracker's delayed update ran, leaving focus on the page.
 
 ## Fix
 
-The split focus tracker records two things as they happen: the split a primary press lands in, and the split focus last entered. When it later sees focus on the page (nothing focused), it activates the pressed split if all of these hold:
-
-- the press moved focus into its own split;
-- focus was lost within a second of the press;
-- no split was activated after the press, such as the new split a Shift-click opens or another split brought forward;
-- the pressed split is on screen.
-
-Both records come from synchronous capture-phase listeners. The tracker's effects can run hundreds of milliseconds late while a split renders, so they can miss the row's focus entirely.
-
-The press alone isn't enough. About 130 controls prevent focus on mousedown so focus stays where it is, among them the split header's previous and next item buttons. Activating on any press would make such a split active while the keyboard stayed in another one.
-
-The split focus browser suite's fixture now mounts the app's global focus listener, as the app's layout does. Without it the tracker never saw focus in that suite.
+The split focus tracker captures the pressed split and focus synchronously. If the row vanishes shortly after that press, it activates the pressed split unless another activation has already won.
 
 ## How it was found
 
-_not recorded_
+A development click trace showed the row disappearing before the delayed focus update.
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `apps/web/src/components/app/split-layout/focus-browser-test/split-focus.browser.e2e.ts`
-- `apps/web/src/components/app/split-layout/tests/splitFocusTracker-order.test.ts`
+`focus-browser-test/split-focus.browser.e2e.ts` checks opening a row in place, and `splitFocusTracker-order.test.ts` covers activation ordering.
 
 ## Prior art
 
-_not recorded_
+None found.

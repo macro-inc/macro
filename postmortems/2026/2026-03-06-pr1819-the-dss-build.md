@@ -7,7 +7,7 @@ crates: []
 paths:
   - "rust/cloud-storage/document_storage_service/src/main.rs"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix the dss build
@@ -16,15 +16,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+The document storage service failed to build.
 
 ## Root cause
 
-_not recorded_
+The build exceeded the crate's Rust recursion limit.
 
 ## Fix
 
-increase recursion limit
+Set `recursion_limit` to `256` in `document_storage_service/src/main.rs`. This permits deeper compiler expansion for that crate.
 
 ## How it was found
 
@@ -32,8 +32,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

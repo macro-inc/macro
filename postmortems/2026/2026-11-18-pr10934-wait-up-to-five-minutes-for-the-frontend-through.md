@@ -9,7 +9,7 @@ paths:
   - "tooling/xtask/crates/xtask_local/src/local/frontend.rs"
   - "tooling/xtask/crates/xtask_local/src/local/frontend/test.rs"
 severity: internal
-source: backfilled
+source: enriched
 ---
 
 # fix(xtask): wait up to five minutes for the frontend through the proxy
@@ -18,18 +18,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Local stack startup could fail when a cold frontend took longer than 45 seconds to respond through the HTTPS proxy.
 
 ## Root cause
 
-`run_local` gave the HTTPS proxy 45 s to serve Vite's first `/app/` page. A cold dev server optimizes its dependencies on that request, and on a loaded machine that takes longer, so bring-up failed on stacks that were only slow.
+The startup probe in `frontend.rs` used a fixed short deadline for the first page, which can trigger Vite dependency optimization.
 
 ## Fix
 
-- `frontend.rs`: the proxy probe waits 300 s by default, retrying every 2 s (502s from the proxy count as retryable).
-- `MACRO_LOCAL_FRONTEND_READY_SECS` overrides the deadline. A value that is not a positive whole number is an error, not a silent default.
-- A real failure still stops bring-up; the error now names the deadline and the override.
-- `docs/development/running-locally.md` documents both.
+The proxy probe retries every two seconds and defaults to a 300-second deadline. It validates a positive whole-number override and reports the configured deadline on failure.
 
 ## How it was found
 
@@ -37,8 +34,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+`tooling/xtask/crates/xtask_local/src/local/frontend/test.rs` adds readiness configuration coverage.
 
 ## Prior art
 
-_not recorded_
+None found.

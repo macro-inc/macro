@@ -7,7 +7,7 @@ crates: []
 paths:
   - "js/app/packages/app/component/next-soup/soup-view/filters-bar/use-filter-refinements.tsx"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(soup): new filter clearing bug
@@ -16,15 +16,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Clearing an Inbox type filter could leave the query out of sync with the filter selections.
 
 ## Root cause
 
-_not recorded_
+`useFilterRefinements` added or removed query parts per option, while the Inbox type filter needed a combined query for all active types.
 
 ## Fix
 
-_not recorded_
+Build the Inbox type query from the full active selection and replace the old query on changes. Use the same builder with an empty selection when clearing in `use-filter-refinements.tsx`.
 
 ## How it was found
 
@@ -32,8 +32,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+- [#2900](https://github.com/macro-inc/macro/pull/2900): Previously addressed stale sub-filter caches when resetting a view.

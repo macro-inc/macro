@@ -8,7 +8,7 @@ paths:
   - "rust/cloud-storage/email_db_client/.sqlx/query-9491067eb6bae0d2a08416f451d8535243c10f937e391557ba9123b565d49fcc.json"
   - "rust/cloud-storage/email_db_client/src/attachments/provider/mod.rs"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(email-service): explicitly declare optional field
@@ -17,15 +17,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+The attachment provider query could error when the selected storage ID was absent.
 
 ## Root cause
 
-_not recorded_
+The SQLx projection in `email_db_client/src/attachments/provider/mod.rs` did not explicitly mark `eas.sfs_id` as nullable.
 
 ## Fix
 
-explicitly declare optional field so we don't get errors
+Alias the selected column as `"sfs_id?"` so SQLx handles it as optional. Refresh the associated offline query metadata.
 
 ## How it was found
 
@@ -33,8 +33,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

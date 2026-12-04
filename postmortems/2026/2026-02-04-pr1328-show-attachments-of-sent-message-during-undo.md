@@ -9,7 +9,7 @@ paths:
   - "rust/cloud-storage/email_db_client/src/messages/get.rs"
   - "rust/cloud-storage/email_service/Cargo.toml"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(email): Show attachments of sent message during undo window
@@ -18,15 +18,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+A sent email's attachments were missing during the undo-send window and appeared only after the provider assigned a message ID.
 
 ## Root cause
 
-When a user sends an email with attachments, there's an undo window before the message is actually dispatched to Gmail. During this period, the sent message was displaying without its attachments, which could be confusing for users. Now the attachments are shown immediately using the draft attachment data.
+`convert_db_messages_to_service_concurrent` in `email_db_client/src/messages/get.rs` loaded draft attachments only for messages still marked as drafts.
 
 ## Fix
 
-This PR fixes an issue where email attachments weren't visible on sent messages during the undo window period. Previously, attachments would only appear after the message was fully sent and received a provider ID from Gmail.
+Fetch draft attachments for any message without a provider ID. Render `attachments_draft` in the email `MessageContainer.tsx` so attachments show while the send is pending.
 
 ## How it was found
 
@@ -34,8 +34,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

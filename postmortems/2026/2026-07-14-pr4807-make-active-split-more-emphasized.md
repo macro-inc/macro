@@ -24,7 +24,7 @@ paths:
   - "apps/web/src/features/channel/Input/ChannelInput.tsx"
   - "apps/web/src/features/next-soup/soup-view/soup-view-file-dropzone.tsx"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix: make active split more emphasized
@@ -33,7 +33,7 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+The active split was hard to distinguish visually.
 
 ## Root cause
 
@@ -41,7 +41,7 @@ _not recorded_
 
 ## Fix
 
-_not recorded_
+`SplitPanel.tsx` uses `showsSplitFocus` to emphasize the active split with a stronger shadow. The shared surface supplies a default background, and menu components set their own `bg-menu` class.
 
 ## How it was found
 
@@ -49,8 +49,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

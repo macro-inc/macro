@@ -15,7 +15,7 @@ paths:
   - "rust/cloud-storage/macro_env_var/src/lib.rs"
   - "rust/cloud-storage/macro_env_var/src/tests.rs"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(agent): use macro_env_var crate correctly
@@ -24,15 +24,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Agent provider clients could fail to initialize when their credentials were supplied through `APP_SECRETS_JSON`.
 
 ## Root cause
 
-_not recorded_
+The agent loop and completion router used the provider library's environment helpers, which did not use `macro_env_var`.
 
 ## Fix
 
-_not recorded_
+Both callers now use `agent/src/provider_env.rs` to construct the Anthropic and OpenAI clients. The helpers resolve settings through `macro_env_var`, with support for the secret bundle and ordinary environment variables.
 
 ## How it was found
 
@@ -40,10 +40,8 @@ _not recorded_
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `rust/cloud-storage/macro_env_var/src/tests.rs`
+`macro_env_var/src/tests.rs` adds coverage for the updated environment readers.
 
 ## Prior art
 
-_not recorded_
+None found.

@@ -9,7 +9,7 @@ paths:
   - "apps/web/src/features/next-soup/soup-view/search-further.test.tsx"
   - "apps/web/src/features/next-soup/soup-view/search-further.tsx"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(search): show keyboard focus on Search further
@@ -18,15 +18,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Tabbing to Search further produced no visible focus indicator.
 
 ## Root cause
 
-_not recorded_
+The shared button's focus text color matched its resting color.
 
 ## Fix
 
-Tabbing to **No matches in the next pages. Search further** in the Search view left it looking exactly as it does unfocused, because the shared Button's only `focus-visible` style sets the text to the colour it already has. The button now marks keyboard focus with the list-hover background, as the **Show more chats** row in the same list does. The shared Button's focus ring is left to its own app-wide fix.
+Add `focus-visible:bg-list-hover` to the button in `apps/web/src/features/next-soup/soup-view/search-further.tsx`. Keyboard focus now changes the row background.
 
 ## How it was found
 
@@ -34,10 +34,8 @@ _not recorded_
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `apps/web/src/features/next-soup/soup-view/search-further.test.tsx`
+Update `apps/web/src/features/next-soup/soup-view/search-further.test.tsx`.
 
 ## Prior art
 
-_not recorded_
+- [#13015](https://github.com/macro-inc/macro/pull/13015): added the Search further row.

@@ -9,7 +9,7 @@ paths:
   - "apps/web/src/features/agents-view/components/AgentSessionRow.tsx"
   - "apps/web/src/features/agents-view/components/AgentsSidebar.test.tsx"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(agents): keep idle agent rows on one line in Home
@@ -18,30 +18,24 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Idle agent session rows on Home used a two-line layout with an empty second line.
 
 ## Root cause
 
-Home's agent-session rows render two lines tall with an empty second line.
+In `AgentSessionRow.tsx`, `children().toArray().length` counted undefined children from closed conditional slots as metadata.
 
 ## Fix
 
-`AgentSessionRow` picked its two-line layout from `children().toArray().length`, which counts closed `<Show>` slots as `undefined` entries, so every row looked like it had metadata. It now counts only nodes that render.
+Check whether any metadata child actually renders. Use the two-line row only while such a child exists.
 
 ## How it was found
 
-_not recorded_
+A Home screenshot showed an idle row at the two-line height with no activity text.
 
 ## Prevention
 
-Added a test (Home and Agents sidebar surfaces): an idle chat row stays one line, a working row grows a second line for its activity text, and drops it when the line clears. The test fails without the fix.
-
-Before and after, the real `AgentSessionRow` in a backend-free Vite harness (selected idle row, idle row, working row with an activity line):
-
-| Before | After |
-| --- | --- |
-|  |  |
+Add idle, active, and cleared activity cases in `features/agents-view/components/AgentsSidebar.test.tsx`.
 
 ## Prior art
 
-_not recorded_
+None found.

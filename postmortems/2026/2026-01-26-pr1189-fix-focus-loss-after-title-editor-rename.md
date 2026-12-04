@@ -7,7 +7,7 @@ crates: []
 paths:
   - "js/app/packages/core/util/currentBlockDocumentName.ts"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(md): fix focus loss after title editor rename
@@ -16,16 +16,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+The Markdown title editor lost focus after a rename.
 
 ## Root cause
 
-_not recorded_
+In `core/util/currentBlockDocumentName.ts`, the block memo read reactive metadata before creating an updated-name lookup, allowing the lookup to be recreated when the metadata changed.
 
 ## Fix
 
-- **[wip]**
-- **fix(md): fix focus loss after title editor rename**
+Create the `useUpdatedDssItemName` lookup once per `useBlockDocumentName` call using `useBlockId`. Read that result inside the returned name accessor.
 
 ## How it was found
 
@@ -33,8 +32,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

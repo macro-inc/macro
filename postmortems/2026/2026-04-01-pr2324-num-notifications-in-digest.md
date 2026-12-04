@@ -8,7 +8,7 @@ paths:
   - "rust/cloud-storage/email_formatting/src/lib.rs"
   - "rust/cloud-storage/email_formatting/templates/digest.html"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix num notifications in digest
@@ -17,15 +17,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+The notification count in the digest email header differed from the count in its subject.
 
 ## Root cause
 
-_not recorded_
+`templates/digest.html` used the displayed notification collection to determine the header count, while the subject used the input total.
 
 ## Fix
 
-Fixes the number of notifications displayed in the header bar to match the subject of the email
+`EmailDigestNotification` in `email_formatting/src/lib.rs` supplies `input_len` as `DigestTemplate.total_count`. The header uses that total for the count and for singular or plural wording.
 
 ## How it was found
 
@@ -33,8 +33,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+- [#2092](https://github.com/macro-inc/macro/pull/2092): Earlier correction to plural wording in the digest template.

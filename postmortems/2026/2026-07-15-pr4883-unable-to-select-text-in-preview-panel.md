@@ -8,7 +8,7 @@ crates:
 paths:
   - "apps/web/src/features/next-soup/soup-view/soup-view.tsx"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(soup): unable to select text in preview panel
@@ -17,15 +17,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Users could not select text inside the preview panel.
 
 ## Root cause
 
-_not recorded_
+The `no-select-children` class was on an outer container in `soup-view.tsx` that also enclosed the preview.
 
 ## Fix
 
-_not recorded_
+The class moves to the unified list container. The restriction still applies to list rows while the adjacent preview allows text selection.
 
 ## How it was found
 
@@ -33,8 +33,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

@@ -17,7 +17,7 @@ paths:
   - "packages/lexical-core/tests/auto-link.test.ts"
   - "packages/lexical-core/transformers/auto-link.ts"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(markdown): link URLs with underscores sent before they autolink
@@ -26,28 +26,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Sending a bare URL immediately could render it as plain text if it contained characters such as underscores.
 
 ## Root cause
 
-A message that is only a URL containing `_`, `*`, `~` or a backtick (common in share links' query strings) renders as plain text instead of a link. Three things line up:
-
-1. The composer links a URL only once the caret leaves it (#8914), so a URL pasted or typed and sent right away is still a plain text node.
-2. Lexical's Markdown export escapes `*`, `_`, `` ` `` and `~` in plain text, so the message is stored as `https://example.com/post?a=x\_y`.
-3. Import treats any URL containing a Markdown escape as one written to stay literal (#8601), so it renders as plain text.
-
-URLs without those characters are unaffected, because they export unescaped and import links bare URLs.
+Live linking waited for the caret to leave, then Markdown export escaped punctuation in the still-plain URL. Import interpreted the escapes as an instruction to leave it literal.
 
 ## Fix
 
-```
-before: composer "https://example.com/post?a=x_y"  (plain text, caret at end)
-        → stored  https://example.com/post?a=x\_y  → rendered as plain text
-after:  composer "https://example.com/post?a=x_y"
-        → stored  https://example.com/post?a=x_y   → rendered as a link
-        stored    https://example.com/post?a=x\_y  → rendered as a link (older messages)
-        stored    https://example\.com/a\_b        → plain text (still deliberately literal)
-```
+`packages/lexical-core/transformers/auto-link.ts` preserves complete URL text through Markdown export and import while retaining intentional unlink behavior. A newly typed URL can still link after it is sent.
 
 ## How it was found
 
@@ -55,13 +42,9 @@ _not recorded_
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `apps/web/src/lib/core/component/LexicalMarkdown/component/core/browser-test/links.browser.e2e.ts`
-- `apps/web/src/lib/core/component/LexicalMarkdown/component/core/browser-test/links.tsx`
-- `apps/web/src/lib/core/component/LexicalMarkdown/plugins/links/linksPlugin.test.ts`
-- `packages/lexical-core/tests/auto-link.test.ts`
+`packages/lexical-core/tests/auto-link.test.ts` and `linksPlugin.test.ts` cover the Markdown round trip and a URL saved with the caret still at its end.
 
 ## Prior art
 
-_not recorded_
+- [#8914](https://github.com/macro-inc/macro/pull/8914): Deferred live linking while the caret is inside a match.
+- [#8601](https://github.com/macro-inc/macro/pull/8601): Added bare URL recognition on import.

@@ -14,7 +14,7 @@ paths:
   - "docs/agent-guide/calendar.md"
   - "docs/agent-guide/documents.md"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(mentions): paint unavailable preview sheets opaque
@@ -23,17 +23,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Page text showed through the no-access sheet for an unavailable mention on mobile.
 
 ## Root cause
 
-Tapping a mention the viewer cannot open showed the no-access message on the translucent mobile-drawer glass fill, so page text showed through the card.
-
-MACRO-4504
+The mention preview used the translucent default fill from `MobileDrawer.Content`.
 
 ## Fix
 
-Mention preview sheets on phones use `MobileDrawer`. The default fill is `bg-menu-glass` (12% transparent). This sheet now opts into an opaque menu fill, and the no-access state is a compact title card so the sheet hugs the message instead of stretching the full-page empty state.
+Add an opaque fill option in `MobileDrawer.tsx` and opt into it from the document preview sheet. Use a compact no-access card.
 
 ## How it was found
 
@@ -41,10 +39,8 @@ _not recorded_
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `apps/web/src/lib/core/component/LexicalMarkdown/component/decorator/browser-test/unavailable-mention.browser.e2e.ts`
+Check the phone sheet's opacity in `unavailable-mention.browser.e2e.ts`.
 
 ## Prior art
 
-_not recorded_
+- [#8757](https://github.com/macro-inc/macro/pull/8757): added the unavailable mention preview being restyled.

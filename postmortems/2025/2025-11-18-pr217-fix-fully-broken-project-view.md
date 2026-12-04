@@ -7,7 +7,7 @@ crates: []
 paths:
   - "js/app/packages/block-project/component/Block.tsx"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(soup): fix fully broken project view
@@ -24,7 +24,7 @@ _not recorded_
 
 ## Fix
 
-_not recorded_
+ `Block` in `js/app/packages/block-project/component/Block.tsx` initializes the project view configuration with `selectedEntities: []`.
 
 ## How it was found
 
@@ -32,8 +32,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

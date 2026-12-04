@@ -7,7 +7,7 @@ crates: []
 paths:
   - "js/app/packages/core/component/LexicalMarkdown/plugins/location/locationPlugin.ts"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(md): resolve node id by walking state when cache misses
@@ -16,15 +16,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Opening a Markdown search result could display “Document reference not found” even though the target node existed.
 
 ## Root cause
 
-_not recorded_
+The `GO_TO_NODE_ID_COMMAND` handler could run before the node ID plugin populated its ID-to-key cache after load or reconciliation.
 
 ## Fix
 
-Search result clicks that opened a markdown doc with `?node_id=<id>` could fire `GO_TO_NODE_ID_COMMAND` before `nodeIdPlugin`'s id→key cache was populated (e.g. right after a sync-service load or collab reconcile), causing a spurious "Document reference not found" toast for ids that exist in the editor state. The lookup now falls back to walking the live editor state and refreshes the cache on hit.
+In `plugins/location/locationPlugin.ts`, resolution falls back to walking the current editor state on a cache miss. A match refreshes the cache and gives the handler the live node key.
 
 ## How it was found
 
@@ -32,8 +32,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

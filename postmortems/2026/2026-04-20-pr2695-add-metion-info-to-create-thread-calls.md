@@ -11,7 +11,7 @@ paths:
   - "js/app/packages/block-pdf/store/commentsResource.ts"
   - "js/app/packages/core/comments/Thread.tsx"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(fe-notifs): add metion info to create thread calls
@@ -20,15 +20,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+New Markdown and PDF comment threads lost mention data from the composer.
 
 ## Root cause
 
-_not recorded_
+The comment operations passed the text and anchor or placement to the create helpers but omitted `mentions`.
 
 ## Fix
 
-_not recorded_
+The Markdown and PDF `commentOperations.ts` paths forward `mentions` on thread creation. The corresponding `commentsResource.ts` helpers accept it and include it in the create request.
 
 ## How it was found
 
@@ -36,8 +36,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

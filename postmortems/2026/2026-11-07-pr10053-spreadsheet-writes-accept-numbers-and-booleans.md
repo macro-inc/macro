@@ -31,7 +31,7 @@ paths:
   - "services/ai-editing-worker/src/spreadsheet/runtime.test.ts"
   - "services/ai-editing-worker/src/spreadsheet/schema.ts"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(sdk): spreadsheet writes accept numbers and booleans, and new sheets keep their id
@@ -40,38 +40,24 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+An agent received HTTP 400 when it supplied numeric spreadsheet cell values.
 
 ## Root cause
 
-Browser QA of code mode on dev found two linked failures. An agent creating a spreadsheet wrote number cell values with `applyEdits` and got a 400: the edit and calculate routes typed a cell's `value` as a string. The error ended the program before it returned, so the agent lost the spreadsheet it had just created and spent over a hundred calls scanning recent documents for it.
-
-MACRO-4964
+`SpreadsheetCellInput.value` was typed as a string at the edit and calculate boundary.
 
 ## Fix
 
-A cell value is now a typed union end to end, carried unchanged to the engine, which is the one place that turns it into cell source:
-
-```
-SDK / API / tool  ──value: "Item" | 42 | true | "=SUM(B2:B9)" | null──▶  DSS (Rust, untagged enum)
-        ──same JSON──▶  ai-editing-worker (zod union)  ──▶  engine cellSource():
-                                 "Item" → "Item"   42 → "42"   true → "TRUE"   null → "" (empties, keeps formatting)
-```
-
-Strings are still sent as strings, so the worker and the storage service can deploy in either order: old workers only miss the new non-string values, which fail today anyway.
+Introduce `SpreadsheetCellValue` as a union for text, numbers, booleans, and null. Carry the typed value through the SDK and API and convert it to cell source in the engine.
 
 ## How it was found
 
-_not recorded_
+Browser QA reproduced the failure during a code-mode spreadsheet edit.
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `packages/sdk/tests/spreadsheet.test.ts`
-- `packages/spreadsheet/src/ai-workbook.test.ts`
-- `services/ai-editing-worker/src/spreadsheet/runtime.test.ts`
+Added typed write cases in `documents/src/domain/spreadsheet/test.rs`, `packages/sdk/tests/spreadsheet.test.ts`, and `packages/spreadsheet/src/ai-workbook.test.ts`.
 
 ## Prior art
 
-_not recorded_
+None found.

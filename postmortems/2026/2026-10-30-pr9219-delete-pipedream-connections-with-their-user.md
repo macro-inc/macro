@@ -13,7 +13,7 @@ paths:
   - "crates/pipedream_mcp/fixtures/users.sql"
   - "crates/pipedream_mcp/src/outbound/pg_connection_repo/test.rs"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(granola): delete Pipedream connections with their user
@@ -22,36 +22,24 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Connector sync reconciliation repeatedly failed in production for connections whose users had been deleted.
 
 ## Root cause
 
-Granola sync fails in prod on every reconcile tick with
-`granola_sync_connections_user_id_fkey`. `pipedream_mcp_connections` has no
-foreign key to `"User"`, so deleting a user leaves their enabled Granola
-connection behind. Reconcile (every 30 seconds) tries to start sync for each
-orphan, and the `granola_sync_connections` insert fails. Four orphans
-currently produce four warnings per tick.
+`pipedream_mcp_connections` had no user foreign key, so enabled orphan connections were picked up for sync and failed a downstream user foreign key.
 
 ## Fix
 
-- Migration `20261030154833_pipedream_connections_cascade_with_user`: delete
-  connections whose user no longer exists, then add
-  `pipedream_mcp_connections.user_id → "User"(id)` with
-  `ON UPDATE CASCADE ON DELETE CASCADE`, matching `granola_sync_connections`.
-  The table is small; `lock_timeout` keeps the brief lock on `"User"` bounded.
-- `pipedream_mcp` DB tests: connections are deleted with their user, follow a
-  renamed user, and can't be saved for a missing user. The existing overlay
-  test now saves for a fixture user, since the FK rejects unknown users.
+`20261030154833_pipedream_connections_cascade_with_user.sql` removes orphan connections and adds a cascading foreign key for user updates and deletes. The connection rows now follow the user lifecycle.
 
 ## How it was found
 
-_not recorded_
+Production reconciliation logged the sync connection foreign-key violation on repeated ticks.
 
 ## Prevention
 
-_not recorded_
+`crates/pipedream_mcp/src/outbound/pg_connection_repo/test.rs` covers user deletion, rename, and rejection of a connection without a user.
 
 ## Prior art
 
-_not recorded_
+None found.

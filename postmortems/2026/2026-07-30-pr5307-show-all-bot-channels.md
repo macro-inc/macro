@@ -13,7 +13,7 @@ paths:
   - "apps/web/src/features/channel/Bots/botChannelOptions.ts"
   - "apps/web/src/features/channel/Bots/tests/bot-channel-options.test.ts"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(bots): show all bot channels
@@ -22,15 +22,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+The bot channel picker omitted team channels.
 
 ## Root cause
 
-_not recorded_
+In `features/channel/Bots/BotCreatePage.tsx`, channel options were filtered to private channels only.
 
 ## Fix
 
-_not recorded_
+Share `botAssignableChannelOptions` across creation and management surfaces to offer private and team channels. Normalize channel labels and sort the options by name.
 
 ## How it was found
 
@@ -38,10 +38,8 @@ _not recorded_
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `apps/web/src/features/channel/Bots/tests/bot-channel-options.test.ts`
+Add `features/channel/Bots/tests/bot-channel-options.test.ts` for supported channel types and ordering.
 
 ## Prior art
 
-_not recorded_
+None found.

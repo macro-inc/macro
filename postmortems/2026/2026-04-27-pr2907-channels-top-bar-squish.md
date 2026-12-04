@@ -8,7 +8,7 @@ paths:
   - "js/app/packages/app/component/split-layout/components/SplitLabel.tsx"
   - "js/app/packages/block-channel/component/Top.tsx"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix[channels]: top bar squish
@@ -17,16 +17,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Long channel names could squeeze the other controls in the channel top bar.
 
 ## Root cause
 
-_not recorded_
+`ChannelTopLeft` passed the full channel label to `SplitLabel`, which had no display-length limit.
 
 ## Fix
 
-- **truncate channel name**
-- **fix squish and add optional truncation for SplitLabel**
+`SplitLabel.tsx` adds an optional maximum display length and an ellipsis. `Top.tsx` uses truncation for the channel name and adjusts the header layout so the icon and tabs can fit.
 
 ## How it was found
 
@@ -34,8 +33,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

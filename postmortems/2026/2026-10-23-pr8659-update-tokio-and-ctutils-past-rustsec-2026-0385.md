@@ -7,7 +7,7 @@ crates: []
 paths:
   - "Cargo.lock"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(deps): update tokio and ctutils past RUSTSEC-2026-0385 and -0386
@@ -16,24 +16,24 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Pull request CI began failing its `cargo-deny` check after two advisories were published.
 
 ## Root cause
 
-cargo-deny fails on every open pull request (for example #8645 and #8647) since two advisories were published today: RUSTSEC-2026-0385 (non-constant-time mask generation in `ctutils` 0.4.2) and RUSTSEC-2026-0386 (`tokio` `AsyncFd` constructors violate I/O safety in 1.52.3).
+The resolved dependency versions were `ctutils` 0.4.2 and `tokio` 1.52.3, which the new advisories flagged.
 
 ## Fix
 
-- `cargo update -p tokio -p ctutils`: tokio 1.52.3 → 1.54.1, ctutils 0.4.2 → 0.4.5. Lockfile only.
+Update the Cargo lockfile to `ctutils` 0.4.5 and `tokio` 1.54.1. This resolves the flagged versions through normal dependency resolution.
 
 ## How it was found
 
-_not recorded_
+The advisory failures appeared in pull request CI.
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

@@ -21,7 +21,7 @@ paths:
   - "js/app/packages/notifications/components/DebouncedNotificationReadMarker.tsx"
   - "js/app/packages/queries/email/thread.ts"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(email): Email scroll jumping, suspense issues, and refactor
@@ -30,24 +30,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+A loaded email thread could jump back to the top after a second or two. A message could also display quoted text when it was merely the first visible message.
 
 ## Root cause
 
-_not recorded_
+The mark-seen mutation invalidated thread data and triggered Suspense even for already-read email. The message body logic treated the first visible message as the first in the full thread.
 
 ## Fix
 
-Solves an issue where on initial load of an email thread, the container would scroll to the top of the thread after a second or two. 
-
-This was caused by the `EmailDebouncedReadMarker` performing a mutation to mark the email as seen and that mutation invalidating the query of the email thread and triggering suspense. Adding a check for whether the email is actually unread prevents the unnecessary mutation for already read emails.
-
-However, there were more issues with Suspense because of the places where query data was being read so this PR also refactors the implementation for email threads and cleans up some logic. In addition, email threads are now being displayed in reverse order — using `flex-direction: 'column-reverse'` on the container and `toReversed` on the data list — like channels so that the scroll position always start from the bottom and we can avoid some unnecessary jumping.
-
-Other fixes/additions:
-- Fixed `MarkdownTextarea` calling `props.onChange` too eagerly when nothing had changed except the initial value being set
-- Adds query options to `useThreadQuery` to make it more flexible and overloads the function to fix the typing of the return result
-- Fixed an issue where the full html for an email was being shown when it wasn't actually the first in the thread, just the first in the visible list. This was causing the "quoted text" to show for no reason
+Guard the debounced mark-seen mutation so it runs for unread email. Move thread state into `EmailContext.tsx`, reverse the data and CSS column direction so the initial view starts at the bottom, and use the actual thread position for full HTML rendering. Also suppress initial-value change notifications in `MarkdownTextarea`.
 
 ## How it was found
 
@@ -55,8 +46,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

@@ -13,7 +13,7 @@ paths:
   - "apps/web/tauri/navigation_plugin/src/tests.rs"
   - "apps/web/tauri/src-tauri/src/lib.rs"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(desktop): open external links through a native command
@@ -22,18 +22,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+On Linux desktop, an external link opened after awaiting a request could do nothing.
 
 ## Root cause
 
-Follow-up to #10719, which made desktop open external links as a popup request instead of navigating the app page. On Linux WebKitGTK a popup request needs a live user gesture, so a URL opened after an awaited request (for example an OAuth start) would open nothing.
+WebKitGTK required a live user gesture for the popup request used by `openExternalUrl`.
 
 ## Fix
 
-- New `open_external_url` app command, `MacroNavigationPlugin::open_external`: the same policy as the new-window hook (external URLs to the system browser with the same URL transform, app links as a `navigate` event, blocked schemes ignored), with no popup and no page navigation, so no user gesture is needed and `beforeunload` never runs.
-- Desktop `openExternalUrl` sends absolute URLs to it. Anything else (typed link text such as `example.com`) opens as a popup at once, while the click's gesture is live.
-- If the command is missing (a native shell older than it) or fails, the URL opens as a popup, as on `main`; WebKitGTK may drop that popup after the await, as it does today. Failures other than a missing command go to telemetry. Listed in `native-commands.json`.
-- Mobile never calls the command (it keeps the same-window navigation), hence `skip-ios-update` / `skip-android-update`.
+The desktop URL helper invokes `open_external_url` for absolute URLs. The native navigation plugin applies existing URL policy and routes eligible external links to the system browser without a popup gesture.
 
 ## How it was found
 
@@ -41,11 +38,8 @@ _not recorded_
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `apps/web/src/lib/core/util/url.test.ts`
-- `apps/web/tauri/navigation_plugin/src/tests.rs`
+`apps/web/src/lib/core/util/url.test.ts` and `apps/web/tauri/navigation_plugin/src/tests.rs` cover the command and URL routing.
 
 ## Prior art
 
-_not recorded_
+- [#10719](https://github.com/macro-inc/macro/pull/10719): Switched desktop external links to popup requests.

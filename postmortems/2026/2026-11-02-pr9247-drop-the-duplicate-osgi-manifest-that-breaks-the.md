@@ -8,7 +8,7 @@ crates:
 paths:
   - "apps/web/tauri/src-tauri/gen/android/app/build.gradle.kts"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(android): drop the duplicate OSGi manifest that breaks the APK merge
@@ -17,36 +17,24 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Android release builds failed during `mergeUniversalReleaseJavaResource` with a duplicate manifest error.
 
 ## Root cause
 
-Android release builds from `main` fail for every target since the native call tracing change (#9142):
-
-```
-> Task :app:mergeUniversalReleaseJavaResource FAILED
-2 files found with path 'META-INF/versions/9/OSGI-INF/MANIFEST.MF' from inputs:
- - jspecify-1.0.0.jar
- - opentelemetry-exporter-common-1.67.0.jar
-```
-
-Both libraries ship the same OSGi module manifest, and Gradle refuses to package duplicate Java resources.
-
-Part of MACRO-4347.
+Two dependency JARs packaged the same versioned OSGi manifest, which Gradle refused to merge.
 
 ## Fix
 
-- `apps/web/tauri/src-tauri/gen/android/app/build.gradle.kts`: exclude `META-INF/versions/9/OSGI-INF/MANIFEST.MF` from packaged resources. Android never reads OSGi metadata, so dropping it changes nothing at runtime; the OpenTelemetry classes are still packaged. Excluding just this path, not `pickFirst` or a wildcard over `META-INF`, keeps any future real conflict visible.
-- Labelled `skip-android-update`: the change only affects packaging, so it neither needs a new versionCode nor raises the native build floor.
+`apps/web/tauri/src-tauri/gen/android/app/build.gradle.kts` excludes that specific manifest path from packaged resources. Other Java resources remain subject to the normal merge check.
 
 ## How it was found
 
-_not recorded_
+Gradle identified the duplicate manifest and both input JARs in the release failure.
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+- [#9142](https://github.com/macro-inc/macro/pull/9142): Added the native call tracing dependencies after which release builds failed.

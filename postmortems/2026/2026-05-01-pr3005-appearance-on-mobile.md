@@ -8,7 +8,7 @@ paths:
   - "js/app/packages/app/component/settings/Appearance.tsx"
   - "js/app/packages/theme/components/ThemeEditorBasic.tsx"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(ui): appearance on mobile
@@ -25,7 +25,7 @@ _not recorded_
 
 ## Fix
 
-_not recorded_
+`Appearance.tsx` hides the advanced theme editor on mobile. `ThemeEditorBasic.tsx` reduces the preview height on mobile from 250 to 140 pixels.
 
 ## How it was found
 
@@ -33,8 +33,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+- [#2790](https://github.com/macro-inc/macro/pull/2790): Earlier fix to the mobile settings view containing Appearance.

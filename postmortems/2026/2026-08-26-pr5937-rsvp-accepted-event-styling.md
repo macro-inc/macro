@@ -8,7 +8,7 @@ crates:
 paths:
   - "apps/web/src/features/calendar/calendar.css"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(calendar): rsvp accepted event styling
@@ -25,7 +25,7 @@ _not recorded_
 
 ## Fix
 
-_not recorded_
+In `calendar.css`, accepted RSVP events receive a panel background, calendar-colored border and gradient, and muted text. The selector excludes dot events and selected content.
 
 ## How it was found
 
@@ -33,8 +33,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

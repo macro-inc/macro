@@ -12,7 +12,7 @@ paths:
   - "js/app/packages/core/component/DialogWrapper.tsx"
   - "js/app/packages/core/component/Hotkey.tsx"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix: quick dialog fix
@@ -25,11 +25,11 @@ _not recorded_
 
 ## Root cause
 
-_not recorded_
+`DialogWrapper.tsx` used a fixed 160 px top margin for all viewport sizes, and `Hotkey.tsx` resolved the token shortcut outside a reactive memo.
 
 ## Fix
 
-_not recorded_
+`DialogWrapper.tsx` uses a smaller top margin on mobile and constrains the panel to the viewport with 16 px of horizontal clearance. `Hotkey.tsx` memoizes token resolution so the rendered shortcut follows the token.
 
 ## How it was found
 
@@ -37,8 +37,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

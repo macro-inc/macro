@@ -41,7 +41,7 @@ paths:
   - "packages/sdk/generated/storage/types.gen.ts"
   - "packages/sdk/specs/storage.json"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(bots): enable configured agents for mention dispatch
@@ -50,36 +50,20 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Mentions of a configured agent could be silently ignored.
 
 ## Root cause
 
-Saving an agent configuration (update, patch, or the ConfigureAgent tool) left
-`has_agent` as it was, and mention dispatch refuses any agent with the flag
-off. A configured chat agent whose flag was false therefore dropped every
-mention without any signal.
-
-MACRO-3957
+The agent configuration update did not set `has_agent`, but mention dispatch required
+the flag even for a configured chat agent.
 
 ## Fix
 
-- Set `has_agent = true` in the agent update transaction, which serves both
-  update and patch; agent creation already set it. Doing it in the same
-  statement as the configuration write means a save can't succeed while
-  leaving the flag off.
-- Backfill migration: enable `has_agent` on every bot that has an agent
-  configuration, whatever its harness. Plain bots keep their flag. The stored
-  flag can't tell a legacy `false` from a deliberate opt-out, so the backfill
-  follows the same rule as saving a configuration.
-- Rename the bot setting from "Show in model selector" to "Enable AI agent", with
-  copy that covers mentions and chat agents, not only external runtimes. Describe
-  `has_agent` the same way in the API and tool schemas, and regenerate the
-  OpenAPI clients, SDK specs and MCP tool pages.
-- Tests: update and patch re-enable a disabled agent (this fails without the
-  fix), the backfill is repeatable and leaves plain bots alone, and a non-coding
-  agent's mention dispatches only when the flag is on.
-
-This replaces the closed #8992, rebased onto current main.
+`crates/bots/src/outbound/pg_bots_repo.rs` enables the flag in the same statement as the
+configuration write.
+`crates/macro_db_client/migrations/20261105072859_enable_configured_bot_agents.sql`
+backfills configured agents, and the frontend and API describe the flag's mention
+behavior.
 
 ## How it was found
 
@@ -87,11 +71,11 @@ _not recorded_
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `crates/bots/src/outbound/pg_bots_repo/tests.rs`
-- `crates/bots/src/outbound/pg_bots_repo/tests/agent_enabled.rs`
+`crates/bots/src/outbound/pg_bots_repo/tests/agent_enabled.rs` covers updates, patches,
+and repeatable backfill.
+`crates/agent_trigger/src/domain/service/test/configured_agent.rs` verifies mention
+dispatch for a non-coding agent.
 
 ## Prior art
 
-_not recorded_
+- [#8992](https://github.com/macro-inc/macro/pull/8992): Earlier version of the configured-agent dispatch fix.

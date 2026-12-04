@@ -7,7 +7,7 @@ crates: []
 paths:
   - ".github/workflows/reusable-deploy-service.yml"
 severity: ci
-source: backfilled
+source: enriched
 ---
 
 # fix(ci): runner race condition
@@ -16,15 +16,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Some service deployment jobs never got a runner.
 
 ## Root cause
 
-_not recorded_
+The reusable deploy workflow used the same `github.run_id` for all service jobs in a matrix, so runner launches shared a run identifier.
 
 ## Fix
 
-We had an unintended race condition when spinning up a bunch of runners to deploy services due to using the same run_id which does not change for each job in a matrix. This will resolve the weird case where some services would never have a runner pick up their job.
+In `.github/workflows/reusable-deploy-service.yml`, append `inputs.service-name` to the run identifier. This gives each service its own runner identifier within the workflow run.
 
 ## How it was found
 
@@ -32,8 +32,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

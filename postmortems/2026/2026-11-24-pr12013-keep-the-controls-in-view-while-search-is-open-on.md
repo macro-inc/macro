@@ -12,7 +12,7 @@ paths:
   - "apps/web/tests/native/runner.ts"
   - "docs/agent-guide/calendar.md"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(calendar): keep the controls in view while Search is open on its own row
@@ -21,30 +21,24 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Opening Calendar Search after it wrapped onto its own row hid the period controls above it.
 
 ## Root cause
 
-https://macro.com/app/task/01a20cc8-e851-719c-b9a7-309057e47cee (Macro agent session: https://macro.com/app/agent/23844067-fb0c-5889-8c42-ec64a72281f5)
+The header's visibility condition checked narrow width and expanded search without checking whether search shared the controls' row.
 
 ## Fix
 
-Follow-up to #12011: in a narrow Calendar header, opening Search once it has wrapped onto its own row no longer hides the controls above it (they're hidden only when Search shares their row), and the native E2E now opens Search at 360px and 320px.
+Measure the container and period controls in `calendar-view/components/Header.tsx` to detect wrapping. Hide the controls only when expanded search actually overlays them.
 
 ## How it was found
 
-_not recorded_
+Review of the earlier wrap fix found a blank band above the open search field.
 
 ## Prevention
 
-`native:e2e:smoke` passes with the new open-Search checks at 360px and 320px (the header check now also finds a header by its field's placeholder and skips `sr-only` labels). Calendar view unit tests and `just check` pass. Screenshots from that run (desktop app):
-
-| | |
-| --- | --- |
-| 360px, Search open: controls stay in view |  |
-| 320px, Search open |  |
-| 800px, one row, Search open over the controls as before |  |
+`apps/web/tests/native/runner.ts` opens Search at 360 and 320 pixels and checks that controls stay visible.
 
 ## Prior art
 
-_not recorded_
+- [#12011](https://github.com/macro-inc/macro/pull/12011): Moved Calendar Search to its wrapped row.

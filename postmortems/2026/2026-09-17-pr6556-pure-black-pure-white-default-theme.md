@@ -9,7 +9,7 @@ paths:
   - "apps/web/src/features/theme/themes/macro-dark.ts"
   - "apps/web/src/features/theme/themes/macro-light.ts"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(ios): pure black pure white default theme
@@ -18,15 +18,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Touch devices used the same panel background shade as desktop in both default themes.
 
 ## Root cause
 
-_not recorded_
+`macro-dark.ts` and `macro-light.ts` always assigned `--color-surface-1` to the panel token.
 
 ## Fix
 
-_not recorded_
+Choose the darkest surface token on touch in the dark theme and the lightest surface token in the light theme. Keep the existing desktop token in both theme definitions.
 
 ## How it was found
 
@@ -34,8 +34,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

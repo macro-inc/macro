@@ -10,7 +10,7 @@ paths:
   - "js/app/packages/core/component/LexicalMarkdown/component/decorator/MarkdownImage.tsx"
   - "js/app/packages/core/directive/fileFolderDrop.ts"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix: image dragging bug
@@ -19,15 +19,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Dragging an image already displayed in the app could duplicate it through the file drop handler.
 
 ## Root cause
 
-_not recorded_
+`fileFolderDrop.ts` could handle internal image drags as external file drops because the drag sources did not mark their origin.
 
 ## Fix
 
-_not recorded_
+`ImageGalleryPreview.tsx`, `ImagePreview.tsx`, and `MarkdownImage.tsx` add an internal MIME marker on drag start. `fileFolderDrop.ts` skips drag and drop handling when that marker is present.
 
 ## How it was found
 
@@ -35,8 +35,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

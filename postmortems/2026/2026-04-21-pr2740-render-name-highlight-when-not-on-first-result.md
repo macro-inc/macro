@@ -7,7 +7,7 @@ crates: []
 paths:
   - "js/app/packages/queries/soup/transform-utils.ts"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(search): render name highlight when not on first result
@@ -16,17 +16,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+The search sidebar could show an unhighlighted document name when the document matched by both content and name.
 
 ## Root cause
 
-_not recorded_
+`getSearchData` in `transform-utils.ts` read `highlight.name` only from the first result, which could be a content match without a name highlight.
 
 ## Fix
 
-- `getSearchData` in `transform-utils.ts` read `highlight.name` only from `data.results[0]`
-- When a document had both a content match (node_id present, no name highlight) and a name match (node_id null, name highlight set), the name match was always second, so its `highlight.name` was dropped and the sidebar showed no highlighted snippet
-- Switched to `find(r => r.highlight.name)` so the name highlight is picked up from whichever result actually carries it
+The transformer finds the first result carrying a name highlight and uses that value. A preceding content match no longer prevents the name match from being displayed.
 
 ## How it was found
 
@@ -34,8 +32,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

@@ -7,7 +7,7 @@ crates: []
 paths:
   - "js/app/packages/core/component/LexicalMarkdown/plugins/actions/actions.ts"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix-md remove test asnyc action
@@ -16,15 +16,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+The Markdown action menu included an internal await-node test action.
 
 ## Root cause
 
-_not recorded_
+`actions.ts` registered a test-only entry in the editor's public `ACTIONS` array.
 
 ## Fix
 
-_not recorded_
+Remove the `await` action entry. The action menu no longer offers that test insertion.
 
 ## How it was found
 
@@ -32,8 +32,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

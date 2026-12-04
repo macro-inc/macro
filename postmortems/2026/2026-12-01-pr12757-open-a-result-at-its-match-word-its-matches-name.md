@@ -22,7 +22,7 @@ paths:
   - "apps/web/src/lib/i18n/locales/en/search-results.ts"
   - "docs/agent-guide/search.md"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(search): open a result at its match; word its matches; name the root
@@ -31,16 +31,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Opening a document result could land above its match. Match toggles were unclear and same-named results at the Drive root could lack a location label.
 
 ## Root cause
 
-_not recorded_
+The search target fallback was limited to calls and agent sessions, while generic folding and location rendering omitted Search-specific context.
 
 ## Fix
 
-- `getRowClickFallbackLocation` returns the first content hit's location for any search entity that isn't email, a call (its snippet hit), or a channel message or thread.
-- `rootsOfRepeatedNames` (`next-soup/core`) groups by name the listed items of the kinds Drive files: documents (not tasks), chats, folders, databases and forms. For each group, it keeps the root of every item at no folder, but only when the group spans more than one place. The Search list supplies the labels through a new `RootLocationProvider` in the entity layer, which the wide row reads beside where the folder crumb sits. Other lists provide nothing and are unchanged.
+Search uses the first content hit as a fallback destination while preserving specialized email and channel targets. `CollapsibleList.tsx` accepts a translated collapse label, and wide rows show a root location to distinguish repeated names.
 
 ## How it was found
 
@@ -48,12 +47,8 @@ _not recorded_
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `apps/web/src/features/entity/extractors-search/content-hits.test.tsx`
-- `apps/web/src/features/next-soup/core/repeated-name-roots.test.ts`
-- `apps/web/src/features/next-soup/utils.test.ts`
+`apps/web/src/features/next-soup/utils.test.ts`, `core/repeated-name-roots.test.ts`, and `apps/web/src/features/entity/extractors-search/content-hits.test.tsx` cover targets, locations, and match labels.
 
 ## Prior art
 
-_not recorded_
+None found.

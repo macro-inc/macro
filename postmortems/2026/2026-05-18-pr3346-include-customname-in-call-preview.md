@@ -15,7 +15,7 @@ paths:
   - "rust/cloud-storage/call/src/domain/models.rs"
   - "rust/cloud-storage/call/src/outbound/pg_call_repo.rs"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(calls): include customName in call preview
@@ -24,15 +24,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Call mentions displayed the channel name even when the recorded call had a custom title.
 
 ## Root cause
 
-_not recorded_
+`CallRecordPreviewData` and the batch preview query omitted `custom_name`, so `fetchCallPreviews` could only use `channelName`.
 
 ## Fix
 
-The call block (`CallRecordingSplitHeader`, `CallRecordingBody`) displays a call as `customName ?? channelName`, but the call preview endpoint was only returning `channelName`. Document mention previews for calls therefore fell back to the channel name and ignored the user-supplied / AI-generated title.
+Add `custom_name` to the preview response and select it for recordings, with null for active calls. Prefer `customName` in `fetchers.ts` and update the generated preview schema and SQLx metadata.
 
 ## How it was found
 
@@ -40,11 +40,8 @@ _not recorded_
 
 ## Prevention
 
-- [ ] Mention a call that has a `customName` (user rename or AI-generated summary) — the mention preview shows the customName.
-- [ ] Mention a call with no `customName` — the mention preview falls back to the channel name.
-- [ ] Active (in-progress) calls still preview correctly with channel name.
-- [ ] `cargo test -p call` passes.
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

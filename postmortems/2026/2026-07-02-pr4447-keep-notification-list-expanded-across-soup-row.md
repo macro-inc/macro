@@ -9,7 +9,7 @@ paths:
   - "js/app/packages/entity/src/extractors-notification/mobile-notification-stacks.tsx"
   - "js/app/packages/entity/src/extractors-notification/notification-stacks.tsx"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(notifications): keep notification list expanded across soup row remounts
@@ -18,15 +18,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Expanded notification stacks collapsed when Soup refetched and remounted the row.
 
 ## Root cause
 
-_not recorded_
+`CollapsibleList.tsx` kept the expanded state in a component-local signal, which was recreated on remount.
 
 ## Fix
 
-The notification "Show N more" list kept its expanded state in a local signal, so any notification-driven soup refetch remounted the row and snapped it back to collapsed. Persists the expand choice per entity so it survives the remount.
+The list accepts a persistence key and restores the last expansion state for that key. Both notification-stack variants key it by entity ID.
 
 ## How it was found
 
@@ -34,8 +34,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

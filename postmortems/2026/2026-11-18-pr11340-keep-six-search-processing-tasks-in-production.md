@@ -7,7 +7,7 @@ crates: []
 paths:
   - "infra/stacks/search-processing-service/service.ts"
 severity: internal
-source: backfilled
+source: enriched
 ---
 
 # fix(search): keep six search processing tasks in production while the email backlog drains
@@ -16,15 +16,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+The production search-processing backlog could persist without triggering autoscaling, even with a task near full CPU.
 
 ## Root cause
 
-_not recorded_
+Three tasks consumed six email partitions, while the autoscaling metric averaged utilization across tasks.
 
 ## Fix
 
-The email topic has six partitions, and at three tasks each production search-processing task consumes two partitions' backlog: the busiest task runs near full CPU while the average stays under the autoscaling target, so autoscaling never adds a task. This raises the production floor to six, one task per partition, while the backlog drains. It was applied to production with a targeted update of the scalable target (minimum 3 to 6), so merging only brings the code in line; the floor goes back down once the backlog is drained.
+In `infra/stacks/search-processing-service/service.ts`, the production minimum increases to six. This gives the six partitions capacity to run without pairing two on each task.
 
 ## How it was found
 
@@ -32,8 +32,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+- [#11178](https://github.com/macro-inc/macro/pull/11178): Set the previous production minimum of three tasks.

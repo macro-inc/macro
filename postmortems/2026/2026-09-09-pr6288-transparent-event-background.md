@@ -8,7 +8,7 @@ crates:
 paths:
   - "apps/web/src/features/calendar/calendar.css"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(calendar): transparent event background
@@ -21,11 +21,11 @@ _not recorded_
 
 ## Root cause
 
-_not recorded_
+Calendar event backgrounds and several related rules used `--color-surface`.
 
 ## Fix
 
-_not recorded_
+`calendar.css` replaces those references with `--color-panel`. The affected event styling uses the panel color.
 
 ## How it was found
 
@@ -33,8 +33,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

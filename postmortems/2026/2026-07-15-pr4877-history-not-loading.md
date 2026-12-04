@@ -12,7 +12,7 @@ paths:
   - "apps/web/src/features/block-md/history/HistoryContext.tsx"
   - "bun.lock"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix: history not loading
@@ -21,15 +21,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Opening the history accordion could show no history for a document that had prior sessions.
 
 ## Root cause
 
-_not recorded_
+The provider only fetched history when its view was open, but the controls that open that view only appeared after sessions loaded.
 
 ## Fix
 
-_not recorded_
+Expose accordion section state from `SidePanel.tsx` and call `history.requestLoad()` when History expands. Enable the history requests in `HistoryContext.tsx` when this load is requested.
 
 ## How it was found
 
@@ -37,8 +37,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

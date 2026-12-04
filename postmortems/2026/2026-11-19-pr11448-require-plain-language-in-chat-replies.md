@@ -15,7 +15,7 @@ paths:
   - "packages/starter-agent/behavior/capabilities/chat/test/outgoing.test.ts"
   - "packages/starter-agent/behavior/index.ts"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(starter-agent): require plain language in chat replies
@@ -24,18 +24,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Starter agent replies could expose SDK names and internal execution details.
 
 ## Root cause
 
-Agent replies could name SDK calls and execution details instead of describing the action in plain language.
+The chat guidance did not consistently require plain descriptions, and the shared outgoing chat path had no advisory check for internal wording.
 
 ## Fix
 
-- Require plain descriptions of actions in the charter and chat reply prompt, including when something fails. Internal tool, function, script and command names belong in the private run log.
-- Observe the shared chat port for SDK paths, internal tool names, agent commands and code-mode wording on posts, thread replies and DMs, including callers in calls and background notices.
-- Record only fixed warning categories in the chat log. This heuristic is advisory: it does not rewrite or block a reply, and a logging failure cannot prevent delivery. Speech and direct SDK calls outside this port are not inspected.
-- Keep the change in the starter template with existing dependencies. Document the advisory and its limits beside chat and in the package agent guide.
+The starter agent charter and chat prompt require plain descriptions, including for failures. The shared chat capability logs fixed categories for suspected internal wording without altering delivery.
 
 ## How it was found
 
@@ -43,10 +40,8 @@ _not recorded_
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `packages/starter-agent/behavior/capabilities/chat/test/outgoing.test.ts`
+`packages/starter-agent/behavior/capabilities/chat/test/outgoing.test.ts` covers the advisory and delivery behavior.
 
 ## Prior art
 
-_not recorded_
+None found.

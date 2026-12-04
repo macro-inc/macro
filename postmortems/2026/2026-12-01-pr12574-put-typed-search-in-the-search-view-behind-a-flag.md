@@ -27,7 +27,7 @@ paths:
   - "apps/web/src/lib/core/constant/featureFlags.ts"
   - "docs/agent-guide/search.md"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(search): put typed search in the Search view behind a flag
@@ -36,29 +36,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Search operator UI was visible without a rollout gate in the Search view.
 
 ## Root cause
 
-Typed search in the Search view (operators such as `type:`, `from:` and `in:#` typed into the field, their highlighting, suggestions and search tips) isn't ready for everyone, and none of it was behind a flag, so the next release would ship it to every user. This puts the Search view behind the PostHog flag `enable-search-operators`, whose only release condition is the Experimental Features cohort. Phone Search's operator pills follow in a separate PR.
+The view and navigation openers unconditionally used the typed-operator path.
 
 ## Fix
 
-One flag, `enableSearchOperators` (`default: onInDev`, `VITE_ENABLE_SEARCH_OPERATORS` overrides it), read once by the Search view's state as `typedSearch` and by the openers at the moment they open Search.
-
-```
-flag on   field reads operators -> filters come from the text   (main today)
-flag off  field is plain text   -> filters come from the filter row (last release)
-```
-
-With the flag off:
-
-- The desktop header shows the facet filter row again (`SearchFiltersRow`, with its F shortcut), and the touch Search view its filter drawer (`MobileSearchFilterDrawer`). Both come back unchanged from the last release, with the facet components they use (`search-facets`, `search-facet-chip`, `search-filters-state`).
-- The field draws no operators and offers no suggestions, and the title shows the documentation button instead of the search tips.
-- `soup-view-context` doesn't parse the field, so its text goes to the search service as typed, minus words included, as before. Search restores the filters it had, and a tag click filters by the tag.
-- A tag opens Search on its filter (`buildTaggedItemsSplitContent`), and a Command K category opens Search on that category's filters (`getCategorySearchFilters`, brought back), instead of writing `tag:` or `type:` into the field.
-
-With the flag on, nothing changes.
+Add `enableSearchOperators` and use it for Search state and its openers. When off, expose plain text and facet controls, including the touch filter drawer and category filters.
 
 ## How it was found
 
@@ -66,14 +52,8 @@ _not recorded_
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `apps/web/src/features/command/open-command-result.test.ts`
-- `apps/web/src/features/next-soup/soup-view/filters-bar/searchbar-input-operators.test.tsx`
-- `apps/web/src/features/next-soup/soup-view/filters-bar/soup-filters-bar.test.tsx`
-- `apps/web/src/features/next-soup/soup-view/soup-view-context.mount.test.tsx`
-- `apps/web/src/features/property/tags/tagNavigation.test.ts`
+Add flag-path coverage in `open-command-result.test.ts`, `searchbar-input-operators.test.tsx` and `soup-view-context.mount.test.tsx`.
 
 ## Prior art
 
-_not recorded_
+None found.

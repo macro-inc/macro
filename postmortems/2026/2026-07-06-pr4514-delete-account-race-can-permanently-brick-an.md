@@ -10,7 +10,7 @@ paths:
   - "rust/cloud-storage/authentication_service/src/api/webhooks/user/delete_user_webhook.rs"
   - "rust/cloud-storage/macro_db_client/src/user/delete_user.rs"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(auth): delete account race can permanently brick an account sso works macrodb user gone 401 everywhere
@@ -19,15 +19,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+A race in account deletion could leave the account unusable.
 
 ## Root cause
 
-_not recorded_
+`macro_db_client/src/user/delete_user.rs` deleted by user ID alone, without verifying that the row still belonged to the identity from the delete webhook.
 
 ## Fix
 
-_not recorded_
+`delete_user_webhook.rs` passes the expected identity to `delete_user`, whose SQL now requires both IDs to match. `create_user_webhook.rs` rejects passwordless login through a secondary account link.
 
 ## How it was found
 
@@ -35,8 +35,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

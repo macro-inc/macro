@@ -8,7 +8,7 @@ paths:
   - "js/app/packages/core/component/DocumentPreview.tsx"
   - "js/app/packages/core/component/LexicalMarkdown/component/core/BlockLink.tsx"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(tasks): allow go to location for task snippets
@@ -17,15 +17,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Task snippets did not offer Go to Location.
 
 ## Root cause
 
-_not recorded_
+`PopupPreview` in `DocumentPreview.tsx` only handled location jumps for channels, and the block allowlist did not include tasks.
 
 ## Fix
 
-_not recorded_
+`BlockLink.tsx` adds `task` to the location-capable types and exports the type guard. `PopupPreview` uses the guard and passes the actual block type to navigation.
 
 ## How it was found
 
@@ -33,8 +33,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

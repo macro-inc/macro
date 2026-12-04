@@ -7,7 +7,7 @@ crates: []
 paths:
   - "js/app/packages/queries/soup/transform-utils.ts"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(search): highlight sender names derived from email local part
@@ -16,15 +16,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+A search match on an email sender could leave the displayed sender unhighlighted when the display used the address's local part.
 
 ## Root cause
 
-_not recorded_
+`getSearchData` used the API's sender highlight text, which could contain a display name instead of the matched query term.
 
 ## Fix
 
-When searching for a term like "hello" that matches a sender email address (e.g. user@example.com), the search API returns the display name in highlight.sender but not the original query. This meant senders displayed as the email local part (when no full name exists) would not get highlighted. Include the search query terms in senderHighlightTerms when a sender match exists so both named senders and email-derived display names are highlighted.
+`useSearchResponseItemMapper` passes the query to `getSearchData` in `transform-utils.ts`. When a sender match exists, it adds the lowercased query words to the highlight terms without duplicating them.
 
 ## How it was found
 
@@ -32,8 +32,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

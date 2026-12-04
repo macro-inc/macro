@@ -10,7 +10,7 @@ paths:
   - "js/app/packages/app/component/next-soup/soup-view/filters-bar/soup-view-search-bar.tsx"
   - "js/app/packages/app/component/next-soup/soup-view/search-controllers.ts"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(search): navigating should not refocus search bar
@@ -19,15 +19,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Navigating to a search view could steal keyboard focus for the search editor.
 
 ## Root cause
 
-_not recorded_
+The filters bar passed an autofocus prop when there was no initial search text, so focus could occur without an explicit search action.
 
 ## Fix
 
-switches to a request focus pattern instead of autofocus where only clicking into search or using / hotkey sets focus
+Remove automatic focus in `soup-filters-bar.tsx` and route sidebar Search clicks and the slash shortcut through `requestSearchFocus`. The split controller queues a request if the editor has not registered yet.
 
 ## How it was found
 
@@ -35,8 +35,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+- [#2431](https://github.com/macro-inc/macro/pull/2431): Earlier change to focus the search editor when search is already open.

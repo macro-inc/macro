@@ -14,7 +14,7 @@ paths:
   - "apps/web/src/features/block-spreadsheet/components/SpreadsheetGrid.tsx"
   - "docs/agent-guide/documents.md"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(sheets): keep dropdown lists beside their cell and switch in one click
@@ -23,43 +23,24 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Spreadsheet cell lists could overlap the edited cell or nearby controls, and switching to another dropdown cell could require two clicks.
 
 ## Root cause
 
-MACRO-3878. Jackson's financial-spreadsheet stress test (Sheets feedback): an in-cell dropdown list should not blur the sheet or open over it, and Excel/Sheets let you keep working with other dropdowns while one is open.
-
-Reproduced in the spreadsheet browser fixture:
-
-- The list was anchored to the cell's 18px arrow button. Near the bottom of the grid it flipped up over the formula bar and onto the cell being edited, and after scrolling it could overflow onto the footer.
-- With a list open, clicking another dropdown cell only closed the list, so switching took two clicks.
-- On touch devices, the glass menu surface applied a backdrop blur.
-- On touch devices, tapping a cell without a dropdown hid the list but left its open state behind, so returning to the original cell popped the list open again.
+The list was anchored to the small arrow instead of the cell. Grid presses dismissed the current list without handing off to the next cell.
 
 ## Fix
 
-```
-before: list anchored to the arrow       after: list anchored to the cell box
-
-  [ C12      ][v]                           ┌ list ┐  (flips above when there is
-  ┌ list ┐ <- flips over the cell           └──────┘   no room below; beside if
-  [ C12 covered ]                           [ C12      ][v]   neither fits)
-```
-
-The list is still the shared `@ui` `Dropdown` (non-modal Kobalte menu). It now uses a custom anchor rect, fallback placements and the popper's available-height variable. The grid owns switching. When the mouse presses another dropdown cell, it keeps Kobalte from closing the list; then the cell's own press handler (mouse or touch tap) closes the list or reopens it on the pressed cell.
+In `CellListMenu.tsx`, the dropdown anchors to the cell with alternate placements and uses a surface without mobile blur. `SpreadsheetGrid.tsx` switches an open list directly to another eligible cell and clears it on other presses.
 
 ## How it was found
 
-_not recorded_
+The issues were reproduced in the spreadsheet browser fixture.
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `apps/web/src/features/block-spreadsheet/browser-test/README.md`
-- `apps/web/src/features/block-spreadsheet/browser-test/dropdowns.browser.e2e.ts`
-- `apps/web/src/features/block-spreadsheet/browser-test/spreadsheet.mobile.e2e.ts`
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

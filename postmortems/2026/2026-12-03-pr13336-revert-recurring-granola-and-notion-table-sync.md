@@ -112,7 +112,7 @@ paths:
   - "crates/database_syncs/src/domain/columns/test.rs"
 paths_total: 166
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(databases): revert recurring Granola and Notion table sync
@@ -125,13 +125,11 @@ _not recorded_
 
 ## Root cause
 
-Notion and Granola need one-time imports. Recurring table mirroring adds a separate lifecycle that is unnecessary for those imports.
+_not recorded_
 
 ## Fix
 
-- Revert the recurring table-sync feature from #9984 and #9985, including the background worker, cognition routes, web actions, and SDK methods.
-- Preserve the existing Notion importer and Granola history backfill, along with the shared import reader fixes, idempotent database creation, and delete retry behavior.
-- Refresh the web and SDK API surfaces, tool snapshots, dependency closures, and SQLx cache for the removal.
+The revert removes the `database_syncs` crate, recurring sync worker, cognition routes, database sync controls, and SDK methods. The one-time workspace importer and meeting history backfill remain available.
 
 ## How it was found
 
@@ -139,14 +137,9 @@ _not recorded_
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `apps/web/src/features/block-database/queries/database-syncs-create.test.ts`
-- `apps/web/src/features/block-database/queries/database-syncs.test.ts`
-- `apps/web/src/features/block-database/views/database-page-actions.test.tsx`
-- `apps/web/src/features/block-database/views/sync-pickers.test.tsx`
-- `apps/web/src/lib/service-clients/service-cognition/database-syncs.test.ts`
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+- [#9984](https://github.com/macro-inc/macro/pull/9984): Part of the recurring table-sync implementation reverted here.
+- [#9985](https://github.com/macro-inc/macro/pull/9985): Part of the recurring table-sync implementation reverted here.

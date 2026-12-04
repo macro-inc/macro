@@ -7,7 +7,7 @@ crates: []
 paths:
   - "infra/stacks/fusion-auth/fusionauth-service.ts"
 severity: internal
-source: backfilled
+source: enriched
 ---
 
 # fix: fusionauth version
@@ -24,7 +24,7 @@ _not recorded_
 
 ## Fix
 
-_not recorded_
+Bump the FusionAuth container image from `1.62.0` to `1.62.1` in `infra/stacks/fusion-auth/fusionauth-service.ts`. The service deployment now references the updated patch version.
 
 ## How it was found
 
@@ -36,4 +36,4 @@ _not recorded_
 
 ## Prior art
 
-_not recorded_
+None found.

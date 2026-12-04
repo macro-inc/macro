@@ -9,7 +9,7 @@ paths:
   - "apps/web/src/features/block-agent/component/AgentMessage.test.tsx"
   - "apps/web/src/features/block-agent/component/AgentMessage.tsx"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(agents): fold programs whose saved records have not loaded
@@ -18,20 +18,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Reopening an agent session could show separate Thought and empty program rows until the program records loaded.
 
 ## Root cause
 
-A run of code executions and the thoughts between them (write SDK code, think, write more) folded into one row only once each program's saved record loaded. Until then, which is every time a session is reopened, or for good when a record can't be read, each program counted zero steps. The run then rendered as loose **Thought** rows and empty program rows, and only folded after the records arrived.
+`ToolGroupPart` counted no steps for a program without its saved execution record, so it could not fold the run.
 
 ## Fix
 
-- A program without a loaded record counts the fold's rows from its tool receipt, along with their failures, so the run folds the same before and after its records load.
-- A unit test covers programs separated by thoughts and a blank line, with no records loaded.
-
-Follow-up to #10702.
-
-Macro agent session: https://macro.com/app/agent/83462655-dc53-5f2c-bb2b-9d094c292956
+Use the folded tool receipt rows as fallback steps and include their failure state in `AgentMessage.tsx`. The group can render before saved execution records arrive.
 
 ## How it was found
 
@@ -39,10 +34,8 @@ _not recorded_
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `apps/web/src/features/block-agent/component/AgentMessage.test.tsx`
+`AgentMessage.test.tsx` covers folding programs with intervening thoughts before their records load.
 
 ## Prior art
 
-_not recorded_
+- [#10702](https://github.com/macro-inc/macro/pull/10702): introduced the program grouping this change makes independent of loaded records.

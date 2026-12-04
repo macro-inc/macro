@@ -13,7 +13,7 @@ paths:
   - "apps/web/tauri/src-tauri/src/macos_notification_permission/communication/test.rs"
   - "crates/model_notifications/src/metadata/channel_push/test.rs"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(desktop): name the channel in macOS message notifications again
@@ -22,24 +22,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Signed macOS notifications for channel messages and document comments showed only the sender.
 
 ## Root cause
 
-Since #8566, signed macOS desktop builds show a channel message as if it were a direct message. The alert is titled with the sender alone and the channel is dropped. The same happens to every alert from a person that names where it happened, such as a comment on a document.
-
-#8566 presents alerts from people as communication notifications, built from an `INSendMessageIntent`. That intent carried the channel as its speakable group name but had no recipients. macOS names a group conversation only when its message has more than one recipient. With fewer, it shows a one-to-one message: the title becomes the sender, and the subtitle and group name are dropped. Local and ad-hoc builds lack the communication entitlement and still show the plain subtitle, which hid the problem before release.
-
-iOS, Android, browser, Linux, and Windows notifications still name the channel.
+The communication intent carried a group name but no recipients, so macOS presented it as a direct conversation.
 
 ## Fix
 
-- `communication.rs`: when the alert has a group name (the subtitle the frontend already sends: a channel, a document, or what a ping is about), the intent gets two opaque stand-in recipients. macOS then presents a group conversation with that name. Direct messages pass no group name and stay one-to-one. Sender-less alerts (reminders) are unchanged. The `INPerson` construction moves into a `person` helper shared by the sender and the stand-ins.
-- Tests:
-  - `message_intent` (macOS only): a channel alert has two or more recipients, the channel as its group name, and the channel as its conversation; a direct message has neither.
-  - The APNs alert title and body, which iOS shows and Android copies: channel message and DM, mention in a channel and in a DM, and reply.
-  - `toPlatformNotificationData`: title, body, sender, and conversation for mentions and replies, in channels and in DMs.
-- The `src-tauri` README records the recipient requirement.
+In `communication.rs`, give notifications with a group name two opaque stand-in recipients. macOS can then display the channel or document name.
 
 ## How it was found
 
@@ -47,10 +38,8 @@ _not recorded_
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `apps/web/src/features/notifications/tests/notification-platform.test.ts`
+Cover notification formatting in `notification-platform.test.ts`, `macos_notification_permission/communication/test.rs`, and `channel_push/test.rs`.
 
 ## Prior art
 
-_not recorded_
+- [#8566](https://github.com/macro-inc/macro/pull/8566): introduced macOS communication notification intents.

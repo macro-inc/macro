@@ -7,7 +7,7 @@ crates: []
 paths:
   - "js/app/packages/app/component/next-soup/soup-view/views/inbox/inbox-card-layouts.tsx"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(inbox): fix margin on quote nodes in inbox
@@ -16,15 +16,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Quoted text in an Inbox channel card could have incorrect margins.
 
 ## Root cause
 
-_not recorded_
+`ChannelCardLayout` in `inbox-card-layouts.tsx` rendered the quote preview without a flex content container.
 
 ## Fix
 
-_not recorded_
+`ChannelCardLayout` adds `flex` to the preview's `InboxCard.Content`. This changes how the quote node participates in the preview layout.
 
 ## How it was found
 
@@ -32,8 +32,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

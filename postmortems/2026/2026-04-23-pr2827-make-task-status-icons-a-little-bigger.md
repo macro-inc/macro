@@ -11,7 +11,7 @@ paths:
   - "js/app/packages/macro-icons/square/task-in-progress-circle.svg"
   - "js/app/packages/macro-icons/square/task-in-review-circle.svg"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(icon): make task status icons a little bigger
@@ -20,15 +20,19 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Circular task status icons rendered with a one-unit inset on each side of their 12-unit
+canvas.
 
 ## Root cause
 
-_not recorded_
+The SVG circle paths in `js/app/packages/macro-icons/square/` extended from coordinate 1
+to 11.
 
 ## Fix
 
-_not recorded_
+`task-cancelled-circle.svg`, `task-created-circle.svg`, `task-done-circle.svg`,
+`task-in-progress-circle.svg`, and `task-in-review-circle.svg` expand the outline to the
+full canvas. Their internal status marks scale with the outline.
 
 ## How it was found
 
@@ -36,8 +40,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

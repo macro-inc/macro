@@ -11,7 +11,7 @@ paths:
   - "rust/cloud-storage/email_service/src/api/email/threads/get.rs"
   - "rust/cloud-storage/email_service/src/api/swagger.rs"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(email-service): Swagger response types
@@ -20,15 +20,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+The email service OpenAPI specification advertised incorrect success response shapes for attachment retrieval, initialization, link listing, and thread retrieval.
 
 ## Root cause
 
-_not recorded_
+The `utoipa` annotations under `email_service/src/api/email/` described attachment and thread responses as vectors and initialization and link listing as empty responses.
 
 ## Fix
 
-_not recorded_
+Declare `GetAttachmentResponse` and `GetThreadResponse` as single objects. Declare `InitResponse` and `ListLinksResponse` for the other two endpoints, and register `Settings` in `email_service/src/api/swagger.rs`.
 
 ## How it was found
 
@@ -36,8 +36,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

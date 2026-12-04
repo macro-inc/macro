@@ -8,7 +8,7 @@ paths:
   - "js/app/packages/app/component/split-layout/SplitLayout.tsx"
   - "js/app/packages/app/component/split-layout/tests/layoutManager.test.ts"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(splits): use mergeHistory flag for url sync correctly
@@ -17,15 +17,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+A split navigation intended to merge history could create a separate browser history entry.
 
 ## Root cause
 
-_not recorded_
+URL sync in `SplitLayout.tsx` did not use the history behavior of the split whose content changed.
 
 ## Fix
 
-_not recorded_
+Identify the affected split by type and content ID. Use its merge-history setting to choose replacement navigation.
 
 ## How it was found
 
@@ -33,10 +33,8 @@ _not recorded_
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `js/app/packages/app/component/split-layout/tests/layoutManager.test.ts`
+Add the replace-navigation regression case in `js/app/packages/app/component/split-layout/tests/layoutManager.test.ts`.
 
 ## Prior art
 
-_not recorded_
+None found.

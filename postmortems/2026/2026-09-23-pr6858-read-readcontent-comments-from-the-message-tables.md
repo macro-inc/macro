@@ -42,7 +42,7 @@ paths:
   - "services/document_cognition_service/src/main.rs"
   - "services/mcp_service/src/context.rs"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(documents): read ReadContent comments from the message tables
@@ -51,17 +51,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+`ReadContent` returned an empty comments array for documents that had comments.
 
 ## Root cause
 
-_not recorded_
+The document tool still queried the legacy `Thread` table after comments moved into shared message tables.
 
 ## Fix
 
-- New documents domain use case `domain::comments` (`DocumentComments` / `DocumentCommentReader`). It pages the document's message timeline (newest first, 100 per page), loads the full thread with `get_thread` only when the timeline preview doesn't already hold every reply, and returns threads oldest first. A document returns at most 500 threads, keeping the newest.
-- Inline anchors use the live-document mark lookup from #6827 (lexical `/comment-mark`) through a documents-owned `CommentMarks` port with a `LexicalCommentMarks` outbound adapter. Lookups run 8 at a time. If a lookup fails, the snapshot captured when the comment was written (#6793) is used and the read still succeeds.
-- `DocumentToolContext::new` takes an `Arc<dyn MessageReader>`. The composition roots (ai_tools, mcp_service, document_cognition_service) pass `ai_tools::message_reader(pool)`, a read-only `MessageService` with no event publisher, exposed only as `MessageReader`.
+`documents/src/domain/comments.rs` uses `MessageReader` to fetch the document timeline and any missing thread replies. It resolves inline marks through the live document lookup, falls back to the saved anchor text, and the tool composition roots supply the shared reader.
 
 ## How it was found
 
@@ -69,11 +67,11 @@ _not recorded_
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `crates/documents/src/inbound/axum_router/tests.rs`
-- `crates/documents/src/outbound/pg_document_repo/tests.rs`
+`crates/documents/src/domain/comments/test.rs` adds coverage for the shared-message comment reader.
 
 ## Prior art
 
-_not recorded_
+- [#6433](https://github.com/macro-inc/macro/pull/6433): Part of the document comment migration to shared messages.
+- [#6437](https://github.com/macro-inc/macro/pull/6437): Continued the move to shared message tables.
+- [#6827](https://github.com/macro-inc/macro/pull/6827): Introduced the live comment mark lookup reused by the reader.
+- [#6793](https://github.com/macro-inc/macro/pull/6793): Added the saved anchor snapshot used as a fallback.

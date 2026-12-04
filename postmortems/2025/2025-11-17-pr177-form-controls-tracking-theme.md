@@ -10,7 +10,7 @@ paths:
   - "js/app/packages/core/component/FormControls/Button.tsx"
   - "js/app/packages/core/component/FormControls/DropdownMenu.tsx"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(ui): form controls tracking + theme
@@ -19,15 +19,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Dropdown triggers ignored the requested theme, and form button labels had extra letter spacing.
 
 ## Root cause
 
-_not recorded_
+In `FormControls/DropdownMenu.tsx` the trigger hardcoded the primary theme. `FormControls/Button.tsx` applied `tracking-wide` to every button label.
 
 ## Fix
 
-_not recorded_
+The dropdown trigger now forwards `props.theme`, and `UnifiedListView.tsx` explicitly selects the primary theme for its dropdown. The shared button drops `tracking-wide`, and `ToolsetSelector.tsx` removes its unused tooltip wrapper.
 
 ## How it was found
 
@@ -35,8 +35,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

@@ -12,7 +12,7 @@ paths:
   - "services/connection_gateway/src/service/connection/test.rs"
   - "services/connection_gateway/src/service/sender.rs"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(connection_gateway): never wait on a websocket that stopped draining
@@ -21,31 +21,24 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+A stalled browser websocket could block publishers for minutes and make an agent session fail while publishing a frame.
 
 ## Root cause
 
-_not recorded_
+The outbound queue could fill, and `send_message` resumed an unbounded send after logging a slow-operation warning.
 
 ## Fix
 
-A websocket consumer that stops reading fills its 100-slot outbound queue, and `send_message` then waited on `Sender::send` with no bound. That wait is not ours to take — every publisher shares that queue, so one wedged browser tab holds up whoever is sending to it.
-
-Prod, last 30 days: **12 connections** saturated their queue (depth 100/100), blocking publishers for a **median of 13 minutes** and a **maximum of 57**. Affected message types include `agent_session_log`, `stream`, `refresh_email` and `notification_status_updated` — this is not specific to one feature.
-
-The 1s `SLOW_WEBSOCKET_OPERATION_THRESHOLD` warning added in #5982 was diagnostic only: it logs and then re-awaits the same send, unbounded.
+In `connection_gateway/src/service/connection.rs`, delivery uses `try_send` and drops connections that cannot accept a message. The client adds a 15-second request timeout, and the bulk sender collects delivery outcomes without short-circuiting on the first error.
 
 ## How it was found
 
-_not recorded_
+Production queue saturation and an end-to-end publish trace showed the wait reaching the agent frame deadline.
 
 ## Prevention
 
-- `cargo test -p connection_gateway --lib` — 14/14 pass. A connection with capacity still takes the message; a saturated one is refused with **zero elapsed time** (asserted under `start_paused`) and dropped.
-- `cargo fmt --all -- --check`, `cargo clippy` on both packages, `cargo x deps --check`, `cargo x kafka-topics --check` — clean.
-- Tests needed `SQLX_OFFLINE=true` to compile a dependency (the devshell's `DATABASE_URL` points at a dead port); these tests use a stub repo and touch no database.
-- Not exercised against a live stalled socket — covered by unit tests, not a browser repro. The fan-out change in particular has no direct test.
+`connection_gateway/src/service/connection/test.rs` covers successful enqueue and dropping a saturated connection.
 
 ## Prior art
 
-_not recorded_
+- [#5982](https://github.com/macro-inc/macro/pull/5982): Added timing diagnostics around the slow websocket operation.

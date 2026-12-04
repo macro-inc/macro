@@ -9,7 +9,7 @@ paths:
   - "rust/cloud-storage/call/src/domain/service.rs"
   - "rust/cloud-storage/call/src/inbound/axum_router.rs"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(call): entity access for call record routes
@@ -18,15 +18,19 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Someone with view access to a channel but without member access could not use its
+call-record routes.
 
 ## Root cause
 
-_not recorded_
+Call-record handlers and the corresponding `CallService` methods required an
+`EntityAccessReceipt<MemberParticipantRole>`.
 
 ## Fix
 
-_not recorded_
+`rust/cloud-storage/call/src/inbound/axum_router.rs` extracts `ViewAccessLevel` for the
+call-record endpoints. `call/src/domain/ports.rs` and `call/src/domain/service.rs` use
+matching receipt types.
 
 ## How it was found
 
@@ -34,8 +38,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

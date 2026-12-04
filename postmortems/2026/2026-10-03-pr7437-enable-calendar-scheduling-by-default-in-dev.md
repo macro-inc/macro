@@ -10,7 +10,7 @@ paths:
   - "docs/AGENT_GUIDE/surfaces.md"
   - "docs/CALENDAR_SCHEDULING_V1.md"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix: enable calendar scheduling by default in dev
@@ -19,21 +19,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Calendar scheduling was hidden in development unless the flag was explicitly enabled.
 
 ## Root cause
 
-_not recorded_
+The scheduling flag did not use the shared development default.
 
 ## Fix
 
-Calendar scheduling was hidden in development unless explicitly enabled. Use the same `onInDev` default as the other calendar flags so Settings → Calendar, booking shortcuts, and public booking pages are available in local and hosted dev.
-
-Production still uses the PostHog flag `enable-calendar-scheduling` and remains off when the flag is absent or disabled. The existing `VITE_ENABLE_CALENDAR_SCHEDULING` override still takes precedence. Update the app guide and rollout notes to match.
-
-Validation: `just check` and all 9 existing PostHog/settings tests pass. Chrome confirms the development booking route loads without an override (mocked scheduling response), and an isolated production-mode check confirms an absent flag is off and PostHog can enable and disable it. Five-part review passes.
-
-Follow-up to #6608.
+`featureFlags.ts` uses `onInDev` for calendar scheduling. The existing explicit override and production flag still determine availability in their respective cases.
 
 ## How it was found
 
@@ -41,8 +35,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+`docs/AGENT_GUIDE/surfaces.md` and `docs/CALENDAR_SCHEDULING_V1.md` update the expected dev and production defaults.
 
 ## Prior art
 
-_not recorded_
+- [#6608](https://github.com/macro-inc/macro/pull/6608): The scheduling change this development-default fix follows.

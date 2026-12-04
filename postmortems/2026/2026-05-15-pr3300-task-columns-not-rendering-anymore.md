@@ -7,7 +7,7 @@ crates: []
 paths:
   - "js/app/packages/app/component/next-soup/soup-view/soup-view.tsx"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(soup): task columns not rendering anymore
@@ -16,15 +16,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Task columns stopped rendering in the Soup Tasks view.
 
 ## Root cause
 
-_not recorded_
+`SoupViewList` rendered the generic `ListEntity` even for rows in the tasks view.
 
 ## Fix
 
-_not recorded_
+`soup-view.tsx` selects `TaskListEntity` when the current view is Tasks. It uses `ListEntity` for other views.
 
 ## How it was found
 
@@ -32,8 +32,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

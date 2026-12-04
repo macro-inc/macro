@@ -26,7 +26,7 @@ paths:
   - "crates/graphql_properties/src/mutations.rs"
   - "static_assets/schema.graphql"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(tags): commit option selections through GraphQL Soup
@@ -35,17 +35,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+With the GraphQL entity list enabled, a tag selected from a row could remain invisible until a full reload.
 
 ## Root cause
 
-_not recorded_
+The tag picker wrote to and invalidated the REST normalized cache, which GraphQL did not populate. An entity's first tag also lacked a property record to patch before the server responded.
 
 ## Fix
 
-The tag picker's optimism and invalidation both target the normy Soup cache, which the GraphQL transport never populates — so with `enable-graphql-soup` on, a tag applied from a row only appeared after a full page reload. This adds `updateEntityPropertyOptions` to the graph, keeping the add/remove delta semantics so concurrent edits to the same property still compose, and routes the picker through it with a normalized-cache write.
-
-A set's first tag has no property record to patch until the server answers (and `properties` is a link list a bare record write does not extend), so that case rides the in-flight mutation overlay plus a post-commit revalidation of the cached list variants that hold the entity — discovered through id-only membership documents, since a full-item selection misses any variant where some selected field was never written.
+The picker uses `updateEntityPropertyOptions` with add and remove deltas and writes to the GraphQL normalized cache. `EntityRowTags.tsx` overlays in-flight options, and the first tag triggers revalidation for cached lists that contain the entity.
 
 ## How it was found
 
@@ -53,12 +51,8 @@ _not recorded_
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `apps/web/src/features/property/tags/tag-sets-context.test.tsx`
-- `apps/web/src/lib/queries/properties/entity.test.tsx`
-- `apps/web/src/lib/queries/properties/graphql/entity-options.test.ts`
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+- [#4935](https://github.com/macro-inc/macro/pull/4935): Added a tag label menu in the same row-tag workflow.

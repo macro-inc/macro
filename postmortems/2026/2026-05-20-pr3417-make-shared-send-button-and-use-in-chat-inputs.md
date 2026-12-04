@@ -21,7 +21,7 @@ paths:
   - "js/app/packages/ui/components/SendButton.tsx"
   - "js/app/packages/ui/index.ts"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(ui): make shared send button and use in chat inputs
@@ -38,7 +38,7 @@ _not recorded_
 
 ## Fix
 
-_not recorded_
+`ui/components/SendButton.tsx` adds a shared send control and exports it from the UI package. Adopt it in channel, email, discussion, and AI composers, including their pending states.
 
 ## How it was found
 
@@ -46,8 +46,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

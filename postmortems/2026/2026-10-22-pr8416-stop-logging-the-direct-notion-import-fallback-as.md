@@ -8,7 +8,7 @@ crates:
 paths:
   - "crates/import/src/domain/service.rs"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(import): stop logging the direct Notion import fallback as an error
@@ -17,26 +17,24 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Expected misses in direct Notion page import produced error logs even when fallback import handled the page.
 
 ## Root cause
 
-`import_notion_page_direct` is the no-model fast path for Notion page import. When it can't handle a page, `process_notion_page` logs the reason at INFO ("direct notion import failed; trying the agent") and runs the agent import. The final outcome is logged at WARN only if that also fails. The fast path was also annotated `#[instrument(err)]`, so every expected miss logged a second time at ERROR.
-
-The fast path misses whenever the connector has no `notion-fetch`/`fetch` tool (the connectors in use last week didn't), and for database objects and truncated pages. Prod, 2026-10-13 → 10-20, document-cognition-service: 859 ERROR lines at `crates/import/src/domain/service.rs:591` ("connector exposes no notion-fetch tool"). Only 51 page imports actually failed. ([logs](https://us5.datadoghq.com/logs?query=service%3Adocument-cognition-service%20status%3Aerror%20%40error%3A%22connector%20exposes%20no%20notion-fetch%20tool%22&from_ts=1791934200000&to_ts=1792539000000&live=false))
+The direct path in `crates/import/src/domain/service.rs` used plain `instrument(err)`, which logged its returned miss at error level before fallback.
 
 ## Fix
 
-- Record the fast path's error at debug level (`err(level = "debug")`) instead of ERROR, keeping `err` on the `Result` function per CS-22. The INFO fallback log and the WARN on a final failure remain. This changes logging only; there's no test, since nothing else changes.
+Set `err(level = "debug")` on `import_notion_page_direct`. The fallback and final outcome retain their own logs.
 
 ## How it was found
 
-_not recorded_
+Production logs showed 859 missing-fetch-tool errors and 51 final page import failures.
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

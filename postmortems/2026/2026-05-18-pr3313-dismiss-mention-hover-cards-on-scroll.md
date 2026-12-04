@@ -7,7 +7,7 @@ crates: []
 paths:
   - "js/app/packages/core/component/HoverCard.tsx"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(core): dismiss mention hover cards on scroll
@@ -16,23 +16,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Mention hover cards stayed visible while scrolling with a stationary pointer. A second card could then open alongside the first.
 
 ## Root cause
 
-_not recorded_
+An open `HoverCard` depended on global pointer movement to close, and each instance tracked its state independently. Scrolling under a stationary pointer did not emit that event.
 
 ## Fix
 
-Mention hover cards lingered on screen during scroll.
-
-**Root cause:** Kobalte's `HoverCard` has exactly one mechanism that closes an already-open card — a global `pointermove` listener (`hover-card-root.tsx`'s `onHoverOutside`). Trigger-level `onPointerLeave` only calls `cancelOpening`, not close. So the close path is: user moves cursor → `pointermove` fires → listener checks the cursor is outside trigger/content/safe-polygon → schedule close.
-
-Scrolling under a **static cursor** never fires `pointermove` (cursor coordinates don't change, even though elements under it do). `pointerenter`/`pointerleave` on triggers fire normally, but neither closes an open card. The card has no signal to dismiss until the user actually moves the mouse — and if the scroll happens to settle with the cursor over a different mention for >100ms (the open delay), a second card opens while the first lingers, since each HoverCard instance is independent.
-
-**Fix:**
-- Window-level `scroll` capture listener that closes the card — substitutes for the missing `pointermove` signal.
-- Module-level registry of open top-level cards so opening a new one closes any others — defense-in-depth for the cross-instance case.
+`HoverCard.tsx` closes the card through a captured scroll listener. Opening a top-level card also closes previously registered top-level cards.
 
 ## How it was found
 
@@ -40,8 +32,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

@@ -8,7 +8,7 @@ paths:
   - "nix/dmg-layout.py"
   - "nix/tauri-desktop.nix"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(desktop): add Applications shortcut and DMG installer layout
@@ -25,7 +25,7 @@ _not recorded_
 
 ## Fix
 
-Add an Applications shortcut and a compact Finder layout so users can drag Macro.app into Applications from the DMG.
+The DMG packaging adds an Applications shortcut so the app can be dragged into it. `nix/dmg-layout.py` writes a compact Finder window layout into the installer volume.
 
 ## How it was found
 
@@ -33,8 +33,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

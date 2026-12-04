@@ -13,7 +13,7 @@ paths:
   - "apps/web/src/features/calendar/views/event-replacement.tsx"
   - "apps/web/src/features/email-compose/browser-test/calendar-replacement-fixture.tsx"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(calendar): fit the Replace dialog and show its time like the card
@@ -22,19 +22,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+The Outlook event replacement dialog had an empty band beside its content and displayed times differently from calendar cards.
 
 ## Root cause
 
-_not recorded_
+The outer dialog kept its default width while its panel was capped at 32 rem. The preview used `toLocaleString` independently of the calendar time format.
 
 ## Fix
 
-The Replace Outlook event dialog's frame kept the dialog default's 800px width while its panel stopped at 32rem, leaving an empty band to the panel's right; the frame now takes the 32rem width and the panel fills it, as the other panel dialogs do (phones keep the default drawer width). The preview also wrote its time with `toLocaleString` ("1/4/2030, 10:00:00 AM – …"); it now uses the event card's `formatEventSchedule` with the viewer's 12/24-hour setting, e.g. "Fri, January 4 · 10:00 AM–11:00 AM".
-
-| Desktop | Phone |
-| --- | --- |
-|  |  |
+Set the desktop frame width and let the panel fill it. Use `formatEventSchedule` in the event replacement view with the viewer's time-format setting.
 
 ## How it was found
 
@@ -42,12 +38,8 @@ _not recorded_
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `apps/web/src/features/calendar/browser-test/composer.browser.e2e.ts`
-- `apps/web/src/features/calendar/components/EventReplacementDialog.test.tsx`
-- `apps/web/src/features/email-compose/browser-test/calendar-replacement-fixture.tsx`
+Update `EventReplacementDialog.test.tsx` and `features/calendar/browser-test/composer.browser.e2e.ts`.
 
 ## Prior art
 
-_not recorded_
+None found.

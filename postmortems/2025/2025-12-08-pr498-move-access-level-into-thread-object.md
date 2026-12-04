@@ -10,7 +10,7 @@ paths:
   - "rust/cloud-storage/models_email/Cargo.toml"
   - "rust/cloud-storage/models_email/src/email/service/thread.rs"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(email-service): Move access level into thread object
@@ -19,15 +19,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Callers of the email thread endpoint received the access level outside the thread object, which made it harder to carry permissions with paginated threads.
 
 ## Root cause
 
-_not recorded_
+The response type in `rust/cloud-storage/email_service/src/api/email/threads/get.rs` owned the access level. The shared `APIThread` model had no field for it.
 
 ## Fix
 
-Instead of having it outside thread object, put it inside. Better for pagination and vibes
+Add `access_level` to `APIThread` in `rust/cloud-storage/models_email/src/email/service/thread.rs`. Pass the computed level into `from_thread_with_messages` and return the populated thread in `GetThreadResponse`.
 
 ## How it was found
 
@@ -35,8 +35,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

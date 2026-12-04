@@ -13,7 +13,7 @@ paths:
   - "rust/cloud-storage/notification_service/src/api/user_notification/test.rs"
   - "rust/cloud-storage/teams/src/domain/team_service.rs"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(teams): team invite email links to sign up not link acceptance page
@@ -22,15 +22,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Team invitation emails linked to the general signup page.
 
 ## Root cause
 
-_not recorded_
+`InviteToTeamMetadata` used `signup_url` and did not carry the invitation ID required for a team-specific link.
 
 ## Fix
 
-_not recorded_
+`invite_email/src/lib.rs` adds `team_invite_id` to the metadata and builds an `invite_url` for that invitation. The generic signup path still uses the shared environment-specific frontend host.
 
 ## How it was found
 
@@ -38,8 +38,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+`rust/cloud-storage/notification_service/src/api/user_notification/test.rs` adds the new invitation ID to its fixture.
 
 ## Prior art
 
-_not recorded_
+None found.

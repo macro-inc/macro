@@ -8,7 +8,7 @@ paths:
   - "js/app/packages/block-md/component/MarkdownCollabProvider.tsx"
   - "js/app/packages/core/collab/engine.ts"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(mobile): markdown stuck in readonly
@@ -17,15 +17,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Markdown collaboration could remain read-only after edit or comment access became available.
 
 ## Root cause
 
-_not recorded_
+The provider passed a one-time boolean to `createSyncEngine` in `js/app/packages/core/collab/engine.ts`.
 
 ## Fix
 
-_not recorded_
+Pass a permission-derived accessor from `js/app/packages/block-md/component/MarkdownCollabProvider.tsx`. Evaluate the accessor at the read-only check inside the engine.
 
 ## How it was found
 
@@ -33,8 +33,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

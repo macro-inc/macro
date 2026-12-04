@@ -11,7 +11,7 @@ paths:
   - "apps/web/src/features/property/extractors/PropertyTooltip.tsx"
   - "apps/web/src/lib/core/component/HoverCard.tsx"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(ui): add hovercard one-at-a-time restriction
@@ -20,15 +20,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Multiple related rich hover cards could remain open at once.
 
 ## Root cause
 
-_not recorded_
+The UI `HoverCard.tsx` wrapped the tooltip primitive with its own state instead of participating in the core hover-card coordination.
 
 ## Fix
 
-_not recorded_
+The UI wrapper uses `CoreHoverCard` and forwards a `chokeGroup` option. Rich cards in the same group now share one open nested branch.
 
 ## How it was found
 
@@ -36,8 +36,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

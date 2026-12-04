@@ -11,7 +11,7 @@ paths:
   - "apps/web/src/features/next-soup/soup-view/filters-bar/filter-menu.tsx"
   - "docs/AGENT_GUIDE/surfaces.md"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(home): unread/read/all single select filter
@@ -20,15 +20,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+The Home read-state filter exposed multiple selection for the mutually exclusive All, Unread and Read choices.
 
 ## Root cause
 
-_not recorded_
+The filter dropdown always used its multi-option menu path and did not pass a group selection mode to `FilterSubmenu`.
 
 ## Fix
 
-_not recorded_
+Pass `selectionMode` through `ListDropdowns.tsx` and render the single-selection branch in `filter-menu.tsx`. Use that branch for Home's read-state choices.
 
 ## How it was found
 
@@ -36,10 +36,8 @@ _not recorded_
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `apps/web/src/components/view-shell/ListDropdowns.test.tsx`
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

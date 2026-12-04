@@ -10,7 +10,7 @@ paths:
   - "apps/web/src/lib/tauri/PushNotification.tsx"
   - "apps/web/src/routes/Root.tsx"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(ios): invalidate queries on websocket reconnect
@@ -19,17 +19,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Messages sent while an iOS client was disconnected could remain missing after websocket reconnect.
 
 ## Root cause
 
-_not recorded_
+The client's cached queries had no general reconnect invalidation path to recover updates missed while offline.
 
 ## Fix
 
-If you get disconnected from web socket, and then reconnect, any messages that were sent to you in the interim are, currently, simply gone. Here we implement a quick & dirty recovery mechanism: whenever websocket disconnects, we invalidate all queries. This marks all cached queries as stale and forces any active (i.e. currently mounted) queries to refetch in the background.
-
-Currently this behavior is gated to the ios app only (though we also have no recovery mechanism on desktop, or on mobile web).
+`invalidate-on-reconnect.ts` registers a reconnect effect that invalidates cached queries and refetches active ones. `Root.tsx` enables it for iOS.
 
 ## How it was found
 
@@ -37,8 +35,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

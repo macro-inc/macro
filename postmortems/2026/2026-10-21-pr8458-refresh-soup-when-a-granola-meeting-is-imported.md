@@ -26,7 +26,7 @@ paths:
   - "services/document_cognition_service/src/server.rs"
   - "services/search_processing_service/src/inbound/kafka_consumer/call.rs"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(call): refresh Soup when a Granola meeting is imported
@@ -35,28 +35,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Imported meeting calls appeared in Soup only after a reload.
 
 ## Root cause
 
-Calls imported from Granola (#7722) showed up in the soup list only after a
-reload. The import published no event, and `soup_realtime` never read
-`macro.calls`, so the soup list had nothing to react to.
+The call import did not publish an event and the Soup realtime consumer did not subscribe to the call topic.
 
 ## Fix
 
-Imports now go through the same path as other soup sources:
-
-```
-granola_sync tick ─► CallImportService::ingest ─► upsert
-                                     │
-                                     └─► macro.calls: call.record_imported
-                                                   │
-                     soup_realtime (group soup-realtime)
-                                                   │  Patch::Updated(Call)
-                                                   ▼
-                       access expansion ─► macro.soup ─► soupUpdates subscription
-```
+Emit `call.record_imported` from call ingestion and consume it in Soup realtime to refresh the imported call. Keep the integration event out of user activity ingestion.
 
 ## How it was found
 
@@ -64,8 +51,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+Add event, import and dispatch coverage in `call/src/domain/events/test.rs`, `domain/imports/test.rs` and `soup_realtime/src/inbound/kafka_consumer/test.rs`.
 
 ## Prior art
 
-_not recorded_
+- [#7722](https://github.com/macro-inc/macro/pull/7722): Added the meeting import that lacked realtime updates.

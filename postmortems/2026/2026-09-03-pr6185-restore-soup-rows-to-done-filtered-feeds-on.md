@@ -13,7 +13,7 @@ paths:
   - "apps/web/src/lib/queries/soup/normalized-cache/operations.test.ts"
   - "apps/web/src/lib/queries/soup/normalized-cache/operations.ts"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(inbox): restore soup rows to done-filtered feeds on incoming notifications
@@ -22,15 +22,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+A new channel notification could update the sidebar but stay absent from Inbox until refresh.
 
 ## Root cause
 
-_not recorded_
+Marking the row done removed it from filtered pages but kept its entity in the normalized cache. The incoming notification merged cache fields without reinserting the row.
 
 ## Fix
 
-Marking a channel notification done removes the row from the inbox's done-filtered soup pages, but the entity stays in the normalized cache, so the next websocket notification took the field-merge path and could never re-add the row — new channel notifications stayed invisible until refresh (the sidebar still updated because its queries kept the row). Incoming notifications now re-insert the cached entity into the done-excluding queries it is missing from, which also covers rows whose feed was fetched while they had nothing outstanding.
+`optimisticInsertNotification` calls `restoreSoupEntityToDoneFilteredQueries` for the cached entity. The cache operations restore missing rows to matching feeds and check continuation pages before inserting to avoid duplicates.
 
 ## How it was found
 
@@ -38,11 +38,8 @@ _not recorded_
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `apps/web/src/lib/queries/notification/tests/user-notifications.test.tsx`
-- `apps/web/src/lib/queries/soup/normalized-cache/operations.test.ts`
+`apps/web/src/lib/queries/notification/tests/user-notifications.test.tsx` covers restoration from an incoming notification. `apps/web/src/lib/queries/soup/normalized-cache/operations.test.ts` adds cache restoration cases.
 
 ## Prior art
 
-_not recorded_
+None found.

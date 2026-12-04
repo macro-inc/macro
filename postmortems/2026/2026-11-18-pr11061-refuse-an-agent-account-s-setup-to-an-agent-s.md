@@ -19,7 +19,7 @@ paths:
   - "services/authentication_service/src/api/user.rs"
   - "services/authentication_service/src/api/user/agent_setup.rs"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(auth): refuse an agent account's setup to an agent's program
@@ -28,23 +28,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+An agent setup route that rotates the account API key could accept a program or bot caller.
 
 ## Root cause
 
-`POST /user/agent_setup` returns the agent account's API key and replaces the one the account had. That key never expires. An agent account's own code-mode program could call the route before setup is confirmed. It could then return the new key to the model, or swap the key out from under the account's operator.
+The endpoint lacked the dedicated caller-type restriction for operator setup.
 
 ## Fix
 
-- A route layer refuses with 403:
-  - a credential signed for an agent or a routine run, or a request with the code-mode header (`macro_authorization::is_program_run`);
-  - a bot.
-
-  A credential that does not verify is rejected by the layer. The message says the operator finishes setup in the browser, signed in as the agent.
-- The web app's agent setup page calls the route with the agent's session, so it is unaffected.
-- `services/authentication_service/AGENTS.md` notes the rule.
-
-Red/green: `a_program_cannot_finish_an_agents_setup` failed against a pass-through stub, where the program got 200. It passes now, and the agent's own session still finishes setup.
+Add `refuse_program_agent_setup` middleware in the authentication service, returning forbidden for programs and bots. Keep normal credential verification on the route.
 
 ## How it was found
 
@@ -52,8 +44,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+Added middleware cases in `refuse_program_agent_setup/test.rs`.
 
 ## Prior art
 
-_not recorded_
+None found.

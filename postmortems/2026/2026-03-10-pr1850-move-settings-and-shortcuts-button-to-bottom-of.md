@@ -8,7 +8,7 @@ paths:
   - "js/app/packages/app/component/Layout.tsx"
   - "js/app/packages/app/component/app-sidebar/sidebar.tsx"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(sidebar): move settings and shortcuts button to bottom of sidebar
@@ -25,7 +25,7 @@ _not recorded_
 
 ## Fix
 
-_not recorded_
+`AppSidebar` in `app-sidebar/sidebar.tsx` moves Settings and Shortcuts to its footer and puts Create in the previous Settings position. `Layout.tsx` drops its standalone `ShortcutsHelper`.
 
 ## How it was found
 
@@ -33,8 +33,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

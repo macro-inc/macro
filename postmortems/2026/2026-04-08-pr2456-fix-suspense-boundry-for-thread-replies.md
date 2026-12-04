@@ -7,7 +7,7 @@ crates: []
 paths:
   - "js/app/packages/channel/Thread/ChannelThread.tsx"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(channels): fix suspense boundry for thread replies
@@ -20,11 +20,11 @@ _not recorded_
 
 ## Root cause
 
-_not recorded_
+`ChannelThread.tsx` rendered `Thread.ReplyList` without a boundary local to the reply list.
 
 ## Fix
 
-_not recorded_
+`ChannelThread.tsx` wraps `Thread.ReplyList` in `DebugSuspense`. Suspension in the reply list is handled inside the thread.
 
 ## How it was found
 
@@ -32,8 +32,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+- [#2110](https://github.com/macro-inc/macro/pull/2110): Earlier work on stabilizing channel thread rendering while fetching replies.

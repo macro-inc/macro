@@ -20,7 +20,7 @@ paths:
   - "services/authentication_service/src/api/oauth/oauth_redirect.rs"
   - "services/authentication_service/src/api/session/session_login.rs"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(ios): auth failures
@@ -29,22 +29,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+iOS single sign-on could silently fail and leave the user at the login screen.
 
 ## Root cause
 
-_not recorded_
+The PR traces the primary failure to the native authentication plugin. The app also lacked visible error handling and retries when redeeming a session code.
 
 ## Fix
 
-SSO authentication in the iOS app would sometimes silently fail, leaving the user on the login screen. The primary fix was to the tauri auth plugin (macro-inc/tauri-plugins#30); here we bump that dependency.
-
-Additionally:
-
-- Show a failure toast when the auth flow fails (previously all failures were silent; deliberate cancellation shows nothing)
-- Retry session-code redemption up to 3x — codes are replayable server-side for 5 minutes, so transient network failures no longer kill the handoff
-- Tag every failure branch in the handoff chain with a structured auth_handoff_failure = "<reason>" tracing field so failures are observable
-- Delete dead core/auth/sso.ts, an unreferenced duplicate of the SSO flow
+The app bumps its Tauri plugin dependency, retries session-code redemption up to three times, and shows a toast on sign-in failure. The auth path adds structured failure fields for the handoff.
 
 ## How it was found
 
@@ -52,8 +45,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

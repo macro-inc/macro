@@ -12,7 +12,7 @@ paths:
   - "js/app/packages/core/component/LexicalMarkdown/component/core/MarkdownTextarea.tsx"
   - "js/app/packages/core/component/LexicalMarkdown/component/debug/EditorTestPage.tsx"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(md): make markdown areas safer under suspense
@@ -21,15 +21,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Under Suspense, a Markdown editor could initialize with a root that lacked the correct window context.
 
 ## Root cause
 
-_not recorded_
+The editor mount lifecycle could call `setRootElement` before the content-editable node connected to the document.
 
 ## Fix
 
-Under certain suspense situations, the lexical editor gets bound to a rootElement that does not have access to the correct window. this waits to bind root until its actually connected (via resize listener)
+The Markdown editors and composers wait for `onElementConnect` before passing the root to Lexical. The channel editor moves initial focus and mount-ref setup into that callback.
 
 ## How it was found
 
@@ -37,8 +37,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

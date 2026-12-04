@@ -25,7 +25,7 @@ paths:
   - "apps/web/src/lib/core/component/TopBar/ShareButton.test.tsx"
   - "apps/web/src/lib/core/component/TopBar/ShareDialogFrame.tsx"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(mobile): close media viewers, menus and create menu on navigation
@@ -34,40 +34,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+On touch, a media viewer or menu could stay open over the page opened by a notification tap.
 
 ## Root cause
 
-An overlay could still stay open over the page a notification tap opened.
-#11402 closed sheets on navigation, but only `MobileDrawer` and the shared `Dialog`
-take part. Several overlays are built on Kobalte directly and are portaled to
-the body. Their owner usually outlives the navigation: phones keep the pane
-behind mounted for swipe-back, and app chrome never unmounts. So these stayed
-over the new page, with their scroll lock and focus trap:
-
-- the full-screen media viewers: attachments in channels, email, agent sessions
-  and the composer (`MediaViewerDialog`), images and videos in Markdown, email
-  images (`ImageGalleryPreview`) and AI chat images (`ImagePreview`)
-- the create menu (`MobileCreateMenu`: Home/Calendar New, the vault, adding
-  project tasks, the form builder)
-- every shared `Dropdown` menu
-- on tablets: the Launcher, and the Share dialogs (`ShareDialogFrame`, PR share)
-
-Task: https://macro.com/app/task/01a20fd7-8cba-7420-bc24-9042d1842e9d
+Some portaled Kobalte overlays outlived navigation without using the shared dismissal hook.
 
 ## Fix
 
-These overlays use the same mechanism as #11402, `createCloseOnNavigation`.
-On touch, the close request is the one an outside tap makes.
-
-```
-Kobalte Dialog root ──▶ <DialogClosesOnNavigation/> ──▶ createCloseOnNavigation
-                           (reads the dialog's context: isOpen, close)
-Dropdown root ─────────▶ holds open state ───────────▶ createCloseOnNavigation
-```
-
-`DialogClosesOnNavigation` reads the dialog's own context, so it works whether
-the owner or Kobalte holds the open state. Desktop is unchanged.
+Add `DialogClosesOnNavigation` for direct dialog roots and wire touch `Dropdown` menus into the same close-on-navigation behavior. Use the helper in media and Create overlays.
 
 ## How it was found
 
@@ -75,11 +50,8 @@ _not recorded_
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `apps/web/src/components/app/mobile/navigation-browser-test/sheets-close-on-navigation.browser.e2e.ts`
-- `apps/web/src/lib/core/component/TopBar/ShareButton.test.tsx`
+`mobile/navigation-browser-test/sheets-close-on-navigation.browser.e2e.ts` covers notification navigation with viewers and menus open.
 
 ## Prior art
 
-_not recorded_
+- [#11402](https://github.com/macro-inc/macro/pull/11402): Added navigation dismissal to shared sheets and dialogs.

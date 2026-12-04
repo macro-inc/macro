@@ -9,7 +9,7 @@ paths:
   - "apps/web/src/features/channel/Participants/ChannelParticipantsTab.tsx"
   - "apps/web/src/features/channel/Participants/ParticipantsList.tsx"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # Fix mobile layout for channel participants list scrolling
@@ -18,15 +18,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+The final rows in the mobile channel participant list could be obscured by the dock or lower accessory controls.
 
 ## Root cause
 
-_not recorded_
+The virtual list used only safe-area padding while the mobile controls floated above the enclosing panel.
 
 ## Fix
 
-Adjusts the channel participants tab layout to account for mobile bottom chrome (dock and accessory regions) that floats over the content, ensuring the participants list can scroll clear of these UI elements.
+Apply touch bottom padding based on `--mobile-content-inset-bottom` in `ChannelParticipantsTab.tsx`. Remove the virtual list's safe-area padding in `ParticipantsList.tsx`.
 
 ## How it was found
 
@@ -34,8 +34,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

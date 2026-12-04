@@ -10,7 +10,7 @@ paths:
   - "tooling/xtask/crates/xtask_workflows/src/workflows/pulumi_preview_pr.rs"
   - "tooling/xtask/crates/xtask_workflows/src/workflows/pulumi_preview_pr/test.rs"
 severity: ci
-source: backfilled
+source: enriched
 ---
 
 # fix(ci): make Pulumi Preview on PR see the changed files
@@ -19,27 +19,24 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Pulumi Preview on PR passed without running previews, including on Rust changes and stack-only infrastructure changes.
 
 ## Root cause
 
-`Detect Changed Services` reads the changed-file list from `.github/outputs/all_changed_files.txt` with `while IFS= read -r file`. tj-actions/changed-files writes that file joined by its default space separator, with no trailing newline. `read` returns non-zero on an unterminated final line, so none of the three loops ever ran. Every service stayed unmatched, including the `stack_path` matching for `infra/stacks/<svc>/**` and the global rule for `infra/packages/**`, even though both mappings were already in the script.
+The changed-files action wrote a space-separated list without a trailing newline. The workflow's `while read` loops did not consume that unterminated line, so no paths matched services.
 
 ## Fix
 
-- The changed-files step now writes JSON (`json: true`, `escape_json: false`, the same setup `assign_labels` already uses). The detect step splits `all_modified_files.json` into one path per line with `jq -r '.[]'`, and all three loops read that file. That output includes deleted files, which `all_changed_files` leaves out, so a PR that only deletes stack files still gets a preview. This also handles paths with spaces, which the repo has.
-- After matching, the step emits a `::warning::` for any changed `infra/stacks/<dir>` that no service's `stack_path` claims (for example `gateway`, `macrodb`, `web-app`, `doppler-projects`). Those stacks are not in `.github/services-config.json`, so the reusable preview workflow cannot preview them. The warning shows the gap instead of passing silently.
-- Changes are made in the generator (`tooling/xtask/crates/xtask_workflows/src/workflows/pulumi_preview_pr.rs`), and `pulumi_preview_pr.yml` is regenerated. A unit test checks that the detect step no longer reads the `.txt` output and that the step asks for unescaped JSON.
-- `.github/scripts/detect-affected-services.sh` is deleted. No workflow has called it since #3578 moved dev deploys to deploy-everything-on-push, and it repeated the workflow's logic with a looser prefix match (`infra/stacks/document-storage` also matched `document-storage-bucket-integrations`).
+`.github/workflows/pulumi_preview_pr.yml` and its generator read the JSON changed-file array and turn it into one path per line. The detection loops use that file, and the workflow warns for unmapped stack paths.
 
 ## How it was found
 
-_not recorded_
+Preview runs showed a green status without previews and logged that no services were affected.
 
 ## Prevention
 
-_not recorded_
+`tooling/xtask/crates/xtask_workflows/src/workflows/pulumi_preview_pr/test.rs` checks JSON output configuration and that the three matching loops read the extracted paths.
 
 ## Prior art
 
-_not recorded_
+- [#4736](https://github.com/macro-inc/macro/pull/4736): The restructuring after which the workflow stopped previewing changes.

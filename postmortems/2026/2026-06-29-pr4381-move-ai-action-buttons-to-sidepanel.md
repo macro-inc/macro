@@ -17,7 +17,7 @@ paths:
   - "js/app/packages/block-md/component/Notebook.tsx"
   - "js/app/packages/block-md/component/TopBar.tsx"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(ui): move ai action buttons to sidepanel
@@ -34,7 +34,7 @@ _not recorded_
 
 ## Fix
 
-_not recorded_
+Move AI actions into side-panel sections, including in `CallRecordingBody.tsx` and `Email.tsx`. Give `ResponsiveBlockToolbar.tsx` a separate menu-tool list for the file menu.
 
 ## How it was found
 
@@ -42,8 +42,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

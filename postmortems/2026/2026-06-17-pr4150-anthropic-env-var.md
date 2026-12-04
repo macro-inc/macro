@@ -10,7 +10,7 @@ paths:
   - "rust/cloud-storage/anthropic/Cargo.toml"
   - "rust/cloud-storage/anthropic/src/config.rs"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix: anthropic env var
@@ -23,11 +23,11 @@ _not recorded_
 
 ## Root cause
 
-_not recorded_
+`anthropic/src/config.rs` read the provider credential directly through `std::env::var`.
 
 ## Fix
 
-_not recorded_
+The provider configuration uses an `AnthropicApiKey` wrapper from `macro_env_var`. The crate and workspace dependency metadata include the new dependency.
 
 ## How it was found
 
@@ -35,8 +35,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

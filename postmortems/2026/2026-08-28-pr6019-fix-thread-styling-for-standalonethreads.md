@@ -17,7 +17,7 @@ paths:
   - "apps/web/src/features/channel/Thread/ThreadReplyRail.tsx"
   - "apps/web/src/features/channel/Thread/tests/thread-reply-rail.test.tsx"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(channels): fix thread styling for StandaloneThreads
@@ -26,16 +26,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+The standalone channel thread reply composer did not align with the thread rail.
 
 ## Root cause
 
-_not recorded_
+The standalone reply input did not use the channel's reply input offset.
 
 ## Fix
 
-- **[wip]**
-- **fix(channels): fix thread styling for StandaloneThreads**
+Apply `channelReplyInputOffsetX` in `apps/web/src/features/channel/StandaloneThread/EditableThread.tsx`. Use the shared geometry for the standalone thread.
 
 ## How it was found
 
@@ -43,10 +42,8 @@ _not recorded_
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `apps/web/src/features/channel/Thread/tests/thread-reply-rail.test.tsx`
+Update geometry coverage in `apps/web/src/features/channel/Thread/tests/thread-reply-rail.test.tsx`.
 
 ## Prior art
 
-_not recorded_
+None found.

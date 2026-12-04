@@ -17,7 +17,7 @@ paths:
   - "js/app/packages/service-clients/service-storage/client.ts"
   - "js/app/packages/service-clients/service-storage/service.ts"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix: shared documents get added to history on open
@@ -26,17 +26,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Opening a shared document did not add it to the user's history.
 
 ## Root cause
 
-_not recorded_
+Open tracking was split between `BlockLoader.tsx` and individual block definitions. The optimistic history update only updated the viewed timestamp on an existing entry.
 
 ## Fix
 
-cleans up a bunch of code related to upsert to user history. notice this only applies to cloud storage item type which is what the history endpoint handles (document/chat/project), so emails needs to be handled separately
-
-there's some further work that needs to be done. viewed at being used but not actually existing from the history server response is one problem, since we can't rely on command k and mentions menu to have the correct sort order. another one is that fresh search doesn't actually work for mentions because the items we were passing in don't have any time stamps top-level, this is a type error that i will follow up on.
+Call the new `track` helper in `trackBlockOpened.ts` from `BlockLoader.tsx` to upsert opens for cloud storage item types. Update the history cache through the shared mutation and move the viewed item to the front. Remove the old document and chat tracking paths.
 
 ## How it was found
 
@@ -44,10 +42,8 @@ _not recorded_
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `js/app/packages/queries/history/tests/history.test.tsx`
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

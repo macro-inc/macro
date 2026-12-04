@@ -16,7 +16,7 @@ paths:
   - "js/app/packages/app/constants/defaultRoute.ts"
   - "js/app/packages/app/signal/emailAuth.ts"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix: onboarding routing
@@ -25,16 +25,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Completing onboarding navigated to a different route from the app default. Completing email authorization could also initialize an existing connection again.
 
 ## Root cause
 
-_not recorded_
+The onboarding handler in `Onboarding.tsx` hardcoded `/unified-list` while `Root.tsx` used `/component/unified-list`. The success callback in `connectEmail` called initialization without checking the email service's links.
 
 ## Fix
 
-- Fixed onboarding routing to use same default route as app
-- Don't try to re-initialize your email connection if already connected
+Both entry points now read `DEFAULT_ROUTE` from `constants/defaultRoute.ts`. In `signal/emailAuth.ts`, `connectEmail` refreshes the email links after authorization and returns after updating user state if a link already exists.
 
 ## How it was found
 
@@ -42,8 +41,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

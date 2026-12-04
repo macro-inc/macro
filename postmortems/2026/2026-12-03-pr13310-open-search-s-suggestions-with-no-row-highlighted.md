@@ -10,7 +10,7 @@ paths:
   - "apps/web/src/features/next-soup/soup-view/filters-bar/soup-view-search-bar.tsx"
   - "docs/agent-guide/search.md"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(search): open Search's suggestions with no row highlighted
@@ -19,15 +19,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Reopening Search suggestions for text seen before could highlight an old selection and let Enter or Tab take it immediately.
 
 ## Root cause
 
-_not recorded_
+The search bar keyed its highlighted row by text, so a later edit with the same text inherited it.
 
 ## Fix
 
-The Search field kept its highlighted suggestion row keyed by the field's text, so after a pick, typing the same text again (or leaving the field and coming back) brought the old row back highlighted and Enter or Tab took it; this hit every operator's rows, people included. The highlight now belongs to the edit it was made in and clears when focus arrives or leaves, as Mail's search field does, so rows open with nothing highlighted until an arrow moves.
+`soup-view-search-bar.tsx` scopes the highlight to the current edit and clears it on focus transitions. The menu opens without a selection until keyboard navigation changes it.
 
 ## How it was found
 
@@ -35,10 +35,8 @@ _not recorded_
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `apps/web/src/features/next-soup/soup-view/filters-bar/searchbar-input-keys.test.tsx`
+`searchbar-input-keys.test.tsx` covers opening suggestions without a highlighted row.
 
 ## Prior art
 
-_not recorded_
+- [#12591](https://github.com/macro-inc/macro/pull/12591): Added keyboard handling for open search suggestions.

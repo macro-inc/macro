@@ -11,7 +11,7 @@ paths:
   - "packages/teammate/behavior/capabilities/captcha/index.ts"
   - "packages/teammate/behavior/capabilities/captcha/test/outcome.test.ts"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(teammate): clear a CAPTCHA by hand when the solver gets no token
@@ -20,29 +20,24 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+A CAPTCHA attempt could end prematurely when the solver returned no result. The solve trace did not distinguish unusual-traffic pages from embedded challenges.
 
 ## Root cause
 
-The vision fallback ran only after the page rejected a token. When CapSolver could not solve the check, timed out, or refused the task, the agent gave up on a check it could still clear itself. Traces also could not tell a Google "sorry" page apart from a challenge inside a site.
-
-Tracked from the CAPTCHA investigation (Herdr t5jt), findings F4 and G8.
+The orchestration only reached its fallback for a limited set of challenge outcomes and did not record the page classification.
 
 ## Fix
 
-- An unsolvable, timed-out, or failed solve now hands the check to the fallback. The fallback ticks the box and clears the picture grid. A blocked key or a spent balance still ends the solve.
-- The solve span records `captcha.page_kind` (`google_sorry` or `other`) and `captcha.data_s`.
+Update outcome handling in `captcha/index.ts` and `fallback.ts` so recoverable no-result cases reach the fallback. Record the page classification in the solve span.
 
 ## How it was found
 
-_not recorded_
+The CAPTCHA investigation identified the missing no-result branch and diagnostic field.
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `packages/teammate/behavior/capabilities/captcha/test/outcome.test.ts`
+Added outcome classification coverage in `packages/teammate/behavior/capabilities/captcha/test/outcome.test.ts`.
 
 ## Prior art
 
-_not recorded_
+None found.

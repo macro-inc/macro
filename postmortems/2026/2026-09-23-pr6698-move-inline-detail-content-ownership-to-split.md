@@ -49,7 +49,7 @@ paths:
   - "docs/AGENT_GUIDE/channels.md"
   - "docs/AGENT_GUIDE/navigation.md"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(web): move inline detail content ownership to Split Manager
@@ -58,17 +58,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Opening details already displayed inline could produce duplicate-content alerts or leave duplicate entries in split history.
 
 ## Root cause
 
-_not recorded_
+Inline content ownership lived in the block orchestrator, and the split open API did not give callers an explicit result for reused content.
 
 ## Fix
 
-A previous slop PR had put the inline detail content ownership in the Block Orchestrator. This corrects that and moves it to a more sensical location. Returns explicit `opened`, `reused`, or `unavailable` results so callers can choose when to show duplicate-content alerts. Makes split history skip correctly skip over duplicate content.
-
-Known follow-up retained from the original PR: changing chat/code routes for the same Agents conversation can reuse the current view without replacing its route. This extraction does not fix that issue.
+Move ownership into the split layout and return `opened`, `reused`, or `unavailable` from opening. Use those results for alerts and skip duplicate entries during history navigation.
 
 ## How it was found
 
@@ -76,20 +74,8 @@ _not recorded_
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `apps/web/src/components/app/createPreviewSelectionGuard.test.tsx`
-- `apps/web/src/components/app/split-layout/tests/layoutHistory.test.ts`
-- `apps/web/src/components/app/split-layout/tests/layoutManager.test.ts`
-- `apps/web/src/components/app/split-layout/tests/layoutUrlSync.test.ts`
-- `apps/web/src/components/app/split-layout/tests/splitFocusTracker.test.ts`
-- `apps/web/src/features/agents-view/primitives/open-composer.test.ts`
-- `apps/web/src/features/agents-view/primitives/open-page.test.ts`
-- `apps/web/src/features/channels-view/channels-view-context.test.tsx`
-- `apps/web/src/features/next-soup/utils.test.ts`
-- `apps/web/src/features/notifications/tests/channel-notification-navigation.test.ts`
-- `apps/web/src/lib/core/component/LexicalMarkdown/component/core/BlockLink.test.tsx`
+Cover split history and reuse in `apps/web/src/components/app/split-layout/tests/layoutHistory.test.ts` and `layoutManager.test.ts`.
 
 ## Prior art
 
-_not recorded_
+- [#6579](https://github.com/macro-inc/macro/pull/6579): introduced duplicate entity instance prevention.

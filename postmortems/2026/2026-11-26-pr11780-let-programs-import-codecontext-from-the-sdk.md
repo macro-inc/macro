@@ -10,7 +10,7 @@ paths:
   - "crates/code_execution/src/domain/context.rs"
   - "crates/code_execution/src/outbound/deno/test.rs"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(code-execution): let programs import CodeContext from the SDK
@@ -19,30 +19,24 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Code-mode programs importing `CodeContext` from the SDK failed type checking with TS2305.
 
 ## Root cause
 
-`CodeContext`, the type of an attended program's `main` argument, is ambient: the checker declares it globally. Models import it like any other SDK type, with `import type { CodeContext } from '@macro-inc/sdk'`. The type check then rejects the program with TS2305 before it runs, which costs a repair turn. Over about 42 hours of code-mode runs, 26 of the 39 TS2305 rejections were this import, across 24 sessions.
+`program_context` declared `CodeContext` globally but did not export a module alias from `@macro-inc/sdk`.
 
 ## Fix
 
-- The checker's per-run declarations (`program_context` in `crates/code_execution/src/domain/context.rs`) now augment `@macro-inc/sdk` with `export type CodeContext = globalThis.CodeContext`. That import now checks and names the same merged type, including `session` and `execution` when the run has them. Programs that don't import it are unchanged.
-- Nothing changes at run time. The import is type-only, and a plain `import { CodeContext }` is elided by the transpiler.
-- Routine steps are checked with `StepContext` from `routine_program` and are not affected.
-- New real-Deno test `code_context_can_be_imported_from_the_sdk`. It runs both import forms, and checks that the imported type is still the real one: assigning `webAppUrl` to a `number` fails with TS2322. A session execution's run reads `sessionId`, `session`, `executionId` and `execution` through the imported type. Before the fix it fails with the same TS2305 that production shows (see Test evidence).
-- `crates/code_execution/AGENTS.md` notes it.
-
-`the_cpu_limit_stops_a_busy_program` fails on this machine with "Deno runner infrastructure failed", on `main` as well. It is a host limit and unrelated to this PR.
+`crates/code_execution/src/domain/context.rs` augments the SDK module with an alias for `globalThis.CodeContext`. The type import retains the same per-run fields as the ambient declaration.
 
 ## How it was found
 
-_not recorded_
+Telemetry showed that this import caused 26 of 39 TS2305 rejections over the sampled period.
 
 ## Prevention
 
-_not recorded_
+`crates/code_execution/src/outbound/deno/test.rs` adds `code_context_can_be_imported_from_the_sdk` for both import forms and the resulting type.
 
 ## Prior art
 
-_not recorded_
+None found.

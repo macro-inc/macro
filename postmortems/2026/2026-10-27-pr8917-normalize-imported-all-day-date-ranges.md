@@ -16,7 +16,7 @@ paths:
   - "docs/agent-guide/calendar.md"
   - "docs/agent-guide/media/calendar-import/one-day.png"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(calendar): normalize imported all-day date ranges
@@ -25,19 +25,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Importing an all-day calendar event with identical start and end dates could abort sync for the whole batch.
 
 ## Root cause
 
-Google Calendar can return imported all-day events with identical start and end dates. Rejecting that interval aborts the entire sync batch, leaving unrelated events stale or missing.
+`google_time` in `calendar_events/src/outbound/google.rs` passed equal dates straight into the exclusive all-day interval. Later validation rejected the empty interval.
 
 ## Fix
 
-- Normalize matching all-day dates to one exclusive day in the Google adapter, including recurring instances and moved overrides.
-- Preserve the original provider payload and read-only access; reversed ranges still fail validation.
-- Cover snapshot and incremental sync, mixed event batches, recurrence identity, and date boundaries.
-
-Calendar component preview with a normalized one-day occurrence and a timed event on the same date:
+The Google adapter maps equal dates to an exclusive one-day range for imported events, including recurrence instances and overrides. It retains the original provider payload and rejects reversed ranges.
 
 ## How it was found
 
@@ -45,8 +41,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+`crates/calendar_events/src/outbound/google/test/all_day.rs` adds sync and boundary coverage, and `crates/calendar_events/src/outbound/google/test/points.rs` changes related import coverage.
 
 ## Prior art
 
-_not recorded_
+- [#7762](https://github.com/macro-inc/macro/pull/7762): Earlier handling for zero-length imported calendar events.

@@ -9,7 +9,7 @@ paths:
   - "rust/cloud-storage/connection_gateway/src/service/sender.rs"
   - "rust/cloud-storage/connection_gateway/src/service/tracker.rs"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(connection_gateway): share single Redis connection per batch
@@ -18,15 +18,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Under load, connection gateway sends incurred roughly one second of connection overhead per entity.
 
 ## Root cause
 
-_not recorded_
+Each call to `send_message_to_entity` in `connection_gateway/src/service/sender.rs` opened its own multiplexed Redis connection.
 
 ## Fix
 
-Previously, each send_message_to_entity call created its own Redis connection via get_multiplexed_async_connection(), causing ~1s connection overhead per entity under load. Now the connection is obtained once at the handler level and cloned (cheaply) into each concurrent task.
+Acquire Redis connections in the handlers in `api/message/mod.rs` and pass them into the sender. Batch handlers clone one multiplexed connection handle across their concurrent tasks.
 
 ## How it was found
 
@@ -34,8 +34,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

@@ -8,7 +8,7 @@ paths:
   - "rust/cloud-storage/frecency/src/outbound/postgres.rs"
   - "rust/cloud-storage/frecency/src/outbound/postgres/tests.rs"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(frecency): clean up stale transaction in poller to prevent deadlock
@@ -17,17 +17,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+After a processing failure, subsequent frecency polls could not acquire the lock and the connection stayed idle in a transaction.
 
 ## Root cause
 
-_not recorded_
+`FrecencyPgProcessor` kept the transaction and its advisory lock in the mutex if processing failed between `get_unprocessed_events` and `mark_processed`.
 
 ## Fix
 
-- If processing failed between `get_unprocessed_events` and `mark_processed`, the transaction (and its `pg_try_advisory_xact_lock`) leaked in the mutex. Every subsequent poll then failed to acquire the lock, leaving the connection idle-in-transaction indefinitely.
-- Fix: `get_unprocessed_events` now rolls back any stale transaction at the start before beginning a new one. This is sufficient because the polling loop always calls it first each cycle.
-- Updated `it_cannot_be_read_concurrently` test to use two separate processor instances (the real concurrent scenario) and added `test_stale_transaction_is_cleaned_up` regression test.
+In `frecency/src/outbound/postgres.rs`, take and roll back a stale transaction at the start of the next poll. The next transaction can then acquire the advisory lock.
 
 ## How it was found
 
@@ -35,10 +33,8 @@ _not recorded_
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `rust/cloud-storage/frecency/src/outbound/postgres/tests.rs`
+`frecency/src/outbound/postgres/tests.rs` adds `test_stale_transaction_is_cleaned_up` and updates `it_cannot_be_read_concurrently` to use separate processor instances and assert `DbLockErr`.
 
 ## Prior art
 
-_not recorded_
+None found.

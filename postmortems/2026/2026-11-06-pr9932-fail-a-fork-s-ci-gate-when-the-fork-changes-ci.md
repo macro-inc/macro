@@ -13,7 +13,7 @@ paths:
   - "tooling/xtask/crates/xtask_workflows/src/workflows/scripts/ci_gate.test.ts"
   - "tooling/xtask/crates/xtask_workflows/src/workflows/scripts/ci_gate.ts"
 severity: ci
-source: backfilled
+source: enriched
 ---
 
 # fix(ci): fail a fork's CI gate when the fork changes CI workflows
@@ -26,29 +26,11 @@ _not recorded_
 
 ## Root cause
 
-A fork PR's `PR CI` run uses the workflow files of its merge commit, so the
-fork's own copies. A fork could rewrite `pr-ci.yml` so its `Start` and `CI gate`
-jobs pass trivially; once a maintainer added `run-ci`, the trusted `CI Gate for
-Forks` step copied those conclusions into `CI gate` success. `workflow_run` also
-matches by workflow name, so any fork file named `PR CI` triggered the report.
+The trusted fork gate relied on check conclusions from a run without first verifying the fork kept the repository's CI sources unchanged.
 
 ## Fix
 
-Both trusted fork steps compare Git tree SHAs, not file lists, so they have no
-file-count limit and a deleted or added path still counts:
-
-```
-fork head ──compare──▶ merge base with main
-   │                         │
-   ├ tree(.github)           ├ tree(.github)
-   └ tree(tooling/xtask/crates/xtask_workflows)
-                              └ tree(tooling/xtask/crates/xtask_workflows)
-any differs ─▶ CI gate failure "fork changes CI workflows: ..."
-```
-
-If the fork left both trees alone, the merge commit's workflows are `main`'s,
-so the run's job conclusions can be trusted. A failed API call throws before
-any success is posted, so the gate fails closed.
+The fork workflow compares the CI source trees with the merge base when requesting and reporting a run. It rejects changed trees and verifies the workflow path before reporting a result.
 
 ## How it was found
 
@@ -56,10 +38,8 @@ _not recorded_
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `tooling/xtask/crates/xtask_workflows/src/workflows/scripts/ci_gate.test.ts`
+`tooling/xtask/crates/xtask_workflows/src/workflows/scripts/ci_gate.test.ts` adds coverage for the fork CI source checks.
 
 ## Prior art
 
-_not recorded_
+None found.

@@ -8,7 +8,7 @@ paths:
   - "js/app/packages/app/component/mobile/MobileDrawer.tsx"
   - "js/app/packages/core/component/TopBar/ShareButton.tsx"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(mobile/share): dropdown scope and dismiss fix
@@ -21,11 +21,14 @@ _not recorded_
 
 ## Root cause
 
-_not recorded_
+The mobile share drawer lacked a local portal scope. Its share options used a modal
+dropdown and the drawer used its default outside-pointer behavior.
 
 ## Fix
 
-_not recorded_
+`js/app/packages/app/component/mobile/MobileDrawer.tsx` marks the drawer content as a
+portal scope. `js/app/packages/core/component/TopBar/ShareButton.tsx` uses pointer-down
+dismissal for the drawer and makes the share options dropdown nonmodal.
 
 ## How it was found
 
@@ -33,8 +36,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

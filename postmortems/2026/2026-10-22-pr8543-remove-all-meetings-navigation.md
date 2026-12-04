@@ -11,7 +11,7 @@ paths:
   - "apps/web/src/features/scheduling/views/public-booking-view.tsx"
   - "docs/agent-guide/calendar.md"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(booking-links): remove all meetings navigation
@@ -20,15 +20,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+An event's public booking picker included an All meetings action.
 
 ## Root cause
 
-_not recorded_
+`public-booking-view.tsx` supplied an event chooser callback, and `BookingPicker` rendered navigation when it was present.
 
 ## Fix
 
-_not recorded_
+Remove the All meetings control and its callback from `booking-picker.tsx`. Remove the corresponding chooser path from the public booking view.
 
 ## How it was found
 
@@ -36,8 +36,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

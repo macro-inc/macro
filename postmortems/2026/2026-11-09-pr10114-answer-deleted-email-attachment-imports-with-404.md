@@ -28,7 +28,7 @@ paths:
   - "services/email_service/src/pubsub/inbox_sync/operations/upsert_message/test.rs"
   - "services/email_service/src/util/upload_attachment.rs"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(documents): answer deleted email attachment imports with 404
@@ -37,42 +37,24 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Email attachment imports sometimes returned HTTP 500 from the internal document create route.
 
 ## Root cause
 
-cloud-storage-service raised target-group 5xx alerts on `POST /internal/documents`, the route the email worker uses to import attachments. Each 500 was `insert or update on table "document_email" violates foreign key constraint "document_email_email_attachment_id_fkey"`. Logs show 3–68 a day back to the start of log retention (early October), so this is not a recent regression.
-
-The attachment row was deleted between the worker claiming it and DSS linking it. Every sampled failing trace is an `upsert_message` for a Gmail draft (`is_draft`, `DRAFT` label). When a draft is saved again, Gmail gives it a new message id; inbox sync then deletes the old revision, and `email_attachments` and `document_email` cascade. A client that re-saves a draft every few seconds makes this frequent. In the alerting trace, the worker claimed 17 attachments of one draft and uploaded them one after another. The first uploads linked, then the revision was deleted, and the last four imports hit the foreign key within 300 ms.
-
-The worker already skipped the failure with no retry, and the DSS transaction rolled back, so no data was lost or orphaned. The deleted rows are not valid work: the newer revision brings its own attachment rows, which import and reuse the document by content SHA. The fix is to stop treating this expected outcome as a server error.
-
-Inserts commit before anything is claimed, because the claim query reads committed rows. That rules out a race with the attachment insert.
+A draft could be replaced while the attachment worker was importing its old attachment. The row was deleted before `link_document_email`, causing an attachment foreign-key violation.
 
 ## Fix
 
-```
-worker claims attachment ──► POST /internal/documents ──► link document_email
-                                                            │
-                         attachment row deleted meanwhile ──┤ FK violation
-                                                            ▼
-            before: 500, ERROR logs          after: rollback, 404 {code: EMAIL_ATTACHMENT_NOT_FOUND}
-                                                            ▼
-                         worker: AttachmentDeleted ─► skip at INFO, no retry, no claim to release
-```
+The document create paths map that specific violation to a coded 404. The storage client exposes a typed deleted-attachment error, and the email worker handles it as a vanished attachment.
 
 ## How it was found
 
-_not recorded_
+Target-group alerts and database errors exposed the failures. Sampled traces showed uploads for replaced drafts.
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `crates/documents/src/inbound/axum_router/tests.rs`
-- `crates/documents/src/outbound/pg_document_repo/tests.rs`
-- `crates/documents/src/outbound/pg_document_repo/tests/email_import_deleted.rs`
+`crates/documents/src/outbound/pg_document_repo/tests/email_import_deleted.rs` covers disappearing rows. `crates/document_storage_service_client/src/document/test.rs` and the inbox worker tests cover typed error handling.
 
 ## Prior art
 
-_not recorded_
+None found.

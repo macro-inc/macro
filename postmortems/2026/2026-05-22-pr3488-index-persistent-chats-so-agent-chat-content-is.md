@@ -10,7 +10,7 @@ paths:
   - "rust/cloud-storage/macro_db_client/src/chat/get.rs"
   - "rust/cloud-storage/macro_db_client/src/chat/get/test.rs"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(search): index persistent chats so agent chat content is searchable
@@ -19,15 +19,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+Agent chat messages were missing from content search.
 
 ## Root cause
 
-_not recorded_
+`get_chat_message_info` in `macro_db_client/src/chat/get.rs` filtered out persistent chats, and the cognition service created agent chats as persistent.
 
 ## Fix
 
-`get_chat_message_info` had `AND c."isPersistent" = false` in its WHERE clause, so search processing skipped every persistent chat — and DCS creates every agent chat with `is_persistent: true`. Result: agent chat content never made it into OpenSearch, so searches like "codebase brighter" returned nothing. Dropping the filter indexes both persistent and ephemeral chats; soft-delete handling is unchanged. Existing persistent chats still need a one-time backfill via the SPS `/internal/backfill/chats` endpoint to become searchable.
+`get_chat_message_info` removes the persistence condition from the message lookup. Search processing can now retrieve messages for both kinds of chats.
 
 ## How it was found
 
@@ -35,8 +35,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+`rust/cloud-storage/macro_db_client/src/chat/get/test.rs` adds `persistent_chat_messages_are_indexed_for_search` using persistent and ephemeral records from `rust/cloud-storage/macro_db_client/fixtures/chat_message_info.sql`.
 
 ## Prior art
 
-_not recorded_
+None found.

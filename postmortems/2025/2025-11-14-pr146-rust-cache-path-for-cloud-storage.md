@@ -7,7 +7,7 @@ crates: []
 paths:
   - ".github/actions/setup-rust/action.yml"
 severity: ci
-source: backfilled
+source: enriched
 ---
 
 # fix(ci): rust cache path for cloud-storage
@@ -16,15 +16,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+The Rust setup action used the wrong workspace directory for its cloud-storage cache.
 
 ## Root cause
 
-_not recorded_
+The `workspaces` input in `.github/actions/setup-rust/action.yml` still pointed to `cloud-storage`.
 
 ## Fix
 
-_not recorded_
+Set `workspaces` to `rust/cloud-storage`. The cache action now targets the nested Rust workspace.
 
 ## How it was found
 
@@ -32,8 +32,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.

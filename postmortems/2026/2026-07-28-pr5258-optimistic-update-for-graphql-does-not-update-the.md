@@ -9,7 +9,7 @@ paths:
   - "apps/web/src/lib/queries/properties/entity.test.tsx"
   - "apps/web/src/lib/queries/properties/entity.ts"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(property): optimistic update for graphql does not update the view
@@ -18,15 +18,19 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+A GraphQL property save could leave a task's group unchanged until the grouped view
+refreshed.
 
 ## Root cause
 
-_not recorded_
+Grouped task views still read TanStack Query state, while queued property writes applied
+optimism only to the GraphQL cache.
 
 ## Fix
 
-This is a temporary fix to allow optimistic updates to properties to propagate to the views in the case of task group by which is a bit complicated and still uses tanstack queries to build the view and so the tanstack cache still needs to be updated to reflect the new state.
+`apps/web/src/lib/queries/properties/entity.ts` mirrors property changes into the Soup
+query cache. It tracks active and queued saves so cache reconciliation waits for the
+applicable writes to settle.
 
 ## How it was found
 
@@ -34,10 +38,10 @@ _not recorded_
 
 ## Prevention
 
-Tests changed in the fix:
-
-- `apps/web/src/lib/queries/properties/entity.test.tsx`
+`apps/web/src/lib/queries/properties/entity.test.tsx` checks mirrored optimism, delayed
+reconciliation across multiple queued writes, early settlement while a later save is
+pending, and invalidation on permanent failure.
 
 ## Prior art
 
-_not recorded_
+None found.

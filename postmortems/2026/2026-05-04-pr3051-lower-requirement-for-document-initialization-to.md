@@ -7,7 +7,7 @@ crates: []
 paths:
   - "rust/sync-service/src/durable_object.rs"
 severity: user-facing
-source: backfilled
+source: enriched
 ---
 
 # fix(sync): lower requirement for document initialization to edit
@@ -16,15 +16,15 @@ source: backfilled
 
 ## Symptom
 
-_not recorded_
+A user with edit access could not initialize a document through sync.
 
 ## Root cause
 
-_not recorded_
+`DocumentSyncSession` checked for `AccessLevel::Owner` at initialization.
 
 ## Fix
 
-_not recorded_
+Check for `AccessLevel::Edit` in `rust/sync-service/src/durable_object.rs`. Editors now meet the initialization requirement.
 
 ## How it was found
 
@@ -32,8 +32,8 @@ _not recorded_
 
 ## Prevention
 
-_not recorded_
+No new regression test added.
 
 ## Prior art
 
-_not recorded_
+None found.
