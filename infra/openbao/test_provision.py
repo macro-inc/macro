@@ -12,6 +12,7 @@ import threading
 import unittest
 from urllib.error import URLError
 
+from openbao_provisioning import provision_team
 from provision import HOSTNAME, HostedOpenBao, parse_connect
 
 
@@ -202,6 +203,17 @@ class CreateOnly(unittest.TestCase):
         self.assertIn('"jwt_supported_algs" = [["RS256", "ES256"]]', policy)
         self.assertNotIn("sys/policies/acl/passwords-lifecycle", policy)
 
+    def test_missing_keys_or_unknown_algorithms_are_refused_before_any_request(self):
+        from openbao_provisioning import provision_team
+        key = "-----BEGIN PUBLIC KEY-----\nk\n"
+        for keys, algorithms in (([], ["ES256"]), ([key], []), ([key], ["HS256"])):
+            with self.subTest(keys=keys, algorithms=algorithms):
+                fake = FakeOpenBao()
+                with self.assertRaises(ValueError):
+                    provision_team(fake, "00000000-0000-0000-0000-000000000001", keys, "issuer", algorithms,
+                                   overwrite=True)
+                self.assertEqual(fake.writes, [])
+
 
 class RootBootstrap(unittest.TestCase):
     def test_provisioner_mount_trusts_the_algorithms_it_is_given(self):
@@ -219,10 +231,10 @@ class RootBootstrap(unittest.TestCase):
                 return {}
 
         key = "-----BEGIN PUBLIC KEY-----\nk\n-----END PUBLIC KEY-----\n"
-        self.assertTrue(bootstrap_root(Root(), [key], "issuer", ["RS256"], key, "issuer", ["RS256"]))
-        self.assertEqual(writes["auth/macro-provisioner/config"]["jwt_supported_algs"], ["RS256"])
+        self.assertTrue(bootstrap_root(Root(), [key], "issuer", ["ES256"], key, "issuer", ["ES256"]))
+        self.assertEqual(writes["auth/macro-provisioner/config"]["jwt_supported_algs"], ["ES256"])
         with self.assertRaises(ValueError):
-            bootstrap_root(Root(), [key], "issuer", ["RS256"], key, "issuer")
+            bootstrap_root(Root(), [key], "issuer", ["ES256"], key, "issuer")
 
 
 if __name__ == "__main__":
