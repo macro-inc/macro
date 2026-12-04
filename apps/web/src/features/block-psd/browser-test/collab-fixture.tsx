@@ -166,7 +166,7 @@ function Person(props: {
             fileName: () => 'Image',
             download: () => {},
             notifyError: (m) => setErrors((e) => [...e, m]),
-            notifyInfo: () => {},
+            notifyHint: () => {},
             canEdit: editable,
             save: async (bytes) => {
               props.server.store(bytes);

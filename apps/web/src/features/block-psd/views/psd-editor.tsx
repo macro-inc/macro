@@ -159,7 +159,7 @@ export function PsdEditor() {
     fileName: context.fileName,
     download: context.download,
     notifyError: context.notifyError,
-    notifyInfo: context.notifyInfo,
+    notifyHint: context.notifyHint,
     onDialogClosed: () => root.focus({ preventScroll: true }),
   });
   let root!: HTMLDivElement;

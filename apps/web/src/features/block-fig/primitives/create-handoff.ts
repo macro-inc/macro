@@ -45,7 +45,7 @@ export function createHandoff(options: {
   const exportSelection = async (settings?: ExportSetting[]) => {
     const selected = viewer.selected().map((s) => s.id);
     if (selected.length === 0) {
-      context.notifyInfo('Select a layer to export');
+      context.notifyHint('Select a layer to export');
       return;
     }
     try {

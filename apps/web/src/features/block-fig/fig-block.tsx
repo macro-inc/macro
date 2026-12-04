@@ -184,6 +184,7 @@ function FigHost(props: {
                     fireAndForget(downloadFile(blob, name), 'fig-viewer'),
                   notifyError: (message) => toast.failure(message),
                   notifyInfo: (message) => toast.success(message),
+                  notifyHint: (message) => toast.alert(message),
                   canEdit,
                   save: (bytes) => saveFigFile(props.documentId, bytes),
                   fileKey: props.documentId,
