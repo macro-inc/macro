@@ -18,10 +18,6 @@ use rdkafka::message::BorrowedMessage;
 use tokio_retry::{Retry, strategy::ExponentialBackoff};
 use tokio_util::sync::CancellationToken;
 use tracing::Instrument as _;
-use {
-    github_pull_requests_core::broker::GithubPullRequestMacroEvent,
-    github_pull_requests_core::broker::GithubPullRequestTopicEvent,
-};
 
 /// Consumer group owning the pull request offsets of session auto-archive.
 struct PullRequestArchiveConsumerGroup;

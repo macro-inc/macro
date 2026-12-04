@@ -424,8 +424,8 @@ pub async fn main() -> anyhow::Result<()> {
             section_settings: ::notification_core::section_settings::SectionNotificationSettingsService::new(
                 ::notification_outbound::section_settings::PgSectionNotificationSettingsRepository(db.clone()),
             ),
-            agent_session_settings: ::notification::domain::agent_session_settings::AgentSessionNotificationSettingsService::new(
-                ::notification::outbound::agent_session_settings::PgAgentSessionNotificationSettingsRepository(db.clone()),
+            agent_session_settings: ::notification_core::agent_session_settings::AgentSessionNotificationSettingsService::new(
+                ::notification_outbound::agent_session_settings::PgAgentSessionNotificationSettingsRepository(db.clone()),
                 agent_session_access,
             ),
             internal_api_key: config.internal_api_key.clone(),

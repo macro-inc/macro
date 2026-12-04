@@ -3,10 +3,6 @@ use std::marker::PhantomData;
 
 use async_graphql::{ID, Object, Union};
 use graphql_soup::{GraphqlSoupAgentSession, SoupEntityEdges};
-use {
-    agent_session_core::work_registration::WorkRegistration,
-    agent_session_core::work_registration::WorkRegistrationId,
-};
 
 /// A removed registration of an agent session as an account's work. Never
 /// returned. Remove after 2027-01-05.

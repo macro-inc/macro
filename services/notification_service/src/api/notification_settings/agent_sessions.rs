@@ -6,8 +6,8 @@ use axum::{
     http::StatusCode,
     response::{IntoResponse, Response},
 };
-use macro_authorization_core::{MacroAuthorizationExtractor, UserOrInternal};
-use model::response::ErrorResponse;
+use macro_authorization_inbound::{MacroAuthorizationExtractor, UserOrInternal};
+use shared_types::response::ErrorResponse;
 use notification_core::agent_session_settings::{
     AgentSessionNotificationKind, AgentSessionNotificationSettings, AgentSessionSettingsWriteError,
 };

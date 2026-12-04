@@ -99,7 +99,7 @@ async fn matching(
 
 #[sqlx::test(
     fixtures(
-        path = "../../../../../../../../macro_db_client/fixtures",
+        path = "../../../../../../../../../macro_db/macro_db_client/fixtures",
         scripts("mixed_items_expanded")
     ),
     migrator = "MACRO_DB_MIGRATIONS"
@@ -139,7 +139,7 @@ async fn a_whole_day_matches_its_own_day_in_every_zone(pool: PgPool) -> anyhow::
 
 #[sqlx::test(
     fixtures(
-        path = "../../../../../../../../macro_db_client/fixtures",
+        path = "../../../../../../../../../macro_db/macro_db_client/fixtures",
         scripts("mixed_items_expanded")
     ),
     migrator = "MACRO_DB_MIGRATIONS"
@@ -183,7 +183,7 @@ async fn only_whole_days_move_and_only_with_a_zone(pool: PgPool) -> anyhow::Resu
 
 #[sqlx::test(
     fixtures(
-        path = "../../../../../../../../macro_db_client/fixtures",
+        path = "../../../../../../../../../macro_db/macro_db_client/fixtures",
         scripts("mixed_items_expanded")
     ),
     migrator = "MACRO_DB_MIGRATIONS"
@@ -229,7 +229,7 @@ async fn a_whole_day_sorts_after_earlier_times_of_the_day_before(
 
 #[sqlx::test(
     fixtures(
-        path = "../../../../../../../../macro_db_client/fixtures",
+        path = "../../../../../../../../../macro_db/macro_db_client/fixtures",
         scripts("mixed_items_expanded")
     ),
     migrator = "MACRO_DB_MIGRATIONS"
@@ -342,7 +342,7 @@ fn without_a_zone_the_date_expression_is_unchanged() {
 
 #[sqlx::test(
     fixtures(
-        path = "../../../../../../../../macro_db_client/fixtures",
+        path = "../../../../../../../../../macro_db/macro_db_client/fixtures",
         scripts("mixed_items_expanded")
     ),
     migrator = "MACRO_DB_MIGRATIONS"
