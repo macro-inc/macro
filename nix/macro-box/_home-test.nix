@@ -37,7 +37,7 @@ let
       pkgs = homeManager.inputs.nixpkgs.legacyPackages.${pkgs.stdenv.hostPlatform.system};
       modules = [
         "${base}"
-        (homeWith packages)
+        "${homeWith packages}"
       ];
     }).activationPackage;
   first = [ "hello" ];
