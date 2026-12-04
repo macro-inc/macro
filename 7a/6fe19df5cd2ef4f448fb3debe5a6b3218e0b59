@@ -1,0 +1,21 @@
+apps/web/src/features/agent-permissions/AGENTS.md
+  s_b00f9a45b1b057::t_75b83753e0b576 1-27
+apps/web/src/features/agent-permissions/CLAUDE.md
+  s_b00f9a45b1b057::t_e34c55c5383940 1
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "7a6fe19df5cd2ef4f448fb3debe5a6b3218e0b59",
+  "prompts": {},
+  "sessions": {
+    "s_b00f9a45b1b057": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "4c0d9937-5832-4fbe-940a-bb4ef36c37e2",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    }
+  }
+}
