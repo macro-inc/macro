@@ -33,8 +33,8 @@ test.describe('the mail list around Done and Undo', () => {
 
   // Class web-list-unstable-after-done: when this fails, marking a row done
   // moved the cursor somewhere other than the row that took its place (or
-  // dropped it), reordered the other rows, Undo put the row elsewhere, or
-  // next stopped stepping from the opened row.
+  // dropped it), reordered the other rows, Undo put the row elsewhere or
+  // left the cursor off it, or next stopped stepping from the opened row.
   test('Done hands the cursor to the row that takes the place, Undo puts the row back', async ({
     page,
     mailbox,
@@ -60,15 +60,14 @@ test.describe('the mail list around Done and Undo', () => {
     await expect.poll(() => archivedAtProvider(mailbox)).toBe(1);
     confirmed('F-071');
 
-    // Undo puts the row back where it was; the cursor stays where Done left it.
+    // Undo puts the row back where it was, and the cursor back on it.
     await page.keyboard.press('z');
     did('AL-009');
     await expect.poll(() => rowIds(page)).toEqual(rows);
     saw('STL-955');
+    await expect.poll(() => focusedRowId(page)).toBe(rows[2]);
     await expect.poll(() => archivedAtProvider(mailbox)).toBe(0);
     confirmed('F-044');
-    await page.keyboard.press('k');
-    await expect.poll(() => focusedRowId(page)).toBe(rows[2]);
 
     await page.keyboard.press('e');
     await expect.poll(() => rowIds(page)).toEqual(without);
