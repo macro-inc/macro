@@ -57,6 +57,8 @@ vi.mock('@core/context/user', () => ({
 }));
 vi.mock('@core/user', () => ({
   emailToId: (email: string) => `macro|${email}`,
+  getShownEmailFor: (id: string | undefined, email?: string) =>
+    id?.startsWith('macro|') ? id.slice('macro|'.length) : email || undefined,
   useAugmentUserWithDmActivity: () => (user: unknown) => user,
 }));
 vi.mock('@core/user/util', () => ({

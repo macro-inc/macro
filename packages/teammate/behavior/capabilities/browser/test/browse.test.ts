@@ -429,3 +429,18 @@ test("Google's other hosts and pages, and other sites' search, still open", () =
   ])
     expect(searchEnginePage(url)).toBe(false);
 });
+
+test("a step's span says which network the browser runs on, when the image says", async () => {
+  const { session } = fakeSession();
+  const { spans, trace } = recording();
+  await step(
+    { ...ports(session, trace), exit: async () => 'residential' },
+    { kind: 'open', url: 'https://example.com/' }
+  );
+  await step(
+    { ...ports(session, trace), exit: async () => undefined },
+    { kind: 'open', url: 'https://example.com/' }
+  );
+  expect(spans[0]?.fields['browser.exit']).toBe('residential');
+  expect(spans[1]?.fields).not.toHaveProperty('browser.exit');
+});

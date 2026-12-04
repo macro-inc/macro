@@ -10,7 +10,11 @@ import type {
 import { EmailThreadMention } from '../../email-thread-mention';
 import { createEmailPolicySource } from '../../queries/email-policy';
 import { createEmailPrivacySource } from '../../queries/email-privacy';
-import { connectPolicyMailbox, policyClient } from './policy-adapter';
+import {
+  connectPolicyMailbox,
+  policyClient,
+  stopPolicy,
+} from './policy-adapter';
 import { removalSource } from './removal-adapter';
 
 // Rich mentions import the same optional capabilities as other app references.
@@ -90,6 +94,7 @@ function apply(change: EmailPrivacyChange): EmailPrivacy {
   setLastChange(JSON.stringify(change));
   if (change.action === 'set_consent') {
     setState((s) => ({ ...s, enabled: change.enabled }));
+    if (!change.enabled) stopPolicy();
   } else if (change.action === 'set_thread_exclusion') {
     setThreads((threads) =>
       change.excluded

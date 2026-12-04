@@ -25,6 +25,7 @@ import { buildEntityData } from '@entity';
 import { useThreadQuery } from '@queries/email/thread';
 import { representativeThreadMessage } from '@queries/email/thread-subject';
 import { createEffect, createMemo, type JSX, onCleanup, Show } from 'solid-js';
+import { threadBackStepsThroughHistory } from '../core/thread-back';
 import { emailDetailSearch } from '../email-route';
 import { useEmailView } from '../email-view-context';
 import { useEmailReaderPane } from '../reader-pane';
@@ -134,6 +135,13 @@ export function EmailDetailView(props: {
   });
   const listNavigation = useEmailDetailListNavigation(threadId);
   const hotkeyScope = () => keyScope;
+  const back = () => {
+    if (threadBackStepsThroughHistory(panel.handle.previousContent())) {
+      panel.handle.goBack();
+      return;
+    }
+    closeThread();
+  };
   // The rendered thread's own Escape step, while it is on screen.
   let cancelThread: (() => boolean) | undefined;
   // Registered here rather than with the thread's keys so Escape still goes
@@ -146,7 +154,7 @@ export function EmailDetailView(props: {
     // this thread was opened from.
     keyDownHandler: () => {
       if (cancelThread?.()) return true;
-      (pane?.focusList ?? closeThread)();
+      (pane?.focusList ?? back)();
       return true;
     },
     hotkeyToken: TOKENS.email.cancelReply,
@@ -218,6 +226,7 @@ export function EmailDetailView(props: {
             listNavigation={listNavigation}
             inReadingPane={!!pane}
             hotkeyScope={keyScope}
+            onBack={back}
             onClose={closeThread}
             onTrashed={closeTrashed}
             onTrashUndone={returnToRow}

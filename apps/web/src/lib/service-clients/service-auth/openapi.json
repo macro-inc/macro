@@ -12188,9 +12188,17 @@
             "type": "string",
             "description": "Sender address."
           },
+          "htmlBody": {
+            "type": ["string", "null"],
+            "description": "HTML body, sanitized, when the provider has one. Untrusted HTML:\nrender it only through the email renderer with remote images blocked."
+          },
           "id": {
             "type": "string",
             "description": "The provider's id."
+          },
+          "replylessHtmlBody": {
+            "type": ["string", "null"],
+            "description": "[`Self::html_body`] without the quoted thread, so the renderer can\nfold it. Untrusted HTML, like `html_body`."
           },
           "subject": {
             "type": "string",
@@ -12916,6 +12924,10 @@
         "type": "object",
         "required": ["id"],
         "properties": {
+          "email": {
+            "type": ["string", "null"],
+            "description": "The address to show and copy for this account. A person's is the\nemail their id carries; an agent teammate's is its mailbox address,\nand it has none until its mailbox is made. Never an address under\n`.invalid`, the placeholder an agent teammate's account is made with."
+          },
           "first_name": {
             "type": ["string", "null"]
           },

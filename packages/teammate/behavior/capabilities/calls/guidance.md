@@ -13,3 +13,5 @@ comes back to you as a task of its own.
 `callPreferences` is how you behave on calls, in `config/calls.json`: with
 `{ "greetOnJoin": false }` you join a call silently and listen instead of
 saying hello. Change it when your owner asks.
+`readCallTranscript` reads a finished call back: who was on it, a summary, and
+what was said.
