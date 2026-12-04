@@ -1,4 +1,13 @@
-import { expect, test } from '@playwright/test';
+import { expect, type Page, test } from '@playwright/test';
+
+/**
+ * Pressing a card has the board compare its layout on the next frame, to
+ * animate cards a drag moved. Text grown before that frame is animated as a
+ * move, and the board's keep-in-view scroll measures the edited field
+ * mid-flight and stops 8 px short. No person changes the text size that fast.
+ */
+const afterPressFrame = (page: Page) =>
+  page.evaluate(() => new Promise((resolve) => requestAnimationFrame(resolve)));
 
 test.beforeEach(async ({ page }) => {
   await page.routeWebSocket('**', (socket) => socket.close());
@@ -201,6 +210,7 @@ test('keeps a card being edited in view when the text size grows', async ({
   await card.getByRole('button', { name: /^Next step:/ }).click();
   const editor = card.getByRole('textbox', { name: 'Edit Next step' });
   await editor.fill('Unsaved next step');
+  await afterPressFrame(page);
   await cdp.send('Page.setFontSizes', { fontSizes: { standard: 32 } });
   await expect
     .poll(() =>
@@ -234,6 +244,7 @@ test('keeps a card being edited when the pane narrows as the text grows', async 
   await card.getByRole('button', { name: /^Next step:/ }).click();
   const editor = card.getByRole('textbox', { name: 'Edit Next step' });
   await editor.fill('Unsaved next step');
+  await afterPressFrame(page);
   // Both in one layout, as when a split opens beside the board.
   await page.evaluate(() => {
     document.body.style.width = '1280px';
