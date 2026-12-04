@@ -8,14 +8,7 @@
 
 import type { DeckOutline, TextLayoutInfo } from '@core/pptx-engine/types';
 import { fireAndForget } from '@core/util/fireAndForget';
-import {
-  createEffect,
-  createMemo,
-  createResource,
-  on,
-  onCleanup,
-  Show,
-} from 'solid-js';
+import { createEffect, createMemo, on, onCleanup, Show } from 'solid-js';
 import type { PresentationEngine } from '../context/pptx-editor-context';
 import {
   effectFrames,
@@ -31,6 +24,7 @@ import {
 } from '../core/animation-timeline';
 import type { Rect } from '../core/selection';
 import { transitionFrames } from '../core/transitions';
+import { createSettledResource } from '../primitives/create-settled-resource';
 import type { ShowScreen } from '../primitives/create-show';
 import {
   closeMorph,
@@ -352,8 +346,10 @@ export function ShowCanvas(props: {
     return { index, prepared, pieces, step: 0, running: [], token: 0 };
   };
 
-  // A string key: steps must not re-render (and re-mount) the slide.
-  const [shown] = createResource(
+  // A string key: steps must not re-render (and re-mount) the slide. Read
+  // without suspending: a resize (entering full screen) or a slide change
+  // must never detach the show from the document.
+  const [settled] = createSettledResource(
     () => `${props.index}:${pixelWidth()}:${layered()}`,
     async (key) => {
       const [i, width, layers] = key
@@ -370,8 +366,11 @@ export function ShowCanvas(props: {
         morph,
       ]);
       return { i, prepared, morph: scene && { from, scene } };
-    }
+    },
+    'pptx-slideshow'
   );
+  // Only a new load draws; a reload in progress keeps the slide on screen.
+  const shown = createMemo(settled);
 
   // Drawing to canvases and starting animations syncs external systems.
   createEffect(
