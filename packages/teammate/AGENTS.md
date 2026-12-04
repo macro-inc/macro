@@ -68,7 +68,8 @@ in `packages/sdk`:
   hear a few as inline audio in a channel, `setVoice`) through
   `macro.me.updateAgentProfile` (`PATCH /team_agents/me`). `setVoice`
   resolves once Macro has committed `config/voice.json` to the repository's
-  main, which the next call reads at join.
+  main, which the next call reads at join; on a call, `change_voice` leaves
+  and rejoins at once to speak with it (`calls/DESIGN.md`).
 
 - `capabilities/<area>/index.ts` re-exports `behavior/capabilities/<area>`:
   the path models guess for a capability (`@macro-inc/teammate/capabilities/chat`),

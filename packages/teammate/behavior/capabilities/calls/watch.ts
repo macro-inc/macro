@@ -34,7 +34,7 @@ import {
   joinCapability,
   placePrefix,
 } from './config.ts';
-import { JoinInput } from './join.ts';
+import { JoinInput, rejoinExit } from './join.ts';
 import { type CallApi, refusalOfExit } from './macro.ts';
 import type { Asks, NewAskRow, NewPlaceRow, Placed } from './types.ts';
 
@@ -54,12 +54,17 @@ export const streamRefreshMs = 60_000;
 export type LeaveSignal = 'SIGUSR2' | 'SIGTERM' | 'SIGKILL';
 
 /** The input of the join the arbiter wants. */
-export const joinInput = (join: Join, how: Insist): JoinInput => ({
+export const joinInput = (
+  join: Join,
+  how: Insist,
+  rejoined = false
+): JoinInput => ({
   kind: join.args[0],
   id: join.args[1],
   callId: join.callId,
   ...how,
   ...(join.uninvited === true ? { uninvited: join.why } : {}),
+  ...(rejoined ? { rejoined: true } : {}),
 });
 
 /** Give a join started by hand (no call id) its call id, if the world knows it. */
@@ -433,7 +438,9 @@ const startJoin = async (
     why: join.why,
     ...(before.failures > 0 ? { retry: before.failures } : {}),
   });
-  const started = await ports.start(joinInput(join, insist(join, before)));
+  const started = await ports.start(
+    joinInput(join, insist(join, before), before.rejoin === true)
+  );
   running.set(join.callId, { pid: started.pid, args: join.args });
   void started.exited
     .then(async (code) => {
@@ -441,8 +448,11 @@ const startJoin = async (
       const exited = clock.now();
       const tried = tries.get(join.callId) ?? { failures: 0 };
       const refused = refusalOfExit(code);
+      // It left to come straight back (a new voice): due again at once.
+      const rejoin = code === rejoinExit;
       tries.set(join.callId, {
         ...tried,
+        rejoin,
         lastExit: exited,
         refusal: refused,
         refusals:
@@ -453,7 +463,7 @@ const startJoin = async (
               : 1,
         delayUntil:
           refused === 'rate_limited' ? after(exited, rateLimitedMs) : undefined,
-        failures: code === 0 ? 0 : tried.failures + 1,
+        failures: code === 0 || rejoin ? 0 : tried.failures + 1,
       });
       await log({ left: join.callId, exit: code });
       // A placed call whose join ended cleanly is over, whatever its own rows say.

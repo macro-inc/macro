@@ -74,7 +74,12 @@ import {
 } from './capabilities/people/context.ts';
 import { peopleCapabilities } from './capabilities/people/index.ts';
 import { profileContext } from './capabilities/profile/context.ts';
-import { profileCapabilities } from './capabilities/profile/index.ts';
+import {
+  listVoices,
+  profileCapabilities,
+  sendVoiceSamples,
+  setVoice,
+} from './capabilities/profile/index.ts';
 import { screenContext } from './capabilities/screen/context.ts';
 import { secretsContext } from './capabilities/secrets/context.ts';
 import {
@@ -271,6 +276,9 @@ export const assistant = (
   });
   const people = peopleContext(base, chat.decorations, side);
   const workLog = workLogContext(base, later.decorations.jobs);
+  // The agent's own face, name, role and voice in Macro.
+  const profile = profileContext(base);
+  const ownProfile = { trace: base.trace, ...profile.decorations };
   const calls = callsContext(base, {
     workNote: (row) => logWork({ workLog: workLog.decorations.workLog }, row),
     chat: chat.decorations.chat,
@@ -292,6 +300,11 @@ export const assistant = (
             reason: { by: 'call', note: who },
           })
         ).status,
+    },
+    voices: {
+      list: () => listVoices(ownProfile),
+      set: (voice) => setVoice(ownProfile, { voice }),
+      samples: (input) => sendVoiceSamples(ownProfile, input),
     },
   });
   const callsEvents = callsSources({ ...base, ...calls.decorations });
@@ -318,8 +331,6 @@ export const assistant = (
   // A skill's steps go through the areas above: the browser, the vault,
   // the mailbox, and the human-check solver.
   const self = selfContext(base);
-  // The agent's own face, name, role and voice in Macro.
-  const profile = profileContext(base);
   const skills = skillsContext(base, {
     browser: browser.decorations.browser,
     secrets: { ...base, ...secrets.decorations },
