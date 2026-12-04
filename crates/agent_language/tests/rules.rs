@@ -237,3 +237,45 @@ fn every_rule_and_every_analyzer_code_has_a_case() {
         assert!(RULES.contains(&case.rule), "{} is not a rule", case.rule);
     }
 }
+
+#[test]
+fn every_rule_case_file_marks_its_rules_and_every_analyzer_code_has_a_snapshot() {
+    let sources = [
+        include_str!("rules/bindings.rs"),
+        include_str!("rules/literals.rs"),
+        include_str!("rules/members.rs"),
+        include_str!("rules/calls.rs"),
+        include_str!("rules/functions.rs"),
+        include_str!("rules/statements.rs"),
+    ]
+    .concat();
+
+    for rule in RULES {
+        assert!(
+            sources.contains(&format!("// rule: {rule}\n")),
+            "{rule} has no `// rule:` marker"
+        );
+    }
+
+    let dir = concat!(env!("CARGO_MANIFEST_DIR"), "/tests/snapshots");
+    let mut snapshots = String::new();
+    for entry in std::fs::read_dir(dir).unwrap() {
+        snapshots.push_str(&std::fs::read_to_string(entry.unwrap().path()).unwrap());
+    }
+    for code in ANALYZER_CODES {
+        assert!(
+            snapshots.contains(&format!("error[{code}]")),
+            "{code} has no snapshot"
+        );
+    }
+}
+
+#[test]
+fn every_code_is_reported_by_the_parser_or_the_analyzer() {
+    for code in ErrorCode::ALL {
+        assert!(
+            ErrorCode::PARSER.contains(code) || ANALYZER_CODES.contains(code),
+            "{code} is reported by neither"
+        );
+    }
+}

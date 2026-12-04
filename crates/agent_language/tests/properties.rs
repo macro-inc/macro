@@ -61,10 +61,10 @@ fn walk_program(table: &Value, choices: &[(usize, usize)]) -> String {
 
         if let Some(prop) = entry.get("prop") {
             lines.push(format!("  const {variable} = {name}.{member};"));
-            if let Some(next) = object_receivers(&prop["kind"]) {
-                if prop["kind"].get("promise").is_none() {
-                    held.push((variable, next));
-                }
+            if let Some(next) = object_receivers(&prop["kind"])
+                && prop["kind"].get("promise").is_none()
+            {
+                held.push((variable, next));
             }
         } else if let Some(call) = entry.get("call") {
             let returns = &call["returns"];
@@ -105,7 +105,7 @@ proptest! {
 
     #[test]
     fn analysis_is_deterministic(walk in walk()) {
-        let table = load(&walk.table.json);
+        let table = KindTable::from_json(&walk.table.text()).unwrap();
         let first = analyze(&walk.src, &table);
         let second = analyze(&walk.src, &load(&walk.table.json));
         prop_assert_eq!(first, second);

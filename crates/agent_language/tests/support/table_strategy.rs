@@ -20,13 +20,11 @@ const HIDDEN_ONLY: [&str; 4] = ["then", "toString", "client", "_client"];
 
 const SHAPES: usize = 3;
 
-/// A generated table: its JSON text and the receivers it defines.
+/// A generated table in the JSON format of section 5.1.
 #[derive(Clone, Debug)]
 pub struct GeneratedTable {
     /// The table in the format of section 5.1.
     pub json: Value,
-    /// Every receiver name, `macro` first.
-    pub receivers: Vec<String>,
 }
 
 impl GeneratedTable {
@@ -175,6 +173,6 @@ pub fn generated_table() -> impl Strategy<Value = GeneratedTable> {
                 "errorFields": ["status", "data"],
             });
 
-            GeneratedTable { json, receivers }
+            GeneratedTable { json }
         })
 }
