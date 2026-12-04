@@ -25,8 +25,9 @@ export function dropDeletedSearchResults(patches: readonly SoupPatch[]): void {
   for (const patch of patches) {
     if (patch.__typename !== 'GraphqlCacheDeletion') continue;
     const key = `${patch.graphqlTypeName}:${patch.entityId}`;
-    // A busy cache hands on a Trash's deletion that reached the socket before
-    // its Undo after the Undo put the thread back in the searches. One that
+    // While a restore holds a thread, a deletion that reached the socket
+    // before the restore began can still come out of a slow cache's queue,
+    // after the thread was put back in the searches. With the cache, one that
     // arrived during the restore was checked against the primary first.
     if (restored.has(key) && !emailDeletionConfirmedAfterRestore(patch))
       continue;

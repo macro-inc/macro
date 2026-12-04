@@ -199,7 +199,9 @@ from searches still loading (`searchEntityRestorePoint`). While a restore holds 
 thread (`restoredEmailKeys`), a deletion of it leaves the searches alone: one
 that reached the socket before the Undo can be processed after it. A deletion
 the restore deletion exchange passed on after reading the thread again still
-drops it (`emailDeletionConfirmedAfterRestore`). Each search page records
+drops it (`emailDeletionConfirmedAfterRestore`). Sessions without the local cache
+have no such exchange, so there a held thread keeps its rows until the hold
+ends. Each search page records
 the cache's read state of its threads as it arrives (`readStatesAtFetch`); a
 thread whose cached state changes after that, as opening it or marking it
 unread changes it, shows the cache's state in every search, read again when the

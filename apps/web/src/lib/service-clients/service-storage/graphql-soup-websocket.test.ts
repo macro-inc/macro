@@ -1,6 +1,17 @@
 import { err, ok } from 'neverthrow';
 import { afterEach, describe, expect, it, onTestFinished, vi } from 'vitest';
-import { make, type Source, subscribe } from 'wonka';
+import {
+  filter,
+  make,
+  makeSubject,
+  map,
+  merge,
+  mergeMap,
+  pipe,
+  type Source,
+  share,
+  subscribe,
+} from 'wonka';
 
 const telemetryError = vi.hoisted(() => vi.fn());
 /** Each span the code under test ran, by name, with the attributes it set. */
@@ -78,11 +89,17 @@ import {
   type InfiniteData,
   InfiniteQueryObserver,
 } from '@tanstack/solid-query';
+import { createClient, type Exchange, makeResult } from '@urql/core';
 import { registerActivityRevalidator } from '../../queries/activity/push-registry';
 import { channelNotificationRefresh } from '../../queries/channel/notification-refresh';
 import { queryClient } from '../../queries/client';
+import {
+  emailFolderWrite,
+  holdEmailRestore,
+} from '../../queries/email/trash-visibility';
 import { registerActiveGraphqlSoupQuery } from '../../queries/soup/graphql/active-queries';
 import { soupKeys } from '../../queries/soup/keys';
+import { createEmailRestoreDeletionExchange } from './email-restore-deletions';
 import {
   ActivityUpdatesDocument,
   NotificationUpdatesDocument,
@@ -481,6 +498,120 @@ describe('GraphQL Soup subscription lifecycle', () => {
     ]);
 
     lifecycle.dispose();
+  });
+
+  describe('a thread a restore brings back to Mail', () => {
+    const threadDeletion = (threadId: string) => ({
+      __typename: 'GraphqlCacheDeletion',
+      graphqlTypeName: 'GraphqlSoupEmailThread',
+      entityId: threadId,
+    });
+    const searchKey = soupKeys.search({
+      params: { page_size: 20 },
+      body: { query: 'invoice', match_type: 'partial' },
+    }).queryKey;
+    const searchedThreads = () =>
+      queryClient
+        .getQueryData<SearchCache>(searchKey)
+        ?.pages.flatMap((page) =>
+          page.results.flatMap((result) =>
+            result.type === 'email' ? [result.thread_id] : []
+          )
+        );
+    /** Mail's search lists 'one' and 'two'; Undo restores 'one'. */
+    function searchWithRestore() {
+      queryClient.setQueryData<SearchCache>(searchKey, {
+        pages: [
+          {
+            results: ['one', 'two'].map(
+              (id) =>
+                ({
+                  type: 'email',
+                  id,
+                  thread_id: id,
+                }) as UnifiedSearchResponseItem
+            ),
+          },
+        ],
+        pageParams: [null],
+      });
+      const restore = holdEmailRestore(emailFolderWrite(), ['one']);
+      onTestFinished(restore.release);
+      return restore;
+    }
+    function connect(soupUpdates: Source<unknown>) {
+      const client = {
+        query: vi.fn(),
+        subscription: vi.fn((document) =>
+          document === SoupUpdatesDocument
+            ? soupUpdates
+            : resultSource(() => ({ unsubscribe: vi.fn() }))
+        ),
+      };
+      const lifecycle = createGraphqlSoupSubscriptionsLifecycle();
+      lifecycle.replace(
+        client as never,
+        { disabled: false, onCacheGenerationChanged: () => () => {} } as never
+      );
+      onTestFinished(lifecycle.dispose);
+    }
+
+    // A slow cache hands on the Trash's deletion, which reached the socket
+    // before the Undo, after the Undo put the thread back in the searches.
+    it("keeps it in cached search results when its Trash's deletion lands after the restore began", () => {
+      const restore = searchWithRestore();
+      const frames = makeSubject<unknown>();
+      connect(frames.source);
+
+      frames.next({
+        data: { soupUpdates: [threadDeletion('one'), threadDeletion('two')] },
+      });
+      expect(searchedThreads()).toEqual(['one']);
+
+      restore.release();
+      frames.next({ data: { soupUpdates: [threadDeletion('one')] } });
+      expect(searchedThreads()).toEqual([]);
+    });
+
+    it('drops it when its deletion arrives during the restore and the primary no longer has it', async () => {
+      const restore = searchWithRestore();
+      const frames = makeSubject<{ data: { soupUpdates: unknown[] } }>();
+      const transport: Exchange = () => (operations$) => {
+        const operations = pipe(operations$, share);
+        return merge([
+          pipe(
+            operations,
+            filter((operation) => operation.kind === 'query'),
+            map((operation) =>
+              makeResult(operation, {
+                data: { user: { id: 'user', soupEntity: null } },
+              })
+            )
+          ),
+          pipe(
+            operations,
+            filter((operation) => operation.kind === 'subscription'),
+            mergeMap((operation) =>
+              pipe(
+                frames.source,
+                map((payload) => makeResult(operation, payload))
+              )
+            )
+          ),
+        ]);
+      };
+      const restoreExchangeClient = createClient({
+        url: 'http://localhost/graphql',
+        exchanges: [createEmailRestoreDeletionExchange(), transport],
+      });
+      connect(restoreExchangeClient.subscription(SoupUpdatesDocument, {}));
+
+      frames.next({ data: { soupUpdates: [threadDeletion('one')] } });
+      expect(searchedThreads()).toEqual(['one', 'two']);
+
+      restore.settle(['one']);
+      await vi.waitFor(() => expect(searchedThreads()).toEqual(['two']));
+    });
   });
 
   it('leaves a search with nothing to remove untouched, invalidation included', () => {
