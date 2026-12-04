@@ -740,8 +740,8 @@ Existing settings URLs remain valid; `connections` still opens Integrations,
 `Usage` appears directly above Billing, including for Free accounts. The
 usage-limit dialog's
 **Monthly limit** meter displays a percentage using the backend's current-period
-usage and allowance. The info button explains AI agent chat and AI document
-editing. **Usage Credits** shows the dollar balance and `Add more`, which opens
+usage and allowance. Clicking the info button explains AI agent chat and AI document
+editing; hovering it shows no tooltip. **Usage Credits** shows the dollar balance and `Add more`, which opens
 **Need more usage?** with `$25` / `$50` / `$100` / `Other`. **Buy $25 in
 credits** charges the card on file right away (no Stripe Checkout redirect),
 shows an `Added $25 in credits.` toast, and reports a declined card inline;

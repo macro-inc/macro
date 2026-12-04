@@ -21,7 +21,8 @@ Components, styling, and interaction conventions.
   Discussion, SplitFileMenu, CollapsibleMessage, etc.
 - **FE-24** Truncated/collapsed controls get a tooltip (matching the app's
   tooltip pattern) so the lost label stays discoverable. Use shared tooltips or
-  popovers instead of native `title`; give each target one hint surface.
+  popovers instead of native `title`; give each target one hint surface and
+  omit tooltips that only repeat a fully visible label.
 - **FE-25** Semantic color tokens, not raw Tailwind palette classes — the
   default palette is disabled via `--color-*: initial` in
   `apps/web/src/index.css`, so classes like `text-red-500` silently render
