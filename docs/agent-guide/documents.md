@@ -2730,7 +2730,8 @@ view on its own). A project you cannot read shows **No Access**. Pasting
 link to a comment in the project's discussion keeps it as `comment_id`: the
 mention reads **Comment** and opens the project's Overview at that comment, as
 a notification does. Shift-click opens it in a new split, and a project already
-open in a split moves to the comment there.
+open in a split moves to the comment there. Its hover card opens the project at
+the comment too, and its Copy link copies the comment's own link.
 
 The mention is stored as
 `<m-document-mention>{"documentId":"<initiative id>","blockName":"initiative",…}</m-document-mention>`

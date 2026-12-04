@@ -1,4 +1,5 @@
 import { CALENDAR_PREFERENCES_KEY } from '@app/features/calendar/calendar-preferences';
+import { projectCommentUrl } from '@app/features/projects/project-content';
 import {
   createMemoryPaneStore,
   createRoutesManifest,
@@ -6,6 +7,7 @@ import {
   createSplitRouter,
   decodePane,
   parseLocation,
+  type SplitLocation,
   type SplitRoutes,
 } from '@app/lib/split-router';
 import { createFakeSolidRouter } from '@app/lib/split-router/tests/fake-solid-router';
@@ -225,7 +227,7 @@ describe('legacy link mentions', () => {
     });
   });
 
-  it('opens a shared project link in Tasks', () => {
+  function redirectOf(location: SplitLocation) {
     const middleware = createAppSplitRouterMiddleware({
       isTouchDevice: () => false,
     });
@@ -233,10 +235,7 @@ describe('legacy link mentions', () => {
       const result = handler({
         routes,
         from: undefined,
-        to: {
-          id: 'entry',
-          location: { route: decodePane(routes, ['initiative', projectId])! },
-        },
+        to: { id: 'entry', location },
         path: '',
         cause: 'navigate',
         signal: new AbortController().signal,
@@ -248,9 +247,47 @@ describe('legacy link mentions', () => {
     });
     const redirect = results.find((result) => result !== undefined);
     if (redirect?.type !== 'redirect') throw new Error('Expected a redirect');
-    expect(new URL(redirect.to, window.location.origin).pathname).toBe(
-      `/tasks/projects/${projectId}/overview`
+    return new URL(redirect.to, window.location.origin);
+  }
+
+  it('opens a shared project link in Tasks', () => {
+    const url = redirectOf({
+      route: decodePane(routes, ['initiative', projectId])!,
+    });
+    expect(url.pathname).toBe(`/tasks/projects/${projectId}/overview`);
+  });
+
+  it('opens a project mention at the comment it names in Tasks', () => {
+    const url = redirectOf(
+      resolveContentLocation(routes, {
+        type: 'initiative',
+        id: projectId,
+        params: { comment_id: commentId },
+      })
     );
+    expect(url.pathname).toBe(`/tasks/projects/${projectId}/overview`);
+    expect(Object.fromEntries(url.searchParams)).toEqual({
+      's0.project.discussionId': commentId,
+      's0.tasks.tab': 'projects',
+    });
+  });
+
+  it('pastes the link a project comment mention copies as that mention', () => {
+    expect(resolveMention(projectCommentUrl(projectId, commentId))).toEqual({
+      id: projectId,
+      block: 'initiative',
+      params: { comment_id: commentId },
+    });
+  });
+
+  it('pastes a project link naming no message as the project', () => {
+    expect(
+      resolveMention(
+        appUrl(
+          `/tasks/projects/${projectId}/overview?s0.project.discussionId=not-a-message`
+        )
+      )
+    ).toEqual({ id: projectId, block: 'initiative', params: {} });
   });
 
   it('pastes a legacy block pane as a mention of its block', () => {
@@ -456,6 +493,15 @@ describe('resolveContentLocation', () => {
       });
     }
   );
+
+  it('keeps the Discussion message a project opens at', () => {
+    const location = resolveContentLocation(routes, {
+      type: 'initiative',
+      id: '01a15f1b-5b91-7aa3-885d-7d31fcc5a776',
+      params: { comment_id: 'message' },
+    });
+    expect(location.search).toEqual({ project: { discussionId: ['message'] } });
+  });
 
   it('adds no message to a record opened without one', () => {
     expect(

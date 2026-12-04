@@ -749,8 +749,9 @@ function projectReference(
   discussionId: string | undefined
 ): SplitReference | undefined {
   const reference = uuidRouteReference(projectId, 'initiative');
-  if (!reference || !discussionId) return reference;
-  return { ...reference, params: { [COMMENT_LINK_PARAM]: discussionId } };
+  const commentId = z.guid().safeParse(discussionId).data;
+  if (!reference || !commentId) return reference;
+  return { ...reference, params: { [COMMENT_LINK_PARAM]: commentId } };
 }
 
 export const projectDetailRoute = defineRoute({

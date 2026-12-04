@@ -16,6 +16,7 @@ import { calendarMentionOpen } from '@app/features/calendar-view/mention-open-ta
 import { openCalendarEventSplit } from '@app/features/calendar-view/open-calendar-event';
 import { CALENDAR_VIEW_ID } from '@app/features/calendar-view/types';
 import { openChatWithAgent } from '@app/features/chat/ChatWithAgentButton';
+import { projectCommentUrl } from '@app/features/projects/project-content';
 import { globalSplitManager } from '@app/signal/splitLayout';
 import { URL_PARAMS as URL_PARAMS_CANVAS } from '@block-canvas/constants';
 import { URL_PARAMS as CHANNEL_PARAMS } from '@block-channel/constants';
@@ -761,6 +762,13 @@ export function DocumentPreviewContent(props: DocumentPreviewContentProps) {
   const documentLink = () => {
     const mentionTarget = calendarMentionTarget();
     if (mentionTarget) return calendarEventDeepLink(mentionTarget);
+    const projectComment =
+      targetBlockType() === 'initiative'
+        ? props.documentInfo.params?.[COMMENT_LINK_PARAM]
+        : undefined;
+    if (projectComment) {
+      return projectCommentUrl(props.documentInfo.id, projectComment);
+    }
     return buildSimpleEntityUrl(
       { type: targetBlockType(), id: props.documentInfo.id },
       props.documentInfo.params
