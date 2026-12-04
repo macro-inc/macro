@@ -1,0 +1,19 @@
+apps/web/tauri/src-tauri/src/desktop/main_window.rs
+  s_1ecfc07d72606d::t_de2d981ae54f57 124
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "6d79286d0c9f9f444da7d1d82aafba0ab17d3959",
+  "prompts": {},
+  "sessions": {
+    "s_1ecfc07d72606d": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "cacc5a38-b126-457b-bc3e-caa2b7dbb9f2",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    }
+  }
+}
