@@ -30,6 +30,10 @@ updates over WebSocket.
   policy and content-agnostic atomic update use cases.
 - `src/domain/compact_snapshot.rs`: the snapshot peers and readers load
   (shallow when cheap, otherwise full).
+- `POST /document/{id}/snapshot` exports the full history by default, or the
+  state at `version_id`; `{"mode": "state"}` exports the current state only
+  and names it in `x-document-version` (server readers such as the live Word
+  export use it).
 
 ## Scope
 

@@ -17,6 +17,9 @@ Object): document CRUD, state, surfaces, and wakeup calls.
 - `document_state::update_import_links` is the internal CAS for the active
   Notion import. It takes a signed owner token and the inspected revision.
   Ordinary callers use `update_document`.
+- `document_state::current_state` (`/snapshot` with `mode: state`, internal
+  key, 256 MiB cap) and `version` (`/metadata`) are server readers' view of a
+  room: both answer `None` when the document has none.
 
 ## Scope
 
