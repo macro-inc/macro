@@ -358,7 +358,7 @@ export const getAgentPermissionPolicyResponse = zod
                     entity: zod
                       .string()
                       .describe(
-                        'An SDK entity: the `packages\/sdk\/src\/entities\/<entity>\/` folder its methods\nare written in, e.g. `crm` or `agent-sessions`.'
+                        'An SDK entity, as the kind table names it, e.g. `crm` or `agent_sessions`.'
                       ),
                     kind: zod
                       .enum(['read', 'write', 'send', 'delete'])
@@ -450,7 +450,7 @@ export const chooseAgentPermissionPolicyResponse = zod
                     entity: zod
                       .string()
                       .describe(
-                        'An SDK entity: the `packages\/sdk\/src\/entities\/<entity>\/` folder its methods\nare written in, e.g. `crm` or `agent-sessions`.'
+                        'An SDK entity, as the kind table names it, e.g. `crm` or `agent_sessions`.'
                       ),
                     kind: zod
                       .enum(['read', 'write', 'send', 'delete'])
@@ -509,10 +509,11 @@ export const getAgentPermissionCatalogResponse = zod
       .array(
         zod
           .object({
+            description: zod.string().describe('What it covers.'),
             entity: zod
               .string()
               .describe(
-                'An SDK entity: the `packages\/sdk\/src\/entities\/<entity>\/` folder its methods\nare written in, e.g. `crm` or `agent-sessions`.'
+                'An SDK entity, as the kind table names it, e.g. `crm` or `agent_sessions`.'
               ),
             label: zod.string().describe('Its name for people.'),
             methods: zod
@@ -572,7 +573,7 @@ export const editAgentPermissionEntriesBody = zod
                 entity: zod
                   .string()
                   .describe(
-                    'An SDK entity: the `packages\/sdk\/src\/entities\/<entity>\/` folder its methods\nare written in, e.g. `crm` or `agent-sessions`.'
+                    'An SDK entity, as the kind table names it, e.g. `crm` or `agent_sessions`.'
                   ),
                 kind: zod
                   .enum(['read', 'write', 'send', 'delete'])
@@ -622,7 +623,7 @@ export const editAgentPermissionEntriesBody = zod
                     entity: zod
                       .string()
                       .describe(
-                        'An SDK entity: the `packages\/sdk\/src\/entities\/<entity>\/` folder its methods\nare written in, e.g. `crm` or `agent-sessions`.'
+                        'An SDK entity, as the kind table names it, e.g. `crm` or `agent_sessions`.'
                       ),
                     kind: zod
                       .enum(['read', 'write', 'send', 'delete'])
@@ -680,7 +681,7 @@ export const editAgentPermissionEntriesResponse = zod
                     entity: zod
                       .string()
                       .describe(
-                        'An SDK entity: the `packages\/sdk\/src\/entities\/<entity>\/` folder its methods\nare written in, e.g. `crm` or `agent-sessions`.'
+                        'An SDK entity, as the kind table names it, e.g. `crm` or `agent_sessions`.'
                       ),
                     kind: zod
                       .enum(['read', 'write', 'send', 'delete'])

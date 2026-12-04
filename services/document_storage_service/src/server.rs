@@ -2983,12 +2983,11 @@ async fn run_server() -> anyhow::Result<()> {
             event_broker_tracker.clone(),
         ),
     ));
-    // The SDK method catalog is empty until crates/sdk_catalog is wired here:
-    // kinds can be set, entities and methods are unknown (and denied).
+    // Policies name the SDK's generated kind table's members and entities.
     let agent_permissions_service = Arc::new(
         agent_permissions::domain::service::AgentPermissionsService::new(
             agent_permissions::outbound::pg::PgPolicyStore::new(db.clone()),
-            agent_permissions::outbound::memory_catalog::MemoryCatalog::new(Vec::new())?,
+            agent_permissions::outbound::sdk_catalog::embedded()?,
             outbound::agent_permissions_directory::BotsPermissionDirectory(bots_service.clone()),
         ),
     );

@@ -9,9 +9,9 @@ fn targets_arrive_in_exactly_one_of_three_shapes() {
         Target::Kind { kind: Kind::Send }
     );
     assert_eq!(
-        parse(r#"{"entity":"agent-sessions","kind":"delete"}"#).unwrap(),
+        parse(r#"{"entity":"agent_sessions","kind":"delete"}"#).unwrap(),
         Target::EntityKind {
-            entity: EntityName::parse("agent-sessions").unwrap(),
+            entity: EntityName::parse("agent_sessions").unwrap(),
             kind: Kind::Delete,
         }
     );
@@ -93,7 +93,7 @@ fn names_have_the_sdk_shape() {
     }
     assert!(MethodKey::parse(&format!("A.{}", "b".repeat(MAX_NAME_LEN))).is_err());
 
-    assert!(EntityName::parse("agent-sessions").is_ok());
+    assert!(EntityName::parse("agent_sessions").is_ok());
     for refused in ["Tasks", "-tasks", "tasks.x", "1tasks", ""] {
         assert!(EntityName::parse(refused).is_err(), "{refused}");
     }

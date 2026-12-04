@@ -1056,6 +1056,7 @@ dependencies = [
  "model_user",
  "nom 8.0.0",
  "rootcause",
+ "sdk_catalog",
  "serde",
  "serde_json",
  "sqlx",

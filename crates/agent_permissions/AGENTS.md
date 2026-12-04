@@ -10,13 +10,13 @@ resolution and tighten-only in `src/domain/resolve.rs`.
   policies between agents, the `/agent-permissions` HTTP API (mounted on
   `document_storage_service`, beside the agents routes).
 - Not here: the execution gate and approval cards (`agent_harness_service`
-  calls `AgentPermissions` in-process); the method catalog (`crates/sdk_catalog`,
-  loaded into `outbound::memory_catalog::MemoryCatalog`).
+  calls `AgentPermissions` in-process); the method catalog (`crates/sdk_catalog`'s
+  kind table, adapted by `outbound::sdk_catalog`, feature `sdk-catalog`).
 
 ## Checks
 
-- `cargo test -p agent_permissions --features inbound,postgres` (`SQLX_OFFLINE`
-  unset; the `pg` tests need a migrated MacroDB).
+- `cargo test -p agent_permissions --all-features` (`SQLX_OFFLINE` unset; the
+  `pg` tests need a migrated MacroDB).
 
 ## Gotchas
 

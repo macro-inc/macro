@@ -11,6 +11,8 @@ default = []
 inbound = ["dep:axum", "dep:macro_authorization", "dep:tracing"]
 # The Postgres store.
 postgres = ["dep:sqlx", "dep:tracing"]
+# The catalog from the SDK's generated kind table.
+sdk-catalog = ["dep:sdk_catalog"]
 
 [dependencies]
 agent_fold = { path = "../folds/agent_fold", default-features = false }
@@ -22,6 +24,7 @@ macro_user_id = { path = "../macro_user_id" }
 macro_uuid = { path = "../macro_uuid" }
 nom = { workspace = true }
 rootcause = { workspace = true }
+sdk_catalog = { path = "../sdk_catalog", optional = true }
 serde = { workspace = true }
 sqlx = { workspace = true, optional = true }
 strum = { workspace = true }

@@ -6,7 +6,6 @@
  */
 
 /**
- * An SDK entity: the `packages/sdk/src/entities/<entity>/` folder its methods
-are written in, e.g. `crm` or `agent-sessions`.
+ * An SDK entity, as the kind table names it, e.g. `crm` or `agent_sessions`.
  */
 export type EntityName = string;
