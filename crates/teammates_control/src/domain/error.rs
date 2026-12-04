@@ -46,6 +46,12 @@ pub enum AdminError {
         /// Which.
         message: String,
     },
+    /// The command's area is not built yet.
+    #[error("the {area} area is not built yet")]
+    NotYet {
+        /// The area.
+        area: String,
+    },
     /// Storage or the service failed; its logs say why.
     #[error("the control plane failed")]
     Internal,

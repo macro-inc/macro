@@ -75,6 +75,7 @@ pub fn router<Runtime: RuntimeArea, Auth: MacroAuthorizationService>(
         (status = 422, body = AdminError),
         (status = 500, body = AdminError),
         (status = 502, body = AdminError),
+        (status = 501, body = AdminError),
         (status = 503, body = AdminError),
     )
 )]
@@ -109,6 +110,7 @@ impl IntoResponse for AdminErrorResponse {
             AdminError::Refused { .. } => StatusCode::UNPROCESSABLE_ENTITY,
             AdminError::Unavailable { .. } => StatusCode::SERVICE_UNAVAILABLE,
             AdminError::Upstream { .. } => StatusCode::BAD_GATEWAY,
+            AdminError::NotYet { .. } => StatusCode::NOT_IMPLEMENTED,
             AdminError::Internal => StatusCode::INTERNAL_SERVER_ERROR,
         };
         (status, Json(self.0)).into_response()

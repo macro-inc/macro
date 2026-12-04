@@ -22,6 +22,12 @@ use uuid::Uuid;
 
 use super::*;
 use crate::domain::AdminCommandKind;
+use crate::domain::areas::agents::{AgentsCommand, AgentsCommandKind};
+use crate::domain::areas::computers::{ComputersCommand, ComputersCommandKind};
+use crate::domain::areas::hosts::{HostsCommand, HostsCommandKind};
+use crate::domain::areas::images::{ImagesCommand, ImagesCommandKind};
+use crate::domain::areas::mail::{MailCommand, MailCommandKind};
+use crate::domain::areas::proxies::{ProxiesCommand, ProxiesCommandKind};
 
 const INTERNAL_KEY: &str = "internal-key";
 
@@ -109,7 +115,8 @@ fn runtime_example(kind: RuntimeCommandKind) -> RuntimeCommand {
     }
 }
 
-/// One example of each command of every area.
+/// One example of each command of every area. A new area or command
+/// fails to compile here until it has one.
 fn examples() -> Vec<AdminCommand> {
     AdminCommandKind::iter()
         .flat_map(|area| match area {
@@ -117,6 +124,38 @@ fn examples() -> Vec<AdminCommand> {
                 .map(runtime_example)
                 .map(AdminCommand::Runtime)
                 .collect::<Vec<_>>(),
+            AdminCommandKind::Images => ImagesCommandKind::iter()
+                .map(|kind| match kind {
+                    ImagesCommandKind::Status => AdminCommand::Images(ImagesCommand::Status),
+                })
+                .collect(),
+            AdminCommandKind::Hosts => HostsCommandKind::iter()
+                .map(|kind| match kind {
+                    HostsCommandKind::Status => AdminCommand::Hosts(HostsCommand::Status),
+                })
+                .collect(),
+            AdminCommandKind::Computers => ComputersCommandKind::iter()
+                .map(|kind| match kind {
+                    ComputersCommandKind::Status => {
+                        AdminCommand::Computers(ComputersCommand::Status)
+                    }
+                })
+                .collect(),
+            AdminCommandKind::Proxies => ProxiesCommandKind::iter()
+                .map(|kind| match kind {
+                    ProxiesCommandKind::Status => AdminCommand::Proxies(ProxiesCommand::Status),
+                })
+                .collect(),
+            AdminCommandKind::Mail => MailCommandKind::iter()
+                .map(|kind| match kind {
+                    MailCommandKind::Status => AdminCommand::Mail(MailCommand::Status),
+                })
+                .collect(),
+            AdminCommandKind::Agents => AgentsCommandKind::iter()
+                .map(|kind| match kind {
+                    AgentsCommandKind::Status => AdminCommand::Agents(AgentsCommand::Status),
+                })
+                .collect(),
         })
         .collect()
 }
@@ -155,13 +194,25 @@ async fn every_command_round_trips_and_reaches_its_area() {
 
         let (status, body) = send(&router, post(json, INTERNAL_KEY)).await;
 
-        assert_eq!(status, StatusCode::OK, "{body}");
-        assert_eq!(
-            serde_json::from_value::<AdminOutcome>(body).unwrap(),
-            AdminOutcome::Runtime(RuntimeOutcome::Desired { desired: None })
-        );
-        let AdminCommand::Runtime(sent) = command;
-        assert_eq!(runtime.received.lock().unwrap().pop(), Some(sent));
+        match command {
+            AdminCommand::Runtime(sent) => {
+                assert_eq!(status, StatusCode::OK, "{body}");
+                assert_eq!(
+                    serde_json::from_value::<AdminOutcome>(body).unwrap(),
+                    AdminOutcome::Runtime(RuntimeOutcome::Desired { desired: None })
+                );
+                assert_eq!(runtime.received.lock().unwrap().pop(), Some(sent));
+            }
+            AdminCommand::Images(_)
+            | AdminCommand::Hosts(_)
+            | AdminCommand::Computers(_)
+            | AdminCommand::Proxies(_)
+            | AdminCommand::Mail(_)
+            | AdminCommand::Agents(_) => {
+                assert_eq!(status, StatusCode::NOT_IMPLEMENTED, "{body}");
+                assert_eq!(body["error"], "notYet");
+            }
+        }
     }
 }
 
@@ -206,6 +257,7 @@ async fn an_unknown_field_or_command_is_refused_before_any_area() {
         serde_json::json!({ "area": "runtime", "command": "desired", "confim": "x" }),
         serde_json::json!({ "area": "runtime", "command": "promote" }),
         serde_json::json!({ "area": "channels", "command": "list" }),
+        serde_json::json!({ "area": "mail", "command": "status", "mailbox": "x" }),
     ] {
         let (status, answer) = send(&router, post(body.to_string(), INTERNAL_KEY)).await;
         assert_eq!(status, StatusCode::BAD_REQUEST, "{body}");

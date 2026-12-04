@@ -6,6 +6,13 @@
 use hosted_runtimes::domain::runtime_admin::{RuntimeCommand, RuntimeOutcome};
 use serde::{Deserialize, Serialize};
 
+use crate::domain::areas::agents::{AgentsCommand, AgentsOutcome};
+use crate::domain::areas::computers::{ComputersCommand, ComputersOutcome};
+use crate::domain::areas::hosts::{HostsCommand, HostsOutcome};
+use crate::domain::areas::images::{ImagesCommand, ImagesOutcome};
+use crate::domain::areas::mail::{MailCommand, MailOutcome};
+use crate::domain::areas::proxies::{ProxiesCommand, ProxiesOutcome};
+
 /// One operator command.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, strum::EnumDiscriminants)]
 #[serde(tag = "area", rename_all = "camelCase")]
@@ -18,6 +25,18 @@ use serde::{Deserialize, Serialize};
 pub enum AdminCommand {
     /// The desired teammate runtime, and one computer's update.
     Runtime(RuntimeCommand),
+    /// Published images and the desired image.
+    Images(ImagesCommand),
+    /// Firecracker hosts.
+    Hosts(HostsCommand),
+    /// One computer.
+    Computers(ComputersCommand),
+    /// The browser proxy pool.
+    Proxies(ProxiesCommand),
+    /// Agent mailboxes.
+    Mail(MailCommand),
+    /// Teammate provisioning.
+    Agents(AgentsCommand),
 }
 
 /// What an [`AdminCommand`] did, in the same area.
@@ -27,6 +46,18 @@ pub enum AdminCommand {
 pub enum AdminOutcome {
     /// A runtime command's outcome.
     Runtime(RuntimeOutcome),
+    /// An images command's outcome.
+    Images(ImagesOutcome),
+    /// A hosts command's outcome.
+    Hosts(HostsOutcome),
+    /// A computers command's outcome.
+    Computers(ComputersOutcome),
+    /// A proxies command's outcome.
+    Proxies(ProxiesOutcome),
+    /// A mail command's outcome.
+    Mail(MailOutcome),
+    /// An agents command's outcome.
+    Agents(AgentsOutcome),
 }
 
 impl AdminCommand {
@@ -39,6 +70,12 @@ impl AdminCommand {
     pub fn command(&self) -> &'static str {
         match self {
             Self::Runtime(command) => command.kind().into(),
+            Self::Images(command) => command.kind().into(),
+            Self::Hosts(command) => command.kind().into(),
+            Self::Computers(command) => command.kind().into(),
+            Self::Proxies(command) => command.kind().into(),
+            Self::Mail(command) => command.kind().into(),
+            Self::Agents(command) => command.kind().into(),
         }
     }
 
@@ -46,6 +83,12 @@ impl AdminCommand {
     pub fn target(&self) -> Option<String> {
         match self {
             Self::Runtime(command) => command.target(),
+            Self::Images(command) => command.target(),
+            Self::Hosts(command) => command.target(),
+            Self::Computers(command) => command.target(),
+            Self::Proxies(command) => command.target(),
+            Self::Mail(command) => command.target(),
+            Self::Agents(command) => command.target(),
         }
     }
 }

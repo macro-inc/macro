@@ -32,6 +32,14 @@ impl<Runtime: RuntimeArea> ControlPlane<Runtime> {
                 AdminCommand::Runtime(command) => {
                     self.runtime.run(command).await.map(AdminOutcome::Runtime)
                 }
+                AdminCommand::Images(_)
+                | AdminCommand::Hosts(_)
+                | AdminCommand::Computers(_)
+                | AdminCommand::Proxies(_)
+                | AdminCommand::Mail(_)
+                | AdminCommand::Agents(_) => Err(AdminError::NotYet {
+                    area: area.to_owned(),
+                }),
             }
         }
         .instrument(span.clone())

@@ -1,5 +1,6 @@
 //! The root command and outcome, the areas' ports and the dispatch.
 
+pub mod areas;
 mod command;
 mod control_plane;
 mod error;
