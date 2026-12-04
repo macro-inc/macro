@@ -133,33 +133,70 @@ async function listCalendars() {
 /**
  * Reads the list from the cache. A read the page has no list for yet, or one
  * from a cache that has not answered a calendar read, gets the read deadline;
- * past it, or if its read fails, the list comes from REST. Until a list
- * arrives the week draws no events, so a stalled cache must not hold it.
+ * past it the list comes from whichever of the cache and REST answers first,
+ * and from REST at once if the cache's read fails. Until a list arrives the
+ * week draws no events, so a stalled cache must not hold it.
  */
 async function readCalendarList(host: CacheHost, shown: boolean) {
   if (shown && calendarCacheAnswered(host)) return readCachedCalendars();
   return Telemetry.span('calendar.read_list', async (span) => {
     span.setAttr('calendar.list.shown', shown);
-    const cached = await withinReadDeadline(
-      (async () => {
-        try {
-          return await readCachedCalendars();
-        } catch {
-          return 'not-ready' as const;
-        }
-      })()
-    );
+    const fromCache = (async () => {
+      try {
+        return await readCachedCalendars();
+      } catch {
+        return 'not-ready' as const;
+      }
+    })();
+    const cached = await withinReadDeadline(fromCache);
     if (cached !== 'not-ready' && cached !== 'deadline') {
       span.setAttr('calendar.list.source', 'cache');
       return cached;
     }
-    span.setAttr('calendar.list.source', 'rest');
     span.setAttr(
       'calendar.list.reason',
       cached === 'deadline' ? 'deadline' : 'cache-error'
     );
-    return listCalendars();
+    const answer =
+      cached === 'deadline'
+        ? await firstCalendarList(fromCache, host)
+        : { source: 'rest' as const, calendars: await listCalendars() };
+    span.setAttr('calendar.list.source', answer.source);
+    return answer.calendars;
   });
+}
+
+/**
+ * The list from whichever of the cache, still reading past the deadline, and
+ * REST answers first. A failed REST read waits on a cache that has answered
+ * before, as a list read did before it raced the server; otherwise it fails.
+ */
+async function firstCalendarList(
+  fromCache: Promise<VisibleCalendar[] | 'not-ready'>,
+  host: CacheHost
+): Promise<{ source: 'cache' | 'rest'; calendars: VisibleCalendar[] }> {
+  const fromServer = settledListCalendars();
+  const first = await Promise.race([
+    (async () => ({ from: 'cache' as const, cached: await fromCache }))(),
+    (async () => ({ from: 'rest' as const, listed: await fromServer }))(),
+  ]);
+  if (first.from === 'cache' && first.cached !== 'not-ready')
+    return { source: 'cache', calendars: first.cached };
+  const listed = first.from === 'rest' ? first.listed : await fromServer;
+  if (listed.ok) return { source: 'rest', calendars: listed.calendars };
+  if (first.from === 'rest' && calendarCacheAnswered(host)) {
+    const late = await fromCache;
+    if (late !== 'not-ready') return { source: 'cache', calendars: late };
+  }
+  throw listed.error;
+}
+
+async function settledListCalendars() {
+  try {
+    return { ok: true as const, calendars: await listCalendars() };
+  } catch (error) {
+    return { ok: false as const, error };
+  }
 }
 
 /** Reads the calendar list from the cache, fetching it once when absent. */

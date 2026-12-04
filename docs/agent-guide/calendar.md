@@ -79,9 +79,11 @@ answers; the event is already on the grid under a local id. The create puts that
 copy on every week whose dates hold it as the queue takes the create, without
 waiting for the cache to read the week again (`calendar.create_event` records
 how many as `calendar.create.shown_viewports`). The create reads no calendar
-list first: the composer hands it the calendar it shows, and one made before
-the list arrives builds its local copy from the calendar id alone, in the
-default colour until the list names that calendar.
+list first: the composer hands it the calendar it shows. A create given only a
+calendar id builds its local copy from the id, coloured once the list names that
+calendar; one made before the composer had a list carries no calendar, in the
+default colour, until the server's copy lands (with the cache, the cache's own
+ranges leave such a copy out, so only the weeks open at the time show it).
 Its details open while the reply is on its way and move to the server's copy
 the create's answer carries as soon as it arrives, before the grid's own reads
 draw it; only then does the URL name the event, and the new chip stays selected
@@ -325,8 +327,9 @@ recycled inactive pages must not take keyboard focus.
 Background refreshes retain current events without skeletons or a transient loading
 pill. On a cold reload, the first event paint waits for calendar metadata so events
 appear in their configured colors. A list read with no list on screen gives the
-cache the read deadline and then reads REST, as week reads do
-(`calendar.read_list` records the source and why). A handoff between the cache and a read without it for the same user and
+cache the read deadline, then takes whichever of the cache and REST answers
+first, as week reads do; a failed REST read waits on a cache that has answered
+before (`calendar.read_list` records the source and why). A handoff between the cache and a read without it for the same user and
 date range keeps the visible events and calendar list while the new reader loads;
 changing the user or date range must not retain the old events. Verify both handoff
 directions with delayed responses and delay calendar metadata past occurrences.

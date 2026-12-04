@@ -919,6 +919,46 @@ describe('the calendar list', () => {
       data: list.data,
     }).toEqual({ cacheReads: 2, serverReads: 1, data: [listed] });
   });
+
+  it('takes the cache’s late answer when it comes before the server’s', async () => {
+    weekHost({ readWeek: async () => week([]) });
+    const cached = deferred<{
+      data: { user: { id: string; calendars: [] } };
+    }>();
+    mocks.soupQuery.mockReturnValue({ toPromise: () => cached.promise });
+    vi.mocked(emailClient.listCalendars).mockReturnValue(new Promise(() => {}));
+
+    const list = renderHook(() => useVisibleCalendarsQuery());
+    await vi.advanceTimersByTimeAsync(1_000);
+    expect(emailClient.listCalendars).toHaveBeenCalledOnce();
+    expect(list.isPending).toBe(true);
+
+    cached.resolve({ data: { user: { id: 'user-1', calendars: [] } } });
+    await vi.advanceTimersByTimeAsync(1);
+    expect(list.data).toEqual([]);
+  });
+
+  it('waits for a cache that answered before when the server’s read fails', async () => {
+    weekHost({ readWeek: async () => week([]) });
+    const cached = deferred<{
+      data: { user: { id: string; calendars: [] } };
+    }>();
+    mocks.soupQuery.mockReturnValue({ toPromise: () => cached.promise });
+    vi.mocked(emailClient.listCalendars).mockResolvedValue(
+      err([{ code: 'NETWORK_ERROR', message: 'offline' }])
+    );
+
+    const list = renderHook(() => useVisibleCalendarsQuery());
+    await vi.advanceTimersByTimeAsync(2_000);
+    expect({ pending: list.isPending, failed: list.isError }).toEqual({
+      pending: true,
+      failed: false,
+    });
+
+    cached.resolve({ data: { user: { id: 'user-1', calendars: [] } } });
+    await vi.advanceTimersByTimeAsync(1);
+    expect(list.data).toEqual([]);
+  });
 });
 
 describe('a change in the cache while an answer to an invite is out', () => {

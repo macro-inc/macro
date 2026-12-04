@@ -1060,8 +1060,10 @@ export type CreateCalendarEventArgs = CreateCalendarEventRequest & {
    */
   onRefused?: (error: Error) => void;
   /**
-   * The calendar `calendarId` names, as the caller already holds it, so the
-   * local copy is built without reading the calendar list. Never sent.
+   * The calendar `calendarId` names, as the caller already holds it: the
+   * local copy takes its account, organizer and guest policy from it. Without
+   * it the copy carries only `calendarId` until the server's copy lands.
+   * Never sent.
    */
   calendar?: Pick<
     VisibleCalendar,
@@ -1198,9 +1200,9 @@ type CreateCallbacks = MutationCallbacks<
 /**
  * Creates an event on the selected calendar, defaulting to the requester's
  * primary calendar when no `calendarId` is given. The event shows at once
- * under a client id: on the cache, the server echo replaces it; over REST,
- * where it shows only when the caller gives its `calendar`, the viewport
- * refetches the provider's copy on settle.
+ * under a client id: on the cache, the server echo replaces it; over REST, it
+ * takes the provider's id when the provider answers, and the weeks are read
+ * again for the provider's copy without holding the create open.
  */
 export function useCreateCalendarEventMutation(callbacks?: CreateCallbacks) {
   return useMutation(() => ({
