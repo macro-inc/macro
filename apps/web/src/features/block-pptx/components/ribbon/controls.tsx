@@ -46,8 +46,11 @@ export function RibbonButton(props: ButtonProps) {
  * dialogs) have none and never collapse.
  */
 export interface RibbonLayout {
-  /** Adds a group, in order, for as long as its owner lives; returns its id. */
-  register: (label: string) => string;
+  /**
+   * Adds a group for as long as its owner lives; returns its id. `element`
+   * places it: groups collapse in their order on screen, whenever they mount.
+   */
+  register: (label: string, element: () => HTMLElement | undefined) => string;
   collapsed: (id: string) => boolean;
 }
 
@@ -71,15 +74,20 @@ export function RibbonCaption(props: { children: JSX.Element }) {
 
 /**
  * A control's tooltip: none while its caption shows (it would only repeat
- * it), as in PowerPoint; icon-only controls and hidden captions keep it.
+ * it), as in PowerPoint; icon-only controls and hidden captions keep it. A
+ * disabled control keeps it too, since there it says why.
  */
 function captionTooltip(
   tooltip: ButtonTooltip | undefined,
-  captionShown: boolean
+  captionShown: boolean,
+  disabled: boolean | undefined
 ): ButtonTooltip | undefined {
   if (tooltip === undefined) return undefined;
   const options = typeof tooltip === 'string' ? { content: tooltip } : tooltip;
-  return { ...options, disabled: captionShown || options.disabled };
+  return {
+    ...options,
+    disabled: (captionShown && !disabled) || options.disabled,
+  };
 }
 
 /**
@@ -101,7 +109,8 @@ export function RibbonTextButton(props: ButtonProps) {
       class={cn('h-7 min-h-0 gap-1 rounded-md px-1.5 text-xs', local.class)}
       tooltip={captionTooltip(
         local.tooltip,
-        hasCaption() && !(hasIcon() && compact())
+        hasCaption() && !(hasIcon() && compact()),
+        rest.disabled
       )}
       {...rest}
     >
@@ -121,10 +130,12 @@ export function RibbonTextButton(props: ButtonProps) {
 /** A labelled cluster of controls, divided from the next. */
 export function RibbonGroup(props: { label: string; children: JSX.Element }) {
   const layout = useContext(RibbonLayoutContext);
-  const id = layout?.register(props.label);
+  let element: HTMLDivElement | undefined;
+  const id = layout?.register(props.label, () => element);
   const compact = () => id !== undefined && !!layout?.collapsed(id);
   return (
     <div
+      ref={element}
       role="group"
       data-collapsed={compact()}
       aria-label={props.label}
@@ -169,7 +180,7 @@ export function RibbonPopover(props: {
         variant="ghost"
         size="sm"
         class="h-7 min-h-0 gap-0.5 rounded-md px-1.5 text-xs"
-        tooltip={captionTooltip(props.label, captionShown())}
+        tooltip={captionTooltip(props.label, captionShown(), props.disabled)}
         disabled={props.disabled}
         data-testid={props.testId}
       >

@@ -13,9 +13,11 @@ import type {
 import { createLabelCollapse } from '@core/signal/create-label-collapse';
 import {
   createContext,
+  createEffect,
   createSignal,
   For,
   type JSX,
+  on,
   onCleanup,
   Show,
   untrack,
@@ -137,19 +139,40 @@ export interface RibbonTab {
  * (`createLabelCollapse`, as the app's headers do), and get them back as it
  * widens. Whatever still doesn't fit scrolls.
  */
+interface RibbonGroupEntry {
+  id: string;
+  element: () => HTMLElement | undefined;
+}
+
+/** Left to right on screen; a group not yet in the page goes last. */
+function byPosition(a: RibbonGroupEntry, b: RibbonGroupEntry): number {
+  const left = a.element();
+  const right = b.element();
+  if (!left || !right) return left ? -1 : right ? 1 : 0;
+  return left.compareDocumentPosition(right) & Node.DOCUMENT_POSITION_FOLLOWING
+    ? -1
+    : 1;
+}
+
 function createRibbonFit() {
   const [row, setRow] = createSignal<HTMLDivElement>();
-  const [groups, setGroups] = createSignal<readonly string[]>([]);
+  const [groups, setGroups] = createSignal<readonly RibbonGroupEntry[]>([]);
   let next = 0;
-  const collapsed = createLabelCollapse(row, () => [...groups()].reverse(), {
+  // Read when measuring, after the groups have their elements.
+  const rightmostFirst = () =>
+    [...groups()]
+      .sort(byPosition)
+      .reverse()
+      .map((group) => group.id);
+  const collapsed = createLabelCollapse(row, rightmostFirst, {
     watchContent: true,
   });
   const layout: RibbonLayout = {
-    register(label) {
-      const id = `${label}#${next++}`;
-      setGroups((ids) => [...ids, id]);
-      onCleanup(() => setGroups((ids) => ids.filter((other) => other !== id)));
-      return id;
+    register(label, element) {
+      const group = { id: `${label}#${next++}`, element };
+      setGroups((all) => [...all, group]);
+      onCleanup(() => setGroups((all) => all.filter((g) => g !== group)));
+      return group.id;
     },
     collapsed,
   };
@@ -178,16 +201,33 @@ export function Ribbon(props: {
   const setActive = (id: string) => {
     setActiveRaw(id);
     props.onTabChange?.(id);
-    // A narrow strip scrolls; bring a tab chosen for the selection into view.
-    tablist()
-      ?.querySelector(`[data-testid="pptx-tab-${id}"]`)
-      ?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
   };
   props.controller?.(setActive);
   const current = () =>
     props.tabs.find((t) => t.id === (props.active ?? active())) ??
     props.tabs[0];
   const { setRow, layout } = createRibbonFit();
+  // A narrow strip scrolls: keep the open tab in view, however it was chosen
+  // (a contextual tab opens for the selection). Only the strip scrolls.
+  createEffect(
+    on(
+      () => [tablist(), current()?.id] as const,
+      ([strip, id]) => {
+        const tab = strip?.querySelector<HTMLElement>(
+          `[data-testid="pptx-tab-${id}"]`
+        );
+        if (!strip || !tab) return;
+        const start =
+          tab.getBoundingClientRect().left -
+          strip.getBoundingClientRect().left +
+          strip.scrollLeft;
+        const end = start + tab.offsetWidth;
+        if (start < strip.scrollLeft) strip.scrollLeft = start;
+        else if (end > strip.scrollLeft + strip.clientWidth)
+          strip.scrollLeft = end - strip.clientWidth;
+      }
+    )
+  );
   // Clicks must not move focus out of the text being edited.
   const holdFocus = (e: Event) => {
     const target = e.target as HTMLElement;

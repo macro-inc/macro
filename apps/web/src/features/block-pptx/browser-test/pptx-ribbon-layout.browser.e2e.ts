@@ -138,9 +138,11 @@ test('ribbon controls never overlap, on any tab, at any width', async ({
 
   // Contextual tabs: text, a picture, a table, a chart, an equation, SmartArt.
   await select(page, TITLE);
+  await expect(page.getByTestId('pptx-tab-shape-format')).toBeVisible();
   problems.push(...(await checkEveryTab(page)));
   await page.keyboard.press('Escape');
   await select(page, LOGO);
+  await expect(page.getByTestId('pptx-tab-picture-format')).toBeVisible();
   problems.push(...(await checkEveryTab(page)));
   await page.keyboard.press('Escape');
 
@@ -234,4 +236,22 @@ test('groups drop captions to icons when a tab does not fit, and get them back',
   await page.mouse.move(0, 0);
   await page.setViewportSize({ width: 1800, height: 900 });
   await expect(collapsed).toHaveCount(0);
+});
+
+test('a captioned control keeps its tooltip while disabled, to say why', async ({
+  page,
+}) => {
+  await open(page);
+  await page.setViewportSize({ width: 1800, height: 900 });
+  await page.getByTestId('pptx-tab-view').click();
+  await page.getByTestId('pptx-view-slide-master').click();
+  await expect(page.getByTestId('pptx-tab-slide-master')).toHaveAttribute(
+    'aria-selected',
+    'true'
+  );
+  // The slide master itself is selected first, which can't be deleted.
+  const remove = page.getByTestId('pptx-master-delete');
+  await expect(remove).toBeDisabled();
+  await remove.hover({ force: true });
+  await expect(page.getByRole('tooltip')).toBeVisible();
 });
