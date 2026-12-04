@@ -2,15 +2,11 @@
 
 Macro computers can run as Firecracker microVMs instead of Incus VMs, per
 host. The control plane (`crates/hosted_runtimes`, `FirecrackerFleet`) drives
-one agent per Firecracker host, `services/firecracker_host_service`, over mTLS: the
-contract is `crates/firecracker_host_api`, served as REST and, on a port of
-its own (`grpcPort`, 8445), as gRPC (`crates/firecracker_host_rpc`, built on
-`crates/macro_rpc`). The agent advertises its gRPC port in `GET /v1/host`;
-the fleet reads that on every registration pass and uses gRPC while it is
-advertised and answers (a port the network does not let through yet keeps
-the host on REST, with a warning; a port in use that stops answering three
-passes in a row is dropped the same way), REST otherwise, so hosts move (and roll
-back) one at a time. A failing gRPC call is never retried over REST. REST goes away once every host serves gRPC. Incus stays the default; see
+one agent per Firecracker host, `services/firecracker_host_service`, over
+mTLS gRPC on the host's one API port (8444, the host row's `endpoint`): the
+contract is `crates/firecracker_host_api`, served by
+`crates/firecracker_host_rpc` (built on `crates/macro_rpc`). Incus stays
+the default; see
 [Macro computers](macro-computers.md) for the lifecycle above the fleet. The
 isolation model and its threat analysis are in
 [Firecracker computers: security](firecracker-computers-security.md).
@@ -50,7 +46,7 @@ the computer's own rootfs, or a wake from its own hibernation snapshot.
 
 ## Image upgrades
 
-`POST /v1/computers/{id}/system-disk {image}` moves an existing computer to
+`ReplaceSystemDisk {image}` moves an existing computer to
 another image: the agent stops it, block-clones the sealed rootfs of that
 image's golden (for the computer's shape) into a new system disk file
 (`rootfs.<n>.ext4`), saves the record naming it, and cold boots it if it was
@@ -58,7 +54,7 @@ running. `home.ext4`, identity, enrollment and pairing stay; golden memory is
 never restored over an existing `/home`. The old system disk stays as the
 previous one; asking for the previous image swaps it back (a rollback, no
 clone). The record save is the commit point, and a disk file no record names
-is deleted at startup. A hibernated computer is refused. `POST /v1/images`
+is deleted at startup. A hibernated computer is refused. `StageImage`
 stages an image from URLs (zstd, SHA-256 checked, never replacing a version
 in place with other contents). The control plane drives both through its
 image upgrade pass (`crates/hosted_runtimes`, `domain::image_upgrade`).
@@ -140,11 +136,10 @@ MMDS.
   with `Delegate=yes`, `DelegateSubgroup=agent`, `KillMode=process`) and
   settles the rest.
 - One operation per computer at a time; every request is idempotent.
-- Exec: a WebSocket per program, or one bidirectional gRPC stream, bridged
-  to the guest agent (`services/firecracker_guest_agent_service`, root, vsock port
-  1024) with the frames of `firecracker_host_api::exec`. A gRPC exec with a
-  deadline is bounded by it as a whole; cancelling the call kills the
-  program.
+- Exec: one bidirectional gRPC stream per program, bridged to the guest
+  agent (`services/firecracker_guest_agent_service`, root, vsock port 1024)
+  with the frames of `firecracker_host_api::exec`. An exec with a deadline
+  is bounded by it as a whole; cancelling the call kills the program.
 - Goldens are scanned for secrets before they are published: every customer
   can read a golden's whole memory.
 - Spans for every phase (`firecracker_host.*`), joined to the control
