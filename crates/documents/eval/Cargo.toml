@@ -1,0 +1,11 @@
+[package]
+edition = "2024"
+name = "presentation_eval"
+publish = false
+version = "0.1.0"
+
+[dependencies]
+pptx_engine = { path = "../../pptx_engine", default-features = false, features = ["embedded-fonts"] }
+serde = { workspace = true }
+serde_json = { workspace = true }
+thiserror = { workspace = true }

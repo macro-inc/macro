@@ -1,0 +1,133 @@
+//! Eval cases: a deck, an instruction, and what the edited deck must satisfy.
+
+use crate::checks::Check;
+use serde::Deserialize;
+use std::path::{Path, PathBuf};
+
+/// One case: the model gets `instruction` about the deck at `deck`.
+#[derive(Clone, Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Case {
+    /// Unique id, `suite/name`.
+    pub id: String,
+    /// The deck, relative to the corpus (`generated/...`, `wild/...`), or to
+    /// `PRESENTATION_EVAL_LOCAL_DECKS` for a local case.
+    pub deck: String,
+    /// What the user asks for.
+    pub instruction: String,
+    /// What the edited deck must satisfy; the case passes when all do.
+    pub checks: Vec<Check>,
+    /// Grouping for reports.
+    #[serde(default)]
+    pub tags: Vec<String>,
+    /// Most tool calls the model may make.
+    #[serde(default)]
+    pub budget: Budget,
+}
+
+/// Limits on one run of a case.
+#[derive(Clone, Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Budget {
+    /// Most tool calls.
+    pub max_tool_calls: u32,
+}
+
+impl Default for Budget {
+    fn default() -> Self {
+        Self { max_tool_calls: 12 }
+    }
+}
+
+/// A suite file: its cases, in order.
+#[derive(Clone, Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Suite {
+    /// The cases.
+    pub cases: Vec<Case>,
+}
+
+/// Where decks come from.
+#[derive(Clone, Debug)]
+pub struct DeckSource {
+    /// The pptx_engine corpus (`crates/pptx_engine/tests/corpus`).
+    pub corpus: PathBuf,
+    /// Decks that are not in the repository, when configured.
+    pub local: Option<PathBuf>,
+}
+
+/// Why a case or suite could not be loaded.
+#[derive(Debug, thiserror::Error)]
+pub enum LoadError {
+    /// The file could not be read.
+    #[error("reading {path}: {source}")]
+    Read {
+        /// The file.
+        path: PathBuf,
+        /// The failure.
+        source: std::io::Error,
+    },
+    /// The file is not a valid suite.
+    #[error("parsing {path}: {source}")]
+    Parse {
+        /// The file.
+        path: PathBuf,
+        /// The failure.
+        source: serde_json::Error,
+    },
+    /// A local case ran without `PRESENTATION_EVAL_LOCAL_DECKS`.
+    #[error("{0} needs PRESENTATION_EVAL_LOCAL_DECKS")]
+    NoLocalDecks(String),
+}
+
+impl DeckSource {
+    /// The corpus next to this crate, and local decks from
+    /// `PRESENTATION_EVAL_LOCAL_DECKS` when it is set.
+    pub fn from_env() -> Self {
+        Self {
+            corpus: Path::new(env!("CARGO_MANIFEST_DIR")).join("../../pptx_engine/tests/corpus"),
+            local: std::env::var_os("PRESENTATION_EVAL_LOCAL_DECKS").map(PathBuf::from),
+        }
+    }
+
+    /// The bytes of a case's deck (`local/` names a local deck).
+    pub fn read(&self, deck: &str) -> Result<Vec<u8>, LoadError> {
+        let path = match deck.strip_prefix("local/") {
+            Some(name) => self
+                .local
+                .as_ref()
+                .ok_or_else(|| LoadError::NoLocalDecks(deck.to_owned()))?
+                .join(name),
+            None => self.corpus.join(deck),
+        };
+        std::fs::read(&path).map_err(|source| LoadError::Read { path, source })
+    }
+}
+
+/// Loads a suite file.
+pub fn load_suite(path: &Path) -> Result<Suite, LoadError> {
+    let text = std::fs::read_to_string(path).map_err(|source| LoadError::Read {
+        path: path.to_owned(),
+        source,
+    })?;
+    serde_json::from_str(&text).map_err(|source| LoadError::Parse {
+        path: path.to_owned(),
+        source,
+    })
+}
+
+/// The committed suites, `cases/*.json`, by file name.
+pub fn suite_paths() -> Result<Vec<PathBuf>, LoadError> {
+    let dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("cases");
+    let entries = std::fs::read_dir(&dir).map_err(|source| LoadError::Read {
+        path: dir.clone(),
+        source,
+    })?;
+    let mut paths: Vec<PathBuf> = entries
+        .filter_map(Result::ok)
+        .map(|e| e.path())
+        .filter(|p| p.extension().is_some_and(|e| e == "json"))
+        .collect();
+    paths.sort();
+    Ok(paths)
+}
