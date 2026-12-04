@@ -1,5 +1,5 @@
 ---
-pr: 0
+pr: 13630
 title: "fix(macrod): select models on agents that list them the legacy way"
 date: 2026-12-04
 area: "macrod"
@@ -20,7 +20,7 @@ source: written
 
 # fix(macrod): select models on agents that list them the legacy way
 
-[#0](https://github.com/macro-inc/macro/pull/0), merged YYYY-MM-DD.
+[#13630](https://github.com/macro-inc/macro/pull/13630), merged 2026-12-04.
 
 ## Symptom
 
