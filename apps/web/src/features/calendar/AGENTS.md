@@ -66,6 +66,7 @@ Shared calendar rendering, event editing, preferences, and occurrence presentati
 - Disable wheel snapping during controlled alignment until the virtual destination rows are mounted.
 - Keep all seven page frames laid out, recycle them during scrolling, follow the viewport centre, and prefetch three ranges ahead; never gate frames or assignment on data.
 - Reuse each slot's FullCalendar for dates within one view, remount only at view-type changes, and never overlay another grid.
+- Read FullCalendar render props inside JSX or a component, never in a content generator's own body: FullCalendar re-reports every chip on any change to its events, and a body read rebuilds every chip's DOM. Keep each unchanged event's object across answers (`keepUnchangedEvents`).
 - Remeasure interactive grids when their host resizes without a window event.
 - Format FullCalendar headers through its date environment; Month weekday markers are UTC-based, not local dates, and all views share the Sunday-zero week-start preference.
 - Pass FullCalendar's own words (the more link, its tooltip, the popover's close) through `t` as options: no FullCalendar locale is registered, so its defaults stay English, and a function option needs a new identity when the messages load (`countMessage`).
