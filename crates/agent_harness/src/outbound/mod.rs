@@ -19,7 +19,6 @@ pub mod github_branches;
 pub mod github_repositories;
 pub mod local;
 pub(crate) mod managed_containers;
-pub mod namespace;
 pub mod notifications;
 pub(crate) mod provision;
 pub mod routing;

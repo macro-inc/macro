@@ -8,15 +8,12 @@ Docs: `docs/architecture/firecracker-computers.md`,
 
 ## Image runtime pin
 
-- The image ships the teammate runtime `image-runtime.json` pins (`_image-runtime.nix`
-  builds its `sourceSha` via `builtins.getFlake`), not this tree's
-  `.#macro-agent-runtime`, which `main` releases; newer ones arrive only by rollout.
-- Copy `sourceSha`, `version`, `digest` and `drvPath` (evaluation checks it) from the
-  release record. `version` is null only for a never-released commit; a released pin ships
-  `identity`, so updating to that release answers already-ready.
-- Bump only within the major the channels roll out (an older major refuses their releases:
-  exit 6), then build `.#checks.x86_64-linux.macro-box-image-runtime-settings`; the VM test
-  boots this tree's runtime instead.
+- `image-runtime.json` pins a released runtime (`sourceSha`, `version` required,
+  `digest`, `drvPath`; boot unreleased via `macro.box.agent.runtime`) and ships
+  `identity` (`<sourceSha>:<digest>`) so updates to that release answer ready.
+- `_agent-runtime.nix` splits `passthru.base` and `passthru.sources` as a plain
+  union (`xtask_local` overlays both outside the store). Bump pins only within
+  the channel's major (exit 6 otherwise); verify `macro-box-image-runtime-settings`.
 
 ## Gotchas
 
@@ -30,18 +27,17 @@ Docs: `docs/architecture/firecracker-computers.md`,
   secret runs before `macro-restore`; only root reaches MMDS. Resumes jump clocks:
   `WatchdogSec=0`.
 - The kernel loads no modules: add needs to `kernel/macro-box.fragment`, run `kernel/update.sh`.
-- `agent.env` is a systemd credential, never process env; browser network keys and proxy
-  credentials never enter its sandbox. `start-agent` rewrites `.git/config` each boot.
-- macrod runs as `macro`. Never write `~/.claude/.credentials.json`: `files/claude-wrapper`
-  maps harnessd's credential to `CLAUDE_CODE_OAUTH_TOKEN`.
-- The runtime updater fetches only from the enrollment's bucket
-  (`/var/lib/macrod/runtime-bucket-url`, else the deployed S3 bucket; plain http only for
-  LocalStack). Exit codes: 0 applied, 1 refused, 2 rolled back, 3 rollback failed,
-  5 busy (retried), 6 incompatible; 5 and 6 precede the swap and change nothing.
-- After `packages/teammate/bun.lock` changes, update `outputHash` in `_agent-runtime.nix`.
-  Starter dependency fields or `muppetApi` changes need a new runtime major; never edit a
-  published release record.
-- Match the ACP adapter to macrod's pin
-  (`crates/coding_agent_worker/src/tui/agent_catalog/claude_code.rs`), then run
-  `claude-agent-acp/lock.sh`. herdr's flake tag matches its `Cargo.toml`.
-- No `managed-mcp.json` (it blocks macrod's forwarded servers); no lxcfs.
+- Screen take-over enforces two fail-closed gates (`macro_agent_gate.py`): X
+  display (`macro-agent-xgate.py`) and browser DevTools (`macro-agent-cdpgate.py`
+  on `:9223` → Chromium `:9224`, blocking `Input.*`). Firewall blocks `macro-agent`
+  from `:5900/:9222/:5901/:6011/:9224`.
+- `agent.env` is a systemd credential, never process env; browser network/proxy
+  creds never enter its sandbox. `start-agent` rewrites `.git/config` each boot.
+- macrod runs as `macro`; never write `~/.claude/.credentials.json` (`claude-wrapper`
+  maps harnessd's cred to `CLAUDE_CODE_OAUTH_TOKEN`). No `managed-mcp.json`, no lxcfs.
+- Runtime updater fetches only from enrollment's bucket (`/var/lib/macrod/runtime-bucket-url`,
+  else deployed S3; plain http only for LocalStack). Exit codes: 0 applied, 1 refused,
+  2 rolled back, 3 rollback failed, 5 busy, 6 incompatible (5/6 change nothing).
+- Update `outputHash` in `_agent-runtime.nix` on `packages/teammate/bun.lock` edits;
+  starter deps or `muppetApi` bumps need a new runtime major; never edit published records.
+- Match ACP adapter to `claude_code.rs`, run `claude-agent-acp/lock.sh`; herdr matches `Cargo.toml`.

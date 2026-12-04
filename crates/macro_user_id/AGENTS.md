@@ -1,8 +1,8 @@
 # macro_user_id
 
-The `MacroUserId` newtype (`macro|<email>`) and its `nom` parser, generic over string
-storage (`cowlike::CowLike`). It is the most widely used identity type in the backend:
-a change to parsing or to `Debug`/`PartialEq` semantics is widely felt.
+The `MacroUserId` newtype (`macro|<email>`), its `nom` parser (generic over
+`cowlike::CowLike`), and `AGENT_EMAIL_DOMAIN` for agent teammate accounts. Widely
+used across the backend: parsing or `Debug`/`PartialEq` changes are broadly felt.
 
 ## Gotchas
 

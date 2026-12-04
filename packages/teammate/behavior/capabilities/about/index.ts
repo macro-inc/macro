@@ -22,8 +22,9 @@ export type AboutNeeds = Pick<Base, 'config' | 'trace' | 'clock'> & {
  * Everything you are and can do right now, read live: who you are and work
  * for, your computer, your email address, what you use in Macro, your tasks
  * and schedules, the apps and MCP servers connected for you, your team's
- * passwords, your models, your budget and today's spend, your skills, and
- * how to ask your owner. Only what is available is listed; `unavailable`
+ * passwords, your models, your budget and today's spend, your skills, what
+ * is yours to change (almost everything), and how to ask your owner. Only
+ * what is available is listed; `unavailable`
  * says what isn't, and why. Use it to answer "what can you do?", and before
  * saying you can't do something.
  */
