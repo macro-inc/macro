@@ -7,7 +7,7 @@ use agent_runtime_protocol::domain::tool_approval::{ToolApprovalNotice, ToolAppr
 use macro_user_id::user_id::MacroUserIdStr;
 use macro_uuid::Uuid;
 
-use super::MACRO_SERVER_SLUG;
+use super::{MACRO_SERVER_SLUG, SDK_PERMISSION_SLUG};
 use crate::domain::error::EgressError;
 use crate::domain::model::AgentSessionId;
 
@@ -94,6 +94,8 @@ impl ToolApproval {
                 .as_ref()
                 .map(|user| user.as_ref().to_owned()),
             remembered: self.remembered,
+            approver: (self.server_slug == SDK_PERMISSION_SLUG)
+                .then(|| self.owner.as_ref().to_owned()),
         }
     }
 }
@@ -190,6 +192,11 @@ pub enum ToolApprovalError {
     /// A call no person asked for cannot be approved for good.
     #[error("a call a bot made on nobody's behalf cannot be approved for good")]
     NobodyToRemember,
+    /// Only a person, in their own Macro session, may approve or decline a
+    /// hold on an agent's permissions; an agent's or a program's credential
+    /// may only cancel it.
+    #[error("a person must answer this in Macro")]
+    NeedsPerson,
     /// The store failed.
     #[error(transparent)]
     Egress(#[from] EgressError),

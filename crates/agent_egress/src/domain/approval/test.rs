@@ -174,7 +174,7 @@ async fn an_approved_call_goes_through_and_its_answer_comes_back_on_the_stream()
     assert_eq!(pending.request_id, serde_json::json!(7));
 
     let approved = service
-        .answer(session, pending.id, ApprovalAnswer::Approve, &owner())
+        .answer(session, pending.id, ApprovalAnswer::Approve, &owner(), true)
         .await
         .unwrap();
     assert_eq!(approved.resolved_by, Some(owner()));
@@ -205,7 +205,13 @@ async fn a_declined_call_never_runs_and_says_who_declined() {
     next_event(&mut body).await;
 
     service
-        .answer(session, store.only().id, ApprovalAnswer::Deny, &owner())
+        .answer(
+            session,
+            store.only().id,
+            ApprovalAnswer::Deny,
+            &owner(),
+            true,
+        )
         .await
         .unwrap();
 
@@ -227,14 +233,20 @@ async fn only_the_owner_approves_but_an_editor_may_cancel() {
 
     for answer in [ApprovalAnswer::Approve, ApprovalAnswer::Deny] {
         assert!(matches!(
-            service.answer(session, id, answer, &asker()).await,
+            service.answer(session, id, answer, &asker(), true).await,
             Err(ToolApprovalError::NotOwner)
         ));
     }
     assert!(
         matches!(
             service
-                .answer(AgentSessionId::new(), id, ApprovalAnswer::Cancel, &asker())
+                .answer(
+                    AgentSessionId::new(),
+                    id,
+                    ApprovalAnswer::Cancel,
+                    &asker(),
+                    true
+                )
                 .await,
             Err(ToolApprovalError::NotFound)
         ),
@@ -242,7 +254,7 @@ async fn only_the_owner_approves_but_an_editor_may_cancel() {
     );
 
     service
-        .answer(session, id, ApprovalAnswer::Cancel, &asker())
+        .answer(session, id, ApprovalAnswer::Cancel, &asker(), true)
         .await
         .unwrap();
     let answer = message(&next_event(&mut body).await);
@@ -250,7 +262,7 @@ async fn only_the_owner_approves_but_an_editor_may_cancel() {
     assert!(
         matches!(
             service
-                .answer(session, id, ApprovalAnswer::Approve, &owner())
+                .answer(session, id, ApprovalAnswer::Approve, &owner(), true)
                 .await,
             Err(ToolApprovalError::NotPending)
         ),
@@ -445,7 +457,7 @@ async fn an_in_process_call_waits_for_the_owner_and_says_how_it_ended() {
     announcer.requested.notified().await;
     let id = store.only().id;
     service
-        .answer(session, id, ApprovalAnswer::Deny, &owner())
+        .answer(session, id, ApprovalAnswer::Deny, &owner(), true)
         .await
         .unwrap();
     assert_eq!(waiting.await.unwrap().unwrap(), ToolApprovalStatus::Denied);
@@ -562,7 +574,13 @@ async fn approving_for_good_lets_that_person_use_that_macro_tool_without_asking_
     let (waiting, id) = waiting_in_process(&service, &store, &announcer, in_process(session)).await;
 
     let approved = service
-        .answer(session, id, ApprovalAnswer::ApproveAndRemember, &owner())
+        .answer(
+            session,
+            id,
+            ApprovalAnswer::ApproveAndRemember,
+            &owner(),
+            true,
+        )
         .await
         .unwrap();
     assert_eq!(approved.status, ToolApprovalStatus::Approved);
@@ -597,7 +615,13 @@ async fn approving_one_macro_tool_for_good_still_asks_about_anything_else() {
     let session = AgentSessionId::new();
     let (waiting, id) = waiting_in_process(&service, &store, &announcer, in_process(session)).await;
     service
-        .answer(session, id, ApprovalAnswer::ApproveAndRemember, &owner())
+        .answer(
+            session,
+            id,
+            ApprovalAnswer::ApproveAndRemember,
+            &owner(),
+            true,
+        )
         .await
         .unwrap();
     waiting.await.unwrap().unwrap();
@@ -657,6 +681,7 @@ async fn approving_a_connected_app_for_good_covers_all_of_its_tools() {
             store.only().id,
             ApprovalAnswer::ApproveAndRemember,
             &owner(),
+            true,
         )
         .await
         .unwrap();
@@ -697,6 +722,7 @@ async fn approving_for_good_also_approves_what_that_person_is_already_waiting_on
             first_id,
             ApprovalAnswer::ApproveAndRemember,
             &owner(),
+            true,
         )
         .await
         .unwrap();
@@ -725,7 +751,13 @@ async fn only_the_owner_approves_for_good_and_never_for_a_bot() {
     let (waiting, id) = waiting_in_process(&service, &store, &announcer, in_process(session)).await;
     assert!(matches!(
         service
-            .answer(session, id, ApprovalAnswer::ApproveAndRemember, &asker())
+            .answer(
+                session,
+                id,
+                ApprovalAnswer::ApproveAndRemember,
+                &asker(),
+                true
+            )
             .await,
         Err(ToolApprovalError::NotOwner)
     ));
@@ -744,7 +776,13 @@ async fn only_the_owner_approves_for_good_and_never_for_a_bot() {
     assert!(
         matches!(
             service
-                .answer(session, id, ApprovalAnswer::ApproveAndRemember, &owner())
+                .answer(
+                    session,
+                    id,
+                    ApprovalAnswer::ApproveAndRemember,
+                    &owner(),
+                    true
+                )
                 .await,
             Err(ToolApprovalError::NobodyToRemember)
         ),
@@ -756,4 +794,192 @@ async fn only_the_owner_approves_for_good_and_never_for_a_bot() {
         "and the call still waits for a plain answer"
     );
     waiting.abort();
+}
+
+fn sdk_hold(session: AgentSessionId) -> SdkPermissionHold {
+    SdkPermissionHold {
+        session,
+        approver: owner(),
+        prompter: TurnPrompter {
+            kind: agent_session::domain::model::PrompterKind::User,
+            action_id: AgentActionId::mint(),
+            user: Some(asker()),
+            client: None,
+        },
+        methods: vec!["Task.rename".to_owned()],
+        arguments: serde_json::json!({
+            "executionId": "00000000-0000-0000-0000-000000000005",
+            "sdk": "await macro.tasks.byId(id).rename(\"x\");",
+            "methods": [{"method": "Task.rename"}],
+        }),
+    }
+}
+
+/// Hold `hold` and wait until its owner has been told, as the card would.
+async fn waiting_on_permissions(
+    service: &Service,
+    store: &MemoryStore,
+    announcer: &RecordingAnnouncer,
+    hold: SdkPermissionHold,
+) -> (
+    tokio::task::JoinHandle<Result<PermissionAnswer, EgressError>>,
+    ToolApprovalId,
+) {
+    let before: Vec<ToolApprovalId> = store.all().iter().map(|approval| approval.id).collect();
+    let waiting = tokio::spawn({
+        let service = service.clone();
+        async move { service.hold_permissions(hold).await }
+    });
+    announcer.requested.notified().await;
+    let id = store
+        .all()
+        .into_iter()
+        .find(|approval| !before.contains(&approval.id))
+        .expect("the program was held")
+        .id;
+    (waiting, id)
+}
+
+#[tokio::test]
+async fn a_permission_hold_names_its_approver_and_runs_once_when_approved() {
+    let (service, store, announcer) = service();
+    let session = AgentSessionId::new();
+    let (waiting, id) =
+        waiting_on_permissions(&service, &store, &announcer, sdk_hold(session)).await;
+    let held = store.only();
+    assert_eq!(held.server_slug, SDK_PERMISSION_SLUG);
+    assert_eq!(held.server_name, "Macro");
+    assert_eq!(held.tool_name, "ExecuteCode");
+    assert_eq!(held.owner, owner());
+    assert_eq!(held.requested_by, Some(asker()));
+    let notice = held.notice();
+    assert_eq!(notice.approver.as_deref(), Some(owner().as_ref()));
+    assert_eq!(notice.arguments["methods"][0]["method"], "Task.rename");
+    assert_eq!(
+        announcer.heard()[0],
+        (
+            ToolApprovalStatus::Pending,
+            Some(owner().as_ref().to_owned())
+        )
+    );
+
+    service
+        .answer(session, id, ApprovalAnswer::Approve, &owner(), true)
+        .await
+        .unwrap();
+    let answer = waiting.await.unwrap().unwrap();
+    assert_eq!(answer.id, id);
+    assert_eq!(answer.status, ToolApprovalStatus::Approved);
+    assert!(!answer.remembered);
+    assert_eq!(answer.resolved_by, Some(owner()));
+}
+
+#[tokio::test]
+async fn other_holds_name_no_approver() {
+    let (service, store, announcer) = service();
+    let (_waiting, _) = waiting_in_process(
+        &service,
+        &store,
+        &announcer,
+        in_process(AgentSessionId::new()),
+    )
+    .await;
+    assert_eq!(store.only().notice().approver, None);
+}
+
+#[tokio::test]
+async fn allowing_a_permission_hold_for_the_session_leaves_no_standing_approval() {
+    let (service, store, announcer) = service();
+    let session = AgentSessionId::new();
+    let (waiting, id) =
+        waiting_on_permissions(&service, &store, &announcer, sdk_hold(session)).await;
+    service
+        .answer(
+            session,
+            id,
+            ApprovalAnswer::ApproveAndRemember,
+            &owner(),
+            true,
+        )
+        .await
+        .unwrap();
+    let answer = waiting.await.unwrap().unwrap();
+    assert_eq!(answer.status, ToolApprovalStatus::Approved);
+    assert!(answer.remembered);
+    // The session allow lives in the agent's permissions: here, the next
+    // hold asks again.
+    let (next, next_id) =
+        waiting_on_permissions(&service, &store, &announcer, sdk_hold(session)).await;
+    assert_ne!(next_id, id);
+    service
+        .answer(session, next_id, ApprovalAnswer::Cancel, &asker(), false)
+        .await
+        .unwrap();
+    assert_eq!(
+        next.await.unwrap().unwrap().status,
+        ToolApprovalStatus::Cancelled
+    );
+}
+
+#[tokio::test]
+async fn only_the_approver_in_their_own_session_may_answer_a_permission_hold() {
+    let (service, store, announcer) = service();
+    let session = AgentSessionId::new();
+    let (waiting, id) =
+        waiting_on_permissions(&service, &store, &announcer, sdk_hold(session)).await;
+    for answer in [
+        ApprovalAnswer::Approve,
+        ApprovalAnswer::ApproveAndRemember,
+        ApprovalAnswer::Deny,
+    ] {
+        assert!(matches!(
+            service.answer(session, id, answer, &asker(), true).await,
+            Err(ToolApprovalError::NotOwner)
+        ));
+        // The owner's credential, but an agent's or a program's.
+        assert!(matches!(
+            service.answer(session, id, answer, &owner(), false).await,
+            Err(ToolApprovalError::NeedsPerson)
+        ));
+    }
+    assert!(store.only().status.is_pending());
+    service
+        .answer(session, id, ApprovalAnswer::Deny, &owner(), true)
+        .await
+        .unwrap();
+    assert_eq!(
+        waiting.await.unwrap().unwrap().status,
+        ToolApprovalStatus::Denied
+    );
+}
+
+#[tokio::test]
+async fn an_unanswered_permission_hold_expires_at_the_hold_limit() {
+    let (service, store, _announcer) = service_with(HoldTiming {
+        keepalive_every: Duration::from_millis(5),
+        limit_with_progress: Duration::from_secs(60),
+        limit: Duration::from_millis(20),
+    });
+    let answer = service
+        .hold_permissions(sdk_hold(AgentSessionId::new()))
+        .await
+        .unwrap();
+    assert_eq!(answer.status, ToolApprovalStatus::Expired);
+    assert_eq!(store.only().status, ToolApprovalStatus::Expired);
+}
+
+#[tokio::test]
+async fn abandoning_a_permission_hold_cancels_it() {
+    let (service, store, _announcer) = service();
+    {
+        let hold = service.hold_permissions(sdk_hold(AgentSessionId::new()));
+        tokio::pin!(hold);
+        let _ = futures::poll!(&mut hold);
+    }
+    let id = store.only().id;
+    let mut subscription = store.signals().subscribe(id);
+    if store.only().status.is_pending() {
+        subscription.changed().await;
+    }
+    assert_eq!(store.only().status, ToolApprovalStatus::Cancelled);
 }
