@@ -168,6 +168,8 @@ export function createProjectSources(
         }),
         () => cache
       );
+      const dropFromSearch = (deleted: Set<string>) =>
+        removeSearchEntities(deleted, (item) => item.type === 'project');
       const settleDeletes = async (
         ids: readonly string[],
         deleted: Set<string>
@@ -175,7 +177,7 @@ export function createProjectSources(
         await refresh(ids);
         // Search reads an index that catches up asynchronously, so its
         // refetch can still return the deleted projects.
-        removeSearchEntities(deleted, (item) => item.type === 'project');
+        dropFromSearch(deleted);
       };
       // Deletes resolve with their failures so a batch refreshes the list once.
       const remove = useMutation(
@@ -206,12 +208,14 @@ export function createProjectSources(
       );
       // A project's page answers its own delete when the server does, as a
       // document's page does, so it toasts and leaves without waiting for the
-      // refresh, which can take seconds.
+      // refresh, which can take seconds; Search drops the project at once too.
       const removeOne = useMutation(
         () => ({
           mutationFn: (id: string) => throwOnErr(() => client.delete(id)),
-          onSuccess: (_result, id) =>
-            fireAndForget(settleDeletes([id], new Set([id])), 'projects'),
+          onSuccess: (_result, id) => {
+            dropFromSearch(new Set([id]));
+            fireAndForget(settleDeletes([id], new Set([id])), 'projects');
+          },
         }),
         () => cache
       );

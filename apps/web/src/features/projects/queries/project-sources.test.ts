@@ -205,16 +205,9 @@ it('drops deleted projects from cached Search pages after the refetch', async ()
   dispose();
 });
 
-it("answers a project page's own delete before its refresh lands", async () => {
-  let land = () => {};
-  vi.mocked(revalidateActivityQueries).mockImplementationOnce(
-    () =>
-      new Promise<void>((resolve) => {
-        land = resolve;
-      })
-  );
+function pageDelete() {
   const cache = new QueryClient();
-  const { remove, dispose } = createRoot((dispose) => ({
+  return createRoot((dispose) => ({
     remove: createProjectSources(
       {
         delete: async (id: string) =>
@@ -226,6 +219,17 @@ it("answers a project page's own delete before its refresh lands", async () => {
     ).createCommands().delete,
     dispose,
   }));
+}
+
+it("answers a project page's own delete before its refresh lands", async () => {
+  let land = () => {};
+  vi.mocked(revalidateActivityQueries).mockImplementationOnce(
+    () =>
+      new Promise<void>((resolve) => {
+        land = resolve;
+      })
+  );
+  const { remove, dispose } = pageDelete();
 
   let answered = false;
   const removal = (async () => {
@@ -234,18 +238,28 @@ it("answers a project page's own delete before its refresh lands", async () => {
   })();
   await vi.waitFor(() => expect(answered).toBe(true));
   await removal;
-  expect(removeSearchEntities).not.toHaveBeenCalled();
-
-  land();
-  await vi.waitFor(() =>
-    expect(removeSearchEntities).toHaveBeenCalledWith(
-      new Set(['launch']),
-      expect.any(Function)
-    )
+  expect(removeSearchEntities).toHaveBeenCalledOnce();
+  expect(removeSearchEntities).toHaveBeenLastCalledWith(
+    new Set(['launch']),
+    expect.any(Function)
   );
 
+  // Search's refetch can still return it, so it drops again once read.
+  land();
+  await vi.waitFor(() => expect(removeSearchEntities).toHaveBeenCalledTimes(2));
+  expect(removeSearchEntities).toHaveBeenLastCalledWith(
+    new Set(['launch']),
+    expect.any(Function)
+  );
+  dispose();
+});
+
+it("rejects a project page's refused delete without reading again", async () => {
+  const { remove, dispose } = pageDelete();
+
   await expect(remove('refused')).rejects.toThrow();
-  expect(revalidateActivityQueries).toHaveBeenCalledOnce();
+  expect(revalidateActivityQueries).not.toHaveBeenCalled();
+  expect(removeSearchEntities).not.toHaveBeenCalled();
   dispose();
 });
 
