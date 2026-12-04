@@ -1,13 +1,17 @@
 import { useFeatureFlag } from '@app/lib/analytics/posthog';
+import { t } from '@app/lib/i18n';
 import { useHasPaidAccess } from '@core/auth/license';
 import { defaultModelForPlan } from '@core/component/AI/constant';
 import { enableEntityAppearance } from '@core/constant/featureFlags';
+import { getDisplayName } from '@core/user/displayName';
+import { tryMacroId } from '@core/user/macroId';
 import { createSignal, onCleanup, Show } from 'solid-js';
 import type { RoutineDraftStorage } from './context/routine-sources';
 import type { ScheduleDraft } from './core/draft';
 import {
   clearRoutineComposerDraft,
   loadRoutineComposerDraft,
+  loadTemplateComposerDraft,
   saveRoutineComposerDraft,
 } from './draft-storage';
 import { createRoutineCreatorSource } from './queries/routine-sources';
@@ -28,6 +32,8 @@ import { RoutineNewView } from './views/routine-new';
 
 /** Production composition for a new routine's page, in the routines pane. */
 export function RoutineNew(props: {
+  /** A shared template opened as this routine's draft. */
+  template?: ScheduleDraft;
   onCreated(id: string): void;
   onCancel(): void;
 }) {
@@ -35,21 +41,32 @@ export function RoutineNew(props: {
   const hasPaidAccess = useHasPaidAccess();
   const appearanceFlag = useFeatureFlag(enableEntityAppearance);
   const changeSubRoutineIcon = useChangeSubRoutineIcon();
+  // A template's page starts from what was left there before, else the
+  // template, and keeps its draft apart from a new routine's.
+  const templateId = props.template?.template?.id;
   // Each start remounts the page, so its editors take the new draft.
-  const [start, setStart] = createSignal<{ draft?: ScheduleDraft }>({});
-  onCleanup(onRoutineDraftStarted((draft) => setStart({ draft })));
+  const [start, setStart] = createSignal<{ draft?: ScheduleDraft }>(
+    props.template
+      ? {
+          draft: loadTemplateComposerDraft(props.template),
+        }
+      : {}
+  );
+  // Starting a new routine elsewhere replaces only a new routine's page.
+  if (!templateId)
+    onCleanup(onRoutineDraftStarted((draft) => setStart({ draft })));
   return (
     <Show when={start()} keyed>
       {(current) => {
         // A page a newer start replaced must not write over that draft.
         const live = () => start() === current;
         const storage: RoutineDraftStorage = {
-          load: () => current.draft ?? loadRoutineComposerDraft(),
+          load: () => current.draft ?? loadRoutineComposerDraft(templateId),
           save: (draft) => {
             if (live()) saveRoutineComposerDraft(draft);
           },
           clear: () => {
-            if (live()) clearRoutineComposerDraft();
+            if (live()) clearRoutineComposerDraft(templateId);
           },
         };
         return (
@@ -59,6 +76,9 @@ export function RoutineNew(props: {
             defaultModel={defaultModelForPlan(hasPaidAccess())}
             decisionsEnabled
             CreatedItem={RoutineCreatedItem}
+            nameOf={(id) =>
+              getDisplayName(tryMacroId(id)) || t('routineTemplates.someone')
+            }
             storage={storage}
             slots={{
               PromptEditor: RoutinePromptEditor,

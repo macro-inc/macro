@@ -91,8 +91,6 @@ export function AvailabilityPhoneTime(props: {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   onChange: (value: string) => void;
-  /** Names the wheels in English, on a page that isn't translated yet. */
-  english?: boolean;
 }) {
   const id = createUniqueId();
   let trigger: HTMLButtonElement | undefined;
@@ -136,7 +134,6 @@ export function AvailabilityPhoneTime(props: {
               if (withinAvailabilityClockBounds(props.edge, value))
                 props.onChange(value);
             }}
-            english={props.english}
           />
         </div>
       </Show>
