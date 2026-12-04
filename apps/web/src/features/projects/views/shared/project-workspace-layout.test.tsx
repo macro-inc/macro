@@ -2,10 +2,14 @@ import { buildCrmRecordDefaultProperties } from '@entity/extractors-property';
 import { SYSTEM_PROPERTY_IDS } from '@property/identifiers';
 import type { Property } from '@property/types';
 import { cleanup, render, screen } from '@solidjs/testing-library';
-import { createSignal, For, type JSX } from 'solid-js';
+import { createSignal, For, type JSX, Show } from 'solid-js';
 import { afterEach, expect, it, vi } from 'vitest';
-import { ProjectsProvider } from '../../context/projects-context';
+import {
+  type ProjectReferencesSource,
+  ProjectsProvider,
+} from '../../context/projects-context';
 import type { ProjectDetail } from '../../core/project';
+import type { ProjectReference } from '../../core/project-reference';
 import { ProjectWorkspaceLayout } from './project-workspace-layout';
 
 type SectionProps = {
@@ -55,6 +59,19 @@ vi.mock('@property/side-panel/properties/EntityPropertiesSection', () => ({
   ),
 }));
 
+// The section reads its source more than once, as the real one does.
+vi.mock('./project-referenced-by', () => ({
+  ProjectReferencedBy: (props: { source: ProjectReferencesSource }) => (
+    <ul aria-label="Referenced by">
+      <Show when={props.source.references().length > 0}>
+        <For each={props.source.references()}>
+          {(reference) => <li>{reference.rowId}</li>}
+        </For>
+      </Show>
+    </ul>
+  ),
+}));
+
 afterEach(cleanup);
 
 const project = {
@@ -78,8 +95,12 @@ function crmRows(canUseCrm: () => boolean): CrmRecordRows {
   };
 }
 
-function renderPanel(crmRecordRows?: CrmRecordRows) {
+function renderPanel(
+  crmRecordRows?: CrmRecordRows,
+  createReferencesSource?: (id: () => string) => ProjectReferencesSource
+) {
   const context = {
+    createReferencesSource,
     createPropertyDefinitionsSource: () => ({
       properties: () => [],
       loading: () => false,
@@ -144,4 +165,28 @@ it('shows neither row, set or not, in a host that supplies no CRM', () => {
 
   expect(listed('Rows')).toEqual([]);
   expect(listed('Left out, set or not')).toEqual(CRM_IDS);
+});
+
+it('reads what references a project through one source for the whole panel', () => {
+  const reference: ProjectReference = {
+    kind: 'database_row',
+    rowId: 'row-1',
+    databaseId: 'database-1',
+    tableId: 'table-1',
+    containerName: 'Launch plan',
+  };
+  const created: string[] = [];
+  renderPanel(undefined, (id) => {
+    created.push(id());
+    return {
+      references: () => [reference],
+      failed: () => false,
+      retry: () => {},
+      open: () => {},
+      recordDisplay: () => ({ name: () => undefined, icon: () => null }),
+    };
+  });
+
+  expect(listed('Referenced by')).toEqual(['row-1']);
+  expect(created).toEqual(['launch']);
 });

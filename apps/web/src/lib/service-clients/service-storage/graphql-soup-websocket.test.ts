@@ -1,21 +1,51 @@
 import { err, ok } from 'neverthrow';
-import { afterEach, describe, expect, it, vi } from 'vitest';
-import { make, type Source, subscribe } from 'wonka';
+import { afterEach, describe, expect, it, onTestFinished, vi } from 'vitest';
+import {
+  filter,
+  make,
+  makeSubject,
+  map,
+  merge,
+  mergeMap,
+  pipe,
+  type Source,
+  share,
+  subscribe,
+} from 'wonka';
 
 const telemetryError = vi.hoisted(() => vi.fn());
+/** Each span the code under test ran, by name, with the attributes it set. */
+const spans = vi.hoisted(
+  () => [] as { name: string; attrs: Map<string, unknown> }[]
+);
 vi.mock('@macro-inc/observability', () => ({
   NOOP_SPAN: {},
-  Telemetry: { error: telemetryError },
+  Telemetry: {
+    error: telemetryError,
+    span: (name: string, operation: (span: unknown) => Promise<unknown>) => {
+      const attrs = new Map<string, unknown>();
+      spans.push({ name, attrs });
+      return operation({
+        setAttr: (key: string, value: unknown) => attrs.set(key, value),
+        error: vi.fn(),
+        run: (work: () => unknown) => work(),
+      });
+    },
+  },
 }));
 
 const nativeStatus = vi.hoisted(() => ({
   listeners: new Set<(status: string) => void>(),
+  unsubscribes: 0,
 }));
 vi.mock('@core/mobile/native-network-status', () => ({
   subscribeNativeNetworkStatus: (listener: (status: string) => void) => {
     nativeStatus.listeners.add(listener);
     listener('online');
-    return () => nativeStatus.listeners.delete(listener);
+    return () => {
+      nativeStatus.unsubscribes += 1;
+      nativeStatus.listeners.delete(listener);
+    };
   },
 }));
 
@@ -59,11 +89,17 @@ import {
   type InfiniteData,
   InfiniteQueryObserver,
 } from '@tanstack/solid-query';
+import { createClient, type Exchange, makeResult } from '@urql/core';
 import { registerActivityRevalidator } from '../../queries/activity/push-registry';
 import { channelNotificationRefresh } from '../../queries/channel/notification-refresh';
 import { queryClient } from '../../queries/client';
+import {
+  emailFolderWrite,
+  holdEmailRestore,
+} from '../../queries/email/trash-visibility';
 import { registerActiveGraphqlSoupQuery } from '../../queries/soup/graphql/active-queries';
 import { soupKeys } from '../../queries/soup/keys';
+import { createEmailRestoreDeletionExchange } from './email-restore-deletions';
 import {
   ActivityUpdatesDocument,
   NotificationUpdatesDocument,
@@ -74,12 +110,16 @@ import {
   createGraphqlSoupSubscriptionsLifecycle,
   createGraphqlSoupWebSocketUrlResolver,
   GraphqlSoupWebSocketAuthUnavailableError,
+  MAIL_CATCH_UP_DEADLINE_MS,
+  MAIL_CATCH_UP_RETRY_MS,
+  MAIL_CATCH_UP_SPREAD_MS,
   publishNotificationPatch,
   SOUP_GRAPHQL_WEBSOCKET_RETRY_ATTEMPTS,
   SUBSCRIBE_REGISTRATION_MS,
   shouldRetryGraphqlSoupWebSocket,
   subscribeToGraphqlNotificationPatches,
   waitToRetryGraphqlSoupWebSocket,
+  wakeGraphqlSoupWebSocketRetries,
 } from './graphql-soup-websocket';
 
 type SearchPage = { results: UnifiedSearchResponseItem[] };
@@ -203,6 +243,29 @@ describe('GraphQL Soup websocket retry policy', () => {
     expect(resolved).toHaveBeenCalledOnce();
     await waiting;
     expect(nativeStatus.listeners.size).toBe(0);
+  });
+
+  it('stops waiting when a login as another account wakes the waits', async () => {
+    vi.useFakeTimers();
+    setVisibility('hidden');
+    setNativeStatus('offline');
+    const resolved = vi.fn();
+    const waiting = (async () => {
+      await waitToRetryGraphqlSoupWebSocket(10);
+      resolved();
+    })();
+    await vi.advanceTimersByTimeAsync(1_000);
+    expect(resolved).not.toHaveBeenCalled();
+
+    const unsubscribes = nativeStatus.unsubscribes;
+    wakeGraphqlSoupWebSocketRetries();
+    await waiting;
+    expect(resolved).toHaveBeenCalledOnce();
+    expect(nativeStatus.listeners.size).toBe(0);
+    expect(nativeStatus.unsubscribes).toBe(unsubscribes + 1);
+    // A finished wait is not woken again: it would stop listening twice.
+    wakeGraphqlSoupWebSocketRetries();
+    expect(nativeStatus.unsubscribes).toBe(unsubscribes + 1);
   });
 
   it('does not treat the current native status as a reconnect opportunity', async () => {
@@ -347,7 +410,7 @@ describe('GraphQL Soup subscription lifecycle', () => {
     const unregister = registerActiveGraphqlSoupQuery({
       isEnabled: () => true,
       refresh,
-      body: () => ({}),
+      input: () => ({ initial: { filters: {} } }),
     });
     const lifecycle = createGraphqlSoupSubscriptionsLifecycle();
     lifecycle.replace(
@@ -435,6 +498,151 @@ describe('GraphQL Soup subscription lifecycle', () => {
     ]);
 
     lifecycle.dispose();
+  });
+
+  describe('a thread a restore brings back to Mail', () => {
+    const threadDeletion = (threadId: string) => ({
+      __typename: 'GraphqlCacheDeletion',
+      graphqlTypeName: 'GraphqlSoupEmailThread',
+      entityId: threadId,
+    });
+    const searchKey = soupKeys.search({
+      params: { page_size: 20 },
+      body: { query: 'invoice', match_type: 'partial' },
+    }).queryKey;
+    const searchedThreads = () =>
+      queryClient
+        .getQueryData<SearchCache>(searchKey)
+        ?.pages.flatMap((page) =>
+          page.results.flatMap((result) =>
+            result.type === 'email' ? [result.thread_id] : []
+          )
+        );
+    /** Mail's search lists 'one' and 'two'; Undo restores 'one'. */
+    function searchWithRestore() {
+      queryClient.setQueryData<SearchCache>(searchKey, {
+        pages: [
+          {
+            results: ['one', 'two'].map(
+              (id) =>
+                ({
+                  type: 'email',
+                  id,
+                  thread_id: id,
+                }) as UnifiedSearchResponseItem
+            ),
+          },
+        ],
+        pageParams: [null],
+      });
+      const restore = holdEmailRestore(emailFolderWrite(), ['one']);
+      onTestFinished(restore.release);
+      return restore;
+    }
+    function connect(soupUpdates: Source<unknown>) {
+      const client = {
+        query: vi.fn(),
+        subscription: vi.fn((document) =>
+          document === SoupUpdatesDocument
+            ? soupUpdates
+            : resultSource(() => ({ unsubscribe: vi.fn() }))
+        ),
+      };
+      const lifecycle = createGraphqlSoupSubscriptionsLifecycle();
+      lifecycle.replace(
+        client as never,
+        { disabled: false, onCacheGenerationChanged: () => () => {} } as never
+      );
+      onTestFinished(lifecycle.dispose);
+    }
+
+    // A slow cache hands on the Trash's deletion, which reached the socket
+    // before the Undo, after the Undo put the thread back in the searches.
+    it("keeps it in cached search results when its Trash's deletion lands after the restore began", () => {
+      const restore = searchWithRestore();
+      const frames = makeSubject<unknown>();
+      connect(frames.source);
+
+      frames.next({
+        data: { soupUpdates: [threadDeletion('one'), threadDeletion('two')] },
+      });
+      expect(searchedThreads()).toEqual(['one']);
+
+      restore.release();
+      frames.next({ data: { soupUpdates: [threadDeletion('one')] } });
+      expect(searchedThreads()).toEqual([]);
+    });
+
+    /** What the restore deletion exchange passes on for a deletion of 'one'
+     * that arrives during `restore`, once the restore is answered and the
+     * primary no longer has the thread: held back, as a slow cache holds it. */
+    async function confirmedDeletion(
+      restore: ReturnType<typeof holdEmailRestore>
+    ) {
+      const frames = makeSubject<{ data: { soupUpdates: unknown[] } }>();
+      const transport: Exchange = () => (operations$) => {
+        const operations = pipe(operations$, share);
+        return merge([
+          pipe(
+            operations,
+            filter((operation) => operation.kind === 'query'),
+            map((operation) =>
+              makeResult(operation, {
+                data: { user: { id: 'user', soupEntity: null } },
+              })
+            )
+          ),
+          pipe(
+            operations,
+            filter((operation) => operation.kind === 'subscription'),
+            mergeMap((operation) =>
+              pipe(
+                frames.source,
+                map((payload) => makeResult(operation, payload))
+              )
+            )
+          ),
+        ]);
+      };
+      const restoreExchangeClient = createClient({
+        url: 'http://localhost/graphql',
+        exchanges: [createEmailRestoreDeletionExchange(), transport],
+      });
+      const passedOn: unknown[] = [];
+      const { unsubscribe } = pipe(
+        restoreExchangeClient.subscription(SoupUpdatesDocument, {}),
+        subscribe((result) => passedOn.push(result))
+      );
+      onTestFinished(unsubscribe);
+      frames.next({ data: { soupUpdates: [threadDeletion('one')] } });
+      restore.settle(['one']);
+      await vi.waitFor(() => expect(passedOn).toHaveLength(2));
+      return passedOn[1];
+    }
+
+    it('drops it when its deletion arrives during the restore and the primary no longer has it', async () => {
+      const restore = searchWithRestore();
+      const socket = makeSubject<unknown>();
+      connect(socket.source);
+      const deletion = await confirmedDeletion(restore);
+
+      socket.next(deletion);
+      expect(searchedThreads()).toEqual(['two']);
+    });
+
+    it('keeps it when a later Undo brought it back before that deletion reached the searches', async () => {
+      const restore = searchWithRestore();
+      const socket = makeSubject<unknown>();
+      connect(socket.source);
+      const deletion = await confirmedDeletion(restore);
+      // Trashed again, then brought back again.
+      restore.release();
+      const later = holdEmailRestore(emailFolderWrite(), ['one']);
+      onTestFinished(later.release);
+
+      socket.next(deletion);
+      expect(searchedThreads()).toEqual(['one', 'two']);
+    });
   });
 
   it('leaves a search with nothing to remove untouched, invalidation included', () => {
@@ -643,50 +851,471 @@ describe('GraphQL Soup subscription lifecycle', () => {
     lifecycle.dispose();
   });
 
-  it('refetches mounted attachment-filtered Mail lists after a reconnect, not on the first connection', async () => {
+  /** Where in its spread the catch-up starts: 0 is the earliest moment. */
+  function spreadAt(fraction: number) {
+    const random = vi.spyOn(Math, 'random').mockReturnValue(fraction);
+    onTestFinished(() => random.mockRestore());
+  }
+
+  /** A mounted list: what it filters on, and spies on the reads it can do. */
+  function mountList(initial: unknown) {
+    const list = {
+      refresh: vi.fn(async () => {}),
+      refreshFirstPage: vi.fn(async () => true),
+    };
+    onTestFinished(
+      registerActiveGraphqlSoupQuery({
+        isEnabled: () => true,
+        // The cache keeps the list current while updates reach it.
+        cacheMaintained: () => true,
+        input: () => ({ initial }),
+        ...list,
+      })
+    );
+    return list;
+  }
+
+  const MAIL_HOST = {
+    disabled: false,
+    onCacheGenerationChanged: () => () => {},
+  } as never;
+
+  /** A client whose subscriptions hand their result callbacks to `receive`. */
+  function subscriptionClient() {
+    const receive: Array<
+      (result: { error?: unknown; hasNext?: boolean }) => void
+    > = [];
     const client = {
       query: vi.fn(),
-      subscription: vi.fn(() => resultSource(() => ({ unsubscribe: vi.fn() }))),
+      subscription: vi.fn(() =>
+        resultSource(
+          vi.fn((next) => {
+            receive.push(next);
+            return { unsubscribe: vi.fn() };
+          })
+        )
+      ),
     };
-    const attachmentList = vi.fn(async () => {});
-    const maintainedList = vi.fn(async () => {});
-    const otherList = vi.fn(async () => {});
-    const unregisterAttachments = registerActiveGraphqlSoupQuery({
-      isEnabled: () => true,
-      refresh: attachmentList,
-      body: () => ({ ef: { l: { Attachment: 'pdf' } } }),
+    return { client: client as never, receive };
+  }
+
+  /** The socket drops and comes back: the end of a break in updates. */
+  function reconnect(lifecycle: {
+    socketClosed(): void;
+    socketConnected(): void;
+  }) {
+    lifecycle.socketClosed();
+    lifecycle.socketConnected();
+  }
+
+  it('reads the first page of each mounted mail list once the server listens after a reconnect', async () => {
+    vi.useFakeTimers();
+    spreadAt(0);
+    spans.length = 0;
+    const { client } = subscriptionClient();
+    const inbox = mountList({
+      filters: { emailFilter: { tree: { literal: { importance: true } } } },
+      emailView: 'INBOX',
     });
-    // The cache missed the pushes too, so a list it maintains refetches.
-    const unregisterMaintained = registerActiveGraphqlSoupQuery({
-      isEnabled: () => true,
-      refresh: maintainedList,
-      body: () => ({ ef: { l: { Attachment: 'image' } } }),
-      cacheMaintained: () => true,
+    const pdfs = mountList({
+      filters: { emailFilter: { tree: { literal: { attachment: 'pdf' } } } },
+      emailView: 'ALL',
     });
-    const unregisterOther = registerActiveGraphqlSoupQuery({
-      isEnabled: () => true,
-      refresh: otherList,
-      body: () => ({ ef: { l: { Importance: true } } }),
+    const tasks = mountList({
+      filters: { documentFilter: { literal: { subType: 'TASK' } } },
     });
     const lifecycle = createGraphqlSoupSubscriptionsLifecycle();
-    lifecycle.replace(
-      client as never,
-      { disabled: false, onCacheGenerationChanged: () => () => {} } as never
-    );
+    lifecycle.replace(client, MAIL_HOST);
 
+    // The first connection and a cache resume (which reads every query
+    // itself) miss nothing a catch-up would find.
+    lifecycle.socketConnected();
     lifecycle.connected();
-    await Promise.resolve();
-    expect(attachmentList).not.toHaveBeenCalled();
+    await vi.advanceTimersByTimeAsync(SUBSCRIBE_REGISTRATION_MS);
+    expect(inbox.refreshFirstPage).not.toHaveBeenCalled();
 
-    lifecycle.connected();
-    await vi.waitFor(() => expect(attachmentList).toHaveBeenCalledOnce());
-    expect(maintainedList).toHaveBeenCalledOnce();
-    expect(otherList).not.toHaveBeenCalled();
+    reconnect(lifecycle);
+    await vi.advanceTimersByTimeAsync(SUBSCRIBE_REGISTRATION_MS - 1);
+    expect(inbox.refreshFirstPage).not.toHaveBeenCalled();
+    await vi.advanceTimersByTimeAsync(1);
 
+    expect(inbox.refreshFirstPage).toHaveBeenCalledOnce();
+    expect(pdfs.refreshFirstPage).toHaveBeenCalledOnce();
+    for (const list of [inbox, pdfs])
+      expect(list.refresh).not.toHaveBeenCalled();
+    expect(tasks.refreshFirstPage).not.toHaveBeenCalled();
+    expect(spans).toHaveLength(1);
+    expect(spans[0]?.name).toBe('email.lists.catch_up');
+    expect(spans[0]?.attrs.get('email.catch_up.reason')).toBe('reconnect');
+    expect(spans[0]?.attrs.get('email.catch_up.lists')).toBe(2);
     lifecycle.dispose();
-    unregisterAttachments();
-    unregisterMaintained();
-    unregisterOther();
+  });
+
+  it('catches mail up once, after the last of several breaks that end close together', async () => {
+    vi.useFakeTimers();
+    spreadAt(0);
+    spans.length = 0;
+    const { client } = subscriptionClient();
+    const inbox = mountList({ emailView: 'INBOX' });
+    const lifecycle = createGraphqlSoupSubscriptionsLifecycle();
+    lifecycle.replace(client, MAIL_HOST);
+    lifecycle.socketConnected();
+
+    for (let flap = 0; flap < 3; flap += 1) {
+      reconnect(lifecycle);
+      await vi.advanceTimersByTimeAsync(SUBSCRIBE_REGISTRATION_MS / 2);
+    }
+    expect(inbox.refreshFirstPage).not.toHaveBeenCalled();
+    await vi.advanceTimersByTimeAsync(SUBSCRIBE_REGISTRATION_MS / 2 - 1);
+    expect(inbox.refreshFirstPage).not.toHaveBeenCalled();
+    await vi.advanceTimersByTimeAsync(1);
+    expect(inbox.refreshFirstPage).toHaveBeenCalledOnce();
+    await vi.advanceTimersByTimeAsync(SUBSCRIBE_REGISTRATION_MS);
+    expect(inbox.refreshFirstPage).toHaveBeenCalledOnce();
+    expect(spans).toHaveLength(1);
+    lifecycle.dispose();
+  });
+
+  it('catches mail up once more after a pass that breaks end during', async () => {
+    vi.useFakeTimers();
+    spreadAt(0);
+    spans.length = 0;
+    const { client } = subscriptionClient();
+    let release = () => {};
+    const inbox = mountList({ emailView: 'INBOX' });
+    inbox.refreshFirstPage.mockImplementationOnce(
+      () => new Promise<boolean>((resolve) => (release = () => resolve(true)))
+    );
+    const lifecycle = createGraphqlSoupSubscriptionsLifecycle();
+    lifecycle.replace(client, MAIL_HOST);
+    lifecycle.socketConnected();
+    reconnect(lifecycle);
+    await vi.advanceTimersByTimeAsync(SUBSCRIBE_REGISTRATION_MS);
+    expect(inbox.refreshFirstPage).toHaveBeenCalledOnce();
+
+    // Two more breaks end while that pass reads: one pass follows it.
+    for (let late = 0; late < 2; late += 1) {
+      reconnect(lifecycle);
+      await vi.advanceTimersByTimeAsync(SUBSCRIBE_REGISTRATION_MS);
+    }
+    expect(inbox.refreshFirstPage).toHaveBeenCalledOnce();
+
+    release();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(inbox.refreshFirstPage).toHaveBeenCalledTimes(2);
+    expect(spans).toHaveLength(2);
+    lifecycle.dispose();
+  });
+
+  it('waits for a hidden tab to show before catching mail up', async () => {
+    vi.useFakeTimers();
+    spreadAt(0);
+    const { client } = subscriptionClient();
+    const inbox = mountList({ emailView: 'INBOX' });
+    const lifecycle = createGraphqlSoupSubscriptionsLifecycle();
+    lifecycle.replace(client, MAIL_HOST);
+    lifecycle.socketConnected();
+
+    setVisibility('hidden');
+    reconnect(lifecycle);
+    await vi.advanceTimersByTimeAsync(SUBSCRIBE_REGISTRATION_MS);
+    expect(inbox.refreshFirstPage).not.toHaveBeenCalled();
+
+    setVisibility('visible');
+    await vi.advanceTimersByTimeAsync(0);
+    expect(inbox.refreshFirstPage).toHaveBeenCalledOnce();
+    lifecycle.dispose();
+  });
+
+  it('catches mail up when an ended subscription set reattaches on a socket that stayed open', async () => {
+    vi.useFakeTimers();
+    spreadAt(0);
+    spans.length = 0;
+    const { client, receive } = subscriptionClient();
+    const inbox = mountList({ emailView: 'INBOX' });
+    const lifecycle = createGraphqlSoupSubscriptionsLifecycle();
+    lifecycle.replace(client, MAIL_HOST);
+    lifecycle.socketConnected();
+
+    // Returning to the app while updates kept arriving reads nothing.
+    setVisibility('visible');
+    dispatchEvent(new Event('online'));
+    await vi.advanceTimersByTimeAsync(SUBSCRIBE_REGISTRATION_MS);
+    expect(inbox.refreshFirstPage).not.toHaveBeenCalled();
+
+    receive[1]?.({ hasNext: false });
+    setVisibility('visible');
+    await vi.advanceTimersByTimeAsync(SUBSCRIBE_REGISTRATION_MS);
+    expect(inbox.refreshFirstPage).toHaveBeenCalledOnce();
+    expect(spans[0]?.attrs.get('email.catch_up.reason')).toBe('reattach');
+    expect(spans[0]?.attrs.get('email.catch_up.lists')).toBe(1);
+
+    // With the socket down, its reconnect is what catches mail up.
+    lifecycle.socketClosed();
+    receive[4]?.({ hasNext: false });
+    setVisibility('visible');
+    await vi.advanceTimersByTimeAsync(SUBSCRIBE_REGISTRATION_MS);
+    expect(inbox.refreshFirstPage).toHaveBeenCalledOnce();
+    lifecycle.socketConnected();
+    await vi.advanceTimersByTimeAsync(SUBSCRIBE_REGISTRATION_MS);
+    expect(inbox.refreshFirstPage).toHaveBeenCalledTimes(2);
+    expect(spans[1]?.attrs.get('email.catch_up.reason')).toBe('reconnect');
+    lifecycle.dispose();
+  });
+
+  it('lets the next break catch mail up when a pass never answers', async () => {
+    vi.useFakeTimers();
+    spreadAt(0);
+    spans.length = 0;
+    const { client } = subscriptionClient();
+    const inbox = mountList({ emailView: 'INBOX' });
+    inbox.refreshFirstPage.mockImplementationOnce(
+      () => new Promise<boolean>(() => {})
+    );
+    const lifecycle = createGraphqlSoupSubscriptionsLifecycle();
+    lifecycle.replace(client, MAIL_HOST);
+    lifecycle.socketConnected();
+
+    reconnect(lifecycle);
+    await vi.advanceTimersByTimeAsync(SUBSCRIBE_REGISTRATION_MS);
+    reconnect(lifecycle);
+    await vi.advanceTimersByTimeAsync(SUBSCRIBE_REGISTRATION_MS);
+    expect(inbox.refreshFirstPage).toHaveBeenCalledOnce();
+
+    await vi.advanceTimersByTimeAsync(MAIL_CATCH_UP_DEADLINE_MS);
+    expect(spans[0]?.attrs.get('email.catch_up.timed_out')).toBe(true);
+    expect(inbox.refreshFirstPage).toHaveBeenCalledTimes(2);
+    lifecycle.dispose();
+  });
+
+  it('spreads the catch-up over the few seconds after the server listens', async () => {
+    vi.useFakeTimers();
+    spreadAt(0.5);
+    const { client } = subscriptionClient();
+    const inbox = mountList({ emailView: 'INBOX' });
+    const lifecycle = createGraphqlSoupSubscriptionsLifecycle();
+    lifecycle.replace(client, MAIL_HOST);
+    lifecycle.socketConnected();
+
+    reconnect(lifecycle);
+    const at = SUBSCRIBE_REGISTRATION_MS + MAIL_CATCH_UP_SPREAD_MS / 2;
+    await vi.advanceTimersByTimeAsync(at - 1);
+    expect(inbox.refreshFirstPage).not.toHaveBeenCalled();
+    await vi.advanceTimersByTimeAsync(1);
+    expect(inbox.refreshFirstPage).toHaveBeenCalledOnce();
+    lifecycle.dispose();
+  });
+
+  it('tries a pass whose read failed once more for that break', async () => {
+    vi.useFakeTimers();
+    spreadAt(0);
+    spans.length = 0;
+    const { client } = subscriptionClient();
+    const inbox = mountList({ emailView: 'INBOX' });
+    inbox.refreshFirstPage.mockRejectedValue(new Error('offline'));
+    const consoleError = vi
+      .spyOn(console, 'error')
+      .mockImplementation(() => {});
+    onTestFinished(() => consoleError.mockRestore());
+    const lifecycle = createGraphqlSoupSubscriptionsLifecycle();
+    lifecycle.replace(client, MAIL_HOST);
+    lifecycle.socketConnected();
+
+    reconnect(lifecycle);
+    await vi.advanceTimersByTimeAsync(SUBSCRIBE_REGISTRATION_MS);
+    expect(inbox.refreshFirstPage).toHaveBeenCalledOnce();
+    expect(spans[0]?.attrs.get('email.catch_up.failed')).toBe(1);
+
+    await vi.advanceTimersByTimeAsync(MAIL_CATCH_UP_RETRY_MS);
+    expect(inbox.refreshFirstPage).toHaveBeenCalledTimes(2);
+    expect(spans[1]?.attrs.get('email.catch_up.reason')).toBe('retry');
+
+    // One retry per break: the next comes with the next break.
+    await vi.advanceTimersByTimeAsync(MAIL_CATCH_UP_RETRY_MS * 2);
+    expect(inbox.refreshFirstPage).toHaveBeenCalledTimes(2);
+    lifecycle.dispose();
+  });
+
+  it('keeps the pass of a later break when an earlier pass times out', async () => {
+    vi.useFakeTimers();
+    spreadAt(0);
+    spans.length = 0;
+    const { client } = subscriptionClient();
+    const inbox = mountList({ emailView: 'INBOX' });
+    inbox.refreshFirstPage.mockImplementationOnce(
+      () => new Promise<boolean>(() => {})
+    );
+    const lifecycle = createGraphqlSoupSubscriptionsLifecycle();
+    lifecycle.replace(client, MAIL_HOST);
+    lifecycle.socketConnected();
+
+    reconnect(lifecycle);
+    await vi.advanceTimersByTimeAsync(SUBSCRIBE_REGISTRATION_MS);
+    expect(inbox.refreshFirstPage).toHaveBeenCalledOnce();
+    // The next break ends a second before the first pass gives up.
+    await vi.advanceTimersByTimeAsync(MAIL_CATCH_UP_DEADLINE_MS - 1_000);
+    reconnect(lifecycle);
+    await vi.advanceTimersByTimeAsync(SUBSCRIBE_REGISTRATION_MS);
+
+    expect(inbox.refreshFirstPage).toHaveBeenCalledTimes(2);
+    expect(spans[1]?.attrs.get('email.catch_up.reason')).toBe('reconnect');
+    lifecycle.dispose();
+  });
+
+  it('leaves a later break the pass a hidden tab holds when an earlier pass times out', async () => {
+    vi.useFakeTimers();
+    spreadAt(0);
+    spans.length = 0;
+    const { client } = subscriptionClient();
+    const inbox = mountList({ emailView: 'INBOX' });
+    inbox.refreshFirstPage.mockImplementationOnce(
+      () => new Promise<boolean>(() => {})
+    );
+    const lifecycle = createGraphqlSoupSubscriptionsLifecycle();
+    lifecycle.replace(client, MAIL_HOST);
+    lifecycle.socketConnected();
+
+    reconnect(lifecycle);
+    await vi.advanceTimersByTimeAsync(SUBSCRIBE_REGISTRATION_MS);
+    expect(inbox.refreshFirstPage).toHaveBeenCalledOnce();
+    setVisibility('hidden');
+    reconnect(lifecycle);
+    await vi.advanceTimersByTimeAsync(MAIL_CATCH_UP_DEADLINE_MS);
+    setVisibility('visible');
+    await vi.advanceTimersByTimeAsync(0);
+
+    expect(inbox.refreshFirstPage).toHaveBeenCalledTimes(2);
+    expect(
+      spans.map((span) => span.attrs.get('email.catch_up.reason'))
+    ).toEqual(['reconnect', 'reconnect']);
+    await vi.advanceTimersByTimeAsync(MAIL_CATCH_UP_RETRY_MS);
+    expect(inbox.refreshFirstPage).toHaveBeenCalledTimes(2);
+    lifecycle.dispose();
+  });
+
+  it('runs a pass a hidden tab held for an earlier break only once the next break is ready', async () => {
+    vi.useFakeTimers();
+    spreadAt(0);
+    const { client } = subscriptionClient();
+    const inbox = mountList({ emailView: 'INBOX' });
+    const lifecycle = createGraphqlSoupSubscriptionsLifecycle();
+    lifecycle.replace(client, MAIL_HOST);
+    lifecycle.socketConnected();
+
+    setVisibility('hidden');
+    reconnect(lifecycle);
+    await vi.advanceTimersByTimeAsync(SUBSCRIBE_REGISTRATION_MS);
+    lifecycle.socketClosed();
+    lifecycle.socketConnected();
+    setVisibility('visible');
+    await vi.advanceTimersByTimeAsync(0);
+    expect(inbox.refreshFirstPage).not.toHaveBeenCalled();
+
+    await vi.advanceTimersByTimeAsync(SUBSCRIBE_REGISTRATION_MS);
+    expect(inbox.refreshFirstPage).toHaveBeenCalledOnce();
+    lifecycle.dispose();
+  });
+
+  it('starts a pass that waited behind another only once the latest break is ready', async () => {
+    vi.useFakeTimers();
+    spreadAt(0);
+    const { client, receive } = subscriptionClient();
+    const inbox = mountList({ emailView: 'INBOX' });
+    let finish!: (read: boolean) => void;
+    inbox.refreshFirstPage.mockImplementationOnce(
+      () => new Promise<boolean>((resolve) => (finish = resolve))
+    );
+    const lifecycle = createGraphqlSoupSubscriptionsLifecycle();
+    lifecycle.replace(client, MAIL_HOST);
+    lifecycle.socketConnected();
+
+    reconnect(lifecycle);
+    await vi.advanceTimersByTimeAsync(SUBSCRIBE_REGISTRATION_MS);
+    expect(inbox.refreshFirstPage).toHaveBeenCalledOnce();
+    // One break ends and waits behind the pass; then the subscriptions
+    // reattach on the open socket, and the server listens again later.
+    reconnect(lifecycle);
+    await vi.advanceTimersByTimeAsync(SUBSCRIBE_REGISTRATION_MS);
+    receive[1]?.({ hasNext: false });
+    setVisibility('visible');
+    finish(true);
+    await vi.advanceTimersByTimeAsync(0);
+    expect(inbox.refreshFirstPage).toHaveBeenCalledOnce();
+
+    await vi.advanceTimersByTimeAsync(SUBSCRIBE_REGISTRATION_MS);
+    expect(inbox.refreshFirstPage).toHaveBeenCalledTimes(2);
+    lifecycle.dispose();
+  });
+
+  it('holds a pass that waited behind another while the tab is hidden', async () => {
+    vi.useFakeTimers();
+    spreadAt(0);
+    const { client } = subscriptionClient();
+    const inbox = mountList({ emailView: 'INBOX' });
+    let finish!: (read: boolean) => void;
+    inbox.refreshFirstPage.mockImplementationOnce(
+      () => new Promise<boolean>((resolve) => (finish = resolve))
+    );
+    const lifecycle = createGraphqlSoupSubscriptionsLifecycle();
+    lifecycle.replace(client, MAIL_HOST);
+    lifecycle.socketConnected();
+
+    reconnect(lifecycle);
+    await vi.advanceTimersByTimeAsync(SUBSCRIBE_REGISTRATION_MS);
+    reconnect(lifecycle);
+    await vi.advanceTimersByTimeAsync(SUBSCRIBE_REGISTRATION_MS);
+    setVisibility('hidden');
+    finish(true);
+    await vi.advanceTimersByTimeAsync(0);
+    expect(inbox.refreshFirstPage).toHaveBeenCalledOnce();
+
+    setVisibility('visible');
+    await vi.advanceTimersByTimeAsync(0);
+    expect(inbox.refreshFirstPage).toHaveBeenCalledTimes(2);
+    lifecycle.dispose();
+  });
+
+  it('drops a pass a hidden tab held once the socket closes', async () => {
+    vi.useFakeTimers();
+    spreadAt(0);
+    const { client } = subscriptionClient();
+    const inbox = mountList({ emailView: 'INBOX' });
+    const lifecycle = createGraphqlSoupSubscriptionsLifecycle();
+    lifecycle.replace(client, MAIL_HOST);
+    lifecycle.socketConnected();
+
+    setVisibility('hidden');
+    reconnect(lifecycle);
+    await vi.advanceTimersByTimeAsync(SUBSCRIBE_REGISTRATION_MS);
+    lifecycle.socketClosed();
+    setVisibility('visible');
+    await vi.advanceTimersByTimeAsync(0);
+    expect(inbox.refreshFirstPage).not.toHaveBeenCalled();
+
+    lifecycle.socketConnected();
+    await vi.advanceTimersByTimeAsync(SUBSCRIBE_REGISTRATION_MS);
+    expect(inbox.refreshFirstPage).toHaveBeenCalledOnce();
+    lifecycle.dispose();
+  });
+
+  it('drops a pending catch-up when the socket closes again or the lifecycle ends', async () => {
+    vi.useFakeTimers();
+    spreadAt(0);
+    const { client } = subscriptionClient();
+    const inbox = mountList({ emailView: 'INBOX' });
+    const lifecycle = createGraphqlSoupSubscriptionsLifecycle();
+    lifecycle.replace(client, MAIL_HOST);
+    lifecycle.socketConnected();
+
+    reconnect(lifecycle);
+    lifecycle.socketClosed();
+    await vi.advanceTimersByTimeAsync(SUBSCRIBE_REGISTRATION_MS);
+    expect(inbox.refreshFirstPage).not.toHaveBeenCalled();
+
+    lifecycle.socketConnected();
+    lifecycle.dispose();
+    await vi.advanceTimersByTimeAsync(SUBSCRIBE_REGISTRATION_MS);
+    expect(inbox.refreshFirstPage).not.toHaveBeenCalled();
   });
 
   it('pauses subscriptions for navigation and reconnects in place exactly once per restore', () => {

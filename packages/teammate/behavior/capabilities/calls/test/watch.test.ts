@@ -1,6 +1,8 @@
 import { expect, test } from 'bun:test';
 import type { Clock } from '@macro-inc/muppet/utilities/time';
 import {
+  busyLine,
+  followUpLine,
   type InCall,
   joinDue,
   leaveLine,
@@ -10,10 +12,11 @@ import {
 } from '../arbiter.ts';
 import { after, callsPaths, placePrefix } from '../config.ts';
 import { running } from '../context/processes.ts';
-import type { JoinInput } from '../join.ts';
+import { type Appraisal, type JoinInput, rejoinExit } from '../join.ts';
 import type { CallApi } from '../macro.ts';
 import type { AskRow, NewAskRow, NewPlaceRow, Placed } from '../types.ts';
 import {
+  carriedMostMs,
   followCalls,
   identify,
   joinInput,
@@ -263,10 +266,17 @@ const fakes = (
   const askRows: NewAskRow[] = [];
   const exits: ((code: number) => void)[] = [];
   const logged: object[] = [];
+  const finished: { readonly as: string; readonly call: Appraisal }[] = [];
   const ports: WatchPorts = {
     clock,
     paths,
     disk: {
+      list: async (directory) =>
+        [...files.keys()].flatMap((path) =>
+          path.startsWith(`${directory}/`)
+            ? [path.slice(directory.length + 1)]
+            : []
+        ),
       exists: async (path) => files.has(path),
       read: async (path) => files.get(path),
       write: async (path, text) => void files.set(path, text),
@@ -304,6 +314,10 @@ const fakes = (
     weigh: async () => ({ go: false, reason: 'no', need: '', by: 'rule' }),
     topic: async () => '',
     hangUp: async () => undefined,
+    finished: {
+      appraise: (call) => void finished.push({ as: 'appraise', call }),
+      record: (call) => void finished.push({ as: 'record', call }),
+    },
     log: async (entry) => void logged.push(entry),
     wake: () => undefined,
   };
@@ -317,6 +331,7 @@ const fakes = (
     askRows,
     exits,
     logged,
+    finished,
     move: (ms: number) => {
       now = after(now, ms);
     },
@@ -333,6 +348,7 @@ const paths = callsPaths({
     run: (owner) => `/s/run/${owner}`,
     log: (owner) => `/s/log/${owner}`,
     jobs: '/s/jobs',
+    jobFiles: '/.jobs',
   },
   join: (...parts) => parts.join('/'),
 });
@@ -369,6 +385,46 @@ test("busy: the other caller is told once, in their channel, and a restart doesn
   await tick(w, watchState(), again.ports);
   expect(again.posts).toEqual([]);
   expect(again.started).toEqual([]);
+});
+
+test("told it was busy, a caller whose call ended hears from it once it's free; one still on is joined instead", async () => {
+  const inA: InCall = { pid: 7, callId: 'a', args: ['channel', 'ch-a'] };
+  const ann = 'macro|ann@example.com';
+  const rig = fakes({ joins: [inA] });
+  await tick(
+    base({ calls: [dm('a', cy), dm('b', ann)] }),
+    watchState(),
+    rig.ports
+  );
+  expect(rig.posts.map(([, text]) => text)).toEqual([busyLine]);
+  expect(rig.files.has(paths.followUp('b'))).toBe(true);
+
+  // Still on A, B's call over: nothing yet.
+  await tick(base({ calls: [dm('a', cy)] }), watchState(), rig.ports);
+  expect(rig.posts).toHaveLength(1);
+
+  // Free, and B's call ended: one follow-up, in the same place, never again.
+  const free = fakes();
+  for (const [path, text] of rig.files) free.files.set(path, text);
+  await tick(base({ calls: [] }), watchState(), free.ports);
+  await tick(base({ calls: [] }), watchState(), free.ports);
+  expect(free.posts).toEqual([[{ channel: 'ch-b' }, followUpLine]]);
+  expect(free.files.has(paths.followUp('b'))).toBe(false);
+
+  // Free while B's call is still on: it joins B, and says nothing more.
+  const still = fakes();
+  for (const [path, text] of rig.files) still.files.set(path, text);
+  const state = watchState();
+  await tick(base({ calls: [dm('b', ann)] }), state, still.ports);
+  expect(still.started.map(({ callId }) => callId)).toEqual(['b']);
+  expect(still.posts).toEqual([]);
+  const onB = fakes({
+    joins: [{ pid: 9, callId: 'b', args: ['channel', 'ch-b'] }],
+  });
+  for (const [path, text] of still.files) onB.files.set(path, text);
+  await tick(base({ calls: [dm('b', ann)] }), watchState(), onB.ports);
+  expect(onB.files.has(paths.followUp('b'))).toBe(false);
+  expect(onB.posts).toEqual([]);
 });
 
 test("the owner calls while it's on someone's call: the line is left for the join, it's signalled, and it joins only once it's out", async () => {
@@ -503,4 +559,119 @@ test('rows the watcher adds fit the ledger', () => {
   const row: NewAskRow = { id: 'x', event: 'moved' };
   const read: Pick<AskRow, 'id' | 'event'> = row;
   expect(read.event).toBe('moved');
+});
+
+test('a join that left to come straight back (a new voice) is started again at once, told it is a rejoin; its next exit is an ordinary one', async () => {
+  const { ports, exits, started, move } = fakes();
+  const state = watchState();
+  const w = base({ calls: [dm('a', cy)] });
+  await tick(w, state, ports);
+  move(60_000);
+  exits[0]?.(rejoinExit);
+  await settle();
+  expect(state.tries.get('a')).toMatchObject({ failures: 0, rejoin: true });
+  await tick(w, state, ports);
+  expect(started).toEqual([
+    { kind: 'channel', id: 'ch-a', callId: 'a' },
+    { kind: 'channel', id: 'ch-a', callId: 'a', rejoined: true },
+  ]);
+  move(60_000);
+  exits[1]?.(0);
+  await settle();
+  expect(state.tries.get('a')).toMatchObject({ failures: 0, rejoin: false });
+});
+
+const carriedEvents = [
+  { t: 1, type: 'turn.heard', name: 'Cy', text: 'sound calmer?' },
+  { t: 2, type: 'brain.text', text: 'Switching now.' },
+];
+
+test('a call whose rejoin never came back is recorded from what its join carried, once the call ends', async () => {
+  const { ports, files, exits, finished, logged, move } = fakes();
+  const state = watchState();
+  await tick(base({ calls: [dm('a', cy)] }), state, ports);
+  files.set(paths.carried('a'), JSON.stringify(carriedEvents));
+  move(1_000);
+  exits[0]?.(rejoinExit);
+  await settle();
+  // The call ended before the rejoin got in.
+  await tick(base(), state, ports);
+  const call = { callId: 'a', channelId: 'ch-a', events: carriedEvents };
+  expect(finished).toEqual([
+    { as: 'appraise', call },
+    { as: 'record', call },
+  ]);
+  expect(files.has(paths.carried('a'))).toBe(false);
+  expect(logged).toContainEqual({ recorded_unreturned: 'a', events: 2 });
+  // Once: the next tick has nothing left to record.
+  await tick(base(), state, ports);
+  expect(finished.length).toBe(2);
+});
+
+test('a live call waits for its rejoin up to carriedMostMs; past that the carried call is recorded', async () => {
+  const { ports, files, exits, finished, move } = fakes();
+  const state = watchState();
+  await tick(base({ calls: [dm('a', cy)] }), state, ports);
+  files.set(paths.carried('a'), JSON.stringify(carriedEvents));
+  exits[0]?.(rejoinExit);
+  await settle();
+  // Hung up meanwhile, so no rejoin starts: the call itself goes on.
+  const stillLive = base({ calls: [dm('a', cy)], hungUp: new Set(['a']) });
+  move(carriedMostMs - 1_000);
+  await tick(stillLive, state, ports);
+  expect(finished).toEqual([]);
+  move(2_000);
+  await tick(stillLive, state, ports);
+  expect(finished.map(({ as }) => as)).toEqual(['appraise', 'record']);
+  expect(files.has(paths.carried('a'))).toBe(false);
+});
+
+test('a rejoin that came back took the carried file: nothing is recorded for it twice', async () => {
+  const { ports, exits, started, finished, move } = fakes();
+  const state = watchState();
+  const w = base({ calls: [dm('a', cy)] });
+  await tick(w, state, ports);
+  exits[0]?.(rejoinExit);
+  await settle();
+  await tick(w, state, ports);
+  expect(started.at(-1)).toMatchObject({ rejoined: true });
+  // The rejoin read and removed carried.json; it ends the call and records it itself.
+  exits[1]?.(0);
+  await settle();
+  move(carriedMostMs + 1_000);
+  await tick(base(), state, ports);
+  expect(finished).toEqual([]);
+  expect(state.carried.size).toBe(0);
+});
+
+test('a retried rejoin started on the tick the wait runs out takes the carried file; the watcher leaves it', async () => {
+  const { ports, files, exits, started, finished, move } = fakes();
+  const state = watchState();
+  const w = base({ calls: [dm('a', cy)] });
+  await tick(w, state, ports);
+  files.set(paths.carried('a'), JSON.stringify(carriedEvents));
+  exits[0]?.(rejoinExit);
+  await settle();
+  await tick(w, state, ports);
+  // The rejoin fails before it reads the file; its retry comes due past the wait.
+  exits[1]?.(1);
+  await settle();
+  move(carriedMostMs + 1_000);
+  await tick(w, state, ports);
+  expect(started.length).toBe(3);
+  expect(finished).toEqual([]);
+  expect(files.has(paths.carried('a'))).toBe(true);
+});
+
+test('an unreadable carried file is removed with nothing recorded', async () => {
+  const { ports, files, exits, finished } = fakes();
+  const state = watchState();
+  await tick(base({ calls: [dm('a', cy)] }), state, ports);
+  files.set(paths.carried('a'), '{not json');
+  exits[0]?.(rejoinExit);
+  await settle();
+  await tick(base(), state, ports);
+  expect(finished).toEqual([]);
+  expect(files.has(paths.carried('a'))).toBe(false);
+  expect(state.carried.size).toBe(0);
 });

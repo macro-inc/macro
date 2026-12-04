@@ -51,18 +51,23 @@ import {
   getGraphqlSoupCacheHost,
   getGraphqlSoupClient,
   getGraphqlSoupNetworkClient,
-  graphqlSoupProjectionSupported,
   hasGraphqlCacheHost,
 } from '../../../service-clients/service-storage/graphql-soup';
+import { graphqlSoupProjectionSupported } from '../../../service-clients/service-storage/graphql-soup-transport';
 import { createUrqlInfiniteQuery } from '../../../urql-solid/create-urql-infinite-query';
 import {
   createPagedNetworkRevalidation,
   whileReading,
 } from '../../../urql-solid/paged-network-revalidation';
+import { lastSendOrder } from '../../../urql-solid/send-order';
 import { TRACE_PARENT_CONTEXT_KEY } from '../../../urql-solid/trace-parent-exchange';
 import type { UrqlInfiniteData } from '../../../urql-solid/types';
 import { cacheReadSummary, type NextPageSkip } from '../../cache-read';
-import { pendingEmailTrashKeys } from '../../email/mailbox-state';
+import {
+  pendingEmailTrashKeys,
+  restoredEmailKeys,
+  unqueuedRestoreKeys,
+} from '../../email/trash-visibility';
 import { createHiddenDeferral } from '../../visible-refresh';
 import { registerGraphqlSoupRevalidations } from './active-queries';
 import {
@@ -75,7 +80,7 @@ import { CHANNEL_LIST_LIVE_ROW, type ChannelListRow } from './channel-list-row';
 import { createByIdRead } from './create-by-id-read';
 import { createPredicateQuery } from './create-predicate-query';
 import type { SoupEntityRef } from './entity-input';
-import { crmExternalWriteTypes } from './external-write-scope';
+import { soupExternalWriteTypes } from './external-write-scope';
 import { isCachedMailView } from './mail-view';
 import {
   recordSoupNetworkAnswer,
@@ -104,12 +109,31 @@ export type SoupLiveRecord = GraphqlSoupItem | ChannelListRow;
 
 export type SoupProjection = 'channel-list' | 'preview' | 'mail-folder';
 
+/**
+ * The first page a list reads for its input: always expanded rows. A key the
+ * input already holds keeps its place, so the JSON matches the input's own.
+ */
+export function soupFirstPageInput(input: SoupLiveQueryInput): {
+  initial: SoupInitialInput;
+} {
+  return { initial: { ...input, expand: true } };
+}
+
+/**
+ * The key a list keys its freshness and persisted pages on. A change to it
+ * reads the list again.
+ */
+export function soupListInputKey(
+  projection: SoupProjection | undefined,
+  firstPage: { initial: SoupInitialInput } | undefined
+): string {
+  return JSON.stringify([projection, firstPage]);
+}
+
 export type SoupLiveQueryOptions = {
   enabled?: boolean;
   networkPaused?: boolean;
   keepPreviousData?: boolean;
-  /** Reuse local Mail evaluation beneath a grouped server query. */
-  localOnly?: boolean;
   /**
    * `channel-list` selects bounded unread evidence for channel navigation;
    * `preview` selects rows without notifications, for lists that show none;
@@ -135,6 +159,21 @@ export type SoupLiveQueryOptions = {
    * that read replaces. */
   beforeNetworkRevalidation?: () => void;
 };
+
+/**
+ * Each row once, where it first appears. A first page read again can take a
+ * row up from a later page that was not read again: the first page's copy is
+ * the newer one.
+ */
+function firstOfEachRow(items: GraphqlSoupItem[]): GraphqlSoupItem[] {
+  const seen = new Set<string>();
+  return items.filter((item) => {
+    const key = soupItemKey(item);
+    if (seen.has(key)) return false;
+    seen.add(key);
+    return true;
+  });
+}
 
 /** A list's first page as the server answered it. */
 export type SoupFetchedFirstPage = {
@@ -187,7 +226,8 @@ const hashListKey = (key: string): string => {
 // its list: the view and filters pick each thread's folder message, so an
 // alias-filtered Trash and the whole Trash keep their own rows. Continuation
 // pages share their first page's key.
-const soupVariables = (
+/** A list page's request variables. */
+export const soupVariables = (
   projection: SoupProjection | undefined,
   input: GraphqlSoupInput,
   listKey: string
@@ -246,10 +286,37 @@ const soupPageStamps = (
   return stamps.size > 0 ? stamps : NO_STAMPS;
 };
 
+/** Whether `after` leaves out a thread `before` lists whose restore is not
+ * queued yet. */
+function restoredLeftOut(
+  before: ReadonlySet<string>,
+  after: ReadonlySet<string>
+): boolean {
+  for (const key of unqueuedRestoreKeys())
+    if (before.has(key) && !after.has(key)) return true;
+  return false;
+}
+
+// At Undo a thread its Trash had not queued yet shows from the cache's own
+// evaluation; the Trash's prediction then lands before the restore's. The
+// list keeps showing it until an evaluation includes the restore's, or the
+// restore hold ends.
+function keptForRestore<
+  Projection extends {
+    displayedKeys: ReadonlySet<string>;
+    heldOver?: Projection;
+  },
+>(local: Projection): Projection | undefined {
+  return local.heldOver &&
+    restoredLeftOut(local.heldOver.displayedKeys, local.displayedKeys)
+    ? local.heldOver
+    : undefined;
+}
+
 /** Owns network pages, live cache records, Mail cursors, and fallback selection.
  * Data is a non-suspending accessor of reactive GraphQL records, before UI mapping.
  * This is the one GraphQL Soup list source; feature code reads it through
- * `useSoupAstItemsQuery`.
+ * `useSoupItemsQuery`.
  */
 export function createSoupLiveQuery(
   request: Accessor<SoupLiveQueryInput | undefined>,
@@ -278,7 +345,7 @@ export function createSoupLiveQuery(
 
   const firstPageInput = createMemo((): FirstPageInput | undefined => {
     const input = request();
-    return input ? { initial: { ...input, expand: true } } : undefined;
+    return input ? soupFirstPageInput(input) : undefined;
   });
   const cacheFirstEntities = () => options().cacheFirstEntities !== undefined;
   const byId = createByIdRead({
@@ -286,11 +353,7 @@ export function createSoupLiveQuery(
     entities: () => options().cacheFirstEntities,
     canFetch: () => {
       const queryOptions = options();
-      return (
-        queryOptions.enabled !== false &&
-        !queryOptions.localOnly &&
-        !queryOptions.networkPaused
-      );
+      return queryOptions.enabled !== false && !queryOptions.networkPaused;
     },
     generation: () => cacheGeneration,
   });
@@ -309,16 +372,12 @@ export function createSoupLiveQuery(
     baselineGeneration() === DIRECT_PAGES && landedDirect() === undefined;
   const isSupported = () => firstPageInput() !== undefined;
   const inputKey = createMemo(() =>
-    JSON.stringify([options().projection, firstPageInput()])
+    soupListInputKey(options().projection, firstPageInput())
   );
   const staleTime = createMemo(() => options().staleTime);
   const fetches = createMemo(() => {
     const queryOptions = options();
-    return (
-      queryOptions.enabled !== false &&
-      !queryOptions.localOnly &&
-      readChain() !== undefined
-    );
+    return queryOptions.enabled !== false && readChain() !== undefined;
   });
   // The observer reads its pages: a paused network stops a direct read's
   // requests, while the cache's client answers a paused read from the cache.
@@ -361,6 +420,10 @@ export function createSoupLiveQuery(
       /** Position of the page's last row; null when the engine reports none. */
       edge: string | null;
     };
+    /** An earlier evaluation shown in its place while it lists a thread an
+     * Undo is restoring that this one, made before the restore's prediction
+     * was in the cache, leaves out. */
+    heldOver?: LocalProjection;
   };
   type UnpersistedPage = {
     input: GraphqlSoupInput | undefined;
@@ -596,12 +659,16 @@ export function createSoupLiveQuery(
       // and a page keeps its object through in-place updates. Snapshots are
       // immutable and keep each unchanged row's object across results.
       records: () =>
-        soupPages.flatMap<GraphqlSoupItem>(
-          (page) => serverSnapshot(page).user.soup.items
+        firstOfEachRow(
+          soupPages.flatMap<GraphqlSoupItem>(
+            (page) => serverSnapshot(page).user.soup.items
+          )
         ),
       baseline: () =>
-        soupPages.flatMap<GraphqlSoupItem>(
-          (page) => querySnapshot(page).user.soup.items
+        firstOfEachRow(
+          soupPages.flatMap<GraphqlSoupItem>(
+            (page) => querySnapshot(page).user.soup.items
+          )
         ),
       stamps: () => soupPageStamps(soupPages),
     };
@@ -661,7 +728,7 @@ export function createSoupLiveQuery(
       initialPageParam: null,
       context: {
         networkRevalidation: networkRevalidation(),
-        externalCacheWriteTypes: crmExternalWriteTypes(
+        externalCacheWriteTypes: soupExternalWriteTypes(
           chain?.input.initial.filters
         ),
         soupChainGeneration: chain?.generation,
@@ -807,7 +874,7 @@ export function createSoupLiveQuery(
 
   const isEnabled = () =>
     cacheFirstEntities()
-      ? options().enabled !== false && !options().localOnly && isSupported()
+      ? options().enabled !== false && isSupported()
       : query.isEnabled;
 
   const revalidationQueries = (): QueryRevalidation[] => {
@@ -1218,12 +1285,26 @@ export function createSoupLiveQuery(
               continue;
             }
             const reconciledRecords = selected.records;
+            const displayedKeys = new Set(reconciledRecords.map(soupItemKey));
+            const shown = untrack(localProjection);
+            const before =
+              shown && (untrack(() => keptForRestore(shown)) ?? shown);
             batch(() => {
               setLocalProjection({
                 input: definition.input,
                 generation: requestGeneration,
                 baselineKeys: new Set(records.map(soupItemKey)),
-                displayedKeys: new Set(reconciledRecords.map(soupItemKey)),
+                displayedKeys,
+                heldOver:
+                  result.kind === 'mail-page' &&
+                  before?.mail &&
+                  before.input === definition.input &&
+                  before.generation === requestGeneration &&
+                  untrack(() =>
+                    restoredLeftOut(before.displayedKeys, displayedKeys)
+                  )
+                    ? before
+                    : undefined,
                 withoutEmail,
                 ...(result.kind === 'mail-page'
                   ? {
@@ -1290,14 +1371,16 @@ export function createSoupLiveQuery(
   // query/generation change or removal of the baseline they were built from.
   // Publishing a replacement still requires all the revision checks above.
   const displayLocalProjection = (): LocalProjection | undefined => {
-    const local = localProjection();
+    const latest = localProjection();
     if (
-      !local ||
-      local.input !== firstPageInput() ||
-      local.generation !== cacheGeneration ||
-      local.withoutEmail !== (options().localReconciliation === 'without-email')
+      !latest ||
+      latest.input !== firstPageInput() ||
+      latest.generation !== cacheGeneration ||
+      latest.withoutEmail !==
+        (options().localReconciliation === 'without-email')
     )
       return undefined;
+    const local = keptForRestore(latest) ?? latest;
     // A landed direct read's pages show alone: the cache's rows join them
     // only once its answer has replaced them, never beside them.
     if (cacheFirstEntities()) return landedDirect() ? undefined : local;
@@ -1313,14 +1396,40 @@ export function createSoupLiveQuery(
     )
       return undefined;
     const keys = serverRecordKeys();
-    for (const key of local.baselineKeys) {
-      if (!keys.has(key)) return undefined;
-    }
-    return local;
+    // A server page read before a restore must not take its thread away.
+    const restored = local.mail ? restoredEmailKeys() : undefined;
+    const outdated = [...local.baselineKeys].some(
+      (key) =>
+        !keys.has(key) && !(restored?.has(key) && local.displayedKeys.has(key))
+    );
+    if (!outdated) return local;
+    // Nor when it also leaves out another thread: the evaluation stands
+    // until the cache evaluates the list against that page.
+    for (const key of restored ?? [])
+      if (local.displayedKeys.has(key) && !keys.has(key)) return local;
+    return undefined;
   };
-  const networkIsAuthoritative = (): boolean =>
-    !displayLocalProjection()?.mail?.optimistic &&
-    (hasUnpersistedPages(firstPageInput()) ||
+  // While a restore brings threads back, a server page that leaves one out
+  // the cache's evaluation shows was read before the restore: keep the
+  // evaluation.
+  const networkDropsRestoredRows = (): boolean => {
+    const restored = restoredEmailKeys();
+    if (restored.size === 0) return false;
+    const local = displayLocalProjection();
+    const fetched = fetchedRecords();
+    if (!local?.mail || !fetched) return false;
+    const fetchedKeys = new Set(fetched.map(soupItemKey));
+    for (const key of restored) {
+      if (local.displayedKeys.has(key) && !fetchedKeys.has(key)) return true;
+    }
+    return false;
+  };
+  const networkIsAuthoritative = (): boolean => {
+    const local = displayLocalProjection();
+    if (local?.mail?.optimistic) return false;
+    if (networkDropsRestoredRows()) return false;
+    return (
+      hasUnpersistedPages(firstPageInput()) ||
       // Once the maintained view has caught up, keep its rows visible: switching
       // back to network rows on the first edit would replace every row's object
       // during the interaction.
@@ -1330,7 +1439,9 @@ export function createSoupLiveQuery(
         !activeQueryError()?.networkError &&
         networkAuthorityInput === firstPageInput() &&
         networkAuthorityRevision() !== undefined &&
-        networkAuthorityRevision() === currentCacheRevision()));
+        networkAuthorityRevision() === currentCacheRevision())
+    );
+  };
 
   // Server rows as immutable values, each keeping its object while unchanged.
   const fetchedRows = createMemo((previous: GraphqlSoupItem[] | undefined) => {
@@ -1492,8 +1603,6 @@ export function createSoupLiveQuery(
         ? ('unsupported' as const)
         : live.status(),
     queryScope: () => JSON.stringify([firstPageInput(), cacheGeneration]),
-    localRevision: () => displayLocalProjection()?.mail?.revision,
-    localOptimistic: () => displayLocalProjection()?.mail?.optimistic ?? false,
     data: createMemo(() => {
       const displayed = displayData();
       const records =
@@ -1720,5 +1829,39 @@ export function createSoupLiveQuery(
         },
         trace
       ),
+    /**
+     * Reads the first page again in `trace`, after any read already in
+     * flight, and later pages only where it moved their start; false when the
+     * list reads nothing. Once `signal` aborts, a read still waiting sends
+     * nothing.
+     */
+    refreshFirstPage: async (
+      trace: TraceContext,
+      signal?: AbortSignal
+    ): Promise<boolean> => {
+      if (!fetches()) return false;
+      // A read still waiting behind another settles without sending when
+      // the deadline or a pagination reset stops it.
+      const before = lastSendOrder();
+      const reread = whileReading(trace);
+      try {
+        await query.refetch({
+          requestPolicy: 'network-only',
+          throwOnError: true,
+          scope: 'first-page',
+          fresh: true,
+          signal,
+          context: { [TRACE_PARENT_CONTEXT_KEY]: reread.context },
+        });
+      } finally {
+        reread.end();
+      }
+      // Every refetch reads the first page first, so one that started after
+      // this call read it; a Load More or an earlier refetch's later page
+      // says nothing about it.
+      if (query.refetchFrom < before)
+        throw new Error('first page read stopped before it was sent');
+      return true;
+    },
   };
 }

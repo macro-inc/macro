@@ -382,6 +382,8 @@ export function createPaneNavigation(options: {
     pane: PaneId,
     predicate: (entry: Entry) => boolean
   ): MaybePromise<boolean> {
+    // Host entries can show it under ids no pane holds, whatever this pane holds.
+    url.passOverShowing(predicate);
     const snapshot = panes.read(pane);
     if (!snapshot) return false;
 
@@ -399,16 +401,28 @@ export function createPaneNavigation(options: {
     const target = { pane, from, to };
     const history = { reset: next.entries, index: next.index };
     const currentStays = to.id === from.id;
+    const kept = new Set(next.entries.map((entry) => entry.id));
+    const removedIds = snapshot.entries
+      .map((entry) => entry.id)
+      .filter((id) => !kept.has(id));
+
+    const forgetRemoved = (result: NavigationResult) => {
+      if (!isCommitted(result)) return false;
+
+      url.forget(removedIds);
+
+      return true;
+    };
 
     if (currentStays) {
       const navigation = visitNavigation({ history, target, cause: 'history' });
 
-      return isCommitted(runner.commitNow(navigation));
+      return forgetRemoved(runner.commitNow(navigation));
     }
 
     const result = visit({ ...REPLACE, history, target, cause: 'history' });
 
-    return mapMaybe(result, isCommitted);
+    return mapMaybe(result, forgetRemoved);
   }
 
   return {

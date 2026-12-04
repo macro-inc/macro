@@ -6,7 +6,8 @@ use macro_user_id::user_id::MacroUserIdStr;
 use uuid::Uuid;
 
 use super::PgImportRepo;
-use crate::domain::ports::Result;
+use crate::domain::models::ImportSource;
+use crate::domain::ports::{ImportError, Result, RunAttempt};
 
 impl PgImportRepo {
     #[tracing::instrument(skip(self, user), err)]
@@ -35,7 +36,12 @@ impl PgImportRepo {
             user.as_ref(), import_id, reason,
         ).fetch_optional(&mut *transaction).await?;
         if changed.is_some() {
-            super::release_waiters(&mut transaction, &[import_id]).await?;
+            super::release_waiters(
+                &mut transaction,
+                &[import_id],
+                crate::domain::models::TEAMMATE_STOPPED,
+            )
+            .await?;
         }
         transaction.commit().await?;
         Ok(changed.is_some())
@@ -69,6 +75,7 @@ impl PgImportRepo {
         import_id: Uuid,
         entity_id: &str,
         reason: Option<&str>,
+        fence: Option<RunAttempt>,
         still_deleted: F,
     ) -> Result<bool>
     where
@@ -79,6 +86,28 @@ impl PgImportRepo {
         sqlx::query!("SET LOCAL statement_timeout = '15s'")
             .execute(&mut *transaction)
             .await?;
+        // Drive's renewal updates its run (`stale_sweep`), so it locks the
+        // run before the ledger row, the order staging and every fenced
+        // Drive statement take; with `fence`, only while that attempt still
+        // holds the run.
+        if self.workspace_source == ImportSource::GoogleDrive || fence.is_some() {
+            let held = sqlx::query_scalar!(
+                r#"
+                SELECT ($3::uuid IS NULL OR (attempt_id = $3 AND status = 'running')) AS "held!"
+                FROM import_run
+                WHERE user_id = $1 AND source = $2
+                FOR UPDATE
+                "#,
+                user.as_ref(),
+                self.workspace_source.as_ref(),
+                fence.map(|fence| fence.0),
+            )
+            .fetch_optional(&mut *transaction)
+            .await?;
+            if fence.is_some() && held != Some(true) {
+                return Err(ImportError::Superseded);
+            }
+        }
         let row = sqlx::query_scalar!(
             r#"
             SELECT id FROM import_entity
@@ -117,6 +146,29 @@ impl PgImportRepo {
         )
         .execute(&mut *transaction)
         .await?;
+        // Drive only: unresolved stale copies of this row (earlier
+        // generations the row no longer links, or copies an earlier renewal
+        // carried over) outlive its markers, for stale-copy cleanup.
+        let stale_copies: (Vec<Uuid>, Vec<serde_json::Value>) =
+            if self.workspace_source == ImportSource::GoogleDrive {
+                sqlx::query!(
+                    r#"
+                SELECT macro_id, fingerprint AS "fingerprint!"
+                FROM import_entity_written
+                WHERE import_id = $1 AND fingerprint IS NOT NULL
+                  AND ((kind = 'document' AND macro_id::text <> $2) OR kind = 'stale_copy')
+                "#,
+                    import_id,
+                    entity_id,
+                )
+                .fetch_all(&mut *transaction)
+                .await?
+                .into_iter()
+                .map(|copy| (copy.macro_id, copy.fingerprint))
+                .unzip()
+            } else {
+                (Vec::new(), Vec::new())
+            };
         sqlx::query!(
             "DELETE FROM import_entity_written WHERE import_id = $1",
             import_id
@@ -148,6 +200,28 @@ impl PgImportRepo {
         )
         .execute(&mut *transaction)
         .await?;
+        let (stale_ids, stale_fingerprints) = stale_copies;
+        if !stale_ids.is_empty() {
+            sqlx::query!(
+                r#"
+                INSERT INTO import_entity_written (import_id, kind, object, macro_id, fingerprint)
+                SELECT $1, 'stale_copy', copy.id::text, copy.id, copy.fingerprint
+                FROM UNNEST($2::uuid[], $3::jsonb[]) AS copy(id, fingerprint)
+                ON CONFLICT DO NOTHING
+                "#,
+                generation,
+                &stale_ids,
+                &stale_fingerprints,
+            )
+            .execute(&mut *transaction)
+            .await?;
+            sqlx::query!(
+                "UPDATE import_run SET stale_sweep = TRUE WHERE user_id = $1 AND source = 'google_drive'",
+                user.as_ref(),
+            )
+            .execute(&mut *transaction)
+            .await?;
+        }
         transaction.commit().await?;
         Ok(true)
     }

@@ -28,6 +28,7 @@ import {
   routineIdFromContent,
   routineLocation,
 } from '@app/features/routines/routine-navigation';
+import { projectDetailSearch } from '@app/features/tasks-view/project-detail-search';
 import {
   canonicalRoute,
   decodePane,
@@ -373,6 +374,27 @@ function withCrmCommentTarget(
   };
 }
 
+/**
+ * A project opened at a Discussion message keeps it when desktop moves the
+ * project into Tasks, which reads it from the project's search.
+ */
+function withProjectCommentTarget(
+  content: SplitContent,
+  search: SplitSearchState | undefined
+): SplitSearchState | undefined {
+  const params: Record<string, unknown> | undefined =
+    content.type === 'initiative' && isRecord(content.params)
+      ? content.params
+      : undefined;
+  const commentId = params?.[COMMENT_LINK_PARAM];
+  if (typeof commentId !== 'string') return search;
+
+  return {
+    ...search,
+    [projectDetailSearch.namespace]: { discussionId: [commentId] },
+  };
+}
+
 /** Resolve legacy/persisted metadata before it reaches router state. */
 export function resolveContentLocation(
   routes: SplitRoutesManifest,
@@ -420,7 +442,10 @@ export function resolveContentLocation(
       : undefined;
   const messageId = channelParams?.[CHANNEL_URL_PARAMS.message];
   const threadId = channelParams?.[CHANNEL_URL_PARAMS.thread];
-  let contentSearch = withCrmCommentTarget(content, savedSearch);
+  let contentSearch = withProjectCommentTarget(
+    content,
+    withCrmCommentTarget(content, savedSearch)
+  );
   if (typeof messageId === 'string') {
     const channelSearch = { ...savedSearch?.[channelsSearch.namespace] };
     // Message and thread identify one target; never combine two saved opens.
@@ -493,7 +518,8 @@ export function splitContentFromLocation(
   if (
     root.id === 'agents' ||
     root.id === 'coders' ||
-    root.id === 'agent-chats'
+    root.id === 'agent-chats' ||
+    root.id === 'agent-dms'
   ) {
     const id = typeof params.id === 'string' ? params.id : undefined;
     const componentId = id ? agentsRouteFromSegments(root.id, id) : undefined;

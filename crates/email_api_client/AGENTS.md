@@ -65,9 +65,16 @@ Outlook (Microsoft Graph) outbound adapters.
   request waits in the gate for room (two waiters per mailbox, up to 20 s)
   before it defers. It defers at once when both waiters' places are taken or
   its refusal lasts longer than the wait (a full window, a cooldown); `Live`
-  requests never wait. A full window is reported before busy slots. A mailbox
-  with every slot busy asks for a retry in a second: the 90-second permit
-  lease only frees a crashed caller's slot and is never a retry delay.
+  requests never wait. `LiveQueued` (the email service's attachment reads)
+  has the live window and two of the three slots, leaving one to `Live`, and
+  waits up to 10 s in a line of its own, six places per mailbox, so import
+  waiters never fill it. A full window is reported
+  before busy slots. A mailbox with every slot busy asks for a retry in a
+  second: the 90-second permit lease only frees a crashed caller's slot and
+  is never a retry delay.
+- A gate names the limit that refused a request with `RateLimitRefusal::by`,
+  which becomes `RateLimitOrigin::Gate(limit)`; `EmailApiClientServiceImpl`
+  logs refusals at DEBUG, and the gate itself decides which to report louder.
 - Undated provider drafts use creation time for All Mail eligibility; spam/junk
   and trash remain excluded. Keep ingestion, recomputation, and cached projections aligned.
 

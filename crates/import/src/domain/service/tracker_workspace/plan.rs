@@ -67,11 +67,6 @@ pub(in crate::domain::service) fn rows(
         placed.insert(row.foreign_id.clone());
         ordered.push(row);
     }
-    if let Some(row) = ordered.first_mut() {
-        let mut meta: TrackerMeta = serde_json::from_value(row.metadata.clone())?;
-        meta.warnings = inventory.warnings.clone();
-        row.metadata = serde_json::to_value(meta)?;
-    }
     Ok(ordered)
 }
 
@@ -87,8 +82,14 @@ fn row(
         TrackerObject::Issue(issue) => (
             match source {
                 ImportSource::Jira => ImportKind::JiraIssue,
+                ImportSource::Asana => ImportKind::AsanaTask,
                 ImportSource::Clickup => ImportKind::ClickupTask,
-                _ => ImportKind::Issue,
+                ImportSource::Linear
+                | ImportSource::Notion
+                | ImportSource::Slack
+                | ImportSource::Hubspot
+                | ImportSource::Attio
+                | ImportSource::GoogleDrive => ImportKind::Issue,
             },
             issue.title.clone(),
             Some(issue.url.clone()),
@@ -97,6 +98,7 @@ fn row(
             match (source, group.kind) {
                 (ImportSource::Jira, GroupKind::Epic) => ImportKind::JiraEpic,
                 (ImportSource::Jira, _) => ImportKind::JiraProject,
+                (ImportSource::Asana, _) => ImportKind::AsanaProject,
                 (ImportSource::Clickup, GroupKind::Workspace) => ImportKind::ClickupWorkspace,
                 (ImportSource::Clickup, GroupKind::Space) => ImportKind::ClickupSpace,
                 (ImportSource::Clickup, GroupKind::Folder) => ImportKind::ClickupFolder,

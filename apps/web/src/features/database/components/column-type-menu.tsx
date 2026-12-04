@@ -34,6 +34,10 @@ const types: { label: string; to: DatabaseColumnKind }[] = [
     to: { type: 'entity', target: 'DOCUMENT', multi: false },
   },
   { label: 'Tasks', to: { type: 'entity', target: 'TASK', multi: false } },
+  {
+    label: 'Projects',
+    to: { type: 'entity', target: 'INITIATIVE', multi: false },
+  },
 ];
 
 /** A checked type some values do not fit, offered as a new column beside this one. */

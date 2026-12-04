@@ -19,7 +19,15 @@ import {
   useSortableContext,
 } from '@thisbeyond/solid-dnd';
 import { Button, ConfirmDialog, cn, Tooltip } from '@ui';
-import { For, type JSX, Match, Show, Suspense, Switch } from 'solid-js';
+import {
+  createSignal,
+  For,
+  type JSX,
+  Match,
+  Show,
+  Suspense,
+  Switch,
+} from 'solid-js';
 import {
   SettingsCard,
   SettingsPage,
@@ -28,20 +36,24 @@ import {
 } from '../../settings/primitives';
 import { CrmStageIcon } from '../components/stage-icon';
 import { useCrmContext } from '../context/crm-context';
+import {
+  MailboxRemovalSettings,
+  TrashRemovalSettings,
+} from '../mailbox-removal-settings';
 import { createStageEditor } from '../primitives/stage-editor';
 import { CrmEmailPrivacySettings } from './email-privacy';
 import { EmailSyncSection } from './email-sync-settings';
 import {
   useCrmPermissions,
   useCurrentTeamQuery,
-  useDealStages,
+  useDefaultStages,
   useReplaceCrmStagesMutation,
   useResetCrmStagesMutation,
   useTeamCrmConfig,
 } from './use-crm';
 
 /* ------------------------------------------------------------------ */
-/* Deal stages                                                        */
+/* Default stages for new pipelines                                   */
 /* ------------------------------------------------------------------ */
 
 /**
@@ -75,17 +87,15 @@ function StageList(props: { ids: string[]; children: JSX.Element }) {
   );
 }
 
-/** Same colored icon the CRM list groups and filters show for a stage. */
-function StageIcon(props: { id: string; index: number }) {
-  return (
-    <CrmStageIcon optionId={props.id} index={props.index} class="size-3.5" />
-  );
+/** Same colored icon pipelines show for a stage. */
+function StageIcon(props: { index: number }) {
+  return <CrmStageIcon index={props.index} class="size-3.5" />;
 }
 
 function StageRow(props: { id: string; label: string; index: number }) {
   return (
     <div class="flex min-h-12 items-center gap-3 px-4 py-3">
-      <StageIcon id={props.id} index={props.index} />
+      <StageIcon index={props.index} />
       <span class="min-w-0 truncate text-sm text-ink">{props.label}</span>
     </div>
   );
@@ -123,6 +133,7 @@ function StageEditorRow(props: {
   onRename: (value: string) => void;
   onMove: (direction: -1 | 1) => void;
   onDelete: () => void;
+  deleteRef: (button: HTMLButtonElement) => void;
 }) {
   const value = () => props.draft ?? props.label;
   const hasChanged = () => {
@@ -149,7 +160,7 @@ function StageEditorRow(props: {
     reorderMode === 'drag'
       ? createSortable(props.id, {
           dragType: 'stage',
-          overlayIcon: () => <StageIcon id={props.id} index={props.index} />,
+          overlayIcon: () => <StageIcon index={props.index} />,
           get name() {
             return props.label;
           },
@@ -190,7 +201,7 @@ function StageEditorRow(props: {
           </Button>
         </Tooltip>
       </Show>
-      <StageIcon id={props.id} index={props.index} />
+      <StageIcon index={props.index} />
       <InlineStageInput
         value={value()}
         label={`Rename ${props.label}`}
@@ -265,6 +276,7 @@ function StageEditorRow(props: {
           }
         >
           <Button
+            ref={props.deleteRef}
             aria-label={`Delete ${props.label}`}
             variant="ghost"
             size="icon-sm"
@@ -280,8 +292,31 @@ function StageEditorRow(props: {
   );
 }
 
-function StagesSection() {
-  const dealStages = useDealStages();
+/**
+ * Once a confirmation has closed, focuses the first of `targets` still on the
+ * page and enabled: the button that opened it, then what took its place.
+ */
+function returnFocusTo(...targets: (() => HTMLElement | undefined)[]) {
+  return (event: Event) => {
+    event.preventDefault();
+    // After the dialog's own focus restore, which runs once this returns.
+    queueMicrotask(() => {
+      targets
+        .map((target) => target())
+        .find(
+          (element) => element?.isConnected && !element.matches(':disabled')
+        )
+        ?.focus({ preventScroll: true });
+    });
+  };
+}
+
+export function StagesSection() {
+  let customizeButton: HTMLButtonElement | undefined;
+  let resetButton: HTMLButtonElement | undefined;
+  const deleteButtons = new Map<string, HTMLButtonElement>();
+  let deleting = { id: '', index: 0 };
+  const defaultStages = useDefaultStages();
   const crmPermissions = useCrmPermissions();
   const teamCrmConfig = useTeamCrmConfig();
   const replaceMutation = useReplaceCrmStagesMutation();
@@ -312,7 +347,7 @@ function StagesSection() {
     handleDeleteStage,
     handleReset,
   } = createStageEditor({
-    dealStages,
+    defaultStages,
     crmPermissions,
     teamCrmConfig,
     replaceMutation,
@@ -334,10 +369,10 @@ function StagesSection() {
     );
   });
 
-  const editing = () => dealStages.isCustomized() && canEdit();
+  const editing = () => defaultStages.isCustomized() && canEdit();
   const description = () => {
     const scope =
-      'The Stage options on companies. New pipelines start with these stages.';
+      "New pipelines start with these stages. Changing them changes no existing pipeline; edit a pipeline's stages from its Stage field.";
     if (loading() || canEdit()) return scope;
     return crmPermissions.permissions().editStages === 'owner'
       ? `${scope} Only the team owner can change them.`
@@ -346,14 +381,15 @@ function StagesSection() {
 
   return (
     <SettingsSection
-      title="Stages"
+      title="Default stages for new pipelines"
       description={description()}
       actions={
         <Show when={canEdit() && !loading() && !failed()}>
           <Show
-            when={dealStages.isCustomized()}
+            when={defaultStages.isCustomized()}
             fallback={
               <Button
+                ref={customizeButton}
                 variant="secondary"
                 size="sm"
                 disabled={pending()}
@@ -366,6 +402,7 @@ function StagesSection() {
             }
           >
             <Button
+              ref={resetButton}
               variant="secondary"
               size="sm"
               disabled={blocked()}
@@ -380,9 +417,25 @@ function StagesSection() {
       <SettingsCard>
         <Switch>
           <Match when={failed()}>
-            <div class="px-4 py-4 text-sm text-ink-muted">
-              Stages could not be loaded. Reload to try again.
-            </div>
+            <SettingsRow
+              label={
+                <span role="alert" class="text-failure">
+                  Stages could not be loaded.
+                </span>
+              }
+            >
+              <Show when={defaultStages.isError()}>
+                <Button
+                  variant="secondary"
+                  size="sm"
+                  onClick={() =>
+                    fireAndForget(defaultStages.retry(), 'crm-default-stages')
+                  }
+                >
+                  Try again
+                </Button>
+              </Show>
+            </SettingsRow>
           </Match>
           <Match when={loading()}>
             <div class="px-4 py-4">
@@ -403,7 +456,11 @@ function StagesSection() {
                     onDraft={(value) => setDrafts(stage.id, value)}
                     onRename={(label) => handleRename(index(), label)}
                     onMove={(direction) => handleMove(index(), direction)}
-                    onDelete={() => setStageToDelete(stage)}
+                    onDelete={() => {
+                      deleting = { id: stage.id, index: index() };
+                      setStageToDelete(stage);
+                    }}
+                    deleteRef={(button) => deleteButtons.set(stage.id, button)}
                   />
                 )}
               </For>
@@ -431,7 +488,7 @@ function StagesSection() {
             </div>
           </Match>
           <Match when={true}>
-            <For each={dealStages.stages()}>
+            <For each={defaultStages.stages()}>
               {(stage, index) => (
                 <StageRow id={stage.id} label={stage.label} index={index()} />
               )}
@@ -451,14 +508,22 @@ function StagesSection() {
         confirmLabel="Delete"
         pending={replaceMutation.isPending}
         onConfirm={handleDeleteStage}
+        onCloseAutoFocus={returnFocusTo(
+          () => deleteButtons.get(deleting.id),
+          () => {
+            const stages = orderedStages();
+            const next = stages[Math.min(deleting.index, stages.length - 1)];
+            return next && deleteButtons.get(next.id);
+          },
+          () => resetButton
+        )}
         body={
           <>
-            Companies at{' '}
+            New pipelines no longer start with{' '}
             <span class="font-medium text-ink">
               {stageToDelete()?.label ?? ''}
-            </span>{' '}
-            lose their stage and show under No stage. Pipelines keep their own
-            stages.
+            </span>
+            . Existing pipelines keep their stages.
           </>
         }
       />
@@ -466,16 +531,19 @@ function StagesSection() {
       <ConfirmDialog
         open={showResetModal()}
         onOpenChange={setShowResetModal}
-        title="Reset stages"
+        title="Reset default stages"
         tone="danger"
-        confirmLabel="Reset to defaults"
+        confirmLabel="Reset"
         pending={resetMutation.isPending}
         onConfirm={handleReset}
+        onCloseAutoFocus={returnFocusTo(
+          () => resetButton,
+          () => customizeButton
+        )}
         body={
           <>
-            Your team returns to Macro's default stages. Companies keep their
-            stored stage values, and stages whose names match a default display
-            as before.
+            New pipelines start with Macro's default stages again. Existing
+            pipelines keep their stages.
           </>
         }
       />
@@ -504,49 +572,61 @@ function NoTeamState() {
 function CrmContent(props: { onOpenThread?: () => void }) {
   const { accessState, retryAccess, MemberAccess } = useCrmContext();
   const teamQuery = useCurrentTeamQuery();
+  const [trashRemoval, setTrashRemoval] = createSignal<string>();
 
   return (
     <Show when={teamQuery.data} fallback={<NoTeamState />}>
-      <CrmEmailPrivacySettings
-        onOpenThread={props.onOpenThread}
-        renderOverview={(content) => (
-          <SettingsPage
-            title="CRM"
-            description={t('crm.policySettingsDescription')}
-          >
-            <Suspense>
-              <MemberAccess />
-            </Suspense>
-            {content}
-            <Show when={accessState() === 'error'}>
-              <SettingsSection>
-                <SettingsCard>
-                  <SettingsRow
-                    label={
-                      <span role="alert" class="text-failure">
-                        {t('crm.accessCheckFailed')}
-                      </span>
-                    }
-                  >
-                    <Button
-                      variant="secondary"
-                      size="sm"
-                      onClick={() => fireAndForget(retryAccess(), 'crm')}
-                    >
-                      {t('crm.tryAgain')}
-                    </Button>
-                  </SettingsRow>
-                </SettingsCard>
-              </SettingsSection>
-            </Show>
-            {/* Only a proven denial removes them; the server decides the rest. */}
-            <Show when={accessState() !== 'denied'}>
-              <StagesSection />
-              <EmailSyncSection />
-            </Show>
-          </SettingsPage>
+      <Show when={accessState() !== 'denied' ? trashRemoval() : undefined}>
+        {(removalId) => (
+          <TrashRemovalSettings
+            removalId={removalId()}
+            onBack={() => setTrashRemoval(undefined)}
+          />
         )}
-      />
+      </Show>
+      <Show when={!trashRemoval() || accessState() === 'denied'}>
+        <CrmEmailPrivacySettings
+          onOpenThread={props.onOpenThread}
+          renderOverview={(content) => (
+            <SettingsPage
+              title="CRM"
+              description={t('crm.policySettingsDescription')}
+            >
+              <Suspense>
+                <MemberAccess />
+              </Suspense>
+              {content}
+              <Show when={accessState() === 'error'}>
+                <SettingsSection>
+                  <SettingsCard>
+                    <SettingsRow
+                      label={
+                        <span role="alert" class="text-failure">
+                          {t('crm.accessCheckFailed')}
+                        </span>
+                      }
+                    >
+                      <Button
+                        variant="secondary"
+                        size="sm"
+                        onClick={() => fireAndForget(retryAccess(), 'crm')}
+                      >
+                        {t('crm.tryAgain')}
+                      </Button>
+                    </SettingsRow>
+                  </SettingsCard>
+                </SettingsSection>
+              </Show>
+              {/* Only a proven denial removes them; the server decides the rest. */}
+              <Show when={accessState() !== 'denied'}>
+                <MailboxRemovalSettings onViewRemoval={setTrashRemoval} />
+                <StagesSection />
+                <EmailSyncSection />
+              </Show>
+            </SettingsPage>
+          )}
+        />
+      </Show>
     </Show>
   );
 }

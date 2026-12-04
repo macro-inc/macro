@@ -228,7 +228,11 @@ export const boot = ({
       } satisfies CleanStop);
     },
   };
+  // Replayable: a service restart starts a new process, which fires `started`
+  // again. Without a delivery class, any behavior handling it is ineligible for
+  // live runtime updates (`serve` never writes the ready receipt the updater
+  // waits for).
   return behavior()
     .decorate({ boot: state })
-    .source({ started: source(started()) });
+    .source({ started: source(started(), 'replayable') });
 };

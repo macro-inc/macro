@@ -1,11 +1,31 @@
-import { expect, type Locator, type Page, test } from '@playwright/test';
+import {
+  expect,
+  type Locator,
+  type Page,
+  type Request,
+  test,
+} from '@playwright/test';
 import {
   answerCalendar,
   designReview,
+  organizedEvent,
   outlookCalendar,
+  planning,
   weeklyReview,
 } from './calendar-routes';
+import {
+  calendarOccurrencesAnswer,
+  isCalendarOccurrencesRead,
+} from './graphql-occurrences';
+import { expectNoEnglish, LANGUAGES, wordsIn } from './language';
 import { openFixture } from './serve-from-node';
+import { VIEWER_ID } from './stubs/user-context';
+
+// A test can end while the description editor's lazy chunks are still being
+// relayed; closing the context disposes those responses mid-relay.
+test.afterEach(async ({ page }) => {
+  await page.unrouteAll({ behavior: 'ignoreErrors' });
+});
 
 /** Opens the weekly review, noon to one on a Wednesday, in the composer. */
 async function editWeeklyReview(page: Page) {
@@ -317,5 +337,821 @@ test.describe('a calendar set to the 24-hour clock', () => {
       ).toHaveText('13:00');
       await capture(page, 'phone-24-hour');
     });
+  });
+});
+
+/** A point on empty Saturday time that no popover covers. */
+async function emptyTime(page: Page) {
+  const point = await page.evaluate(() => {
+    const column = document
+      .querySelector('.fc-timegrid-col[data-date="2030-01-05"]')
+      ?.getBoundingClientRect();
+    if (!column) return null;
+    const x = column.x + column.width / 2;
+    for (const lane of document.querySelectorAll('.fc-timegrid-slot-lane')) {
+      const rect = lane.getBoundingClientRect();
+      const y = rect.y + rect.height / 2;
+      if (y < innerHeight * 0.4 || y > innerHeight * 0.9) continue;
+      const hit = document.elementFromPoint(x, y);
+      if (hit?.closest('.fc') && !hit.closest('[role="dialog"]'))
+        return { x, y };
+    }
+    return null;
+  });
+  if (!point) throw new Error('Expected empty grid time beside the composer');
+  return point;
+}
+
+/** The draft's dates and times as the composer's open date fields show them. */
+const whenOf = (composer: Locator) =>
+  composer.evaluate((root) =>
+    [
+      ...root.querySelectorAll<HTMLElement>(
+        '[data-composer-date], [aria-label="event start time"], [aria-label="event end time"]'
+      ),
+    ].map((field) =>
+      field instanceof HTMLInputElement ? field.value : field.textContent
+    )
+  );
+
+for (const { locale, messages } of LANGUAGES) {
+  const words = wordsIn(messages).calendar;
+  test.describe(`a new event's composer in ${locale}`, () => {
+    test.use({ locale });
+
+    // Class web-cal-interface-language: when this fails, the composer names
+    // a new event in English beside the grid's block, which names it in the
+    // interface language.
+    test('names the new event as the grid does', async ({ page }) => {
+      await answerCalendar(page, { events: [] });
+      await openFixture(page, '/composer.html?grid');
+      const start = await emptyTime(page);
+      await page.mouse.move(start.x, start.y);
+      await page.mouse.down();
+      await page.mouse.move(start.x, start.y + 40, { steps: 8 });
+      await expect(
+        page.locator('.calendar-event-selection-preview span').first()
+      ).toHaveText(words.newEvent);
+      await page.mouse.up();
+      const composer = page.getByRole('region', { name: 'Event composer' });
+      await expect(
+        composer.getByLabel(words.composerTitle, { exact: true })
+      ).toHaveAttribute('placeholder', words.newEvent);
+    });
+  });
+}
+
+test.describe('a click on empty grid time with a composer menu open', () => {
+  const MENUS = [
+    {
+      name: 'the date picker',
+      popup: (page: Page) =>
+        page.getByRole('dialog', { name: 'Choose date range' }),
+      open: (composer: Locator) =>
+        composer.getByRole('button', { name: 'Edit event start date' }).click(),
+    },
+    {
+      name: 'the start time list',
+      popup: (page: Page) => page.getByRole('listbox'),
+      open: (composer: Locator) =>
+        composer.getByRole('combobox', { name: 'event start time' }).click(),
+    },
+    {
+      name: 'the time zone list',
+      popup: (page: Page) => page.getByRole('listbox'),
+      open: (composer: Locator) =>
+        composer.getByRole('button', { name: 'Time zone' }).click(),
+    },
+    {
+      name: 'the guest picker',
+      popup: (page: Page) => page.getByRole('dialog', { name: 'Guests' }),
+      open: async (composer: Locator) => {
+        await composer.getByRole('button', { name: /Add guests/ }).click();
+        await composer
+          .getByRole('button', { name: 'Guests', exact: true })
+          .click();
+      },
+    },
+  ];
+
+  for (const menu of MENUS) {
+    test(`closes ${menu.name} and leaves the draft's dates alone`, async ({
+      page,
+    }) => {
+      await answerCalendar(page, { events: [planning()] });
+      await openFixture(page, '/composer.html?grid');
+      await page.getByRole('button', { name: 'Planning' }).click();
+      const composer = page.getByRole('region', { name: 'Event composer' });
+      await expect(composer.getByLabel('Title')).toHaveValue('Planning');
+      await composer.getByRole('button', { name: /^Thu, Jan 3, / }).click();
+      const when = await whenOf(composer);
+      expect(when.length).toBeGreaterThan(0);
+      await menu.open(composer);
+      const popup = menu.popup(page);
+      await expect(popup).toBeVisible();
+      const created = page
+        .getByRole('list', { name: 'New events' })
+        .getByRole('listitem');
+      const slot = await emptyTime(page);
+
+      await page.mouse.click(slot.x, slot.y);
+      await expect(popup).toBeHidden();
+      await expect(composer.getByLabel('Title')).toHaveValue('Planning');
+      expect(await whenOf(composer)).toEqual(when);
+      await expect(created).toHaveCount(0);
+
+      await page.mouse.click(slot.x, slot.y);
+      await expect(created).toHaveCount(1);
+    });
+  }
+});
+
+/** The viewer's only inbox, connected moments ago, with calendar access. */
+const newInbox = () => ({
+  id: 'link-1',
+  macro_id: VIEWER_ID,
+  fusionauth_user_id: 'fixture-viewer',
+  email_address: 'viewer@example.com',
+  provider: 'OUTLOOK',
+  is_primary: true,
+  is_sync_active: true,
+  needs_reauth: false,
+  needs_calendar_permission: false,
+  calendar_disabled: false,
+  has_calendar_data: false,
+  sync_status: 'SYNCING',
+  settings: {},
+  created_at: '2030-01-01T00:00:00Z',
+  updated_at: '2030-01-01T00:00:00Z',
+});
+
+/** The one-occurrence read the app samples a calendar's import state with. */
+const isImportSample = (request: Request) =>
+  isCalendarOccurrencesRead(request) &&
+  (request.postDataJSON() as { variables?: { input?: { first?: number } } })
+    .variables?.input?.first === 1;
+
+/**
+ * Starts a new event on empty grid time while the viewer's only inbox is
+ * still importing and lists no calendar. `arrive` lists its calendar and
+ * hands the app the `refresh_calendar` frame its socket sends; the import
+ * sample keeps answering that it is syncing, so only the calendar's arrival
+ * can end the wait.
+ */
+async function startBeforeFirstCalendar(page: Page) {
+  const calendar = await answerCalendar(page, { events: [] });
+  await page.route('**/email/links', (route) =>
+    route.fulfill({ json: { links: [newInbox()] } })
+  );
+  await page.route('**/dss/items/soup/graphql', (route) => {
+    if (!isImportSample(route.request())) return route.fallback();
+    const answer = calendarOccurrencesAnswer([]);
+    answer.data.user.calendarOccurrences.syncStatus = 'SYNCING';
+    return route.fulfill({ json: answer });
+  });
+  const creates: Record<string, unknown>[] = [];
+  await page.route('**/calendar/events', (route) => {
+    if (route.request().method() !== 'POST') return route.fallback();
+    const body = route.request().postDataJSON() as Record<string, unknown>;
+    creates.push(body);
+    const { event } = organizedEvent({
+      id: 'event-offsite',
+      title: String(body.title),
+      startsAt: '2030-01-05T15:00:00Z',
+      endsAt: '2030-01-05T16:00:00Z',
+      calendarIds: ['calendar-1'],
+    });
+    return route.fulfill({
+      status: 201,
+      json: { ...event, time: body.time ?? event.time },
+    });
+  });
+
+  await openFixture(page, '/composer.html?grid');
+  await expect(
+    page.locator('.fc-timegrid-col[data-date="2030-01-05"]')
+  ).toBeVisible();
+  const slot = await emptyTime(page);
+  await page.mouse.click(slot.x, slot.y);
+  const composer = page.getByRole('region', { name: 'Event composer' });
+  const syncing = composer
+    .getByRole('status')
+    .filter({ hasText: 'Syncing your calendar…' });
+  await expect(syncing).toBeVisible();
+  return {
+    composer,
+    syncing,
+    creates,
+    arrive: async () => {
+      calendar.calendars.push(outlookCalendar());
+      await page.evaluate(() =>
+        window.calendarFixture.refreshCalendar({
+          event: 'synced',
+          link_id: 'link-1',
+        })
+      );
+    },
+  };
+}
+
+test.describe('a new event started before the first calendar arrives', () => {
+  // Class web-cal-first-sync: when this fails, a new event started right
+  // after an inbox connects, before its first writable calendar is
+  // imported, offers Choose calendar over an empty list and a Create event
+  // button that cannot save, instead of waiting for the calendar with the
+  // draft kept.
+  test('waits for the calendar, then creates the draft on it', async ({
+    page,
+  }) => {
+    const { composer, syncing, creates, arrive } =
+      await startBeforeFirstCalendar(page);
+    const title = composer.getByLabel('Title');
+    await title.fill('Offsite');
+    const create = composer.getByRole('button', { name: 'Create event' });
+    await expect(create).toHaveCount(0);
+    await expect(composer.getByText('Choose calendar')).toHaveCount(0);
+    await title.press('Enter');
+    const summary = composer.getByRole('button', { name: /Add reminder/ });
+    await summary.focus();
+
+    await arrive();
+    await expect(create).toBeEnabled();
+    await expect(syncing).toHaveCount(0);
+    await expect(summary).toBeFocused();
+    await expect(summary).toContainText('viewer@example.com');
+    await expect(composer.getByText('Choose calendar')).toHaveCount(0);
+    await expect(title).toHaveValue('Offsite');
+    expect(creates).toEqual([]);
+
+    await create.click();
+    await expect(saves(page)).toHaveText('Saved 1');
+    expect(creates).toMatchObject([
+      { title: 'Offsite', calendarId: 'calendar-1' },
+    ]);
+  });
+
+  test('opens the calendar group with no calendar row until one arrives', async ({
+    page,
+  }) => {
+    const { composer, arrive } = await startBeforeFirstCalendar(page);
+    await composer.getByRole('button', { name: /Add reminder/ }).click();
+    const calendarRow = composer.getByRole('button', {
+      name: 'Calendar',
+      exact: true,
+    });
+    await expect(
+      composer.getByRole('button', { name: 'Reminder', exact: true })
+    ).toBeVisible();
+    await expect(calendarRow).toHaveCount(0);
+
+    await arrive();
+    await expect(calendarRow).toBeVisible();
+    await expect(calendarRow).toHaveText('viewer@example.com');
+  });
+});
+
+/** Opens the planning meeting, Thursday 10 to 11, in the composer. */
+async function editPlanning(page: Page) {
+  await answerCalendar(page, { events: [planning()] });
+  await openFixture(page, '/composer.html');
+  await page.getByRole('button', { name: 'Planning' }).click();
+  const composer = page.getByRole('region', { name: 'Event composer' });
+  await expect(composer.getByLabel('Title')).toHaveValue('Planning');
+  return composer;
+}
+
+test.describe('the keyboard in the composer', () => {
+  // Class web-cal-composer-focus: when this fails, Tab and Shift+Tab indent
+  // inside an event's description instead of moving between fields, Escape
+  // drops the keyboard on the page while the composer stays open, opening a
+  // folded group leaves the keyboard nowhere, a popover composer starts
+  // on its dialog instead of its title, or a title takes a line break (Shift+
+  // Enter, a paste, or Return on a phone) and saves it.
+  let pageErrors: string[] = [];
+  test.beforeEach(({ page }) => {
+    pageErrors = [];
+    page.on('pageerror', (error) => pageErrors.push(error.message));
+  });
+  test.afterEach(() => {
+    expect(pageErrors).toEqual([]);
+  });
+
+  test('Tab, Shift+Tab and Escape leave the description for the fields beside it', async ({
+    page,
+  }) => {
+    const composer = await editPlanning(page);
+    const description = composer.getByRole('textbox', { name: 'Description' });
+    const guests = composer.getByRole('button', { name: /^Add guests/ });
+    const when = composer.getByRole('button', { name: /^Thu, Jan 3, / });
+    await description.click();
+    await page.keyboard.type('Agenda');
+
+    await page.keyboard.press('Tab');
+    await expect(guests).toBeFocused();
+    await page.keyboard.press('Shift+Tab');
+    await expect(description).toBeFocused();
+    await page.keyboard.press('Shift+Tab');
+    await expect(when).toBeFocused();
+    await page.keyboard.press('Tab');
+    await expect(description).toBeFocused();
+    await expect(description).toHaveText('Agenda');
+
+    await page.keyboard.press('Escape');
+    await expect(guests).toBeFocused();
+    await expect(description).toHaveText('Agenda');
+
+    // An Escape that closes the mention search is the search's alone.
+    await description.click();
+    await page.keyboard.type(' @');
+    await page.keyboard.press('Escape');
+    await expect(description).toBeFocused();
+    await page.keyboard.press('Escape');
+    await expect(guests).toBeFocused();
+    await expect(composer.getByLabel('Title')).toHaveValue('Planning');
+  });
+
+  test('a folded summary hands the keyboard to the first field it opens', async ({
+    page,
+  }) => {
+    const composer = await editPlanning(page);
+
+    await composer.getByRole('button', { name: /^Thu, Jan 3, / }).focus();
+    await page.keyboard.press('Enter');
+    await expect(
+      composer.getByRole('button', { name: 'Edit event start date' })
+    ).toBeFocused();
+
+    await composer.getByRole('button', { name: /^Add guests/ }).focus();
+    await page.keyboard.press('Enter');
+    await expect(
+      composer.getByRole('button', { name: 'Guests', exact: true })
+    ).toBeFocused();
+
+    await composer.getByRole('button', { name: /Add reminder/ }).click();
+    await expect(
+      composer.getByRole('button', { name: 'Reminder', exact: true })
+    ).toBeFocused();
+  });
+
+  test('a popover composer that loads after its dialog opens starts on the title', async ({
+    page,
+  }) => {
+    await answerCalendar(page, { events: [] });
+    await openFixture(page, '/composer.html?popover');
+    const dialog = page.getByRole('dialog');
+    await expect(dialog).toBeFocused();
+
+    await page.evaluate(() => window.composerFixture.loadComposer());
+    const title = dialog.getByLabel('Title');
+    await expect(title).toBeFocused();
+    await page.keyboard.press('Tab');
+    await expect(title).not.toBeFocused();
+    expect(
+      await title.evaluate(
+        (field) =>
+          !!document.activeElement &&
+          !!(
+            field.compareDocumentPosition(document.activeElement) &
+            Node.DOCUMENT_POSITION_FOLLOWING
+          )
+      )
+    ).toBe(true);
+  });
+
+  test('a title stays on one line, typed or pasted, and Enter saves it', async ({
+    page,
+  }) => {
+    const calendar = await answerCalendar(page, { events: [planning()] });
+    await openFixture(page, '/composer.html');
+    await page.getByRole('button', { name: 'Planning' }).click();
+    const composer = page.getByRole('region', { name: 'Event composer' });
+    const title = composer.getByLabel('Title');
+    await title.click();
+    await page.keyboard.press('End');
+
+    await page.keyboard.press('Shift+Enter');
+    await expect(title).toHaveValue('Planning');
+    await page.keyboard.insertText('\nwith\r\nthe team');
+    await expect(title).toHaveValue('Planning with the team');
+    // Text with a line break goes in where the caret is, and the caret stays
+    // after it.
+    await page.keyboard.press('Home');
+    await page.keyboard.insertText('Team\n');
+    await page.keyboard.type('Q1 ');
+    await expect(title).toHaveValue('Team Q1 Planning with the team');
+
+    await page.keyboard.press('Enter');
+    await expect(saves(page)).toHaveText('Saved 1');
+    expect(calendar.patches.map(({ body }) => body.title)).toEqual([
+      'Team Q1 Planning with the team',
+    ]);
+  });
+
+  test("a title imported with a line break keeps it until it's edited, then saves on one line", async ({
+    page,
+  }) => {
+    const calendar = await answerCalendar(page, {
+      events: [
+        organizedEvent({
+          id: 'event-board',
+          title: 'Board\nmeeting',
+          startsAt: '2030-01-03T15:00:00Z',
+          endsAt: '2030-01-03T16:00:00Z',
+        }),
+      ],
+    });
+    await openFixture(page, '/composer.html');
+    await page.getByRole('button', { name: 'Board meeting' }).click();
+    const composer = page.getByRole('region', { name: 'Event composer' });
+    const title = composer.getByLabel('Title');
+    await expect(title).toHaveValue('Board\nmeeting');
+
+    await title.focus();
+    await title.evaluate((field: HTMLTextAreaElement) =>
+      field.setSelectionRange(2, 2)
+    );
+    await page.keyboard.type('xy');
+    await expect(title).toHaveValue('Boxyard\nmeeting');
+
+    await page.keyboard.press('Enter');
+    await expect(saves(page)).toHaveText('Saved 1');
+    expect(calendar.patches.map(({ body }) => body.title)).toEqual([
+      'Boxyard meeting',
+    ]);
+  });
+
+  test.describe('on a phone', () => {
+    test.use({
+      viewport: { width: 390, height: 844 },
+      hasTouch: true,
+      isMobile: true,
+    });
+
+    test('Return in the title puts the keyboard away and adds no line', async ({
+      page,
+    }) => {
+      const composer = await editPlanning(page);
+      const title = composer.getByLabel('Title');
+      await expect(title).toHaveAttribute('enterkeyhint', 'done');
+      await title.tap();
+      await page.keyboard.press('End');
+      await page.keyboard.type(' review');
+
+      await page.keyboard.press('Enter');
+      await expect(title).not.toBeFocused();
+      await expect(title).toHaveValue('Planning review');
+    });
+  });
+});
+
+/** Escapes `text` for use inside a regular expression. */
+const literal = (text: string) => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+
+// The fixture's own words that match a message: its calendar is named
+// "Calendar".
+const FIXTURE_WORDS = ['Calendar'];
+
+for (const { locale, messages } of LANGUAGES) {
+  const { calendar: words, common } = wordsIn(messages);
+  // Wednesday, January 2, 2030, the weekly review's day.
+  const day = (options: Intl.DateTimeFormatOptions) =>
+    new Intl.DateTimeFormat(locale, options).format(new Date(2030, 0, 2));
+
+  /** Opens the weekly review once the language's messages have loaded. */
+  async function editInLanguage(page: Page) {
+    await answerCalendar(page, { events: [weeklyReview()] });
+    await openFixture(page, '/composer.html');
+    await page.getByRole('button', { name: 'Weekly review' }).click();
+    const composer = page.getByRole('region', { name: 'Event composer' });
+    await expect(
+      composer.getByLabel(words.composerTitle, { exact: true })
+    ).toHaveValue('Weekly review');
+    return composer;
+  }
+
+  test.describe(`the composer in ${locale}`, () => {
+    test.use({ locale });
+
+    // Class web-cal-interface-language: when this fails, the composer shows
+    // English labels, choices or dates (Does not repeat, Add description,
+    // Wed, Jan 2) beside the calendar in the interface language.
+    test('edits an event in the interface language', async ({ page }) => {
+      const composer = await editInLanguage(page);
+      const when = composer.getByRole('button', {
+        name: new RegExp(
+          `^${literal(day({ weekday: 'short', month: 'short', day: 'numeric' }))}`
+        ),
+      });
+      // The summary says how the series repeats as the language writes
+      // it: German keeps the weekday's capital.
+      await expect(when).toContainText(day({ weekday: 'long' }));
+      await when.click();
+      await expect(composer.locator('[data-composer-date="start"]')).toHaveText(
+        day({ month: 'short', day: 'numeric' })
+      );
+      await composer
+        .getByRole('button', {
+          name: new RegExp(`^${literal(words.guestSummaryEmpty)}`),
+        })
+        .click();
+      await composer
+        .getByRole('button', {
+          name: new RegExp(literal(words.visibilityDefaultSummary)),
+        })
+        .click();
+      await expect(
+        composer.getByRole('button', { name: words.visibility, exact: true })
+      ).toBeVisible();
+      await expectNoEnglish(composer, messages, FIXTURE_WORDS);
+
+      await composer
+        .getByRole('button', { name: words.composerRepeats, exact: true })
+        .click();
+      await expect(
+        composer.getByRole('menuitemradio', { name: words.repeatNone })
+      ).toBeVisible();
+      await expectNoEnglish(composer, messages, FIXTURE_WORDS);
+      await composer
+        .getByRole('menuitem', { name: words.customRepeat, exact: true })
+        .click();
+      const custom = page.getByRole('dialog', { name: words.customRepeat });
+      await expect(
+        custom.getByRole('button', { name: words.done, exact: true })
+      ).toBeVisible();
+      await expect(
+        custom.getByRole('button', { name: day({ weekday: 'long' }) })
+      ).toBeVisible();
+      await expectNoEnglish(custom, messages);
+      await custom.getByLabel(words.repeatInterval, { exact: true }).fill('2');
+      await expect(
+        custom.getByRole('button', { name: words.repeatUnit, exact: true })
+      ).toHaveText(words.recurrenceWeek.other);
+      await custom
+        .getByRole('button', { name: common.cancel, exact: true })
+        .click();
+      await capture(page, `language-${locale}`);
+    });
+
+    // Class web-cal-interface-language: when this fails, an out-of-office
+    // event's decline settings and notice stay in English.
+    test('sets up time off in the interface language', async ({ page }) => {
+      await answerCalendar(page, { events: [] });
+      await openFixture(page, '/composer.html?grid');
+      // The grid's hidden all-day label is translated: once it is, the
+      // interface language has loaded.
+      await expect(page.locator('.fc-timegrid-axis-cushion').last()).toHaveText(
+        words.allDay
+      );
+      const slot = await emptyTime(page);
+      await page.mouse.click(slot.x, slot.y);
+      const composer = page.getByRole('region', { name: 'Event composer' });
+      await composer
+        .getByRole('radiogroup', { name: words.eventKind })
+        .getByText(words.eventKindOutOfOffice, { exact: true })
+        .click();
+      await expect(
+        composer.getByText(words.outOfOfficeDeclinesNone, { exact: true })
+      ).toBeVisible();
+      await composer
+        .getByRole('button', { name: words.declineMode, exact: true })
+        .click();
+      const declineNew = composer.getByRole('menuitemradio', {
+        name: words.declineNew,
+        exact: true,
+      });
+      await expect(declineNew).toBeVisible();
+      await expectNoEnglish(composer, messages, FIXTURE_WORDS);
+      await declineNew.click();
+      await expect(
+        composer.getByText(words.outOfOfficeDeclinesNew, { exact: true })
+      ).toBeVisible();
+      await expectNoEnglish(composer, messages, FIXTURE_WORDS);
+    });
+
+    test.describe('on a phone', () => {
+      test.use({
+        viewport: { width: 390, height: 844 },
+        hasTouch: true,
+        isMobile: true,
+      });
+
+      // Class web-cal-interface-language: when this fails, the phone
+      // composer, its repeat pages or its time wheel keep English labels.
+      test('edits an event in the interface language', async ({ page }) => {
+        const composer = await editInLanguage(page);
+        await expectNoEnglish(composer, messages, FIXTURE_WORDS);
+
+        await composer
+          .getByRole('button', { name: words.startTime, exact: true })
+          .click();
+        await expect(
+          composer.getByLabel(words.wheelHour, { exact: true })
+        ).toBeVisible();
+        await expectNoEnglish(composer, messages, FIXTURE_WORDS);
+        await composer
+          .getByRole('button', { name: words.startTime, exact: true })
+          .click();
+
+        await composer
+          .getByRole('button', { name: words.composerRepeats, exact: true })
+          .click();
+        await expect(
+          composer.getByText(words.repeatNone, { exact: true })
+        ).toBeVisible();
+        await expectNoEnglish(composer, messages, FIXTURE_WORDS);
+        await composer.getByText(words.customRepeat, { exact: true }).click();
+        await expect(
+          composer.getByLabel(words.repeatInterval, { exact: true })
+        ).toBeVisible();
+        await expectNoEnglish(composer, messages, FIXTURE_WORDS);
+        await capture(page, `language-phone-${locale}`);
+      });
+    });
+  });
+}
+
+test.describe("a new event's Task tab", () => {
+  /** A new event on empty grid time; `?plan` gives its popover the Task tab. */
+  async function newEvent(page: Page, query: string) {
+    await answerCalendar(page, { events: [] });
+    await openFixture(page, `/composer.html?grid${query}`);
+    const slot = await emptyTime(page);
+    await page.mouse.click(slot.x, slot.y);
+    const composer = page.getByRole('region', { name: 'Event composer' });
+    await expect(composer.getByLabel('Title')).toBeVisible();
+    const start = await page
+      .getByRole('list', { name: 'New events' })
+      .getByRole('listitem')
+      .textContent();
+    return { composer, start: new Date(start ?? '').toISOString() };
+  }
+
+  const kinds = (composer: Locator) =>
+    composer.getByRole('radiogroup', { name: 'Event type' });
+  const chooseKind = (composer: Locator, name: string) =>
+    kinds(composer).getByText(name, { exact: true }).click();
+  const search = (composer: Locator) =>
+    composer.getByRole('combobox', { name: 'Search tasks' });
+  const tasks = (composer: Locator) =>
+    composer.getByRole('listbox').getByRole('option');
+  const planned = (page: Page) =>
+    page.evaluate(() => window.plannedTasks ?? []);
+
+  test('is offered only where a plan can be made', async ({ page }) => {
+    const { composer } = await newEvent(page, '');
+    await expect(
+      kinds(composer).getByText('Event', { exact: true })
+    ).toBeVisible();
+    await expect(
+      kinds(composer).getByText('Task', { exact: true })
+    ).toHaveCount(0);
+  });
+
+  test('keeps the popover, moves the typed title into the search and back', async ({
+    page,
+  }) => {
+    const { composer } = await newEvent(page, '&plan');
+    await composer.getByLabel('Title').fill('brief');
+    const before = await composer.boundingBox();
+    await chooseKind(composer, 'Task');
+
+    await expect(search(composer)).toHaveValue('brief');
+    await expect(tasks(composer)).toHaveText([
+      'Write the briefJan 4, 2030',
+      'Draft the budget brief',
+    ]);
+    const after = await composer.boundingBox();
+    expect(Math.round(after?.width ?? 0)).toBe(Math.round(before?.width ?? 0));
+    expect(Math.round(after?.height ?? 0)).toBe(
+      Math.round(before?.height ?? 0)
+    );
+
+    await search(composer).fill('zzz');
+    await expect(composer.getByText('No open tasks match')).toBeVisible();
+    await expect(composer.getByRole('button', { name: 'Plan' })).toBeDisabled();
+
+    await search(composer).fill('brief');
+    await chooseKind(composer, 'Event');
+    await expect(composer.getByLabel('Title')).toHaveValue('brief');
+    await expect(composer.getByLabel('Title')).toBeFocused();
+    expect(await planned(page)).toEqual([]);
+  });
+
+  test('the arrow keys move through Event, Task and Out of office, keeping focus on the choices', async ({
+    page,
+  }) => {
+    const { composer } = await newEvent(page, '&plan');
+    const choice = (name: string) =>
+      kinds(composer).getByRole('radio', { name, exact: true });
+    await composer.getByLabel('Title').press('Tab');
+    await expect(choice('Event')).toBeFocused();
+
+    await page.keyboard.press('ArrowRight');
+    await expect(search(composer)).toBeVisible();
+    await expect(choice('Task')).toBeFocused();
+    await page.keyboard.press('ArrowRight');
+    await expect(choice('Out of office')).toBeChecked();
+    await expect(choice('Out of office')).toBeFocused();
+    await page.keyboard.press('ArrowLeft');
+    await expect(choice('Task')).toBeFocused();
+    await page.keyboard.press('ArrowLeft');
+    await expect(composer.getByLabel('Title')).toBeVisible();
+    await expect(choice('Event')).toBeFocused();
+
+    await chooseKind(composer, 'Task');
+    await expect(search(composer)).toBeFocused();
+    await chooseKind(composer, 'Out of office');
+    await expect(composer.getByLabel('Title')).toBeFocused();
+  });
+
+  test('keeps a typed title unsaved while the Task tab is open', async ({
+    page,
+  }) => {
+    const { composer } = await newEvent(page, '&plan');
+    const unsaved = page.getByRole('status', { name: 'Draft' });
+    await composer.getByLabel('Title').fill('brief');
+    await expect(unsaved).toBeVisible();
+
+    await chooseKind(composer, 'Task');
+    await expect(search(composer)).toHaveValue('brief');
+    await expect(unsaved).toBeVisible();
+
+    await chooseKind(composer, 'Event');
+    await expect(composer.getByLabel('Title')).toHaveValue('brief');
+    await expect(unsaved).toBeVisible();
+  });
+
+  test('offers to read the tasks again when they could not be read', async ({
+    page,
+  }) => {
+    const { composer } = await newEvent(page, '&plan&tasks=failed');
+    await chooseKind(composer, 'Task');
+    const retry = composer.getByRole('button', {
+      name: 'Couldn’t load tasks. Try again',
+    });
+    await expect(retry).toBeVisible();
+    await expect(composer.getByText('No open tasks')).toHaveCount(0);
+
+    await retry.click();
+    await expect(tasks(composer)).toHaveCount(3);
+    await expect(retry).toHaveCount(0);
+  });
+
+  test('plans the slot on the task chosen with the arrow keys and Enter', async ({
+    page,
+  }) => {
+    const { composer, start } = await newEvent(page, '&plan');
+    await chooseKind(composer, 'Task');
+    await expect(search(composer)).toBeFocused();
+    await expect(tasks(composer)).toHaveCount(3);
+    await expect(tasks(composer).first()).toHaveAttribute(
+      'aria-selected',
+      'true'
+    );
+
+    await search(composer).press('ArrowDown');
+    await expect(tasks(composer).nth(1)).toHaveAttribute(
+      'aria-selected',
+      'true'
+    );
+    await search(composer).press('Enter');
+    await expect(composer).toBeHidden();
+    const [plan] = await planned(page);
+    expect(plan?.taskId).toBe('review');
+    expect(plan?.start).toBe(start);
+    expect(Date.parse(plan?.end ?? '')).toBeGreaterThan(Date.parse(start));
+  });
+
+  test('says why a slot cannot be planned, with Plan off', async ({ page }) => {
+    const { composer } = await newEvent(page, '&plan=too-long');
+    await chooseKind(composer, 'Task');
+    await expect(
+      composer.getByText('A session is at most 24 hours')
+    ).toBeVisible();
+    await expect(composer.getByRole('button', { name: 'Plan' })).toBeDisabled();
+    await search(composer).press('Enter');
+    expect(await planned(page)).toEqual([]);
+  });
+
+  test('shows why a plan was refused and keeps the popover open', async ({
+    page,
+  }) => {
+    const { composer } = await newEvent(page, '&plan=refuse');
+    await chooseKind(composer, 'Task');
+    await composer.getByRole('button', { name: 'Plan' }).click();
+    await expect(composer.getByRole('alert')).toHaveText(
+      'You need edit access to plan time on this task'
+    );
+    await expect(search(composer)).toBeFocused();
+  });
+
+  test('keeps the keyboard in the search while a plan is out', async ({
+    page,
+  }) => {
+    const { composer } = await newEvent(page, '&plan=hold');
+    await chooseKind(composer, 'Task');
+    await search(composer).press('Enter');
+    await expect(composer.getByRole('button', { name: 'Plan' })).toBeDisabled();
+    await expect(search(composer)).toBeFocused();
   });
 });

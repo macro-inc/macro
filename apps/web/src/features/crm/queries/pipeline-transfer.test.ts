@@ -210,11 +210,17 @@ describe('pipeline transfer', () => {
     await transfer.refresh();
     expect(refreshGraphqlLists).toHaveBeenCalledOnce();
     const [{ where }] = refreshGraphqlLists.mock.calls[0] as unknown as [
-      { where: (body: unknown) => boolean },
+      { where: (input: unknown) => boolean },
     ];
-    const excluded = { l: { id: '00000000-0000-0000-0000-000000000000' } };
-    expect(where({ ccf: { l: { id: 'other' } } })).toBe(true);
-    expect(where({ ccf: excluded, crmf: { l: { id: 'other' } } })).toBe(true);
-    expect(where({ ccf: excluded })).toBe(false);
+    const list = (filters: object) => ({ initial: { filters } });
+    const excluded = {
+      literal: { id: '00000000-0000-0000-0000-000000000000' },
+    };
+    const other = { literal: { id: 'other' } };
+    expect(where(list({ crmCompanyFilter: other }))).toBe(true);
+    expect(
+      where(list({ crmCompanyFilter: excluded, crmContactFilter: other }))
+    ).toBe(true);
+    expect(where(list({ crmCompanyFilter: excluded }))).toBe(false);
   });
 });

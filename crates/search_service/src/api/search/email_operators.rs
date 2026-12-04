@@ -1,10 +1,13 @@
 //! Operators typed into an email search, as Gmail and Superhuman read them:
-//! `subject:lunch`, `from:ana`, `in:sent`, `is:unread`, `has:attachment`,
-//! `label:travel`, `after:2017/06/01`, `newer_than:3d`, and a minus before
-//! any of them or a plain word to leave matching mail out.
+//! `subject:lunch`, `from:ana`, `in:sent`, `is:unread`, `has:attachment`
+//! (or `has:attachments`), `label:travel`, `after:2017/06/01`,
+//! `newer_than:3d`, and a minus before any of them or a plain word to leave
+//! matching mail out. `in:trash` and `in:spam` name folders the search index
+//! never holds, so they match nothing.
 //!
-//! The terms come from [`super::terms::split_search_terms`], so a quoted value
-//! (`subject:"team lunch"`) arrives as one term. A term that names no known
+//! The terms come from [`super::terms::split_operator_terms`], so a quoted value
+//! (`subject:"team lunch"`) arrives as one term, and a term typed in quotes
+//! from its start (`"is:unread"`) arrives in them, as text. A term that names no known
 //! operator, or a known one with an invalid value, stays a search term; with
 //! a minus in front it leaves out the mail containing that word instead.
 //! Every operator becomes an [`EmailFilters`] field, so the same typed text
@@ -63,7 +66,9 @@ pub(in crate::api::search) struct EmailQuery {
 }
 
 /// A view `in:` names. Each means what the Mail list of the same name shows,
-/// as the web app's `in:` filter maps it.
+/// as the web app's `in:` filter maps it. Trash and Spam are never in the
+/// search index (the indexer removes mail as it lands there), so a search in
+/// them matches nothing, and leaving them out changes nothing.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum MailView {
     Inbox,
@@ -75,6 +80,8 @@ enum MailView {
     Calendar,
     Shared,
     Favorites,
+    Trash,
+    Spam,
 }
 
 impl MailView {
@@ -89,6 +96,8 @@ impl MailView {
             "calendar" => Self::Calendar,
             "shared" => Self::Shared,
             "favorites" => Self::Favorites,
+            "trash" => Self::Trash,
+            "spam" => Self::Spam,
             _ => return None,
         })
     }
@@ -175,6 +184,21 @@ fn calendar_span(value: &str) -> Option<CalendarSpan> {
     Some(CalendarSpan { count, unit })
 }
 
+/// Whether Mail's reader takes `term`, with a minus or without, as an
+/// operator rather than a word: `-in:signal` and `-in:noise` stay words, as
+/// [`Conditions::apply`] can't leave them out.
+pub(in crate::api::search) fn reads_as_email_operator(term: &str) -> bool {
+    let (exclude, body) = match left_out(term) {
+        Some(body) => (true, body),
+        None => (false, term),
+    };
+    match operator(body) {
+        Some(Operator::In(MailView::Signal | MailView::Noise)) => !exclude,
+        Some(_) => true,
+        None => false,
+    }
+}
+
 /// The operator `term` names, if it is one with a valid value.
 fn operator(term: &str) -> Option<Operator> {
     let (name, value) = name_and_value(term).ok()?;
@@ -211,7 +235,8 @@ fn operator(term: &str) -> Option<Operator> {
             "shared" => Some(Operator::IsShared),
             _ => None,
         },
-        "has" => (lowered == "attachment").then_some(Operator::HasAttachment),
+        "has" => matches!(lowered.as_str(), "attachment" | "attachments")
+            .then_some(Operator::HasAttachment),
         "after" => date(value).map(Operator::After),
         "before" => date(value).map(Operator::Before),
         "newer_than" => calendar_span(&lowered).map(Operator::NewerThan),
@@ -342,6 +367,7 @@ impl Conditions {
                 // the index and Postgres, which no filter applies before
                 // paging.
                 MailView::Signal | MailView::Noise => return false,
+                MailView::Trash | MailView::Spam => {}
             },
             Operator::Unread => self.require(|f| &mut f.is_read, exclude),
             Operator::Read => self.require(|f| &mut f.is_read, !exclude),
@@ -403,6 +429,7 @@ impl Conditions {
             MailView::Calendar => self.query.filters.calendar_only = Some(true),
             MailView::Shared => self.require_shared(SharedEmailFilter::Only),
             MailView::Favorites => self.require(|f| &mut f.favorite, true),
+            MailView::Trash | MailView::Spam => self.query.contradiction = true,
         }
     }
 }

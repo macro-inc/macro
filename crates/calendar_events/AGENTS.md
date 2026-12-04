@@ -286,7 +286,15 @@ reminder dispatch, team availability, and provider/Postgres persistence.
   organizer is its address or a calendar it can write
   (`OwnedInbox::organizes`, fed by `owned_inboxes`' `writable_calendar_ids`),
   as Google allows, and the mention preview's `inbox_organizes` and
-  `meeting_copies` apply the same rule in SQL. When such an event also lists
+  `meeting_copies` apply the same rule in SQL. Search's organizer `me`
+  (`type:meeting from:me`) is narrower, since it names a person and not an
+  inbox: `CalendarEventLabelReader::own_organizers` returns `OwnOrganizers`,
+  the requester's own inbox addresses and the Google group calendars
+  (`OwnedInbox::group_calendars`) those inboxes write, and search counts an
+  event on one of those calendars only when its `creator_email` is one of
+  the addresses. A colleague's primary calendar shared with edit rights has
+  the colleague's address as its id and is never the requester's.
+  When such an event also lists
   the inbox's address, Google invites its primary calendar too, and both
   copies share one entity whose canonical copy is that invitation. Changes
   only the organizer may make (details, guests, guest policy, deleting) go
@@ -411,6 +419,15 @@ reminder dispatch, team availability, and provider/Postgres persistence.
   or the old entity keeps every occurrence until the tombstone syncs, and
   `truncate_recurring_event` reads a tombstone as gone, so a delete from a copy
   or later slice that has not synced yet retires it too.
+- A write to one Google occurrence (edit, delete, answer, add guests) finds
+  Google's instance by its original start (`instance_id_at`). Google's
+  `events.instances` lists an instance where it is now, so the one-day window
+  around the original start misses an occurrence moved further; the lookup
+  then takes the series' live exception with that `originalStartTime` from
+  the `iCalUID` listing. Only an occurrence missing from both is gone: an
+  edit or invite is refused (`OccurrenceNotFound`), and a delete or answer
+  refreshes the series and writes nothing. Each write's span records
+  `instance_lookup` (`near`, `moved`, `none`).
 - Copies of one meeting pair by `calendar_meeting_uid(ical_uid)`, not the raw
   UID: Exchange gives a meeting it imports from an invitation its own UID that
   wraps the original after `vCal-Uid`, and the SQL function unwraps it, so an
@@ -435,7 +452,10 @@ reminder dispatch, team availability, and provider/Postgres persistence.
   aligns still hear it from the mutation, since no relay announces them.
   Outlook discovery refreshes viewers only when a calendar was added, removed
   or changed, and raises the hint for the calendar changes Google's calendar
-  list raises it for (`upsert_calendar_tx`).
+  list raises it for (`upsert_calendar_tx`). Each of those changes is also in
+  the change log, since a refresh only makes calendar caches read it: a
+  removed calendar logs `DeleteCalendar`, and a change to its Teams meetings
+  (`online_meeting_providers`) logs `UpsertCalendar`.
 - Postgres text and `jsonb` cannot hold U+0000, and the Outlook sync retries
   the same event first, so a write that fails on every retry holds back its
   whole calendar. `upsert_event`, which every Google, Outlook and mutation
@@ -550,6 +570,20 @@ reminder dispatch, team availability, and provider/Postgres persistence.
   Outlook logged none before November 2026;
   `20261105002046_log_outlook_calendars_for_their_sync_error.sql` logs every
   visible Outlook calendar once so caches that missed a change refetch it.
+- An Outlook calendar also shows an issue while an automatic invitation reply
+  stays unconfirmed past five minutes. Readers show it from
+  `calendar_outlook_declines.unconfirmed_at`, never from the clock, so the
+  change log can carry it: the observation that finds the reply still
+  unconfirmed past its timeout sets the mark and logs `UpsertCalendar`, and so
+  does the confirmation that clears it (`observe_away_submission`, true for
+  either). The round's finish then nudges the inbox's viewers, with no
+  out-of-office hint, and its `calendar.outlook_sync` span records
+  `reply_issue_changed`. The issue appears at the first observation after the
+  five minutes (checks run every two minutes), and only while the calendar's
+  sync runs. `20261203221633_log_outlook_calendars_for_discovery_and_reply_changes.sql`
+  marked the replies already overdue and logged every visible Outlook
+  calendar once, for caches that missed a reply issue, a removed calendar or
+  a Teams change before December 2026.
 - A person's own color for a calendar lives in `calendar_color_preferences`
   (user, calendar), never in `calendars.color`, which every Google and
   Outlook sync overwrites; `upsert_calendar_tx` is that column's only writer.

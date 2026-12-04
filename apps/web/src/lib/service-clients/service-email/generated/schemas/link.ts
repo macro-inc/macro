@@ -25,6 +25,10 @@ as the integration narrows, stranding data behind a capability check
 that no longer recognizes an older grant. */
   has_calendar_data: boolean;
   id: string;
+  /** Whether the caller owns this inbox. False for an inbox another account
+owns that the caller reaches through a delegation edge, the caller's
+own other Macro account's included. */
+  is_own: boolean;
   is_primary: boolean;
   is_sync_active: boolean;
   macro_id: string;

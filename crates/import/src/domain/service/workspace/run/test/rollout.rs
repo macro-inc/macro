@@ -75,7 +75,15 @@ async fn a_source_the_rollout_leaves_out_is_refused_and_an_adopted_run_reads_not
             &owner,
             import_notion::domain::model::ImportScope::Everything,
             NotionSharing::Team,
-            &JobControl::new(CancellationToken::new()),
+            &JobControl::new(
+                CancellationToken::new(),
+                crate::domain::ports::RunLease {
+                    owner: Uuid::nil(),
+                    epoch: 0,
+                    review: None,
+                    attempt: uuid::Uuid::nil(),
+                },
+            ),
         )
         .await
         .unwrap_err();
@@ -92,5 +100,104 @@ async fn a_source_the_rollout_leaves_out_is_refused_and_an_adopted_run_reads_not
     assert_eq!(
         refused.to_string(),
         "the HubSpot import is not turned on for this account yet"
+    );
+}
+
+/// A connected tracker that counts every read and reads nothing.
+#[derive(Default)]
+struct CountingTracker {
+    reads: AtomicUsize,
+}
+
+#[async_trait]
+impl import_tracker::domain::model::TrackerConnections for CountingTracker {
+    async fn inventory(
+        &self,
+        _: &MacroUserIdStr<'static>,
+        _: &(dyn Fn(usize, usize) + Send + Sync),
+    ) -> std::result::Result<
+        import_tracker::domain::model::Inventory,
+        import_tracker::domain::model::TrackerError,
+    > {
+        self.reads.fetch_add(1, Ordering::SeqCst);
+        Ok(import_tracker::domain::model::Inventory::default())
+    }
+}
+
+/// Asana waits on its rollout flag: with it off, planning is refused before a
+/// run starts and an adopted run reads nothing, while Linear and Jira, which
+/// wait on no flag, still plan.
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+async fn asana_waits_on_its_rollout_and_other_trackers_do_not(pool: PgPool) {
+    let owner = user("asana-rollout-owner");
+    let asana = Arc::new(CountingTracker::default());
+    let linear = Arc::new(CountingTracker::default());
+    let service = service(
+        &pool,
+        Writer::default(),
+        CancellationToken::new(),
+        TaskTracker::new(),
+    )
+    .with_tracker_connections(
+        linear.clone(),
+        Arc::new(CountingTracker::default()),
+        asana.clone(),
+    )
+    .with_import_rollout(Arc::new(crate::domain::ports::ImportsOff));
+
+    let refused = service
+        .prepare_workspace_import(&owner, ImportSource::Asana, None, Duration::from_secs(5))
+        .await
+        .unwrap_err();
+    let adopted = service
+        .scoped(ImportSource::Asana)
+        .plan(
+            &owner,
+            import_notion::domain::model::ImportScope::Everything,
+            NotionSharing::Personal,
+            &JobControl::new(
+                CancellationToken::new(),
+                crate::domain::ports::RunLease {
+                    owner: Uuid::nil(),
+                    epoch: 0,
+                    review: None,
+                    attempt: uuid::Uuid::nil(),
+                },
+            ),
+        )
+        .await
+        .unwrap_err();
+    service
+        .scoped(ImportSource::Linear)
+        .plan(
+            &owner,
+            import_notion::domain::model::ImportScope::Everything,
+            NotionSharing::Personal,
+            &JobControl::new(
+                CancellationToken::new(),
+                crate::domain::ports::RunLease {
+                    owner: Uuid::nil(),
+                    epoch: 0,
+                    review: None,
+                    attempt: uuid::Uuid::nil(),
+                },
+            ),
+        )
+        .await
+        .unwrap();
+
+    assert!(
+        matches!(refused, ImportError::NotRolledOut(ImportSource::Asana)),
+        "{refused:?}"
+    );
+    assert!(
+        matches!(adopted, ImportError::NotRolledOut(ImportSource::Asana)),
+        "{adopted:?}"
+    );
+    assert_eq!(asana.reads.load(Ordering::SeqCst), 0);
+    assert_eq!(linear.reads.load(Ordering::SeqCst), 1);
+    assert_eq!(
+        ImportSource::Asana.rollout_flag(),
+        Some("enable-asana-import")
     );
 }

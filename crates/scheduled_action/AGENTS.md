@@ -73,15 +73,20 @@ each run.
   (`RoutineDrafts::cancelled`). The session is then given instructions
   (`finding/instructions.md`, built by `FindingPrompts`): drafting's rules,
   how to use found and left items (`finding/items.md`: a trigger filter by
-  id, a code step's text knob by exact name, Ask AI instructions or a
-  condition by name and id; a new item the request asks for is created
-  once and used by id), the code-step guide, the catalog's code
+  id, a code step's entity knob by a handle made from the id (a label, tag
+  or agent in a text knob by exact name), Ask AI instructions or a
+  condition by name and id; a left item is an entity knob with no pick,
+  which the check reports for the owner to pick and the session leaves; a
+  new item the request asks for is created once and used by its handle),
+  the code-step guide, the catalog's code
   routines marked `example`, and the reference of the routines and `ai` areas.
   They are the same for every draft on one model with the same mix of
   code and conditions, so the agent puts them in its cached prompt prefix
   (`PrepareRoutineSession::instructions`). A code step never messages or
-  emails the routine's owner (Macro refuses a message to oneself): telling
-  the owner something is an Ask AI step's job. The prompt carries only the
+  emails the routine's owner (Macro refuses a message to oneself): a ping or
+  reminder about an item is a code step's `macro.notifications.send` on it
+  (a `once` trigger for a later time), and telling the owner anything else
+  is an Ask AI step's job. The prompt carries only the
   request, the owner and time, the found and left items, and the reference
   of the areas named, or of the commonest ones when the SDK has none of
   them, then of up to three areas that find the names not looked up (a
@@ -154,7 +159,7 @@ each run.
   the answer's size and `routine.draft.lookup` what it found;
   `routine.check` records whether a check passed and kept a draft's
   answer, and the missing apps it named. `DraftContext` still accepts and ignores the `workspace` older
-  web clients send. `bench/` is the drafting eval: 20 requests on a seeded
+  web clients send. `bench/` is the drafting eval: 22 requests on a seeded
   workspace, drafted by Draft it and by a bare agent session on a local
   stack against the live model, timed phase by phase and checked three ways
   (the draft's shape, one run of the routine, a blind judge); `compare`
@@ -354,8 +359,54 @@ each run.
   index `scheduled_action_active_children_idx` and never touches them; history rows carry `created`, the sub-routines that run created
   (`created_by_runs`). A sub-routine's run notification names its parent
   (`FinishedRoutineRun::parent_name`). Spans: `routine.create` (parent, run,
-  keyed, outcome `created`/`updated`/`refused_cap`), `routine.follow_parent`,
+  keyed, outcome `created`/`updated`/`refused_cap`/`refused_limit`/
+  `refused_nul`/`refused_owner_identity`), `routine.follow_parent`,
   `routine.detach`.
+  Sub-routines a routine defines (`routine_program`'s `sub_routines`) are
+  spawned by `POST /scheduled-actions/spawn` (`spawn_from_definition`, the
+  SDK's `macro.routines.spawn` and a code step's `subRoutines.<id>.spawn`),
+  proven by the run's credential as a create is (else 400
+  `SpawnOutsideRun`). It reads the definition from the top-level parent
+  (a sub-routine spawns siblings), checks the inputs (`Spawn`), and creates
+  the sub-routine through the same path: its name, description and look are
+  the definition's, its trigger the definition's (`definition_trigger`: a
+  `once` at the spawn's `at`, else `after_minutes` from now; a spawn
+  records its run in the child's `created_by_run_id`: in the update that
+  writes the child's new configuration (`update_action`'s `spawned_by`, so
+  a retry never reads a new firing under another run), or, when the spawn
+  changes nothing else, alone with `record_spawning_run`, which writes no
+  revision; run history lists the child under that run), so a keyed spawn from
+  the run that last spawned it, a retried step, keeps its once firing,
+  `retried_firing`, also when it lost the key to a racing create; a keyed
+  inline create leaves the column alone)
+  unless the spawn gives one, and its task the definition's steps carrying the parent's
+  `sdk`, which `checked_task` takes as already checked when it is the
+  current version, so a spawn that creates type-checks only when the
+  parent's code was checked against an older version; a keyed
+  spawn replacing a child whose code differs (its parent was edited since)
+  is checked again by `replace_one`, as any edit is. It never inherits
+  `dangerously_operate_as_user`. Saving checks each definition's code with
+  the routine's (problems name the sub-routine, `CodeStepCheck::sub_routine`),
+  its agent and apps (`TargetValidation`), and its schedule and look
+  (`check_definitions`, 400 `InvalidSubRoutine`); a code upgrade rewrites a
+  definition's failing steps too. A run passes `inputs` and the definition
+  ids to code (`run_context`), and an Ask AI step is told the inputs. A
+  keyed spawn or create replaces the task whole, so it never keeps inputs
+  its definition dropped; an edit (`update_action`) that leaves `inputs` out
+  keeps the stored ones (`keep_inputs`, which stores an explicit `[]` as no
+  inputs), while one that leaves out a parent's
+  `sub_routines` is refused 409 (`ExplicitSubRoutinesRequired`). Span:
+  `routine.spawn` (definition id once it names a definition, parent and
+  run once the run is proven, keyed, outcome). Old replicas reject a task
+  holding `sub_routines` or `inputs` (`deny_unknown_fields`), so writing
+  either waits for the owner's `enable-routine-sub-routines` flag
+  (`SUB_ROUTINES_FLAG`, `check_sub_routines`, 400 `SubRoutinesDisabled`; on
+  without the flag, or when PostHog can't be read, only on a local stack): a save, check or keyed replace
+  that brings them to a task without them is refused, an edit of a routine
+  whose stored task decodes to a program holding them is not (an unread
+  field on a single agent task doesn't count), and `named_steps` drops empty
+  lists so a routine without them is stored as before. Turn the flag on only
+  once every replica runs this code.
 - `src/domain/code_upgrade.rs`: before a run uses code checked against an
   older version (SDK or `StepContext`), it is checked again, and rewritten by
   a model only if that fails (once per routine and version,
@@ -388,6 +439,15 @@ each run.
   suggestion's card; a schedule it can't word reads as its cron.
 - `src/inbound/axum_router.rs`, `src/inbound/kafka_consumer.rs`,
   `src/inbound/event_run_worker.rs`: the three inbound adapters.
+- `src/inbound/task_dates.rs`: `RoutineTaskDates`, the handler the task date
+  timer (`crates/task_date_firings`) hands each arriving due or start date to.
+  It admits a `task.due` or `task.starting` event (`EventPayload::TaskDate`)
+  whose id is the firing's (`TaskDateFiring::id`, a UUIDv7 stamped with the
+  moment), so a firing handed over twice runs each routine once, and only
+  routines turned on by its moment take it. Normalizing it checks no actor:
+  the clock starts it, so a date a routine or agent set still fires, paced by
+  the date itself. The run's event is `RoutineEvent::TaskDue` /
+  `TaskStarting` with the task as it reads then.
 - `src/domain/templates.rs` + `src/inbound/template_router.rs`: sharing a
   routine as a template and activating it as someone else's routine.
 - `services/agent_harness_service/src/scheduling.rs`: the sole runtime host;
@@ -437,7 +497,12 @@ each run.
   cancelled `NotEnabled`, and one a receipt filter took too runs as plain
   received mail, under the receipt filter's condition); the host treats
   it as on in dev and local while that key doesn't exist
-  (`FlaggedEventRoutines::with_email_labels_without_flag`).
+  (`FlaggedEventRoutines::with_email_labels_without_flag`). `task.due` and
+  `task.starting` follow `enable-task-date-triggers` the same way
+  (`TaskDatesDisabled`, 400, on save; `NotEnabled` at dispatch;
+  `with_task_dates_without_flag`). Code from before them can't read their
+  runs (see the `EventReference` note below), so turn that flag on only once
+  every replica runs code that knows them.
 - Not here: the target being run (an agent turn, a routine's tool logic) →
   `crates/agent_session`, `ai_tools`; Jev condition evaluation → `crates/jev`.
 
@@ -523,6 +588,24 @@ that listener is ready. Cancellation can stop the gate before startup finishes.
   option or entity ids it gained), so runs of routines with one keep it in
   `event_context`; other runs drop it (`EventFilters::run_event`). Free text and
   dates are never kept, so those properties only support any-change filters.
+- PostgreSQL text and `jsonb` can't hold U+0000. Saving and a sub-routine
+  key refuse a routine holding one with a 400 `NulCharacter`, and checking
+  reports the same problem (`domain/nul_characters.rs`); that covers the
+  sub-routine definitions a task holds and a spawn's input values, which
+  are saved as the spawned routine's task (outcome `refused_nul`). The
+  answer names the place by structure (step number, a valid knob or input
+  name, a valid sub-routine id, keys shaped like field names) through
+  `ActionPolicyError::for_caller`; the error's own text, which spans
+  record, names none.
+  Configuration is never stripped: in code the character means something,
+  and the escape `\u0000` written as text saves. A code upgrade's rewrite
+  holding one pauses the routine without keeping the rewrite, and its kept
+  reason has any NUL replaced; a shared template's description and variables
+  refuse one. What a run recorded (`action_execution_record.result`) is kept
+  with each NUL replaced by U+FFFD, a key that then collides renamed `key#2`
+  (`outbound/stored_json.rs`); any other new `jsonb` write of run or agent
+  output needs the same. A draft's kept check still can't hold a routine
+  with one (its check reports the problem to the session).
 - Enabling a GitHub trigger needs the owner's GitHub link
   (`with_github_links`); without it the service returns `GithubNotLinked`.
 - GitHub presets do not configure subscriptions: use `../github/README.md`
@@ -621,7 +704,8 @@ that listener is ready. Cancellation can stop the gate before startup finishes.
   publisher's own. Code without inbox filters can't decode a routine that
   picks some, and skips it at intake.
 - `EventReference` rejects unknown keys, so a replica still on older code can't
-  read a run row with a new key: write a new optional key only when it is set.
+  read a run row with a new key, or a new event name such as `task.due`: write
+  a new optional key only when it is set.
   Its dispatcher fails a whole page of pending runs on one such row, stopping
   every routine's event runs, so don't store what only admission needs, as
   the received inbox.

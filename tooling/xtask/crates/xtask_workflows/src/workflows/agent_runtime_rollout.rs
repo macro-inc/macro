@@ -1,4 +1,6 @@
-//! Build an immutable runtime from main and request activation on one dev teammate.
+//! Build an immutable runtime from main and request activation on one dev
+//! teammate with `teammates_admin runtime update`, through agent_harness_service's
+//! internal routes with dev's internal API key: no database access.
 
 use gh_workflow::expr::typed::{JobHandle, JobOutput, StepHandle, StepOutput, Str, github, input};
 use gh_workflow::{
@@ -131,8 +133,10 @@ fn build() -> Job {
             Step::new("Build the rollout CLI")
                 .run(include_str!("scripts/build_rollout_cli.sh"))
                 .id(BUILD_CLI.id())
-                .add_env(("CLI_BIN", "agent-runtime-update"))
-                .add_env(("CLI_FEATURE", "runtime-update-cli"))
+                .add_env(("CLI_PACKAGE", "teammates_admin"))
+                .add_env(("CLI_BIN", "teammates_admin"))
+                // Without `mail`, which links Kafka's C library.
+                .add_env(("CLI_DEFAULT_FEATURES", "false"))
                 .shell("bash"),
         )
         .add_step(steps::upload_artifact(CLI_ARTIFACT, CLI_PATH))
@@ -145,7 +149,10 @@ fn build() -> Job {
         )
         .add_step(bucket(inputs(
             Step::new("Build, hash and publish the runtime")
-                .run(include_str!("scripts/agent_runtime_rollout_build.sh"))
+                .run(concat!(
+                    include_str!("scripts/agent_runtime_bundle.sh"),
+                    include_str!("scripts/agent_runtime_rollout_build.sh")
+                ))
                 .shell("bash"),
         )))
         .add_step(steps::upload_artifact(MANIFEST, ARTIFACT_DIR))
@@ -156,7 +163,7 @@ fn roll_out() -> Job {
     Job::default()
         .name("Activate on the selected dev teammate")
         .needs(vec![BUILD.to_string()])
-        .runs_on(runners::DB_MIGRATOR)
+        .runs_on(runners::Runner::Small.to_string())
         .timeout_minutes(120u32)
         .add_env(("ARTIFACT_DIR", ARTIFACT_DIR.as_str()))
         .add_env(("CLI_DIR", CLI_PATH.as_str()))
@@ -171,6 +178,7 @@ fn roll_out() -> Job {
             Step::new("Request the runtime update and wait for verification")
                 .run(include_str!("scripts/agent_runtime_rollout_run.sh"))
                 .shell("bash")
-                .add_env(("CLI_SHA256", BUILD.outputs.cli_sha256.read())),
+                .add_env(("CLI_SHA256", BUILD.outputs.cli_sha256.read()))
+                .add_env(Env::new("DOPPLER_TOKEN", vars::DOPPLER_TOKEN)),
         )))
 }

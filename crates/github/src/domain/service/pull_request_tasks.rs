@@ -285,7 +285,7 @@ where
             return StoreOutcome::AlreadyStored;
         }
 
-        let details = match self.details(&jwt, installation_id, pull_request).await {
+        let (details, token) = match self.details(&jwt, installation_id, pull_request).await {
             Ok(details) => details,
             Err(error) => {
                 tracing::warn!(
@@ -300,6 +300,7 @@ where
 
         let record = EnrichedGithubPullRequest::from_details(pull_request.to_reference(), details);
         tracing::Span::current().record("repository_id", record.repository_id);
+        let repository_id = record.repository_id;
         let stored = store_pull_request_records(
             &self.repo,
             &self.pull_requests,
@@ -308,6 +309,26 @@ where
             &missing,
         )
         .await;
+        if !stored.is_empty() {
+            let reference = github_pull_requests::domain::models::CodeReviewReference {
+                repository: format!("{}/{}", pull_request.owner, pull_request.repo),
+                number: pull_request.number,
+            };
+            if let Err(error) = super::pull_request_stack::sync_pull_request_stack(
+                &self.pull_requests,
+                &self.client,
+                &token.token,
+                &reference,
+                repository_id,
+            )
+            .await
+            {
+                tracing::warn!(
+                    error_kind = github_error_kind(&error),
+                    "could not sync a linked PR stack"
+                );
+            }
+        }
         if stored.is_empty() {
             StoreOutcome::Failed
         } else {
@@ -385,18 +406,26 @@ where
         jwt: &AppJwt,
         installation_id: u64,
         pull_request: &GithubPullRequestNumber,
-    ) -> Result<GithubPullRequestDetails, GithubError> {
+    ) -> Result<
+        (
+            GithubPullRequestDetails,
+            crate::domain::models::GithubInstallationAccessToken,
+        ),
+        GithubError,
+    > {
         let token = self
             .client
             .generate_installation_access_token(jwt, installation_id)
             .await?;
-        self.client
+        let details = self
+            .client
             .get_pull_request_details(
                 &token.token,
                 &pull_request.owner,
                 &pull_request.repo,
                 pull_request.number,
             )
-            .await
+            .await?;
+        Ok((details, token))
     }
 }

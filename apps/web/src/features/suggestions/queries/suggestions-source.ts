@@ -4,6 +4,10 @@ import { deepEqual } from '@core/util/compareUtils';
 import { getDefaultTimezone } from '@core/util/cron';
 import { fireAndForget } from '@core/util/fireAndForget';
 import { throwOnErr } from '@core/util/result';
+import {
+  type DraftLifecycleChange,
+  subscribeToDraftLifecycleChanges,
+} from '@queries/email/draft-lifecycle-events';
 import { queryReadyGate } from '@queries/gate';
 import { scheduledActionClient } from '@service-scheduled-action/client';
 import {
@@ -13,9 +17,13 @@ import {
   useQueryClient,
 } from '@tanstack/solid-query';
 import { ResultAsync } from 'neverthrow';
-import { createEffect, createMemo } from 'solid-js';
+import { createEffect, createMemo, onCleanup } from 'solid-js';
 import type { SuggestionsSource } from '../context/suggestions-source';
-import type { Suggestion, SuggestionFeed } from '../core/suggestion';
+import {
+  draftChangeEffect,
+  type Suggestion,
+  type SuggestionFeed,
+} from '../core/suggestion';
 import { useSuggestionsFlag } from '../use-suggestions-flag';
 import { toFeed, toSuggestion } from './decode';
 import { generationOptions } from './generation';
@@ -77,9 +85,10 @@ function reopened(
 
 /**
  * The person's suggestions from the scheduler service. Nothing is read while suggestions
- * are off. The feed is read again after each write, since the server decides
- * where a suggestion goes next, and every ten seconds while a run or a
- * generation is under way.
+ * are off. The feed is read each time For you opens, again after each write,
+ * since the server decides where a suggestion goes next, every ten seconds
+ * while a run or a generation is under way, and when Mail deletes, sends or
+ * restores a draft a card links.
  */
 export function useSuggestionsSource(): SuggestionsSource {
   const enabled = useSuggestionsFlag();
@@ -90,13 +99,16 @@ export function useSuggestionsSource(): SuggestionsSource {
   // Guarded: an unguarded read of a pending query suspends the page.
   const generating = () =>
     queryReadyGate(generation) && generation.data.state === 'running';
-  const feed = useQuery(() =>
-    feedOptions(
+  const feed = useQuery(() => ({
+    ...feedOptions(
       userId() ?? '',
       enabled() && userId() !== undefined,
       generating()
-    )
-  );
+    ),
+    // As the Routines list does: what changed elsewhere while For you was
+    // closed, such as a draft deleted in Mail, shows when it opens again.
+    refetchOnMount: 'always' as const,
+  }));
   const queryClient = useQueryClient();
   const key = () => feedOptions(userId() ?? '', false, false).queryKey;
   // The feed read the latest write started. Polls aren't counted: a write
@@ -105,11 +117,7 @@ export function useSuggestionsSource(): SuggestionsSource {
   const refresh = async () => {
     const read: WriteRead = { done: feed.refetch() };
     latestRead = read;
-    // Home's rows read their own entry: every reader follows a change.
-    await Promise.all([
-      followReplacingReads(read),
-      queryClient.invalidateQueries({ queryKey: suggestionsKeys.top._def }),
-    ]);
+    await followReplacingReads(read);
   };
   // A later write's read replaces this one's, and a write after that can
   // replace it again: wait until the read followed settles with no newer
@@ -172,6 +180,45 @@ export function useSuggestionsSource(): SuggestionsSource {
           }
         : held
     );
+
+  // Mail's draft changes, in this tab or another (`draftChangeEffect`). The
+  // server closes a reply's suggestion a moment after the reply is delivered,
+  // so a card still open after the read that follows is read once more, a
+  // poll later.
+  let answerCheck: ReturnType<typeof setTimeout> | undefined;
+  let unmounted = false;
+  const isOpen = (id: string) =>
+    queryClient
+      .getQueryData(key())
+      ?.suggestions.some((held) => held.id === id && held.status === 'open');
+  const followAnswer = async (suggestionId: string) => {
+    await refresh();
+    if (unmounted || !isOpen(suggestionId)) return;
+    clearTimeout(answerCheck);
+    answerCheck = setTimeout(
+      () => fireAndForget(refresh(), 'suggestions'),
+      WORKING_POLL_MS
+    );
+  };
+  const draftChanged = (change: DraftLifecycleChange) => {
+    const held = queryClient.getQueryData(key());
+    if (!held) return;
+    const effect = draftChangeEffect(held, change);
+    if (effect.kind === 'none') return;
+    if (effect.kind === 'read') {
+      fireAndForget(refresh(), 'suggestions');
+      return;
+    }
+    queryClient.setQueryData(key(), effect.feed);
+    if (effect.read === 'now') fireAndForget(refresh(), 'suggestions');
+    if (effect.read === 'until-answered')
+      fireAndForget(followAnswer(effect.suggestionId), 'suggestions');
+  };
+  onCleanup(subscribeToDraftLifecycleChanges(draftChanged));
+  onCleanup(() => {
+    unmounted = true;
+    clearTimeout(answerCheck);
+  });
 
   // A generation that just ended may have written its last cards after the
   // feed was last read.

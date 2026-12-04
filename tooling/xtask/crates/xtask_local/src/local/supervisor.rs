@@ -268,7 +268,7 @@ impl Job {
     }
 
     /// Only main-lane steps move the record: a background lane's step (the
-    /// computer images beside cargo) must not clear a failure the main lane
+    /// computer images beside the bring-up) must not clear a failure the main lane
     /// will return after joining it.
     pub(super) fn step_started(&self, label: &str, lane: &'static str) {
         if lane == super::telemetry::MAIN_LANE {

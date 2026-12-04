@@ -35,7 +35,7 @@ fn request(computers: Vec<ComputerId>, bytes: u64) -> NewImageUpgrade {
 #[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
 async fn an_upgrade_is_leased_by_one_replica_holds_its_computers_and_hears_macrod(pool: PgPool) {
     insert_team(&pool).await;
-    let repo = PgComputerRepo::new(pool.clone(), policy());
+    let repo = PgComputerRepo::new(pool.clone());
     let host = host(&repo, "upgrade-host", 32, 0, 3).await;
     let computer = bought(&repo, 1).await;
     changed(&repo, computer.id, Event::InstanceStarted, now()).await;
@@ -153,7 +153,7 @@ async fn an_upgrade_is_leased_by_one_replica_holds_its_computers_and_hears_macro
 #[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
 async fn an_upgrade_of_an_unknown_computer_is_refused(pool: PgPool) {
     insert_team(&pool).await;
-    let repo = PgComputerRepo::new(pool.clone(), policy());
+    let repo = PgComputerRepo::new(pool.clone());
     let unknown = ComputerId::new_from_uuid(uuid::Uuid::from_u128(404));
     assert_eq!(
         start_image_upgrade(&repo, &request(vec![unknown], 7), now())
@@ -169,7 +169,7 @@ async fn runtime_update_and_image_replacement_hold_the_computer_exclusively(pool
 
     insert_team(&pool).await;
     let agent = super::agents::insert_agent(&pool).await;
-    let repo = PgComputerRepo::new(pool.clone(), policy());
+    let repo = PgComputerRepo::new(pool.clone());
     let microvm = host(&repo, "runtime-host", 32, 0, 3).await;
     sqlx::query!(
         "UPDATE hosted_runtime_host SET endpoint = 'https://host.invalid', server_certificate_pem = 'fixture' WHERE id = $1",
@@ -182,7 +182,7 @@ async fn runtime_update_and_image_replacement_hold_the_computer_exclusively(pool
     purchase.agent = Some(agent);
     let reservation = reserve(&repo, purchase).await;
     let computer = repo
-        .convert_reservation(reservation.id, active(1), now())
+        .convert_reservation(reservation.id, now())
         .await
         .unwrap()
         .unwrap();
@@ -198,12 +198,12 @@ async fn runtime_update_and_image_replacement_hold_the_computer_exclusively(pool
         version,
     };
     let id = repo
-        .request_runtime_update(computer.id, &bundle)
+        .request_runtime_update(computer.id, &bundle, &[microvm.id])
         .await
         .unwrap()
         .unwrap();
     assert!(
-        repo.request_runtime_update(computer.id, &bundle)
+        repo.request_runtime_update(computer.id, &bundle, &[microvm.id])
             .await
             .unwrap()
             .is_none()
@@ -323,7 +323,7 @@ async fn runtime_update_and_image_replacement_hold_the_computer_exclusively(pool
         ));
     }
     assert!(
-        repo.request_runtime_update(computer.id, &bundle)
+        repo.request_runtime_update(computer.id, &bundle, &[microvm.id])
             .await
             .unwrap()
             .is_none()
@@ -335,7 +335,7 @@ async fn runtime_update_and_image_replacement_hold_the_computer_exclusively(pool
             .unwrap()
     );
     assert!(
-        repo.request_runtime_update(computer.id, &bundle)
+        repo.request_runtime_update(computer.id, &bundle, &[microvm.id])
             .await
             .unwrap()
             .is_none()
@@ -348,7 +348,7 @@ async fn runtime_update_and_image_replacement_hold_the_computer_exclusively(pool
     );
     assert!(!repo.held(computer.id).await.unwrap());
     assert!(
-        repo.request_runtime_update(computer.id, &bundle)
+        repo.request_runtime_update(computer.id, &bundle, &[microvm.id])
             .await
             .unwrap()
             .is_some()

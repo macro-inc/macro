@@ -8,14 +8,14 @@ import {
   usePendingGraphqlSoupDeleteKeys,
   withoutPendingSoupEntities,
 } from '../../graphql/optimistic-deletions';
-import type { SoupAstItemsData, SoupEntityFilter } from '../../items';
+import type { SoupEntityFilter, SoupItemsData } from '../../items';
 import type { GroupMeta } from '../types';
 
 export type GroupQueryData = { entities: EntityData[] };
 
 type GraphqlGroupedInitialPage = {
   cachedMail?: boolean;
-  entitiesById?: SoupAstItemsData['entitiesById'];
+  entitiesById?: SoupItemsData['entitiesById'];
   groups: GroupMeta[];
 };
 

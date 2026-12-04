@@ -60,33 +60,7 @@ where
     // than dropped: an idle mailbox may get no later notification to cover
     // this cursor range.
     let operation = || InboxSyncOperation::GmailMessage(payload.clone());
-    let labels = match ctx.gmail.catalog(link.id).await {
-        Ok(labels) => labels,
-        Err(error) => {
-            return Err(handle_operation_error(
-                &ctx.queue,
-                ctx.retry_worker,
-                link.id,
-                operation(),
-                error,
-            )
-            .await);
-        }
-    };
-    super::catalog::sync_labels(
-        &ctx.repository,
-        &ctx.queue,
-        link.id,
-        &link.macro_id,
-        &labels,
-    )
-    .await
-    .map_err(|e| {
-        ProcessingError::Retryable(DetailedError {
-            reason: FailureReason::DatabaseQueryFailed,
-            source: e.context("Failed to reconcile labels"),
-        })
-    })?;
+    super::stored_catalog::refresh_if_due(ctx, link).await;
 
     let change_batch = match ctx
         .gmail

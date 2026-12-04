@@ -10,6 +10,17 @@
 //! task per `solveId` to the vendor, polls it and bills a solved one. Every
 //! answer the vendor decided is a 200 tagged by `outcome`; a refused run is
 //! a 403 or 429 with a `code`.
+//!
+//! `POST /brain/captcha/recognize` serves the agent's fallback solver, which
+//! acts on the page itself: [`recognitions::Recognitions`] has CapSolver read
+//! one image of the run (a reCAPTCHA tile grid, a slider or rotate puzzle,
+//! text) under its `recognizeId`, with the same auth, run and answers.
+//!
+//! An Enterprise reCAPTCHA scores its token against the address and browser
+//! that solved it. When the deployment has a residential pool and the agent's
+//! browser exits through it, the task goes through the agent's own exit
+//! (the proxy it leases) with the browser's user agent; otherwise it is
+//! proxyless and the span says so (`captcha.score_risk=proxyless`).
 
 use std::sync::Arc;
 use std::time::Duration;
@@ -29,15 +40,23 @@ use uuid::Uuid;
 
 use crate::anthropic_gateway::brain::{BrainAccess, BrainRefusal};
 use crate::solver_runs::{
-    self, BudgetLimit, Observed, RunLimits, RunStart, SolveLedger, SolverRunId, SolverRuns,
-    UnknownKind,
+    self, BudgetLimit, Observed, RecognitionLedger, RunLimits, RunStart, SolveLedger, SolverRunId,
+    SolverRuns, UnknownKind,
 };
-use solves::{CaptchaSolver, CaptchaTask, Challenge, SolveRefused, Solves};
+use brain_gateway::domain::rejection::RefusalCode;
+use recognitions::{Recognition, RecognitionTask, Recognitions, RecognizeRefused};
+use solves::{CaptchaSolver, CaptchaTask, Challenge, KeyBlock, SolveRefused, Solves};
 
+mod agent_exits;
 mod capsolver;
+mod recognitions;
 mod solves;
 
+#[cfg(any(test, feature = "brain-bench"))]
+pub(crate) use agent_exits::NoPool;
+pub(crate) use agent_exits::PoolExits;
 pub(crate) use capsolver::Capsolver;
+pub(crate) use recognitions::{RecognitionKind, RecognizeOutcome};
 pub(crate) use solves::{KeptOutcome, SolveLimits, SolveOutcome, VendorErrorKind};
 
 #[cfg(test)]
@@ -45,6 +64,10 @@ mod test;
 
 /// Largest request body; a challenge is a URL and a few short strings.
 const MAX_REQUEST_BYTES: usize = 64 * 1024;
+/// Largest `/recognize` body: base64 images.
+const MAX_RECOGNIZE_BYTES: usize = 2 * 1024 * 1024;
+/// Longest user agent accepted; real ones are a few hundred characters.
+const MAX_USER_AGENT_CHARS: usize = 1024;
 
 /// The CAPTCHA route's state.
 pub(crate) struct CaptchaGateway<Solver> {
@@ -52,15 +75,17 @@ pub(crate) struct CaptchaGateway<Solver> {
     runs: Arc<dyn SolverRuns>,
     run_limits: RunLimits,
     solves: Solves<Solver>,
+    recognitions: Recognitions<Solver>,
 }
 
 /// Where a gateway keeps its runs and solves, and the limits they count.
 pub(crate) struct Ledgers {
     pub(crate) runs: Arc<dyn SolverRuns>,
     pub(crate) solves: Arc<dyn SolveLedger>,
+    pub(crate) recognitions: Arc<dyn RecognitionLedger>,
     pub(crate) run_limits: RunLimits,
     pub(crate) solve_limits: SolveLimits,
-    /// Where solves run; shutdown waits for it.
+    /// Where solves and recognitions run; shutdown waits for it.
     pub(crate) tasks: tokio_util::task::TaskTracker,
 }
 
@@ -68,18 +93,31 @@ impl<Solver: CaptchaSolver> CaptchaGateway<Solver> {
     pub(crate) fn new(
         access: BrainAccess,
         solver: Solver,
+        exits: Arc<dyn solves::AgentExits>,
         recorder: Arc<dyn ai_usage::UsageRecorder>,
         ledgers: Ledgers,
     ) -> Self {
+        let solver = Arc::new(solver);
+        let key_block = KeyBlock::default();
         Self {
             access,
             runs: ledgers.runs,
             run_limits: ledgers.run_limits,
             solves: Solves::new(
-                solver,
+                Arc::clone(&solver),
+                exits,
                 ledgers.solves,
+                Arc::clone(&recorder),
+                ledgers.solve_limits,
+                key_block.clone(),
+                ledgers.tasks.clone(),
+            ),
+            recognitions: Recognitions::new(
+                solver,
+                ledgers.recognitions,
                 recorder,
                 ledgers.solve_limits,
+                key_block,
                 ledgers.tasks,
             ),
         }
@@ -92,6 +130,7 @@ pub(crate) fn router<Solver: CaptchaSolver>(gateway: CaptchaGateway<Solver>) -> 
         .route("/brain/captcha/runs", post(start_run::<Solver>))
         .route("/brain/captcha/runs/{run_id}/end", post(end_run::<Solver>))
         .route("/brain/captcha/solve", post(solve::<Solver>))
+        .route("/brain/captcha/recognize", post(recognize::<Solver>))
         .with_state(Arc::new(gateway))
         .layer(
             macro_tower_layers::MacroRequestIdAndTracingLayer::new(Duration::from_millis(200))
@@ -105,6 +144,9 @@ struct SolveRequest {
     /// The caller's idempotency key.
     solve_id: Uuid,
     challenge: Challenge,
+    /// The agent's browser's `navigator.userAgent`; sent with a solve
+    /// through the agent's exit.
+    user_agent: Option<String>,
 }
 
 async fn solve<Solver: CaptchaSolver>(
@@ -114,12 +156,15 @@ async fn solve<Solver: CaptchaSolver>(
 ) -> Response {
     let span = tracing::info_span!(
         "captcha_gateway.solve",
+        captcha.kind_requested = Empty,
         captcha.kind = Empty,
         captcha.host = Empty,
         captcha.outcome = Empty,
         captcha.task_id = Empty,
         captcha.polls = Empty,
         captcha.run_id = Empty,
+        captcha.proxy = Empty,
+        captcha.score_risk = Empty,
         agent.user.id = Empty,
         agent.team.id = Empty,
         http.response.status_code = Empty,
@@ -158,6 +203,17 @@ async fn solve<Solver: CaptchaSolver>(
             "send {solveId, challenge: {kind, pageUrl, siteKey, ...}}",
         );
     };
+    if request
+        .user_agent
+        .as_ref()
+        .is_some_and(|user_agent| user_agent.chars().count() > MAX_USER_AGENT_CHARS)
+    {
+        return refused(
+            StatusCode::BAD_REQUEST,
+            "invalid_request",
+            "userAgent is too long",
+        );
+    }
     let task = match CaptchaTask::new(request.challenge) {
         Ok(task) => task,
         Err(error) => {
@@ -170,7 +226,10 @@ async fn solve<Solver: CaptchaSolver>(
                 .into_response();
         }
     };
-    span.record("captcha.kind", <&'static str>::from(task.task_type));
+    span.record(
+        "captcha.kind_requested",
+        <&'static str>::from(task.task_type),
+    );
     span.record("captcha.host", task.host.as_str());
 
     let Some(run) = solver_runs::run_header(&headers) else {
@@ -185,6 +244,27 @@ async fn solve<Solver: CaptchaSolver>(
     };
     span.record("captcha.run_id", tracing::field::display(run.0));
 
+    let task = match gateway
+        .solves
+        .place(&brain, task, request.user_agent)
+        .instrument(span.clone())
+        .await
+    {
+        Ok(task) => task,
+        Err(error) => {
+            tracing::error!(parent: &span, error = %error, "the solve could not be placed");
+            return refusal(
+                &span,
+                StatusCode::SERVICE_UNAVAILABLE,
+                "unavailable",
+                Some("unavailable"),
+                "the agent's browser network could not be read; try again",
+            );
+        }
+    };
+    // How the task went out (`captcha.kind`, `captcha.proxy`), recorded once
+    // the solve knows: through the agent's exit, or proxyless after it.
+    // Never the upstream itself: its username and password are the pool's.
     match gateway
         .solves
         .solve(&brain, run, request.solve_id, task, &span)
@@ -220,17 +300,161 @@ async fn solve<Solver: CaptchaSolver>(
     }
 }
 
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct RecognizeRequest {
+    /// The caller's idempotency key.
+    recognize_id: Uuid,
+    page_url: String,
+    #[serde(flatten)]
+    recognition: Recognition,
+}
+
+/// `POST /brain/captcha/recognize`. The body is read raw, up to
+/// [`MAX_RECOGNIZE_BYTES`], past axum's own limit and only after the caller
+/// is authenticated.
+async fn recognize<Solver: CaptchaSolver>(
+    State(gateway): State<Arc<CaptchaGateway<Solver>>>,
+    headers: HeaderMap,
+    body: axum::body::Body,
+) -> Response {
+    let span = tracing::info_span!(
+        "captcha_gateway.recognize",
+        captcha.kind = Empty,
+        captcha.host = Empty,
+        captcha.image_bytes = Empty,
+        captcha.outcome = Empty,
+        captcha.task_id = Empty,
+        captcha.polls = Empty,
+        captcha.run_id = Empty,
+        agent.user.id = Empty,
+        agent.team.id = Empty,
+        http.response.status_code = Empty,
+        otel.status_code = Empty,
+    );
+    let brain = match gateway
+        .access
+        .authorize(&headers)
+        .instrument(span.clone())
+        .await
+    {
+        Ok(brain) => brain,
+        Err(refused) => return brain_refused(&span, refused),
+    };
+    span.record(
+        "agent.user.id",
+        agent_credentials::telemetry_id(brain.user_id.as_ref()),
+    );
+    span.record("agent.team.id", tracing::field::display(brain.team_id));
+
+    let body = match axum::body::to_bytes(body, MAX_RECOGNIZE_BYTES).await {
+        Ok(body) => body,
+        Err(error) => {
+            let too_large = std::error::Error::source(&error)
+                .is_some_and(|source| source.is::<http_body_util::LengthLimitError>());
+            let (status, message) = if too_large {
+                (StatusCode::PAYLOAD_TOO_LARGE, "the request is too large")
+            } else {
+                (StatusCode::BAD_REQUEST, "the request could not be read")
+            };
+            return refusal(&span, status, "invalid_request", None, message);
+        }
+    };
+    let Ok(request) = serde_json::from_slice::<RecognizeRequest>(&body) else {
+        return refusal(
+            &span,
+            StatusCode::BAD_REQUEST,
+            "invalid_request",
+            None,
+            "send {recognizeId, pageUrl, kind: recaptchaTiles | vision | imageToText, image, ...}",
+        );
+    };
+    let task = match RecognitionTask::new(request.page_url, request.recognition) {
+        Ok(task) => task,
+        Err(error) => {
+            return refusal(
+                &span,
+                StatusCode::BAD_REQUEST,
+                "invalid_request",
+                None,
+                &error.to_string(),
+            );
+        }
+    };
+    span.record("captcha.kind", <&'static str>::from(task.kind));
+    span.record("captcha.host", task.host.as_str());
+    span.record("captcha.image_bytes", task.image_bytes);
+
+    let Some(run) = solver_runs::run_header(&headers) else {
+        let refused = solver_runs::RunRefusal::Required;
+        return refusal(
+            &span,
+            refused.status(),
+            "run_refused",
+            Some(refused.code()),
+            refused.message(),
+        );
+    };
+    span.record("captcha.run_id", tracing::field::display(run.0));
+
+    match gateway
+        .recognitions
+        .recognize(&brain, run, request.recognize_id, task, &span)
+        .instrument(span.clone())
+        .await
+    {
+        Ok(outcome) => {
+            span.record("captcha.outcome", outcome.as_str());
+            span.record("http.response.status_code", 200);
+            Json(outcome).into_response()
+        }
+        Err(refused) => {
+            let message = refused.to_string();
+            let (status, outcome, code) = match refused {
+                RecognizeRefused::OtherAgent => {
+                    (StatusCode::CONFLICT, "conflict", "recognize_id_taken")
+                }
+                RecognizeRefused::InProgress => {
+                    (StatusCode::CONFLICT, "in_progress", "recognize_in_progress")
+                }
+                RecognizeRefused::Run(refusal) => (refusal.status(), "run_refused", refusal.code()),
+                RecognizeRefused::Ledger(error) => {
+                    tracing::error!(error = ?error, "the recognitions ledger failed");
+                    return refusal(
+                        &span,
+                        StatusCode::SERVICE_UNAVAILABLE,
+                        "unavailable",
+                        Some("unavailable"),
+                        "the recognition could not be recorded; try again",
+                    );
+                }
+            };
+            refusal(&span, status, outcome, Some(code), &message)
+        }
+    }
+}
+
 /// The brain check's refusal; a held agent (a person drives its computer)
 /// is told when to retry.
 fn brain_refused(span: &tracing::Span, refused: BrainRefusal) -> Response {
-    let (outcome, message) = match refused {
+    let (outcome, code, message): (_, _, std::borrow::Cow<'static, str>) = match refused {
         BrainRefusal::Held { .. } => (
             "agent_held",
-            "a person is driving the agent's computer; retry after they hand it back",
+            None,
+            "a person is driving the agent's computer; retry after they hand it back".into(),
         ),
-        _ => ("unauthorized", "the agent may not solve CAPTCHAs"),
+        BrainRefusal::OutOfAiCredits(reason) => (
+            RefusalCode::OutOfAiCredits.as_str(),
+            Some(RefusalCode::OutOfAiCredits.as_str()),
+            BrainRefusal::out_of_credits_message(reason).into(),
+        ),
+        BrainRefusal::Unauthenticated | BrainRefusal::Forbidden | BrainRefusal::Unavailable => (
+            "unauthorized",
+            None,
+            "the agent may not solve CAPTCHAs".into(),
+        ),
     };
-    refused.with_retry_after(refusal(span, refused.status(), outcome, None, message))
+    refused.with_headers(refusal(span, refused.status(), outcome, code, &message))
 }
 
 /// A refusal as `{"error": message, "code"?: code}`, recorded on `span`.
@@ -266,6 +490,7 @@ enum RunAnswer {
         expires_at: DateTime<Utc>,
         model_calls: u16,
         solves: u16,
+        recognitions: u16,
     },
     BudgetExceeded {
         limit: BudgetLimit,
@@ -408,6 +633,7 @@ async fn start_run<Solver: CaptchaSolver>(
                 expires_at,
                 model_calls: gateway.run_limits.model_calls,
                 solves: gateway.run_limits.solves,
+                recognitions: gateway.run_limits.recognitions,
             }
         }
         Ok(RunStart::BudgetExceeded(limit)) => RunAnswer::BudgetExceeded { limit },

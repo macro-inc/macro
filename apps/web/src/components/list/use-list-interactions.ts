@@ -5,7 +5,7 @@ import { HOTKEY_PRIORITY_HIGH } from '@core/hotkey/types';
 import { isScopeInActiveBranch } from '@core/hotkey/utils';
 import { type Accessor, onCleanup } from 'solid-js';
 import type { ListController } from './create-list-controller';
-import type { ListItemResult, ListNavigationOptions } from './types';
+import type { ListItemResult, ListKey, ListNavigationOptions } from './types';
 
 /** Minimal scrolling contract implemented by virtualized list handles. */
 export type ListScrollHandle = {
@@ -85,7 +85,45 @@ export type UseListInteractionsOptions<TItem, TMetadata> = {
   navigation?: ListInteractionNavigation<TItem>;
   activation?: ListInteractionActivation<TMetadata>;
   disclosure?: ListInteractionDisclosure<TItem>;
+  /**
+   * The list's own focusable element. With it, Enter and Shift+Enter on a
+   * focused button or link beside the list's item rows do what a click does,
+   * and moving the highlight brings the keyboard into the list. A list's own
+   * `activation.shouldHandleKeyEvent` takes precedence.
+   */
+  element?: Accessor<HTMLElement | undefined>;
 };
+
+const ITEM_ROW = '[role="row"], [role="treeitem"], [role="option"], li';
+
+/**
+ * A focused button or link answers Enter itself, as a click would (a tab, a
+ * pane header's Filter or New, a tutorial, a column header, a Try again),
+ * unless it sits in one of the list's item rows: a button there that a click
+ * left focused, such as the row's checkbox, still leaves Enter to the list. A
+ * button marked `data-owns-enter` inside a row (a Retry on a row that loads
+ * more) answers Enter itself.
+ */
+function listKeepsEnter(
+  target: EventTarget | null | undefined,
+  element: HTMLElement | undefined
+) {
+  if (!(target instanceof Element)) return true;
+  if (!target.closest('button, a[href]')) return true;
+  if (target.closest('[role="columnheader"], [data-owns-enter]')) return false;
+  const row = target.closest(ITEM_ROW);
+  return Boolean(row && element?.contains(row));
+}
+
+/**
+ * A button or link that answers Enter and shares the list's keyboard region,
+ * such as a pane header's Filter or a tutorial. One inside a region with keys
+ * of its own (an open preview's Reply) is not beside the list.
+ */
+function besideList(target: Element | null, element: HTMLElement) {
+  if (listKeepsEnter(target, element)) return false;
+  return Boolean(target?.closest('[data-hotkey-scope]')?.contains(element));
+}
 
 /**
  * Connects a headless list controller to standard navigation, range selection,
@@ -107,6 +145,19 @@ export function useListInteractions<TItem, TMetadata = unknown>(
     }
   };
 
+  // The keyboard follows the highlight, so Enter opens the item it lands on,
+  // not the button that had focus. When nothing moved (an arrow at either end
+  // of the list, or one held while a page loads), only a button or link beside
+  // the list hands it over: an open preview keeps it, and its own keys with it,
+  // whether its text or one of its buttons has focus.
+  const bringKeyboardIn = (moved: boolean) => {
+    if (list.focus.key() === undefined) return;
+    const element = options.element?.();
+    if (!element) return;
+    if (!moved && !besideList(document.activeElement, element)) return;
+    element.focus({ preventScroll: true });
+  };
+
   const finishNavigation = (result: ListItemResult<TItem>) => {
     list.selection.setAnchor(result.key);
     scrollFocusedIntoView();
@@ -119,10 +170,13 @@ export function useListInteractions<TItem, TMetadata = unknown>(
         current: list.focus.result(),
       }) === false
     ) {
+      bringKeyboardIn(false);
       return true;
     }
 
+    const before = list.focus.key();
     const result = list.navigate.by(offset, options.navigation?.move);
+    bringKeyboardIn(list.focus.key() !== before);
     options.navigation?.onNavigate?.({
       kind: 'move',
       direction: offset,
@@ -135,7 +189,9 @@ export function useListInteractions<TItem, TMetadata = unknown>(
   };
 
   const first = () => {
+    const before = list.focus.key();
     const result = list.navigate.toFirst(options.navigation?.first);
+    bringKeyboardIn(list.focus.key() !== before);
     options.navigation?.onNavigate?.({ kind: 'first', result });
     if (!result) return false;
 
@@ -144,7 +200,9 @@ export function useListInteractions<TItem, TMetadata = unknown>(
   };
 
   const last = () => {
+    const before = list.focus.key();
     const result = list.navigate.toLast(options.navigation?.last);
+    bringKeyboardIn(list.focus.key() !== before);
     options.navigation?.onNavigate?.({ kind: 'last', result });
     if (!result) return false;
 
@@ -169,7 +227,12 @@ export function useListInteractions<TItem, TMetadata = unknown>(
   const extendSelection = (offset: 1 | -1) => {
     const currentKey = list.focus.key();
     if (currentKey === undefined) return false;
+    const extended = extendSelectionFrom(currentKey, offset);
+    bringKeyboardIn(list.focus.key() !== currentKey);
+    return extended;
+  };
 
+  const extendSelectionFrom = (currentKey: ListKey, offset: 1 | -1) => {
     if (!list.selection.isSelectable(currentKey)) {
       const firstSelectable = list.navigate.by(
         offset,
@@ -347,6 +410,14 @@ export function useListInteractions<TItem, TMetadata = unknown>(
 
   const canOpen = () =>
     canHandle(options.conditions?.open) && list.focus.key() !== undefined;
+  const keepsEnter = (event: KeyboardEvent | undefined) => {
+    const handles = options.activation?.shouldHandleKeyEvent;
+    if (handles) return handles(event);
+    return options.element
+      ? listKeepsEnter(event?.target, options.element())
+      : true;
+  };
+
   const open = (intent: ListInteractionActivationIntent) => {
     const metadata = options.activation?.createMetadata?.(intent);
     const activation = list.activate.current({
@@ -362,10 +433,7 @@ export function useListInteractions<TItem, TMetadata = unknown>(
     scopeId: options.scopeId,
     description: 'Open item',
     condition: canOpen,
-    keyDownHandler: (event) =>
-      options.activation?.shouldHandleKeyEvent?.(event) === false
-        ? false
-        : open('primary'),
+    keyDownHandler: (event) => (keepsEnter(event) ? open('primary') : false),
   }).withGroup(group);
 
   registerHotkey({
@@ -375,10 +443,7 @@ export function useListInteractions<TItem, TMetadata = unknown>(
       options.activation?.alternateDescription ?? 'Open item alternatively',
     condition: canOpen,
     hide: true,
-    keyDownHandler: (event) =>
-      options.activation?.shouldHandleKeyEvent?.(event) === false
-        ? false
-        : open('alternate'),
+    keyDownHandler: (event) => (keepsEnter(event) ? open('alternate') : false),
   }).withGroup(group);
 
   const canToggleSelection = () => {
@@ -424,7 +489,8 @@ export function useListInteractions<TItem, TMetadata = unknown>(
       return true;
     },
     registrationType: 'add',
-    // A selection is the innermost level: it clears before a search does.
+    // A selection is the innermost level: it clears before the view's own
+    // Escape steps run.
     handlerPriority: HOTKEY_PRIORITY_HIGH,
   }).withGroup(group);
 

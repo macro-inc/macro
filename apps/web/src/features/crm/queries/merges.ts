@@ -14,6 +14,8 @@ import {
   type MergedCrmRecords,
 } from '@service-storage/crm-record-merge';
 import type { MergeBlock as WireMergeBlock } from '@service-storage/generated/schemas/mergeBlock';
+import type { PeopleGroupBlock as WirePeopleGroupBlock } from '@service-storage/generated/schemas/peopleGroupBlock';
+import type { PeopleMerges as WirePeopleMerges } from '@service-storage/generated/schemas/peopleMerges';
 import {
   CrmGraphqlWriteError,
   commitGraphqlCrmMerge,
@@ -24,8 +26,11 @@ import { z } from 'zod';
 import type {
   MergeBlock,
   MergeCommands,
+  MergePeopleGroupBlock,
+  MergePeopleMerges,
   MergeRecordType,
   MergeRefusal,
+  MergeSharingChoice,
 } from '../core/merge';
 import {
   refreshCrmCompanyEditLists,
@@ -46,6 +51,30 @@ function mergeBlock(
     .with({ kind: 'same_address_people' }, (known) => known)
     .with({ kind: 'different_companies' }, (known) => known)
     .exhaustive((): MergeBlock => ({ kind: 'unknown' }));
+}
+
+/** A group's block as the dialog reads it; an unknown kind still blocks. */
+function peopleGroupBlock(
+  block: WirePeopleGroupBlock | null | undefined
+): MergePeopleGroupBlock | null {
+  if (!block) return null;
+  return match(block)
+    .with({ kind: 'archived_people' }, (known) => known)
+    .with({ kind: 'too_many_people' }, (known) => known)
+    .exhaustive((): MergePeopleGroupBlock => ({ kind: 'unknown' }));
+}
+
+function peopleMerges(
+  merges: WirePeopleMerges | null | undefined
+): MergePeopleMerges | null {
+  if (!merges) return null;
+  return {
+    ...merges,
+    groups: merges.groups.map((group) => ({
+      ...group,
+      blocked: peopleGroupBlock(group.blocked),
+    })),
+  };
 }
 
 function refusalOf(errors: ResultError<string>[]): MergeRefusal {
@@ -188,7 +217,7 @@ export function createMergeCommands(
   recordType: MergeRecordType
 ): MergeCommands {
   return {
-    review({ survivorId, sourceIds }) {
+    review({ survivorId, sourceIds, keepPeople = [] }) {
       return Telemetry.span('crm.merge.review', async (span) => {
         span.setAttr('crm.merge.record_type', recordType);
         span.setAttr('crm.record_id', survivorId);
@@ -197,6 +226,9 @@ export function createMergeCommands(
           recordType,
           survivorId,
           sourceIds,
+          // Only a review that listed people's groups leads here, so only a
+          // server that reads the field gets it; older ones refuse it.
+          ...(keepPeople.length > 0 ? { keepPeople } : {}),
         });
         if (result.isErr()) {
           const refusal = refusalOf(result.error);
@@ -205,28 +237,54 @@ export function createMergeCommands(
         }
         span.setAttr('crm.merge.blocked', result.value.blocked?.kind ?? 'none');
         span.setAttr('crm.merge.conflict_count', result.value.conflicts.length);
+        span.setAttr(
+          'crm.merge.people_groups',
+          result.value.peopleMerges?.groups.length ?? 0
+        );
+        const people = peopleMerges(result.value.peopleMerges);
         return {
           ok: true,
-          value: { ...result.value, blocked: mergeBlock(result.value.blocked) },
+          value: {
+            ...result.value,
+            blocked: mergeBlock(result.value.blocked),
+            ...(people ? { peopleMerges: people } : {}),
+          },
         };
       });
     },
-    commit(input) {
+    commit({ people = [], ...input }, onHeld) {
       return Telemetry.span('crm.merge.commit', async (span) => {
         span.setAttr('crm.merge.record_type', recordType);
         span.setAttr('crm.record_id', input.survivorId);
         span.setAttr('crm.merge.source_count', input.sourceIds.length);
         span.setAttr('crm.merge.sharing_rules', input.sharingRules);
+        span.setAttr('crm.merge.people_groups', people.length);
         const canCache = captureQueryAuthorization();
+        const sharing = (choice: MergeSharingChoice) =>
+          choice === 'keep' ? ('KEEP' as const) : ('STOP' as const);
         const outcome = await span
           .span('crm.merge.commit.save', (save) =>
             commitGraphqlCrmMerge(
               {
                 ...input,
                 recordType: recordType === 'company' ? 'COMPANY' : 'CONTACT',
-                sharingRules: input.sharingRules === 'keep' ? 'KEEP' : 'STOP',
+                sharingRules: sharing(input.sharingRules),
+                // Sent only when the review listed groups, which only a
+                // server that takes the field does.
+                ...(people.length > 0
+                  ? {
+                      people: people.map((merge) => ({
+                        ...merge,
+                        sharingRules: sharing(merge.sharingRules),
+                      })),
+                    }
+                  : {}),
               },
-              save
+              save,
+              () => {
+                span.setAttr('crm.merge.held', true);
+                onHeld?.();
+              }
             )
           )
           .catch((error: unknown) => ({ refusal: commitRefusal(error) }));
@@ -248,7 +306,10 @@ export function createMergeCommands(
                 deps.client,
                 {
                   companies: recordType === 'company' ? mergedIds : [],
-                  contacts: recordType === 'contact' ? mergedIds : [],
+                  contacts:
+                    recordType === 'contact'
+                      ? mergedIds
+                      : people.flatMap((merge) => merge.sourceIds),
                 },
                 {
                   ...outcome,

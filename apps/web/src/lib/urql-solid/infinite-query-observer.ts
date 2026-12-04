@@ -100,6 +100,8 @@ type ReplacementCheck = {
  */
 type RepairPassEnd = 'done' | 'moved' | 'failed' | 'stopped';
 
+type RefetchScope = NonNullable<UrqlInfiniteQueryRefetchOptions['scope']>;
+
 /** What one repair pass did, for its span. */
 type RepairCounts = { read: number; dropped: number };
 
@@ -259,6 +261,12 @@ export class InfiniteQueryObserver<
   private waitingRefetches = 0;
   /** Whether the refetch in `refetchPromise` throws its failures. */
   private refetchThrows = false;
+  /** How much of the chain the refetch in `refetchPromise` reads. */
+  private refetchScope: RefetchScope = 'chain';
+  /** Who started the refetch in `refetchPromise`, if it can stop waiting. */
+  private refetchCaller: AbortSignal | undefined;
+  /** Stops the refetch in `refetchPromise` when another takes it over. */
+  private refetchRun: AbortController | undefined;
   /** The latest send of any page, one since removed included. */
   private lastSendOrder = 0;
   /** The page's latest send when the latest refetch started. */
@@ -475,17 +483,34 @@ export class InfiniteQueryObserver<
   readonly refetch = ({
     fresh = false,
     signal: caller,
+    scope = 'chain',
     ...refetchOptions
   }: UrqlInfiniteQueryRefetchOptions = {}): Promise<
     InfiniteResult<PageData, Variables, PageParam, SelectedData>
   > => {
     if (caller?.aborted) return Promise.resolve(this.actionResult());
     const pending = this.refetchPromise;
+    // A first-page read whose caller stopped waiting may never answer (a
+    // request lost with its connection), so a fresh one takes over rather
+    // than waiting behind it: its read of the first page ends the old one.
+    if (
+      pending &&
+      fresh &&
+      scope === 'first-page' &&
+      this.refetchScope === 'first-page' &&
+      this.refetchCaller?.aborted
+    ) {
+      this.refetchRun?.abort();
+      this.refetchPromise = undefined;
+      return this.refetch({ ...refetchOptions, scope, signal: caller });
+    }
     // A caller that needs failures thrown never joins a refetch that keeps them.
     const stricter =
       refetchOptions.throwOnError === true && !this.refetchThrows;
-    if (pending && (fresh || stricter))
-      return this.refetchAfter(pending, refetchOptions, caller);
+    // Nor does one that reads the whole chain join one that may stop early.
+    const wider = scope === 'chain' && this.refetchScope === 'first-page';
+    if (pending && (fresh || stricter || wider))
+      return this.refetchAfter(pending, { ...refetchOptions, scope }, caller);
     // One that keeps failures never inherits a strict refetch's rejection.
     if (pending)
       return this.refetchThrows && refetchOptions.throwOnError !== true
@@ -499,26 +524,58 @@ export class InfiniteQueryObserver<
     // A refetch other callers join must start whatever this caller stops
     // waiting for, so one that can stop waits for Load More on its own.
     if (pendingFetchNext && caller) {
-      return this.refetchAfter(pendingFetchNext, refetchOptions, caller);
+      return this.refetchAfter(
+        pendingFetchNext,
+        { ...refetchOptions, scope },
+        caller
+      );
     }
-    const signal = this.actionController.signal;
+    const run = new AbortController();
+    const signal = anyAbortSignal([this.actionController.signal, run.signal]);
     const action = pendingFetchNext
       ? afterSettled(pendingFetchNext, () =>
-          this.runRefetch(refetchOptions, signal)
+          this.runRefetch(refetchOptions, signal, scope)
         )
-      : this.runRefetch(refetchOptions, signal);
-    const trackedAction = action.finally(() => {
-      if (this.refetchPromise === trackedAction) {
-        this.refetchPromise = undefined;
-        this.repairContinuations();
+      : this.runRefetch(refetchOptions, signal, scope);
+    const trackedAction = this.untilTakenOver(action, run.signal).finally(
+      () => {
+        // Also releases the listeners the run's signal keeps on the
+        // action signal.
+        run.abort();
+        if (this.refetchPromise === trackedAction) {
+          this.refetchPromise = undefined;
+          this.repairContinuations();
+        }
       }
-    });
+    );
 
     this.refetchPromise = trackedAction;
     this.refetchThrows = refetchOptions.throwOnError === true;
+    this.refetchScope = scope;
+    this.refetchCaller = caller;
+    this.refetchRun = run;
 
     return trackedAction;
   };
+
+  /**
+   * Settles as `action` does, or with the list as it is once another refetch
+   * takes over, so whatever waits on it moves on to that one.
+   */
+  private async untilTakenOver(
+    action: Promise<
+      InfiniteResult<PageData, Variables, PageParam, SelectedData>
+    >,
+    takenOver: AbortSignal
+  ): Promise<InfiniteResult<PageData, Variables, PageParam, SelectedData>> {
+    const outcome = await ResultAsync.fromPromise(
+      untilAborted(action, takenOver),
+      (cause) => cause
+    );
+    if (outcome.isOk()) return outcome.value;
+    if (takenOver.aborted) return this.actionResult();
+    throw outcome.error;
+  }
 
   /** Keeps the latest send of the pages there are now, detached ones too. */
   private noteLatestSend(): void {
@@ -544,7 +601,7 @@ export class InfiniteQueryObserver<
    */
   private async refetchAfter(
     pending: Promise<unknown>,
-    refetchOptions: UrqlQueryRefetchOptions,
+    refetchOptions: Omit<UrqlInfiniteQueryRefetchOptions, 'fresh' | 'signal'>,
     caller: AbortSignal | undefined
   ): Promise<InfiniteResult<PageData, Variables, PageParam, SelectedData>> {
     const signal = this.actionController.signal;
@@ -1143,7 +1200,8 @@ export class InfiniteQueryObserver<
 
   private async runRefetch(
     refetchOptions: UrqlQueryRefetchOptions,
-    signal: AbortSignal
+    signal: AbortSignal,
+    scope: RefetchScope
   ): Promise<InfiniteResult<PageData, Variables, PageParam, SelectedData>> {
     // A run cancelled before it starts sends nothing: it leaves the floor
     // to the refetch that did start, perhaps one already out after it.
@@ -1151,8 +1209,10 @@ export class InfiniteQueryObserver<
       return this.actionResult();
     }
     const targetPageCount = Math.max(1, this.pages.length);
-
-    this.failedNextPage = undefined;
+    // A first-page read leaves a Load More that failed past the pages it
+    // does not read as it is: the page clears it once it recovers, and goes
+    // with it when the read replaces or drops the page.
+    if (scope === 'chain') this.failedNextPage = undefined;
     this.setState({
       refetching: true,
       paginationError: undefined,
@@ -1214,6 +1274,13 @@ export class InfiniteQueryObserver<
         const page = this.pages[pageIndex];
 
         if (page && Object.is(page.pageParam, expectedPageParam)) {
+          // A first-page read leaves a page that still starts where it did
+          // as it is, and goes on to check the pages after it. One without
+          // its rows ends the read: what follows it can't be checked.
+          if (scope === 'first-page') {
+            if (page.observer.getCurrentResult().data === undefined) break;
+            continue;
+          }
           await page.observer.refetch(refetchOptions);
         } else if (
           !(await this.replaceForRefetch(

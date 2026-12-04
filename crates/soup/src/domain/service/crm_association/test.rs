@@ -258,6 +258,7 @@ fn requested_opt_in_sources_are_constrained() {
             .into_owned(),
         company_ids,
         hidden: None,
+        search: None,
         sort: crm::domain::companies_repo::CrmCompanyListSort::UpdatedAt,
         cursor: None,
         limit: 20,
@@ -681,6 +682,8 @@ fn database_rows_take_the_record_path() {
     // Rows read through a document literal are not constrained by the scope.
     let rows = EntityFilterAst {
         database_row_filter: Some(Arc::new(Expr::val(DatabaseRowLiteral::Include))),
+        database_filter: None,
+        form_filter: None,
         document_filter: Some(Arc::new(Expr::val(DocumentLiteral::CrmAssociated(
             CrmAssociation::Activity,
         )))),

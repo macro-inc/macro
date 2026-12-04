@@ -3,8 +3,9 @@ import {
   USER_NAME_CACHE_LIMITS,
 } from '@queries/auth/user-name-cache';
 import { userNameCache } from '@queries/auth/user-name-cache-runtime';
+import { AccountStatus } from '@service-auth/generated/schemas/accountStatus';
 import { getOwner, onCleanup } from 'solid-js';
-import { type MacroId, macroIdToEmail } from './macroId';
+import { type MacroId, macroIdToEmail, tryMacroId } from './macroId';
 import type { UserNameItem, UserNamePreviewFetcher } from './types';
 
 /** Initials from structured names, falling back to the email's first letter. */
@@ -52,6 +53,8 @@ function getUserNameItem(id: MacroId): UserNameItem {
     firstName: value.name?.first_name ?? undefined,
     lastName: value.name?.last_name ?? undefined,
     isAgent: value.name?.is_agent,
+    status: value.name?.status,
+    email: value.name?.email,
   };
 }
 function display(
@@ -60,8 +63,10 @@ function display(
   options?: DisplayNameOptions
 ): string {
   const email = macroIdToEmail(id);
+  // An agent teammate's placeholder is never shown, even before its name
+  // arrives; the part before its `@` is its name as it was invited.
   const fallback =
-    options?.emailFallback === 'local-part'
+    options?.emailFallback === 'local-part' || isPlaceholderAddress(email)
       ? email.split('@')[0] || email
       : email;
   if (item.loading) return fallback;
@@ -78,9 +83,65 @@ export function getDisplayName(
 ): string {
   return id ? display(getUserNameItem(id), id, options) : '';
 }
+/**
+ * Whether an address is under the reserved `.invalid` domain, which nobody can
+ * mail. An agent teammate's account is made with one as a placeholder, which
+ * is never shown or copied.
+ */
+export function isPlaceholderAddress(email: string): boolean {
+  return /\.invalid$/i.test(email.trim());
+}
+
+/**
+ * The address to show and copy for an account, given its name as the server
+ * served it. A person's is the email their id carries. An agent teammate's id
+ * carries a placeholder, so its address is the one the server serves, its
+ * mailbox's: none before the name arrives, or while it has no mailbox.
+ */
+export function shownEmail(
+  id: MacroId,
+  name: Pick<UserNameItem, 'email'> | undefined
+): string | undefined {
+  const fromId = macroIdToEmail(id);
+  if (!isPlaceholderAddress(fromId)) return fromId;
+
+  const served = name?.email;
+  if (!served || isPlaceholderAddress(served)) return undefined;
+  return served;
+}
+
+/** Reactive `shownEmail`; it reads names only for agent teammates. */
+export function getShownEmail(
+  id: MacroId | undefined | null
+): string | undefined {
+  if (!id) return undefined;
+  if (!isPlaceholderAddress(macroIdToEmail(id))) return macroIdToEmail(id);
+  return shownEmail(id, getUserNameItem(id));
+}
+
+/**
+ * The address to show for a user id, or for a bare address when there is no
+ * account id: `getShownEmail` for an account, else the address unless it is a
+ * placeholder.
+ */
+export function getShownEmailFor(
+  id: string | undefined | null,
+  email?: string | null
+): string | undefined {
+  const macroId = id ? tryMacroId(id) : undefined;
+  if (macroId) return getShownEmail(macroId);
+  if (!email || isPlaceholderAddress(email)) return undefined;
+  return email;
+}
+
 /** Agent metadata shares the same bounded, account-scoped name value owner. */
 export function isAgentAccount(id: MacroId | undefined | null): boolean {
   return !!id && getUserNameItem(id).isAgent === true;
+}
+
+/** Whether the account was deactivated, as a removed agent teammate's is. */
+export function isDeactivatedAccount(id: MacroId | undefined | null): boolean {
+  return !!id && getUserNameItem(id).status === AccountStatus.deactivated;
 }
 
 export function getDisplayNameParts(
@@ -122,6 +183,8 @@ function useUserNameItem(id: MacroId) {
           first_name: value.firstName,
           last_name: value.lastName,
           is_agent: value.isAgent,
+          status: value.status,
+          email: value.email,
         });
     },
   };

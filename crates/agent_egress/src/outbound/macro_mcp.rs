@@ -26,8 +26,9 @@ use std::sync::Mutex;
 use url::Url;
 
 use crate::domain::error::EgressError;
-use crate::domain::model::{BearerToken, McpDestination, McpResolution, UpstreamCall};
+use crate::domain::model::{BearerToken, McpCaller, McpDestination, McpResolution, UpstreamCall};
 use crate::domain::ports::McpCredentials;
+use crate::domain::service::log_fault;
 
 #[cfg(test)]
 mod test;
@@ -157,12 +158,13 @@ where
     Inner: McpCredentials,
     Tokens: MacroApiTokens,
 {
-    #[tracing::instrument(skip_all, err, fields(%agent, ?destination))]
+    // No `err`: the caller answers a refusal (the proxy logs it at `info`),
+    // so only a fault is logged here, and the inner resolver logs its own.
+    #[tracing::instrument(skip_all, fields(?caller, ?destination))]
     async fn resolve(
         &self,
         owner: &MacroUserIdStr<'static>,
-        agent: BotId,
-        session: uuid::Uuid,
+        caller: McpCaller,
         selection: &Selection,
         destination: &McpDestination,
     ) -> Result<McpResolution, EgressError> {
@@ -170,11 +172,33 @@ where
         if *destination != McpDestination::Macro {
             return self
                 .inner
-                .resolve(owner, agent, session, selection, destination)
+                .resolve(owner, caller, selection, destination)
                 .await;
         }
+        self.resolve_macro(owner, caller)
+            .await
+            .inspect_err(log_fault)
+    }
+}
 
-        let token = BearerToken::new(self.token(owner, agent, session).await?);
+impl<Inner, Tokens> WithMacroMcp<Inner, Tokens>
+where
+    Inner: McpCredentials,
+    Tokens: MacroApiTokens,
+{
+    /// Macro's own server, for a session's agent.
+    async fn resolve_macro(
+        &self,
+        owner: &MacroUserIdStr<'static>,
+        caller: McpCaller,
+    ) -> Result<McpResolution, EgressError> {
+        let McpCaller::Session { agent, session } = caller else {
+            return Err(EgressError::Unroutable(
+                "Macro's own MCP server is reached only from an agent session".into(),
+            ));
+        };
+
+        let token = BearerToken::new(self.token(owner, agent, session.as_uuid()).await?);
         // Every session has Macro's own server; there is no grant to lack.
         let call = if self.local_cleartext && self.url.scheme() != "https" {
             UpstreamCall::bearer_over_local_cleartext(self.url.clone(), token)

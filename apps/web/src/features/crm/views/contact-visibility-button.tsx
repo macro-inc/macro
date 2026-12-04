@@ -1,5 +1,5 @@
 import { Button } from '@ui';
-import { Show } from 'solid-js';
+import { createSignal, Show } from 'solid-js';
 import { RecordArchivedStatus } from '../components/record-archived-status';
 import { RecordVisibilityAction } from '../components/record-visibility-action';
 import { useCrmContext } from '../context/crm-context';
@@ -14,6 +14,7 @@ import {
 export function ContactVisibilityButton(props: {
   contactId: string;
   grouped?: boolean;
+  labelled?: boolean;
   identity?: boolean;
   onOpenCompany?: (companyId: string) => boolean;
 }) {
@@ -45,12 +46,14 @@ export function ContactVisibilityButton(props: {
   };
   const isTeamAdmin = useIsTeamAdmin();
   const hiddenMutation = useSetContactHiddenMutation();
+  const [requested, setRequested] = createSignal<boolean>();
 
   const action = () => (
     <Show when={contactQuery.isSuccess ? contactQuery.data : undefined}>
       {(current) => (
         <RecordVisibilityAction
           grouped={props.grouped}
+          labelled={props.labelled}
           recordId={current().id}
           kind="contact"
           name={current().name ?? current().email ?? 'Contact'}
@@ -59,30 +62,34 @@ export function ContactVisibilityButton(props: {
           parentPending={hidden() && !!current().companyId && parentPending()}
           onOpenParent={openCompany}
           canManage={isTeamAdmin()}
-          pending={hiddenMutation.isPending}
-          onChange={(hidden, onSuccess, onError) =>
-            hiddenMutation.mutate(
-              { contactId: current().id, hidden },
-              {
-                onSuccess: () => {
+          // Once the change lands only the lists are refreshing, and the
+          // control already offers the opposite change.
+          pending={hiddenMutation.isPending && requested() !== hidden()}
+          onChange={(hidden, onSuccess, onError) => {
+            setRequested(hidden);
+            // Each press reports its own outcome, even when the opposite
+            // change starts before this one has finished refreshing.
+            hiddenMutation
+              .mutateAsync({ contactId: current().id, hidden })
+              .then(
+                () => {
                   onSuccess();
                   context.feedback.success(
                     hidden ? 'Person archived' : 'Person restored'
                   );
                 },
-                onError: () => {
+                () => {
                   onError();
                   context.feedback.failure('Could not update person');
-                },
-              }
-            )
-          }
+                }
+              );
+          }}
         />
       )}
     </Show>
   );
   return (
-    <Show when={contactQuery.isSuccess && hidden() === !!props.identity}>
+    <Show when={contactQuery.isSuccess && (!props.identity || hidden())}>
       <Show when={props.identity} fallback={action()}>
         <RecordArchivedStatus kind="contact" parentArchived={parentHidden()}>
           {action()}

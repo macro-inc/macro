@@ -69,6 +69,7 @@ const mocks = vi.hoisted(() => ({
   sendToUsers: vi.fn(),
   graphqlShare: vi.fn(),
   mobile: false,
+  touch: false,
   hasTeam: false,
   getAgentPermissions: vi.fn(),
   updateAgentPermissions: vi.fn(),
@@ -174,6 +175,9 @@ vi.mock('@core/hotkey/hotkeys', () => ({
   useHotkeyDOMScope: () => [vi.fn(), 'share-scope'],
 }));
 vi.mock('@core/mobile/isMobile', () => ({ isMobile: () => mocks.mobile }));
+vi.mock('@core/mobile/isTouchDevice', () => ({
+  isTouchDevice: () => mocks.touch,
+}));
 vi.mock('@core/util/channels', () => ({ useSendMessageToPeople: () => mocks }));
 vi.mock('@service-storage/client', () => ({
   dssFetch: mocks.dssFetch,
@@ -348,16 +352,25 @@ vi.mock('@ui', async () => {
   const Button = (props: {
     children?: JSX.Element;
     disabled?: boolean;
-    tooltip?: string;
+    tooltip?: string | { content: JSX.Element };
     'aria-label'?: string;
     onClick?: () => void;
   }) => (
     <button
       disabled={props.disabled}
       onClick={props.onClick}
-      aria-label={props['aria-label'] ?? props.tooltip}
+      aria-label={
+        props['aria-label'] ??
+        (typeof props.tooltip === 'string' ? props.tooltip : undefined)
+      }
     >
       {props.children}
+      {/* Rich tooltip content, readable by tests but not part of the name. */}
+      {typeof props.tooltip === 'object' && (
+        <span hidden data-tooltip>
+          {props.tooltip.content}
+        </span>
+      )}
     </button>
   );
   return {
@@ -435,6 +448,7 @@ beforeEach(() => {
   );
   mocks.blockEditPermissionEnabled = true;
   mocks.mobile = false;
+  mocks.touch = false;
   mocks.hasTeam = false;
   mocks.graphqlShare.mockResolvedValue(ok(undefined));
   mocks.callRecordShared = true;
@@ -1607,6 +1621,34 @@ describe('native project sharing', () => {
     expect(mocks.copyLink).toHaveBeenCalledWith(
       'https://macro.com/app/initiative/initiative-1'
     );
+  });
+
+  it('explains what sending the link does in the copy tooltip on desktop only', () => {
+    mocks.inBlock = false;
+    const tooltip = () =>
+      screen
+        .getByRole('button', { name: 'Copy Share Link' })
+        .querySelector('[data-tooltip]')?.textContent;
+    const view = render(() => (
+      <ShareTrigger onClick={vi.fn()} id="task-1" blockType="task" />
+    ));
+    expect(tooltip()).toContain(
+      'Sending this link in a Macro message will automatically update permissions'
+    );
+    view.unmount();
+
+    // A restricted item's link grants no access, so it makes no such promise.
+    const chat = render(() => (
+      <ShareTrigger onClick={vi.fn()} id="chat-1" blockType="external_chat" />
+    ));
+    expect(tooltip() ?? '').not.toContain('Sending this link');
+    chat.unmount();
+
+    mocks.touch = true;
+    render(() => (
+      <ShareTrigger onClick={vi.fn()} id="task-1" blockType="task" />
+    ));
+    expect(tooltip() ?? '').not.toContain('Sending this link');
   });
 });
 

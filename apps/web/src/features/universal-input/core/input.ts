@@ -1,3 +1,4 @@
+import { markdownToSearchText } from '@macro-inc/lexical-core/utils/parsers';
 import { z } from 'zod';
 import { searchFiltersSchema } from '../../next-soup/core/search-filters';
 import { formatRecipientTerms } from './recipients';
@@ -43,6 +44,8 @@ export const fieldsSchema = z.object({
   searchFilters: z.string().default(''),
   /** What the tokens of an edited Search for stand for, by id. */
   searchBindings: z.string().default(''),
+  /** The operators of an edited Search for that still hold its search. */
+  searchHeld: z.string().default(''),
   start: z.string().default(''),
   start_assumption: z.string().default(''),
   end: z.string().default(''),
@@ -133,8 +136,19 @@ export function applySuggestions(
   const next = { ...fields };
   for (const key of Object.keys(suggestions) as (keyof Suggestions)[]) {
     if (edited.includes(key)) continue;
+    const suggested = suggestions[key];
     const value =
-      key === 'body' ? suggestions[key] : plainText(suggestions[key]);
+      key === 'body'
+        ? suggested
+        : plainText(
+            // Search for holds words, so a link or mention the editor wrote
+            // as markup (a typed address is an `<m-link>`) is its text, in
+            // the source shown while extraction runs and in what the model
+            // copies from it.
+            key === 'query' && typeof suggested === 'string'
+              ? markdownToSearchText(suggested)
+              : suggested
+          );
     if (key === 'recurrence') next[key] = value ? JSON.stringify(value) : '';
     else if (key === 'properties' || key === 'searchFilters')
       next[key] = JSON.stringify(value ?? []);
@@ -198,12 +212,17 @@ export type Submission = {
   fields: InputFields;
   id: string;
 };
-export type SubmissionResult = { message: string; open?: () => void };
+export type SubmissionResult = {
+  message: string;
+  open?: () => void;
+  /** What `open` shows takes the keyboard, which can be in another split. */
+  takesKeyboard?: boolean;
+};
 
 export function missingFields(input: Submission): string | undefined {
   const f = input.fields;
   if (!input.text.trim()) return 'Type something to begin';
-  if (['note', 'task', 'calendar'].includes(input.intent) && !f.title.trim())
+  if (['note', 'task'].includes(input.intent) && !f.title.trim())
     return 'Add a title';
   if (['email', 'message'].includes(input.intent)) {
     const addresses =
@@ -212,16 +231,4 @@ export function missingFields(input: Submission): string | undefined {
     if (!f.body.trim()) return 'Add the outgoing message';
   }
   if (input.intent === 'email' && !f.subject.trim()) return 'Add a subject';
-  if (input.intent === 'calendar') {
-    const start = new Date(f.start).getTime();
-    const end = new Date(f.end).getTime();
-    if (
-      !f.start ||
-      !f.end ||
-      !Number.isFinite(start) ||
-      !Number.isFinite(end) ||
-      end <= start
-    )
-      return 'Choose a valid start and end time';
-  }
 }

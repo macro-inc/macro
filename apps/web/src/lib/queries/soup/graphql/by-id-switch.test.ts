@@ -10,13 +10,6 @@ const getGraphqlSoupClientMock = vi.hoisted(() => vi.fn());
 const getGraphqlSoupNetworkClientMock = vi.hoisted(() => vi.fn());
 const getGraphqlSoupCacheHostMock = vi.hoisted(() => vi.fn());
 const readRecordsByKeysMock = vi.hoisted(() => vi.fn());
-const mapGraphqlSoupItemMock = vi.hoisted(() => vi.fn((item) => item));
-const mapSoupPageToEntityListMock = vi.hoisted(() =>
-  vi.fn(
-    (page, _options?: { showSupportedForeignEntities?: boolean }) => page.items
-  )
-);
-const makeGraphqlSoupInputMock = vi.hoisted(() => vi.fn());
 
 vi.mock('../../../graphql-cache/exchange/record-selection', () => ({
   selectRecords: vi.fn((document) => ({ document })),
@@ -38,16 +31,6 @@ vi.mock('@service-storage/graphql-soup', () => ({
   getGraphqlSoupCacheHost: getGraphqlSoupCacheHostMock,
   hasGraphqlCacheHost: () => getGraphqlSoupCacheHostMock() !== undefined,
   graphqlSoupProjectionSupported: () => true,
-  mapGraphqlSoupItem: mapGraphqlSoupItemMock,
-}));
-
-vi.mock('./ast', () => ({
-  makeGraphqlSoupInput: makeGraphqlSoupInputMock,
-}));
-
-vi.mock('../transform-utils', () => ({
-  mapApiSoupItemToEntity: vi.fn((item) => item),
-  mapSoupPageToEntityList: mapSoupPageToEntityListMock,
 }));
 
 vi.mock('@queries/client', async () => {

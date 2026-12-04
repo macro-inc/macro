@@ -4,18 +4,28 @@
  * the page's callback, and see what the page did after. Reads no page text
  * beyond the title, and never clicks or types into the widget.
  */
-import { chromium } from 'playwright-core';
-import type { Challenge, PageFacts, Widget } from './detect.ts';
+import { chromium, type Request } from 'playwright-core';
+import { waitForBrowser } from '../../context/desktop-ready.ts';
+import type { Challenge, PageFacts, Puzzle, Widget } from './detect.ts';
+import {
+  inIsolatedWorld,
+  type Measure,
+  NavigatedAway,
+  type ReadOf,
+  unmeasured,
+} from './isolated.ts';
 
 /**
  * The little of the page's DOM the functions below touch, typed here: they
- * run in the page, and this package has no DOM types of its own.
+ * run in the page (its own world, or an isolated one), and this package has
+ * no DOM types of its own.
  */
 type PageElement = {
   readonly tagName: string;
   getAttribute(name: string): string | null;
   value?: string;
   textContent: string | null;
+  querySelectorAll(selector: string): ArrayLike<PageElement>;
 };
 type PageDocument = {
   readonly title: string;
@@ -24,10 +34,10 @@ type PageDocument = {
   getElementById(id: string): unknown;
   getElementsByClassName(name: string): { readonly length: number };
 };
-type PageGlobals = { readonly document: PageDocument } & Record<
-  string,
-  unknown
->;
+type PageGlobals = {
+  readonly document: PageDocument;
+  readonly navigator: { readonly userAgent: string };
+} & Record<string, unknown>;
 
 export type Page = Awaited<
   ReturnType<Awaited<ReturnType<typeof chromium.connectOverCDP>>['newPage']>
@@ -38,6 +48,7 @@ export const withCurrentPage = async <Value>(
   endpoint: string,
   use: (page: Page) => Promise<Value>
 ): Promise<Value> => {
+  await waitForBrowser(endpoint);
   const browser = await chromium.connectOverCDP(endpoint);
   try {
     const [context] = browser.contexts();
@@ -71,6 +82,7 @@ export const withTargetPage = async <Value>(
   targetId: string,
   use: (page: Page) => Promise<Value>
 ): Promise<Value | undefined> => {
+  await waitForBrowser(endpoint);
   const browser = await chromium.connectOverCDP(endpoint);
   try {
     for (const context of browser.contexts())
@@ -93,6 +105,12 @@ const markerNames = [
   'frc-captcha',
   'mtcaptcha',
 ];
+
+/** Elements named for a captcha, where a picture or slider puzzle is looked for. */
+export const puzzleHolders =
+  '[id*="captcha" i], [class*="captcha" i], [aria-label*="captcha" i]';
+const sliderElements = 'input[type="range"], [role="slider"]';
+export const tileElements = 'img, canvas, [role="gridcell"]';
 
 type RawWidget = {
   readonly className: string;
@@ -121,53 +139,146 @@ const asWidget = (raw: RawWidget): Widget => {
   return { className: raw.className, siteKey: raw.siteKey, ...defined };
 };
 
-/** What `detect` needs from the current page. */
-export const readFacts = async (page: Page): Promise<PageFacts> => {
-  const read = await page.evaluate((markers) => {
-    const { document } = globalThis as unknown as PageGlobals;
-    const widgets = Array.from(document.querySelectorAll('[data-sitekey]')).map(
-      (element) => ({
-        className: element.getAttribute('class') ?? '',
-        siteKey: element.getAttribute('data-sitekey') ?? '',
-        size: element.getAttribute('data-size'),
-        action: element.getAttribute('data-action'),
-        cdata: element.getAttribute('data-cdata'),
-        dataS: element.getAttribute('data-s'),
-        callback: element.getAttribute('data-callback'),
-      })
-    );
-    const scripts = Array.from(document.scripts).map((script) => script.src);
-    const found = markers.filter(
-      (name) =>
-        document.getElementById(name) !== null ||
-        document.getElementsByClassName(name).length > 0
-    );
-    return { title: document.title, widgets, scripts, markers: found };
-  }, markerNames);
+type RawFacts = {
+  readonly title: string;
+  readonly widgets: readonly RawWidget[];
+  readonly scripts: readonly string[];
+  readonly markers: readonly string[];
+  readonly puzzle: Puzzle | null;
+  readonly userAgent: string;
+};
+
+/** Reads the page's facts; run in an isolated world, never the page's own. */
+const readPage = (
+  markers: readonly string[],
+  holders: string,
+  sliders: string,
+  tiles: string
+): RawFacts => {
+  const { document, navigator } = globalThis as unknown as PageGlobals;
+  const widgets = Array.from(document.querySelectorAll('[data-sitekey]')).map(
+    (element) => ({
+      className: element.getAttribute('class') ?? '',
+      siteKey: element.getAttribute('data-sitekey') ?? '',
+      size: element.getAttribute('data-size'),
+      action: element.getAttribute('data-action'),
+      cdata: element.getAttribute('data-cdata'),
+      dataS: element.getAttribute('data-s'),
+      callback: element.getAttribute('data-callback'),
+    })
+  );
+  const scripts = Array.from(document.scripts).map((script) => script.src);
+  const found = markers.filter(
+    (name) =>
+      document.getElementById(name) !== null ||
+      document.getElementsByClassName(name).length > 0
+  );
+  // A picture grid or a slider inside an element named for a captcha.
+  let puzzle: Puzzle | null = null;
+  for (const holder of Array.from(document.querySelectorAll(holders))) {
+    if (holder.querySelectorAll(sliders).length > 0) puzzle = 'slider';
+    const count = holder.querySelectorAll(tiles).length;
+    if (count === 9 || count === 16) puzzle = 'imageTiles';
+    if (puzzle !== null) break;
+  }
   return {
-    url: page.url(),
-    title: read.title,
-    widgets: read.widgets
-      .filter((widget) => widget.siteKey !== '')
-      .map(asWidget),
-    frames: page.frames().map((frame) => frame.url()),
-    scripts: read.scripts.filter((src) => src !== ''),
-    markers: read.markers,
+    title: document.title,
+    widgets,
+    scripts,
+    markers: found,
+    puzzle,
+    userAgent: navigator.userAgent,
   };
 };
 
+/** The page's facts, and the document load they were read from. */
+export type PageRead = {
+  readonly facts: PageFacts;
+  /** Changes only when a new document loads, never on `pushState`. */
+  readonly loaderId: string;
+};
+
+/**
+ * What `detect` needs from the current page, read in an isolated world so
+ * a page that rewrites its own built-ins can't fake a widget being gone.
+ * The frames are the browser's own list, never the page's DOM.
+ */
+export const readPageFacts = async (
+  page: Page,
+  measure: Measure = unmeasured,
+  of: ReadOf = 'find'
+): Promise<PageRead> => {
+  const { value: read, loaderId } = await measure(of, () =>
+    inIsolatedWorld(page, readPage, [
+      markerNames,
+      puzzleHolders,
+      sliderElements,
+      tileElements,
+    ])
+  );
+  return {
+    facts: {
+      url: page.url(),
+      title: read.title,
+      widgets: read.widgets
+        .filter((widget) => widget.siteKey !== '')
+        .map(asWidget),
+      frames: page.frames().map((frame) => frame.url()),
+      scripts: read.scripts.filter((src) => src !== ''),
+      markers: read.markers,
+      ...(read.puzzle === null ? {} : { puzzle: read.puzzle }),
+      userAgent: read.userAgent,
+    },
+    loaderId,
+  };
+};
+
+/** What `detect` needs from the current page. */
+export const readFacts = async (
+  page: Page,
+  measure: Measure = unmeasured
+): Promise<PageFacts> => (await readPageFacts(page, measure)).facts;
+
 /** What putting a token in the page did. */
 export type Injected = {
-  /** Response fields that now hold the token. */
+  /** Response fields that now hold the token, counted where the page can't answer for itself. */
   readonly filled: number;
+  /** False when the page moved on before they could be counted (a callback that submits): `filled` is then 0. */
+  readonly filledRead: boolean;
   /** The widget's own callback: run, threw, named but not found, or none named. */
   readonly callback: 'ran' | 'threw' | 'missing' | 'none';
+  /**
+   * Where the callback was looked for: the widget's `data-callback`, or
+   * reCAPTCHA's own config for a widget rendered from script; `none` when
+   * neither applies (a v3 or Turnstile widget with no `data-callback`).
+   */
+  readonly callbackFrom: 'dataCallback' | 'config' | 'none';
+  /** Distinct callbacks found there for this site key. */
+  readonly callbacksFound: number;
   /** reCAPTCHA v3: `grecaptcha.execute` now answers with the token. */
   readonly executeAnswered: boolean;
+  /**
+   * The longest delay of the timers the callback set while it ran, up to
+   * {@link settleMs}: a page that moves on a timer (`setTimeout(next, 2000)`)
+   * is waited for that long. 0 when it set none.
+   */
+  readonly timerMs: number;
+};
+
+/** How many fields named one of `names` hold `token`; run in an isolated world. */
+const fieldsHolding = (names: readonly string[], token: string): number => {
+  const { document } = globalThis as unknown as PageGlobals;
+  let holding = 0;
+  for (const name of names)
+    for (const field of Array.from(
+      document.querySelectorAll(`[name="${name}"], #${name}`)
+    ))
+      if (field.value === token) holding += 1;
+  return holding;
 };
 
 /** Where each kind's widget keeps its token. */
-const responseFields: Record<Challenge['kind'], readonly string[]> = {
+export const responseFields: Record<Challenge['kind'], readonly string[]> = {
   recaptchaV2: ['g-recaptcha-response'],
   recaptchaV3: ['g-recaptcha-response'],
   turnstile: ['cf-turnstile-response', 'g-recaptcha-response'],
@@ -184,7 +295,7 @@ const responseFields: Record<Challenge['kind'], readonly string[]> = {
  * that callback, so a filled field alone leaves them stuck. For v2,
  * `grecaptcha.getResponse` answers the token too.
  */
-export const injectToken = (
+export const injectToken = async (
   page: Page,
   {
     challenge,
@@ -194,10 +305,12 @@ export const injectToken = (
     readonly challenge: Challenge;
     readonly token: string;
     readonly callback?: string;
-  }
-): Promise<Injected> =>
-  page.evaluate(
-    ({ names, token, callback, v3, v2, siteKey }) => {
+  },
+  measure: Measure = unmeasured
+): Promise<Injected> => {
+  // Filling the fields and running the callback are the page's own: its world.
+  const injected = await page.evaluate(
+    ({ names, token, callback, v3, v2, siteKey, settleMs }) => {
       const scope = globalThis as unknown as PageGlobals;
       let filled = 0;
       for (const name of names) {
@@ -315,35 +428,81 @@ export const injectToken = (
         return found;
       };
 
+      const callbackFrom =
+        callback !== null
+          ? ('dataCallback' as const)
+          : v2
+            ? ('config' as const)
+            : ('none' as const);
       const callbacks =
-        callback !== null ? [named(callback)] : v2 ? rendered() : [];
-      if (callbacks.length === 0)
-        return {
-          filled,
-          callback:
-            callback === null ? ('none' as const) : ('missing' as const),
-          executeAnswered,
-        };
+        callbackFrom === 'dataCallback'
+          ? [named(callback as string)]
+          : callbackFrom === 'config'
+            ? rendered()
+            : [];
       // One widget's callback runs once, even if reCAPTCHA keeps it twice.
-      const called = new Set<unknown>();
+      const functions = new Map<unknown, unknown>();
+      for (const { holder, run } of callbacks)
+        if (typeof run === 'function' && !functions.has(run))
+          functions.set(run, holder);
+      const found = {
+        filled,
+        executeAnswered,
+        callbackFrom,
+        callbacksFound: functions.size,
+      };
+      if (functions.size === 0)
+        return {
+          ...found,
+          timerMs: 0,
+          callback:
+            callbackFrom === 'dataCallback'
+              ? ('missing' as const)
+              : ('none' as const),
+        };
       let ran = false;
       let threw = false;
-      for (const { holder, run } of callbacks) {
-        if (typeof run !== 'function' || called.has(run)) continue;
-        called.add(run);
-        try {
-          (run as (this: unknown, token: string) => unknown).call(
-            holder,
-            token
-          );
-          ran = true;
-        } catch {
-          threw = true;
+      // The timers the callback sets while it runs, seen through the page's
+      // own setTimeout, which is put back as soon as it returns.
+      let timerMs = 0;
+      type SetTimeout = (
+        run: unknown,
+        ms?: number,
+        ...rest: unknown[]
+      ) => unknown;
+      const pageTimeout = scope.setTimeout as SetTimeout;
+      const timers: SetTimeout = (run, ms, ...rest) => {
+        const delay = Number(ms ?? 0);
+        if (Number.isFinite(delay) && delay <= settleMs)
+          timerMs = Math.max(timerMs, delay);
+        return pageTimeout.call(scope, run, ms, ...rest);
+      };
+      (scope as Record<string, unknown>).setTimeout = timers;
+      try {
+        for (const [run, holder] of functions) {
+          try {
+            (run as (this: unknown, token: string) => unknown).call(
+              holder,
+              token
+            );
+            ran = true;
+          } catch {
+            threw = true;
+          }
         }
+      } finally {
+        if (scope.setTimeout === timers)
+          (scope as Record<string, unknown>).setTimeout = pageTimeout;
       }
-      if (ran) return { filled, callback: 'ran' as const, executeAnswered };
-      if (threw) return { filled, callback: 'threw' as const, executeAnswered };
-      return { filled, callback: 'missing' as const, executeAnswered };
+      return {
+        ...found,
+        timerMs,
+        callback: ran
+          ? ('ran' as const)
+          : threw
+            ? ('threw' as const)
+            : ('missing' as const),
+      };
     },
     {
       names: responseFields[challenge.kind],
@@ -352,18 +511,170 @@ export const injectToken = (
       v3: challenge.kind === 'recaptchaV3',
       v2: challenge.kind === 'recaptchaV2',
       siteKey: challenge.siteKey,
+      settleMs,
     }
   );
+  // How many fields took it is read where the page can't answer for itself.
+  try {
+    const { value: filled } = await measure('fields', () =>
+      inIsolatedWorld(page, fieldsHolding, [
+        responseFields[challenge.kind],
+        token,
+      ])
+    );
+    return { ...injected, filled, filledRead: true };
+  } catch (error) {
+    if (!(error instanceof NavigatedAway)) throw error;
+    return { ...injected, filled: 0, filledRead: false };
+  }
+};
 
 /** How long the page gets to react to a token before it is looked at again. */
 export const settleMs = 5_000;
 
-/** Waits for the page to navigate or settle after a token, up to {@link settleMs}. */
-export const settle = async (page: Page, from: string): Promise<void> => {
+/**
+ * How long a page whose widget callback ran gets, unless it is still busy:
+ * the callback is how such a page reacts, so by then it has (enabled its
+ * button, say) or has started to (a request, a navigation).
+ */
+export const quickSettleMs = 1_000;
+
+/** How long without a request starting or ending before a busy page counts as done. */
+const quietMs = 300;
+
+/** The page's own requests that may end in a navigation: not images, scripts or beacons. */
+const reactingTypes: ReadonlySet<string> = new Set([
+  'document',
+  'xhr',
+  'fetch',
+]);
+
+/**
+ * Roughly the site of a host: its last two labels. Wider than the real
+ * registrable domain under a two-part suffix (`co.uk`), which only makes a
+ * settle wait longer.
+ */
+const siteOf = (host: string): string => host.split('.').slice(-2).join('.');
+
+/**
+ * The page's own requests from now on (its site's documents, XHRs and
+ * fetches), so a settle can tell a page still reacting from one done: done
+ * once none is in flight, no navigation is under way, and none started or
+ * ended for {@link quietMs}.
+ */
+export const watchActivity = (page: Page) => {
+  const site = siteOf(new URL(page.url()).hostname);
+  const inFlight = new Set<Request>();
+  let navigation: Request | undefined;
+  let lastAt = 0;
+  let quietTimer: ReturnType<typeof setTimeout> | undefined;
+  const waiting: (() => void)[] = [];
+  const idle = () => inFlight.size === 0 && navigation === undefined;
+  const changed = () => {
+    lastAt = Date.now();
+    clearTimeout(quietTimer);
+    quietTimer = idle()
+      ? setTimeout(() => {
+          for (const resolve of waiting.splice(0)) resolve();
+        }, quietMs)
+      : undefined;
+  };
+  const own = (request: Request) => {
+    if (!reactingTypes.has(request.resourceType())) return false;
+    try {
+      return siteOf(new URL(request.url()).hostname) === site;
+    } catch {
+      return false;
+    }
+  };
+  const started = (request: Request) => {
+    if (!own(request)) return;
+    inFlight.add(request);
+    try {
+      if (request.isNavigationRequest() && request.frame() === page.mainFrame())
+        navigation = request;
+    } catch {
+      // A request with no frame (a service worker's): not a navigation.
+    }
+    changed();
+  };
+  const ended = (request: Request) => {
+    if (!inFlight.delete(request)) return;
+    // One that ended without a new page (a 204, a failure): not under way any more.
+    if (request === navigation) navigation = undefined;
+    changed();
+  };
+  page.on('request', started);
+  page.on('requestfinished', ended);
+  page.on('requestfailed', ended);
+  changed();
+  return {
+    /** Settles once the page's own requests are quiet, now or later. */
+    quiet: (): Promise<void> =>
+      idle() && Date.now() - lastAt >= quietMs
+        ? Promise.resolve()
+        : new Promise((resolve) => {
+            waiting.push(resolve);
+          }),
+    stop: () => {
+      clearTimeout(quietTimer);
+      page.off('request', started);
+      page.off('requestfinished', ended);
+      page.off('requestfailed', ended);
+    },
+  };
+};
+
+export type Activity = ReturnType<typeof watchActivity>;
+
+/**
+ * Waits for the page to navigate or settle after a token, up to `timeout`
+ * ({@link settleMs} unless given). A page whose widget callback ran
+ * (`activity` given) is looked at after {@link quickSettleMs} instead, or
+ * just after the longest timer its callback set (`timerMs`), unless it is
+ * still busy then (a request in flight, a navigation under way): then the
+ * wait goes on until it is quiet, it navigates, or `timeout` is up, so a slow
+ * redirect is still caught.
+ */
+export const settle = async (
+  page: Page,
+  from: string,
+  timeout = settleMs,
+  activity?: Activity,
+  timerMs = 0
+): Promise<void> => {
+  let moved = false;
+  const navigated = page
+    .waitForURL((url) => url.href !== from, {
+      timeout,
+      waitUntil: 'commit',
+    })
+    .then(
+      () => {
+        moved = true;
+      },
+      () => {
+        // No navigation: the page reacted in place, or not at all.
+      }
+    );
+  if (activity === undefined) await navigated;
+  else {
+    const start = Date.now();
+    await Promise.race([
+      navigated,
+      Bun.sleep(Math.min(timeout, Math.max(quickSettleMs, timerMs + quietMs))),
+    ]);
+    if (!moved)
+      await Promise.race([
+        navigated,
+        activity.quiet(),
+        Bun.sleep(Math.max(0, timeout - (Date.now() - start))),
+      ]);
+  }
+  if (!moved) return;
   try {
-    await page.waitForURL((url) => url.href !== from, { timeout: settleMs });
-    await page.waitForLoadState('domcontentloaded', { timeout: settleMs });
+    await page.waitForLoadState('domcontentloaded', { timeout });
   } catch {
-    // No navigation: the page reacted in place, or not at all.
+    // Still loading: looked at as it is.
   }
 };

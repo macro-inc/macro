@@ -17,6 +17,12 @@ a local stack, without Google accounts.
 - It holds any number of mailboxes. An access token names its mailbox, so
   `users/me` is whoever the bearer token belongs to. Unknown, expired and
   revoked tokens answer 401.
+- A message that gains TRASH loses INBOX, through `messages.trash`,
+  `modify` and `batchModify` alike, as at Gmail; taking TRASH away leaves it
+  archived.
+- A sent message gets a `Message-ID` of the emulator's own, replacing one the
+  client supplied, as Gmail does for API sends; recipients' copies carry the
+  same id.
 - Every change (delivery, send, label change, delete) gets the mailbox's next
   history id. `history.list` answers 404 for a `startHistoryId` older than a
   week of the emulator's clock, or after `expire_history`.
@@ -128,7 +134,11 @@ a local stack, without Google accounts.
   per scope to grant; the `Location` header carries the code.
 - New mail: `POST /_emulator/mailboxes/{email}/messages` (`deliver`).
   Provider failure: `POST /_emulator/faults` (`inject_fault`) with a `route`
-  such as `messages.get` and an `error` such as `rate_limit`. Time:
+  such as `messages.get` and an `error` such as `rate_limit`. A slow answer:
+  `delay_ms`; an answer held until the test lets it go: `"held": true`, then
+  `POST /_emulator/faults/release` (`release_held_answers`). Holding changes
+  only when the answer arrives: a held fault with no `error` takes effect at
+  once, one with an `error` has no effect. Time:
   `POST /_emulator/clock/advance`. What it received: `GET /_emulator/requests`.
 - The signature of a mailbox's primary address: `PUT
   /_emulator/mailboxes/{email}/signature` with `{"signature": "<html>"}`
@@ -139,6 +149,10 @@ a local stack, without Google accounts.
   primary address. A Rust method only; there is no `/_emulator/` route.
 - A label renamed in Gmail's own client: `GmailEmulator::rename_label(email,
   label_id, name)`. A Rust method only; it records no history, as at Google.
+- A label id Gmail keeps on old messages without listing it (seen for
+  labels deleted long ago): `GmailEmulator::unlist_label(email, label_id)`
+  takes the label out of `labels.list` and leaves the id on its messages. A
+  Rust method only; it records no history.
 - Add a Gmail endpoint: a `Route` variant with its quota units in
   `src/fault.rs` → a handler through `gate::mailbox_request` in
   `src/gmail_routes.rs` → a test in `src/test/` that calls it with the real

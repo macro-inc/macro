@@ -1,23 +1,16 @@
-export { groupedCacheVersion } from './grouped-operations';
-export { initSoupNormalizer } from './normalizer';
 export {
   bumpSoupEntityNotifiedAt,
   bumpSoupEntityTouchedAt,
   dropSearchEntities,
-  getSoupEntityById,
-  hasSoupEntity,
-  hydrateSoupEntity,
+  dropSearchEntitiesNowAndWhenLoaded,
+  hideSearchEntities,
   invalidateAllSoup,
-  invalidateSoupEntity,
   invalidateSoupQueriesReferencing,
-  optimisticUpdateSoupEntity,
-  optimisticUpdateSoupItemUpdatedAt,
   optimisticUpdateSoupItemViewedAt,
   refetchSoupEntity,
   removeSearchEntities,
-  removeSoupEntities,
-  removeSoupEntitiesFromQueriesReferencing,
-  restoreSoupEntityToDoneFilteredQueries,
+  type SoupEntityWrite,
+  searchEntityRestorePoint,
 } from './operations';
 export type {
   SoupEntityTag,

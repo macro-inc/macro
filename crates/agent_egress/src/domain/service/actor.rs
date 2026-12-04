@@ -3,12 +3,13 @@
 use super::*;
 use crate::domain::approval::{InProcessCall, refusal};
 use crate::domain::model::{
-    AgentSessionId, SessionGrant, calls_connect_tool, connect_prompt_listing,
+    AgentSessionId, McpCaller, SessionGrant, calls_connect_tool, connect_prompt_listing,
     connected_since_listing_text, disconnected_text, not_connected_text, out_of_scope_text,
     tool_error_result, tool_result_response,
 };
 use agent_session::domain::model::TurnPrompter;
 use ai_toolset::actor::{ToolActor, add_actor_schema};
+use connectors::Selection;
 use macro_user_id::user_id::MacroUserIdStr;
 use serde_json::{Value, json};
 use tracing::Instrument as _;
@@ -37,8 +38,27 @@ where
     Forward: Forwarder + 'static,
     Approvals: OwnerApprovals,
 {
-    #[tracing::instrument(skip_all, err, fields(session_id = %grant.session, ?destination))]
+    // No `err`: a refusal (a server the owner removed, a closed session) is
+    // answered and logged by the proxy, so this span is marked only for a
+    // fault.
+    #[tracing::instrument(skip_all, fields(
+        session_id = %grant.session,
+        ?destination,
+        otel.status_code = tracing::field::Empty,
+    ))]
     pub(super) async fn actor_exchange(
+        &self,
+        token: &SessionToken,
+        grant: &SessionGrant,
+        destination: &McpDestination,
+        request: Value,
+    ) -> Result<ProxyResponse, EgressError> {
+        self.exchange_for_actor(token, grant, destination, request)
+            .await
+            .inspect_err(mark_fault)
+    }
+
+    async fn exchange_for_actor(
         &self,
         token: &SessionToken,
         grant: &SessionGrant,
@@ -92,7 +112,7 @@ where
             .actor_mcp
             .clone()
             .ok_or(EgressError::Unauthenticated("actor transport unavailable"))?;
-        let session_id = grant.session;
+        let caller = McpCaller::of(grant);
         let acting_user = user.clone();
         if !listing {
             let current = self.sessions.authorize(token).await?;
@@ -105,7 +125,7 @@ where
         }
         exchange_result(
             transport.as_ref(),
-            session_id,
+            caller,
             acting_user,
             upstream,
             destination,
@@ -128,15 +148,31 @@ where
             McpDestination::Connected(slug) => grant.display_name(slug),
             _ => "this MCP server".to_owned(),
         };
+        self.reach(
+            user,
+            McpCaller::of(grant),
+            &grant.selection,
+            destination,
+            listing,
+            name,
+        )
+        .await
+    }
+
+    /// [`Self::resolve_upstream`] for any caller: `name` is what the answers
+    /// call the app or server.
+    pub(super) async fn reach(
+        &self,
+        user: &MacroUserIdStr<'static>,
+        caller: McpCaller,
+        selection: &Selection,
+        destination: &McpDestination,
+        listing: bool,
+        name: impl Fn() -> String,
+    ) -> Result<Reach, EgressError> {
         let resolution = match self
             .credentials
-            .resolve(
-                user,
-                grant.agent,
-                grant.session.as_uuid(),
-                &grant.selection,
-                destination,
-            )
+            .resolve(user, caller, selection, destination)
             .await
         {
             Ok(resolution) => resolution,
@@ -254,7 +290,7 @@ where
             .ok_or(EgressError::Unauthenticated("actor transport unavailable"))?;
         match traced_exchange(
             transport.as_ref(),
-            grant.session,
+            McpCaller::of(grant),
             user.clone(),
             upstream,
             destination,
@@ -340,9 +376,9 @@ const RATE_LIMITED: &str = "The app is rate limiting the selected account; this 
 
 /// One MCP exchange with an upstream server, as an outbound span: where it
 /// went, how big it was and how it ended. Never its arguments or result.
-async fn traced_exchange(
+pub(super) async fn traced_exchange(
     transport: &dyn crate::domain::ports::ActorMcpTransport,
-    session: crate::domain::model::AgentSessionId,
+    caller: McpCaller,
     actor: macro_user_id::user_id::MacroUserIdStr<'static>,
     upstream: UpstreamCall,
     destination: &McpDestination,
@@ -358,7 +394,8 @@ async fn traced_exchange(
         "connected_app.mcp_exchange",
         otel.kind = "client",
         otel.status_code = tracing::field::Empty,
-        agent_session_id = %session,
+        agent_session_id = tracing::field::Empty,
+        mcp.caller = tracing::field::Empty,
         server.address = upstream.url().host_str().unwrap_or_default(),
         app.kind = app_kind,
         app.key = app_key,
@@ -367,13 +404,22 @@ async fn traced_exchange(
         mcp.response_bytes = tracing::field::Empty,
         mcp.outcome = tracing::field::Empty,
     );
+    match caller {
+        McpCaller::Session { session, .. } => {
+            span.record("agent_session_id", tracing::field::display(session));
+            span.record("mcp.caller", "session");
+        }
+        McpCaller::Account => {
+            span.record("mcp.caller", "account");
+        }
+    }
     // Sizing serializes the JSON again; skip it when nobody records the span.
     let traced = !span.is_disabled();
     if traced {
         span.record("mcp.request_bytes", json_bytes(&request));
     }
     let result = transport
-        .exchange(session, actor, upstream, request)
+        .exchange(caller, actor, upstream, request)
         .instrument(span.clone())
         .await;
     match &result {
@@ -421,11 +467,11 @@ fn json_bytes(value: &Value) -> i64 {
 }
 
 /// What a failed call says: it may have run upstream before failing.
-const UNKNOWN_OUTCOME: &str = "The selected account's tool could not complete. Its outcome may be unknown; check state before retrying writes.";
+pub(super) const UNKNOWN_OUTCOME: &str = "The selected account's tool could not complete. Its outcome may be unknown; check state before retrying writes.";
 
 async fn exchange_result(
     transport: &dyn crate::domain::ports::ActorMcpTransport,
-    session: crate::domain::model::AgentSessionId,
+    caller: McpCaller,
     actor: macro_user_id::user_id::MacroUserIdStr<'static>,
     upstream: UpstreamCall,
     destination: &McpDestination,
@@ -434,7 +480,7 @@ async fn exchange_result(
 ) -> Result<ProxyResponse, EgressError> {
     let id = request["id"].clone();
     let result =
-        match traced_exchange(transport, session, actor, upstream, destination, request).await {
+        match traced_exchange(transport, caller, actor, upstream, destination, request).await {
             Ok(result) => result,
             Err(EgressError::RateLimited { .. }) if !listing => {
                 return Ok(tool_result_response(id, RATE_LIMITED.into()));

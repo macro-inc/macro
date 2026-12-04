@@ -1,40 +1,201 @@
+import type { SoupInitialInput } from '@service-storage/graphql/generated/graphql';
 import { describe, expect, it } from 'vitest';
-import { listCanIncludeCrm, listCanIncludeCrmContacts } from './list-refresh';
+import { buildCrmActivitySoupInput } from './activity-options';
+import { companyEmailsSoupInput } from './company-emails';
+import { contactEmailsSoupInput } from './contact-emails';
+import {
+  inputCanIncludeCrm,
+  inputCanIncludeCrmContacts,
+  inputReadsCompanyEmail,
+  inputReadsContributionEmail,
+  inputReadsCrmEmail,
+} from './list-refresh';
+import {
+  recordCallsSoupInput,
+  recordFilesSoupInput,
+  recordReferencesSoupInput,
+} from './record-items';
 
-const NIL = '00000000-0000-0000-0000-000000000000';
-const COMPANY = '11111111-1111-4111-8111-111111111111';
-const id = (value: string) => ({ l: { id: value } });
-const hidden = (value: boolean) => ({ l: { hidden: value } });
+const ID = '00000000-0000-4000-8000-0000000000c1';
+const DOMAINS = ['example.com', 'example.org', 'sub.example.com'];
 
-describe('listCanIncludeCrm', () => {
+const STATE = { view: 'team', signalView: 'all', primaryLinkId: undefined };
+
+const COMPANY = { type: 'company' as const, id: ID, domains: DOMAINS };
+const CONTACT = { type: 'contact' as const, id: ID, emails: ['a@example.com'] };
+
+/**
+ * What each CRM builder's input reads: whether it can include CRM records
+ * and contacts, reads CRM mail, reads mail by a CRM scope, and which of
+ * `DOMAINS` it reads company mail on.
+ */
+const BUILT: [
+  string,
+  SoupInitialInput,
+  boolean,
+  boolean,
+  boolean,
+  boolean,
+  string[],
+][] = [
+  [
+    'company emails',
+    companyEmailsSoupInput(DOMAINS, STATE as never),
+    false,
+    false,
+    true,
+    true,
+    DOMAINS,
+  ],
+  [
+    'company emails, Me and Signal',
+    companyEmailsSoupInput(DOMAINS, {
+      view: 'me',
+      signalView: 'signal',
+      primaryLinkId: ID,
+    }),
+    false,
+    false,
+    true,
+    true,
+    DOMAINS,
+  ],
+  [
+    'contact emails',
+    contactEmailsSoupInput(['a@example.com'], STATE as never),
+    false,
+    false,
+    true,
+    true,
+    [],
+  ],
+  ...(['tasks', 'notes', 'calls', 'email'] as const).map(
+    (tab): (typeof BUILT)[number] => [
+      `${tab} activity`,
+      buildCrmActivitySoupInput(tab),
+      false,
+      false,
+      true,
+      false,
+      [],
+    ]
+  ),
+  ...[COMPANY, CONTACT].flatMap((scope): (typeof BUILT)[number][] => [
+    [
+      `${scope.type} files`,
+      recordFilesSoupInput(scope),
+      false,
+      false,
+      false,
+      false,
+      [],
+    ],
+    [
+      `${scope.type} calls`,
+      recordCallsSoupInput(scope),
+      false,
+      false,
+      true,
+      false,
+      [],
+    ],
+    [
+      `${scope.type} references`,
+      recordReferencesSoupInput(scope),
+      true,
+      true,
+      true,
+      false,
+      [],
+    ],
+  ]),
+];
+
+describe('CRM list readers over GraphQL input', () => {
+  it.each(BUILT)(
+    'read %s',
+    (_name, input, crm, contacts, crmEmail, contribution, companyDomains) => {
+      const firstPage = { initial: input };
+      expect(inputCanIncludeCrm(firstPage)).toBe(crm);
+      expect(inputCanIncludeCrmContacts(firstPage)).toBe(contacts);
+      expect(inputReadsCrmEmail(firstPage)).toBe(crmEmail);
+      expect(inputReadsContributionEmail(firstPage)).toBe(contribution);
+      for (const domain of DOMAINS)
+        expect(inputReadsCompanyEmail(firstPage, [domain])).toBe(
+          companyDomains.includes(domain)
+        );
+      expect(inputReadsCompanyEmail(firstPage, [])).toBe(false);
+    }
+  );
+
+  it('match a company scope in any case', () => {
+    const built = {
+      initial: companyEmailsSoupInput(['Example.COM'], STATE as never),
+    };
+    expect(inputReadsCompanyEmail(built, ['example.com'])).toBe(true);
+    expect(inputReadsCompanyEmail(built, ['Example.COM'])).toBe(true);
+  });
+
+  it("read the builders' empty-scope inputs as no scope", () => {
+    const state = STATE as never;
+    for (const graphql of [
+      { initial: companyEmailsSoupInput([], state) },
+      { initial: contactEmailsSoupInput([], state) },
+    ]) {
+      expect(inputReadsContributionEmail(graphql)).toBe(false);
+      expect(inputReadsCrmEmail(graphql)).toBe(false);
+      expect(inputReadsCompanyEmail(graphql, DOMAINS)).toBe(false);
+    }
+  });
+
+  it('read nothing from an input without filters', () => {
+    expect(inputCanIncludeCrm({ continuation: { cursor: 'c' } })).toBe(false);
+    expect(inputReadsCrmEmail(undefined)).toBe(false);
+  });
+});
+
+describe('CRM record exclusion as the server reads it', () => {
+  const NIL = '00000000-0000-0000-0000-000000000000';
+  const COMPANY_ID = '11111111-1111-4111-8111-111111111111';
+  const id = (value: string) => ({ literal: { id: value } });
+  const hidden = (value: boolean) => ({ literal: { hidden: value } });
+  const and = (left: unknown, right: unknown) => ({ and: { left, right } });
+  const or = (left: unknown, right: unknown) => ({ or: { left, right } });
+  const companies = (crmCompanyFilter: unknown) => ({
+    initial: { filters: { crmCompanyFilter } },
+  });
+  const contacts = (crmContactFilter: unknown) => ({
+    initial: { filters: { crmContactFilter } },
+  });
+
   it('skips a list whose company filter is nil IDs alone', () => {
-    expect(listCanIncludeCrm({ ccf: id(NIL) })).toBe(false);
-    expect(listCanIncludeCrm({ ccf: { '|': [id(NIL), id(NIL)] } })).toBe(false);
-    expect(listCanIncludeCrm({ ccf: { '&': [id(NIL), hidden(false)] } })).toBe(
+    expect(inputCanIncludeCrm(companies(id(NIL)))).toBe(false);
+    expect(inputCanIncludeCrm(companies(or(id(NIL), id(NIL))))).toBe(false);
+    expect(inputCanIncludeCrm(companies(and(id(NIL), hidden(false))))).toBe(
       false
     );
   });
 
-  it('reads company IDs under And as the server does', () => {
-    expect(listCanIncludeCrm({ ccf: { '&': [id(NIL), id(COMPANY)] } })).toBe(
+  it('reads company IDs under and as the server does', () => {
+    expect(inputCanIncludeCrm(companies(and(id(NIL), id(COMPANY_ID))))).toBe(
       true
     );
-    expect(listCanIncludeCrm({ ccf: { '&': [id(NIL), hidden(true)] } })).toBe(
+    expect(inputCanIncludeCrm(companies(and(id(NIL), hidden(true))))).toBe(
       true
     );
   });
 
   it('keeps refreshing a company filter it cannot read', () => {
-    expect(listCanIncludeCrm({ ccf: { '!': id(NIL) } })).toBe(true);
-    expect(listCanIncludeCrm({ ccf: { '|': [id(NIL), hidden(false)] } })).toBe(
+    expect(inputCanIncludeCrm(companies({ not: id(NIL) }))).toBe(true);
+    expect(inputCanIncludeCrm(companies(or(id(NIL), hidden(false))))).toBe(
       true
     );
   });
 
-  it('skips contacts behind a nil ID on an And path', () => {
+  it('skips contacts behind a nil ID on an and path', () => {
     expect(
-      listCanIncludeCrmContacts({ crmf: { '&': [id(NIL), hidden(false)] } })
+      inputCanIncludeCrmContacts(contacts(and(id(NIL), hidden(false))))
     ).toBe(false);
-    expect(listCanIncludeCrmContacts({ crmf: hidden(false) })).toBe(true);
+    expect(inputCanIncludeCrmContacts(contacts(hidden(false)))).toBe(true);
   });
 });

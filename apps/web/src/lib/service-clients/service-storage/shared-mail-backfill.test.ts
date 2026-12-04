@@ -33,6 +33,8 @@ vi.mock('@tauri-apps/api/event', () => ({
 
 vi.mock('./graphql-soup', () => ({
   getGraphqlSoupCacheHost: vi.fn(),
+}));
+vi.mock('./graphql-soup-fetch', () => ({
   hydrateGraphqlSoup: vi.fn(),
 }));
 // The cases the cache's test reads, each with the filters built for its ids,

@@ -1,4 +1,5 @@
 import { CALENDAR_PREFERENCES_KEY } from '@app/features/calendar/calendar-preferences';
+import { projectCommentUrl } from '@app/features/projects/project-content';
 import {
   createMemoryPaneStore,
   createRoutesManifest,
@@ -6,6 +7,7 @@ import {
   createSplitRouter,
   decodePane,
   parseLocation,
+  type SplitLocation,
   type SplitRoutes,
 } from '@app/lib/split-router';
 import { createFakeSolidRouter } from '@app/lib/split-router/tests/fake-solid-router';
@@ -27,6 +29,8 @@ import {
   legacyContentRoute,
   notFoundRoute,
   notificationsRoute,
+  projectDetailRoute,
+  tasksSplitRoute,
 } from '@app/routes/routes';
 import { createRoot } from 'solid-js';
 import { afterEach, describe, expect, it, vi } from 'vitest';
@@ -34,6 +38,7 @@ import { createAppSplitRouterMiddleware } from './app-middleware';
 import {
   resolveContentLocation,
   splitContentFromLocation,
+  splitLocationFromContent,
   upgradeLegacyPath,
 } from './legacy-route';
 import { createMacroMentionLinkResolver } from './mention-links';
@@ -70,6 +75,7 @@ const definitions = {
             { ...driveTabRoute, children: [driveTabDocumentRoute] },
           ],
         },
+        { ...tasksSplitRoute, children: [projectDetailRoute] },
         legacyContentRoute,
         notificationsRoute,
         notFoundRoute,
@@ -132,6 +138,7 @@ describe('upgradeLegacyPath', () => {
 describe('legacy link mentions', () => {
   const resolveMention = createMacroMentionLinkResolver(routes);
   const projectId = '01a15f1b-5b91-7aa3-885d-7d31fcc5a776';
+  const commentId = '01a15f1b-5b91-7aa3-885d-7d31fcc5a778';
   const appUrl = (path: string) => `${window.location.origin}/app${path}`;
 
   it.each([
@@ -146,6 +153,54 @@ describe('legacy link mentions', () => {
     });
   });
 
+  it.each([
+    `/tasks/projects/${projectId}/overview?s0.tasks.tab=projects`,
+    `/tasks/projects/${projectId}/tasks`,
+  ])('pastes a project link %s as a project mention', (path) => {
+    expect(resolveMention(appUrl(path))).toEqual({
+      id: projectId,
+      block: 'initiative',
+      params: {},
+    });
+  });
+
+  it.each([
+    `/component/initiative-view~${projectId}~overview~${commentId}`,
+    `/tasks/projects/${projectId}/overview?s0.project.discussionId=${commentId}&s0.tasks.tab=projects`,
+    `/home/~/tasks/projects/${projectId}/overview?s1.project.discussionId=${commentId}`,
+  ])('keeps the comment a project comment link %s names', (path) => {
+    expect(resolveMention(appUrl(path))).toEqual({
+      id: projectId,
+      block: 'initiative',
+      params: { comment_id: commentId },
+    });
+  });
+
+  it('keeps only the comment of the pane a link pastes', () => {
+    const otherComment = '01a15f1b-5b91-7aa3-885d-7d31fcc5a779';
+    expect(
+      resolveMention(
+        appUrl(
+          `/tasks/projects/${otherComment}/overview/~/tasks/projects/${projectId}/overview?s0.project.discussionId=${otherComment}`
+        )
+      )
+    ).toEqual({ id: projectId, block: 'initiative', params: {} });
+  });
+
+  it.each(['task', 'md'])(
+    'keeps the comment a %s comment link names',
+    (type) => {
+      const documentId = '01a15f1b-5b91-7aa3-885d-7d31fcc5a777';
+      expect(
+        resolveMention(appUrl(`/${type}/${documentId}?comment_id=comment-1`))
+      ).toEqual({
+        id: documentId,
+        block: type,
+        params: { comment_id: 'comment-1' },
+      });
+    }
+  );
+
   it('keeps the table and view of a database link opened in the app', () => {
     const databaseId = '01a1d6aa-3b54-72fc-8a19-2f097c4ba71e';
     expect(
@@ -159,7 +214,20 @@ describe('legacy link mentions', () => {
     });
   });
 
-  it('opens a shared project link in Tasks', () => {
+  it('keeps the row of a database row link opened in the app', () => {
+    const databaseId = '01a1d6aa-3b54-72fc-8a19-2f097c4ba71e';
+    expect(
+      resolveMention(
+        appUrl(`/database/${databaseId}?tableId=table-1&rowId=row-1`)
+      )
+    ).toEqual({
+      id: databaseId,
+      block: 'database',
+      params: { tableId: 'table-1', rowId: 'row-1' },
+    });
+  });
+
+  function redirectOf(location: SplitLocation) {
     const middleware = createAppSplitRouterMiddleware({
       isTouchDevice: () => false,
     });
@@ -167,10 +235,7 @@ describe('legacy link mentions', () => {
       const result = handler({
         routes,
         from: undefined,
-        to: {
-          id: 'entry',
-          location: { route: decodePane(routes, ['initiative', projectId])! },
-        },
+        to: { id: 'entry', location },
         path: '',
         cause: 'navigate',
         signal: new AbortController().signal,
@@ -182,9 +247,47 @@ describe('legacy link mentions', () => {
     });
     const redirect = results.find((result) => result !== undefined);
     if (redirect?.type !== 'redirect') throw new Error('Expected a redirect');
-    expect(new URL(redirect.to, window.location.origin).pathname).toBe(
-      `/tasks/projects/${projectId}/overview`
+    return new URL(redirect.to, window.location.origin);
+  }
+
+  it('opens a shared project link in Tasks', () => {
+    const url = redirectOf({
+      route: decodePane(routes, ['initiative', projectId])!,
+    });
+    expect(url.pathname).toBe(`/tasks/projects/${projectId}/overview`);
+  });
+
+  it('opens a project mention at the comment it names in Tasks', () => {
+    const url = redirectOf(
+      resolveContentLocation(routes, {
+        type: 'initiative',
+        id: projectId,
+        params: { comment_id: commentId },
+      })
     );
+    expect(url.pathname).toBe(`/tasks/projects/${projectId}/overview`);
+    expect(Object.fromEntries(url.searchParams)).toEqual({
+      's0.project.discussionId': commentId,
+      's0.tasks.tab': 'projects',
+    });
+  });
+
+  it('pastes the link a project comment mention copies as that mention', () => {
+    expect(resolveMention(projectCommentUrl(projectId, commentId))).toEqual({
+      id: projectId,
+      block: 'initiative',
+      params: { comment_id: commentId },
+    });
+  });
+
+  it('pastes a project link naming no message as the project', () => {
+    expect(
+      resolveMention(
+        appUrl(
+          `/tasks/projects/${projectId}/overview?s0.project.discussionId=not-a-message`
+        )
+      )
+    ).toEqual({ id: projectId, block: 'initiative', params: {} });
   });
 
   it('pastes a legacy block pane as a mention of its block', () => {
@@ -197,7 +300,6 @@ describe('legacy link mentions', () => {
 
   it.each([
     '/component/initiative-view~not-a-uuid~overview',
-    `/component/initiative-view~${projectId}~overview~${projectId}`,
     '/component/settings',
     '/md/not-a-uuid',
   ])('leaves %s as a link', (path) => {
@@ -260,6 +362,18 @@ describe('opening an app URL', () => {
       expect(solid.landed()).toBe(`/app/${destination.path}`);
     }
   );
+  it.each([
+    '/app/task/task-1?comment_id=comment-1',
+    '/app/md/document-1?comment_id=comment-1',
+    '/app/md/document-1?node_id=node-1',
+  ])('keeps the place a document link names on touch: %s', async (url) => {
+    vi.useFakeTimers();
+    const { solid, router } = openApp(url, true);
+    await router.settled();
+    vi.runAllTimers();
+
+    expect(solid.landed()).toBe(url);
+  });
   it.each([
     '/drive/md/document',
     '/drive/recent/pdf/document',
@@ -324,6 +438,18 @@ describe('opening an app URL', () => {
     });
   });
 
+  it('opens a database row link at the row it names', async () => {
+    const { router } = openApp(
+      '/app/database/database-1?tableId=table-1&rowId=row-1'
+    );
+    await router.settled();
+
+    const entry = router.entry(router.panes()[0]!);
+    expect(entry?.location.search).toEqual({
+      'database-detail': { tableId: ['table-1'], rowId: ['row-1'] },
+    });
+  });
+
   it.each(['/app/calendar/week', '/app/home/calendar/day'])(
     'keeps %s',
     async (url) => {
@@ -335,6 +461,22 @@ describe('opening an app URL', () => {
       expect(solid.landed()).toBe(url);
     }
   );
+});
+
+describe('an agent direct message beside the Agents sidebar', () => {
+  it('round trips between its workspace content and its own route', () => {
+    const content = {
+      type: 'component' as const,
+      id: 'agents-session~agent-dms~channel-1',
+    };
+    const location = splitLocationFromContent(routes, content);
+
+    expect(location.route.matches.at(-1)).toMatchObject({
+      id: 'agent-dms',
+      params: { id: 'channel-1' },
+    });
+    expect(splitContentFromLocation(location)).toEqual(content);
+  });
 });
 
 describe('resolveContentLocation', () => {
@@ -351,6 +493,15 @@ describe('resolveContentLocation', () => {
       });
     }
   );
+
+  it('keeps the Discussion message a project opens at', () => {
+    const location = resolveContentLocation(routes, {
+      type: 'initiative',
+      id: '01a15f1b-5b91-7aa3-885d-7d31fcc5a776',
+      params: { comment_id: 'message' },
+    });
+    expect(location.search).toEqual({ project: { discussionId: ['message'] } });
+  });
 
   it('adds no message to a record opened without one', () => {
     expect(

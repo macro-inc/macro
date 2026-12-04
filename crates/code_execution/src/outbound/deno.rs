@@ -3,6 +3,7 @@
 use crate::domain::*;
 use async_trait::async_trait;
 use futures::StreamExt;
+use secret_masking::{KnownSecret, Masker};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use std::{
@@ -384,6 +385,22 @@ impl DenoRunner {
                     "the program used up its CPU time",
                 ));
             }
+            // V8 aborts with SIGTRAP when the program reaches its heap limit,
+            // before it can write a terminal frame.
+            if candidate.is_none()
+                && std::os::unix::process::ExitStatusExt::signal(&status)
+                    == Some(rustix::process::Signal::TRAP.as_raw())
+            {
+                return Err(ExecutionFailure::new(
+                    FailureCode::Limit,
+                    format!(
+                        "the program ran out of memory: it may hold at most {} MiB at once. \
+                         Read smaller pages, keep only the fields you need, and handle each \
+                         page before reading the next",
+                        self.heap_mb
+                    ),
+                ));
+            }
             let candidate = candidate.ok_or_else(|| {
                 ExecutionFailure::new(FailureCode::Runtime, "Deno exited without a result")
             })?;
@@ -655,11 +672,15 @@ async fn bridge(
 // object keys without changing frame structure. Encoded deliberate disclosure
 // is outside this safeguard; the program already holds the user credential.
 fn redact_token(line: String, token: &str) -> String {
-    if token.is_empty() {
-        line
-    } else {
-        line.replace(token, "[REDACTED]")
+    let masker = Masker::new([KnownSecret {
+        name: None,
+        value: token,
+    }]);
+    let masked = masker.mask_known(&line);
+    if masked.count == 0 {
+        return line;
     }
+    masked.text.into_owned()
 }
 
 fn frame_line(

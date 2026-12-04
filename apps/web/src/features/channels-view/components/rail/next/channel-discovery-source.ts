@@ -1,17 +1,24 @@
 import {
-  compileToAst,
   defineQueryFilters,
-  queryStateFrom,
+  soupInputFromQuery,
 } from '@app/features/next-soup/filters/filter-store';
 import { usePending } from '@app/observability/flow';
 import { type ChannelEntity, isChannelEntity } from '@entity';
 import { channelIdWindow, useChannelWindow } from '@queries/channel/window';
 import { queryReadyGate } from '@queries/gate';
-import { useSoupAstItemsQuery } from '@queries/soup/items';
+import { useSoupItemsQuery } from '@queries/soup/items';
 import { type Accessor, createMemo } from 'solid-js';
 import { type ChannelsDataSource, deduplicateChannels } from '../../../queries';
 import { createChannelSearchSource } from '../../../queries/channel-search-source';
 import { orderSectionSearchResults } from './channel-discovery';
+
+/** Team channels the viewer can join, newest activity first. */
+export const UNJOINED_TEAM_CHANNELS_INPUT = soupInputFromQuery(
+  defineQueryFilters({
+    include: { channelType: ['team'], channelIsParticipant: [false] },
+  }),
+  { limit: 100, sort: { method: 'UPDATED_AT' } }
+).initial;
 
 /** Flagged sidebar search: discoverable team channels, then the joined recent feed. */
 export function createSectionSearchSource(options: {
@@ -19,18 +26,10 @@ export function createSectionSearchSource(options: {
   text: Accessor<string>;
   recent: Accessor<ChannelsDataSource>;
   localChannels: Accessor<readonly ChannelEntity[]>;
+  viewerId?: Accessor<string | undefined>;
 }): ChannelsDataSource {
-  const unjoined = useSoupAstItemsQuery(
-    () => ({
-      params: { limit: 100, sort_method: 'updated_at' },
-      body: compileToAst(
-        queryStateFrom(
-          defineQueryFilters({
-            include: { channelType: ['team'], channelIsParticipant: [false] },
-          })
-        )
-      ),
-    }),
+  const unjoined = useSoupItemsQuery(
+    () => UNJOINED_TEAM_CHANNELS_INPUT,
     () => ({ enabled: options.enabled(), staleTime: 30_000 })
   );
   usePending(
@@ -68,6 +67,7 @@ export function createSectionSearchSource(options: {
     scope: () => 'search',
     source: () => initial,
     includeUnjoined: () => true,
+    viewerId: options.viewerId,
     additionalLocalChannels: () =>
       deduplicateChannels([options.localChannels(), discovered()]),
   });

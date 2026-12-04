@@ -22,7 +22,11 @@ export function AgendaNavigation(
   });
   // A wide locator only provides an initial date. Once the occurrence resolves,
   // bring its actual day into the mounted Agenda windows before selecting it.
-  const target = () => focus.pendingTarget() ?? focus.pendingNavigationTarget();
+  const target = () => {
+    const occurrence = focus.pendingTarget();
+    if (occurrence?.inPlace) return undefined;
+    return occurrence ?? focus.pendingNavigationTarget();
+  };
   createEffect(
     on(target, (target) => {
       if (target) navigation.navigateToDate(target.date);

@@ -1,4 +1,5 @@
 import { supportsEntityAppearance } from '@app/features/entity-appearance/core/appearance';
+import { openReferencedChannelMessage } from '@block-channel/utils/link';
 import { useSplitLayout } from '@components/app/split-layout/layout';
 import type { BlockAlias, BlockName } from '@core/block';
 import { fileTypeToBlockName } from '@core/constant/allBlocks';
@@ -26,6 +27,7 @@ import {
   type Accessor,
   type ComponentProps,
   createEffect,
+  type JSX,
   Match,
   Show,
   Suspense,
@@ -273,11 +275,13 @@ type ItemPreviewProps = ItemEntity & {
   maxLength?: number;
   /** Icon size (defaults to 'fill') */
   iconSize?: EntityIconProps['size'];
+  /** Shown instead of "Loading..." by a host that already knows the item. */
+  fallback?: JSX.Element;
 };
 
 export function ItemPreview(props: ItemPreviewProps) {
   return (
-    <Suspense>
+    <Suspense fallback={props.fallback}>
       <ItemPreviewInner {...props} />
     </Suspense>
   );
@@ -296,11 +300,13 @@ function ItemPreviewInner(props: ItemPreviewProps) {
   return (
     <Switch>
       <Match when={item().loading}>
-        <ButtonLoading
-          class={props.class}
-          iconClass={props.iconClass}
-          textClass={props.textClass}
-        />
+        {props.fallback ?? (
+          <ButtonLoading
+            class={props.class}
+            iconClass={props.iconClass}
+            textClass={props.textClass}
+          />
+        )}
       </Match>
       <Match when={matches(item(), (i) => !i.loading)}>
         {(loadedItem) => (
@@ -316,6 +322,23 @@ function ItemPreviewInner(props: ItemPreviewProps) {
                 const navHandlers =
                   useSplitNavigationHandler<HTMLButtonElement>((e) => {
                     const item = accessibleItem();
+                    // A channel message opens its channel at that message,
+                    // inside its thread when it is a reply.
+                    if (
+                      props.type === 'channel' &&
+                      props.messageId &&
+                      openReferencedChannelMessage({
+                        channelId: props.id,
+                        messageId: props.messageId,
+                        threadId:
+                          item.type === 'channel'
+                            ? item.messageContext?.thread_id
+                            : undefined,
+                        shiftKey: e.shiftKey,
+                        surface: 'item-preview-channel-message',
+                      })
+                    )
+                      return;
                     onPreviewClick(
                       item.type,
                       item.id,

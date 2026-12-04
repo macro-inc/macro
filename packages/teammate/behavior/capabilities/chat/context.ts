@@ -1,14 +1,15 @@
 import { behavior, type ContextOf } from '@macro-inc/muppet/core/behavior';
 import { channel } from '@macro-inc/muppet/core/event';
 import { z } from 'zod';
-import type { Trace } from '../../agent/claude.ts';
+import type { Trace } from '../../agent/trace.ts';
 import type { Base } from '../../context/index.ts';
 import { batches } from '../../context/stream.ts';
 import type { Conversation, Queued } from './entry.ts';
 import { history } from './history.ts';
+import { sharpShrink } from './image.ts';
 import { Screen } from './listen.ts';
 import { sdkChat } from './macro.ts';
-import { observeOutgoing } from './outgoing.ts';
+import { observeOutgoing, recordOutgoing } from './outgoing.ts';
 import { receipts } from './receipts.ts';
 import { typing } from './typing.ts';
 
@@ -21,6 +22,12 @@ const configDirectory = 'config';
 const screenFile = 'screen.json';
 const queueDirectory = 'queue';
 const receiptsDirectory = 'receipts';
+/** Where every process files and reads its wakes' send receipts. */
+export const receiptsDirectoryOf = (
+  state: Pick<Base['state'], 'run'>,
+  join: Base['join']
+): string => join(state.run(owner), receiptsDirectory);
+
 /** Where a script's process finds the wake it runs in (index.ts sets it). */
 const wakeVariable = 'MUPPET_WAKE_ID';
 const reconnectSpan = 'chat.events.reconnect';
@@ -69,9 +76,28 @@ const StreamCursor = z.object({
   at: z.string(),
 });
 
+/** The largest picture a message carries. */
+export const mostPictureBytes = 20 * 1024 * 1024;
+
+const pngSignature = [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a];
+
+export const readPicture = async (
+  path: string
+): Promise<Uint8Array<ArrayBuffer>> => {
+  const file = Bun.file(path);
+  if (file.size > mostPictureBytes)
+    throw new Error(
+      `${path} is over ${mostPictureBytes / 1024 / 1024} MB, the most a message carries`
+    );
+  const bytes = await file.bytes();
+  if (pngSignature.some((byte, index) => bytes[index] !== byte))
+    throw new Error(`${path} is not a PNG: send a screenshot you took`);
+  return bytes;
+};
+
 /** What chat adds to the agent's context: Macro, what it remembers of conversations, and who is waiting on it. */
 export const chatContext = (
-  { macro, config, state, join, disk, log, trace, clock }: Base,
+  { macro, config, state, join, disk, log, trace, clock, effects }: Base,
   /** The agent's function names, from its catalog once it is built. */
   toolNames: () => Iterable<string> = () => []
 ) => {
@@ -92,12 +118,19 @@ export const chatContext = (
       write: (cursor) => disk.write(cursorFile, JSON.stringify(cursor)),
     },
   });
-  const chat = { ...sdk, ...observeOutgoing(sdk, log, toolNames) };
+  const chat = {
+    ...sdk,
+    ...recordOutgoing(observeOutgoing(sdk, log, toolNames), effects),
+  };
   const unanswered = channel<Conversation>();
   const screenPath = join(config.root, configDirectory, screenFile);
   return behavior<Base>().decorate({
     chat,
     typing: typing({ send: chat.typing }),
+    /** Fits an attached image for the model. */
+    shrinkImage: sharpShrink,
+    /** A screenshot's bytes, to send: a PNG no bigger than `mostPictureBytes`. */
+    readPicture: readPicture,
     history: history({
       directory: join(state.private(owner), historyDirectory),
       queue: join(state.run(owner), queueDirectory),
@@ -121,7 +154,7 @@ export const chatContext = (
     receipts: receipts({
       disk,
       join,
-      directory: join(state.run(owner), receiptsDirectory),
+      directory: receiptsDirectoryOf(state, join),
       clock,
       wakeId: process.env[wakeVariable],
       id: () => crypto.randomUUID(),

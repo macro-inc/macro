@@ -33,8 +33,6 @@ const API: &str = "https://api.hubapi.com";
 const PAGE: &str = "100";
 /// Largest page of one record's v4 associations.
 const ASSOCIATION_PAGE: &str = "500";
-/// Longest provider explanation kept in an error.
-const MESSAGE_CHARS: usize = 200;
 /// Spacing between requests on one account. HubSpot gives an OAuth app 110
 /// requests per 10 seconds per account; this leaves room for retries and for
 /// the user's other HubSpot apps.
@@ -164,11 +162,17 @@ fn map_error(read: HubspotRead, error: TrackerError) -> HubspotError {
         {
             HubspotError::Unavailable
         }
-        TrackerError::Upstream { status, message } => HubspotError::Upstream {
+        // The transport keeps no provider text, so neither does this.
+        TrackerError::Upstream { status, .. } => HubspotError::Upstream {
             status,
-            message: message.chars().take(MESSAGE_CHARS).collect(),
+            message: "HubSpot rejected this read.".into(),
         },
         TrackerError::Decode(what) => HubspotError::Decode(what.to_owned()),
+        // Only Google's transport reads refused values; HubSpot never does.
+        TrackerError::InvalidValue { status, .. } => HubspotError::Upstream {
+            status,
+            message: String::new(),
+        },
         TrackerError::Transport(report) => HubspotError::Transport(report),
     }
 }

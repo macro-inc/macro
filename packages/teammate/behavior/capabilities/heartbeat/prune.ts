@@ -52,6 +52,23 @@ export type Rule =
       readonly kind: 'trimFile';
       readonly file: string;
       readonly lines: number;
+    }
+  /**
+   * A directory of day files (`<yyyy-mm-dd>.jsonl`, appended to only by
+   * the day they are named for): each older than `days` is folded into
+   * lines appended to `into`, then removed. Whole files only, so nothing
+   * being appended to is ever rewritten.
+   */
+  | {
+      readonly kind: 'rollup';
+      readonly directory: string;
+      readonly days: number;
+      readonly into: string;
+      /** One day's detail lines as the rollup's lines for that day. */
+      readonly fold: (
+        day: Temporal.PlainDate,
+        lines: readonly string[]
+      ) => readonly string[];
     };
 
 const appendOnly = '.jsonl';
@@ -76,7 +93,26 @@ export const trimmed = (text: string, keep: number): string | undefined => {
 
 export type Action =
   | { readonly kind: 'remove'; readonly path: string }
-  | { readonly kind: 'trim'; readonly path: string; readonly lines: number };
+  | { readonly kind: 'trim'; readonly path: string; readonly lines: number }
+  | {
+      readonly kind: 'rollup';
+      readonly into: string;
+      readonly fold: Extract<Rule, { readonly kind: 'rollup' }>['fold'];
+      /** The day files to fold and remove, oldest first, each with its day. */
+      readonly dayFiles: readonly {
+        readonly day: Temporal.PlainDate;
+        readonly path: string;
+      }[];
+    };
+
+const dayFile = /^(\d{4}-\d{2}-\d{2})\.jsonl$/;
+
+/** The first day kept: `days` whole days back from today, UTC, as the day files are named. */
+export const keepFrom = (
+  now: Temporal.Instant,
+  days: number
+): Temporal.PlainDate =>
+  now.toZonedDateTimeISO('UTC').toPlainDate().subtract({ days });
 
 /** What a rule does to its directory, given what is in it now. It only lists; nothing is changed here. */
 export const actions = async (
@@ -93,6 +129,23 @@ export const actions = async (
 ): Promise<readonly Action[]> => {
   if (rule.kind === 'trimFile')
     return [{ kind: 'trim', path: rule.file, lines: rule.lines }];
+  if (rule.kind === 'rollup') {
+    const from = keepFrom(now, rule.days);
+    const old = (await tree.entries(rule.directory))
+      .flatMap(({ name, directory }) => {
+        const named = dayFile.exec(name)?.[1];
+        if (directory || named === undefined) return [];
+        const day = Temporal.PlainDate.from(named);
+        return Temporal.PlainDate.compare(day, from) < 0
+          ? [{ day, path: join(rule.directory, name) }]
+          : [];
+      })
+      .sort((a, b) => Temporal.PlainDate.compare(a.day, b.day));
+    return old.length === 0
+      ? []
+      : [{ kind: 'rollup', into: rule.into, fold: rule.fold, dayFiles: old }];
+  }
+
   const entries = await tree.entries(rule.directory);
   const path = (name: string) => join(rule.directory, name);
   const old = (entry: Entry, days: number) =>
@@ -136,7 +189,33 @@ export const actions = async (
   ];
 };
 
-export type Pruned = { readonly removed: number; readonly trimmed: number };
+export type Pruned = {
+  readonly removed: number;
+  readonly trimmed: number;
+  /** Days of detail folded into rollups. */
+  readonly rolled: number;
+};
+
+const linesOf = (text: string | undefined): readonly string[] =>
+  (text ?? '').split('\n').filter((line) => line.trim() !== '');
+
+/**
+ * Folds a rollup's old day files: each day appended to the rollup first,
+ * then its file removed, so a crash between the two counts a day twice
+ * rather than losing it.
+ */
+const rollUp = async (
+  { into, fold, dayFiles }: Extract<Action, { readonly kind: 'rollup' }>,
+  disk: Pick<Disk, 'read' | 'remove' | 'append'>
+): Promise<number> => {
+  for (const { day, path } of dayFiles) {
+    const out = fold(day, linesOf(await disk.read(path)));
+    if (out.length > 0)
+      await disk.append(into, out.map((line) => `${line}\n`).join(''));
+    await disk.remove(path);
+  }
+  return dayFiles.length;
+};
 
 /** Applies every rule. A rule that fails doesn't stop the others. */
 export const prune = async ({
@@ -148,7 +227,7 @@ export const prune = async ({
 }: {
   readonly rules: readonly Rule[];
   readonly tree: Tree;
-  readonly disk: Pick<Disk, 'read' | 'write' | 'remove'>;
+  readonly disk: Pick<Disk, 'read' | 'write' | 'remove' | 'append'>;
   readonly join: (...parts: readonly string[]) => string;
   readonly now: Temporal.Instant;
 }): Promise<Pruned> => {
@@ -161,7 +240,17 @@ export const prune = async ({
   ).flat();
   let removed = 0;
   let cut = 0;
+  let rolled = 0;
+  /** Rollups that failed: the rest still runs, then the prune fails with them. */
+  const unrolled: unknown[] = [];
   for (const action of planned) {
+    if (action.kind === 'rollup') {
+      rolled += await rollUp(action, disk).catch((error: unknown) => {
+        unrolled.push(error);
+        return 0;
+      });
+      continue;
+    }
     if (action.kind === 'remove') {
       await disk.remove(action.path);
       removed += 1;
@@ -174,5 +263,11 @@ export const prune = async ({
     await disk.write(action.path, kept);
     cut += 1;
   }
-  return { removed, trimmed: cut };
+  // Its detail stays for the next prune; the tick logs why (`attempt`).
+  if (unrolled.length > 0)
+    throw new AggregateError(
+      unrolled,
+      `prune: ${unrolled.length} rollup(s) failed after removing ${removed} and trimming ${cut}`
+    );
+  return { removed, trimmed: cut, rolled };
 };

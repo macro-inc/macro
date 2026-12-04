@@ -30,14 +30,10 @@ import { refreshChannelDirectory } from '@queries/channel/directory';
 import { channelKeys } from '@queries/channel/keys';
 import { queryClient } from '@queries/client';
 import {
-  getSoupEntityById,
-  invalidateSoupEntity,
   invalidateSoupQueriesReferencing,
-  optimisticUpdateSoupEntity,
   removeSearchEntities,
-  removeSoupEntities,
-  removeSoupEntitiesFromQueriesReferencing,
 } from '@queries/soup/cache';
+import { refreshCatalogSoupLists } from '@queries/soup/graphql/catalog-refresh';
 import { soupEntityKey } from '@queries/soup/graphql/entity-input';
 import {
   createGraphqlSoupDeletion,
@@ -82,7 +78,9 @@ function invalidateDeletedDssItems(
   if (entities.some((e) => e.type === 'project')) {
     queryClient.invalidateQueries({ queryKey: databasesKeys.list.queryKey });
     queryClient.invalidateQueries({ queryKey: formsKeys.list.queryKey });
-  }
+    refreshCatalogSoupLists('folder-delete');
+  } else if (entities.some((e) => e.type === 'database' || e.type === 'form'))
+    refreshCatalogSoupLists('delete');
   const channelIds = entities.flatMap((e) =>
     e.type === 'channel' ? [e.id] : []
   );
@@ -223,9 +221,6 @@ function removeDssEntityCaches(entities: EntityData[]) {
   );
   return {
     keys,
-    soupSnapshot: removeSoupEntities(ids, (item, id) =>
-      keys.has(soupEntityKey({ type: item.tag, id }) ?? '')
-    ),
     searchSnapshot: removeSearchEntities(ids, (item, id) =>
       keys.has(soupEntityKey({ type: item.type, id }) ?? '')
     ),
@@ -386,16 +381,14 @@ export function createBulkDeleteDssItemsMutation() {
       const partialFailure =
         error instanceof BulkDeleteFailure && error.deletedEntities.length > 0;
       if (partialFailure) {
-        // The legacy transactions hold whole snapshots. Restore failed rows,
-        // then reapply confirmed removals in one reactive batch so successes
-        // never reappear in REST fallback lists or search results.
+        // The search snapshot holds whole pages. Restore failed rows, then
+        // reapply confirmed removals in one reactive batch so successes never
+        // reappear in search results.
         batch(() => {
-          context?.soupSnapshot.rollback();
           context?.searchSnapshot.rollback();
           removeDssEntityCaches(error.deletedEntities);
         });
       } else {
-        context?.soupSnapshot.rollback();
         context?.searchSnapshot.rollback();
       }
       console.error(`Failed to delete dss items`, entities, error);
@@ -604,8 +597,10 @@ async function moveDssEntities(
 }
 
 /**
- * Databases and forms reach Drive through their own lists, not Soup: refile
- * them there at once, answering how to put them back.
+ * Databases and forms have no Soup mutation keys: their moves skip the Soup
+ * queue and its optimistic refile. Refile them in their own lists at once,
+ * answering how to put them back; Drive's Soup lists read the move again
+ * once it settles.
  */
 function refileListedEntities(
   entities: readonly EntityData[],
@@ -656,6 +651,8 @@ function refileListedEntities(
 
 /** Re-read the database and form lists after their entities moved. */
 function invalidateListedEntities(entities: readonly EntityData[]) {
+  if (entities.some((e) => e.type === 'database' || e.type === 'form'))
+    refreshCatalogSoupLists('move');
   if (entities.some((e) => e.type === 'database'))
     fireAndForget(
       queryClient.invalidateQueries({ queryKey: databasesKeys.list.queryKey }),
@@ -669,7 +666,6 @@ function invalidateListedEntities(entities: readonly EntityData[]) {
 }
 
 function invalidateAfterMove(
-  entityIds: string[],
   destinationProjectId: string,
   hasProjects: boolean,
   failed?: boolean
@@ -678,10 +674,6 @@ function invalidateAfterMove(
     toast.failure('Failed to move item');
   }
 
-  // Covers queries already containing the entities (including the source folder's list)
-  for (const id of entityIds) {
-    invalidateSoupEntity(id);
-  }
   // Destination folder's list queries don't contain the entities yet, so match by project id in the key
   invalidateSoupQueriesReferencing([destinationProjectId]);
   queryClient.invalidateQueries({ queryKey: ['entity'] });
@@ -695,35 +687,18 @@ function invalidateAfterMove(
 
 function optimisticFolderMove(
   entities: EntityData[],
-  projectId: string | null,
-  sourceProjectIds: string[]
+  projectId: string | null
 ) {
-  const txns = entities.flatMap((entity) => {
+  // A move is a touch (own-touch.ts).
+  for (const entity of entities) {
     if (
-      entity.type !== 'document' &&
-      entity.type !== 'chat' &&
-      entity.type !== 'email'
+      entity.type === 'document' ||
+      entity.type === 'chat' ||
+      entity.type === 'email'
     )
-      return [];
-    const current = getSoupEntityById(entity.id);
-    return [
-      optimisticUpdateSoupEntity({
-        tag: entity.type === 'email' ? 'emailThread' : entity.type,
-        data: { id: entity.id, projectId },
-        frecency_score: current?.frecency_score ?? 0,
-        touched_at: ownTouchStamp(entity.id),
-      }),
-    ];
-  });
-  if (projectId === null)
-    txns.push(
-      removeSoupEntitiesFromQueriesReferencing(
-        new Set(entities.map((entity) => entity.id)),
-        sourceProjectIds
-      )
-    );
-  txns.push(refileListedEntities(entities, projectId));
-  return txns;
+      ownTouchStamp(entity.id);
+  }
+  return [refileListedEntities(entities, projectId)];
 }
 
 function useDssFolderMove<Variables extends object>(
@@ -753,15 +728,13 @@ function useDssFolderMove<Variables extends object>(
           ? [
               ...new Set(
                 entities.flatMap((entity) => {
-                  const source =
-                    getEntityProjectId(entity) ||
-                    getSoupEntityProjectId(entity.id);
+                  const source = getEntityProjectId(entity);
                   return source ? [source] : [];
                 })
               ),
             ]
           : [];
-      const txns = optimisticFolderMove(entities, projectId, sourceProjectIds);
+      const txns = optimisticFolderMove(entities, projectId);
       return { txns, sourceProjectIds };
     },
     onSettled: (data, error, variables, context) => {
@@ -773,26 +746,20 @@ function useDssFolderMove<Variables extends object>(
         if (failed) {
           batch(() => {
             // A successful sibling is already committed (or durably queued).
-            // Restore the original legacy snapshots, then apply those rows again.
+            // Restore the original snapshots, then apply those rows again.
             context?.txns.toReversed().forEach((txn) => txn.rollback());
             if (action.moved.length)
-              optimisticFolderMove(
-                action.moved,
-                projectId,
-                context?.sourceProjectIds ?? []
-              );
+              optimisticFolderMove(action.moved, projectId);
           });
           action.span.error(error);
           console.error('Failed to move DSS items', error);
         }
         action.span.run(() => {
           invalidateListedEntities(entities);
-          const ids = entities.map(({ id }) => id);
           const hasProjects = entities.some(({ type }) => type === 'project');
           if (projectId !== null)
-            return invalidateAfterMove(ids, projectId, hasProjects, failed);
+            return invalidateAfterMove(projectId, hasProjects, failed);
           if (failed) toast.failure('Failed to remove items from folder');
-          for (const id of ids) invalidateSoupEntity(id);
           invalidateSoupQueriesReferencing(context?.sourceProjectIds ?? []);
           queryClient.invalidateQueries({ queryKey: ['entity'] });
           if (hasProjects)
@@ -819,10 +786,15 @@ export function createMoveToProjectDssEntityMutation() {
 }
 
 export function createBulkRemoveFromProjectDssEntityMutation() {
-  return useDssFolderMove(({ entities }: { entities: EntityData[] }) => ({
-    entities,
-    projectId: null,
-  }));
+  return useDssFolderMove(
+    ({
+      entities,
+      parentSpan,
+    }: {
+      entities: EntityData[];
+      parentSpan?: TraceContext;
+    }) => ({ entities, projectId: null, parentSpan })
+  );
 }
 
 export function createBulkMoveToProjectDssEntityMutation() {
@@ -837,15 +809,6 @@ export function createBulkMoveToProjectDssEntityMutation() {
       parentSpan?: TraceContext;
     }) => ({ entities, projectId: project.id, parentSpan })
   );
-}
-
-/** Source project of a soup-cached entity ('project' items nest it as parentId). */
-function getSoupEntityProjectId(entityId: string): string | undefined {
-  const cached = getSoupEntityById(entityId);
-  if (!cached) return undefined;
-  if (cached.tag === 'project') return cached.data.parentId ?? undefined;
-  if ('projectId' in cached.data) return cached.data.projectId ?? undefined;
-  return undefined;
 }
 
 type DssCopyVariables = {
@@ -935,8 +898,9 @@ export function createBulkCopyDssEntityMutation() {
         startDssAction('drive.copy_items', variables.entities)
       );
       // No optimistic row: the IDs are assigned by the server.
-      await queryClient.cancelQueries({ queryKey: soupKeys.items._def });
-      await queryClient.cancelQueries({ queryKey: soupKeys.astItems._def });
+      await queryClient.cancelQueries({
+        queryKey: soupKeys.recentlyViewed._def,
+      });
     },
 
     onSettled: (_data, error, variables) => {
@@ -947,8 +911,9 @@ export function createBulkCopyDssEntityMutation() {
           action.span.error(error);
           console.error('Failed bulk copy', error);
         }
-        queryClient.invalidateQueries({ queryKey: soupKeys.items._def });
-        queryClient.invalidateQueries({ queryKey: soupKeys.astItems._def });
+        queryClient.invalidateQueries({
+          queryKey: soupKeys.recentlyViewed._def,
+        });
         queryClient.invalidateQueries({ queryKey: ['entity'] });
       } finally {
         admissions.delete(variables);

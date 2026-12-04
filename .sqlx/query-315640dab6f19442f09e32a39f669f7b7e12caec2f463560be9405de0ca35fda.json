@@ -1,0 +1,17 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n            DELETE FROM task_date_firings\n            WHERE task_id = $1\n              AND date_kind = $2\n              AND minutes_before = $3\n              AND claim_token = $4\n            ",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Text",
+        "Int4",
+        "Uuid"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "315640dab6f19442f09e32a39f669f7b7e12caec2f463560be9405de0ca35fda"
+}

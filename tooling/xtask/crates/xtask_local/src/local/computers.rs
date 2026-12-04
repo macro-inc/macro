@@ -189,7 +189,7 @@ impl Computers {
             }
             return Ok(());
         }
-        // The images build beside cargo, in their own quiet lane: two lanes
+        // The images build beside the rest of the bring-up, in their own quiet lane: two lanes
         // can't share the spinner. One `nix build` for both: they share the
         // evaluation and the guest packages, which two builds would each wait
         // for.

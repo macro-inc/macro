@@ -53,3 +53,36 @@ impl ClaimTurns {
         }
     }
 }
+
+/// How long after its import run starts a mailbox's import messages are read
+/// ahead of every older import's. Import messages are otherwise read in the
+/// order they came due, so a new mailbox's first page waited behind every
+/// page queued before it, about an hour with dozens of imports running.
+/// Within the window the new import reads as fast as its own request gate
+/// allows, its newest mail first while the live pass is on; past it, the
+/// import joins the line, so imports that keep starting can't hold older
+/// ones back for longer than the window.
+pub const NEW_IMPORT_FIRST_SECONDS: f64 = 15.0 * 60.0;
+
+/// Which line a message read was claimed from.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum MessageClaim {
+    /// New mail, ahead of every import.
+    Live,
+    /// The longest-due message of an import that started within
+    /// `NEW_IMPORT_FIRST_SECONDS`.
+    NewImport,
+    /// The longest-due import message of a mailbox with a free import slot.
+    Import,
+}
+
+impl MessageClaim {
+    /// The reconcile span's `outlook.claim`.
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Live => "live",
+            Self::NewImport => "new_import",
+            Self::Import => "import",
+        }
+    }
+}

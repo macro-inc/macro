@@ -6,10 +6,6 @@ import { match, P } from 'ts-pattern';
 import { insertIntoMissingSoupFeeds } from '../soup/graphql/feed-inserts';
 import {
   bumpSoupEntityNotifiedAt,
-  hasSoupEntity,
-  optimisticUpdateSoupItemUpdatedAt,
-  refetchSoupEntity,
-  restoreSoupEntityToDoneFilteredQueries,
   type SoupEntityTag,
 } from '../soup/normalized-cache';
 
@@ -50,25 +46,10 @@ function notificationEntityTypeToSoupTag(
     .exhaustive(() => null);
 }
 
-/** Keep REST-backed Home rows live even when notifications use GraphQL. */
+/** Keep the notified_at Soup lists live as notifications arrive. */
 export function updateSoupForNotification(notification: UnifiedNotification) {
   const soupTag = notificationEntityTypeToSoupTag(notification.entity_type);
   if (!soupTag) return;
-
-  if (hasSoupEntity(notification.entity_id)) {
-    if (notification.created_at) {
-      optimisticUpdateSoupItemUpdatedAt(
-        notification.entity_id,
-        soupTag,
-        notification.created_at
-      );
-    }
-  } else {
-    fireAndForget(
-      refetchSoupEntity(notification.entity_id, soupTag, { notified: true }),
-      'notification-soup'
-    );
-  }
 
   // Mentions, replies, and reactions belong to the thread's Home row.
   // The floor also protects against older pages that are already in flight.
@@ -95,20 +76,6 @@ export function updateSoupForNotification(notification: UnifiedNotification) {
         }
       ),
       'notification-soup'
-    );
-  }
-  if (threadRootId && !hasSoupEntity(threadRootId)) {
-    fireAndForget(
-      refetchSoupEntity(threadRootId, 'channelThread', { notified: true }),
-      'notification-soup'
-    );
-  }
-
-  // A field merge cannot restore a cached row removed by a done filter.
-  if (notification.state !== 'done') {
-    restoreSoupEntityToDoneFilteredQueries(
-      threadRootId ?? notification.entity_id,
-      notification.state
     );
   }
 }

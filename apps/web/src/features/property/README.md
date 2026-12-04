@@ -7,6 +7,12 @@ Mirrors `src/features/entity`: small extractors (`Property.Icon`, `Property.Text
 in any layout, replacing the duplicated `PropertyValue` / `CondensedPropertyValue`
 / `InlinePropertyValue` / `ListPropertyValue` trees.
 
+`Property` is a module namespace (`property.ts` re-exports
+`property-components.ts`), not an object literal: the editors import code that
+imports `property.ts` back, and an object built there would read an editor
+before its module has run whenever a page loads `@property` first. Add new
+members to `property-components.ts`.
+
 Debug page: `/props-debug` (LOCAL_ONLY).
 
 `Property.Root` shows a pick from the moment an editor saves it until the save
@@ -103,8 +109,8 @@ title-row tags retain their compact height.
 ## Property editor
 
 `PropertyEditorModal` is the editor that list rows and a multi-row selection,
-CRM stage, owner and revenue actions, an open item's commands, inline title
-pills and the side panel's **Add property** open; the task composer renders its
+an open item's commands, inline title pills and the side panel's **Add
+property** open; the task composer renders its
 `PropertyEditorDialog` directly. The dialog has no title row for the items it
 edits. When the modal saves a value for the selected items, a toast names only
 the property (`entityActions.toastPropertySet`: "Companies set", or "Companies
@@ -113,8 +119,8 @@ writes to its draft without one.
 
 When every selected item has one entity type, the modal's property list asks
 the properties service for that type (`for_entity_type`), so it offers only
-what those items can take: Stage, Owner and Revenue only on companies, and
-Parent Task, Subtasks and Time logged only on tasks. A mixed selection lists
+what those items can take: Parent Task, Subtasks and Time logged only on
+tasks. A mixed selection lists
 every definition. The create dialog uses the same type. The Properties panel
 reads the same list for its entity, so the picker opens with it loaded.
 
@@ -233,8 +239,8 @@ absent from contacts. They stay searchable for re-adding while the record remain
 mounted, even after the picker closes. Unrelated non-team contacts stay excluded.
 
 This applies to task/project composers, property pills, side panels, bulk
-editors, and touch picker sheets. References remain `USER` values. Company owner
-stays strictly team-only, and custom people properties keep their existing pool.
+editors, and touch picker sheets. References remain `USER` values. Custom
+people properties keep their existing pool.
 `src/lib/queries/team/members.ts` owns the shared non-suspending roster hook.
 The property-aware wrapper in `editors/popover/EntityEditor.tsx` owns roster
 scope, outsider retention, and roster-status UI. Keep that policy out of
@@ -252,6 +258,17 @@ must cancel composition without dismissing the popover.
 Its list is uncapped for kinds without an explicit pool (every channel, say), so
 it virtualizes and mounts only the rows in view (`PropertyEntityRow`). Browser
 tests reach a row further down with `browser-test/entity-list.ts`.
+
+A picker given `config.creation` (`EntityCreation` in `editors/selectors/types.ts`)
+ends with a create row below its scroller (`EntityCreationRow`), last in keyboard
+order: the creation's own label with nothing typed, which closes the picker and
+opens a composer, and its named label for a typed name no listed entity has,
+offered only once that search has answered. A named create keeps the picker open
+until it resolves, then selects the entity like a listed one. `EntityEditor`
+supplies one only for the system Project property, from
+`features/projects/project-property-creation.ts`; the composer dialog belongs to
+the editor's owner, which outlives each opening, and its project saves through
+`Property.Root`.
 
 ## References kept across updates
 
@@ -344,14 +361,14 @@ Inline Tags property rows retain their compact treatment.
 `EntityPropertiesSection` lists `defaultProperties` placeholders (`pending:`
 ids) for definitions the item doesn't carry yet; a fetched row of the same
 definition replaces its placeholder, and the first save upserts the real row.
-A task's panel (`block-md/component/sidepanel/task-default-properties.ts`)
+A task's panel (`block-md/component/sidepanel/markdown-panel-rows.ts`)
 passes Project, Start Date with start dates on, and Companies and Contacts
 for people who can use CRM (`useCanUseCrm`, the gate of the task composer's
 Customer / Contact pill); a project's panel (`projects/views/shared/project-workspace-layout.tsx`)
 adds the same Companies and Contacts rows (`crm/crm-record-properties.ts`). For
-everyone else both panels pass the two definitions as
-`hidePropertyDefinitionIds`, which drops fetched rows too, so a value set by
-someone who can use CRM never shows as an unknown record. A placeholder offers
+everyone else the task, project, plain document and file panels pass the two
+definitions as `hidePropertyDefinitionIds`, which drops fetched rows too, so a
+value set by someone who can use CRM never shows as an unknown record. A placeholder offers
 no remove action until it holds a value; removing the set row brings the
 placeholder back, and a default row whose last value was removed is that
 placeholder again, with nothing to remove on desktop or touch. A Companies or

@@ -55,7 +55,9 @@ prodMonitor('redis-memory', {
   runbook: 'docs/runbooks/redis.md#memory',
 });
 
-// Datadog only: Grafana alerting has no forecast function.
+// No hand-written Grafana copy. Its shadow rule (`datadog/redis.nix` in the
+// Grafana provisioning) fits a line to the last week in place of Datadog's
+// forecast.
 prodMonitor('redis-memory-forecast', {
   title: 'Redis memory forecast to fill within three days',
   service: 'elasticache',

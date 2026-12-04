@@ -9,10 +9,12 @@ import {
   peopleNamedBy,
 } from '@app/components/view-shell/trailing-name';
 import { namesMailView } from '@app/features/email-view/search/email-search-operators';
+import { memberAddressMatch } from '@core/util/member-address-match';
 import { match } from 'ts-pattern';
 import {
   readSearchOperators,
   SEARCH_OPERATOR_CALL_STATUSES,
+  SEARCH_OPERATOR_FILE_TYPES,
   SEARCH_OPERATOR_NAMES,
   SEARCH_OPERATOR_PRIORITIES,
   SEARCH_OPERATOR_TASK_STATUSES,
@@ -20,7 +22,9 @@ import {
   type SearchOperatorName,
   type SearchOperatorScope,
   type SearchOperatorType,
-  splitSearchTerms,
+  searchOperatorTypeNamed,
+  searchOperatorTypeNames,
+  splitOperatorTerms,
 } from './search-operators';
 
 /**
@@ -51,6 +55,9 @@ export type SearchOperatorChannel = {
    * other members, or its team), given only when one shares its name.
    */
   detail?: string;
+  /** The addresses of its members other than the viewer, which `in:#`
+   * finds it by too; given only for a channel the viewer is in. */
+  memberAddresses?: readonly string[];
 };
 
 /** What the field can offer as values, from data the app already holds. */
@@ -59,7 +66,12 @@ export type SearchOperatorValues = {
   people: readonly SearchOperatorPerson[];
   tags: readonly string[];
   inboxes: readonly string[];
+  /** The addresses of the inboxes the person owns, which `from:me` reads:
+   * an inbox someone shared with them is that person's mail. */
+  ownInboxes: readonly string[];
   channels: readonly SearchOperatorChannel[];
+  /** The caller's mail labels' names, where a search's fix can offer one. */
+  labels?: readonly string[];
 };
 
 export type SearchOperatorCompletion =
@@ -133,6 +145,21 @@ export function searchNameBeingTyped(text: string): string | undefined {
 const PERSON_OPERATORS = ['assignee', 'author', 'from'] as const;
 
 /**
+ * `token` without the minus before a person operator (`-from:an`), which
+ * leaves out the people it names, and the minus itself: rows write it back.
+ */
+function personMinus(token: string): { minus: '' | '-'; token: string } {
+  const colon = token.indexOf(':');
+  const minus =
+    token.startsWith('-') &&
+    !token.startsWith('--') &&
+    PERSON_OPERATORS.some(
+      (name) => name === token.slice(1, colon).toLowerCase()
+    );
+  return minus ? { minus: '-', token: token.slice(1) } : { minus: '', token };
+}
+
+/**
  * An `assignee:`, `author:` or `from:` whose value goes on past a space, as a
  * full name does (`assignee:Pine Martin`): its own value, which people are
  * looked up by, the name words typed after it, and the text from the
@@ -141,6 +168,7 @@ const PERSON_OPERATORS = ['assignee', 'author', 'from'] as const;
 export function searchPersonValueContinued(text: string):
   | {
       name: (typeof PERSON_OPERATORS)[number];
+      minus: '' | '-';
       value: string;
       words: string[];
       typed: string;
@@ -151,9 +179,11 @@ export function searchPersonValueContinued(text: string):
   const before = text
     .slice(0, text.length - nameTextAtEnd(text, words.length).length)
     .trimEnd();
-  const operator = searchTokenAtEnd(before);
-  const colon = operator?.indexOf(':') ?? -1;
-  if (!operator || colon < 0) return undefined;
+  const token = searchTokenAtEnd(before);
+  if (!token) return undefined;
+  const { minus, token: operator } = personMinus(token);
+  const colon = operator.indexOf(':');
+  if (colon < 0) return undefined;
   const name = PERSON_OPERATORS.find(
     (candidate) => candidate === operator.slice(0, colon).toLowerCase()
   );
@@ -164,27 +194,33 @@ export function searchPersonValueContinued(text: string):
   }
   return {
     name,
+    minus,
     value,
     words,
-    typed: text.slice(before.length - operator.length),
+    typed: text.slice(before.length - token.length),
   };
 }
 
 /** `value` as a token's value: quoted when it holds whitespace. */
-const asValue = (value: string) => (/\s/.test(value) ? `"${value}"` : value);
+export const asSearchValue = (value: string) =>
+  /\s/.test(value) ? `"${value}"` : value;
 
 const startsWith = (candidate: string, typed: string) =>
   candidate.toLowerCase().startsWith(typed.toLowerCase());
 
-/** The operator being typed at the end of the field, if one is. */
+/**
+ * The operator being typed at the end of the field, if one is, with the
+ * minus before a person operator that leaves out who it names.
+ */
 export function searchOperatorBeingTyped(
   text: string
 ):
-  | { name: SearchOperatorName; value: string }
+  | { name: SearchOperatorName; value: string; minus: '' | '-' }
   | { prefix: string }
   | undefined {
-  const token = searchTokenAtEnd(text);
-  if (!token) return undefined;
+  const typed = searchTokenAtEnd(text);
+  if (!typed) return undefined;
+  const { minus, token } = personMinus(typed);
   const colon = token.indexOf(':');
   if (colon < 0) {
     return token.length >= MIN_NAME_PREFIX ? { prefix: token } : undefined;
@@ -197,8 +233,18 @@ export function searchOperatorBeingTyped(
     value: [...token.slice(colon + 1)]
       .filter((char) => !isPhraseQuote(char))
       .join(''),
+    minus,
   };
 }
+
+const valueRow = (
+  name: SearchOperatorName,
+  value: string
+): SearchOperatorCompletion => ({
+  kind: 'value',
+  text: value,
+  insert: `${name}:${value}`,
+});
 
 const listed = (
   name: SearchOperatorName,
@@ -207,30 +253,106 @@ const listed = (
 ): SearchOperatorCompletion[] =>
   values
     .filter((value) => startsWith(value, typed))
-    .map((value) => ({
-      kind: 'value',
-      text: value,
-      insert: `${name}:${value}`,
-    }));
+    .map((value) => valueRow(name, value));
+
+/**
+ * The kinds a `type:` value can still name, each by its first name the value
+ * starts: its own (`type:ca` offers `call` and `calendar`), or another it
+ * takes (`type:mee` offers `meeting`), so the row writes the word being
+ * typed and one typed whole needs no row.
+ */
+const typeRows = (typed: string): SearchOperatorCompletion[] =>
+  SEARCH_OPERATOR_TYPES.flatMap((type) => {
+    const name = searchOperatorTypeNames(type).find((candidate) =>
+      startsWith(candidate, typed)
+    );
+    return name ? [valueRow('type', name)] : [];
+  });
+
+/** The text before the token being typed. */
+function textBeforeToken(text: string): string {
+  const token = searchTokenAtEnd(text) ?? '';
+  return text.slice(0, text.length - token.length);
+}
+
+/** The `type:` operators written before the token being typed. */
+function typeGroupsBefore(text: string) {
+  return readSearchOperators(
+    splitOperatorTerms(textBeforeToken(text))
+  ).groups.filter((group) => group.name === 'type');
+}
+
+/** An operator term as `name:value`, its value unquoted, in any case. */
+function operatorTerm(term: string): string | undefined {
+  const colon = term.indexOf(':');
+  if (colon <= 0) return undefined;
+  return `${term.slice(0, colon)}:${nameAsTyped(term.slice(colon + 1))}`.toLowerCase();
+}
+
+/**
+ * The operators written before the token being typed, each as
+ * `operatorTerm` reads it. These are the terms as written, so a sender Mail
+ * reads in a search of email alone counts too.
+ */
+function operatorTermsBefore(text: string): ReadonlySet<string> {
+  return new Set(
+    splitOperatorTerms(textBeforeToken(text)).flatMap((term) => {
+      const read = operatorTerm(term);
+      return read ? [read] : [];
+    })
+  );
+}
+
+/**
+ * Whether the text already has the operator a person or tag row writes.
+ * `from:me` is mail from any of the inboxes the person owns, so as a sender
+ * it and those addresses name the same person.
+ */
+function alreadyWritten(
+  insert: string,
+  written: ReadonlySet<string>,
+  ownInboxes: readonly string[]
+): boolean {
+  const term = operatorTerm(insert);
+  if (!term) return false;
+  if (written.has(term)) return true;
+  if (!term.startsWith('from:')) return false;
+  const own = ownInboxes.map((inbox) => `from:${inbox.toLowerCase()}`);
+  if (term === 'from:me') return own.some((address) => written.has(address));
+  return own.includes(term) && written.has('from:me');
+}
+
+/**
+ * The kinds and file types the `type:` operators before the token being
+ * typed name, each by any name it takes (`type:meeting` names the calendar).
+ */
+function typesNamed(text: string): ReadonlySet<string> {
+  return new Set(
+    typeGroupsBefore(text).flatMap((group) =>
+      group.values.flatMap((value): string[] => {
+        if (value.kind === 'type') return [value.type];
+        return value.kind === 'file-type' ? [value.fileType] : [];
+      })
+    )
+  );
+}
 
 /**
  * The kinds the `type:` operators before the token being typed narrow the
- * search to, or undefined when they name none. Each `type:` must hold, so
- * the kinds are those every one names.
+ * search to, or undefined when they name none: an item has one type, so
+ * repeated ones are alternatives, read as one group, and a file type is a
+ * document's.
  */
 function kindsNamed(text: string): ReadonlySet<SearchOperatorType> | undefined {
-  const token = searchTokenAtEnd(text) ?? '';
-  const before = text.slice(0, text.length - token.length);
-  const named = readSearchOperators(splitSearchTerms(before))
-    .groups.filter((group) => group.name === 'type')
-    .map(
-      (group) =>
-        new Set(
-          group.values.flatMap((value) =>
-            value.kind === 'type' ? [value.type] : []
-          )
-        )
-    );
+  const named = typeGroupsBefore(text).map(
+    (group) =>
+      new Set(
+        group.values.flatMap((value): SearchOperatorType[] => {
+          if (value.kind === 'type') return [value.type];
+          return value.kind === 'file-type' ? ['doc'] : [];
+        })
+      )
+  );
   if (named.length === 0) return undefined;
   return named.reduce(
     (kinds, next) => new Set([...kinds].filter((kind) => next.has(kind)))
@@ -253,7 +375,7 @@ function offeredRows(
       return people.map((person) => ({
         kind: 'person',
         person,
-        insert: `${continued.name}:${person.email}`,
+        insert: `${continued.minus}${continued.name}:${person.email}`,
         replaces: continued.typed,
       }));
     }
@@ -298,7 +420,7 @@ function offeredRows(
         ),
       ];
     }
-    const { name, value } = typing;
+    const { name, value, minus } = typing;
     // Statuses and priorities apply to some kinds only: those the search is
     // narrowed to by `type:`, or all of them.
     const kinds = kindsNamed(text);
@@ -314,7 +436,7 @@ function offeredRows(
                   {
                     kind: 'person' as const,
                     person: 'me' as const,
-                    insert: `${name}:me`,
+                    insert: `${minus}${name}:me`,
                   },
                 ]
               : []),
@@ -322,12 +444,15 @@ function offeredRows(
               (person): SearchOperatorCompletion => ({
                 kind: 'person',
                 person,
-                insert: `${name}:${person.email}`,
+                insert: `${minus}${name}:${person.email}`,
               })
             ),
           ];
     return match(name)
-      .with('type', () => listed(name, SEARCH_OPERATOR_TYPES, value))
+      .with('type', () => [
+        ...typeRows(value),
+        ...listed(name, SEARCH_OPERATOR_FILE_TYPES, value),
+      ])
       .with('status', () =>
         listed(
           name,
@@ -353,7 +478,7 @@ function offeredRows(
             (tag): SearchOperatorCompletion => ({
               kind: 'tag',
               text: tag,
-              insert: `tag:${asValue(nameAsTyped(tag))}`,
+              insert: `tag:${asSearchValue(nameAsTyped(tag))}`,
             })
           )
       )
@@ -375,24 +500,35 @@ function offeredRows(
         const hashed = value.startsWith('#');
         const typedName = hashed ? value.slice(1) : value;
         const whole = (channel: string) =>
-          asValue(nameAsTyped(channel)).toLowerCase() ===
+          asSearchValue(nameAsTyped(channel)).toLowerCase() ===
           typedName.toLowerCase();
-        return values.channels
+        const named = values.channels
           .filter((channel) => startsWith(nameAsTyped(channel.name), typedName))
           .filter(
             (channel) =>
               hashed ||
               !whole(channel.name) ||
               namesMailView(typedName.toLowerCase())
-          )
-          .map(
-            (channel): SearchOperatorCompletion => ({
-              kind: 'channel',
-              text: channel.name,
-              insert: `in:#${asValue(nameAsTyped(channel.name))}`,
-              channel,
-            })
           );
+        // A value holding `@` also names the channels of the member whose
+        // address holds it, as a name search finds them.
+        const byAddress = values.channels.filter(
+          (channel) =>
+            !named.includes(channel) &&
+            memberAddressMatch(
+              channel.name,
+              channel.memberAddresses ?? [],
+              typedName
+            ) !== undefined
+        );
+        return [...named, ...byAddress].map(
+          (channel): SearchOperatorCompletion => ({
+            kind: 'channel',
+            text: channel.name,
+            insert: `in:#${asSearchValue(nameAsTyped(channel.name))}`,
+            channel,
+          })
+        );
       })
       .exhaustive();
   })();
@@ -418,7 +554,7 @@ export function searchOperatorTypedWhole(
     name &&
     (namesMailView(name) ||
       values.channels.some(
-        (channel) => unquoted(asValue(nameAsTyped(channel.name))) === name
+        (channel) => unquoted(asSearchValue(nameAsTyped(channel.name))) === name
       ))
   ) {
     return true;
@@ -452,5 +588,23 @@ export function searchOperatorCompletions(
   const whole = (row: SearchOperatorCompletion) =>
     row.insert.toLowerCase() === token.toLowerCase() &&
     !(bindsChannels && row.kind === 'channel' && row.channel.detail);
-  return rows.filter((row) => !whole(row) && offered(row)).slice(0, MAX_ROWS);
+  // A value the search already names adds nothing as another of its
+  // operator: a kind or file type by any of its names, a person or a tag.
+  const types = typesNamed(text);
+  const written = operatorTermsBefore(text);
+  const repeated = (row: SearchOperatorCompletion) =>
+    match(row)
+      .with(
+        { kind: 'value' },
+        ({ insert, text: value }) =>
+          insert.toLowerCase().startsWith('type:') &&
+          types.has(searchOperatorTypeNamed(value) ?? value)
+      )
+      .with({ kind: 'person' }, { kind: 'named' }, { kind: 'tag' }, (picked) =>
+        alreadyWritten(picked.insert, written, values.ownInboxes)
+      )
+      .otherwise(() => false);
+  return rows
+    .filter((row) => !whole(row) && !repeated(row) && offered(row))
+    .slice(0, MAX_ROWS);
 }

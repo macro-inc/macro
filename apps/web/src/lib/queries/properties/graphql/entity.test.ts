@@ -1,3 +1,4 @@
+import { enableWholeDayDates } from '@core/constant/featureFlags';
 import { fireAndForget } from '@core/util/fireAndForget';
 import { cacheSessionExchange } from '@graphql-cache/exchange/session-exchange';
 import type { CacheHost } from '@graphql-cache/host/types';
@@ -26,7 +27,7 @@ import {
   onTestFinished,
   vi,
 } from 'vitest';
-import { filter, makeSubject, mergeMap, pipe } from 'wonka';
+import { filter, fromValue, makeSubject, mergeMap, pipe } from 'wonka';
 
 const graphqlClientState = vi.hoisted(() => ({
   current: undefined as Client | undefined,
@@ -40,6 +41,8 @@ vi.mock('@service-storage/graphql-soup', () => ({
     return graphqlClientState.current;
   },
   getGraphqlCacheHost: () => graphqlClientState.host,
+}));
+vi.mock('@queries/soup/graphql/record-fields', () => ({
   mapGraphqlProperties: mapGraphqlPropertiesMock,
 }));
 
@@ -312,6 +315,77 @@ describe('GraphQL entity property mutations', () => {
       },
       {}
     );
+  });
+
+  it('sends a whole-day date as its UTC day with the writer zone only while whole days are on', async () => {
+    const systemTimeZone = process.env.TZ;
+    const flagOverride = enableWholeDayDates.override;
+    process.env.TZ = 'America/Los_Angeles';
+    const sent: { value: unknown; timeZone?: string }[] = [];
+    const exchange: Exchange = () => (operations) =>
+      pipe(
+        operations,
+        filter((operation) => operation.kind === 'mutation'),
+        mergeMap((operation) => {
+          const input = operation.variables?.input;
+          sent.push({ value: input?.value, timeZone: input?.timeZone });
+          return fromValue<OperationResult>({
+            operation,
+            data: { setEntityProperty: { id: 'assignment-1' } },
+            stale: false,
+            hasNext: false,
+          });
+        })
+      );
+    graphqlClientState.current = createClient({
+      url: 'http://test.invalid/graphql',
+      exchanges: [exchange],
+    });
+    let save!: ReturnType<typeof createGraphqlBulkSaveEntityPropertiesMutation>;
+    createRoot((rootDispose) => {
+      dispose = rootDispose;
+      save = createGraphqlBulkSaveEntityPropertiesMutation();
+    });
+    const saveDueDate = (value: Date) =>
+      save.mutateAsync({
+        properties: [
+          {
+            entityType: 'DOCUMENT',
+            entityId: 'task-1',
+            property: {
+              id: 'due-date',
+              displayName: 'Due date',
+              valueType: 'DATE',
+              isMultiSelect: false,
+              isMetadata: false,
+              isSystem: true,
+              owner: { scope: 'user', user_id: 'macro|viewer@example.com' },
+              createdAt: new Date(0),
+              updatedAt: new Date(0),
+            },
+            apiValues: { valueType: 'DATE', value },
+          },
+        ],
+      });
+
+    try {
+      const endOfDecember5 = new Date(2026, 11, 5, 23, 59, 59, 999);
+      enableWholeDayDates.override = false;
+      await saveDueDate(endOfDecember5);
+      enableWholeDayDates.override = true;
+      await saveDueDate(endOfDecember5);
+
+      expect(sent).toEqual([
+        { value: { date: '2026-12-06T07:59:59.999Z' } },
+        {
+          value: { date: '2026-12-05T00:00:00.000Z' },
+          timeZone: 'America/Los_Angeles',
+        },
+      ]);
+    } finally {
+      process.env.TZ = systemTimeZone;
+      enableWholeDayDates.override = flagOverride;
+    }
   });
 
   it('holds a save of a property until an add of it has been answered', async () => {
@@ -1530,4 +1604,20 @@ describe('createGraphqlEntityPropertiesQuery', () => {
 
     expect(requests).toHaveLength(0);
   });
+});
+
+it('sends a date with its time of day as dateWithTime and a whole day as date', () => {
+  expect(
+    toGraphqlSetPropertyValue({
+      type: 'date',
+      value: '2026-11-26T19:00:00.000Z',
+      has_time: true,
+    })
+  ).toEqual({ dateWithTime: '2026-11-26T19:00:00.000Z' });
+  expect(
+    toGraphqlSetPropertyValue({
+      type: 'date',
+      value: '2026-11-26T05:00:00.000Z',
+    })
+  ).toEqual({ date: '2026-11-26T05:00:00.000Z' });
 });

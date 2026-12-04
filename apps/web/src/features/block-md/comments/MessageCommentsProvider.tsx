@@ -20,6 +20,12 @@ import {
 } from '@core/component/LexicalMarkdown/plugins/comments/commentPlugin';
 import { useParamNavigationCount } from '@core/component/ParamsProvider';
 import { useUserId } from '@core/context/user';
+import { createLinkTakeover } from '@core/messages/follow-message-link';
+import {
+  holdLinkedElement,
+  jumpToLinkedElement,
+} from '@core/messages/scroll-to-rendered-target';
+import { isTouchDevice } from '@core/mobile/isTouchDevice';
 import { onElementConnect } from '@core/util/onElementConnect';
 import type { LoroManager } from '@macro-inc/collaboration/collab/manager';
 import type { CommentNode } from '@macro-inc/lexical-core';
@@ -39,7 +45,6 @@ import {
 } from 'lexical';
 import {
   type Accessor,
-  createComputed,
   createEffect,
   createMemo,
   on,
@@ -50,6 +55,7 @@ import {
 } from 'solid-js';
 import { createStore, reconcile } from 'solid-js/store';
 import { useMarkdownDocument } from '../context/markdown-document-context';
+import { THREAD_DRAWER_HEIGHT } from './commentLayout';
 import { useDeleteNewComments } from './commentOperations';
 import type { Mark, ThreadStore } from './commentType';
 import { createLocalCommentDraft } from './LocalCommentDraft';
@@ -520,24 +526,23 @@ export const MessageCommentsProvider: VoidComponent<{
   // change without a navigation is the URL `comment_id` showing through after a
   // navigation that cleared it, and is not a request to go there.
   const commentNavigationCount = useParamNavigationCount(URL_PARAMS.commentId);
-  let navigation = 0;
-  let handledNavigation: number | undefined;
-  createComputed(
+  const navigation = createMemo(
     on(
       [() => props.activeComment?.(), commentNavigationCount],
-      ([comment, count], previous) => {
+      ([comment, count], previous, current: number = 0) => {
         const [previousComment, previousCount] = previous ?? [];
-        if (
-          count !== previousCount ||
+        return count !== previousCount ||
           (count === 0 && comment !== previousComment)
-        )
-          navigation += 1;
+          ? current + 1
+          : current;
       }
     )
   );
+  let handledNavigation: number | undefined;
+  const takenOver = createLinkTakeover(() => String(navigation()));
   createEffect(() => {
     const rawComment = props.activeComment?.() ?? undefined;
-    if (!rawComment || navigation === handledNavigation) return;
+    if (!rawComment || untrack(navigation) === handledNavigation) return;
 
     // The following reads resolve asynchronously; the effect re-runs and
     // completes the navigation once they are ready, then latches.
@@ -560,7 +565,7 @@ export const MessageCommentsProvider: VoidComponent<{
       // Resolved as unanchored (a Discussion root): nothing to open in the margin.
       activeCommentThreadSignal.set(null);
       setHighlightedId(null);
-      handledNavigation = navigation;
+      handledNavigation = untrack(navigation);
       return;
     }
 
@@ -573,9 +578,18 @@ export const MessageCommentsProvider: VoidComponent<{
     );
     if (!firstEl) return;
     onElementConnect(firstEl, () => {
-      handledNavigation = navigation;
+      handledNavigation = untrack(navigation);
       setHighlightedId(commentId);
-      firstEl.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      // A reader who scrolled, typed or pressed since the link opened keeps
+      // their place; the comment is still highlighted and its thread opens.
+      if (!takenOver(String(handledNavigation))) {
+        // On touch the thread opens in a drawer over the window's bottom.
+        jumpToLinkedElement(
+          firstEl,
+          isTouchDevice() ? THREAD_DRAWER_HEIGHT / 100 : 0
+        );
+        holdLinkedElement(firstEl);
+      }
       activeCommentThreadSignal.set(comment.threadId);
     });
   });

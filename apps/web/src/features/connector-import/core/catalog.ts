@@ -1,5 +1,8 @@
 import {
+  enableAsanaImport,
+  enableAttioImport,
   enableClickupImport,
+  enableGoogleDriveImport,
   type RemoteFlag,
 } from '@core/constant/featureFlags';
 import IconAirtable from '@icon/import/airtable.svg';
@@ -20,6 +23,7 @@ import IconTrello from '@icon/import/trello.svg';
 import IconGithub from '@icon/mcp-github.svg';
 import IconLinear from '@icon/mcp-linear.svg';
 import IconSlack from '@icon/slack-color.svg';
+import IconAddressBook from '@icon/system/regular/address-book.svg';
 import type {
   ImportCategory,
   ImportCategoryConfig,
@@ -54,6 +58,8 @@ export const IMPORT_CATEGORIES: Record<ImportCategory, ImportCategoryConfig> = {
         name: 'Google Drive',
         detail: 'Docs, PDFs, and files',
         icon: IconGoogleDrive as ImportIcon,
+        ledger: 'google_drive',
+        ledgerFlag: enableGoogleDriveImport,
       },
       {
         appSlug: 'dropbox',
@@ -111,6 +117,8 @@ export const IMPORT_CATEGORIES: Record<ImportCategory, ImportCategoryConfig> = {
         name: 'Asana',
         detail: 'Tasks',
         icon: IconAsana as ImportIcon,
+        ledger: 'asana',
+        ledgerFlag: enableAsanaImport,
       },
       {
         appSlug: 'clickup',
@@ -159,6 +167,16 @@ export const IMPORT_CATEGORIES: Record<ImportCategory, ImportCategoryConfig> = {
         icon: IconHubSpot as ImportIcon,
       },
       {
+        appSlug: 'attio',
+        name: 'Attio',
+        detail: 'Companies, people and deals',
+        ledger: 'attio',
+        // Off until the REST reader is proved against a real Attio workspace.
+        flag: enableAttioImport,
+        // No Attio logo in the icon set yet: Macro's address-book glyph.
+        icon: IconAddressBook as ImportIcon,
+      },
+      {
         appSlug: 'salesforce_rest_api',
         name: 'Salesforce',
         detail: 'Accounts and contacts',
@@ -205,8 +223,9 @@ export type FlagOn = (flag: RemoteFlag) => boolean;
 
 /**
  * A category with only the providers offered now: a row waiting on a rollout
- * flag shows while `flagOn` says its flag is on. Pass a reactive `flagOn`
- * (`useImportFlags`) and read the result in a reactive scope.
+ * flag shows while `flagOn` says its flag is on, and a row whose ledger
+ * import waits on one is an agent-led import until that flag is on. Pass a
+ * reactive `flagOn` (`useImportFlags`) and read the result in a reactive scope.
  */
 export function offeredCategory(
   config: ImportCategoryConfig,
@@ -214,9 +233,13 @@ export function offeredCategory(
 ): ImportCategoryConfig {
   return {
     ...config,
-    providers: config.providers.filter(
-      (provider) => !provider.flag || flagOn(provider.flag)
-    ),
+    providers: config.providers
+      .filter((provider) => !provider.flag || flagOn(provider.flag))
+      .map((provider) =>
+        provider.ledgerFlag && !flagOn(provider.ledgerFlag)
+          ? { ...provider, ledger: undefined }
+          : provider
+      ),
   };
 }
 

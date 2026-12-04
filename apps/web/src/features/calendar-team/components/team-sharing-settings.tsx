@@ -17,18 +17,17 @@ export function calendarSharingOptions(): {
     {
       id: 'busy_only',
       name: t('calendar.sharingBusy'),
-      description: 'Teammates see when you are busy, not what.',
+      description: t('calendar.sharingBusyDescription'),
     },
     {
       id: 'all',
       name: t('calendar.sharingDetails'),
-      description:
-        'Teammates see your events. Private events stay busy blocks.',
+      description: t('calendar.sharingDetailsDescription'),
     },
     {
       id: 'none',
       name: t('calendar.sharingNothing'),
-      description: 'Teammates cannot see your calendar or availability.',
+      description: t('calendar.sharingNothingDescription'),
     },
   ];
 }
@@ -45,8 +44,8 @@ export function TeamSharingSettings(props: {
   const choice = () => choices().find((option) => option.id === props.sharing);
   return (
     <SettingsSection
-      title="Team sharing"
-      description="What teammates can see in Macro. Sharing in Google Calendar or Outlook stays the same."
+      title={t('calendar.teamSharing')}
+      description={t('calendar.teamSharingDescription')}
     >
       <SettingsCard>
         <Show
@@ -55,10 +54,10 @@ export function TeamSharingSettings(props: {
             <SettingsRow
               label={
                 props.teamLoading
-                  ? 'Loading your team…'
+                  ? t('calendar.loadingTeamSharing')
                   : props.error
-                    ? 'Team sharing unavailable'
-                    : 'Join a team to share your calendar'
+                    ? t('calendar.teamSharingUnavailable')
+                    : t('calendar.joinTeamToShare')
               }
             >
               <Show when={props.error}>
@@ -67,17 +66,17 @@ export function TeamSharingSettings(props: {
                   class="text-xs underline"
                   onClick={props.onRetry}
                 >
-                  Retry
+                  {t('calendar.retry')}
                 </button>
               </Show>
             </SettingsRow>
           }
         >
           <SettingsRow
-            label="Share with teammates"
+            label={t('calendar.shareWithTeammates')}
             description={
               props.error
-                ? 'Could not load your sharing setting.'
+                ? t('calendar.sharingLoadFailed')
                 : choice()?.description
             }
             stackOnNarrow
@@ -90,16 +89,16 @@ export function TeamSharingSettings(props: {
                   class="text-xs underline"
                   onClick={props.onRetry}
                 >
-                  Retry
+                  {t('calendar.retry')}
                 </button>
               }
             >
               <SettingsSelect
-                label="Share with teammates"
-                class="w-44 min-w-0"
+                label={t('calendar.shareWithTeammates')}
+                class="w-full @[460px]:w-auto @[460px]:min-w-56 @[460px]:max-w-[22rem]"
                 options={choices()}
                 value={props.sharing}
-                placeholder="Loading…"
+                placeholder={t('common.loading')}
                 disabled={props.sharing === undefined}
                 onChange={(id) => {
                   const next = choices().find((option) => option.id === id);

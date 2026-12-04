@@ -1,4 +1,5 @@
 import type { ParsedImport, ParseReply } from '@core/password-import/types';
+import { hasAutomaticReloadHolds } from '@core/util/reloadForNewerBuild';
 import {
   cleanup,
   fireEvent,
@@ -9,17 +10,18 @@ import {
 import { createSignal } from 'solid-js';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import type { ImportBatchBody } from '../context/passwords-context';
-import {
-  type PasswordSource,
-  PasswordsProvider,
-} from '../context/passwords-context';
+import { PasswordsProvider } from '../context/passwords-context';
 import type {
   PasswordFolder as Folder,
   PasswordFolder,
   PasswordItem,
 } from '../core/types';
 import { ImportDialog } from '../views/import-dialog';
-import { createFakePasswordSource } from './fake-source';
+import {
+  createFakePasswordSource,
+  type FakePasswordSource,
+  fakeVault,
+} from './fake-source';
 import { createMemoryImportResume, FIXTURE_SCOPE } from './fixture-scope';
 
 // The dialog body scrolls through `Scroll`, which jsdom cannot measure.
@@ -106,6 +108,7 @@ const EXISTING: PasswordItem = {
   sharedWithTeam: true,
   canManage: true,
   canEdit: true,
+  credentialUse: null,
   createdAt: '2026-11-01T00:00:00Z',
   updatedAt: '2026-11-01T00:00:00Z',
   lastUsedAt: null,
@@ -121,7 +124,7 @@ function chooseFileOnClick(file: File) {
 }
 
 function mount(
-  source: PasswordSource,
+  source: FakePasswordSource,
   reply: ParseReply,
   importResume = createMemoryImportResume(),
   vault: { items?: PasswordItem[]; folders?: PasswordFolder[] } = {}
@@ -133,6 +136,7 @@ function mount(
       value={{
         scope: FIXTURE_SCOPE,
         source,
+        metadata: source.metadata,
         recipients: () => [],
         recipientsLoading: () => false,
         recipientsError: () => false,
@@ -163,10 +167,13 @@ it('previews an export, skips what the vault already has, and imports the rest',
   ]);
   const { onOpenFolder } = mount(source, PARSED);
   chooseFileOnClick(new File(['{}'], 'export.json'));
+  expect(hasAutomaticReloadHolds()).toBe(false);
 
   fireEvent.click(screen.getByRole('button', { name: 'Choose file' }));
 
   await screen.findByText('Bitwarden JSON');
+  // The parsed export lives only in memory: no automatic reload drops it.
+  expect(hasAutomaticReloadHolds()).toBe(true);
   expect(screen.getByText('Work')).toBeTruthy();
   expect(screen.getAllByText('In the trash').length).toBeGreaterThan(0);
   expect(screen.getByText('Old login')).toBeTruthy();
@@ -178,6 +185,7 @@ it('previews an export, skips what the vault already has, and imports the rest',
   fireEvent.click(screen.getByRole('button', { name: 'Import 2 items' }));
 
   await screen.findByText('Import finished');
+  expect(hasAutomaticReloadHolds()).toBe(false);
   expect(screen.getByText('2 imported')).toBeTruthy();
   // One duplicate left out by choice, one trashed in the source.
   expect(screen.getByText('2 skipped')).toBeTruthy();
@@ -368,6 +376,7 @@ it('finishes a verification code an earlier run could not set up, even beside a 
         value={{
           scope: FIXTURE_SCOPE,
           source,
+          metadata: source.metadata,
           recipients: () => [],
           recipientsLoading: () => false,
           recipientsError: () => false,
@@ -590,7 +599,7 @@ it('returns to the file picker when the file cannot be read at all', async () =>
     <PasswordsProvider
       value={{
         scope: FIXTURE_SCOPE,
-        source: createFakePasswordSource(),
+        ...fakeVault(),
         recipients: () => [],
         recipientsLoading: () => false,
         recipientsError: () => false,
@@ -633,6 +642,7 @@ it('matches names in the vault while its list is unavailable', async () => {
       value={{
         scope: FIXTURE_SCOPE,
         source,
+        metadata: source.metadata,
         recipients: () => [],
         recipientsLoading: () => false,
         recipientsError: () => false,
@@ -665,6 +675,7 @@ it('says duplicates went unchecked when the vault could not be asked', async () 
       value={{
         scope: FIXTURE_SCOPE,
         source,
+        metadata: source.metadata,
         recipients: () => [],
         recipientsLoading: () => false,
         recipientsError: () => false,

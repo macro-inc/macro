@@ -9,6 +9,9 @@ import {
   registerGraphqlSoupRevalidations,
 } from '@queries/soup/graphql/active-queries';
 import { buildGraphqlEntitySoupInput } from '@queries/soup/graphql/entity-input';
+import { registerInitiativeListReader } from '@queries/soup/graphql/initiative-list-revalidation';
+import { mapGraphqlProperties } from '@queries/soup/graphql/record-fields';
+import { createTrailingRefetch } from '@queries/trailing-refetch';
 import {
   type GraphqlCrmAssociation,
   type GraphqlFilterPropertiesExpr,
@@ -18,14 +21,14 @@ import {
   type ProjectSoupQueryVariables,
   type SoupInput,
 } from '@service-storage/graphql/generated/graphql';
-import { mapGraphqlProperties } from '@service-storage/graphql-soup';
 import type { Client } from '@urql/core';
-import { type Accessor, createMemo, onCleanup } from 'solid-js';
+import { type Accessor, createMemo, onCleanup, untrack } from 'solid-js';
 import { match } from 'ts-pattern';
 import { readEntityAppearance } from '../../entity-appearance/core/appearance';
 import type { ProjectRow, ProjectsSource } from '../context/projects-context';
 import type { ProjectFilters } from '../core/project';
 import { projectProperties } from './project-properties';
+import { namesAnyProject, withoutLiveCache } from './project-revalidation';
 
 // An unknown record type names no record, so the query matches nothing.
 const NIL_RECORD_ID = '00000000-0000-0000-0000-000000000000';
@@ -45,7 +48,10 @@ function crmAssociation(
 }
 
 /** Use the same bounded, authorized Soup cursor as tasks, scoped to initiatives. */
-export function projectSoupInput(filters: ProjectFilters): SoupInput {
+export function projectSoupInput(
+  filters: ProjectFilters,
+  timeZone?: string
+): SoupInput {
   const input = buildGraphqlEntitySoupInput(
     'INITIATIVE',
     '00000000-0000-0000-0000-000000000000'
@@ -87,6 +93,7 @@ export function projectSoupInput(filters: ProjectFilters): SoupInput {
       limit: 50,
       sortMethod: filters.sort === 'created' ? 'CREATED_AT' : 'UPDATED_AT',
       sortDirection: 'DESC',
+      ...(timeZone && { timeZone }),
       filters: {
         ...input.initial.filters,
         ...(filters.crmRecord
@@ -145,10 +152,11 @@ export function projectSoupRows(
 export function createProjectSoupSource(
   soupClient: () => Client,
   filters: Accessor<ProjectFilters>,
-  enabled: Accessor<boolean>
+  enabled: Accessor<boolean>,
+  wholeDayZone: Accessor<string | undefined> = () => undefined
 ): ProjectsSource {
   const pendingAppearance = usePendingEntityAppearance();
-  const input = createMemo(() => projectSoupInput(filters()));
+  const input = createMemo(() => projectSoupInput(filters(), wholeDayZone()));
   const client = createMemo(soupClient);
   // Without the cache, a committed write reads the list again in cursor order.
   const networkRevalidation = createPagedNetworkRevalidation(() => query, {
@@ -177,6 +185,9 @@ export function createProjectSoupSource(
                 cursor,
                 expand: true,
                 sortDirection: initial.initial?.sortDirection,
+                ...(initial.initial?.timeZone && {
+                  timeZone: initial.initial.timeZone,
+                }),
               },
             }
           : initial,
@@ -190,7 +201,39 @@ export function createProjectSoupSource(
     const result = await query.refetch({ requestPolicy: 'network-only' });
     if (result.error) throw result.error;
   };
-  onCleanup(registerActivityRevalidator({ client, refresh }));
+  // Every page reads again in one request chain, however many signals arrive.
+  const coalesced = createTrailingRefetch(enabled, refresh);
+  const loadedProjectIds = () =>
+    (query.data?.pages ?? []).flatMap((page) =>
+      (page.user.soup?.items ?? []).flatMap((item) =>
+        item.__typename === 'GraphqlSoupInitiative' ? [item.id] : []
+      )
+    );
+  // Counts and membership reach no Soup patch, so activity about a loaded
+  // project reads the list again; activity about anything else reads nothing.
+  // Without a live cache no Soup patch arrives either, and any activity can
+  // be a project created or shared elsewhere, so every push reads again.
+  onCleanup(
+    registerActivityRevalidator({
+      client,
+      refresh: (entities) =>
+        withoutLiveCache() ||
+        namesAnyProject(entities, untrack(loadedProjectIds))
+          ? coalesced()
+          : undefined,
+    })
+  );
+  // A project created, shared, changed or deleted arrives as a Soup patch, and
+  // so does a task's status, which moves its project's progress.
+  onCleanup(
+    registerInitiativeListReader((patches) =>
+      patches.updated.size > 0 ||
+      patches.deleted ||
+      namesAnyProject(patches.taskProjects, untrack(loadedProjectIds))
+        ? coalesced()
+        : undefined
+    )
+  );
   onCleanup(registerActiveGraphqlSoupQuery({ isEnabled: enabled, refresh }));
   onCleanup(
     registerGraphqlSoupRevalidations(() => {
@@ -204,6 +247,9 @@ export function createProjectSoupSource(
                   cursor,
                   expand: true,
                   sortDirection: input().initial?.sortDirection,
+                  ...(input().initial?.timeZone && {
+                    timeZone: input().initial?.timeZone,
+                  }),
                 },
               }
             : input(),

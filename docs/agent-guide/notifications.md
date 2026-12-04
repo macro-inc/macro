@@ -90,22 +90,38 @@ row is a history entry and browser or split back returns to the previous one;
 stepping with `j`/`k` and moving on from a done row replace the entry instead.
 On desktop, a new split shows the list beside its empty preview, like any
 split wider than 720px. In splits 720px wide or narrower the list fills the split until a
-row opens, which then fills it with **Back** (left arrow) returning to the list.
+row opens, which then fills it with **Back** (left arrow) returning to the list,
+as does pressing the bell on the app rail again; a calendar event shows Back in
+the Calendar's header. Wide, with the list hidden, the preview's top bar offers
+**Show navigation**.
 Previewing marks the row seen, including
-notifications the row hides, and drops its unread dot. With a preview open, `j`/`k` move it along the
+notifications the row hides, and drops its unread dot. A row with no preview of
+its own (a CRM email sharing notice, a vault request, a runtime's access
+notice) opens in place instead, and is marked seen as it opens. With a preview open, `j`/`k` move it along the
 list and through unfolded notifications; `l` or the right arrow unfolds the focused
 stack and the left arrow folds it from anywhere inside it. Opening a notification
-marks its whole row seen. Each unfolded notification has its own **Mark done** on hover, or `e` while it is focused, or a left swipe on touch: it completes that notification and the ones about the same message, the stack counts one less, and the stack's last one completes the row; a preview of it moves to the stack's next notification. Undo works as for a row. Choosing what's
-shown again re-aims it. A calendar event or join request opens the Calendar
+marks its whole row seen. Each unfolded notification has its own **Mark done** on hover, or `e` while it is focused, or a left swipe on touch: it completes that notification and the ones about the same message, the stack counts one less, and the stack's last one completes the row; a preview of it, and the list's focus, move to the stack's next notification (to the row when one is left). Undo works as for a row. Choosing what's
+shown again with a click or Enter re-aims it; Home on the first row or End on the last
+leaves an item's preview as it is, so a key pressed in it next, such as `n` from a
+thread's Reply, stays in it (a calendar event is re-aimed either way, as on Home). A calendar event or join request opens the Calendar
 beside the list at the event, at `/app/notifications/calendar/<period>` with the
 event in `sN.calendar.*`, with the row in the same entry; the list keeps its place.
 A project shows beside the list as well, at the discussion message its
 notification names, as Home previews one; when another split already shows the
-project, that split comes forward instead, as for any open item. Shift-click or the
+project, a click or Enter brings that split forward and focuses it instead, as for
+any open item, and a project open in Tasks lands on the message. A preview that
+reaches an item open in another split by `j`/`k` or the arrows, by moving on from
+a done, or by Back and Forward leaves the list active, so `e` and the arrows keep
+working there. A click, Enter or keyboard move (not Back and Forward, for a
+project) moves that split to the comment or channel message the notification
+names, on a task, document, project in Tasks or customer record; otherwise the
+preview says **Content already open**.
+Shift-click or the
 alternate key opens a new split, a project's at that message, or moves a split
 already showing the project there. Hover a row and choose **Mark done**, or press `e`, to complete that row
 only: the channel thread stays when the channel's top-level row is done, and an
-open preview moves to the next row. A toast offers **Undo**, as does
+open preview and the list's focus move to the next row, so `e` again completes
+that one and the arrows go on from it. A toast offers **Undo**, as does
 `⌘Z`/`Ctrl+Z`. A new notification in a done row brings it back. An empty inbox
 reads **You’re all caught up**; with nothing chosen the pane reads **No
 notification selected**.
@@ -133,11 +149,21 @@ the rows under the list's today sections), **Clear all**, and **Clear by kind**
 for each kind the filters show. It acts on the whole inbox, not only the
 loaded rows, and never on a kind the filters hide; under Unread the choices
 read **Clear today's unread** and **Clear all unread** and take unread rows
-only. Clearing marks the rows done, but unlike a row's Mark done it doesn't
-archive email threads; a cleared email row stays gone until new mail arrives.
-The clear belongs to the server: it finishes even if the tab closes, the
+only. While a type filter is on, the menu (and the sheet) first says what a
+clear takes, under the filter's funnel: **Filtered to Mentions and Email**,
+naming up to three kinds and counting the rest (**Mentions, Replies, and 5
+more**). Its choices then read **Clear today's filtered** and **Clear all
+filtered** (**Clear today's filtered unread** and **Clear all filtered unread**
+under Unread), and they still reach across the whole inbox for those kinds, not
+only the loaded rows. Under Unread, Clear by kind reads **Clear unread by
+kind**. Clear by kind lists the filtered kinds, and is left out
+when one kind is filtered, since Clear all filtered takes it. Clearing marks the
+rows done, but unlike a row's Mark done it doesn't archive email threads; a
+cleared email row stays gone until new mail arrives. The clear belongs to the server: it finishes even if the tab closes, the
 connection drops or the server restarts, and it takes only what had arrived
-when it started. Its rows leave at once, on the reader's other devices too. A
+when it started. Its rows leave at once, on the reader's other devices too,
+and none comes back while the clear works or as it ends, including rows from
+pages the list reads meanwhile. A
 toast says how many were cleared and offers **Undo**, as does `⌘Z`/`Ctrl+Z`; a
 large clear that is still at work says **so far; still clearing**, then
 announces its final count. Undo works while the clear is still at work and
@@ -146,23 +172,23 @@ as it was: unread ones stay unread, and anything the reader changed since the
 clear is left alone.
 
 **Filter notifications** (funnel, or `f`) offers **Type** checkboxes that start
-unchecked: Mentions, Replies, Messages, Comments, Email, Tasks, Pull requests,
-Calendar, Access requests, and Agents. Nothing selected shows every kind;
-selecting kinds narrows the feed to those kinds, and unchecking the last one
-restores everything. Selecting every current kind still excludes kinds added by
-a newer server; only no selection automatically includes those new kinds.
-Mentions covers both channel and comment mentions, Replies both channel and
-comment threads. A row that is two kinds shows when either is
-selected, once: a thread whose reply mentions you is under Mentions and Replies,
-a top-level message that mentions you and has replies likewise, an entity's
-comments that mention you under Mentions and Comments, and a pull request or
-agent session that mentions you under Mentions and Pull requests or Agents.
-Clearing either kind takes such a row whole. The trigger counts selected kinds;
-**Reset filters** (or **Clear** in the touch drawer) empties the selection without
-changing All or Unread. Choices persist per user across reloads. Old saved hidden
-kinds convert to the kinds that remained visible; an old empty hidden list becomes
-no selection. Selections without matching rows show **No notifications match
-these filters**.
+checked: Mentions, Replies, Messages, Comments, Email, Tasks, Pull requests,
+Calendar, Access requests, and Agents. Uncheck a kind to exclude it. **Only**
+isolates a kind; the isolated kind offers **All** to restore everything. These
+shortcuts appear on row hover or keyboard focus on desktop and stay visible
+on touch. Space toggles a desktop row, Shift+Enter activates its Only/All
+shortcut, and Enter selects it and closes the menu. **Select all** and **None**
+sit above the choices. None shows no results, disables Clear notifications,
+and stays empty after reload. Select all includes future server kinds too.
+
+Mentions covers channel and comment mentions; Replies covers channel and comment
+threads. A row listed under multiple kinds appears once if any selected kind
+matches. Clearing any matching kind takes that row whole. The trigger counts
+excluded kinds. **Reset filters** restores all kinds without changing All/Unread.
+Choices persist per user; legacy empty selections migrate to all, preserving
+what was visible. The touch sheet keeps Reset and **Show notifications** in its
+footer; Show notifications dismisses the sheet, since changes apply immediately.
+Selections without matching rows show **No notifications match these filters**.
 
 **Display options** (sliders, beside the filter and Clear, desktop only) offers
 **Condensed** and **Notification settings…**. Condensed (kept per user) shows
@@ -180,8 +206,9 @@ use: the filter drawer (Type), then All and Unread pills. Rows keep the same ana
 and inline row buttons; at phone width they have a larger avatar and slightly larger
 text; a read row there fades its avatar and mutes its text, so unread rows stand
 out. A tablet keeps the desktop's sizes. Tapping a row or an unfolded notification opens it
-full-screen in place (a company's or contact's Discussion row at its message, as the
-desktop preview does), tapping a stack's caret unfolds it, a left swipe marks it
+full-screen in place, at its comment or message as the desktop preview does (a
+task's Discussion sheet, a document's Discussion or anchored thread, a project's,
+company's or contact's Discussion), tapping a stack's caret unfolds it, a left swipe marks it
 done (with the same Undo), and pulling down refreshes. A done on touch (a swipe, or a
 row button that completes the row) folds the row's height away before the row leaves,
 so the rows below slide up; with reduced motion it leaves at once. Hover controls and the preview pane are desktop-only. The
@@ -299,6 +326,14 @@ supported while the app process is running, not after quitting it. The isolated
 Linux WebKit/D-Bus regression is `bun run native:e2e:notifications`; compositor
 focus behavior still needs a real Wayland/X11 desktop check.
 
+On Windows builds with notification activation, clicking a toast, from the
+banner or from Action Center, brings Macro forward and opens that notification's
+target, also after Macro has quit. Dismissal must not navigate. Verify two
+toasts with different targets by clicking the older one, then repeat with Macro
+minimized, behind another window, and quit. Check the window comes to the front
+rather than only flashing in the taskbar. An older native build shows toasts
+that open nothing.
+
 On iOS builds with durable push navigation, a tapped channel push chooses the
 first route after verifying its recipient account. Cold launches open the
 channel in front of Home, retaining the header Back chevron and swipe-back
@@ -352,6 +387,12 @@ so the same WebSocket event should not create a second local notification. Tappi
 a notification opens its target; simply receiving one does not navigate. Check
 this with the app foregrounded, backgrounded, and after ordinary process death.
 Logout clears delivered notifications and disables receipt for the old account.
+In the desktop app, which shows notifications from the Soup websocket rather
+than push, sign out and sign in as another account (also without signing out
+first): no notification for the first account may appear. The second
+account's socket has a `graphql.websocket.identity_check` span recording
+`websocket.identity.outcome: verified`; a check for the first account's socket
+can end otherwise (`mismatch`, `superseded`, `closed`).
 After a transient native listener failure, verify that notification taps recover
 without restarting the app. Android alerts without display text show
 `New notification`; silent read/done clears must remain silent.
@@ -464,9 +505,28 @@ computer id, name, and outcome; opening one reopens that computer's setup
 dialog on Bring your AI (see the Macro computers walkthrough in
 [settings.md](settings.md)). An agent teammate's computer notifies its
 inviter with the agent instead (`agent { userId, name }`): "<name> is ready",
-with **Message <name>** and, for owners and admins, **Connect Claude plan**, or
+with **Message <name>**, or
 "<name> couldn't be set up" with **Retry**; opening it goes to the DM or to
-Team → Members (see Agent teammates in [settings.md](settings.md)).
+Team → Members (see Agent teammates in [settings.md](settings.md)). With
+`enable-agent-teammates` off (or not loaded yet) the agent's setup toast is not
+shown, and opening its inbox row reopens the computer in Settings → Computers
+like any other computer.
+
+### Agent sessions
+
+An agent's finished turns and questions (`agent_session_settled`,
+`agent_session_waiting_for_input`) go to the session's owner and the people
+who prompted it, each on the session's agent row. A session started from a
+thread is hidden, and its rows show only for people who follow it: anyone who
+types a prompt into the session itself, and, from the moment it opens, the
+owner of a session a task assignment opened (an agent added to a task's
+Assignees, by a person or by an agent acting for them, or a task taking a
+Project's agents when it joins the Project; the owner is the person behind
+that change). A session started by mentioning an agent in a thread stays
+hidden until someone prompts it directly; its replies land in the thread.
+Verify by assigning an agent to a task: without prompting the session, it is
+in your Agents list, its turn end reaches your inbox under your notification
+settings, and the agent can ping you about it.
 
 ## Pings
 
@@ -533,7 +593,8 @@ notification about it were pending, through the inbox's own filter and
 hydration. Anyone it would leave out is skipped with reason `not_listed`:
 access only through a link share or an attachment, a deleted entity, an
 unlisted or hidden session (a routine's runs, unless the routine lists them,
-or followed), mail that is not the recipient's own Signal inbox mail (so only
+or a thread session the recipient does not follow; see
+[Agent sessions](#agent-sessions)), mail that is not the recipient's own Signal inbox mail (so only
 the thread's owner gets pings about it), and a calendar event they neither own
 nor see through a linked inbox. Snippets pass: the inbox lists them, though
 Home does not.

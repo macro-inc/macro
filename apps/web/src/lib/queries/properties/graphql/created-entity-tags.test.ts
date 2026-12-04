@@ -37,15 +37,11 @@ import { saveCreatedEntityTags } from './created-entity-tags';
 const mocks = vi.hoisted(() => ({
   client: vi.fn(),
   host: vi.fn(),
-  invalidateLegacy: vi.fn(),
 }));
 
 vi.mock('@service-storage/graphql-soup', () => ({
   getGraphqlSoupClient: mocks.client,
   getGraphqlCacheHost: mocks.host,
-}));
-vi.mock('@queries/soup/cache', () => ({
-  invalidateSoupEntity: mocks.invalidateLegacy,
 }));
 
 const list = gql`query TagList($input: SoupInput!) {
@@ -108,7 +104,6 @@ it('queues maintained and unmaintained lists for a notification-free reply', asy
   await saveCreatedEntityTags(input);
 
   expect(committedQuery).toHaveBeenCalledExactlyOnceWith([cached, uncached]);
-  expect(mocks.invalidateLegacy).not.toHaveBeenCalled();
 });
 
 it.each([false, true])(

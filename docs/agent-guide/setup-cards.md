@@ -12,15 +12,15 @@ tasks**, or **Import customers**. Customers shows it only to team members.
 
 The button opens a dialog listing that category's apps (Files: Notion, Google
 Drive, Dropbox, OneDrive, Box, Confluence; Tasks: Linear, Jira, Asana, ClickUp,
-GitHub, Trello, monday.com; Customers: HubSpot, Salesforce, Close, Airtable). A
-disconnected row offers **Connect** (`Connect <App>`). Connecting follows the
+GitHub, Trello, monday.com; Customers: HubSpot, Attio, Salesforce, Close,
+Airtable). A disconnected row offers **Connect** (`Connect <App>`). Connecting follows the
 server's answer: a consent page in a new tab (the row flips to connected when
 the app regains focus) or the embedded connect dialog inside the import dialog.
 GitHub links the Macro GitHub account. A connected row shows a check and, when
 the server says its connection can be imported from (`importAvailable`),
 **Import** (`Import from <App>`). The ClickUp row shows only while the
-`enable-clickup-import` flag is on for the user (off by default, dev
-included).
+`enable-clickup-import` flag is on for the user, and the Attio row only while
+`enable-attio-import` is (both off by default, dev included).
 
 - Every **Import** closes the dialog and opens an agent chat beside the current
   view with an unsent prompt. Notion, Linear, Jira and ClickUp open workspace
@@ -32,7 +32,30 @@ included).
   Macro.”: its review lists deal pipelines, companies, contacts and deals, with
   owners matched to teammates and counted losses (deals without a company,
   unsupported currencies, personal-provider domains) in the totals, and no
-  sharing choice, since CRM records belong to the team. Other connectors list
+  sharing choice, since CRM records belong to the team. Attio opens the same
+  importer (`ImportFromAttio`) with “Import my Attio CRM into Macro.”, read
+  through Attio's REST API on the user's Attio connection: companies, people, and deals in one
+  "Attio deals" pipeline (deals only when the workspace turned them on).
+  Connecting Attio goes through Pipedream (or Macro Connect where that rollout
+  is on for the user), but only a Pipedream connection offers Import: the
+  import checks it still reads the same Attio account before staging, and a
+  Macro Connect grant names no account. An Attio connection made through
+  Attio's own MCP server before that shows as a custom server and does not
+  count for Attio. Asana opens the
+  workspace importer (`ImportFromAsana`) the same way only for users with
+  `enable-asana-import` on (off everywhere, dev included); for everyone else
+  its row stays an agent-led import through Asana's connector tools. With the
+  `enable-google-drive-import` flag on, Google Drive opens the
+  Drive importer (`ImportFromGoogleDrive`) with “Import my Google Drive into
+  Macro.”: its review lists My Drive's folders, Docs and files under one
+  Google Drive folder, with skipped items counted (files over 50 MB or
+  without a size, items whose owner turned off downloads, shortcuts, Forms and
+  other Google types, file types Macro cannot store), the size to download, and
+  no sharing choice, since everything is imported privately into folders no
+  one else can reach (a shared or link-shared destination gets a private folder
+  of the same name); a Doc, Sheet or Slides deck Google will not export (over
+  10 MB) or an item moved to Drive's trash after planning fails on its row;
+  with it off, Google Drive is an agent-led import like Dropbox. Other connectors list
   candidates and ask which ones to create. No importer writes to its source.
 - The shared review identifies its source, shows task/project totals for issue
   trackers, and lets the owner exclude objects and change sharing. On phones,
@@ -45,7 +68,7 @@ included).
   The completed report shows their reasons in an open **Needs you** section
   apart from items left out in review. Stop affects the selected source only,
   and completed copies stay in Macro.
-  For reviewed Notion, Linear and Jira imports, delete a completed copy,
+  For reviewed Notion, Linear, Jira, Asana and ClickUp imports, delete a completed copy,
   then plan and approve again: it creates a new copy rather than linking the
   deleted one or restoring trash. Verify this for the original importer, a
   teammate's shared copy, and a personal copy. Deleting the Notion root folder
@@ -81,15 +104,17 @@ handoff paths without a backend.
 
 ### Import tray
 
-On desktop, signed in, every Notion, Linear, Jira and Slack import run also
+On desktop, signed in, every Notion, Linear, Jira, Asana, ClickUp, HubSpot, Google Drive and Slack import run also
 shows in the bottom-right corner, above upload progress (`src/features/import-jobs`,
 mounted in `ToastRegion`). A pill (`2 imports`, with an overall progress ring
 while something is moving) toggles the list (**Hide imports** / **Show imports**); each row names the
-source and its phase: `Scanning 120 pages` (Linear and Jira: `Reading N
-issues`, Slack: `Finding channels`), `Deciding on N items`, `Waiting for your
+source and its phase: `Scanning 120 pages` (Linear, Jira and ClickUp: `Reading N
+issues`, Asana: `Reading N tasks`, HubSpot: `Reading N records`, Google Drive:
+`Reading N files`, Slack:
+`Finding channels`), `Deciding on N items`, `Waiting for your
 approval`, `Importing 31 of 124` with a percentage, then `Imported`, `Import
 failed` (or a short reason from the run's failure kind, such as `Failed:
-Notion access lost`) or `Import cancelled`. **Open the <Source> import** opens the agent
+Notion access lost`, or for Google Drive `Failed: daily Google Drive quota used up`) or `Import cancelled`. **Open the <Source> import** opens the agent
 session presenting the review, once one does; Slack rows have no session.
 A failed row offers **Reconnect <Source>** when the connection was revoked,
 expired or unusable, and **View details** (its review) otherwise; a partly
@@ -125,8 +150,9 @@ card sits above **Settings**, outside the scrolling list.
   (Settings → Team would offer nothing to do).
 - **Calendar**: "Connect more calendars", shown only with multi-inbox enabled.
   While a connected account needs attention the card names it instead, in the
-  calendar view's and the toast's words, and its button reruns that account's
-  consent like the calendar settings menu: **Enable calendar** with **Turn on
+  calendar view's and the toast's words, and its button goes straight to that
+  account's consent at its provider, without the chooser, like the calendar
+  settings menu: **Enable calendar** with **Turn on
   calendar** for calendar access never granted (or turned off), **Calendar
   stopped syncing** with **Reconnect calendar** for one that lost its access
   (shown even after the card was dismissed), and **Reconnect calendar** for an

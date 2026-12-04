@@ -16,13 +16,15 @@ import {
   SoupSharedMailBackfillDocument,
 } from '@service-storage/graphql/generated/graphql';
 import {
-  type FetchGraphqlSoupOptions,
-  type GraphqlSoupHydrationPage,
   type GraphqlSoupInitialInput,
   type GraphqlSoupInput,
   getGraphqlSoupCacheHost,
-  hydrateGraphqlSoup,
 } from '@service-storage/graphql-soup';
+import {
+  type FetchGraphqlSoupOptions,
+  type GraphqlSoupHydrationPage,
+  hydrateGraphqlSoup,
+} from '@service-storage/graphql-soup-fetch';
 import { createSharedMailBackfillFetcher } from '@service-storage/shared-mail-backfill';
 import * as Cause from 'effect/Cause';
 import * as Effect from 'effect/Effect';
@@ -1223,12 +1225,13 @@ export function runCacheSync(
 ): Effect.Effect<void> {
   return Effect.suspend(() => {
     const run = recordSyncDebugRun(
+      userId,
       streamed !== undefined,
       streamed?.calendar ?? false
     );
     return syncCache(userId, host, streamed, finished, run).pipe(
       Effect.onInterrupt(() =>
-        Effect.sync(() => recordSyncDebug({ type: 'interrupted', run }))
+        Effect.sync(() => recordSyncDebug({ type: 'interrupted', key: run }))
       )
     );
   });
@@ -1247,7 +1250,7 @@ function syncCache(
   // up, as a sync that pages from the start would on its first run.
   const paged = (reason: PagedSyncReason, afterStream = false) =>
     Effect.sync(() =>
-      recordSyncDebug({ type: 'paged_start', run, reason })
+      recordSyncDebug({ type: 'paged_start', key: run, reason })
     ).pipe(
       Effect.andThen(
         runSoupBackfills(
@@ -1262,7 +1265,7 @@ function syncCache(
         Effect.sync(() =>
           recordSyncDebug({
             type: 'paged_end',
-            run,
+            key: run,
             outcome: pagedRunOutcome(exit),
           })
         )

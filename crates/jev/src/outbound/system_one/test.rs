@@ -205,3 +205,23 @@ fn rejects_blank_credentials() {
         Err(SystemOneConfigError::EmptyApiKey)
     ));
 }
+
+#[test]
+fn rejects_a_base_url_a_request_could_not_reach() {
+    for base in [
+        "localhost:9000",
+        "api.typesafe.ai",
+        "ftp://api.typesafe.ai",
+        "",
+    ] {
+        assert!(
+            matches!(
+                SystemOneJev::typesafe_at("key", base),
+                Err(SystemOneConfigError::InvalidBaseUrl(_))
+            ),
+            "{base} was accepted"
+        );
+    }
+    assert!(SystemOneJev::typesafe_at("key", "http://127.0.0.1:9000/").is_ok());
+    assert!(SystemOneJev::typesafe("key").is_ok());
+}

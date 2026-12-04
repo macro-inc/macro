@@ -1,19 +1,23 @@
 import { BackgroundWorkIndicator } from '@core/component/BackgroundWork/BackgroundWorkIndicator';
 import { UploadProgressIndicator } from '@core/component/UploadProgress/UploadProgressIndicator';
 import { isMobile } from '@core/mobile/isMobile';
+import { debouncedDependent } from '@core/util/debounce';
 import { lazyNamed } from '@core/util/lazyNamed';
 import { Toast } from '@kobalte/core/toast';
 import { createElementSize } from '@solid-primitives/resize-observer';
 import { cn } from '@ui/utils/classname';
 import {
+  createEffect,
   createSignal,
   ErrorBoundary,
   type JSX,
+  onCleanup,
   Show,
   Suspense,
 } from 'solid-js';
 import { Portal } from 'solid-js/web';
 import { createMobileToastSwipe } from './create-mobile-toast-swipe';
+import { setMobilePromptReach } from './mobile-prompt-reach';
 
 const ImportJobsTray = lazyNamed(
   () => import('@app/features/import-jobs/import-jobs'),
@@ -51,14 +55,41 @@ export function ToastRegion() {
   const [mobileTransientStack, setMobileTransientStack] =
     createSignal<HTMLDivElement>();
   const mobileTransientSize = createElementSize(mobileTransientStack);
+  const [mobilePromptStack, setMobilePromptStack] =
+    createSignal<HTMLDivElement>();
+  const mobilePromptSize = createElementSize(mobilePromptStack);
+  // The stacks resize on every frame of a card's entrance and exit, so the
+  // reach is taken once they have stopped. It is the prompt stack's top above
+  // the dock: 12px, lifted over the transient stack and 1.25rem (`lift`).
+  const settledMobileStacks = debouncedDependent(
+    () => ({
+      prompt: mobilePromptSize.height ?? 0,
+      transient: mobileTransientSize.height ?? 0,
+    }),
+    150
+  );
+  createEffect(() => {
+    const { prompt, transient } = settledMobileStacks();
+    if (prompt === 0) {
+      setMobilePromptReach(0);
+      return;
+    }
+    const rem = Number.parseFloat(
+      getComputedStyle(document.documentElement).fontSize
+    );
+    setMobilePromptReach(12 + transient + 1.25 * rem + prompt);
+  });
+  onCleanup(() => setMobilePromptReach(0));
 
   return (
     <Portal>
       {/*
         Desktop stack, bottom-right. Persistent prompts get their own region
         capped at one visible card. Ordinary notices form an expandable three-card stack. Background imports, upload progress, then background work, sit nearest the corner.
+        Tablets get this stack too; it stays above their floating bottom
+        chrome (a thread's reply and navigation bar), as the phone stack does.
       */}
-      <div class="fixed bottom-5 right-5 m-0 w-[380px] max-w-[calc(100vw-32px)] list-none outline-none pointer-events-none z-toast-region flex flex-col items-stretch gap-4">
+      <div class="fixed bottom-5 touch:bottom-[max(1.25rem,calc(var(--mobile-content-inset-bottom,0px)+12px))] right-5 m-0 w-[380px] max-w-[calc(100vw-32px)] list-none outline-none pointer-events-none z-toast-region flex flex-col items-stretch gap-4">
         <Toast.Region
           class="macro-toast-region"
           regionId="reminder-region"
@@ -130,6 +161,7 @@ export function ToastRegion() {
         }}
       >
         <MobileToastStack
+          ref={setMobilePromptStack}
           class="z-mobile-prompt-region"
           lift={`${mobileTransientSize.height ?? 0}px + 1.25rem`}
         >

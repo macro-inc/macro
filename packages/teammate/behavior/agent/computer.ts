@@ -8,7 +8,7 @@
  * Desktop calls are also held here: one doesn't run while someone else
  * drives the screen, as a browser step doesn't.
  */
-import type { Trace } from './claude.ts';
+import type { Trace } from './trace.ts';
 
 /** The tools that act on the computer: the browser capability, or the desktop MCP server. */
 export type ComputerFamily = 'browser' | 'desktop';
@@ -47,7 +47,7 @@ export const computerAttributes = {
   driver: 'computer.driver',
   /** Who drives when a call that ran ends: it differs from `driver` when a take-over began or ended meanwhile. */
   driverEnd: 'computer.driver_end',
-  /** The agent's process was stopped while the call ran (a take-over freezes it), so the screen may have changed under it. */
+  /** The agent's process was stopped while the call ran (its event loop stood still), so the screen may have changed under it. */
   paused: 'computer.paused',
 } as const;
 
@@ -68,9 +68,8 @@ export const desktopAction = (tool: string): string | undefined =>
 
 /**
  * The desktop server's state as the session reports it at the start: its MCP
- * status (`connected`, `failed`, or `pending` while it is still starting:
- * Claude Code connects stdio servers in the background), or `absent` when the
- * computer didn't configure it.
+ * status (`connected`, `failed`, or `pending` while it is still starting),
+ * or `absent` when the computer didn't configure it.
  */
 export const desktopStatus = (
   servers: readonly { readonly name: string; readonly status: string }[]
@@ -128,11 +127,10 @@ export const driverReadTimeoutMs = 2_000;
 export const stopThresholdMs = 5_000;
 
 /**
- * Counts the times this process was stopped (a take-over freezes the agent's
- * unit), from a timer that ticks about every second: a tick that comes over
- * `thresholdMs` late followed a stop. A stop not yet ticked over (the call
- * that ends right after a thaw) already counts. An event loop blocked that
- * long counts too; a take-over's freeze is far the likelier cause.
+ * Counts the times this process was stopped (suspended, or its event loop
+ * blocked), from a timer that ticks about every second: a tick that comes
+ * over `thresholdMs` late followed a stop. A stop not yet ticked over (the
+ * call that ends right after it) already counts.
  */
 export const processStops = ({
   now,
@@ -161,21 +159,24 @@ type Started = {
 };
 
 /**
- * Desktop tool calls as `desktop.action` spans, from the session's tool
- * hooks: each starts at its `PreToolUse` and ends at its `PostToolUse` or
- * `PostToolUseFailure`, matched by tool-use id. `settle` ends whatever is
+ * Desktop tool calls as `desktop.action` spans, from the wake's tool gate:
+ * each starts when the call is checked and ends when it finishes, matched by
+ * tool-call id. `settle` ends whatever is
  * still open when the wake ends.
  */
 export const desktopActions = ({
   trace,
   driver,
   stopped = () => 0,
+  ownerRefused = async () => undefined,
   parent,
   driverTimeoutMs = driverReadTimeoutMs,
 }: {
   readonly trace: Trace;
   /** Who drives the screen now. */
   readonly driver: () => Promise<ScreenDriver>;
+  /** A desktop call was refused because the owner drives: the hand-back wakes the agent to carry on. */
+  readonly ownerRefused?: () => Promise<void>;
   /** How long a read of who drives may take before it counts as unknown. */
   readonly driverTimeoutMs?: number;
   /** How many times the agent's process was stopped so far (`processStops`). */
@@ -276,6 +277,8 @@ export const desktopActions = ({
           // The wake ended (settle) while who drives was read: it never runs.
           const reason = open.has(toolUseId) ? refusal?.reason : wakeEnded;
           if (refusal !== undefined) finish(toolUseId, refusal.outcome);
+          if (guarded === undefined && driving === 'owner')
+            await ownerRefused().catch(() => undefined);
           decided.resolve(reason);
           await record(action, driving, ended.promise, reason === undefined);
         })()

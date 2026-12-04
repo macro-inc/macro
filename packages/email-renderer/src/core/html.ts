@@ -8,7 +8,13 @@ import {
 } from 'parse5';
 import { prepareCss } from './css';
 import { type ImagePolicy, imageUrl, linkUrl } from './resource-policy';
-import { SIGNATURE_CLASSES } from './signature';
+import {
+  type HtmlTree,
+  hasLayoutTable,
+  isHidden,
+  isQuoteContainer,
+  isSignature,
+} from './signature';
 
 type Node = DefaultTreeAdapterMap['node'];
 type Element = DefaultTreeAdapterMap['element'];
@@ -45,6 +51,51 @@ function remove(node: Element) {
     node.parentNode.childNodes = node.parentNode.childNodes.filter(
       (child) => child !== node
     );
+}
+const PARSE5_TREE: HtmlTree<Node> = {
+  children: (node) => ('childNodes' in node ? node.childNodes : []),
+  tag: (node) => (isElement(node) ? node.tagName : undefined),
+  text: (node) =>
+    node.nodeName === '#text'
+      ? (node as DefaultTreeAdapterMap['textNode']).value
+      : undefined,
+  attr: (node, name) =>
+    isElement(node)
+      ? node.attrs.find((attr) => attr.name === name)?.value
+      : undefined,
+};
+/** True inside a quoted message. */
+function isQuoted(node: Element) {
+  for (
+    let parent = node.parentNode;
+    parent && isElement(parent);
+    parent = parent.parentNode
+  )
+    if (isQuoteContainer(PARSE5_TREE, parent)) return true;
+  return false;
+}
+/**
+ * True when visible text or an image of the message itself remains in `root`
+ * outside `excluded`; a quoted message or a hidden preheader doesn't count.
+ */
+function hasContentOutside(root: Parent, excluded: Element) {
+  const pending: Node[] = [...root.childNodes];
+  while (pending.length) {
+    const node = pending.pop()!;
+    if (node === excluded) continue;
+    if (node.nodeName === '#text') {
+      if ((node as DefaultTreeAdapterMap['textNode']).value.trim()) return true;
+    } else if (isElement(node)) {
+      if (node.tagName === 'img') return true;
+      if (
+        node.tagName !== 'style' &&
+        !isQuoteContainer(PARSE5_TREE, node) &&
+        !isHidden(PARSE5_TREE, node)
+      )
+        pending.push(...node.childNodes);
+    }
+  }
+  return false;
 }
 function hasClass(node: Element, name: string) {
   return node.attrs
@@ -214,20 +265,19 @@ function parseEmailContent(
   images: ImagePolicy,
   showQuotedContent = false
 ) {
-  const { body, styles } = documentParts(html, images);
+  const { document, body, styles } = documentParts(html, images);
   const nodes = elements(body);
-  const signatures = nodes.filter((node) =>
-    SIGNATURE_CLASSES.some((name) => hasClass(node, name))
+  // The message's own signature: not a copy in a message it quotes, and not
+  // one that holds all of the message, as an iPhone reply can.
+  const signatureNode = nodes.find(
+    (node) =>
+      isSignature(PARSE5_TREE, node, false) &&
+      !isQuoted(node) &&
+      hasContentOutside(body, node)
   );
-  const signatureNode = signatures[0];
   // A signature laid out as a table doesn't make the message a designed
   // email, whether or not the signature is shown.
-  const signatureNodes = new Set(
-    signatures.flatMap((node) => [node, ...elements(node)])
-  );
-  const hasTable = nodes.some(
-    (node) => node.tagName === 'table' && !signatureNodes.has(node)
-  );
+  const hasTable = hasLayoutTable(PARSE5_TREE, document);
   if (!showQuotedContent) {
     if (signatureNode) {
       remove(signatureNode);

@@ -150,13 +150,9 @@ export function joinChannelMutationOptions(
             refreshChannelDirectory([variables.channelId]),
             'channel-list'
           );
-          // Refetch soup so the joined channel's is_participant flips and its
-          // Join affordance disappears.
+          // Recently viewed is the one TanStack Soup list.
           queryClient.invalidateQueries({
-            queryKey: soupKeys.items._def,
-          });
-          queryClient.invalidateQueries({
-            queryKey: soupKeys.astItems._def,
+            queryKey: soupKeys.recentlyViewed._def,
           });
         },
         onError(error) {

@@ -116,6 +116,9 @@ export type SearchData = {
   senderHighlightTerms: string[] | null;
   contentHitData: ContentHitData[] | null;
   source: 'local' | 'service';
+  /** The other member's address a word holding `@` found this channel by,
+   * shown beside a name that holds none of the typed words. */
+  memberAddress?: string;
 };
 
 export type WithSearch<T extends EntityData> = T & {
@@ -125,6 +128,9 @@ export type WithSearch<T extends EntityData> = T & {
 export const isSearchEntity = <T extends EntityData>(
   entity: T
 ): entity is WithSearch<T> => 'search' in entity;
+
+export const searchMemberAddress = (entity: EntityData) =>
+  isSearchEntity(entity) ? entity.search.memberAddress : undefined;
 
 export const isCallRecordHit = (
   hit: ContentHitData

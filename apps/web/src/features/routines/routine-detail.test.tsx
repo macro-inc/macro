@@ -103,7 +103,7 @@ vi.mock('./routine-triggers', () => ({
   RoutineTriggers: () => <div>Triggers</div>,
 }));
 vi.mock('./routine-template', () => ({
-  RoutineTemplatePage: (props: { scheduleId: string }) => (
+  RoutineFromTemplate: (props: { scheduleId: string }) => (
     <div>Template for {props.scheduleId}</div>
   ),
   openShareRoutineDialog: vi.fn(),
@@ -1224,10 +1224,11 @@ describe('routine icon', () => {
     return { page, top };
   }
 
-  /** The colour a glyph is drawn in. */
+  /** The colour a glyph is drawn in: its tile's on the page, else its own. */
   function tint(glyph: Element) {
-    return glyph.closest<HTMLElement>('[data-slot="routine-icon"]')?.style
-      .color;
+    const tile = glyph.closest<HTMLElement>('[data-slot="routine-tile"]');
+    const icon = glyph.closest<HTMLElement>('[data-slot="routine-icon"]');
+    return (tile ?? icon)?.style.color;
   }
 
   it('shows its trigger’s icon in the header and the top bar when none is chosen', () => {

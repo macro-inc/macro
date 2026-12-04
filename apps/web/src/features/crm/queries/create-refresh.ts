@@ -1,8 +1,8 @@
 import { refreshActiveGraphqlSoupQueries } from '@queries/soup/graphql/active-queries';
 import type { Query, QueryClient } from '@tanstack/solid-query';
 import {
-  listCanIncludeCrmCompanies,
-  listCanIncludeCrmContacts,
+  inputCanIncludeCrmCompanies,
+  inputCanIncludeCrmContacts,
 } from './list-refresh';
 
 /** What a create can add: a company, a contact of a known company, or
@@ -11,9 +11,9 @@ import {
 export type CrmCreated = 'company' | 'contact' | 'any';
 
 function canInclude(created: CrmCreated) {
-  return (body: unknown) =>
-    (created !== 'contact' && listCanIncludeCrmCompanies(body)) ||
-    (created !== 'company' && listCanIncludeCrmContacts(body));
+  return (input: unknown) =>
+    (created !== 'contact' && inputCanIncludeCrmCompanies(input)) ||
+    (created !== 'company' && inputCanIncludeCrmContacts(input));
 }
 
 /** The queue and network exchange each own their reads after a committed write. */
@@ -45,27 +45,24 @@ export async function refreshCrmCompanyEditLists(
   if (outcome?.cacheRevalidates || outcome?.listsReadAgain) return;
   await Promise.all([
     refreshActiveGraphqlSoupQueries({
-      where: (body) =>
-        listCanIncludeCrmCompanies(body) && !listCanIncludeCrmContacts(body),
+      where: (input) =>
+        inputCanIncludeCrmCompanies(input) &&
+        !inputCanIncludeCrmContacts(input),
       unmaintainedOnly: hasLiveCache,
     }),
-    refreshActiveGraphqlSoupQueries({ where: listCanIncludeCrmContacts }),
+    refreshActiveGraphqlSoupQueries({ where: inputCanIncludeCrmContacts }),
   ]);
 }
 
 /**
- * Lists outside the normalized cache that a create can add a row to: REST
- * and grouped Soup pages whose filter can list the record, contact search for
- * a contact, and company search for a company. Recently viewed stays: a
+ * Lists outside the normalized cache that a create can add a row to: contact
+ * search for a contact, and company search for a company. Recently viewed stays: a
  * create views nothing.
  */
 export function crmCreateQueryFilter(created: CrmCreated) {
-  const includes = canInclude(created);
   return (query: Query): boolean => {
     const key = query.queryKey;
     if (key[0] !== 'soup') return false;
-    if (key[1] === 'astItems') return includes(key[3]);
-    if (key[1] === 'groupedGroup') return includes(key[6]);
     if (key[1] === 'crmPeople') return created !== 'company';
     if (key[1] !== 'search' || created === 'contact') return false;
     const body = key[3];
