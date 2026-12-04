@@ -32,7 +32,8 @@ import { MergeDialog } from '../views/merge-dialog';
 // `people=grows` files a third Imani with the address before the second
 // review, so her group grows. `namesakes=1` gives both people one name, and
 // the review names each record with its address or domain, as the server
-// tells namesakes apart. `Announced` shows what the app's toast says.
+// tells namesakes apart; people also differ in Title, so the review names the
+// one whose title is dropped. `Announced` shows what the app's toast says.
 const params = new URLSearchParams(location.search);
 applyTheme(params.get('theme') === 'dark' ? 'Macro Dark' : 'Macro Light');
 document.documentElement.dataset.touchDevice = String(isTouchDevice());
@@ -252,7 +253,20 @@ function reviewOf(
       discussionMessages: 0,
     },
     sharedPipelines: [],
-    conflicts: [],
+    conflicts:
+      namesakes && recordType === 'contact'
+        ? [
+            {
+              propertyId: 'title',
+              propertyName: 'Title',
+              kept: 'Ops lead',
+              dropped: sourceIds.map((recordId) => ({
+                recordId,
+                value: 'Head of Ops',
+              })),
+            },
+          ]
+        : [],
     emailSync: { survivorSyncs: true, keptOut: [] },
     sharingRules: sharedPeople ? null : { teammates: 1, keepFits: true },
     blocked: null,

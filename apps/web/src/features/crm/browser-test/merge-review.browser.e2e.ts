@@ -150,6 +150,23 @@ for (const device of DEVICES) {
       await expect(dialog).toContainText(
         'Imani Oduya (imani.o@home.example) goes away. Links to them open Imani Oduya (imani@northwind.example).'
       );
+      // The dropped title names whose it was; its address wraps in the
+      // column instead of running past it.
+      const conflicts = dialog.locator('[data-merge-conflicts]');
+      const owner = conflicts.getByText('Imani Oduya (imani.o@home.example)');
+      await expect(owner).toBeVisible();
+      expect(
+        await conflicts.evaluate(
+          (element) => element.scrollWidth <= element.clientWidth
+        ),
+        'the values table does not scroll sideways'
+      ).toBe(true);
+      const cell = await owner.evaluate((element) => {
+        const box = element.getBoundingClientRect();
+        const column = element.closest('span.min-w-0')!.getBoundingClientRect();
+        return { right: box.right, columnRight: column.right };
+      });
+      expect(cell.right).toBeLessThanOrEqual(cell.columnRight + 0.5);
       await page.screenshot({
         path: test.info().outputPath('namesakes-review.png'),
       });
