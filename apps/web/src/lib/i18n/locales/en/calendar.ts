@@ -226,6 +226,10 @@ export default {
   fewerOptions: 'Fewer options',
   applyChangesTo: 'Apply changes to',
   composerTitle: 'Title',
+  // The composer isn't translated yet, while newEvent is (the grid's new-event
+  // block): this stays English until the composer's other messages are
+  // translated with it.
+  composerNewEvent: 'New event',
   newEvent: 'New event',
   eventKind: 'Event type',
   eventKindEvent: 'Event',
@@ -364,4 +368,133 @@ export default {
   timeOffLoadFailed: "Couldn't load time off",
   selectAll: 'Select all',
   reset: 'Reset',
+  // How an event repeats ("Weekly on Monday · 3 occurrences"), built from the
+  // messages below. {{base}} is one of the frequencies; {{days}} is a list of
+  // weekday names, of the weekday positions further down, or of days of the
+  // month; {{months}} is a list of month names.
+  recurrenceEverySecond: 'Every second',
+  recurrenceEverySeconds: {
+    one: 'Every {{count}} second',
+    other: 'Every {{count}} seconds',
+  },
+  recurrenceEveryMinute: 'Every minute',
+  recurrenceEveryMinutes: {
+    one: 'Every {{count}} minute',
+    other: 'Every {{count}} minutes',
+  },
+  recurrenceHourly: 'Hourly',
+  recurrenceEveryHours: {
+    one: 'Every {{count}} hour',
+    other: 'Every {{count}} hours',
+  },
+  recurrenceDaily: 'Daily',
+  recurrenceEveryDays: {
+    one: 'Every {{count}} day',
+    other: 'Every {{count}} days',
+  },
+  recurrenceWeekly: 'Weekly',
+  recurrenceEveryWeeks: {
+    one: 'Every {{count}} week',
+    other: 'Every {{count}} weeks',
+  },
+  recurrenceMonthly: 'Monthly',
+  recurrenceEveryMonths: {
+    one: 'Every {{count}} month',
+    other: 'Every {{count}} months',
+  },
+  recurrenceYearly: 'Yearly',
+  recurrenceEveryYears: {
+    one: 'Every {{count}} year',
+    other: 'Every {{count}} years',
+  },
+  recurrenceEveryWeekday: 'Every weekday',
+  // {{days}} names weekdays, as the weekday names alone ("Monday and Friday").
+  recurrenceOnDays: '{{base}} on {{days}}',
+  // {{days}} lists weekday positions ("first Monday and last Friday").
+  recurrenceOnNthDays: '{{base}} on the {{days}}',
+  // {{days}} lists days of the month ("1st and 15th", "last day").
+  recurrenceOnMonthDays: '{{base}} on the {{days}}',
+  // {{date}} is a month and day ("January 1").
+  recurrenceOnDate: '{{base}} on {{date}}',
+  recurrenceOnLastDayOf: '{{base}} on the last day of {{months}}',
+  recurrenceOnDayIn: '{{base}} on day {{day}} in {{months}}',
+  recurrenceOnDaysIn: '{{base}} on {{days}} in {{months}}',
+  recurrenceOnNthDaysIn: '{{base}} on the {{days}} in {{months}}',
+  recurrenceInMonths: '{{base}} in {{months}}',
+  // A weekday counted in its month or year, for "Monthly on the first Monday".
+  recurrenceFirstMonday: 'first Monday',
+  recurrenceSecondMonday: 'second Monday',
+  recurrenceThirdMonday: 'third Monday',
+  recurrenceFourthMonday: 'fourth Monday',
+  recurrenceLastMonday: 'last Monday',
+  recurrenceFirstTuesday: 'first Tuesday',
+  recurrenceSecondTuesday: 'second Tuesday',
+  recurrenceThirdTuesday: 'third Tuesday',
+  recurrenceFourthTuesday: 'fourth Tuesday',
+  recurrenceLastTuesday: 'last Tuesday',
+  recurrenceFirstWednesday: 'first Wednesday',
+  recurrenceSecondWednesday: 'second Wednesday',
+  recurrenceThirdWednesday: 'third Wednesday',
+  recurrenceFourthWednesday: 'fourth Wednesday',
+  recurrenceLastWednesday: 'last Wednesday',
+  recurrenceFirstThursday: 'first Thursday',
+  recurrenceSecondThursday: 'second Thursday',
+  recurrenceThirdThursday: 'third Thursday',
+  recurrenceFourthThursday: 'fourth Thursday',
+  recurrenceLastThursday: 'last Thursday',
+  recurrenceFirstFriday: 'first Friday',
+  recurrenceSecondFriday: 'second Friday',
+  recurrenceThirdFriday: 'third Friday',
+  recurrenceFourthFriday: 'fourth Friday',
+  recurrenceLastFriday: 'last Friday',
+  recurrenceFirstSaturday: 'first Saturday',
+  recurrenceSecondSaturday: 'second Saturday',
+  recurrenceThirdSaturday: 'third Saturday',
+  recurrenceFourthSaturday: 'fourth Saturday',
+  recurrenceLastSaturday: 'last Saturday',
+  recurrenceFirstSunday: 'first Sunday',
+  recurrenceSecondSunday: 'second Sunday',
+  recurrenceThirdSunday: 'third Sunday',
+  recurrenceFourthSunday: 'fourth Sunday',
+  recurrenceLastSunday: 'last Sunday',
+  // Other counts: {{ordinal}} is recurrenceFifth, a "…ToLast" message, or a
+  // number ("6th"), and {{weekday}} the weekday's name.
+  recurrenceNthWeekday: '{{ordinal}} {{weekday}}',
+  recurrenceFifth: 'fifth',
+  recurrenceSecondToLast: 'second-to-last',
+  recurrenceThirdToLast: 'third-to-last',
+  recurrenceFourthToLast: 'fourth-to-last',
+  recurrenceFifthToLast: 'fifth-to-last',
+  // {{ordinal}} is a numbered day ("6th").
+  recurrenceNthToLast: '{{ordinal}}-to-last',
+  // A numbered day of the month, by the language's ordinal plural category
+  // (Intl.PluralRules with type 'ordinal'): English 1st, 2nd, 3rd, 4th.
+  recurrenceMonthDayOne: '{{day}}st',
+  recurrenceMonthDayTwo: '{{day}}nd',
+  recurrenceMonthDayFew: '{{day}}rd',
+  recurrenceMonthDayOther: '{{day}}th',
+  recurrenceLastDay: 'last day',
+  // {{ordinal}} is a "…ToLast" message ("second-to-last day").
+  recurrenceDayFromLast: '{{ordinal}} day',
+  // A rule worded in the event's own time zone, which {{zone}} names
+  // ("Eastern Time"), beside dates in the reader's.
+  recurrenceInZone: '{{rule}} ({{zone}})',
+  recurrenceOnlyAdditionalDates: {
+    one: 'Repeats on {{count}} additional date',
+    other: 'Repeats on {{count}} additional dates',
+  },
+  recurrenceRecurring: 'Recurring event',
+  recurrenceOccurrenceCount: {
+    one: '{{count}} occurrence',
+    other: '{{count}} occurrences',
+  },
+  recurrenceUntil: 'until {{date}}',
+  recurrenceAdditionalDates: {
+    one: '{{count}} additional date',
+    other: '{{count}} additional dates',
+  },
+  recurrenceExceptions: {
+    one: '{{count}} exception',
+    other: '{{count}} exceptions',
+  },
 };

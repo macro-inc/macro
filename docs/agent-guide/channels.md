@@ -193,7 +193,11 @@ is created, changed, renamed or deleted (or the teammate is taken off one),
 which the server pushes to everyone viewing the DM; Computer shows its screen live with Take over and Hand back (the
 screen split's own controls) and says so when the computer was deleted; Mail
 shows its address on top (while its mailbox, made when it is added, is still
-being set up: "Setting up <name>'s mailbox…", or when a setup attempt failed "Couldn't set up <name>'s mailbox" with the reason and when it is tried again) and lists its mail read-only. An opened message with an HTML body
+being set up: "Setting up <name>'s mailbox…", or when a setup attempt failed "Couldn't set up <name>'s mailbox" with the reason and when it is tried again) and lists its mail read-only: a send queued past the send cap says
+"Queued, sends at <time>", one the provider refused "Not sent", and mail the
+provider rates a high prompt-injection risk "Possible prompt injection". An
+opened message that has left the mailbox (a queued send that went out is a new
+message) says "This message is no longer in the mailbox." An opened message with an HTML body
 renders through the email renderer (`packages/email-renderer`, in a shadow
 root) with remote and inline images blocked, its quoted reply and signature
 folded behind the "Show quoted text" button; one without HTML shows its plain
@@ -631,11 +635,16 @@ live state comes from `GET /passwords/teams/{team}/credential-requests/{request}
   **Choose from vault** plus a more button (aria-label "More ways to answer")
   whose sheet holds **Add new** and **Decline**; the picker and the form are
   full-screen sheets.
-- **Choose from vault** lists the viewer's vault items of the needed kind, for a
-  login or API key only those for the host (and its subdomains) until **Show
-  other sites**. Picking answers with the item id: shared at once if the viewer
-  manages the item, else "Sent to the item's reviewers for approval". A 403
-  shows a toast and keeps the card.
+- **Choose from vault** lists the viewer's vault items of the needed kind
+  (the first 100, ranked by the host; **Search your vault** ranks by what is
+  typed and looks across every site), for a login or API key only those for the
+  host (and its subdomains) until **Show other sites**, which appears whenever
+  other sites' items are on the page or may be past it, and lists every site
+  by name. Each row shows the site,
+  "Added by `<who>`", and **Shares now** or **Needs review**. Picking answers
+  with the item id: shared at once if the viewer may grant it to the agent,
+  else "Sent to the item's reviewers for approval". A 403 shows a toast and
+  keeps the card.
 - **Add new** opens the vault's item form prefilled with the kind and site,
   saves through the vault's create route, then answers with the new item.
 - Outcomes: "Shared `<item>` · by `<who>` · `<when>`", "Declined by `<who>`",

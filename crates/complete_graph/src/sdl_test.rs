@@ -188,6 +188,8 @@ fn soup_response_schema_exposes_frontend_fields() {
         "MARK_UNDONE",
         "type CompleteSubscriptionRoot {",
         "soupUpdates: [SoupPatch!]!",
+        "teamAgentMailUpdates(agentId: ID!): [TeamAgentMailUpdate!]!",
+        "union TeamAgentMailUpdate = TeamAgentMailMessage | GraphqlCacheDeletion",
         "notificationUpdates: GraphqlNotificationPatch!",
         "union GraphqlNotificationPatch = GraphqlNewNotification | GraphqlUpdatedNotification | GraphqlCacheDeletion",
         "type GraphqlNewNotification {",
@@ -1272,3 +1274,4 @@ fn team_agent_mail_hangs_off_the_authenticated_user() {
     assert_sdl_line(&sdl, "htmlBody: String");
     assert_sdl_line(&sdl, "sendState: TeamAgentMailSendState");
 }
+mod passwords;

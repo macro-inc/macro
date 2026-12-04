@@ -1,6 +1,7 @@
 //! Scheduling value objects and persisted booking records.
 use chrono::{DateTime, NaiveDate, Utc};
-use serde::{Deserialize, Serialize};
+use model_user::Language;
+use serde::{Deserialize, Deserializer, Serialize};
 use std::collections::BTreeMap;
 use uuid::Uuid;
 
@@ -282,6 +283,10 @@ pub struct BookingRecord {
     pub busy_start: DateTime<Utc>,
     /// Latest occupied instant including buffer.
     pub busy_end: DateTime<Utc>,
+    /// Interface language of the page the guest last booked or moved the
+    /// booking on, which Macro's line in the calendar event is written in.
+    #[serde(default, deserialize_with = "known_language")]
+    pub language: Option<Language>,
 }
 /// A request to reserve an offered slot.
 #[derive(Clone, Debug, Deserialize)]
@@ -299,6 +304,16 @@ pub struct BookingRequest {
     pub answers: BTreeMap<Uuid, String>,
     /// Unique retry-safe operation identity.
     pub request_id: Uuid,
+    /// Interface language of the booking page.
+    #[serde(default, deserialize_with = "known_language")]
+    pub language: Option<Language>,
+}
+/// A language tag this build knows, or `None` for one it doesn't: a page
+/// or a stored booking from a newer build must not fail to load.
+pub fn known_language<'de, D: Deserializer<'de>>(
+    deserializer: D,
+) -> Result<Option<Language>, D::Error> {
+    Ok(Option::<String>::deserialize(deserializer)?.and_then(|tag| tag.parse().ok()))
 }
 /// A host's occupied range.
 #[derive(Clone, Debug)]

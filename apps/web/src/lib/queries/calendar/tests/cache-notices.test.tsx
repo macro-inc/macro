@@ -33,10 +33,7 @@ import {
   useRsvpCalendarEventMutation,
   useUpdateCalendarEventMutation,
 } from '../mutations';
-import {
-  snapshotOccurrenceViewports,
-  useCalendarOccurrencesQuery,
-} from '../occurrences';
+import { useCalendarOccurrencesQuery } from '../occurrences';
 import {
   caughtUpController,
   deferred,
@@ -614,59 +611,6 @@ describe('a cache change notice', () => {
     }
   });
 
-  it('reads again on a change a cache answer that a failed write put back', async () => {
-    const cached = graphqlOccurrence();
-    const pending = graphqlOccurrence({
-      overrideTitle: 'Pending edit from another tab',
-    });
-    let changed = false;
-    const { host, notify } = weekHost({
-      readWeek: async () =>
-        week(changed ? [pending] : [cached], { optimistic: changed }),
-      records: [cached],
-    });
-    vi.mocked(host.readRecordsByKeys).mockImplementation(async () => ({
-      revision: parseCacheRevision(changed ? '2' : '1'),
-      records: [
-        { recordKey: recordKey(cached), record: changed ? pending : cached },
-      ],
-    }));
-    const fetchChanges = vi.fn(async () => NO_CHANGES);
-    const controller = behindController(host, fetchChanges);
-    await controller.runDelta();
-    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
-
-    try {
-      const query = useWeek();
-      await vi.advanceTimersByTimeAsync(10);
-      expect(query.data).toEqual(initialData);
-      const rollback = snapshotOccurrenceViewports(client);
-
-      // A write's refresh finds the cache behind, and the server answers.
-      controller.noticeChange();
-      fetchChanges.mockRejectedValueOnce(new Error('delta refused'));
-      mocks.directPage.mockResolvedValue(serverPage([updatedOccurrence]));
-      await client.invalidateQueries({ queryKey: weekKey() });
-      await vi.advanceTimersByTimeAsync(1);
-      expect(query.data).toEqual(updatedData);
-
-      // The write fails, and its rollback puts back the cache's answer,
-      // which a change in the cache reads again.
-      rollback();
-      await vi.advanceTimersByTimeAsync(1);
-      expect(query.data).toEqual(initialData);
-      changed = true;
-      notify();
-      await vi.advanceTimersByTimeAsync(600);
-      expect({
-        title: query.data?.items[0]?.event.title,
-        direct: mocks.directPage.mock.calls.length,
-      }).toEqual({ title: 'Pending edit from another tab', direct: 1 });
-    } finally {
-      warn.mockRestore();
-    }
-  });
-
   it('waits for the read of a week nothing shows, then marks the week to read when shown', async () => {
     const held = deferred<CalendarRangeCacheResult>();
     const { host, notify } = weekHost({ readWeek: () => held.promise });
@@ -1180,8 +1124,16 @@ describe('a change in the cache while a delete is out', () => {
     expect(query.data?.items).toHaveLength(0);
   }
 
+  const providers: { resolve: (value: unknown) => void }[] = [];
+
+  afterEach(async () => {
+    for (const provider of providers.splice(0)) provider.resolve(ok({}));
+    await vi.advanceTimersByTimeAsync(600);
+  });
+
   function answerProviderWith() {
     const provider = deferred<unknown>();
+    providers.push(provider);
     vi.mocked(emailClient.deleteCalendarEvent).mockReturnValue(
       provider.promise as ReturnType<typeof emailClient.deleteCalendarEvent>
     );
@@ -1357,6 +1309,392 @@ describe('a change in the cache while a delete is out', () => {
     } finally {
       warn.mockRestore();
     }
+  });
+
+  /**
+   * The week holding `records`, an edit, a delete and an answer; every list of
+   * event ids the week has shown, every answer it has shown on event-2, and
+   * every title and list of calendar copies it has shown on event-1; and
+   * `hold`, which holds the week's reads until the function it returns.
+   */
+  async function changingWeek(records: Occurrence[]) {
+    const gates: { reads?: Promise<void> } = {};
+    const { host, notify } = weekHost({
+      readWeek: async () => {
+        await gates.reads;
+        return week(records);
+      },
+      records,
+    });
+    mocks.directPage.mockImplementation(async () => {
+      await gates.reads;
+      return serverPage(records);
+    });
+    const controller = behindController(host, async () => NO_CHANGES);
+    await controller.runDelta();
+    const shown: string[][] = [];
+    const answers: (string | undefined)[] = [];
+    const titles: (string | undefined)[] = [];
+    const copies: (string[] | undefined)[] = [];
+    const changes = renderHook(() => {
+      const query = useCalendarOccurrencesQuery(() => ({
+        userId: 'user-1',
+        range,
+      }));
+      createRenderEffect(() => {
+        const items = query.data?.items;
+        if (!items) return;
+        shown.push(items.map((item) => item.event.id));
+        answers.push(
+          items
+            .find((item) => item.event.id === 'event-2')
+            ?.event.attendees.find((a) => a.isSelf)?.responseStatus
+        );
+        const first = items.find((item) => item.event.id === 'event-1');
+        titles.push(first?.event.title);
+        copies.push(first?.event.sources?.map((copy) => copy.calendarId));
+      });
+      return {
+        update: useUpdateCalendarEventMutation(),
+        remove: useDeleteCalendarEventMutation(),
+        answer: useRsvpCalendarEventMutation(),
+      };
+    });
+    await vi.advanceTimersByTimeAsync(10);
+    expect(shown.at(-1)).toEqual(records.map((record) => record.eventId));
+    const readAgain = async () => {
+      notify();
+      await vi.advanceTimersByTimeAsync(600);
+    };
+    const hold = (gate: keyof typeof gates) => {
+      const held = deferred<void>();
+      gates[gate] = held.promise;
+      return async () => {
+        gates[gate] = undefined;
+        held.resolve();
+        await vi.advanceTimersByTimeAsync(600);
+      };
+    };
+    return { ...changes, shown, answers, titles, copies, readAgain, hold };
+  }
+
+  const secondEvent = () => {
+    const first = graphqlOccurrence();
+    return graphqlOccurrence({
+      id: 'event-2:2026-10-06T09:00:00+00:00',
+      eventId: 'event-2',
+      event: { ...first.event, id: 'event-2' },
+    });
+  };
+
+  function editProviderWith() {
+    const provider = deferred<unknown>();
+    providers.push(provider);
+    vi.mocked(emailClient.updateCalendarEvent).mockReturnValueOnce(
+      provider.promise as ReturnType<typeof emailClient.updateCalendarEvent>
+    );
+    return provider;
+  }
+
+  async function failEdit(
+    provider: { resolve: (value: unknown) => void },
+    wait = 600
+  ) {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    try {
+      provider.resolve(
+        err([{ code: 'HTTP_ERROR' as const, message: 'provider says no' }])
+      );
+      await vi.advanceTimersByTimeAsync(wait);
+    } finally {
+      warn.mockRestore();
+    }
+  }
+
+  it('keeps a later delete when an earlier edit fails', async () => {
+    const records = [graphqlOccurrence(), secondEvent()];
+    const edit = editProviderWith();
+    const deletion = answerProviderWith();
+    const week = await changingWeek(records);
+    week.update.mutate({ eventId: 'event-1', patch: { title: 'Renamed' } });
+    await vi.advanceTimersByTimeAsync(10);
+    week.remove.mutate({
+      eventId: 'event-2',
+      scope: 'this_event',
+      recurrenceId: records[1]?.occurrenceKey,
+      occurrenceKey: records[1]?.occurrenceKey,
+    });
+    await vi.advanceTimersByTimeAsync(10);
+    const deleted = week.shown.length;
+    expect(week.shown.at(-1)).toEqual(['event-1']);
+
+    await failEdit(edit);
+    expect(week.shown.slice(deleted)).not.toContainEqual(
+      expect.arrayContaining(['event-2'])
+    );
+    expect(week.shown.at(-1)).toEqual(['event-1']);
+
+    records.splice(1, 1);
+    deletion.resolve(ok({}));
+    await vi.advanceTimersByTimeAsync(600);
+    expect(week.shown.slice(deleted)).not.toContainEqual(
+      expect.arrayContaining(['event-2'])
+    );
+  });
+
+  it('keeps a later answer to an invite when an earlier edit fails', async () => {
+    const records = [graphqlOccurrence(), secondEvent()];
+    const edit = editProviderWith();
+    const answer = deferred<unknown>();
+    providers.push(answer);
+    vi.mocked(emailClient.rsvpCalendarEvent).mockReturnValueOnce(
+      answer.promise as ReturnType<typeof emailClient.rsvpCalendarEvent>
+    );
+    const week = await changingWeek(records);
+    week.update.mutate({ eventId: 'event-1', patch: { title: 'Renamed' } });
+    await vi.advanceTimersByTimeAsync(10);
+    week.answer.mutate({ eventId: 'event-2', response: 'accepted' });
+    await vi.advanceTimersByTimeAsync(10);
+    const answered = week.answers.length;
+    expect(week.answers.at(-1)).toBe('accepted');
+
+    await failEdit(edit);
+    expect(week.answers.slice(answered)).not.toContain('needs_action');
+    expect(week.answers.at(-1)).toBe('accepted');
+  });
+
+  /** Deletes the week's one occurrence of `event`. */
+  const deleteOccurrenceOf = (
+    week: Awaited<ReturnType<typeof changingWeek>>,
+    event: Occurrence
+  ) =>
+    week.remove.mutate({
+      eventId: event.eventId,
+      scope: 'this_event',
+      recurrenceId: event.occurrenceKey,
+      occurrenceKey: event.occurrenceKey,
+    });
+
+  it('keeps an earlier change undone when a later one fails', async () => {
+    const records = [graphqlOccurrence(), secondEvent()];
+    const edit = editProviderWith();
+    const deletion = answerProviderWith();
+    const week = await changingWeek(records);
+    const title = week.titles.at(-1);
+    week.update.mutate({ eventId: 'event-1', patch: { title: 'Renamed' } });
+    await vi.advanceTimersByTimeAsync(10);
+    deleteOccurrenceOf(week, secondEvent());
+    await vi.advanceTimersByTimeAsync(10);
+    expect(week.titles.at(-1)).toBe('Renamed');
+
+    await failEdit(edit);
+    const undone = week.titles.length;
+    expect(week.titles.at(-1)).toBe(title);
+
+    // The delete fails before the week reads again.
+    const readsBack = week.hold('reads');
+    await failEdit(deletion, 10);
+    expect(week.shown.at(-1)).toEqual(['event-1', 'event-2']);
+    expect(week.titles.at(-1)).toBe(title);
+    await readsBack();
+    expect(week.titles.slice(undone)).not.toContain('Renamed');
+    expect(week.shown.at(-1)).toEqual(['event-1', 'event-2']);
+  });
+
+  it('keeps a second edit undone when both edits of an event fail', async () => {
+    const first = editProviderWith();
+    const second = editProviderWith();
+    const week = await changingWeek([graphqlOccurrence()]);
+    const title = week.titles.at(-1);
+    week.update.mutate({ eventId: 'event-1', patch: { title: 'Renamed' } });
+    await vi.advanceTimersByTimeAsync(10);
+    week.update.mutate({
+      eventId: 'event-1',
+      patch: { title: 'Renamed again' },
+    });
+    await vi.advanceTimersByTimeAsync(10);
+
+    await failEdit(first);
+    expect(week.titles.at(-1)).toBe('Renamed again');
+    const readsBack = week.hold('reads');
+    await failEdit(second, 10);
+    expect(week.titles.at(-1)).toBe(title);
+    await readsBack();
+    expect(week.titles.at(-1)).toBe(title);
+  });
+
+  it('keeps a copy a later change removed when an earlier edit fails after it is done', async () => {
+    const original = graphqlOccurrence();
+    const records = [original];
+    const edit = editProviderWith();
+    const removal = answerProviderWith();
+    const week = await changingWeek(records);
+    const title = week.titles.at(-1);
+    week.update.mutate({ eventId: 'event-1', patch: { title: 'Renamed' } });
+    await vi.advanceTimersByTimeAsync(10);
+    week.remove.mutate({ eventId: 'event-1', calendarId: 'calendar-2' });
+    await vi.advanceTimersByTimeAsync(10);
+    expect(week.copies.at(-1)).toEqual(['calendar-1']);
+
+    records[0] = graphqlOccurrence({
+      event: { ...original.event, sources: original.event.sources.slice(0, 1) },
+    });
+    removal.resolve(ok({}));
+    await vi.advanceTimersByTimeAsync(600);
+    const readsBack = week.hold('reads');
+    await failEdit(edit, 10);
+    expect(week.copies.at(-1)).toEqual(['calendar-1']);
+    expect(week.titles.at(-1)).toBe(title);
+    await readsBack();
+    expect(week.copies.at(-1)).toEqual(['calendar-1']);
+  });
+
+  it('keeps a done change between two failed edits of an event', async () => {
+    const original = graphqlOccurrence();
+    const records = [original];
+    const first = editProviderWith();
+    const removal = answerProviderWith();
+    const last = editProviderWith();
+    const week = await changingWeek(records);
+    const title = week.titles.at(-1);
+    week.update.mutate({ eventId: 'event-1', patch: { title: 'Renamed' } });
+    await vi.advanceTimersByTimeAsync(10);
+    week.remove.mutate({ eventId: 'event-1', calendarId: 'calendar-2' });
+    await vi.advanceTimersByTimeAsync(10);
+    week.update.mutate({
+      eventId: 'event-1',
+      patch: { title: 'Renamed again' },
+    });
+    await vi.advanceTimersByTimeAsync(10);
+
+    records[0] = graphqlOccurrence({
+      event: { ...original.event, sources: original.event.sources.slice(0, 1) },
+    });
+    removal.resolve(ok({}));
+    await vi.advanceTimersByTimeAsync(600);
+    await failEdit(first);
+    expect(week.copies.at(-1)).toEqual(['calendar-1']);
+    expect(week.titles.at(-1)).toBe('Renamed again');
+
+    const readsBack = week.hold('reads');
+    await failEdit(last, 10);
+    expect(week.copies.at(-1)).toEqual(['calendar-1']);
+    expect(week.titles.at(-1)).toBe(title);
+    await readsBack();
+  });
+
+  it('keeps a refused copy removal undone when a later edit fails', async () => {
+    const records = [graphqlOccurrence()];
+    const edit = editProviderWith();
+    const answer = deferred<QueuedCalendarDeleteAnswer>();
+    mocks.answeringHost = {};
+    mocks.executeDelete.mockResolvedValue({
+      kind: 'queued',
+      mutationUuid: 'mutation-1',
+      answer: answer.promise,
+    });
+    const week = await changingWeek(records);
+    week.remove.mutate({ eventId: 'event-1', calendarId: 'calendar-2' });
+    await vi.advanceTimersByTimeAsync(10);
+    mocks.answeringHost = undefined;
+    week.update.mutate({ eventId: 'event-1', patch: { title: 'Renamed' } });
+    await vi.advanceTimersByTimeAsync(10);
+    expect(week.copies.at(-1)).toEqual(['calendar-1']);
+
+    answer.resolve({
+      kind: 'refused',
+      error: new CalendarMutationError('read only', 'read_only', false),
+    });
+    await vi.advanceTimersByTimeAsync(10);
+    await week.readAgain();
+    expect(week.copies.at(-1)).toEqual(['calendar-1', 'calendar-2']);
+
+    const readsBack = week.hold('reads');
+    await failEdit(edit, 10);
+    expect(week.copies.at(-1)).toEqual(['calendar-1', 'calendar-2']);
+    await readsBack();
+    expect(week.copies.at(-1)).toEqual(['calendar-1', 'calendar-2']);
+  });
+
+  it('keeps an event that arrives while an edit is out when the edit fails', async () => {
+    const records = [graphqlOccurrence()];
+    const edit = editProviderWith();
+    const week = await changingWeek(records);
+    const title = week.titles.at(-1);
+    week.update.mutate({ eventId: 'event-1', patch: { title: 'Renamed' } });
+    await vi.advanceTimersByTimeAsync(10);
+
+    // Another device adds an event, and the cache tells the week.
+    records.push(secondEvent());
+    await week.readAgain();
+    expect(week.shown.at(-1)).toEqual(['event-1', 'event-2']);
+
+    const readsBack = week.hold('reads');
+    await failEdit(edit, 10);
+    expect(week.shown.at(-1)).toEqual(['event-1', 'event-2']);
+    expect(week.titles.at(-1)).toBe(title);
+    await readsBack();
+    expect(week.shown.at(-1)).toEqual(['event-1', 'event-2']);
+  });
+
+  it('shows a moved event once when an edit of it fails', async () => {
+    const original = graphqlOccurrence();
+    const records = [original];
+    const edit = editProviderWith();
+    const week = await changingWeek(records);
+    const title = week.titles.at(-1);
+    week.update.mutate({ eventId: 'event-1', patch: { title: 'Renamed' } });
+    await vi.advanceTimersByTimeAsync(10);
+
+    // Another device moves the event, which comes back under its new start.
+    records[0] = graphqlOccurrence({
+      id: 'event-1:2026-10-06T11:00:00+00:00',
+      occurrenceKey: '2026-10-06T11:00:00+00:00',
+      time: {
+        __typename: 'GraphqlTimedEventTime',
+        startsAt: '2026-10-06T11:00:00+00:00',
+        endsAt: '2026-10-06T11:30:00+00:00',
+        timeZone: null,
+      },
+    });
+    await week.readAgain();
+    const moved = week.shown.length;
+    expect(week.titles.at(-1)).toBe('Renamed');
+
+    // The edit fails before the week reads again.
+    const readsBack = week.hold('reads');
+    await failEdit(edit, 10);
+    expect(week.shown.at(-1)).toEqual(['event-1']);
+    await readsBack();
+    expect(week.shown.slice(moved)).not.toContainEqual(['event-1', 'event-1']);
+    expect(week.titles.at(-1)).toBe(title);
+  });
+
+  it('keeps a later delete that is done when an earlier edit fails', async () => {
+    const records = [graphqlOccurrence(), secondEvent()];
+    const edit = editProviderWith();
+    const deletion = answerProviderWith();
+    const week = await changingWeek(records);
+    week.update.mutate({ eventId: 'event-1', patch: { title: 'Renamed' } });
+    await vi.advanceTimersByTimeAsync(10);
+    week.remove.mutate({
+      eventId: 'event-2',
+      scope: 'this_event',
+      recurrenceId: records[1]?.occurrenceKey,
+      occurrenceKey: records[1]?.occurrenceKey,
+    });
+    await vi.advanceTimersByTimeAsync(10);
+    const deleted = week.shown.length;
+    expect(week.shown.at(-1)).toEqual(['event-1']);
+
+    records.splice(1, 1);
+    deletion.resolve(ok({}));
+    await vi.advanceTimersByTimeAsync(600);
+    await failEdit(edit);
+    expect(week.shown.slice(deleted)).not.toContainEqual(
+      expect.arrayContaining(['event-2'])
+    );
+    expect(week.shown.at(-1)).toEqual(['event-1']);
   });
 
   // Last: a new sign-in stays in effect for the rest of the file.

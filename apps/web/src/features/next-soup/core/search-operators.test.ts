@@ -21,6 +21,7 @@ import {
   searchOperatorsApart,
   searchQueryParts,
   searchTypeToken,
+  splitOperatorTerms,
   splitSearchTerms,
   withOrsBetween,
 } from './search-operators';
@@ -63,7 +64,7 @@ const TYPE_INDEX: Record<SearchOperatorType, SearchIndexId> = {
 };
 
 const read = (query: string, reachesChannels = true) =>
-  readSearchOperators(splitSearchTerms(query), reachesChannels);
+  readSearchOperators(splitOperatorTerms(query), reachesChannels);
 
 describe('readSearchOperators', () => {
   it.each(TYPED_QUERIES)(
@@ -171,7 +172,7 @@ describe('readSearchOperators', () => {
       searchOperatorIndexes(read('author:me launch')),
       'with no type, author: still means a task’s creator'
     ).toEqual(['task']);
-    expect(read('type:calendar in:launch').terms).toEqual(['in:launch']);
+    expect(read('type:calendar in:launch', false).terms).toEqual(['in:launch']);
     expect(read('type:calendar from:me', false).terms).toEqual(['from:me']);
   });
 
@@ -209,6 +210,26 @@ describe('splitSearchTerms', () => {
   });
 });
 
+describe('splitOperatorTerms', () => {
+  it.each([
+    ['cloudflare "OR" webhook', ['cloudflare', '"OR"', 'webhook']],
+    ['cloudflare “or” webhook', ['cloudflare', '"or"', 'webhook']],
+    ['tea OR coffee', ['tea', 'OR', 'coffee']],
+    ['"tea or coffee"', ['tea or coffee']],
+    ['"orange"', ['orange']],
+  ])('keeps an OR typed in quotes quoted in %s', (text, terms) => {
+    expect(splitOperatorTerms(text)).toEqual(terms);
+  });
+
+  it('leaves every other reader the word without its quotes', () => {
+    expect(splitSearchTerms('cloudflare "OR" webhook')).toEqual([
+      'cloudflare',
+      'OR',
+      'webhook',
+    ]);
+  });
+});
+
 describe('withOrsBetween', () => {
   it.each([
     [
@@ -233,6 +254,16 @@ describe('withOrsBetween', () => {
       ['more', 'less'],
       ['more', 'or', 'less'],
     ],
+    [
+      ['tea', 'OR', '"OR"'],
+      ['tea', 'OR'],
+      ['tea', 'OR', 'OR'],
+    ],
+    [
+      ['OR', '"OR"', 'tea'],
+      ['OR', 'tea'],
+      ['OR', 'tea'],
+    ],
   ])(
     'puts back into %j, read as %j, the ORs between words: %j',
     (typed, terms, words) => {
@@ -253,6 +284,9 @@ describe('searchedWords', () => {
     ['-label:travel OR -label:receipts', []],
     ['workers & pages - notes', ['workers', 'pages', 'notes']],
     ['workers -draft "and pages"', ['workers', 'and pages']],
+    ['cloudflare "OR" webhook', ['cloudflare', 'OR', 'webhook']],
+    ['"or" surgery', ['or', 'surgery']],
+    ['type:doc “OR”', ['OR']],
   ])('reads %s as looking for %j', (query, words) => {
     expect(searchedWords(query)).toEqual(words);
   });
@@ -268,15 +302,43 @@ describe('searchOperatorsApart', () => {
     ],
     ['assignee:me in:#launch', ['assignee:me', 'in:#launch']],
     ['type:task status:missed', ['type:task', 'status:missed']],
+    ['type:task from:me', ['type:task', 'from:me']],
+    ['type:calendar in:launch', ['type:calendar', 'in:launch']],
+    ['type:doc -from:me launch', ['type:doc', '-from:me']],
   ])('names the two operators of %s that share no kind', (query, apart) => {
     expect(searchOperatorsApart(read(query))).toEqual(apart);
   });
+
+  it.each([
+    [
+      'status:open OR status:missed from:me author:me',
+      ['status:open OR status:missed from:me', 'author:me'],
+    ],
+    [
+      'type:task OR type:call from:me author:me',
+      ['type:task OR type:call from:me', 'author:me'],
+    ],
+    [
+      'tag:finance status:open OR status:missed from:me author:me',
+      ['status:open OR status:missed from:me', 'author:me'],
+    ],
+    [
+      'author:me tag:x from:me status:open OR status:missed',
+      ['author:me from:me', 'status:open OR status:missed'],
+    ],
+  ])(
+    'names the operator of %s that leaves the others no kind',
+    (query, apart) => {
+      expect(searchOperatorsApart(read(query))).toEqual(apart);
+    }
+  );
 
   it.each([
     'from:me author:me',
     '-from:me -author:me',
     'author:me',
     'from:me tag:finance',
+    'type:email from:me',
   ])('names none while %s finds some kind', (query) => {
     expect(searchOperatorsApart(read(query))).toBeUndefined();
   });
@@ -300,6 +362,34 @@ describe('searchOperatorIndexes', () => {
       searchOperatorIndexes(read('type:task type:email')),
       'an item has one type, so repeated types are alternatives'
     ).toEqual(['task', 'email']);
+  });
+});
+
+describe('a quoted OR', () => {
+  it('is sent and matched in names as the word, never drawn', () => {
+    const text = 'cloudflare "OR" webhook';
+    const parts = searchQueryParts(text);
+
+    expect(parts.read.terms).toEqual(['cloudflare', 'OR', 'webhook']);
+    expect(parts.serviceText).toBe(text);
+    expect(parts.nameServiceText).toBe(text);
+    expect(searchOperatorSpans(text)).toEqual([]);
+  });
+
+  it('leaves out of names only the OR that joins', () => {
+    expect(searchQueryParts('tea OR coffee "OR"').nameServiceText).toBe(
+      'tea coffee "OR"'
+    );
+  });
+
+  it('joins no two operators', () => {
+    const parts = searchQueryParts('tag:finance "OR" tag:legal');
+
+    expect(parts.read.groups.map((group) => group.terms)).toEqual([
+      ['tag:finance'],
+      ['tag:legal'],
+    ]);
+    expect(parts.read.terms).toEqual(['OR']);
   });
 });
 
@@ -967,6 +1057,11 @@ describe('searchOperatorPersonNames', () => {
 
   it('asks about none beside a word, which the service resolves itself', () => {
     expect(searchOperatorPersonNames('assignee:ana budget')).toEqual([]);
+    expect(
+      searchOperatorPersonNames('assignee:ana from:me'),
+      'operators that share no kind of item list nothing'
+    ).toEqual([]);
+    expect(searchOperatorPersonNames('type:task from:ana')).toEqual([]);
   });
 
   it('reads a tag named across words whole, as the filters do', () => {

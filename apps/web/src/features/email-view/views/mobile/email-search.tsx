@@ -8,7 +8,7 @@ import InfoIcon from '@icon/system/regular/info.svg';
 import SearchIcon from '@icon/system/regular/magnifying-glass.svg';
 import XIcon from '@icon/system/regular/x.svg';
 import { Button, CommandMenuSearchInput } from '@ui';
-import { createSignal, onCleanup, onMount, Show } from 'solid-js';
+import { createSignal, onCleanup, onMount, Show, untrack } from 'solid-js';
 import { EmailSearchSuggestionList } from '../../components/EmailSearchSuggestionList';
 import { emailSearchTips } from '../../components/EmailSearchTips';
 import type { EmailSearchSuggestions } from '../../search/create-email-search-suggestions';
@@ -25,16 +25,21 @@ export function EmailMobileSearchField(props: {
   suggestions: EmailSearchSuggestions;
   /** Clears the search and returns to the mailbox. */
   onCancel: () => void;
+  /** Returns to the mailbox, keeping the search for the next opening. */
+  onLeave: () => void;
+  /** The page opened on a kept search: focusing it first selects it. */
+  restored?: boolean;
   ref: (input: HTMLInputElement) => void;
 }) {
   let input: HTMLInputElement | undefined;
   const [tipsOpen, setTipsOpen] = createSignal(false);
+  let selectOnFocus = untrack(() => props.restored ?? false);
 
-  // Escape leaves the page, as Cancel does, from the field and after Search
-  // has dropped its focus, since a hardware keyboard can still press it.
-  // Android Back arrives as this Escape, so it is marked handled or the app
-  // would also go back. A menu or sheet holds focus while open and keeps its
-  // own Escape.
+  // Escape leaves the page, keeping the search, from the field and after
+  // Search has dropped its focus, since a hardware keyboard can still press
+  // it. Android Back arrives as this Escape, so it is marked handled or the
+  // app would also go back. A menu or sheet holds focus while open and keeps
+  // its own Escape.
   onMount(() => {
     const onKeyDown = (event: KeyboardEvent) => {
       if (event.key !== 'Escape' || event.defaultPrevented) return;
@@ -42,7 +47,7 @@ export function EmailMobileSearchField(props: {
       if (event.target !== input && event.target !== document.body) return;
 
       event.preventDefault();
-      props.onCancel();
+      props.onLeave();
     };
     document.addEventListener('keydown', onKeyDown);
     onCleanup(() => document.removeEventListener('keydown', onKeyDown));
@@ -95,7 +100,13 @@ export function EmailMobileSearchField(props: {
             class="text-base text-transparent caret-ink [&::-webkit-search-cancel-button]:hidden"
             value={props.search}
             onInput={(event) => props.setSearch(event.currentTarget.value)}
-            onFocus={() => props.suggestions.setFocused(true)}
+            onFocus={(event) => {
+              props.suggestions.setFocused(true);
+              if (!selectOnFocus) return;
+
+              selectOnFocus = false;
+              event.currentTarget.select();
+            }}
             onBlur={() => props.suggestions.setFocused(false)}
             onKeyDown={(event) => {
               if (isComposing(event)) return;

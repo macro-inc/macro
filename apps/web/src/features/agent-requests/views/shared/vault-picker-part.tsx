@@ -1,6 +1,6 @@
+import { debouncedDependent } from '@core/util/debounce';
 import { fireAndForget } from '@core/util/fireAndForget';
 import { createMemo, createSignal } from 'solid-js';
-import type { PasswordItem } from '../../../passwords/core/types';
 import { VaultPicker } from '../../components/vault-picker';
 import {
   type Read,
@@ -11,6 +11,8 @@ import {
   canWidenToAllSites,
   normalizeHost,
   pickerItems,
+  pickerQuery,
+  type VaultPickerItem,
 } from '../../core/request';
 import type { RequestCard } from '../../primitives/request-card';
 
@@ -26,30 +28,33 @@ export function VaultPickerPart(props: {
   onAddNew: () => void;
 }) {
   const context = useAgentRequestsContext();
-  const vault = context.createVaultItems(() => true);
+  const [search, setSearch] = createSignal('');
+  const typed = debouncedDependent(search);
   const [allSites, setAllSites] = createSignal(false);
+  const page = context.createPickerItems(() =>
+    pickerQuery(props.request, typed(), allSites())
+  );
+  // A search looks across every site.
+  const widened = () => allSites() || typed().trim() !== '';
   const [busy, setBusy] = createSignal(false);
-  const items = createMemo((): Read<PasswordItem[]> => {
-    const read = vault();
+  const items = createMemo((): Read<VaultPickerItem[]> => {
+    const read = page();
     if (read.t !== 'ready') return read;
     return {
       t: 'ready',
       value: pickerItems(
-        read.value,
+        read.value.items,
         props.request.need,
         props.request.host,
-        allSites()
+        widened()
       ),
     };
   });
-  const canWiden = () => {
-    const read = vault();
-    return (
-      read.t === 'ready' &&
-      canWidenToAllSites(read.value, props.request.need, props.request.host)
-    );
+  const ready = () => {
+    const read = page();
+    return read.t === 'ready' ? read.value : undefined;
   };
-  async function pick(item: PasswordItem) {
+  async function pick(item: VaultPickerItem) {
     if (busy()) return;
     setBusy(true);
     const outcome = await props.card.answer(item.id);
@@ -59,13 +64,24 @@ export function VaultPickerPart(props: {
   return (
     <VaultPicker
       items={items()}
+      more={ready()?.more ?? false}
+      search={search()}
+      onSearch={setSearch}
       host={props.request.host ? normalizeHost(props.request.host) : undefined}
       allSites={allSites()}
-      canWiden={canWiden()}
+      canWiden={
+        !widened() &&
+        canWidenToAllSites(
+          ready() ?? { items: [], more: false },
+          props.request.need,
+          props.request.host
+        )
+      }
       busy={busy()}
       onToggleAllSites={() => setAllSites((value) => !value)}
       onPick={(item) => fireAndForget(pick(item), 'agent-request-pick')}
       onAddNew={props.onAddNew}
+      creatorName={context.displayName}
       loadLogo={context.loadLogo}
     />
   );

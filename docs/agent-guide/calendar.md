@@ -187,7 +187,11 @@ do not discard pin intent; explicit unpin or confirmed disappearance clears it.
 
 Desktop creation shows Event/Out of office choices and session-local summary groups
 for dates/repeat, guests, and calendar/reminders/visibility. Opening a group replaces
-its summary in place; several groups can remain open. Dates and times join with a
+its summary in place and moves focus to its first field; several groups can remain
+open. Tab and Shift+Tab leave Description like any field, and an Escape there that
+no menu takes moves to the next field (on touch it only leaves the field). A new
+event opened as a popover split (`b` on an email thread, a Mail draft's Create
+event) starts on its title. Dates and times join with a
 comma. The date group contains the shared All day switch, Time zone, and Repeat,
 without Duration or More/Fewer. Desktop and agent date/time controls use the same
 control surface, height, and radius. Guest/reminder multiselects preserve protected
@@ -1596,7 +1600,8 @@ Each tab's heading appears in the main topbar, with its description available
 through an info tooltip rather than a separate large header. Desktop Booking links
 uses one header row: title and owner, a grouped **Create with agent** icon,
 outlined **New**, and expandable Search. Command-F expands and focuses the
-search field; Close or Escape clears it and returns to the icon. New opens the
+search field; Escape leaves it with the query kept (an empty field returns to
+the icon), and Close clears it and returns to the icon. New opens the
 manual editor. On touch devices, the header has separate
 sparkle and plus buttons for agent and manual creation. Create with agent opens an editable,
 unsent request in an agent conversation and carries the selected Personal/team

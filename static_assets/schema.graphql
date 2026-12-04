@@ -801,11 +801,57 @@ type CompleteMutationRoot {
 	revisions are unchanged. Returns the views in their new order.
 	"""
 	reorderSavedViews(input: ReorderSavedViewsInput!): [GraphqlSavedView!]!
+	"""
+	Star or unstar an item for the viewer only.
+	"""
+	setPasswordItemFavorite(vaultId: ID!, itemId: ID!, favorite: Boolean!): PasswordItemChange!
+	"""
+	File an item in a folder, or at the top level with a null folder.
+	"""
+	movePasswordItem(vaultId: ID!, itemId: ID!, folderId: ID, expectedVersion: Int!): PasswordItemChange!
+	"""
+	Replace an item's human grants: the people and team it is shared with.
+	"""
+	sharePasswordItem(vaultId: ID!, itemId: ID!, grants: [PasswordGrantInput!]!): PasswordItemChange!
+	"""
+	Delete an item and its values.
+	"""
+	deletePasswordItem(vaultId: ID!, itemId: ID!): GraphqlCacheDeletion!
+	"""
+	Unpin where agents may send an item's value.
+	"""
+	clearPasswordItemCredentialUse(vaultId: ID!, itemId: ID!): PasswordItemChange!
+	"""
+	Create a folder with a client-minted UUIDv7 id; resending the same id
+	returns the folder already there.
+	"""
+	createPasswordFolder(vaultId: ID!, id: ID!, name: String!, parentId: ID): PasswordFolder!
+	"""
+	Rename a folder.
+	"""
+	renamePasswordFolder(vaultId: ID!, folderId: ID!, name: String!): PasswordFolder!
+	"""
+	Move a folder under another, or to the top level with a null parent.
+	"""
+	movePasswordFolder(vaultId: ID!, folderId: ID!, parentId: ID): PasswordFolder!
+	"""
+	Delete a folder and every folder under it; their items move to the
+	top level. Returns a deletion for each folder and the unfiled item ids.
+	"""
+	deletePasswordFolder(vaultId: ID!, folderId: ID!): PasswordFolderDeletion!
+	"""
+	Approve or deny an agent's request for an item.
+	"""
+	resolvePasswordAgentAccessRequest(vaultId: ID!, itemId: ID!, requestId: ID!, decision: PasswordAgentRequestDecision!, expectedRevision: Int!): PasswordItemChange!
+	"""
+	Take back an agent's standing approval, or its grant too.
+	"""
+	revokePasswordAgentAccess(vaultId: ID!, itemId: ID!, agentAccountId: ID!, scope: PasswordAgentRevokeScope!, expectedPermissionRevision: Int!): PasswordItemChange!
 }
 
 """
 Root subscription object combining realtime Soup, notification,
-activity, work feed and notification inbox adapters.
+activity, work feed, notification inbox and agent mailbox adapters.
 """
 type CompleteSubscriptionRoot {
 	"""
@@ -867,6 +913,18 @@ type CompleteSubscriptionRoot {
 	resubscribe in a loop.
 	"""
 	registeredWorkUpdates(accountIds: [ID!]!): [GraphqlRegisteredWorkPatch!]! @deprecated(reason: "Registered work was removed; this never sends. Remove after 2027-01-05.")
+	"""
+	Changes to the mailbox of the agent teammate `agentId` as the
+	authenticated person sees it; only its team's admins and owner may
+	subscribe. Each payload is the messages whose index entries were
+	created or changed, re-read as them, and deletions of those gone.
+	Changes made while not subscribed are not replayed: subscribe before
+	reading the mailbox, and read it again after every (re)subscribe. The
+	stream ends with `NOT_FOUND` when the person can no longer see the
+	mailbox, and with a retryable error when a read fails or it falls
+	behind.
+	"""
+	teamAgentMailUpdates(agentId: ID!): [TeamAgentMailUpdate!]!
 }
 
 """
@@ -13292,6 +13350,13 @@ type GraphqlUser {
 	"""
 	teamAgentMailMessage(id: ID!): TeamAgentMailMessage
 	"""
+	A password vault's metadata as the authenticated user sees it: items,
+	folders, sharing and agent access, never values. Today a vault's id is
+	its team's id. Null when Passwords is off for the user, they are not a
+	member, or the request is not their own signed-in session.
+	"""
+	passwordVault(id: ID!): PasswordVault
+	"""
 	The authenticated user's running timer and the server's clock.
 	"""
 	timeTracking: GraphqlTimeTracking!
@@ -13310,9 +13375,11 @@ type GraphqlUser {
 	"""
 	A page of the authenticated user's planned sessions on a task they can
 	see, earliest start first, `limit` at a time (50 by default, at most
-	200), continuing `after` a cursor a previous page returned.
+	200), continuing `after` a cursor a previous page returned. With
+	`from` (RFC 3339), only the sessions ending after that instant: the
+	ones under way or still to come.
 	"""
-	taskPlannedSessions(taskId: ID!, limit: Int, after: String): GraphqlPlannedSessionPage!
+	taskPlannedSessions(taskId: ID!, limit: Int, after: String, from: String): GraphqlPlannedSessionPage!
 	"""
 	The authenticated user's own time entries over at most 62 days of
 	their calendar, oldest day first, with the entries' tasks, on tasks
@@ -14632,6 +14699,547 @@ enum NotificationUpdateOperation {
 }
 
 """
+An agent's request for access to an item.
+"""
+type PasswordAgentAccessRequest {
+	"""
+	The request's id.
+	"""
+	id: ID!
+	"""
+	The vault; a team vault's id is its team's id.
+	"""
+	vaultId: ID!
+	"""
+	The item asked for.
+	"""
+	itemId: ID!
+	"""
+	The agent's account id.
+	"""
+	agentAccountId: ID!
+	"""
+	What it asked for.
+	"""
+	permission: PasswordPermission!
+	"""
+	Where it stands.
+	"""
+	status: PasswordAgentRequestStatus!
+	"""
+	Revision a resolution names.
+	"""
+	revision: Int!
+	"""
+	When it last changed.
+	"""
+	updatedAt: DateTime!
+}
+
+"""
+A page of pending agent requests.
+"""
+type PasswordAgentAccessRequestPage {
+	"""
+	Requests in id order.
+	"""
+	requests: [PasswordAgentAccessRequest!]!
+	"""
+	Pass as `cursor` for the next page; null on the last page.
+	"""
+	nextCursor: String
+}
+
+"""
+One agent's state on one item: embedded in the item, keyed by nothing.
+"""
+type PasswordAgentAccessState {
+	"""
+	The item.
+	"""
+	itemId: ID!
+	"""
+	The agent's account id.
+	"""
+	agentAccountId: ID!
+	"""
+	Its current or last request, when it made one.
+	"""
+	request: PasswordAgentAccessRequest
+	"""
+	Whether it can use the item now.
+	"""
+	access: PasswordAgentItemAccess!
+}
+
+"""
+A page of agents' states on items.
+"""
+type PasswordAgentAccessStatePage {
+	"""
+	States in the review's order.
+	"""
+	states: [PasswordAgentAccessState!]!
+	"""
+	Pass as `cursor` for the next page; null on the last page.
+	"""
+	nextCursor: String
+}
+
+"""
+Whether an agent can use an item now.
+"""
+enum PasswordAgentAccessStatus {
+	"""
+	It can use it.
+	"""
+	USABLE
+	"""
+	It must ask first.
+	"""
+	REQUEST_ACCESS
+	"""
+	It asked; nobody has decided.
+	"""
+	PENDING
+}
+
+"""
+An agent's access to one item.
+"""
+type PasswordAgentItemAccess {
+	"""
+	Whether it can use the item now.
+	"""
+	status: PasswordAgentAccessStatus!
+	"""
+	Why, when usable.
+	"""
+	useBasis: PasswordAgentUseBasis
+	"""
+	Its current Agent grant, which a reviewer can remove.
+	"""
+	grantPermission: PasswordPermission
+	"""
+	Revision a revocation names.
+	"""
+	permissionRevision: Int!
+}
+
+"""
+A reviewer's answer to an agent's request.
+"""
+enum PasswordAgentRequestDecision {
+	"""
+	Approve with view access.
+	"""
+	VIEW
+	"""
+	Approve with edit access.
+	"""
+	EDIT
+	"""
+	Refuse.
+	"""
+	DENY
+}
+
+"""
+Where an agent's request stands.
+"""
+enum PasswordAgentRequestStatus {
+	"""
+	Awaiting review.
+	"""
+	PENDING
+	"""
+	Granted with standing approval.
+	"""
+	APPROVED
+	"""
+	Refused.
+	"""
+	DENIED
+	"""
+	Approved, then taken back.
+	"""
+	REVOKED
+}
+
+"""
+What a revocation takes back.
+"""
+enum PasswordAgentRevokeScope {
+	"""
+	Standing approval only.
+	"""
+	APPROVAL
+	"""
+	The agent's grant and its approval.
+	"""
+	GRANT_AND_APPROVAL
+}
+
+"""
+Why an agent can use an item.
+"""
+enum PasswordAgentUseBasis {
+	"""
+	It created the item.
+	"""
+	CREATOR_GRANT
+	"""
+	A reviewer approved it.
+	"""
+	APPROVED_GRANT
+}
+
+"""
+How an agent sends an item's value.
+"""
+enum PasswordCredentialScheme {
+	"""
+	`Authorization: Bearer <value>`.
+	"""
+	BEARER
+	"""
+	The value as the whole of the header named by `header`.
+	"""
+	HEADER
+}
+
+"""
+Where an agent may send an item's value, pinned by an agent.
+"""
+type PasswordCredentialUse {
+	"""
+	Hostnames, exact or with one leading `*.`.
+	"""
+	hosts: [String!]!
+	"""
+	How the value is sent.
+	"""
+	scheme: PasswordCredentialScheme!
+	"""
+	The header that carries it, for the `HEADER` scheme.
+	"""
+	header: String
+}
+
+"""
+A folder in a vault.
+"""
+type PasswordFolder {
+	"""
+	The folder's id.
+	"""
+	id: ID!
+	"""
+	The vault holding it; a team vault's id is its team's id.
+	"""
+	vaultId: ID!
+	"""
+	Display name.
+	"""
+	name: String!
+	"""
+	The folder it sits in; null at the top level.
+	"""
+	parentId: ID
+}
+
+"""
+What deleting a folder removed and moved.
+"""
+type PasswordFolderDeletion {
+	"""
+	One deletion per removed folder.
+	"""
+	folders: [GraphqlCacheDeletion!]!
+	"""
+	Items the deletion unfiled when it committed. Ids only: read the items
+	again for their current folder, since a later move may have filed them.
+	"""
+	unfiledItemIds: [ID!]!
+}
+
+"""
+One person, or the whole team, an item is shared with.
+"""
+type PasswordGrant {
+	"""
+	Whether it names a person or the team.
+	"""
+	kind: PasswordGranteeKind!
+	"""
+	The person's Macro user id, or the team's id.
+	"""
+	granteeId: ID!
+	"""
+	What it allows.
+	"""
+	permission: PasswordPermission!
+}
+
+"""
+One grant to set when sharing.
+"""
+input PasswordGrantInput {
+	"""
+	A person or the team.
+	"""
+	kind: PasswordGranteeKind!
+	"""
+	The person's Macro user id, or the vault's team id.
+	"""
+	granteeId: ID!
+	"""
+	What it allows.
+	"""
+	permission: PasswordPermission!
+}
+
+"""
+Who a human grant names. Agent grants are managed through agent review
+and never appear as sharing.
+"""
+enum PasswordGranteeKind {
+	"""
+	One human member of the vault's team.
+	"""
+	USER
+	"""
+	Every current member of the vault's team.
+	"""
+	TEAM
+}
+
+"""
+One item's metadata as the viewer sees it; never a value.
+"""
+type PasswordItem {
+	"""
+	The item's id.
+	"""
+	id: ID!
+	"""
+	The vault holding it; a team vault's id is its team's id.
+	"""
+	vaultId: ID!
+	"""
+	Display name.
+	"""
+	name: String!
+	"""
+	Template.
+	"""
+	kind: PasswordItemKind!
+	"""
+	Website, without credentials.
+	"""
+	url: String
+	"""
+	The folder it is filed in.
+	"""
+	folderId: ID
+	"""
+	The viewer's own private star.
+	"""
+	favorite: Boolean!
+	"""
+	Committed value version.
+	"""
+	version: Int!
+	"""
+	Whether a verification code is set up; never the code or its seed.
+	"""
+	hasTotp: Boolean!
+	"""
+	Whether anyone besides its creator has a human grant.
+	"""
+	shared: Boolean!
+	"""
+	Distinct people and teams it is shared with; the team counts once.
+	"""
+	shareCount: Int!
+	"""
+	Whether the whole team may use it.
+	"""
+	sharedWithTeam: Boolean!
+	"""
+	Whether the viewer may share or delete it: its creator or a team admin.
+	"""
+	canManage: Boolean!
+	"""
+	Whether the viewer may change its fields, its folder (a move) and its
+	verification code: an edit grant, or a team admin.
+	"""
+	canEdit: Boolean!
+	"""
+	Where agents may send its value, once an agent pinned it.
+	"""
+	credentialUse: PasswordCredentialUse
+	"""
+	The person who created it; it stays with the team after they leave.
+	"""
+	creatorId: ID!
+	"""
+	When it was created.
+	"""
+	createdAt: DateTime!
+	"""
+	When its metadata last changed.
+	"""
+	updatedAt: DateTime!
+	"""
+	When someone last revealed or copied it.
+	"""
+	lastUsedAt: DateTime
+	"""
+	Whether the viewer may grant this agent access to it: they manage it and
+	the agent is one the team admits now. Null when that cannot be told
+	right now (the agent directory is unavailable); the item still reads.
+	"""
+	canGrantToAgent(agentId: ID!): Boolean
+	"""
+	Its human grants, read with the item; null unless the viewer manages it.
+	"""
+	grants: [PasswordGrant!]
+}
+
+"""
+An item after a change: as the viewer now sees it, or a deletion when the
+change ended their own access (unsharing it from themselves).
+"""
+union PasswordItemChange = PasswordItem | GraphqlCacheDeletion
+
+"""
+Which items a page holds.
+"""
+input PasswordItemFilter {
+	"""
+	Name and URL search, at most 200 bytes; ranked when present.
+	"""
+	search: String
+	"""
+	Only items filed in this folder or one under it.
+	"""
+	folderId: ID
+	"""
+	Only these templates.
+	"""
+	kinds: [PasswordItemKind!]
+	"""
+	Only the viewer's starred items.
+	"""
+	favoritesOnly: Boolean
+	"""
+	Only items the viewer may grant this agent (by account id): those they
+	manage, when the team admits the agent now. No items otherwise.
+	"""
+	grantableToAgent: ID
+}
+
+"""
+Item template.
+"""
+enum PasswordItemKind {
+	"""
+	Website or application login.
+	"""
+	LOGIN
+	"""
+	Payment card.
+	"""
+	CARD
+	"""
+	Private note.
+	"""
+	NOTE
+	"""
+	Identity document.
+	"""
+	IDENTITY
+	"""
+	API credential.
+	"""
+	API
+	"""
+	Standalone verification code for an account kept elsewhere.
+	"""
+	VERIFICATION_CODE
+}
+
+"""
+A page of a vault's items.
+"""
+type PasswordItemPage {
+	"""
+	Items in the query's order.
+	"""
+	items: [PasswordItem!]!
+	"""
+	Pass as `cursor` for the next page; null on the last page.
+	"""
+	nextCursor: String
+}
+
+"""
+What a grant allows.
+"""
+enum PasswordPermission {
+	"""
+	Read metadata, reveal and copy.
+	"""
+	VIEW
+	"""
+	View, and change the item's fields and verification code.
+	"""
+	EDIT
+}
+
+"""
+A vault as the viewer sees it. Today every vault is a team's, and its id
+is the team's id.
+"""
+type PasswordVault {
+	"""
+	The vault's id.
+	"""
+	id: ID!
+	"""
+	A page of the items the viewer can see, metadata only. Without a
+	search, by name; with one, those containing it first, then those it
+	resembles, then newest.
+	"""
+	items(filter: PasswordItemFilter, limit: Int! = 500, cursor: String): PasswordItemPage!
+	"""
+	One item; null when it is gone or hidden from the viewer.
+	"""
+	item(id: ID!): PasswordItem
+	"""
+	Every folder, by name.
+	"""
+	folders: [PasswordFolder!]!
+	"""
+	Pending agent requests on the items the viewer manages; empty when
+	agent review is off for them.
+	"""
+	agentAccessRequests(limit: Int! = 100, cursor: String): PasswordAgentAccessRequestPage!
+	"""
+	One page of each agent's request for, or access to, the item `itemId`,
+	by agent; null unless the viewer manages it and agent review is on for
+	them. Kept off `PasswordItem`, so a list read never touches it.
+	"""
+	itemAgentAccess(itemId: ID!, limit: Int! = 100, cursor: String): PasswordAgentAccessStatePage
+	"""
+	One page of one agent's requests and access across the items the viewer
+	manages, by item; empty when agent review is off for them.
+	"""
+	agentAccess(agentAccountId: ID!, limit: Int! = 100, cursor: String): PasswordAgentAccessStatePage!
+}
+
+"""
 An unresolved send owned by the authenticated actor, possibly from another device.
 """
 type PendingEmailSend {
@@ -15770,6 +16378,12 @@ enum TeamAgentMailSendState {
 	"""
 	FAILED
 }
+
+"""
+One change in an agent's mailbox: a message as the subscriber now sees
+it, or a deletion of one that is gone.
+"""
+union TeamAgentMailUpdate = TeamAgentMailMessage | GraphqlCacheDeletion
 
 """
 An agent teammate's mailbox, as its team's admins see it.

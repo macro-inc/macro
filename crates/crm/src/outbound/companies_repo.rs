@@ -31,9 +31,9 @@ use crate::domain::{
         CrmCompanyContactsQuery, CrmCompanyForSoup, CrmCompanySummary, CrmCompanyWithContacts,
         CrmContact, CrmContactDetail, CrmDomain, CrmDomainStatus, CrmError, CrmPermissionRole,
         CrmScopePrecheck, CrmTeamSettings, CrmTeamSettingsPatch, DepopulateContactOutcome,
-        DomainMetadata,
+        DomainMetadata, TeamStage,
     },
-    stages::{DefaultStageStore, TeamSettingsStore, TeamStage},
+    stages::{DefaultStageStore, TeamSettingsStore},
 };
 use chrono::{DateTime, Utc};
 use company_contacts::VisibleCompany;

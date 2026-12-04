@@ -43,17 +43,17 @@ suites have separate configs and fixture servers in their own directories.
 
 ```text
 crm/
-  core/         Domain types, permissions, stage resolution, CSV and view validation
+  core/         Domain types, permissions, CSV and view validation
   context/      Explicit source/action contracts and scoped providers
   queries/      CRM query factories, cache updates, transport decoding
-  primitives/   Reactive workflows: board, filters, stages, views, import, export
+  primitives/   Reactive workflows: board, stages, views, import, export
   components/   Props-driven presentation and column definitions
   views/        Screens composed from context, primitives, and components
   tests/        Cross-layer CSV integration coverage
   crm.tsx       Company workspace composition
   crm-company.tsx / crm-contact.tsx / crm-settings.tsx
   crm-create.tsx / crm-link.tsx
-  crm-actions.ts / crm-hide-action.ts / crm-action-items.ts / crm-user-action.tsx
+  crm-hide-action.ts / crm-action-items.ts / crm-user-action.tsx
   crm-merge.tsx  Merge entry points; crm-merge-dialog.tsx is the dialog the app layout mounts
   crm-search.ts / crm-tool-renderers.tsx
   crm-route.ts  Route params, record and item trails, and legacy pipeline link decoding
@@ -133,7 +133,7 @@ chosen direction; loaded rows reorder with the same comparator (`compareSoupName
 unnamed rows last, ties newest first). Timestamp reversals still reorder only the
 loaded rows. The Soup list registers Enter on the whole split and leaves it to
 any focused button or link outside its rows, so a column header, the sidebar,
-the header's menus and search, Filter, Sort and Group, Close settings, Retry,
+the header's menus and search, Sort, Close settings, Retry,
 the opt-in banner and the selection toolbar answer Enter themselves. After a
 mouse click a column header focuses the list again (`host.focus()`),
 so Enter opens the highlighted row; a sidebar view picked with the mouse does
@@ -149,8 +149,8 @@ tab's own search (`crmContactSearch` on People, else `crmCompanySearch`).
 A server that predates the listing's search refuses the filter (`refusesCompanySearch`);
 the box then falls back to the search service until the workspace remounts, so a
 web release that goes live before its backend still searches.
-CRM supplies row/header/empty state slots, filter choices, grouping policy, and
-its own collection state to the shared collection renderer. Shared collection code must not acquire CRM hooks or
+CRM supplies row/header/empty state slots, filter context, and its own
+collection state to the shared collection renderer. Shared collection code must not acquire CRM hooks or
 CRM-specific state again.
 
 A record's top bar holds Ask Macro, then Share with Copy link, each its own
@@ -185,10 +185,10 @@ panel's own item rows, like a document's References: icon and title in 12px
 text, 32px tall, starting at the section's text edge, with no list metadata,
 and they open their item like the list rows do; its loading rows take the same
 shape. The References empty and error states are muted lines at the same edge,
-like the Lists section's. A company's Properties pin Stage, Owner and Revenue
-before the team's custom properties; a contact's list only custom properties (a
-phone number), since the built-in CRM properties are company-only. Both use the
-shared `EntityPropertiesSection` and the same edit rule.
+like the Lists section's. Companies and contacts list only the team's custom
+properties (a phone number); a company's deal stage, owner and revenue live on
+its pipeline entries. Both use the shared `EntityPropertiesSection` and the same
+edit rule.
 
 Contact headers and Record details share `ContactEmailField` and
 `ContactCompanyField`, drawn like task properties. In the header the email

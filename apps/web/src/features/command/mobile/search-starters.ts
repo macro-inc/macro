@@ -13,6 +13,7 @@ import {
   searchOperatorIndexes,
   searchOperatorSpans,
   searchOperatorTypeNamed,
+  splitOperatorTerms,
   splitSearchTerms,
 } from '@app/features/next-soup/core/search-operators';
 import { formatLocale, type TranslationKey, t } from '@app/lib/i18n';
@@ -240,7 +241,7 @@ export function searchStarterApplies(
 ): boolean {
   if (starter === 'type' || starter === 'tag') return true;
   const indexes = searchOperatorIndexes(
-    readSearchOperators(splitSearchTerms(text), true, bindings)
+    readSearchOperators(splitOperatorTerms(text), true, bindings)
   );
   if (indexes.includes('email')) return true;
   return (
