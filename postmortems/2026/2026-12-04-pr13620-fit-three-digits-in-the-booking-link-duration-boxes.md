@@ -1,5 +1,5 @@
 ---
-pr: NNNN
+pr: 13620
 title: "fix(scheduling): fit three digits in the booking link duration boxes"
 date: 2026-12-04
 area: "scheduling"
@@ -10,14 +10,14 @@ paths:
   - "apps/web/src/features/scheduling/browser-test/booking-link-editor.browser.e2e.ts"
   - "apps/web/src/features/scheduling/browser-test/fixture.tsx"
   - "apps/web/src/features/scheduling/components/booking-duration-input.tsx"
-  - "postmortems/2026/2026-12-04-prNNNN-fit-three-digits-in-the-booking-link-duration-boxes.md"
+  - "postmortems/2026/2026-12-04-pr13620-fit-three-digits-in-the-booking-link-duration-boxes.md"
 severity: user-facing
 source: written
 ---
 
 # fix(scheduling): fit three digits in the booking link duration boxes
 
-[#NNNN](https://github.com/macro-inc/macro/pull/NNNN), merged 2026-12-04.
+[#13620](https://github.com/macro-inc/macro/pull/13620), merged 2026-12-04.
 
 ## Symptom
 
