@@ -1003,5 +1003,7 @@ export default {
     teamUpcoming: '即將到來的活動',
     noSharedTimeOff: '未來 90 天內沒有共享的外出安排',
     timeOffLoadFailed: '無法載入外出安排',
+    selectAll: '全選',
+    reset: '重設',
   },
 } satisfies PartialDictionary;

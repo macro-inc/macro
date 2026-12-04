@@ -1064,5 +1064,7 @@ export default {
     teamUpcoming: 'Tulevat tapahtumat',
     noSharedTimeOff: 'Ei jaettuja poissaoloja seuraavan 90 päivän aikana',
     timeOffLoadFailed: 'Poissaoloja ei voitu ladata',
+    selectAll: 'Valitse kaikki',
+    reset: 'Palauta',
   },
 } satisfies PartialDictionary;

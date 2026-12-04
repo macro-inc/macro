@@ -1030,5 +1030,7 @@ export default {
     teamUpcoming: '今後の予定',
     noSharedTimeOff: '今後90日間に共有された不在はありません',
     timeOffLoadFailed: '不在情報を読み込めませんでした',
+    selectAll: 'すべて選択',
+    reset: 'リセット',
   },
 } satisfies PartialDictionary;

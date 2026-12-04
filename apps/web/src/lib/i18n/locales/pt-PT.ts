@@ -1104,5 +1104,7 @@ export default {
     teamUpcoming: 'Próximos eventos',
     noSharedTimeOff: 'Sem ausências partilhadas nos próximos 90 dias',
     timeOffLoadFailed: 'Não foi possível carregar as ausências',
+    selectAll: 'Selecionar tudo',
+    reset: 'Repor',
   },
 } satisfies PartialDictionary;

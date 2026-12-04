@@ -1038,5 +1038,7 @@ export default {
     noSharedTimeOff:
       'Tidak ada ketidakhadiran yang dibagikan dalam 90 hari ke depan',
     timeOffLoadFailed: 'Tidak dapat memuat ketidakhadiran',
+    selectAll: 'Pilih semua',
+    reset: 'Atur ulang',
   },
 } satisfies PartialDictionary;

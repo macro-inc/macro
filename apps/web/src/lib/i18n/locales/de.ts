@@ -1073,5 +1073,7 @@ export default {
     teamUpcoming: 'Anstehende Termine',
     noSharedTimeOff: 'Keine geteilten Abwesenheiten in den nächsten 90 Tagen',
     timeOffLoadFailed: 'Abwesenheiten konnten nicht geladen werden',
+    selectAll: 'Alle auswählen',
+    reset: 'Zurücksetzen',
   },
 } satisfies PartialDictionary;

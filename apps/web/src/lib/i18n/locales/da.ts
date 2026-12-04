@@ -1061,5 +1061,7 @@ export default {
     teamUpcoming: 'Kommende begivenheder',
     noSharedTimeOff: 'Intet delt fravær de næste 90 dage',
     timeOffLoadFailed: 'Fraværet kunne ikke indlæses',
+    selectAll: 'Vælg alle',
+    reset: 'Nulstil',
   },
 } satisfies PartialDictionary;

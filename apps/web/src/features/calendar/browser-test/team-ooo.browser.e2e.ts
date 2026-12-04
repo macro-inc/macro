@@ -193,7 +193,7 @@ const TOGGLE_WORDINGS = [
 async function rowDate(page: Page, title: string) {
   const text = await page
     .getByRole('button', { name: new RegExp(`${title}$`) })
-    .locator('span.shrink-0')
+    .locator('span.shrink-0.text-ink-muted')
     .textContent();
   return text?.replace(/\s+/g, ' ');
 }

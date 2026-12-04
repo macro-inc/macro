@@ -68,7 +68,7 @@ import { TIME_GRID_OPENING_SCROLL_TIME } from '../utils/time-grid-scroller';
 import { mergeWorkingLocationEvents } from '../utils/working-location-events';
 import { DayDraftContent } from './DayDraftContent';
 import { EventContent } from './EventContent';
-import { TaskDueChip } from './tasks/TaskDueChip';
+import { TaskDueChip, TaskDueFlag } from './tasks/TaskDueChip';
 import '../calendar.css';
 
 const TASK_DUE_RANK = 'taskDueRank';
@@ -611,6 +611,27 @@ export function CalendarGrid(props: CalendarGridProps) {
           );
         }}
       </FullCalendar.EventContent>
+
+      <FullCalendar.MoreLinkContent>
+        {({ text, shortText }) => (
+          <span class="calendar-more-link-content">
+            <span class="calendar-more-text">{text}</span>
+            <span class="calendar-more-short-text" aria-hidden="true">
+              {shortText}
+            </span>
+            <TaskDueFlag
+              overdue={false}
+              label={t('calendar.moreIncludesTasksDue')}
+              class="calendar-more-due-flag size-[1em]"
+            />
+            <TaskDueFlag
+              overdue
+              label={t('calendar.moreIncludesOverdueTasks')}
+              class="calendar-more-overdue-flag size-[1em]"
+            />
+          </span>
+        )}
+      </FullCalendar.MoreLinkContent>
 
       <FullCalendar.NowIndicatorContent>
         {({ isAxis }) => {

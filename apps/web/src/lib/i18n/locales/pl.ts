@@ -1128,5 +1128,7 @@ export default {
     noSharedTimeOff:
       'Brak udostępnionych nieobecności w ciągu najbliższych 90 dni',
     timeOffLoadFailed: 'Nie udało się wczytać nieobecności',
+    selectAll: 'Zaznacz wszystko',
+    reset: 'Resetuj',
   },
 } satisfies PartialDictionary;

@@ -1031,5 +1031,7 @@ export default {
     teamUpcoming: 'Sự kiện sắp tới',
     noSharedTimeOff: 'Không có lịch vắng mặt được chia sẻ trong 90 ngày tới',
     timeOffLoadFailed: 'Không thể tải lịch vắng mặt',
+    selectAll: 'Chọn tất cả',
+    reset: 'Đặt lại',
   },
 } satisfies PartialDictionary;

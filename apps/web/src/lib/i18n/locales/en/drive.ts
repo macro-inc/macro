@@ -20,7 +20,6 @@ export default {
   viewModeLabel: 'View mode',
   viewList: 'List',
   viewGrid: 'Grid',
-  viewColumns: 'Columns',
   foldersFirst: 'Folders first',
   sortBy: 'Sort files',
   sortDirectionAsc: 'Ascending',
@@ -273,11 +272,5 @@ export default {
   loadFailed: 'Drive items couldn’t be loaded.',
   tryAgain: 'Try again',
   loadMore: 'Load more',
-
-  // Columns view
-  columnRootTitle: 'My Drive',
-  columnEmpty: 'Empty folder',
-  columnPreviewHeading: 'Preview',
-  columnsPreviewOwner: 'Owner',
-  columnsPreviewKind: 'Kind',
+  folderEmpty: 'Empty folder',
 };

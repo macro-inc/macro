@@ -995,5 +995,7 @@ export default {
     teamUpcoming: '即将到来的日程',
     noSharedTimeOff: '未来 90 天内没有共享的外出安排',
     timeOffLoadFailed: '无法加载外出安排',
+    selectAll: '全选',
+    reset: '重置',
   },
 } satisfies PartialDictionary;

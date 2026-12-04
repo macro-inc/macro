@@ -1131,5 +1131,7 @@ export default {
     teamUpcoming: 'Предстоящие события',
     noSharedTimeOff: 'Нет общих отсутствий в ближайшие 90 дней',
     timeOffLoadFailed: 'Не удалось загрузить отсутствия',
+    selectAll: 'Выбрать все',
+    reset: 'Сбросить',
   },
 } satisfies PartialDictionary;

@@ -280,6 +280,10 @@ export default {
   // The flag on a task's chip on its due day.
   taskDue: 'Due',
   taskOverdue: 'Overdue',
+  // The flag on a day's "+N more" link while it hides a task's due flag.
+  moreIncludesTasksDue: 'Includes tasks due',
+  // The same flag, red, while one of the hidden tasks is overdue.
+  moreIncludesOverdueTasks: 'Includes overdue tasks',
   teamOutOfOffice: 'Team out of office',
   expandGroup: 'Expand {{name}}',
   collapseGroup: 'Collapse {{name}}',
@@ -289,4 +293,6 @@ export default {
   teamUpcoming: 'Upcoming events',
   noSharedTimeOff: 'No shared time off in the next 90 days',
   timeOffLoadFailed: "Couldn't load time off",
+  selectAll: 'Select all',
+  reset: 'Reset',
 };

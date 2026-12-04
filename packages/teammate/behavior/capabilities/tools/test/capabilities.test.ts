@@ -121,8 +121,8 @@ test('useCredential hands the value over on stdin or in the environment, never i
   });
   expect(typed).toEqual({
     code: 0,
-    stdout: 'typed [redacted]',
-    stderr: 'echo [redacted]',
+    stdout: 'typed …[redacted EXAMPLE_PASSWORD]',
+    stderr: 'echo …[redacted EXAMPLE_PASSWORD]',
   });
   expect(calls[0]?.options.stdin).toBe('hunter2hunter2hunter2');
   expect(calls[0]?.options.env).toEqual({ API_KEY: 'example-key-0123456789' });

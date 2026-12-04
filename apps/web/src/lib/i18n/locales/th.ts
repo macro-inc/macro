@@ -1009,5 +1009,7 @@ export default {
     teamUpcoming: 'กิจกรรมที่จะมาถึง',
     noSharedTimeOff: 'ไม่มีการไม่อยู่ที่แชร์ใน 90 วันข้างหน้า',
     timeOffLoadFailed: 'โหลดข้อมูลการไม่อยู่ไม่ได้',
+    selectAll: 'เลือกทั้งหมด',
+    reset: 'รีเซ็ต',
   },
 } satisfies PartialDictionary;

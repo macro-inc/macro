@@ -1050,5 +1050,7 @@ export default {
     teamUpcoming: 'आगामी इवेंट',
     noSharedTimeOff: 'अगले 90 दिनों में कोई साझा अनुपस्थिति नहीं',
     timeOffLoadFailed: 'अनुपस्थिति लोड नहीं हो सकी',
+    selectAll: 'सभी चुनें',
+    reset: 'रीसेट करें',
   },
 } satisfies PartialDictionary;

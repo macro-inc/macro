@@ -11,6 +11,7 @@ paths:
   - "apps/web/src/features/calendar/browser-test/team-ooo.browser.e2e.ts"
   - "apps/web/src/features/calendar/components/CalendarGrid.tsx"
   - "apps/web/src/features/calendar-view/components/CalendarSidebar.tsx"
+  - "apps/web/src/features/calendar-view/components/TeamOooMemberPicker.tsx"
   - "apps/web/src/lib/i18n/locales/en/calendar.ts"
   - "apps/web/src/lib/i18n/locales/translated-from.json"
   - "apps/web/src/lib/i18n/locales/da.ts"
@@ -46,7 +47,7 @@ source: written
 With a non-English interface language, the block drawn while dragging out a
 new event on the calendar grid still said "New event", and the calendar
 sidebar's Team out of office section stayed English: its name, Configure,
-the team picker, the list's dates ("Jan 4 – Jan 5"), its "+N more" and
+the team picker with its Select all and Reset, the list's dates ("Jan 4 – Jan 5"), its "+N more" and
 "Show less", and its empty and failed states.
 
 ## Root cause

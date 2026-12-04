@@ -1026,5 +1026,7 @@ export default {
     teamUpcoming: '다가오는 일정',
     noSharedTimeOff: '향후 90일 동안 공유된 부재가 없습니다',
     timeOffLoadFailed: '부재 정보를 불러올 수 없습니다',
+    selectAll: '모두 선택',
+    reset: '초기화',
   },
 } satisfies PartialDictionary;

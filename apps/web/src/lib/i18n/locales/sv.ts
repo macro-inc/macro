@@ -1062,5 +1062,7 @@ export default {
     teamUpcoming: 'Kommande händelser',
     noSharedTimeOff: 'Ingen delad frånvaro de kommande 90 dagarna',
     timeOffLoadFailed: 'Det gick inte att läsa in frånvaro',
+    selectAll: 'Markera alla',
+    reset: 'Återställ',
   },
 } satisfies PartialDictionary;

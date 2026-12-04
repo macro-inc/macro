@@ -1064,5 +1064,7 @@ export default {
     teamUpcoming: 'Aankomende afspraken',
     noSharedTimeOff: 'Geen gedeelde afwezigheid in de komende 90 dagen',
     timeOffLoadFailed: 'Afwezigheid kan niet worden geladen',
+    selectAll: 'Alles selecteren',
+    reset: 'Opnieuw instellen',
   },
 } satisfies PartialDictionary;

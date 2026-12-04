@@ -60,7 +60,7 @@ is built, `capabilities/<name>.ts` holds the capabilities, and
 | `ledger.ts`                   | The append-only ledgers and id lists, each line parsed with its schema.                                                                                               |
 | `peer.ts`                     | Turns between agents over the room's data channel (below).                                                                                                            |
 | `session.ts`                  | What the agent does at LiveKit's hooks: addressing, the brain's text as the reply stream, cancel on interruption, the line said before leaving.                       |
-| `brain.ts`                    | One Pi session per call, on the `call` role, and its tools: `hang_up`, `hand_off`, `job_status`, `place_call`, `post_chat`, the share tools, and a wake's bash/read/write/edit.     |
+| `brain.ts`                    | One Pi session per call, on the `call` role, and its tools: `hang_up`, `hand_off`, `steer_job`, `stop_job`, `job_status`, `place_call`, `post_chat`, the share tools, and a wake's bash/read/write/edit.     |
 | `working.ts`                  | The working sound while tools run.                                                                                                                                    |
 | `voices.ts`                   | The session's options and the voice, in one place.                                                                                                                    |
 | `join.ts`                     | One call (`joinCall`): a seat, the room, the session, the greeting, leaving. Writes `state/log/calls/<id>/`.                                                          |
@@ -88,6 +88,7 @@ imported function in a script; `bin/agent describe <name>` has its docs.
 | `postCallChat`                                 | `{ text, callId? }`: post in a call's chat sidebar.                                                     |
 | `callsNow`, `callDecisions`, `alwaysJoinCalls` | What the watcher sees right now, what it decided and why, and the channels whose calls it always joins. |
 | `callPreferences`                              | `{ greetOnJoin? }`: how the agent behaves on calls, in `config/calls.json` (below).                     |
+| `recordCall`, `readCallTranscript`            | A finished call kept for the agent's other runs (below); `{ callId }` reads its page back.               |
 | `callReport`                                   | `{ call, all? }`: a call's timeline, read from its event log.                                           |
 | `replayCall`                                   | `{ call, events? }`: a recording through the real session with a stub brain.                            |
 
@@ -104,6 +105,8 @@ imported function in a script; `bin/agent describe <name>` has its docs.
 | `state/memory/calls/channels.json`  | Channels whose calls it always joins.                                                              |
 | `state/memory/calls/hungup.json`    | Calls it was told to leave, or left uninvited.                                                     |
 | `state/memory/calls/no-call.json`   | People who said not to be called.                                                                  |
+| `state/memory/calls/transcripts/<id>.md` | A finished call: who was on it, a summary, the transcript by name.                            |
+| `state/memory/calls/notes.jsonl`    | Every finished call's summary, with its conversation.                                              |
 
 ## Macro's calls
 
@@ -397,6 +400,33 @@ the read runs beside the briefing and never holds up the call. While the call
 runs, the join reads the conversation every 5 s (`chatPollMs`), and each new
 message reaches the brain's next turn as a context line marked "(in the
 chat)" (`Addressing.noted`). So "I just sent you X" works.
+
+## After a call
+
+The call's process starts `recordCall` as it leaves, detached like
+`appraiseCall`, with what was said (each heard line under the speaker's
+display name, which the join adds). 90 s later it reads Macro's record of
+the call: when the call was recorded, Macro's transcript (AssemblyAI) and AI
+summary are the page; otherwise what the agent heard and said on it, which
+its own call already transcribed, and a `quick` side question summarizes it
+(`summarize.md`). It writes `transcripts/<id>.md` (40,000 characters at most,
+the start cut first), a line in `notes.jsonl` with the conversation, and a
+work-log row linking the call. The next reply in that DM or channel within a
+day is shown up to three of those summaries, under "Calls in this
+conversation" (`replyPrompt`), and `readCallTranscript` reads the rest. No
+raw id goes in a page or a note, only the call's own id.
+
+## Work asked for on a call
+
+`hand_off` starts the job at once and the call watches it (`foreground.ts`,
+the join's job watch, every 5 s): each report it writes is said on the call
+once ("On <job>: …"), and so is its end ("<job> is done. …", "didn't work
+out", "Stopped <job>."), cut to a sentence or two; the brain's transcript
+gets each line too. The brain passes the people's corrections to the job
+with `steer_job` (steering's note, seen after the job's next step) and stops
+it with `stop_job` (`cancelJob`, reason `call` with the speaker's display
+name). A call that ends first leaves the job running, reporting where it was
+asked. Off a call, jobs stay in the background.
 
 ## Placing calls
 
