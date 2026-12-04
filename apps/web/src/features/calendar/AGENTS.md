@@ -1,6 +1,6 @@
 # Calendar
 
-Shared grids, composer, occurrences and preferences. Route: `../calendar-view/`; legacy: `../block-calendar/`.
+Grids/composer. Route: `../calendar-view/`; legacy: `../block-calendar/`.
 
 ## Start here
 
@@ -11,7 +11,7 @@ Shared grids, composer, occurrences and preferences. Route: `../calendar-view/`;
 
 ## Gotchas
 
-- Keep desktop task drops under `useCalendarSessionsFlag`; `core/task-drop-question.ts` owns cancellation, `createTaskDropQueue` orders reads/saves across mounts, and due drops do not depend on session reads.
+- Gate desktop task drops with `useCalendarSessionsFlag`; `core/task-drop-question.ts` cancels, `createTaskDropQueue` orders cross-mount reads/saves, and due drops need no session read.
 - Reuse `lib/queries/calendar`, never a parallel event cache; mirror its export
   changes in `calendar-view/browser-test/preview-adapters.tsx`.
 - Agenda stays on the navigation contract and phone Month on `MonthGrid`, never
@@ -30,6 +30,8 @@ Shared grids, composer, occurrences and preferences. Route: `../calendar-view/`;
   rebuilds on any event change.
 - Pass `onPointerDownOutside={closeMenuWithoutCreatingEvent}` on every popover
   over the grid, so dismissing a menu never creates an event.
+- Keep composers/details at depth 3; use `MenuLayer` for raw menus. Preserve
+  FullCalendar's layerless base and Month surface-3 override.
 - Share one cache startup read across ranges (`CACHE_READ_DEADLINE_MS`) and
   reread cache updates from cache alone (`waitForCache`); never show another
   range's retained events during an initial load.
@@ -37,13 +39,11 @@ Shared grids, composer, occurrences and preferences. Route: `../calendar-view/`;
   selection, colors and chips; blocks write only via `createPlannedSessionWrites`.
 - Banners go before the grid on every device (`CalendarGridColumn`): the phone
   bottom bar floats over the column's end.
-- Seed async defaults only into untouched drafts. Calendar/Settings → Calendar use
-  the interface language (`utils/time-format.ts`); untranslated hosts (`inEnglishWhen`/
-  `InEnglish`), `formatDuration` (no `labels`), and `formatClockTime` (no locale, incl. `time-options.ts`) stay English.
+- Seed async defaults only into untouched drafts. Calendar/Settings use interface
+  language (`utils/time-format.ts`); `inEnglishWhen`/`InEnglish`, `formatDuration`
+  without labels, and `formatClockTime` without locale (incl. `time-options.ts`) stay English.
 
-## Checks
-
-From `apps/web`:
+## Checks (from `apps/web`)
 
 - `bun run test src/features/calendar src/features/calendar-view src/components/date-time-range`
 - `bunx playwright test --config src/features/calendar/browser-test/playwright.config.ts`

@@ -26,9 +26,9 @@ What changes control-plane state today outside the service that owns it.
 | Computers | `docs/runbooks/firecracker-computers.md`, `agent-teammates-prod.md` (move, retry) | curl with the internal key | a move, a retry | `Computers::Move`, `Computers::Retry` |
 | Runtime updates | `docs/runbooks/firecracker-computers-rollout.md` (recovery hold) | hand SQL against dev | `agent_runtime_update.cleared_at` | `Runtime::ClearHold` |
 | Current image | `agent-teammates-prod.md`; read in `services/agent_harness_service/src/config.rs` | Doppler edit + redeploy | `COMPUTERS_IMAGE`, `COMPUTERS_AGENT_IMAGE` | `desired_state.image` + `Images::SetDesired` |
-| Image upgrades | `.github/workflows/firecracker-image-rollout.yml` | CI fetches `macro-db-dev`; dev-only input and guards | upgrade rows | #13418, then the convergence pass |
-| Image upgrades | `crates/hosted_runtimes/src/bin/image_upgrade.rs` | CLI with `--database-url-file`, `Environment::Dev` only | upgrade rows | #13418 removes it |
-| Image upgrades | `services/agent_harness_service/src/computers.rs` | env switch: the upgrade pass runs only in dev | — | #13418 |
+| Image upgrades | `.github/workflows/firecracker-image-rollout.yml` | CI fetches `macro-db-dev`; dev-only input and guards | upgrade rows | the `Images` commands, then the convergence pass |
+| Image upgrades | `crates/hosted_runtimes/src/bin/image_upgrade.rs` | CLI with `--database-url-file`, `Environment::Dev` only | upgrade rows | goes with the `Images` commands |
+| Image upgrades | `services/agent_harness_service/src/computers.rs` | env switch: the upgrade pass runs only in dev | — | #13418 (fixed) |
 | Runtime update | `.github/workflows/agent-runtime-rollout.yml` | dev-only guards; Doppler download of dev's `INTERNAL_API_KEY` | one computer's update | environment secret; guard dropped |
 | Runtime update | `tooling/teammates_admin/src/runtime.rs` | `Environment::Develop` only | — | dropped: one computer's update is allowed anywhere, typed confirmation in prod is the computer id |
 | Mail | `tooling/teammates_admin/src/mail.rs` | CLI with `DATABASE_URL` + provider key (email-service Doppler) | mailbox release, orphan delete | `Mail` via email_service |
@@ -36,7 +36,7 @@ What changes control-plane state today outside the service that owns it.
 | Proxies, redeliver | `teammates_admin` `proxies`, `computers` | already internal routes; run with `doppler run --config dev` | — | moved onto `/internal/admin` |
 | Rollout gate | `crates/hosted_runtimes/src/outbound/rollout_allowlist.rs` | env switch (`COMPUTERS_ROLLOUT_ALLOWLIST`, refused in prod) | which teams get computers | out of scope here (product rollout, not control plane); noted |
 | Image runtime pin | `nix/macro-box/image-runtime.json` | committed file | runtime baked into an image | stays: a build input, not environment state |
-| Stale doc | `agent-teammates-prod.md` (`image_upgrades_allowed`) | doc | — | fixed with #13418's follow-up |
+| Stale doc | `agent-teammates-prod.md` (`image_upgrades_allowed`) | doc | — | fixed in #13418 |
 
 Read-only hand SQL in the prod runbook (host, computer and agent counts)
 becomes `Hosts::List` and `Computers::Show`. No workflow sets the dev image on
@@ -185,7 +185,7 @@ The image needs more care than the runtime, because today it is read once:
   `desired_image` only once every admitting host has it; until then it answers
   the staging state, and it fails with the host that could not stage.
 - **One writer of upgrades.** The convergence pass is the only thing that
-  starts image upgrades (#13418's manual start goes), under one advisory
+  starts image upgrades (the workflow's manual start goes), under one advisory
   lock like `lock_rollout`, so replicas never both start one. An upgrade
   references its `image_release` row instead of copying digests and URLs.
 - **No surprise fleet upgrade.** The first deploy carries no row, and with no
@@ -247,8 +247,8 @@ with converge and drift counts (CS-22 for errors).
 5. `Mail` behind email_service's internal route; the CLI's `mail` feature and
    `DATABASE_URL` go.
 6. `image_release`, `desired_image`, `Images` commands, the per-use image
-   port and the image convergence pass (on #13418's upgrade machinery once it
-   lands, without its computer lists or manual start);
+   port and the image convergence pass (on the image upgrade machinery,
+   without computer lists or a manual start);
    `COMPUTERS_IMAGE` / `COMPUTERS_AGENT_IMAGE` leave Doppler after the
    rollback baseline.
 7. `OperatorOnly`: the operator key, the actor and the audit row, before any
@@ -264,6 +264,6 @@ Each step updates the docs it makes stale: `tooling/teammates_admin/AGENTS.md`
 
 ## Related
 
-#13393 (release channels), #13418 (image upgrades through harness routes),
+#13393 (release channels), #13418 (the image upgrade pass in every environment, stage-only upgrades),
 #13848 (`follow_newest`), #13197 (one reconciler for teammate provisioning:
 the `Agents` area is its operator surface), #12863 (local runtime release).
