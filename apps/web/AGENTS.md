@@ -931,6 +931,9 @@ without Try again, and a cancellation whose answer was lost reads
 Cancelling your booking until the booking reads cancelled, then drops the
 private-link line. A German browser books in German, dates and times
 included, and reads a day whose times failed in German, and a browser in a language Macro doesn't offer books in English.
+The booking link editor's Duration hours and minutes boxes, new and edited,
+show their value and three typed digits in Inter, Playfair Display, Roboto Mono
+and the system sans-serif on desktop and phone (`booking-link-editor.browser.e2e.ts`).
 `SCHEDULING_SCREENSHOT_DIR` saves
 its screenshots. On gab-dev run it under `tests/view-parity/isolated-network.sh ""`:
 `bunx playwright test --config src/features/scheduling/browser-test/playwright.config.ts`.
