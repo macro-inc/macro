@@ -126,6 +126,7 @@ export function ArrangeMenu(props: { close: () => void }) {
         label="Selection Pane…"
         icon={<Stack />}
         hint="⌥F10"
+        checkbox
         active={env.selectionPane.open()}
         testId="pptx-selection-pane-toggle"
         onClick={run(env.selectionPane.toggle)}
@@ -924,7 +925,6 @@ function CharacterSpacingMenu(props: {
   onPick: (spacing: number) => void;
 }) {
   const preset = () => CHARACTER_SPACINGS.some((s) => s.value === props.value);
-  const [custom, setCustom] = createSignal(false);
   return (
     <RibbonPopover
       label="Character spacing"
@@ -932,47 +932,51 @@ function CharacterSpacingMenu(props: {
       disabled={props.disabled}
       icon={<ArrowsHorizontal class="size-4" />}
     >
-      {(close) => (
-        <div class="flex min-w-48 flex-col">
-          <For each={CHARACTER_SPACINGS}>
-            {(s) => (
-              <PopoverItem
-                label={s.label}
-                active={props.value === s.value}
-                testId={`pptx-char-spacing-${s.value}`}
-                onClick={() => {
-                  close();
-                  props.onPick(s.value);
-                }}
-              />
-            )}
-          </For>
-          <PopoverSeparator />
-          <PopoverItem
-            label="Custom…"
-            active={!preset()}
-            testId="pptx-char-spacing-more"
-            onClick={() => setCustom((on) => !on)}
-          />
-          <Show when={custom() || !preset()}>
-            <div class="flex items-center justify-between gap-3 py-1 pr-1 pl-8 text-ink-muted text-xs">
-              <span>Spacing</span>
-              <NumberField
-                label="Character spacing"
-                unit="pt"
-                value={props.value}
-                min={-100}
-                max={400}
-                step={0.5}
-                precision={1}
-                width="5rem"
-                testId="pptx-char-spacing-custom"
-                onCommit={props.onPick}
-              />
-            </div>
-          </Show>
-        </div>
-      )}
+      {(close) => {
+        // Per opening: the field shows for Custom…, or a value no preset has.
+        const [custom, setCustom] = createSignal(!preset());
+        return (
+          <div class="flex min-w-48 flex-col">
+            <For each={CHARACTER_SPACINGS}>
+              {(s) => (
+                <PopoverItem
+                  label={s.label}
+                  active={props.value === s.value}
+                  testId={`pptx-char-spacing-${s.value}`}
+                  onClick={() => {
+                    close();
+                    props.onPick(s.value);
+                  }}
+                />
+              )}
+            </For>
+            <PopoverSeparator />
+            <PopoverItem
+              label="Custom…"
+              active={!preset()}
+              testId="pptx-char-spacing-more"
+              onClick={() => setCustom(true)}
+            />
+            <Show when={custom()}>
+              <div class="flex items-center justify-between gap-3 py-1 pr-1 pl-8 text-ink-muted text-xs">
+                <span>Spacing</span>
+                <NumberField
+                  label="Character spacing"
+                  unit="pt"
+                  value={props.value}
+                  min={-100}
+                  max={400}
+                  step={0.5}
+                  precision={1}
+                  width="5rem"
+                  testId="pptx-char-spacing-custom"
+                  onCommit={props.onPick}
+                />
+              </div>
+            </Show>
+          </div>
+        );
+      }}
     </RibbonPopover>
   );
 }

@@ -90,6 +90,7 @@ export function FlyoutMenu(props: {
                       if (r.right > window.innerWidth - 8) setFlip(true);
                     })
                   }
+                  data-flyout
                   class="menu-surface absolute -top-1.5 z-10 w-max rounded-xl p-1.5 text-xs"
                   classList={{
                     'left-full ml-2': !flip(),

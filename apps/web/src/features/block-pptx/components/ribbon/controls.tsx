@@ -160,10 +160,14 @@ function moveBetweenRows(event: KeyboardEvent) {
   const target = event.target;
   if (!(menu instanceof HTMLElement) || !(target instanceof HTMLElement))
     return;
-  // Fields keep their own arrows (steppers, text).
-  if (target.matches('input, textarea, select')) return;
+  // Only rows (or the menu itself) move: fields, swatches and tiles keep
+  // their own arrows.
+  if (target !== menu && !target.matches('[role^="menuitem"]')) return;
   const rows = [
-    ...menu.querySelectorAll<HTMLElement>('[role^="menuitem"]:not(:disabled)'),
+    ...menu.querySelectorAll<HTMLElement>(
+      // A flyout's own rows move among themselves (its own handler).
+      ':scope [role^="menuitem"]:not(:disabled):not([data-flyout] *)'
+    ),
   ];
   if (rows.length === 0) return;
   event.preventDefault();
@@ -231,7 +235,11 @@ export function RibbonPopover(props: {
       <Popover.Portal>
         <Popover.Content
           as={Dropdown.ContentFrame}
-          class={cn('min-w-44 p-1.5 text-xs outline-none', props.class)}
+          data-ribbon-menu
+          class={cn(
+            'min-w-44 max-w-[min(26rem,90vw)] p-1.5 text-xs outline-none',
+            props.class
+          )}
           onKeyDown={(event) => {
             // Escape closes only the menu: the slide must not also see it
             // (it would drop the selection).
@@ -254,7 +262,9 @@ export function RibbonPopover(props: {
             });
           }}
         >
-          {props.children(() => setOpen(false))}
+          <div role="menu" aria-label={props.label} class="contents">
+            {props.children(() => setOpen(false))}
+          </div>
         </Popover.Content>
       </Popover.Portal>
     </Popover>
@@ -327,11 +337,13 @@ export function PopoverItem(props: {
       onClick={props.onClick}
     >
       <Show when={props.icon}>
-        <span class="flex size-4 shrink-0 items-center justify-center text-ink-muted">
-          {props.icon}
-        </span>
+        {(icon) => (
+          <span class="flex size-4 shrink-0 items-center justify-center text-ink-muted">
+            {icon()}
+          </span>
+        )}
       </Show>
-      <span class="flex-1">{props.label}</span>
+      <span class="min-w-0 flex-1 truncate">{props.label}</span>
       <Show when={props.hint}>
         <span class="pl-4 text-ink-extra-muted">{props.hint}</span>
       </Show>
@@ -571,14 +583,19 @@ export function NumberField(props: {
           dirty = true;
         }}
         onKeyDown={(e) => {
+          if (e.key === 'Escape') {
+            dirty = false;
+            e.currentTarget.value = shown();
+            // In a ribbon menu, Escape goes on to close the menu, which
+            // hands the keyboard back; elsewhere the field lets go of it.
+            if (!e.currentTarget.closest('[data-ribbon-menu]'))
+              e.currentTarget.blur();
+            return;
+          }
           e.stopPropagation();
           if (e.key === 'Enter') {
             e.preventDefault();
             commit(e.currentTarget);
-          } else if (e.key === 'Escape') {
-            dirty = false;
-            e.currentTarget.value = shown();
-            e.currentTarget.blur();
           } else if (e.key === 'ArrowUp' || e.key === 'ArrowDown') {
             e.preventDefault();
             const step = (props.step ?? 1) * (e.shiftKey ? 10 : 1);

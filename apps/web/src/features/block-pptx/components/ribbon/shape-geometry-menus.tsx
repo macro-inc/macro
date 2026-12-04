@@ -136,7 +136,8 @@ export function EditShapeMenu() {
                 <PopoverItem
                   label="Edit Points"
                   icon={<PencilSimple />}
-                  active={geometry()?.editingPoints()}
+                  checkbox
+                  active={!!geometry()?.editingPoints()}
                   disabled={!canEditPoints()}
                   testId="pptx-edit-points"
                   onClick={() => {

@@ -239,7 +239,6 @@ function ColorGallery(props: {
         <PopoverItem
           label="More Variations"
           hint="›"
-          active={more()}
           icon={
             <span class="block size-3.5 rounded-full bg-[conic-gradient(red,yellow,lime,cyan,blue,magenta,red)]" />
           }

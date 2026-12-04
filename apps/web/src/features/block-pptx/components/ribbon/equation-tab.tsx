@@ -200,7 +200,7 @@ export function EquationTab(props: {
           testId="pptx-equation-symbols"
         >
           {(close) => (
-            <div class="flex max-h-[60vh] min-w-80 flex-col gap-1 overflow-y-auto">
+            <div class="flex max-h-[60vh] w-80 flex-col gap-1 overflow-y-auto">
               <For each={SYMBOL_GROUPS}>
                 {(group) => (
                   <div class="flex flex-col gap-0.5">
