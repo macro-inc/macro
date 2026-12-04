@@ -15,6 +15,7 @@ import type {
 } from '@core/pptx-engine/types';
 import { createSignal, For, Show } from 'solid-js';
 import { render } from 'solid-js/web';
+import { PaneFrameContext, SidePaneFrame } from '../components/pane-controls';
 import {
   type PptxEditorContext,
   PptxEditorProvider,
@@ -22,13 +23,9 @@ import {
   type PresentationPeer,
 } from '../context/pptx-editor-context';
 import { openWorkerPresentation } from '../queries/presentation-engine';
+import { SheetPaneFrame } from '../views/mobile/pane-sheet';
 import { PptxEditor } from '../views/pptx-editor';
 import { CollabFixture } from './collab-fixture';
-import {
-  PaneFrameContext,
-  SidePaneFrame,
-} from '../components/pane-controls';
-import { SheetPaneFrame } from '../views/mobile/pane-sheet';
 
 declare const __PPTX_CORPUS_URL__: string;
 const CORPUS = __PPTX_CORPUS_URL__;
@@ -217,12 +214,12 @@ function Fixture() {
         </Show>
         <Show when={engine()} keyed>
           {(e) => (
-<PaneFrameContext.Provider
+            <PaneFrameContext.Provider
               value={params.has('phone') ? SheetPaneFrame : SidePaneFrame}
             >
-                        <PptxEditorProvider context={context(e)}>
-              <PptxEditor />
-            </PptxEditorProvider>
+              <PptxEditorProvider context={context(e)}>
+                <PptxEditor />
+              </PptxEditorProvider>
             </PaneFrameContext.Provider>
           )}
         </Show>

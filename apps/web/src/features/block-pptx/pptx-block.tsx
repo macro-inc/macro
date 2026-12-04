@@ -34,6 +34,7 @@ import {
   Show,
   Switch,
 } from 'solid-js';
+import { PaneFrameContext, SidePaneFrame } from './components/pane-controls';
 import {
   type PptxEditorContext,
   PptxEditorProvider,
@@ -57,14 +58,10 @@ import {
   initializePresentationSync,
   presentationSyncExists,
 } from './queries/presentation-sync';
+import { SheetPaneFrame } from './views/mobile/pane-sheet';
 import { MobilePptxHeader } from './views/mobile/pptx-header';
 import { PptxEditor } from './views/pptx-editor';
 import { PptxHeader } from './views/pptx-header';
-import {
-  PaneFrameContext,
-  SidePaneFrame,
-} from './components/pane-controls';
-import { SheetPaneFrame } from './views/mobile/pane-sheet';
 
 /** Every save stores the whole file as a new version, so big decks save less often. */
 const LARGE_DECK_BYTES = 5 * 1024 * 1024;
@@ -308,30 +305,30 @@ export default function PptxBlock(props: { share?: string }) {
           <PaneFrameContext.Provider
             value={isMobile() ? SheetPaneFrame : SidePaneFrame}
           >
-          <Show when={data()} keyed>
-            {(d) => (
-              <Show
-                when={d.bytes}
-                fallback={
-                  <DownloadOnly
-                    onDownload={() =>
-                      fireAndForget(downloadCurrent(), 'pptx-download')
-                    }
-                  />
-                }
-              >
-                {(bytes) => (
-                  <CollaborativePresentationHost
-                    documentId={documentId}
-                    bytes={bytes()}
-                    canEdit={canEdit}
-                    fileName={downloadName}
-                    onEngine={setEngine}
-                  />
-                )}
-              </Show>
-            )}
-          </Show>
+            <Show when={data()} keyed>
+              {(d) => (
+                <Show
+                  when={d.bytes}
+                  fallback={
+                    <DownloadOnly
+                      onDownload={() =>
+                        fireAndForget(downloadCurrent(), 'pptx-download')
+                      }
+                    />
+                  }
+                >
+                  {(bytes) => (
+                    <CollaborativePresentationHost
+                      documentId={documentId}
+                      bytes={bytes()}
+                      canEdit={canEdit}
+                      fileName={downloadName}
+                      onEngine={setEngine}
+                    />
+                  )}
+                </Show>
+              )}
+            </Show>
           </PaneFrameContext.Provider>
         </div>
       </div>
