@@ -25,7 +25,9 @@ const rig = (
     clock,
     credentials,
     random: {
-      bytes: (count: number) => new Uint8Array(count).fill(65),
+      // Every byte in turn, so a draw holds every kind of character.
+      bytes: (count: number) =>
+        Uint8Array.from({ length: count }, (_, index) => index * 7),
     },
     shell: {
       run: async (argv: readonly string[], options: RunOptions = {}) => {
@@ -61,9 +63,9 @@ test("setCredential generates, takes a program's output, and stores nothing when
 
   expect(await set({ name: 'NEW_PASSWORD', generate: true })).toEqual({
     kind: 'succeeded',
-    output: { name: 'NEW_PASSWORD', length: 32 },
+    output: { name: 'NEW_PASSWORD', length: 24 },
   });
-  expect((await credentials.get('NEW_PASSWORD')).length).toBe(32);
+  expect((await credentials.get('NEW_PASSWORD')).length).toBe(24);
 
   const stored = await set({
     name: 'OTHER_API_KEY',
