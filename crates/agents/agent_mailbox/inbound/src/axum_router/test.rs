@@ -674,7 +674,7 @@ async fn only_the_team_admins_read_carries_html() {
         .oneshot(
             Request::get(format!("/user/{agent}/messages/{HTML_MESSAGE}"))
                 .header(
-                    macro_authorization_core::INTERNAL_API_KEY_HEADER,
+                    macro_authorization_inbound::INTERNAL_API_KEY_HEADER,
                     INTERNAL_KEY,
                 )
                 .body(Body::empty())
@@ -711,7 +711,7 @@ async fn the_index_pages_after_a_message_and_reads_one() {
     let get = |path: String| {
         Request::get(path)
             .header(
-                macro_authorization_core::INTERNAL_API_KEY_HEADER,
+                macro_authorization_inbound::INTERNAL_API_KEY_HEADER,
                 INTERNAL_KEY,
             )
             .body(Body::empty())

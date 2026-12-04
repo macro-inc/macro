@@ -4,7 +4,7 @@ use properties_core::events::{
 };
 use properties_types::EntityType;
 use properties_types::service::property_value::PropertyValue;
-use system_properties_core::{StatusOption, SystemPropertyKey};
+use system_properties_core::model::{StatusOption, SystemPropertyKey};
 use uuid::Uuid;
 
 use super::{TaskClosed, task_closed};

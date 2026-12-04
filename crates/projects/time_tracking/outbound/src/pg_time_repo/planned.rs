@@ -20,15 +20,17 @@ mod test;
 use chrono::{DateTime, Utc};
 use macro_user_id::{cowlike::CowLike, user_id::MacroUserIdStr};
 use sqlx::{Postgres, Transaction};
-use system_properties_core::{StatusOption, SystemPropertyKey};
+use system_properties_core::model::{StatusOption, SystemPropertyKey};
 use uuid::Uuid;
+
+use crate::source::TimeEntrySource;
 
 use super::{
     EntryRow, PgTimeTrackingError, PgTimeTrackingRepository, entries_from, insert_row,
     is_live_task, lock_task,
 };
 use time_tracking_core::{
-    models::{LoggedTime, NewEntryRow, TimeEntry, TimeEntrySource},
+    models::{LoggedTime, NewEntryRow, TimeEntry},
     planned::{
         DayRange, NewSessionRow, PlannedSession, PlannedSessionCursor, SessionRange, SessionSpan,
     },

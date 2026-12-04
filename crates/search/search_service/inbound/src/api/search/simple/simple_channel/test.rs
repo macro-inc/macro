@@ -79,7 +79,7 @@ async fn a_quoted_address_finds_the_channels_shared_with_that_member(pool: sqlx:
         .lowercase();
 
     let (hits, _) = search_names(
-        &pool,
+        &channels_outbound::channel_name::PgChannelNames::new(pool.clone()),
         &viewer,
         &ChannelFilters::default(),
         r#""ana@example.com""#.to_string(),

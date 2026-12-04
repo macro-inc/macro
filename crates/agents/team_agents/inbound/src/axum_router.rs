@@ -15,7 +15,7 @@ use axum::{
 };
 use hosted_runtimes_core::agent::AgentEnrollment;
 use hosted_runtimes_core::models::PurchaseRefusalCode;
-use macro_authorization_core::USER_API_KEY_HEADER;
+use macro_authorization_inbound::USER_API_KEY_HEADER;
 use macro_user_id::cowlike::CowLike;
 use macro_user_id::user_id::MacroUserIdStr;
 use model_error_response::ErrorResponse;
@@ -352,7 +352,7 @@ pub async fn update_own_team_agent_handler<S, Eas, Auth>(
     access: MacroUserTeamExtractorV2<MemberTeamRole, Eas, Auth>,
     State(state): State<TeamAgentsRouterState<S, Eas, Auth>>,
     Json(body): Json<UpdateTeamAgent>,
-) -> Result<Json<TeamAgent>, TeamAgentError>
+) -> Result<Json<TeamAgent>, TeamAgentApiError>
 where
     S: TeamAgentService,
     Eas: EntityAccessService,

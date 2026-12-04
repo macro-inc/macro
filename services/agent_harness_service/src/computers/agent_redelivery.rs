@@ -26,9 +26,10 @@ use hosted_runtimes_core::agent_redelivery::{
     AgentRedeliveries, AgentRedelivery, AgentRedeliveryError,
 };
 use hosted_runtimes_core::ids::ComputerId;
-use macro_authorization_core::{
-    InternalOnly, MacroAuthorizationExtractor, MacroAuthorizationService, MacroAuthorizationState,
-};
+use macro_authorization_inbound::InternalOnly;
+use macro_authorization_inbound::MacroAuthorizationExtractor;
+use macro_authorization_core::ports::MacroAuthorizationService;
+use macro_authorization_inbound::MacroAuthorizationState;
 use macro_user_id::cowlike::CowLike as _;
 use macro_user_id::user_id::MacroUserIdStr;
 

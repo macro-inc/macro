@@ -14,7 +14,9 @@ use axum::{
 };
 use chrono::{DateTime, Utc};
 use entity_access_core::ports::EntityAccessService;
-use macro_authorization_core::{MacroAuthorizationExtractor, MacroAuthorizationService, UserOnly};
+use macro_authorization_inbound::MacroAuthorizationExtractor;
+use macro_authorization_core::ports::MacroAuthorizationService;
+use macro_authorization_inbound::UserOnly;
 use model_error_response::ErrorResponse;
 use serde::Deserialize;
 use tracing::Level;

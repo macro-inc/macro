@@ -18,6 +18,7 @@ impl<R, S, C, W, N> ImportServiceImpl<R, S, C, W, N>
 where
     R: ImportRepo + CanonicalImportRepo + NotionPlanRepo + NotionRunRepo + WrittenObjects + Clone,
     S: McpConnectionsService,
+    S::Tools: crate::service::ImportMcpTools<ImportServiceImpl<R, S, C, W, N>>,
     C: EntityCreator + WorkspaceWriter,
     W: SlackWorkspaceSource,
     N: NotionConnections,
@@ -955,7 +956,7 @@ pub(super) const SUPERSEDED: &str = "Another process is finishing this import.";
 pub(super) const NO_TARGET: &str = "Macro could not save this item; plan again to retry it.";
 
 /// The reason a row whose copy was made could not be marked imported.
-pub(in crate::service) const COPY_NOT_RECORDED: &str =
+pub const COPY_NOT_RECORDED: &str =
     "Its copy is in Macro, but Macro could not record it yet; the next run settles it.";
 /// The reason a row waits on a copy in the user's trash.
 pub(super) const IN_TRASH: &str =

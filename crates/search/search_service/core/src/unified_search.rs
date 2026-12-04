@@ -693,7 +693,7 @@ where
 /// `name_term` without its `OR` words, unless no other word with a letter or
 /// digit is left: a channel's name is matched word by word, and `OR` is no
 /// word to find.
-fn channel_name_search_term(name_term: &str) -> String {
+pub fn channel_name_search_term(name_term: &str) -> String {
     let is_or = |word: &str| word.eq_ignore_ascii_case("OR");
     let words: Vec<&str> = name_term.split_whitespace().collect();
     if !words

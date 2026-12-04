@@ -9,7 +9,7 @@ use agent_mailbox_core::models::{
 use agent_mailbox_core::wire::{
     AgentMailboxErrorBody, AgentMailboxErrorCode, ExistingAgentMailboxResponse,
 };
-use macro_authorization_core::INTERNAL_API_KEY_HEADER;
+use macro_auth::constant::INTERNAL_API_KEY_HEADER;
 use macro_user_id::user_id::MacroUserIdStr;
 use rootcause::{Report, prelude::ResultExt};
 use service_urls::EmailServiceUrl;

@@ -5,7 +5,7 @@
 
 use std::time::Duration;
 
-use macro_authorization_core::INTERNAL_API_KEY_HEADER;
+use macro_authorization_inbound::INTERNAL_API_KEY_HEADER;
 use macro_env_var::env_vars;
 use reqwest::Method;
 use reqwest::header::{HeaderMap, HeaderValue};

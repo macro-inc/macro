@@ -956,25 +956,39 @@ async fn replay_safe_task_does_not_acknowledge_failed_properties() {
     assert_eq!(creator.document_service.calls.lock().unwrap().len(), 1);
 }
 
-#[cfg(feature = "markdown_init")]
+/// A markdown initializer whose snapshot write failed, as an awaited one
+/// reports sync-service never taking it.
+struct FailingSnapshotInitializer;
+
+impl MarkdownInitializationPort for FailingSnapshotInitializer {
+    async fn initialize_existing_markdown(
+        &self,
+        _document_id: &str,
+        _markdown: &str,
+        _options: MarkdownInitializationOptions,
+    ) -> Result<Vec<u8>, DocumentError> {
+        Err(DocumentError::Internal(anyhow::anyhow!(
+            "sync-service unavailable"
+        )))
+    }
+
+    async fn initialize_existing_notion(
+        &self,
+        _document_id: &str,
+        _notion: &NotionMarkdown,
+    ) -> Result<MarkdownSnapshot, DocumentError> {
+        unreachable!("no Notion page is created here")
+    }
+}
+
 #[tokio::test(start_paused = true)]
 async fn an_awaited_markdown_creation_never_reads_ready_without_its_snapshot() {
-    use crate::outbound::markdown_init::LexicalSyncMarkdownInitializer;
-    use crate::ports::markdown::{MockLexicalSnapshotPort, MockSyncInitializeSnapshotPort};
-
-    let mut lexical = MockLexicalSnapshotPort::new();
-    lexical
-        .expect_markdown_to_loro_snapshot()
-        .returning(|_, _| Box::pin(async { Ok(vec![1, 2, 3]) }));
-    let mut sync = MockSyncInitializeSnapshotPort::new();
-    sync.expect_initialize_from_snapshot()
-        .returning(|_, _| Box::pin(async { Err(anyhow::anyhow!("sync-service unavailable")) }));
     let service = FakeCreationService::default();
     let lifecycle = service.lifecycle.clone();
     let tracker = RecordingMentionTracker::default();
     let creator = DocumentCreator::new(
         service,
-        LexicalSyncMarkdownInitializer::new(lexical, sync),
+        FailingSnapshotInitializer,
         FakeBytesUploader,
         &tracker,
     );

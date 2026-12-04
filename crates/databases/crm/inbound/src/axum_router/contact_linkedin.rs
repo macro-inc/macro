@@ -8,7 +8,7 @@ use axum::{
 };
 use crm_core::{model::CrmError, service::CrmService};
 use entity_access_core::{models::ViewAccessLevel, ports::EntityAccessService};
-use macro_authorization_core::MacroAuthorizationService;
+use macro_authorization_core::ports::MacroAuthorizationService;
 use model_error_response::ErrorResponse;
 use serde::Deserialize;
 use utoipa::ToSchema;
@@ -51,7 +51,7 @@ pub async fn set_handler<
     State(state): State<CrmRouterState<C, St, Eas, Auth>>,
     Path(contact_id): Path<Uuid>,
     Json(req): Json<SetContactLinkedinRequest>,
-) -> Result<Json<CrmContactResponse>, CrmError> {
+) -> Result<Json<CrmContactResponse>, super::CrmHttpError> {
     let contact = state
         .service
         .set_contact_linkedin(&access.receipt, Some(&req.url))
@@ -82,7 +82,7 @@ pub async fn remove_handler<
     access: CrmContactAccessLevelExtractor<ViewAccessLevel, Eas, Auth>,
     State(state): State<CrmRouterState<C, St, Eas, Auth>>,
     Path(contact_id): Path<Uuid>,
-) -> Result<Json<CrmContactResponse>, CrmError> {
+) -> Result<Json<CrmContactResponse>, super::CrmHttpError> {
     let contact = state
         .service
         .set_contact_linkedin(&access.receipt, None)

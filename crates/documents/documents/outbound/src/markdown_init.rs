@@ -323,6 +323,28 @@ mod tests {
         }
     }
 
+    #[tokio::test(start_paused = true)]
+    async fn an_awaited_initializer_fails_when_sync_service_never_takes_the_snapshot() {
+        let mut lexical = MockLexicalSnapshotPort::new();
+        lexical
+            .expect_markdown_to_loro_snapshot()
+            .returning(|_, _| Box::pin(async { Ok(vec![1, 2, 3]) }));
+        let mut sync = MockSyncInitializeSnapshotPort::new();
+        sync.expect_initialize_from_snapshot()
+            .returning(|_, _| Box::pin(async { Err(anyhow::anyhow!("sync-service unavailable")) }));
+
+        let initializer = LexicalSyncMarkdownInitializer::new(lexical, sync);
+        let initialized = initializer
+            .initialize_existing_markdown(
+                "doc1",
+                "# Launch plan",
+                MarkdownInitializationOptions::default(),
+            )
+            .await;
+
+        assert!(initialized.is_err());
+    }
+
     #[tokio::test]
     async fn empty_markdown_skips_lexical_and_fires_sync_with_golden() {
         let mut lexical = MockLexicalSnapshotPort::new();

@@ -7,10 +7,11 @@ use hosted_runtimes_core::agent_redelivery::{
 };
 use hosted_runtimes_core::enrollment::EnrollmentGeneration;
 use hosted_runtimes_core::ids::ComputerId;
-use macro_authorization_core::{
-    InternalAuthConfig, MacroAuthorizationServiceImpl, MacroAuthorizationState, NoBotAuthorizer,
-    NoUserApiKeyAuthorizer,
-};
+use macro_authorization_core::models::InternalAuthConfig;
+use macro_authorization_core::ports::NoUserApiKeyAuthorizer;
+use macro_authorization_core::service::MacroAuthorizationServiceImpl;
+use macro_authorization_inbound::MacroAuthorizationState;
+use macro_authorization_core::ports::NoBotAuthorizer;
 use macro_user_id::user_id::MacroUserIdStr;
 use tower::ServiceExt as _;
 
@@ -29,22 +30,22 @@ const INTERNAL_KEY: &str = "test-internal-key";
 #[derive(Clone)]
 struct TestIdentity;
 
-impl macro_authorization_core::JwtValidator for TestIdentity {
+impl macro_authorization_core::ports::JwtValidator for TestIdentity {
     fn validate_credential(
         &self,
         jwt: &str,
     ) -> Result<
-        macro_authorization_core::ValidatedCredential,
-        rootcause::Report<macro_authorization_core::MacroAuthorizationError>,
+        macro_authorization_core::models::ValidatedCredential,
+        rootcause::Report<macro_authorization_core::models::MacroAuthorizationError>,
     > {
         if jwt != "person" {
             return Err(rootcause::Report::new(
-                macro_authorization_core::MacroAuthorizationError::InvalidCredentials,
+                macro_authorization_core::models::MacroAuthorizationError::InvalidCredentials,
             ));
         }
-        Ok(macro_authorization_core::ValidatedCredential {
-            origin: macro_authorization_core::CredentialOrigin::Session,
-            identity: macro_authorization_core::ValidatedIdentity {
+        Ok(macro_authorization_core::models::ValidatedCredential {
+            origin: macro_authorization_core::models::CredentialOrigin::Session,
+            identity: macro_authorization_core::models::ValidatedIdentity {
                 agent_id: None,
                 agent_via: None,
                 routine_id: None,
@@ -128,7 +129,7 @@ async fn post(
 
 fn internal() -> Option<(&'static str, &'static str)> {
     Some((
-        macro_authorization_core::INTERNAL_API_KEY_HEADER,
+        macro_authorization_inbound::INTERNAL_API_KEY_HEADER,
         INTERNAL_KEY,
     ))
 }

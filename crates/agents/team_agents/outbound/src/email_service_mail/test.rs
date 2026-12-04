@@ -1,4 +1,4 @@
-use macro_authorization_core::INTERNAL_API_KEY_HEADER;
+use macro_auth::constant::INTERNAL_API_KEY_HEADER;
 use macro_user_id::cowlike::CowLike;
 use wiremock::matchers::{header, method, path};
 use wiremock::{Mock, MockServer, ResponseTemplate};

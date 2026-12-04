@@ -90,7 +90,7 @@ pub async fn get_handler<
 >(
     access: MacroUserTeamExtractorV2<MemberTeamRole, Eas, Auth>,
     State(state): State<CrmRouterState<C, St, Eas, Auth>>,
-) -> Result<Json<CrmStagesResponse>, CrmError> {
+) -> Result<Json<CrmStagesResponse>, CrmHttpError> {
     let receipt = CrmTeamReceipt::from_team_receipt(access.entity_access_receipt)?;
     let stages = state.stage_service.default_stages(&receipt).await?;
     Ok(Json(stages.into()))

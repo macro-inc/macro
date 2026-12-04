@@ -501,7 +501,7 @@ pub async fn spawn_sub_routine<S, Svc, Auth>(
     CreationPrincipalExtractor { principal, .. }: CreationPrincipalExtractor<Auth>,
     user: Result<
         MacroAuthorizationExtractor<Auth, UserOrInternal>,
-        macro_authorization_core::MacroAuthorizationRejection,
+        macro_authorization_inbound::MacroAuthorizationRejection,
     >,
     headers: axum::http::HeaderMap,
     body: Result<Json<SpawnSubRoutine>, JsonRejection>,

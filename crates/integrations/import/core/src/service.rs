@@ -35,7 +35,11 @@ use uuid::Uuid;
 mod admission;
 mod attio_workspace;
 mod crm_workspace;
+#[cfg(not(any(test, feature = "test-utils")))]
 mod drive_workspace;
+#[cfg(any(test, feature = "test-utils"))]
+#[doc(hidden)]
+pub mod drive_workspace;
 mod hubspot_workspace;
 #[cfg(not(any(test, feature = "test-utils")))]
 pub(crate) mod lifecycle;

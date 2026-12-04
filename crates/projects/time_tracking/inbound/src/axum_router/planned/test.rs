@@ -7,7 +7,7 @@ use axum::{
 };
 use chrono::TimeDelta;
 use http_body_util::BodyExt;
-use macro_authorization_core::MacroAuthorizationState;
+use macro_authorization_inbound::MacroAuthorizationState;
 use serde_json::{Value, json};
 use tower::ServiceExt;
 

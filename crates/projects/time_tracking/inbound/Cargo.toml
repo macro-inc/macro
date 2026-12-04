@@ -8,6 +8,9 @@ version = "0.1.0"
 consumer = [
   "dep:kafka_util",
   "dep:macro_event_broker_core",
+  "dep:macro_event_broker_inbound",
+  "dep:properties_types",
+  "dep:rootcause",
   "dep:properties_core",
   "dep:rdkafka",
   "dep:system_properties_core",
@@ -21,6 +24,9 @@ ai_toolset = { workspace = true, optional = true }
 async-trait = { workspace = true }
 kafka_util = { workspace = true, optional = true }
 macro_event_broker_core = { workspace = true, default-features = false, optional = true }
+macro_event_broker_inbound = { workspace = true, optional = true }
+properties_types = { workspace = true, optional = true }
+rootcause = { workspace = true, optional = true }
 properties_core = { workspace = true, default-features = false, optional = true }
 rdkafka = { workspace = true, optional = true }
 system_properties_core = { workspace = true, default-features = false, optional = true }

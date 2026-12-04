@@ -6,6 +6,7 @@ use macro_user_id::user_id::MacroUserIdStr;
 use properties_types::EntityReference;
 use properties_types::service::entity_property_with_definition::EntityPropertyWithDefinition;
 use search_cursor_types::{SearchCursorOption, SearchMethodCursor};
+use search_service_core::unified_search::channel_name_search_term;
 use search_service_core::adapters::test_support::{
     InternalSearchAuthorization, UnusedCrmSearch, internal_search_authorization,
 };

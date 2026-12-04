@@ -98,7 +98,7 @@ fn entry_row(session: &PlannedSession) -> NewEntryRow {
 }
 
 async fn stored_total(pool: &PgPool, task_id: &str) -> u32 {
-    system_properties_core::time_logged::read_task_time_logged(pool, task_id)
+    system_properties_outbound::time_logged::read_task_time_logged(pool, task_id)
         .await
         .unwrap()
 }

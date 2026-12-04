@@ -551,7 +551,7 @@ where
 /// an error whatever its level, and refusals such as a closed session's last
 /// reconnect are answers, not faults. A failure is an ERROR, which marks the
 /// span.
-pub(crate) fn log_proxy_error(error: &EgressError) {
+pub fn log_proxy_error(error: &EgressError) {
     if error.is_refusal() {
         tracing::info!(reason = %error, "egress refused the request");
     } else {
@@ -570,7 +570,7 @@ pub fn log_fault(error: &EgressError) {
 /// Marks the current span as failed when `error` is a fault, without logging
 /// it again: for a span whose callee or caller logs it. The span must declare
 /// `otel.status_code = tracing::field::Empty`.
-pub(crate) fn mark_fault(error: &EgressError) {
+pub fn mark_fault(error: &EgressError) {
     if !error.is_refusal() {
         tracing::Span::current().record("otel.status_code", "ERROR");
     }

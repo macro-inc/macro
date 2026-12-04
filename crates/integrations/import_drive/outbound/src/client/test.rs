@@ -3,7 +3,7 @@
 
 use super::*;
 use connectors_core::models::{ApiBytesResponse, ApiResponse};
-use connectors_core::service::Connectors;
+use connectors_outbound::composition::Connectors;
 use connectors_outbound::fake::{FakeConnection, FakeConnectors};
 use http::{HeaderMap, StatusCode};
 use std::sync::Mutex;

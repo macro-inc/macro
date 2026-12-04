@@ -37,7 +37,10 @@ mod write;
 pub(in crate::service) use plan::without_embedded_images;
 pub(in crate::service) use report::report;
 #[cfg(test)]
+#[cfg(not(any(test, feature = "test-utils")))]
 pub(in crate::service) use write::COPY_NOT_RECORDED;
+#[cfg(any(test, feature = "test-utils"))]
+pub use write::COPY_NOT_RECORDED;
 
 #[cfg(test)]
 mod test;
@@ -137,6 +140,7 @@ impl<R, S, C, W, N> ImportServiceImpl<R, S, C, W, N>
 where
     R: ImportRepo + CanonicalImportRepo + NotionPlanRepo + NotionRunRepo + WrittenObjects + Clone,
     S: McpConnectionsService,
+    S::Tools: crate::service::ImportMcpTools<ImportServiceImpl<R, S, C, W, N>>,
     C: EntityCreator + WorkspaceWriter,
     W: SlackWorkspaceSource,
     N: NotionConnections,

@@ -501,7 +501,7 @@ pub enum Requester {
     /// The person in the app, with a credential signed for no program.
     Person,
     /// A program acting for them: an agent's or a routine's run
-    /// (`macro_authorization_core::is_program_run`), or an internal caller.
+    /// (`macro_authorization_inbound::is_program_run`), or an internal caller.
     Program,
 }
 

@@ -423,10 +423,10 @@ async fn a_final_rate_limit_without_a_reset_holds_its_backoff() {
     assert_eq!(Instant::now() - gave_up, Duration::from_secs(16));
 }
 
-fn bytes(status: StatusCode, body: &[u8], content_type: &str) -> connectors_core::ApiBytesResponse {
+fn bytes(status: StatusCode, body: &[u8], content_type: &str) -> connectors_core::models::ApiBytesResponse {
     let mut headers = HeaderMap::new();
     headers.insert(http::header::CONTENT_TYPE, content_type.parse().unwrap());
-    connectors_core::ApiBytesResponse {
+    connectors_core::models::ApiBytesResponse {
         status,
         headers,
         body: body.to_vec(),
