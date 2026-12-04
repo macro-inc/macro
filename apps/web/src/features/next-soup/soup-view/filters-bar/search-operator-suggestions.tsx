@@ -70,15 +70,21 @@ function rowDetail(row: SearchOperatorCompletion): string | undefined {
     .otherwise(() => undefined);
 }
 
+/** The nearest box around `element` that clips what overflows it. */
+export function clippingBox(element: HTMLElement): HTMLElement | undefined {
+  for (let box = element.parentElement; box; box = box.parentElement) {
+    if (getComputedStyle(box).overflowY !== 'visible') return box;
+  }
+  return undefined;
+}
+
 /** Whether the nearest box around `element` that clips what overflows it is
  * one a person can scroll. */
 function inScroller(element: HTMLElement) {
-  for (let box = element.parentElement; box; box = box.parentElement) {
-    const { overflowY } = getComputedStyle(box);
-    if (overflowY === 'visible') continue;
-    return overflowY === 'auto' || overflowY === 'scroll';
-  }
-  return false;
+  const box = clippingBox(element);
+  if (!box) return false;
+  const { overflowY } = getComputedStyle(box);
+  return overflowY === 'auto' || overflowY === 'scroll';
 }
 
 /**

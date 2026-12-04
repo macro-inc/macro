@@ -208,6 +208,21 @@ test('in a short split the rows scroll to keep the highlighted one in view', asy
   // Only the rows scroll: the split, and the field at its top, stay put.
   expect(await split.evaluate((box) => box.scrollTop)).toBe(0);
   await expect.poll(() => shownWhole(field)).toBe(true);
+
+  // The split gets shorter with the rows open, with no window resize.
+  await split.evaluate(
+    (box) =>
+      new Promise((done) => {
+        box.style.height = '160px';
+        requestAnimationFrame(() => requestAnimationFrame(done));
+      })
+  );
+  for (let press = 0; press < 7; press++) {
+    await page.keyboard.press('ArrowUp');
+    await expect.poll(() => shownWhole(highlighted)).toBe(true);
+  }
+  expect(await split.evaluate((box) => box.scrollTop)).toBe(0);
+  await expect.poll(() => shownWhole(field)).toBe(true);
 });
 
 /** Whether the page shows `element` at its top and bottom: nothing clips or

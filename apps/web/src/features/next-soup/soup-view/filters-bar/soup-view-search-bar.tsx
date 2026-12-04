@@ -67,7 +67,10 @@ import {
 import { Portal } from 'solid-js/web';
 import { createSearchOperatorLookup } from '../search-operator-lookup';
 import { searchOperatorHighlights } from './search-operator-highlight';
-import { SearchOperatorSuggestions } from './search-operator-suggestions';
+import {
+  clippingBox,
+  SearchOperatorSuggestions,
+} from './search-operator-suggestions';
 import {
   createSearchOperatorValues,
   createSearchPeopleValues,
@@ -154,16 +157,13 @@ const NO_ACTIVE_ROW: ActiveRow = { edit: undefined, index: -1 };
  * padding, or to the bottom of the window.
  */
 function visibleBottom(element: HTMLElement): number {
-  for (let box = element.parentElement; box; box = box.parentElement) {
-    const style = getComputedStyle(box);
-    if (style.overflowY === 'visible') continue;
-    return Math.min(
-      window.innerHeight,
-      box.getBoundingClientRect().bottom -
-        (Number.parseFloat(style.paddingBottom) || 0)
-    );
-  }
-  return window.innerHeight;
+  const box = clippingBox(element);
+  if (!box) return window.innerHeight;
+  return Math.min(
+    window.innerHeight,
+    box.getBoundingClientRect().bottom -
+      (Number.parseFloat(getComputedStyle(box).paddingBottom) || 0)
+  );
 }
 
 /** The room below `field` for its menu, down to where it can be seen. */
@@ -817,14 +817,22 @@ export function SearchbarInput(
   let listedFrame: HTMLDivElement | undefined;
   createEffect(() => {
     if (operatorRows().length === 0) return;
-    const frame = props.suggestionsHost?.() ? listedFrame : undefined;
-    const field = wrapper;
-    if (!frame && !field) return;
+    const listed = !!props.suggestionsHost?.();
+    const anchor = listed ? listedFrame : wrapper;
+    if (!anchor) return;
     const measure = () =>
-      setRoom(frame ? roomListed(frame) : roomBelow(field as HTMLElement));
+      setRoom(listed ? roomListed(anchor) : roomBelow(anchor));
     measure();
     window.addEventListener('resize', measure);
-    onCleanup(() => window.removeEventListener('resize', measure));
+    // A split that gets shorter with the rows open, as the bottom panel
+    // opening does, moves where they are cut off without a window resize.
+    const box = clippingBox(anchor);
+    const resized = box ? new ResizeObserver(measure) : undefined;
+    if (box) resized?.observe(box);
+    onCleanup(() => {
+      window.removeEventListener('resize', measure);
+      resized?.disconnect();
+    });
   });
   // Open rows take their keys before the browser moves the cursor and before
   // the surface around the field: global Search's results and its Escape are
