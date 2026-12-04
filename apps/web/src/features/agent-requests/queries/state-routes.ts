@@ -19,11 +19,13 @@ export function createStateRoutes<State extends { status: string }>(options: {
   root: string;
   headers: Record<string, string>;
   scope: RequestScope;
-  decode: (body: unknown) => State | undefined;
+  /** The body as the state of `requestId`, which not every route repeats. */
+  decode: (body: unknown, requestId: string) => State | undefined;
 }) {
   const isCurrent = () =>
     !options.scope.signal.aborted && options.scope.isCurrent();
   async function request(
+    requestId: string,
     path: string,
     method: 'GET' | 'POST',
     body?: object
@@ -49,7 +51,7 @@ export function createStateRoutes<State extends { status: string }>(options: {
           .with('CONFLICT', () => 'conflict')
           .otherwise(() => 'failed')
       );
-    const state = options.decode(response.value);
+    const state = options.decode(response.value, requestId);
     return state ? ok(state) : err('failed');
   }
   /** `path` under the root, as the span `name`, for `requestId`. */
@@ -62,7 +64,7 @@ export function createStateRoutes<State extends { status: string }>(options: {
   ): Promise<Result<State, RequestFailure>> {
     return Telemetry.span(name, async (span) => {
       span.setAttr('agent_requests.request_id', requestId);
-      const result = await request(path, method, body);
+      const result = await request(requestId, path, method, body);
       if (result.isErr()) {
         span.setAttr('agent_requests.failure', result.error);
         span.error(`${name} failed`);

@@ -25,8 +25,10 @@ export type ApprovalRequestClient = {
 };
 
 /**
- * Document storage's approval request routes. Approving or declining sends no
- * body: the request names what the agent will do.
+ * Document storage's approval request routes, for people in the request's
+ * channel. Approving or declining sends no body: the request names what the
+ * agent will do. Repeating an answer returns the same state; a 409 means it
+ * is no longer open.
  */
 export function createApprovalRequestClient(
   scope: RequestScope

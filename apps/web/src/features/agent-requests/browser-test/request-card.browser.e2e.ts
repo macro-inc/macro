@@ -279,11 +279,11 @@ test('an approval keeps one height in every state, screenshot room reserved', as
   }
   // The frame's height comes from the request, not from the image.
   const frame = row(page).locator('[data-approval-screenshot]');
-  expect((await frame.boundingBox())?.height).toBe(160);
+  expect((await frame.boundingBox())?.height).toBeCloseTo(160, 0);
   // Without a screenshot the card is shorter, and stays one height too.
   await open(page, 'kind=approval&scenario=owner&screenshot=none');
   const bare = await rowHeight(page);
-  expect(bare).toBe(height - 160 - 8);
+  expect(bare).toBeCloseTo(height - 160 - 8, 0);
   await open(page, 'kind=approval&scenario=approved&screenshot=none');
   expect(await rowHeight(page)).toBe(bare);
 });

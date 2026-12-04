@@ -164,21 +164,20 @@ export function decodeCredentialRequestState(
 
 /**
  * An approval request's live state and the approve and decline responses, in
- * the routes' camelCase. Undefined when the body is not a state this client
- * can read.
+ * the routes' camelCase, for `requestId` (the body does not repeat it).
+ * Undefined when the body is not a state this client can read.
  */
 export function decodeApprovalRequestState(
-  body: unknown
+  body: unknown,
+  requestId: string
 ): ApprovalRequestState | undefined {
   if (typeof body !== 'object' || body === null) return undefined;
-  const requestId = text(body, 'requestId');
   const current = approvalStatus(field(body, 'status'));
   const expiresAt = text(body, 'expiresAt');
   const answeredBy = nullableText(body, 'answeredBy');
   const answeredAt = nullableText(body, 'answeredAt');
   const canAnswer = field(body, 'canAnswer');
   if (
-    !requestId ||
     !current ||
     !expiresAt ||
     answeredBy === undefined ||

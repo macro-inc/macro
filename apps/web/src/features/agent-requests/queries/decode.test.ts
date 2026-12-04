@@ -141,17 +141,19 @@ it('drops an approval whose screenshot has no size, since its card could not res
   ).toBeUndefined();
 });
 
-it('reads an approval state and refuses an unknown status', () => {
-  const state = {
-    requestId: 'request-3',
+it('reads an approval state, which names no request, and refuses an unknown status', () => {
+  const body = {
     status: 'approved',
     answeredBy: 'macro|owner@example.com',
     answeredAt: '2026-12-04T11:00:00Z',
     expiresAt: '2026-12-04T12:00:00Z',
     canAnswer: false,
   };
-  expect(decodeApprovalRequestState(state)).toEqual(state);
+  expect(decodeApprovalRequestState(body, 'request-3')).toEqual({
+    requestId: 'request-3',
+    ...body,
+  });
   expect(
-    decodeApprovalRequestState({ ...state, status: 'answered' })
+    decodeApprovalRequestState({ ...body, status: 'answered' }, 'request-3')
   ).toBeUndefined();
 });
