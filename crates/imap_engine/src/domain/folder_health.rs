@@ -127,7 +127,7 @@ pub fn idle_target(
 /// The scanned folder whose UIDs `folder` shows: itself, or for a Gmail label feed
 /// the physical folder on the same path.
 pub fn physical_folder<'folders>(
-    folders: &'folders std::collections::BTreeMap<String, super::models::FolderState>,
+    folders: &'folders std::collections::BTreeMap<super::ids::FolderId, super::models::FolderState>,
     folder: &'folders super::models::FolderState,
 ) -> Option<&'folders super::models::FolderState> {
     if folder.physical {

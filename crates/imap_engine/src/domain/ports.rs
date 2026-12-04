@@ -146,7 +146,7 @@ pub enum StateSelection {
     /// One folder page, with a stable initial key or journal sequence.
     Changes {
         /// Folder whose indexed entries are read.
-        folder: String,
+        folder: FolderId,
         /// Initial scan key; None selects incremental journal records.
         after: Option<String>,
         /// Previously committed journal sequence.
@@ -564,7 +564,7 @@ pub enum UnreadableReason {
 #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord)]
 pub struct FolderKey {
     /// Folder id.
-    pub folder_id: String,
+    pub folder_id: FolderId,
     /// UIDVALIDITY.
     pub uid_validity: UidValidity,
 }
@@ -586,13 +586,13 @@ pub struct PageCommit {
     /// only the entries to append.
     pub folders: Vec<FolderState>,
     /// New or updated locations by (folder, UIDVALIDITY, UID).
-    pub locations: BTreeMap<(String, Option<UidValidity>, Option<Uid>), Location>,
+    pub locations: BTreeMap<(FolderId, Option<UidValidity>, Option<Uid>), Location>,
     /// Locations found gone at the commit time.
     pub vanished: Vec<sync_core::identity::Locator>,
     /// Pending-vanish locations consumed by a move, and relinked arrivals.
     pub removed_locations: Vec<sync_core::identity::Locator>,
     /// Move reservations consumed, by (folder, message).
-    pub removed_reservations: Vec<(String, String)>,
+    pub removed_reservations: Vec<(FolderId, String)>,
     /// UIDs that hold no message yet, per folder incarnation.
     pub unreadable: Vec<(FolderKey, Uid, UnreadableReason)>,
     /// Known messages whose flags a reply left stale, per folder incarnation.
@@ -723,7 +723,7 @@ pub trait FolderIndex: Send + Sync {
     async fn locations_at(
         &self,
         account: &Account,
-        folders: &[String],
+        folders: &[FolderId],
         uid_validity: UidValidity,
         uids: &[Uid],
     ) -> Result<Vec<Location>, Error>;
@@ -752,7 +752,7 @@ pub trait FolderIndex: Send + Sync {
         account: &Account,
         message_ids: &[String],
         excluding: &[sync_core::identity::Locator],
-        skip_folders: &[String],
+        skip_folders: &[FolderId],
     ) -> Result<BTreeMap<String, Location>, Error>;
     /// Of `message_ids`, those with an unexpired move reservation in a folder other
     /// than `destination` at `now`.
@@ -814,10 +814,11 @@ pub trait FolderIndex: Send + Sync {
     /// once and deleted by maintenance.
     async fn reset_folder(&self, account: &mut Account, folder: &FolderState) -> Result<(), Error>;
     /// Whether rows of `folder_id` still wait for retirement.
-    async fn retiring(&self, account: &Account, folder_id: &str) -> Result<bool, Error>;
+    async fn retiring(&self, account: &Account, folder_id: &FolderId) -> Result<bool, Error>;
     /// The folder left the catalog: drop its metadata, journal and state.
     /// Maintenance retires its locations.
-    async fn remove_folder(&self, account: &mut Account, folder_id: &str) -> Result<(), Error>;
+    async fn remove_folder(&self, account: &mut Account, folder_id: &FolderId)
+    -> Result<(), Error>;
     /// One fenced round of at most `batch` rows per step: retire the next queued
     /// replaced incarnation (live rows become pending vanishes, unreadable rows go),
     /// expire pending vanishes older than `vanished_before` and move reservations

@@ -1,6 +1,6 @@
 //! Owner-visible server setup and mailbox-scoped folder routing preferences.
 use super::discovery::discover;
-use super::models::{Binding, Credentials, Endpoint, Error, Folder, FolderRole};
+use super::models::{Binding, Credentials, Endpoint, Error, Folder, FolderId, FolderRole};
 use async_trait::async_trait;
 use macro_user_id::email::EmailStr;
 use serde::{Deserialize, Serialize};
@@ -14,12 +14,12 @@ pub struct FolderPreferences {
     /// Optimistic configuration version.
     pub revision: i64,
     /// Folder id to manually selected semantic role.
-    pub role_overrides: BTreeMap<String, FolderRole>,
+    pub role_overrides: BTreeMap<FolderId, FolderRole>,
     /// Folders that should be listed without syncing their messages.
-    pub excluded_folder_ids: BTreeSet<String>,
+    pub excluded_folder_ids: BTreeSet<FolderId>,
     /// At most one extra included folder may hold a live IDLE watcher.
     #[serde(default)]
-    pub watched_folder_ids: BTreeSet<String>,
+    pub watched_folder_ids: BTreeSet<FolderId>,
 }
 
 impl FolderPreferences {
@@ -45,7 +45,7 @@ impl FolderPreferences {
     }
 }
 
-fn configured_role(folder: &Folder, overrides: &BTreeMap<String, FolderRole>) -> FolderRole {
+fn configured_role(folder: &Folder, overrides: &BTreeMap<FolderId, FolderRole>) -> FolderRole {
     if folder.role == FolderRole::Inbox {
         return FolderRole::Inbox;
     }
@@ -76,7 +76,8 @@ pub struct FolderSetting {
     #[serde(default = "super::models::default_monitored")]
     pub monitored: bool,
     /// Opaque identifier belonging to this account.
-    pub id: String,
+    #[schema(value_type = String)]
+    pub id: FolderId,
     /// Display name from the most recent listing.
     pub name: String,
     /// Automatic role before applying the user's override.
@@ -129,7 +130,7 @@ impl AccountMailSettings {
             .map(|entry| {
                 let folder = entry.folder;
                 let effective_role = prefs.role(&folder);
-                let excluded = !prefs.syncs(&folder.id);
+                let excluded = !prefs.syncs(folder.id.as_str());
                 let role_override = prefs.role_overrides.get(&folder.id).copied();
                 let watched = prefs.watched_folder_ids.contains(&folder.id);
                 FolderSetting {
@@ -163,12 +164,15 @@ pub struct UpdateFolderSettings {
     /// Version returned by the last settings read.
     pub expected_revision: i64,
     /// Empty map restores automatic folder routing.
-    pub role_overrides: BTreeMap<String, FolderRole>,
+    #[schema(value_type = BTreeMap<String, FolderRole>)]
+    pub role_overrides: BTreeMap<FolderId, FolderRole>,
     /// Empty set re-enables all folders.
-    pub excluded_folder_ids: BTreeSet<String>,
+    #[schema(value_type = BTreeSet<String>)]
+    pub excluded_folder_ids: BTreeSet<FolderId>,
     /// At most one extra included folder may hold a live IDLE watcher.
     #[serde(default)]
-    pub watched_folder_ids: BTreeSet<String>,
+    #[schema(value_type = BTreeSet<String>)]
+    pub watched_folder_ids: BTreeSet<FolderId>,
 }
 
 impl UpdateFolderSettings {

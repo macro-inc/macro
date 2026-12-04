@@ -70,17 +70,21 @@ async fn native_label_feeds_share_identity_and_inbox_removal_has_a_real_delta() 
     f.engine.sync_now(f.binding, SyncScope::All).await.unwrap();
     let state = f.repository.state.lock().unwrap().clone();
     assert_eq!(state.messages.len(), 1);
-    assert_eq!(state.messages["g:2a"].folder_id, "inbox");
+    assert_eq!(state.messages["g:2a"].folder_id, FolderId::from("inbox"));
     assert_eq!(state.messages["g:2a"].tags, vec!["Project"]);
     assert_eq!(live(&state).len(), 3);
-    let checkpoint = changes(&state, "inbox", None).unwrap().position;
+    let checkpoint = changes(&state, &FolderId::from("inbox"), None)
+        .unwrap()
+        .position;
     f.server.with(|s| s.set_labels(ALL_MAIL, 1, &["Project"]));
     f.engine.sync_now(f.binding, SyncScope::All).await.unwrap();
     let state = f.repository.state.lock().unwrap().clone();
     assert_eq!(state.messages.len(), 1);
-    assert_eq!(state.messages["g:2a"].folder_id, "all");
+    assert_eq!(state.messages["g:2a"].folder_id, FolderId::from("all"));
     assert_eq!(
-        changes(&state, "inbox", Some(&checkpoint)).unwrap().removed,
+        changes(&state, &FolderId::from("inbox"), Some(&checkpoint))
+            .unwrap()
+            .removed,
         vec!["g:2a"]
     );
 }
@@ -101,7 +105,7 @@ async fn physical_trash_and_junk_exclude_virtual_inbox_until_restore_and_version
     let mut receipt = state
         .locations
         .iter()
-        .find(|l| l.folder_id == "all")
+        .find(|l| l.folder_id == FolderId::from("all"))
         .unwrap()
         .clone();
     receipt.uid = Uid::new(77);
@@ -121,7 +125,7 @@ async fn physical_trash_and_junk_exclude_virtual_inbox_until_restore_and_version
     };
     let trashed = remote(&["\\Trash", "Project"]);
     gmail_projection(&mut state, "g:2a", &trashed, &receipt).unwrap();
-    assert_eq!(state.messages["g:2a"].folder_id, "trash");
+    assert_eq!(state.messages["g:2a"].folder_id, FolderId::from("trash"));
     assert_eq!(state.locations.len(), 1);
     assert_eq!(state.locations[0].uid, Uid::new(77));
     assert_eq!(state.locations[0].uid_validity, UidValidity::new(20));
@@ -131,7 +135,7 @@ async fn physical_trash_and_junk_exclude_virtual_inbox_until_restore_and_version
     receipt.uid_validity = UidValidity::new(30);
     let inbox = remote(&["\\Inbox", "Project"]);
     gmail_projection(&mut state, "g:2a", &inbox, &receipt).unwrap();
-    assert_eq!(state.messages["g:2a"].folder_id, "inbox");
+    assert_eq!(state.messages["g:2a"].folder_id, FolderId::from("inbox"));
     assert!(
         state
             .locations
@@ -161,15 +165,19 @@ async fn excluding_all_mail_and_a_custom_feed_cannot_freeze_inbox_receive_or_arc
         .with(|s| s.append(ALL_MAIL, message(&["\\Inbox", "Project"])));
     f.engine.sync_now(f.binding, SyncScope::All).await.unwrap();
     let state = f.repository.state.lock().unwrap().clone();
-    assert_eq!(state.messages["g:2a"].folder_id, "inbox");
+    assert_eq!(state.messages["g:2a"].folder_id, FolderId::from("inbox"));
     assert!(!state.folders["all"].folder.sync_enabled);
-    let checkpoint = changes(&state, "inbox", None).unwrap().position;
+    let checkpoint = changes(&state, &FolderId::from("inbox"), None)
+        .unwrap()
+        .position;
     f.server.with(|s| s.set_labels(ALL_MAIL, 1, &["Project"]));
     f.engine.sync_now(f.binding, SyncScope::All).await.unwrap();
     let state = f.repository.state.lock().unwrap().clone();
-    assert_eq!(state.messages["g:2a"].folder_id, "all");
+    assert_eq!(state.messages["g:2a"].folder_id, FolderId::from("all"));
     assert_eq!(
-        changes(&state, "inbox", Some(&checkpoint)).unwrap().removed,
+        changes(&state, &FolderId::from("inbox"), Some(&checkpoint))
+            .unwrap()
+            .removed,
         vec!["g:2a"]
     );
     assert!(!state.folders["all"].folder.sync_enabled);

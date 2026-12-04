@@ -42,7 +42,7 @@ pub trait ImapMailbox: Send + Sync {
         &self,
         binding: Binding,
         class: OperationClass,
-        folder: &str,
+        folder: &FolderId,
         position: Option<&JournalPosition>,
     ) -> Result<ChangePage, Error>;
     /// Current message with its source, or `None` once it is gone.

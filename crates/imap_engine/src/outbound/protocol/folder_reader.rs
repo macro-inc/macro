@@ -509,10 +509,14 @@ impl FolderReader for ProtocolFolderReader {
         for (mut folder, path) in catalog {
             let detected_role = Some(folder.role);
             folder.role = preferences.role(&folder);
-            let virtual_label = gmail_plan.as_ref().and_then(|p| p.label(&folder.id));
+            let virtual_label = gmail_plan
+                .as_ref()
+                .and_then(|p| p.label(folder.id.as_str()));
             let is_all = gmail_plan.as_ref().is_some_and(|p| p.is_all(&path));
-            let gmail_physical = gmail_plan.as_ref().is_some_and(|p| p.physical(&folder.id));
-            let syncs = preferences.syncs(&folder.id);
+            let gmail_physical = gmail_plan
+                .as_ref()
+                .is_some_and(|p| p.physical(folder.id.as_str()));
+            let syncs = preferences.syncs(folder.id.as_str());
             folder.sync_enabled =
                 syncs && selected.contains(&folder.id) && folder.role != FolderRole::Drafts;
             let physical = !((!syncs && !is_all)

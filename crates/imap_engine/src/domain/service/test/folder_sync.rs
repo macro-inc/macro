@@ -119,7 +119,11 @@ impl Rig {
         self.state()
             .locations
             .iter()
-            .find(|l| l.folder_id == folder && l.uid == Uid::new(uid) && l.vanished_at.is_none())
+            .find(|l| {
+                l.folder_id == FolderId::from(folder)
+                    && l.uid == Uid::new(uid)
+                    && l.vanished_at.is_none()
+            })
             .map(|l| l.message_id.clone())
     }
     fn live(&self, folder: &str) -> Vec<u32> {
@@ -127,7 +131,7 @@ impl Rig {
             .state()
             .locations
             .iter()
-            .filter(|l| l.folder_id == folder && l.vanished_at.is_none())
+            .filter(|l| l.folder_id == FolderId::from(folder) && l.vanished_at.is_none())
             .filter_map(|l| l.uid.map(Uid::get))
             .collect::<Vec<_>>();
         uids.sort();
@@ -339,7 +343,10 @@ mod moves {
         rig.pass().await;
         assert_eq!(rig.id_at("archive", uid), Some(id.clone()));
         assert_eq!(rig.id_at("inbox", 1), None);
-        assert_eq!(rig.state().messages[&id].folder_id, "archive");
+        assert_eq!(
+            rig.state().messages[&id].folder_id,
+            FolderId::from("archive")
+        );
     }
 
     #[tokio::test]
@@ -732,7 +739,7 @@ async fn an_all_mail_uidvalidity_change_moves_its_feeds_to_the_new_epoch() {
     let live = state
         .locations
         .iter()
-        .filter(|l| l.folder_id == "inbox" && l.vanished_at.is_none())
+        .filter(|l| l.folder_id == FolderId::from("inbox") && l.vanished_at.is_none())
         .collect::<Vec<_>>();
     assert_eq!(live.len(), 1);
     assert_eq!(
@@ -1205,7 +1212,7 @@ mod audit2 {
             state
                 .messages
                 .values()
-                .filter(|m| m.folder_id == "inbox")
+                .filter(|m| m.folder_id == FolderId::from("inbox"))
                 .all(|m| m.flags == ["\\Seen"])
         );
         assert!(state.folders["inbox"].progress.scan.is_none());

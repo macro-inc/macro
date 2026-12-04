@@ -1,4 +1,5 @@
 //! Resolve selectable mailbox roles from RFC 6154 and imapflow's localized names.
+use crate::domain::ids::FolderId;
 use crate::domain::{
     account_settings::FolderPreferences,
     models::{Folder, FolderRole, MAX_MONITORED_FOLDERS},
@@ -175,11 +176,11 @@ pub(super) fn unique_roles(folders: &mut [(Folder, String)], priorities: &[Prior
 pub(super) fn monitored_ids(
     catalog: &[(Folder, String)],
     prefs: &FolderPreferences,
-) -> BTreeSet<String> {
+) -> BTreeSet<FolderId> {
     let mut candidates = Vec::new();
     for (folder, path) in catalog {
         let role = prefs.role(folder);
-        if !prefs.syncs(&folder.id) || role == FolderRole::Drafts {
+        if !prefs.syncs(folder.id.as_str()) || role == FolderRole::Drafts {
             continue;
         }
         let rank = if role == FolderRole::Inbox {

@@ -68,11 +68,11 @@ pub(super) fn folder_entries(folder: &FolderState) -> Result<Vec<Entry>, Error> 
             ),
             &c,
         )?;
-        e.folder_id = Some(id.clone());
+        e.folder_id = Some(id.to_string());
         e.sequence = Some(i64::try_from(c.sequence).map_err(|_| Error::Invalid)?);
         rows.push(e);
     }
-    rows.push(Entry::new(StateEntryKind::Folder, id, &folder)?);
+    rows.push(Entry::new(StateEntryKind::Folder, id.to_string(), &folder)?);
     Ok(rows)
 }
 
@@ -95,7 +95,7 @@ pub(super) fn message_entries(message: &Message) -> Result<Vec<Entry>, Error> {
     }
     let mut e = Entry::new(StateEntryKind::Message, message.id.clone(), &metadata)?;
     e.body = header;
-    e.folder_id = Some(message.folder_id.clone());
+    e.folder_id = Some(message.folder_id.to_string());
     e.received_at = Some(message.received_at);
     rows.push(e);
     Ok(rows)
@@ -177,7 +177,7 @@ fn hydrate(state: &mut AccountState, rows: &[Entry]) -> Result<(), Error> {
         match e.kind {
             StateEntryKind::Folder => {
                 state.folders.insert(
-                    e.key.clone(),
+                    FolderId::new(e.key.clone()).map_err(corrupt_state)?,
                     serde_json::from_value(e.document.clone()).map_err(corrupt_state)?,
                 );
             }
@@ -222,7 +222,7 @@ fn hydrate(state: &mut AccountState, rows: &[Entry]) -> Result<(), Error> {
             if let Some(f) = e
                 .folder_id
                 .as_ref()
-                .and_then(|id| state.folders.get_mut(id))
+                .and_then(|id| state.folders.get_mut(id.as_str()))
             {
                 f.journal
                     .push(serde_json::from_value(e.document.clone()).map_err(corrupt_state)?);
@@ -376,7 +376,7 @@ impl PgRepository {
                     .iter()
                     .filter_map(|e| serde_json::from_value::<FolderState>(e.document.clone()).ok())
                     .filter(|f| f.folder.role == FolderRole::Inbox)
-                    .map(|f| f.folder.id)
+                    .map(|f| f.folder.id.to_string())
                     .collect::<Vec<_>>();
                 append_entries(
                     &mut rows,
@@ -573,7 +573,7 @@ impl PgRepository {
                             LIMIT 501
                             "#,
                             link,
-                            folder,
+                            folder.as_str(),
                             after,
                         )
                         .fetch_all(&mut *connection)
@@ -620,7 +620,7 @@ impl PgRepository {
                                     LIMIT 502
                             "#,
                             link,
-                            folder,
+                            folder.as_str(),
                             sequence,
                         )
                         .fetch_all(&mut *connection)
@@ -699,7 +699,7 @@ impl PgRepository {
             .await
             .map_err(super::acquisition::load_error)?
             {
-                let Some(folder) = account.state.folders.get_mut(&row.folder_id) else {
+                let Some(folder) = account.state.folders.get_mut(row.folder_id.as_str()) else {
                     continue;
                 };
                 let small = |value: i64| u32::try_from(value).map_err(corrupt_state);
@@ -1186,7 +1186,7 @@ pub(super) async fn trim_journals(
                 AND sequence <= $3
             "#,
             link,
-            folder.folder.id,
+            folder.folder.id.as_str(),
             i64::try_from(oldest).map_err(|_| Error::Invalid)?,
         )
         .execute(&mut **tx)

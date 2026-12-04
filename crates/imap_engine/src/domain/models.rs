@@ -189,9 +189,9 @@ pub struct Folder {
     #[serde(default = "default_monitored")]
     pub sync_enabled: bool,
     /// Opaque account-scoped folder identity.
-    pub id: String,
+    pub id: FolderId,
     /// Parent when represented by the hierarchy.
-    pub parent_id: Option<String>,
+    pub parent_id: Option<FolderId>,
     /// Display name; transport preserves the original name separately.
     pub name: String,
     /// Resolved semantic role.
@@ -211,7 +211,7 @@ pub struct Message {
     /// Stable conversation id.
     pub thread_id: String,
     /// Current physical folder.
-    pub folder_id: String,
+    pub folder_id: FolderId,
     /// Standard IMAP flags.
     pub flags: Vec<String>,
     /// User keywords.
@@ -437,6 +437,13 @@ pub enum Error {
     ShuttingDown,
 }
 
+/// An identifier outside its protocol range is an invalid request or record.
+impl From<OutOfRange> for Error {
+    fn from(_: OutOfRange) -> Self {
+        Self::Invalid
+    }
+}
+
 impl Error {
     /// Bounded retry delay for responses carrying an IMAP admission limit.
     pub fn retry_after_seconds(self) -> Option<u32> {
@@ -455,7 +462,7 @@ impl Error {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Location {
     /// Folder identity.
-    pub folder_id: String,
+    pub folder_id: FolderId,
     /// UIDVALIDITY epoch; `None` for a move reserved without COPYUID.
     pub uid_validity: Option<UidValidity>,
     /// Folder-local UID; `None` for a move reserved without COPYUID.
@@ -479,7 +486,7 @@ pub struct Location {
 impl Location {
     /// A live location without comparison state yet.
     pub fn new(
-        folder_id: String,
+        folder_id: FolderId,
         uid_validity: UidValidity,
         uid: Uid,
         message_id: String,
@@ -502,7 +509,7 @@ impl Location {
     /// A move into `folder_id` the server confirmed without COPYUID: the next
     /// sync of that folder finds its UID.
     pub fn reserved(
-        folder_id: String,
+        folder_id: FolderId,
         message_id: String,
         fingerprint: MessageFingerprint,
     ) -> Self {
@@ -759,7 +766,7 @@ pub struct AccountState {
     #[serde(default)]
     pub sent_effects_cursor: Option<String>,
     /// Folder index.
-    pub folders: BTreeMap<String, FolderState>,
+    pub folders: BTreeMap<FolderId, FolderState>,
     /// Message identity index.
     pub messages: BTreeMap<String, Message>,
     /// Current remote locations.
@@ -881,7 +888,7 @@ pub(crate) enum Operation {
     /// Consume one durable page.
     Changes {
         /// Folder id.
-        folder: String,
+        folder: FolderId,
         /// Previous opaque position.
         position: Option<JournalPosition>,
     },
@@ -1015,7 +1022,7 @@ pub enum SyncScope {
     /// The folders an IDLE or a watch saw change.
     Folders {
         /// Folder ids.
-        ids: Vec<String>,
+        ids: Vec<FolderId>,
     },
 }
 impl SyncScope {
@@ -1023,7 +1030,7 @@ impl SyncScope {
     pub fn includes(&self, folder_id: &str) -> bool {
         match self {
             Self::All => true,
-            Self::Folders { ids } => ids.iter().any(|id| id == folder_id),
+            Self::Folders { ids } => ids.iter().any(|id| id.as_str() == folder_id),
         }
     }
 }

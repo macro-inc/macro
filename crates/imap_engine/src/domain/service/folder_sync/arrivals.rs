@@ -134,7 +134,7 @@ impl Engine {
                 .flatten();
         }
         let (candidates, live, reserved_elsewhere) = self
-            .identity_candidates(account, &key.folder_id, &parsed, now)
+            .identity_candidates(account, key.folder_id.as_str(), &parsed, now)
             .await?;
         let arrivals = parsed
             .iter()
@@ -265,7 +265,7 @@ impl Engine {
                 thread_id: thread,
                 folder_id: canonical.clone(),
                 version: sync::organization_version_with_labels(
-                    &canonical,
+                    canonical.as_str(),
                     &flags,
                     row.modseq,
                     row.labels.as_deref(),

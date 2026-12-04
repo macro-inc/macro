@@ -199,7 +199,7 @@ impl ProtocolTransport {
             let path = n.name().to_owned();
             let (role, priority) = folder_roles::detect(&path, n.delimiter(), n.attributes());
             priorities.push(priority);
-            let id = format!("f:{:x}", Sha256::digest(path.as_bytes()));
+            let id = FolderId::new(format!("f:{:x}", Sha256::digest(path.as_bytes())))?;
             folders.push((
                 Folder {
                     sync_enabled: true,
@@ -207,7 +207,10 @@ impl ProtocolTransport {
                     parent_id: n
                         .delimiter()
                         .and_then(|delimiter| path.rsplit_once(delimiter))
-                        .map(|(parent, _)| format!("f:{:x}", Sha256::digest(parent.as_bytes()))),
+                        .map(|(parent, _)| {
+                            FolderId::new(format!("f:{:x}", Sha256::digest(parent.as_bytes())))
+                        })
+                        .transpose()?,
                     name: folder_roles::display_path(&path),
                     role,
                     has_children: attrs.contains("haschildren"),

@@ -275,7 +275,7 @@ fn candidates(index: &Index, n: u32) -> Vec<Candidate> {
         .filter(|(_, (_, _, number))| *number == n)
         .map(|(locator, (id, state, number))| {
             candidate(
-                &locator.folder_id,
+                locator.folder_id.as_str(),
                 locator.uid.map_or(0, Uid::get),
                 id,
                 *number,

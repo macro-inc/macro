@@ -962,7 +962,7 @@ pub(super) mod audit2 {
             .changes(
                 binding,
                 OperationClass::Interactive,
-                folder,
+                &FolderId::from(folder),
                 position.as_ref(),
             )
             .await
@@ -1303,7 +1303,12 @@ pub(super) mod audit2 {
         // A remap restarts the projection's journal: the old cursor is outdated and
         // the client lists the feed again.
         let outdated = engine
-            .changes(binding, OperationClass::Interactive, "work", Some(&cursor))
+            .changes(
+                binding,
+                OperationClass::Interactive,
+                &FolderId::from("work"),
+                Some(&cursor),
+            )
             .await;
         assert!(
             matches!(outdated, Err(Error::CursorOutdated)),
@@ -2040,7 +2045,10 @@ mod audit3 {
             .read_scoped(binding, StateSelection::Message("o:shared".into()))
             .await
             .unwrap();
-        assert_eq!(read.state.messages["o:shared"].folder_id, "alpha");
+        assert_eq!(
+            read.state.messages["o:shared"].folder_id,
+            FolderId::from("alpha")
+        );
         server.with(|s| {
             for uid in 1..=64 {
                 s.expunge("Alpha", uid);
@@ -2051,12 +2059,15 @@ mod audit3 {
             .read_scoped(binding, StateSelection::Message("o:shared".into()))
             .await
             .unwrap();
-        assert_eq!(read.state.messages["o:shared"].folder_id, "zulu");
+        assert_eq!(
+            read.state.messages["o:shared"].folder_id,
+            FolderId::from("zulu")
+        );
         assert!(
             read.state
                 .locations
                 .iter()
-                .any(|l| l.folder_id == "zulu" && l.uid == Uid::new(1))
+                .any(|l| l.folder_id == FolderId::from("zulu") && l.uid == Uid::new(1))
         );
     }
 
@@ -2189,7 +2200,7 @@ mod audit3 {
             read.state
                 .locations
                 .iter()
-                .any(|l| l.folder_id == "excluded" && l.uid == Uid::new(42))
+                .any(|l| l.folder_id == FolderId::from("excluded") && l.uid == Uid::new(42))
         );
     }
 }

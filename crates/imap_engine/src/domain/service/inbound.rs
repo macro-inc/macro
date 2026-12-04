@@ -43,7 +43,7 @@ impl ImapMailbox for Engine {
         &self,
         binding: Binding,
         class: OperationClass,
-        folder: &str,
+        folder: &FolderId,
         position: Option<&JournalPosition>,
     ) -> Result<ChangePage, Error> {
         let operation = Operation::Changes {

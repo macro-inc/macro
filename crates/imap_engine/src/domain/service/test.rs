@@ -80,7 +80,7 @@ fn initial_pages_use_keyset_and_later_changes_remain_visible() {
         });
     }
     state.folders.insert("inbox".into(), folder);
-    let first = changes(&state, "inbox", None).unwrap();
+    let first = changes(&state, &FolderId::from("inbox"), None).unwrap();
     assert!(first.has_more);
     assert_eq!(first.changed.len(), 500);
     state.locations.retain(|l| l.message_id != "m:0001");
@@ -98,10 +98,10 @@ fn initial_pages_use_keyset_and_later_changes_remain_visible() {
         id: "m:0000a".into(),
         removed: false,
     });
-    let second = changes(&state, "inbox", Some(&first.position)).unwrap();
+    let second = changes(&state, &FolderId::from("inbox"), Some(&first.position)).unwrap();
     assert_eq!(second.changed, vec!["m:0500"]);
     assert!(!second.has_more);
-    let delta = changes(&state, "inbox", Some(&second.position)).unwrap();
+    let delta = changes(&state, &FolderId::from("inbox"), Some(&second.position)).unwrap();
     assert_eq!(delta.changed, vec!["m:0000a"]);
 }
 

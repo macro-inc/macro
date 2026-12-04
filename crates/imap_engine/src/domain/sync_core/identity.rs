@@ -11,13 +11,13 @@
 //! hands its older id to that arrival.
 use super::*;
 use crate::domain::fingerprint::MessageFingerprint;
-use crate::domain::ids::UidValidity;
+use crate::domain::ids::{FolderId, UidValidity};
 
 /// One location in a folder incarnation.
 #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub struct Locator {
     /// Folder id.
-    pub folder_id: String,
+    pub folder_id: FolderId,
     /// UIDVALIDITY.
     pub uid_validity: Option<UidValidity>,
     /// UID; 0 is a MOVE placeholder without COPYUID.

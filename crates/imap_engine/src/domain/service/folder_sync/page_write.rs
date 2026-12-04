@@ -10,7 +10,7 @@ pub(super) struct PageWrite<'folder> {
     /// The page changed something the host reads.
     pub(super) visible: bool,
     /// (folder, message, removed) entries already journaled by this page.
-    journaled: BTreeSet<(String, String, bool)>,
+    journaled: BTreeSet<(FolderId, String, bool)>,
     /// Feed rows this page removes, by expunge or label edit; whether each ends a
     /// membership is decided once, for all of them, at commit.
     pub(super) feed_removals: Vec<super::gmail_feeds::FeedRemoval>,
@@ -30,19 +30,19 @@ impl<'folder> PageWrite<'folder> {
     /// Journal a membership change of `message_id` in `folder_id` once per page.
     pub(super) fn journal(
         &mut self,
-        folders: &mut BTreeMap<String, FolderState>,
-        folder_id: &str,
+        folders: &mut BTreeMap<FolderId, FolderState>,
+        folder_id: &FolderId,
         message_id: &str,
         removed: bool,
     ) {
         if !self
             .journaled
-            .insert((folder_id.to_owned(), message_id.to_owned(), removed))
+            .insert((folder_id.clone(), message_id.to_owned(), removed))
         {
             return;
         }
         self.visible = true;
-        if folder_id == self.folder.folder.id {
+        if *folder_id == self.folder.folder.id {
             self.folder.sequence = self.folder.sequence.saturating_add(1);
             self.folder.journal.push(Change {
                 sequence: self.folder.sequence,
@@ -58,7 +58,7 @@ impl<'folder> PageWrite<'folder> {
             .commit
             .folders
             .iter()
-            .position(|folder| folder.folder.id == folder_id)
+            .position(|folder| folder.folder.id == *folder_id)
         {
             Some(index) => &mut self.commit.folders[index],
             None => {

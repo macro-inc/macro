@@ -100,7 +100,7 @@ async fn a_source_change_with_the_same_epoch_never_serves_the_old_identity(pool:
             .changes(
                 binding,
                 OperationClass::Interactive,
-                "inbox",
+                &FolderId::from("inbox"),
                 Some(&position),
             )
             .await;
@@ -432,7 +432,7 @@ async fn a_message_its_canonical_feed_loses_in_a_remap_is_read_from_all_mail(poo
     settle(&engine, binding).await;
     assert_eq!(
         read_message(&engine, binding, "g:a2").await.folder_id,
-        "work"
+        FolderId::from("work")
     );
     // The feed is remapped to a label the message does not carry; All Mail keeps it.
     server.with(|s| {
@@ -444,7 +444,7 @@ async fn a_message_its_canonical_feed_loses_in_a_remap_is_read_from_all_mail(poo
     });
     settle(&engine, binding).await;
     let read = read_message(&engine, binding, "g:a2").await;
-    assert_eq!(read.folder_id, "all");
+    assert_eq!(read.folder_id, FolderId::from("all"));
     assert_eq!(read.mime_base64, expected);
 }
 
@@ -529,7 +529,7 @@ async fn a_disabled_feed_keeps_reading_its_all_mail_rows(pool: PgPool) {
     settle(&engine, binding).await;
     assert_eq!(
         read_message(&engine, binding, "g:a2").await.folder_id,
-        "work"
+        FolderId::from("work")
     );
     // The feed is disabled: the catalog now lists the label's own mailbox, whose UID 2
     // with the same UIDVALIDITY is another message.
@@ -643,7 +643,7 @@ async fn losing_the_gmail_plan_never_reads_inbox_uids_under_old_ids(pool: PgPool
     settle(&engine, binding).await;
     assert_eq!(
         read_message(&engine, binding, "g:a1").await.folder_id,
-        "inbox"
+        FolderId::from("inbox")
     );
     let before = changes(&engine, binding, "inbox", None).await;
     assert_eq!(before.changed, ["g:a1"]);
@@ -674,7 +674,7 @@ async fn losing_the_gmail_plan_never_reads_inbox_uids_under_old_ids(pool: PgPool
         .changes(
             binding,
             OperationClass::Interactive,
-            "inbox",
+            &FolderId::from("inbox"),
             Some(&before.position),
         )
         .await;

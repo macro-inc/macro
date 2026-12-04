@@ -23,7 +23,7 @@ impl AccountWake {
         self.request(SyncScope::All);
     }
     /// Check one folder.
-    pub(super) fn folder(&self, id: String) {
+    pub(super) fn folder(&self, id: FolderId) {
         self.request(SyncScope::Folders { ids: vec![id] });
     }
     fn request(&self, scope: SyncScope) {

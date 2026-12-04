@@ -2,7 +2,7 @@
 use super::*;
 #[derive(Serialize, Deserialize)]
 struct Cursor {
-    folder_id: String,
+    folder_id: FolderId,
     epoch: Option<UidValidity>,
     /// The feed projection generation; a rebuild outdates both cursor kinds.
     generation: FolderGeneration,
@@ -68,7 +68,7 @@ pub(super) fn selection(op: &Operation) -> Result<StateSelection, Error> {
 
 pub(super) fn changes(
     state: &AccountState,
-    folder: &str,
+    folder: &FolderId,
     position: Option<&JournalPosition>,
 ) -> Result<ChangePage, Error> {
     let folder = state.folders.get(folder).ok_or(Error::NotFound)?;
@@ -288,10 +288,10 @@ pub(super) fn gmail_projection(
                 .map(|l| (id.as_str(), f.folder.role, l))
         }),
         labels,
-        &physical.folder_id,
+        physical.folder_id.as_str(),
     );
     let message = state.messages.get_mut(id).ok_or(Error::NotFound)?;
-    message.folder_id = target.clone();
+    message.folder_id = FolderId::new(target.clone())?;
     message.tags = gmail_tags(labels);
     message.flags = facts.flags.clone();
     message.flags.retain(|f| f != "\\Recent");

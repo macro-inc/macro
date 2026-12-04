@@ -201,7 +201,7 @@ async fn listed(rig: &Rig, folder: &str) -> Option<Vec<String>> {
             .changes(
                 rig.binding,
                 OperationClass::Interactive,
-                folder,
+                &FolderId::from(folder),
                 position.as_ref(),
             )
             .await

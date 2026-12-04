@@ -71,7 +71,7 @@ impl LocationRow {
             return Ok(None);
         };
         Ok(Some(Location {
-            folder_id: self.folder_id,
+            folder_id: FolderId::new(self.folder_id).map_err(corrupt_state)?,
             uid_validity: Some(uid_validity(self.uid_validity)?),
             uid: Some(stored_uid(self.uid)?),
             message_id,
@@ -103,7 +103,7 @@ pub(super) struct LocationRecord<'a> {
 impl<'a> LocationRecord<'a> {
     pub(super) fn unreadable(key: &'a FolderKey, uid: Uid, reason: &'a str) -> Self {
         Self {
-            folder_id: &key.folder_id,
+            folder_id: key.folder_id.as_str(),
             uid_validity: i64::from(key.uid_validity),
             uid: i64::from(uid),
             message_id: None,
@@ -118,7 +118,7 @@ impl<'a> LocationRecord<'a> {
     pub(super) fn of(location: &'a Location) -> Result<Self, Error> {
         use base64::Engine as _;
         Ok(Self {
-            folder_id: &location.folder_id,
+            folder_id: location.folder_id.as_str(),
             uid_validity: location.uid_validity.map_or(0, i64::from),
             uid: location.uid.map_or(0, i64::from),
             message_id: Some(&location.message_id),
@@ -155,7 +155,7 @@ impl<'a> LocatorRecord<'a> {
 impl<'a> From<&'a Locator> for LocatorRecord<'a> {
     fn from(locator: &'a Locator) -> Self {
         Self {
-            folder_id: &locator.folder_id,
+            folder_id: locator.folder_id.as_str(),
             uid_validity: locator.uid_validity.map_or(0, i64::from),
             uid: locator.uid.map_or(0, i64::from),
         }
@@ -165,7 +165,7 @@ impl<'a> From<&'a Locator> for LocatorRecord<'a> {
 impl<'a> From<&'a Location> for LocatorRecord<'a> {
     fn from(location: &'a Location) -> Self {
         Self {
-            folder_id: &location.folder_id,
+            folder_id: location.folder_id.as_str(),
             uid_validity: location.uid_validity.map_or(0, i64::from),
             uid: location.uid.map_or(0, i64::from),
         }
@@ -261,7 +261,7 @@ impl<'a> ReservationRecord<'a> {
     pub(super) fn of(location: &'a Location) -> Self {
         use base64::Engine as _;
         Self {
-            folder_id: &location.folder_id,
+            folder_id: location.folder_id.as_str(),
             message_id: &location.message_id,
             fingerprint: Some(
                 base64::engine::general_purpose::STANDARD.encode(location.fingerprint.as_bytes()),
@@ -388,7 +388,7 @@ async fn write_progress(
     queue_retirement(
         tx,
         link,
-        &folder.folder.id,
+        folder.folder.id.as_str(),
         Successor::Epoch(folder.uid_validity),
     )
     .await?;
@@ -433,7 +433,7 @@ async fn write_progress(
             scan_window_end = EXCLUDED.scan_window_end
         "#,
         link,
-        folder.folder.id,
+        folder.folder.id.as_str(),
         folder.uid_validity.map_or(0, i64::from),
         scan.map(|scan| i64::from(scan.after)),
         scan.and_then(|scan| scan.started.uid_next).map(i64::from),
@@ -509,7 +509,7 @@ impl FolderIndex for PgRepository {
             LIMIT 1
             "#,
             account.binding.link_id,
-            key.folder_id,
+            key.folder_id.as_str(),
             i64::from(key.uid_validity),
             i64::from(after),
             i64::from(rows.saturating_sub(1)),
@@ -539,7 +539,7 @@ impl FolderIndex for PgRepository {
             ORDER BY uid
             "#,
             account.binding.link_id,
-            key.folder_id,
+            key.folder_id.as_str(),
             i64::from(key.uid_validity),
             i64::from(range.first),
             i64::from(range.last),
@@ -574,7 +574,7 @@ impl FolderIndex for PgRepository {
                 AND vanished_at IS NULL
             "#,
             account.binding.link_id,
-            key.folder_id,
+            key.folder_id.as_str(),
             i64::from(key.uid_validity),
             &uids,
         )
@@ -609,7 +609,7 @@ impl FolderIndex for PgRepository {
             LIMIT $5
             "#,
             account.binding.link_id,
-            key.folder_id,
+            key.folder_id.as_str(),
             i64::from(key.uid_validity),
             i64::from(after),
             i64::from(limit),
@@ -649,7 +649,7 @@ impl FolderIndex for PgRepository {
             LIMIT $5
             "#,
             account.binding.link_id,
-            key.folder_id,
+            key.folder_id.as_str(),
             i64::from(key.uid_validity),
             i64::from(after),
             i64::from(limit),
@@ -691,7 +691,7 @@ impl FolderIndex for PgRepository {
                 ) AS "unreadable!"
             "#,
             account.binding.link_id,
-            key.folder_id,
+            key.folder_id.as_str(),
             i64::from(key.uid_validity),
         )
         .fetch_one(&self.pool)
@@ -706,7 +706,7 @@ impl FolderIndex for PgRepository {
     async fn locations_at(
         &self,
         account: &Account,
-        folders: &[String],
+        folders: &[FolderId],
         uid_validity: UidValidity,
         uids: &[Uid],
     ) -> Result<Vec<Location>, Error> {
@@ -714,6 +714,7 @@ impl FolderIndex for PgRepository {
             .iter()
             .map(|value| i64::from(*value))
             .collect::<Vec<_>>();
+        let folders_wire = folders.iter().map(FolderId::to_string).collect::<Vec<_>>();
         let rows = sqlx::query_as!(
             LocationRow,
             r#"
@@ -728,7 +729,7 @@ impl FolderIndex for PgRepository {
                 AND message_id IS NOT NULL
             "#,
             account.binding.link_id,
-            folders,
+            &folders_wire,
             i64::from(uid_validity),
             &uids,
         )
@@ -770,7 +771,7 @@ impl FolderIndex for PgRepository {
                     AND NOT (l.uid = ANY ($5::bigint[])))
             "#,
             account.binding.link_id,
-            key.folder_id,
+            key.folder_id.as_str(),
             i64::from(key.uid_validity),
             message_ids,
             &excluding,
@@ -799,6 +800,7 @@ impl FolderIndex for PgRepository {
             .iter()
             .map(|locator| locator.uid.map_or(0, i64::from))
             .collect::<Vec<_>>();
+        let folders_wire = folders.iter().map(FolderId::to_string).collect::<Vec<_>>();
         let rows = sqlx::query_scalar!(
             r#"
             SELECT ids.message_id AS "message_id!"
@@ -829,7 +831,7 @@ impl FolderIndex for PgRepository {
             "#,
             account.binding.link_id,
             message_ids,
-            &folders,
+            &folders_wire,
             &epochs,
             &uids,
         )
@@ -844,7 +846,7 @@ impl FolderIndex for PgRepository {
         account: &Account,
         message_ids: &[String],
         excluding: &[Locator],
-        skip_folders: &[String],
+        skip_folders: &[FolderId],
     ) -> Result<BTreeMap<String, Location>, Error> {
         let folders = excluding
             .iter()
@@ -857,6 +859,11 @@ impl FolderIndex for PgRepository {
         let uids = excluding
             .iter()
             .map(|locator| locator.uid.map_or(0, i64::from))
+            .collect::<Vec<_>>();
+        let folders_wire = folders.iter().map(FolderId::to_string).collect::<Vec<_>>();
+        let skip_folders_wire = skip_folders
+            .iter()
+            .map(FolderId::to_string)
             .collect::<Vec<_>>();
         let rows = sqlx::query_as!(
             LocationRow,
@@ -908,10 +915,10 @@ impl FolderIndex for PgRepository {
             "#,
             account.binding.link_id,
             message_ids,
-            &folders,
+            &folders_wire,
             &epochs,
             &uids,
-            skip_folders,
+            &skip_folders_wire,
         )
         .fetch_all(&self.pool)
         .await
@@ -1073,7 +1080,7 @@ impl FolderIndex for PgRepository {
         .map_err(db_error)?;
         for reservation in reservations {
             let mut location = Location::reserved(
-                reservation.folder_id,
+                FolderId::new(reservation.folder_id).map_err(corrupt_state)?,
                 reservation.message_id,
                 MessageFingerprint::from_bytes(&reservation.fingerprint)?,
             );
@@ -1237,7 +1244,7 @@ impl FolderIndex for PgRepository {
         let reservations = commit
             .removed_reservations
             .iter()
-            .map(|(folder_id, message_id)| ReservationRecord::key(folder_id, message_id))
+            .map(|(folder_id, message_id)| ReservationRecord::key(folder_id.as_str(), message_id))
             .collect::<Vec<_>>();
         delete_reservations(&mut tx, link, &reservations).await?;
         let mut records = commit
@@ -1259,7 +1266,9 @@ impl FolderIndex for PgRepository {
         let stale = commit
             .stale
             .iter()
-            .map(|(key, uid)| LocatorRecord::new(&key.folder_id, key.uid_validity.get(), uid.get()))
+            .map(|(key, uid)| {
+                LocatorRecord::new(key.folder_id.as_str(), key.uid_validity.get(), uid.get())
+            })
             .collect::<Vec<_>>();
         for chunk in stale.chunks(RECORD_CHUNK) {
             let data = serde_json::to_value(chunk).map_err(|_| Error::Invalid)?;
@@ -1316,7 +1325,7 @@ impl FolderIndex for PgRepository {
         queue_retirement(
             &mut tx,
             link,
-            &folder.folder.id,
+            folder.folder.id.as_str(),
             Successor::Epoch(folder.uid_validity),
         )
         .await?;
@@ -1334,7 +1343,7 @@ impl FolderIndex for PgRepository {
                 full_sync_due_at = EXCLUDED.full_sync_due_at
             "#,
             link,
-            folder.folder.id,
+            folder.folder.id.as_str(),
             folder.uid_validity.map_or(0, i64::from),
             folder.uid_next.map(i64::from),
             folder.messages.map(i64::from),
@@ -1363,7 +1372,7 @@ impl FolderIndex for PgRepository {
                 AND folder_id = $2
             "#,
             link,
-            folder.folder.id,
+            folder.folder.id.as_str(),
         )
         .execute(&mut *tx)
         .await
@@ -1384,7 +1393,7 @@ impl FolderIndex for PgRepository {
                 after_uid = 0
             "#,
             link,
-            folder.folder.id,
+            folder.folder.id.as_str(),
             folder.uid_validity.map_or(0, i64::from),
         )
         .execute(&mut *tx)
@@ -1393,7 +1402,7 @@ impl FolderIndex for PgRepository {
         queue_retirement(
             &mut tx,
             link,
-            &folder.folder.id,
+            folder.folder.id.as_str(),
             Successor::Epoch(folder.uid_validity),
         )
         .await?;
@@ -1421,7 +1430,7 @@ impl FolderIndex for PgRepository {
                 repair_after = NULL
             "#,
             link,
-            folder.folder.id,
+            folder.folder.id.as_str(),
             folder.uid_validity.map_or(0, i64::from),
         )
         .execute(&mut *tx)
@@ -1438,7 +1447,7 @@ impl FolderIndex for PgRepository {
         self.commit_fenced(tx, account).await
     }
 
-    async fn retiring(&self, account: &Account, folder_id: &str) -> Result<bool, Error> {
+    async fn retiring(&self, account: &Account, folder_id: &FolderId) -> Result<bool, Error> {
         sqlx::query_scalar!(
             r#"
             SELECT EXISTS (
@@ -1447,14 +1456,18 @@ impl FolderIndex for PgRepository {
             ) AS "retiring!"
             "#,
             account.binding.link_id,
-            folder_id,
+            folder_id.as_str(),
         )
         .fetch_one(&self.pool)
         .await
         .map_err(db_error)
     }
 
-    async fn remove_folder(&self, account: &mut Account, folder_id: &str) -> Result<(), Error> {
+    async fn remove_folder(
+        &self,
+        account: &mut Account,
+        folder_id: &FolderId,
+    ) -> Result<(), Error> {
         let link = account.binding.link_id;
         let mut tx = self.fenced(account).await?;
         // The journal is at most JOURNAL_RETAINED rows; locations are retired by maintenance.
@@ -1465,12 +1478,12 @@ impl FolderIndex for PgRepository {
                 AND ((kind = 'change' AND folder_id = $2) OR (kind = 'folder' AND key = $2))
             "#,
             link,
-            folder_id,
+            folder_id.as_str(),
         )
         .execute(&mut *tx)
         .await
         .map_err(db_error)?;
-        queue_retirement(&mut tx, link, folder_id, Successor::Gone).await?;
+        queue_retirement(&mut tx, link, folder_id.as_str(), Successor::Gone).await?;
         sqlx::query!(
             r#"
             DELETE FROM imap_folder_state
@@ -1478,7 +1491,7 @@ impl FolderIndex for PgRepository {
                 AND folder_id = $2
             "#,
             link,
-            folder_id,
+            folder_id.as_str(),
         )
         .execute(&mut *tx)
         .await

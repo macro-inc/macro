@@ -1,4 +1,5 @@
 use super::*;
+use crate::domain::ids::FolderId;
 
 #[test]
 fn detects_localized_decorated_and_encoded_names_without_assigning_personal_folders() {
@@ -68,7 +69,7 @@ fn cap_preserves_roles_and_owner_priority_regardless_of_server_listing_order() {
             (
                 Folder {
                     sync_enabled: true,
-                    id: id.clone(),
+                    id: FolderId::from(id.as_str()),
                     name: id.clone(),
                     role: FolderRole::Other,
                     parent_id: None,

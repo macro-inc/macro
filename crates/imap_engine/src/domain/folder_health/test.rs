@@ -1,4 +1,5 @@
 use super::*;
+use crate::domain::ids::FolderId;
 fn status(epoch: u32, next: u32, n: u32) -> FolderStatus {
     FolderStatus {
         uid_validity: Some(UidValidity::new(epoch).unwrap()),
@@ -64,18 +65,18 @@ fn a_gmail_label_feed_watches_and_wakes_its_physical_all_mail_folder() {
         } else {
             "Work".into()
         });
-        (id.to_owned(), state)
+        (FolderId::from(id), state)
     };
     let folders = [folder("all", true), folder("work", false)]
         .into_iter()
         .collect::<std::collections::BTreeMap<_, _>>();
     let physical = super::physical_folder(&folders, &folders["work"]).unwrap();
-    assert_eq!(physical.folder.id, "all");
+    assert_eq!(physical.folder.id, FolderId::from("all"));
     assert_eq!(
         super::physical_folder(&folders, &folders["all"])
             .unwrap()
             .folder
             .id,
-        "all"
+        FolderId::from("all")
     );
 }

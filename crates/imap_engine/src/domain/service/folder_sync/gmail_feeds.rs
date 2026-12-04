@@ -5,7 +5,7 @@ use super::*;
 
 /// A label feed (or the physical folder itself) sharing a physical folder's UIDs.
 pub(super) struct Feed {
-    pub(super) folder_id: String,
+    pub(super) folder_id: FolderId,
     role: FolderRole,
     label: String,
     /// The physical folder: it decides the canonical folder but is never projected.
@@ -16,7 +16,7 @@ pub(super) struct Feed {
 
 /// Feeds over `physical`'s path, the physical folder included.
 pub(super) fn feeds_of(
-    folders: &BTreeMap<String, FolderState>,
+    folders: &BTreeMap<FolderId, FolderState>,
     physical: &FolderState,
 ) -> Vec<Feed> {
     folders
@@ -38,18 +38,24 @@ pub(super) fn feeds_of(
 pub(super) fn canonical_folder(
     feeds: &[Feed],
     labels: Option<&[String]>,
-    physical: &str,
-) -> String {
-    match labels {
-        Some(labels) => sync::gmail_target(
-            feeds
-                .iter()
-                .map(|feed| (feed.folder_id.as_str(), feed.role, feed.label.as_str())),
-            labels,
-            physical,
-        ),
-        None => physical.to_owned(),
-    }
+    physical: &FolderId,
+) -> FolderId {
+    let Some(labels) = labels else {
+        return physical.clone();
+    };
+    let target = sync::gmail_target(
+        feeds
+            .iter()
+            .map(|feed| (feed.folder_id.as_str(), feed.role, feed.label.as_str())),
+        labels,
+        physical.as_str(),
+    );
+    feeds
+        .iter()
+        .map(|feed| &feed.folder_id)
+        .find(|id| id.as_str() == target)
+        .unwrap_or(physical)
+        .clone()
 }
 
 /// User keywords: Gmail's custom labels, else non-system flags.
@@ -67,7 +73,7 @@ pub(super) fn tags(labels: Option<&[String]>, flags: &[String]) -> Vec<String> {
 /// A feed row whose label went: its membership ends only if no other UID of the
 /// message stays in the feed (`Engine::journal_feed_removals`).
 pub(super) struct FeedRemoval {
-    feed_id: String,
+    feed_id: FolderId,
     message_id: String,
     epoch: Option<UidValidity>,
     uid: Option<Uid>,
@@ -314,7 +320,7 @@ impl Engine {
                     );
                     if message.folder_id != canonical {
                         message.version = sync::organization_version_with_labels(
-                            &canonical,
+                            canonical.as_str(),
                             &source.flags,
                             source.modseq,
                             source.gmail_labels.as_deref(),

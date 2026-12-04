@@ -228,7 +228,7 @@ fn locator(location: &Location) -> Locator {
 /// later, and until then it counts as vanished now.
 fn candidate_state(
     location: &Location,
-    folders: &BTreeMap<String, FolderState>,
+    folders: &BTreeMap<FolderId, FolderState>,
     now: DateTime<Utc>,
 ) -> CandidateState {
     if let Some(since) = location.vanished_at {
@@ -253,7 +253,7 @@ fn candidate_state(
 
 /// A folder whose STATUS asks for a SELECT.
 pub(super) struct SelectedFolder {
-    folder_id: String,
+    folder_id: FolderId,
     path: String,
     status: Option<MailboxStatus>,
     shows_deletion: bool,
@@ -396,7 +396,7 @@ impl Engine {
         let span = tracing::Span::current();
         let mut physical = catalog
             .iter()
-            .filter(|entry| entry.physical && scope.includes(&entry.folder.id))
+            .filter(|entry| entry.physical && scope.includes(entry.folder.id.as_str()))
             .collect::<Vec<_>>();
         // STATUS the least recently checked first: every completed attempt, successful
         // or not, advances the folder's STATUS cursor, so a slow prefix rotates too; one

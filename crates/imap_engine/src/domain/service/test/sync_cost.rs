@@ -198,7 +198,7 @@ async fn the_sent_copy_of_a_macro_send_takes_the_draft_id() {
         state
             .locations
             .iter()
-            .any(|l| l.folder_id == "sent" && l.message_id == id)
+            .any(|l| l.folder_id == FolderId::from("sent") && l.message_id == id)
     );
     assert!(!state.drafts[&id].sent_copy_pending);
     assert!(state.messages[&id].is_sent);

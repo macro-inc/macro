@@ -26,11 +26,11 @@ pub(crate) struct MemoryRepository {
     pub(crate) state: std::sync::Mutex<AccountState>,
     pub(crate) saved_unknown: std::sync::atomic::AtomicBool,
     /// Unreadable locations by (folder, UIDVALIDITY, UID).
-    pub(crate) unreadable: std::sync::Mutex<BTreeMap<(String, u32, u32), UnreadableReason>>,
+    pub(crate) unreadable: std::sync::Mutex<BTreeMap<(FolderId, u32, u32), UnreadableReason>>,
     /// Rows returned by the largest single range read.
     pub(crate) largest_range: std::sync::atomic::AtomicUsize,
     /// Locations whose flags a reply left stale, by (folder, UIDVALIDITY, UID).
-    pub(crate) stale: std::sync::Mutex<BTreeSet<(String, u32, u32)>>,
+    pub(crate) stale: std::sync::Mutex<BTreeSet<(FolderId, u32, u32)>>,
 }
 impl Default for MemoryRepository {
     fn default() -> Self {
@@ -848,7 +848,7 @@ impl FolderIndex for MemoryRepository {
     }
     async fn owed_repairs(&self, _: &Account, key: &FolderKey) -> Result<OwedRepairs, Error> {
         let unreadable = self.unreadable.lock().unwrap();
-        let mine = |folder: &String, epoch: &u32| {
+        let mine = |folder: &FolderId, epoch: &u32| {
             *folder == key.folder_id && *epoch == key.uid_validity.get()
         };
         Ok(OwedRepairs {
@@ -868,7 +868,7 @@ impl FolderIndex for MemoryRepository {
     async fn locations_at(
         &self,
         _: &Account,
-        folders: &[String],
+        folders: &[FolderId],
         uid_validity: UidValidity,
         uids: &[Uid],
     ) -> Result<Vec<Location>, Error> {
@@ -925,7 +925,7 @@ impl FolderIndex for MemoryRepository {
                 l.uid.is_some()
                     && l.vanished_at.is_none()
                     && ids.contains(&l.message_id)
-                    && Self::current_epoch(&state, &l.folder_id).is_some_and(|epoch| {
+                    && Self::current_epoch(&state, l.folder_id.as_str()).is_some_and(|epoch| {
                         epoch == 0 || epoch == l.uid_validity.map_or(0, UidValidity::get)
                     })
                     && !excluding.iter().any(|locator| same(l, locator))
@@ -949,7 +949,7 @@ impl FolderIndex for MemoryRepository {
         _: &Account,
         ids: &[String],
         excluding: &[crate::domain::sync_core::identity::Locator],
-        skip_folders: &[String],
+        skip_folders: &[FolderId],
     ) -> Result<BTreeMap<String, Location>, Error> {
         let state = self.state.lock().unwrap();
         let mut found = state
@@ -960,7 +960,7 @@ impl FolderIndex for MemoryRepository {
                     && l.vanished_at.is_none()
                     && ids.contains(&l.message_id)
                     && !skip_folders.contains(&l.folder_id)
-                    && Self::current_epoch(&state, &l.folder_id).is_some_and(|epoch| {
+                    && Self::current_epoch(&state, l.folder_id.as_str()).is_some_and(|epoch| {
                         epoch == 0 || epoch == l.uid_validity.map_or(0, UidValidity::get)
                     })
                     && !excluding.iter().any(|locator| same(l, locator))
@@ -992,7 +992,7 @@ impl FolderIndex for MemoryRepository {
             .filter(|l| {
                 l.uid.is_none()
                     && ids.contains(&l.message_id)
-                    && l.folder_id != destination
+                    && l.folder_id != FolderId::from(destination)
                     && l.fresh_since.is_some_and(|reserved| {
                         reserved > now - crate::domain::sync_core::MOVE_RESERVATION_TTL
                     })
@@ -1030,7 +1030,7 @@ impl FolderIndex for MemoryRepository {
                 }
                 l.vanished_at.is_some()
                     || l.fresh_since.is_some()
-                    || Self::current_epoch(&state, &l.folder_id).is_none_or(|epoch| {
+                    || Self::current_epoch(&state, l.folder_id.as_str()).is_none_or(|epoch| {
                         epoch != 0 && epoch != l.uid_validity.map_or(0, UidValidity::get)
                     })
             })
@@ -1246,10 +1246,14 @@ impl FolderIndex for MemoryRepository {
         self.write_health(account);
         Ok(())
     }
-    async fn retiring(&self, _: &Account, _: &str) -> Result<bool, Error> {
+    async fn retiring(&self, _: &Account, _: &FolderId) -> Result<bool, Error> {
         Ok(false)
     }
-    async fn remove_folder(&self, account: &mut Account, folder_id: &str) -> Result<(), Error> {
+    async fn remove_folder(
+        &self,
+        account: &mut Account,
+        folder_id: &FolderId,
+    ) -> Result<(), Error> {
         account.lease_id.ok_or(Error::Conflict)?;
         self.state.lock().unwrap().folders.remove(folder_id);
         self.write_health(account);

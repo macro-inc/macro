@@ -1,6 +1,8 @@
 //! Durable SMTP admission and replayable post-send effects.
 use super::*;
 
+/// Where a sent message lives while the account has no Sent folder.
+const VIRTUAL_SENT: &str = "virtual:sent";
 const SENT_EFFECTS_BUDGET: std::time::Duration = std::time::Duration::from_secs(45);
 
 impl Engine {
@@ -532,8 +534,11 @@ fn project_acceptance(a: &mut Account, id: &str, mime: &[u8]) -> Result<(), Erro
         .folders
         .values()
         .find(|f| f.folder.role == FolderRole::Sent)
-        .map(|f| f.folder.id.clone())
-        .unwrap_or_else(|| "virtual:sent".into());
+        .map(|f| f.folder.id.clone());
+    let folder = match folder {
+        Some(folder) => folder,
+        None => FolderId::new(VIRTUAL_SENT)?,
+    };
     a.state.messages.insert(
         id.into(),
         Message {

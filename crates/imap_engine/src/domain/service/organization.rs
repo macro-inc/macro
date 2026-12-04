@@ -84,7 +84,7 @@ impl Engine {
             )
             .await?
             .ok_or(Error::NotFound)?;
-        let version = sync::remote_organization_version(&location.folder_id, &current)?;
+        let version = sync::remote_organization_version(location.folder_id.as_str(), &current)?;
         if request
             .expected_version
             .as_ref()
@@ -156,7 +156,7 @@ impl Engine {
             let mut observed_version = None;
             if let Some(destination) = destination {
                 if destination.folder.id != source.folder.id && current.gmail_labels.is_none() {
-                    push_change(&mut a.state, &source.folder.id, &id, true)?;
+                    push_change(&mut a.state, source.folder.id.as_str(), &id, true)?;
                 }
                 message.folder_id = destination.folder.id.clone();
                 message.is_sent |= destination.folder.role == FolderRole::Sent;
@@ -234,11 +234,11 @@ impl Engine {
                         ));
                     }
                     if current.gmail_labels.is_some() && destination.folder.id != source.folder.id {
-                        push_change(&mut a.state, &source.folder.id, &id, true)?;
+                        push_change(&mut a.state, source.folder.id.as_str(), &id, true)?;
                     }
                     message.version = format!("pending:{}", Uuid::now_v7());
                 }
-                push_change(&mut a.state, &destination.folder.id, &id, false)?;
+                push_change(&mut a.state, destination.folder.id.as_str(), &id, false)?;
             } else {
                 let facts = self
                     .transport
@@ -260,7 +260,7 @@ impl Engine {
                     stored.modseq = facts.modseq;
                 }
                 observed_version = Some(message.version.clone());
-                push_change(&mut a.state, &source.folder.id, &id, false)?;
+                push_change(&mut a.state, source.folder.id.as_str(), &id, false)?;
             }
             a.state.messages.insert(id.clone(), message);
             a.state.mark_notification_pending();
@@ -297,7 +297,7 @@ fn apply_facts(message: &mut Message, facts: &RemoteMessage) -> Result<(), Error
         .filter(|f| !f.starts_with('\\'))
         .cloned()
         .collect();
-    message.version = sync::remote_organization_version(&message.folder_id, facts)?;
+    message.version = sync::remote_organization_version(message.folder_id.as_str(), facts)?;
     Ok(())
 }
 fn push_change(

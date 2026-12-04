@@ -22,7 +22,7 @@ pub(super) async fn all_path(session: &mut Session<Stream>) -> Result<Option<Str
 }
 pub(super) struct Plan {
     all: String,
-    labels: BTreeMap<String, String>,
+    labels: BTreeMap<FolderId, String>,
 }
 impl Plan {
     pub(super) fn new(catalog: &[(Folder, String)], all: String) -> Self {

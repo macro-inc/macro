@@ -6,7 +6,7 @@ use tokio_util::{sync::CancellationToken, task::TaskTracker};
 use tracing::Instrument;
 
 pub(super) struct Watcher {
-    folder_id: String,
+    folder_id: FolderId,
     path: String,
     pub(super) stop: CancellationToken,
     task: tokio::task::JoinHandle<()>,

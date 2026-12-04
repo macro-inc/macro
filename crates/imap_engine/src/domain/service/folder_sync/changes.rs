@@ -88,7 +88,7 @@ impl Engine {
             message.flags = row.flags.clone();
             message.tags = gmail_feeds::tags(row.labels.as_deref(), &row.flags);
             message.version = sync::organization_version_with_labels(
-                &canonical,
+                canonical.as_str(),
                 &row.flags,
                 row.modseq,
                 row.labels.as_deref(),
