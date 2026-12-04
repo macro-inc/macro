@@ -187,7 +187,7 @@ per-entity-type search plus a unified search across them — mounted into
 
 - Typed Mail search operators are read out of the query by the service, so
   Mail's search field, the API, the SDK and the AI tools search the same way
-  (`api/search/email_operators.rs`, after `split_search_terms`): `subject:`,
+  (`api/search/email_operators.rs`, after `split_operator_terms`): `subject:`,
   `from:` (`from:me` is `EmailQuery::from_me`: mail from any address of the
   caller's own inboxes, resolved in `simple/filter.rs` `email_search` and
   matched as whole addresses through `EmailSenderCondition`, never the word
