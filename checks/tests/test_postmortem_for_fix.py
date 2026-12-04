@@ -17,12 +17,20 @@ POSTMORTEM = "postmortems/2026/2026-12-02-pr123-keep-team-inputs.md"
 
 
 def files(*paths: str) -> str:
-    """PR_FILES as the workflow sets it: one JSON string per line."""
-    return "\n".join(json.dumps(path) for path in paths)
+    """The file list as the workflow writes it: one JSON string per line."""
+    return "\n".join(json.dumps(path) for path in paths) + "\n"
 
 
 class PostmortemForFix(unittest.TestCase):
-    def run_check(self, **environment: str) -> tuple[int, str]:
+    def setUp(self) -> None:
+        directory = tempfile.TemporaryDirectory()
+        self.addCleanup(directory.cleanup)
+        self.listed = Path(directory.name) / "pr-files.txt"
+
+    def run_check(self, pr_files: str | None = None, **environment: str) -> tuple[int, str]:
+        if pr_files is not None:
+            self.listed.write_text(pr_files, encoding="utf-8")
+            environment["PR_FILES_PATH"] = str(self.listed)
         out = io.StringIO()
         with mock.patch.dict("os.environ", environment, clear=True), contextlib.redirect_stdout(out):
             code = postmortem_for_fix.main()
@@ -33,7 +41,7 @@ class PostmortemForFix(unittest.TestCase):
 
     def test_a_pull_request_that_is_not_a_fix_passes(self) -> None:
         self.assertEqual(
-            self.run_check(PR_TITLE="feat(teams): add inputs", PR_NUMBER="123", PR_FILES=""),
+            self.run_check(PR_TITLE="feat(teams): add inputs", PR_NUMBER="123", pr_files=""),
             (0, ""),
         )
 
@@ -42,14 +50,14 @@ class PostmortemForFix(unittest.TestCase):
             self.run_check(
                 PR_TITLE="fix(teams): keep team inputs",
                 PR_NUMBER="123",
-                PR_FILES=files("apps/web/src/team.ts", POSTMORTEM),
+                pr_files=files("apps/web/src/team.ts", POSTMORTEM),
             ),
             (0, ""),
         )
 
     def test_a_fix_without_a_postmortem_fails(self) -> None:
         code, out = self.run_check(
-            PR_TITLE="fix(teams): keep team inputs", PR_NUMBER="123", PR_FILES=files("apps/web/src/team.ts")
+            PR_TITLE="fix(teams): keep team inputs", PR_NUMBER="123", pr_files=files("apps/web/src/team.ts")
         )
         self.assertEqual(code, 1)
         self.assertIn("pr123", out)
@@ -58,36 +66,20 @@ class PostmortemForFix(unittest.TestCase):
         code, _ = self.run_check(
             PR_TITLE="fix(teams): keep team inputs",
             PR_NUMBER="124",
-            PR_FILES=files(POSTMORTEM),
+            pr_files=files(POSTMORTEM),
         )
         self.assertEqual(code, 1)
 
-    def test_a_fix_reads_its_files_from_the_listed_file(self) -> None:
-        with tempfile.TemporaryDirectory() as directory:
-            listed = Path(directory) / "pr-files.txt"
-            listed.write_text(files("apps/web/src/team.ts", POSTMORTEM) + "\n", encoding="utf-8")
-            self.assertEqual(
-                self.run_check(
-                    PR_TITLE="fix(teams): keep team inputs",
-                    PR_NUMBER="123",
-                    PR_FILES_PATH=str(listed),
-                ),
-                (0, ""),
-            )
-            listed.write_text(files("apps/web/src/team.ts") + "\n", encoding="utf-8")
-            code, out = self.run_check(
-                PR_TITLE="fix(teams): keep team inputs",
-                PR_NUMBER="123",
-                PR_FILES_PATH=str(listed),
-            )
-            self.assertEqual(code, 1)
-            self.assertIn("pr123", out)
+    def test_a_fix_without_the_file_list_fails(self) -> None:
+        code, out = self.run_check(PR_TITLE="fix(teams): keep team inputs", PR_NUMBER="123")
+        self.assertEqual(code, 1)
+        self.assertIn("PR_FILES_PATH", out)
 
     def test_a_path_with_a_space_ending_in_a_postmortem_name_fails(self) -> None:
         code, _ = self.run_check(
             PR_TITLE="fix(teams): keep team inputs",
             PR_NUMBER="123",
-            PR_FILES=files(f"archive {POSTMORTEM}"),
+            pr_files=files(f"archive {POSTMORTEM}"),
         )
         self.assertEqual(code, 1)
 
