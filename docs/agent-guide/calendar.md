@@ -276,6 +276,9 @@ Visibility offers Calendar default, Public, and Private. Synced confidential eve
 show Private without rewriting untouched values. Single-occurrence visibility stays
 unavailable. Busy/Free and explicit time-zone edits reach save and conference
 replacement. A new zone reinterprets wall-clock fields; nonexistent DST times error.
+The form reads those fields, and writes a custom repeat's end date, in the
+composer's zone, not the device's: a time only the device's zone skips saves,
+and the series ends at the end of its last day in the event's zone.
 Untouched metadata and RRULE fields survive. Calendar clocks follow the chosen
 format; generic controls retain their host/locale preference. Agent tools offer
 one proposed time without unsupported visibility or invented alternatives.
