@@ -19,6 +19,7 @@ import type { CacheHost } from '../../graphql-cache/host/types';
 import { CacheUnavailableError } from '../../graphql-cache/host/worker-host';
 import type { RecordReadPriority } from '../../graphql-cache/protocol';
 import { MailReadStateFieldsFragmentDoc } from '../../service-clients/service-storage/graphql/generated/graphql';
+import { withinReadDeadline } from '../cache-read';
 import { subscribeToVisibleCacheChanges } from '../subscribe-to-visible-cache-changes';
 import { soupEntityKey } from './graphql/entity-input';
 
@@ -41,6 +42,8 @@ export const NO_SEARCH_READ_STATES: SearchReadStates = new Map();
 const readStateSelection = selectRecords(MailReadStateFieldsFragmentDoc);
 const EMAIL_BUCKETS = ['email'];
 const KEYS_PER_READ = 500;
+/** How long a search the server has answered waits on the cache's states. */
+const FETCH_READ_DEADLINE_MS = 200;
 
 /**
  * Records the cache's read state of a search page's threads as the page
@@ -57,16 +60,28 @@ export async function readStatesAtFetch(
     result.type === 'email' ? [result.thread_id] : []
   );
   if (ids.length === 0) return {};
-  try {
-    return Object.fromEntries(
-      await readThreadStates(host, ids, 'typed-search')
-    );
-  } catch (error) {
-    // The search shows its own states without them.
-    if (!(error instanceof CacheUnavailableError))
-      Telemetry.error(error, { surface: 'soup-search-read-state' });
-    return undefined;
-  }
+  return await Telemetry.span('search.read_states_at_fetch', async (span) => {
+    span.setAttr('search.read_states.threads', ids.length);
+    try {
+      const states = await withinReadDeadline(
+        readThreadStates(host, ids, 'typed-search'),
+        FETCH_READ_DEADLINE_MS
+      );
+      if (states === 'deadline') {
+        span.setAttr('search.read_states.outcome', 'deadline');
+        return undefined;
+      }
+      span.setAttr('search.read_states.outcome', 'read');
+      span.setAttr('search.read_states.cached', states.size);
+      return Object.fromEntries(states);
+    } catch (error) {
+      // The search shows its own states without them.
+      span.setAttr('search.read_states.outcome', 'failed');
+      if (!(error instanceof CacheUnavailableError))
+        Telemetry.error(error, { surface: 'soup-search-read-state' });
+      return undefined;
+    }
+  });
 }
 
 /**
@@ -128,9 +143,11 @@ export function followSearchReadStates(
       try {
         if (!current.disabled) states = await readThreadStates(current, ids);
       } catch (error) {
-        if (run === latest) show(NO_SEARCH_READ_STATES);
-        if (error instanceof CacheUnavailableError) return;
-        throw error;
+        if (run !== latest) return;
+        // Other failures keep the states last read until the next change.
+        if (!(error instanceof CacheUnavailableError)) throw error;
+        show(NO_SEARCH_READ_STATES);
+        return;
       }
       if (run === latest) show(states);
     };

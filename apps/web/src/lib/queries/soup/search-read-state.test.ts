@@ -1,5 +1,6 @@
 import type { EmailEntity } from '@entity';
 import type { CacheChangeListener } from '@graphql-cache/host/types';
+import { CacheUnavailableError } from '@graphql-cache/host/worker-host';
 import { parseCacheRevision } from '@graphql-cache/protocol';
 import type { UnifiedSearchResponseItem } from '@service-search/generated/models';
 import { createRoot, createSignal } from 'solid-js';
@@ -57,9 +58,14 @@ function fakeCache(readStates: Record<string, boolean>) {
     /** Holds the next read's answer, with the states it read, until released. */
     holdNext: false,
     held,
+    /** Fails the next read with this error. */
+    failNext: undefined as Error | undefined,
     host: {
       readRecordsByKeys: async ({ keys }: { keys: string[] }) => {
         reads.push(keys);
+        const failure = cache.failNext;
+        cache.failNext = undefined;
+        if (failure) throw failure;
         const records = keys.flatMap((recordKey) => {
           const id = recordKey.replace('GraphqlSoupEmailThread:', '');
           return id in readStates
@@ -161,6 +167,45 @@ it('records the read state the cache holds for the threads a page lists', async 
       emailResult('held'),
     ])
   ).toBeUndefined();
+  expect(
+    await readStatesAtFetch({ ...cache.host, isReady: () => false }, [
+      emailResult('held'),
+    ])
+  ).toBeUndefined();
+});
+
+it('does not hold a search the server has answered while the cache is slow', async () => {
+  vi.useFakeTimers();
+  const cache = fakeCache({ held: true });
+  cache.holdNext = true;
+
+  const states = readStatesAtFetch(cache.host, [emailResult('held')]);
+  await vi.advanceTimersByTimeAsync(200);
+
+  expect(await states).toBeUndefined();
+});
+
+it('keeps the states it last read through a failed read, and drops them once the cache is unavailable', async () => {
+  vi.useFakeTimers();
+  const cache = fakeCache({ opened: true });
+  const search = follow(cache, [email('opened', false)]);
+  await vi.advanceTimersByTimeAsync(0);
+  expect(search.states()).toEqual(new Map([['opened', true]]));
+
+  cache.failNext = new Error('read timed out');
+  cache.change(['email']);
+  await vi.advanceTimersByTimeAsync(1_000);
+  expect(search.states()).toEqual(new Map([['opened', true]]));
+
+  cache.failNext = new CacheUnavailableError(
+    'cache unavailable',
+    false,
+    undefined,
+    'operation'
+  );
+  cache.change(['email']);
+  await vi.advanceTimersByTimeAsync(1_000);
+  expect(search.states()).toEqual(new Map());
 });
 
 it('follows the cache as a listed thread is opened and marked unread again', async () => {
