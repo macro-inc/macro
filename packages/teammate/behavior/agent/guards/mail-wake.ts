@@ -5,7 +5,8 @@
  * credential, land or push, change a schedule, post anywhere but the owner's
  * DM, start a call, start a new email, start or steer another run, sign up,
  * click to pay or delete, work the desktop, or open a link that came in the
- * mail. Reading stays open: its mail, its notes, and Macro through the SDK. Telling the
+ * mail. Reading stays open: its mail, its notes, and Macro through the SDK,
+ * whose writes (a send, a create, a share, a delete...) are refused. Telling the
  * owner (`dmOwner`) and replying in the mail's own thread (`replyToMyEmail`
  * on the message that woke it) stay open: the owner decides the rest, as the
  * owner's rule has it (confirm before spending money, posting publicly or
@@ -15,7 +16,9 @@
  * run reaches for (a capability imported or called by name, `bin/agent
  * <function>`, a write to a protected file, a URL), so it stops the plain
  * way and the mistake, not code written to hide a call: a script can still
- * write files, spawn a process or `fetch` by itself. The wake's prompt
+ * write files, spawn a process or `fetch` by itself, and a site's front page
+ * opens even when the mail named it (the agent reaches vendors that way, so
+ * a look-alike host is not caught). The wake's prompt
  * (`mailbox/arrived.md`) carries the same rules.
  */
 import ts from 'typescript';
@@ -28,6 +31,7 @@ import {
   scriptTool,
   type ToolCall,
 } from '../guard.ts';
+import { basename, resolve } from './path.ts';
 import { verbOf } from './reply-run.ts';
 import { commands, program } from './shell.ts';
 
@@ -61,6 +65,7 @@ const deniedFunctions: readonly (readonly [readonly string[], string])[] = [
       'logMerge',
       'developCharacter',
       'writeIdentity',
+      'setOwnerTimeZone',
       'stageMigration',
       'applyMigration',
       'declineMigration',
@@ -133,8 +138,9 @@ const denied = new Map(
 
 /**
  * Raw ports a script could reach around the capabilities: chat, secrets,
- * schedules, calls and the mailbox. The SDK (`context.macro()`) stays open:
- * the calendar, documents and search are read through it.
+ * schedules, calls and the mailbox. The SDK (`context.macro()`) stays open
+ * for reading (the calendar, documents and search); its writes are refused
+ * (`sdkWrite`).
  */
 const deniedPorts: ReadonlySet<string> = new Set([
   'chat',
@@ -163,12 +169,24 @@ const linkReason =
 const fileReason =
   "a mail run doesn't change your charter, your identity, your code or your config";
 const gitReason = 'a mail run pushes and merges nothing';
+const sdkReason =
+  'a mail run only reads Macro through the SDK: tell your owner with dmOwner';
+
+/**
+ * A method that changes something in Macro, by its name, as the SDK's
+ * entities name them: refused in a script that reaches the SDK. `join` and
+ * `leave` are left out (an array's `join` reads the same).
+ */
+const sdkWrite =
+  /^(send|post|reply|create|delete|remove|update|edit|share|unshare|invite|add($|[A-Z])|set[A-Z]|move|rename|archive|upload|accept|decline|restore|revoke|submit|cancel|mark[A-Z]|transfer|publish|startCall|trash)/;
 
 /** Connected apps reach other people: `call` from the mcp area. */
 const mcpModule = 'capabilities/mcp';
 const mcpCall = 'call';
 const replyFunction = 'replyToMyEmail';
 const runSkill = 'runSkill';
+/** The SDK, as the context hands it to a script. */
+const macroPort = 'macro';
 /** The skills that sign up, or change the agent's schedules or character. */
 const deniedSkills: ReadonlySet<string> = new Set([
   'sign-up',
@@ -214,11 +232,10 @@ const fetchers: ReadonlySet<string> = new Set([
 const protectedPath =
   /^(AGENT\.md|AGENTS\.md|CLAUDE\.md|PRINCIPLES\.md|agent\.json|package\.json|bun\.lock|bunfig\.toml|biome\.jsonc|tsconfig\.json|cli\.ts)$|^(behavior|capabilities|skills|config|bin|\.migrations|\.git\/hooks|state\/memory\/(identity|schedules))\//;
 
-/** A path as seen from the repository, or undefined when it is outside it. */
+/** A path as seen from the repository (`./` and `..` resolved), or undefined when it is outside it. */
 const fromRoot = (path: string, root: string): string | undefined => {
-  if (path.startsWith(`${root}/`)) return path.slice(root.length + 1);
-  if (path.startsWith('/')) return undefined;
-  return path.replace(/^\.\//, '');
+  const full = resolve(root, path);
+  return full.startsWith(`${root}/`) ? full.slice(root.length + 1) : undefined;
 };
 const isProtected = (path: string, root: string): boolean => {
   const relative = fromRoot(path, root);
@@ -238,6 +255,17 @@ const written = (argv: readonly string[], name: string): readonly string[] => {
   return [];
 };
 
+/** Whether `bun` is asked to run a script file of the agent's (not `cli.ts`, which `verbOf` reads). */
+const runsFile = (argv: readonly string[]): boolean =>
+  argv
+    .slice(1)
+    .filter((word) => word !== 'run' && !word.startsWith('-'))
+    .slice(0, 1)
+    .some(
+      (word) =>
+        /\.(ts|tsx|js|mjs|cjs)$/.test(word) && basename(word) !== 'cli.ts'
+    );
+
 /** What `bin/agent <function> '<json>'` was given, as text. */
 const argumentOf = (argv: readonly string[]): string => argv.slice(2).join(' ');
 
@@ -249,6 +277,10 @@ const argumentOf = (argv: readonly string[]): string => argv.slice(2).join(' ');
  */
 type Used = {
   readonly imported: ReadonlySet<string>;
+  /** Whether it reaches the SDK (`context.macro()`, or a `macro` taken from the context). */
+  readonly sdk: boolean;
+  /** The names of the methods it calls (`x.send(...)`). */
+  readonly methods: ReadonlySet<string>;
   readonly mcpCall: boolean;
   readonly ports: boolean;
   readonly hidden: boolean;
@@ -269,6 +301,8 @@ export const scriptUses = (source: string): Used => {
     ts.ScriptKind.TS
   );
   const imported = new Set<string>();
+  const methods = new Set<string>();
+  let sdk = false;
   const strings: string[] = [];
   let mcp = false;
   let ports = false;
@@ -302,6 +336,27 @@ export const scriptUses = (source: string): Used => {
       hidden = true;
     if (ts.isPropertyAccessExpression(node) && deniedPorts.has(node.name.text))
       ports = true;
+    if (ts.isPropertyAccessExpression(node) && node.name.text === macroPort)
+      sdk = true;
+    if (
+      ts.isElementAccessExpression(node) &&
+      nameOf(node.argumentExpression) === macroPort
+    )
+      sdk = true;
+    if (
+      ts.isBindingElement(node) &&
+      nameOf(node.propertyName ?? node.name) === macroPort
+    )
+      sdk = true;
+    if (ts.isCallExpression(node)) {
+      const callee = node.expression;
+      const method = ts.isPropertyAccessExpression(callee)
+        ? callee.name.text
+        : ts.isElementAccessExpression(callee)
+          ? nameOf(callee.argumentExpression)
+          : undefined;
+      if (method !== undefined) methods.add(method);
+    }
     if (
       ts.isElementAccessExpression(node) &&
       deniedPorts.has(nameOf(node.argumentExpression) ?? '')
@@ -316,7 +371,7 @@ export const scriptUses = (source: string): Used => {
     ts.forEachChild(node, visit);
   };
   visit(file);
-  return { imported, mcpCall: mcp, ports, hidden, strings };
+  return { imported, sdk, methods, mcpCall: mcp, ports, hidden, strings };
 };
 
 /** The first of the mail's own links written in a text, if any. */
@@ -344,6 +399,8 @@ const scriptDenied = (source: string, mail: Waking): string | undefined => {
   if (used.mcpCall)
     return 'a mail run calls none of your connected apps: they reach other people';
   if (used.ports) return portsReason;
+  if (used.sdk && [...used.methods].some((method) => sdkWrite.test(method)))
+    return sdkReason;
   if (
     used.imported.has(replyFunction) &&
     (mail.messageId === '' || !used.strings.includes(mail.messageId))
@@ -378,6 +435,7 @@ const commandDenied = (
     const name = program(each);
     const verb = verbOf(each.argv, name);
     if (verb === 'exec') return execReason;
+    if (name === 'bun' && runsFile(each.argv)) return execReason;
     if (verb !== undefined) {
       const why = denied.get(verb);
       if (why !== undefined) return why;

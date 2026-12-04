@@ -86,6 +86,10 @@ in `packages/sdk`:
   through `agentGit`, never `git` by hand. start-agent rewrites
   `.git/config` each boot, so a filter, diff or merge driver can only come
   from a config a script wrote past the sandbox.
+- A run woken by mail is held by `behavior/agent/guards/mail-wake.ts` to
+  telling its owner and replying in the waking thread; Macro's SDK only
+  reads there. A new capability that writes, posts, contacts someone or
+  spends goes in its `deniedFunctions` too.
 - Anything in an agent's repository is read from `config.root` (the
   workspace), never beside this package: the package is read-only on a
   computer. `config/screen.json` is the example: the agent tunes it.

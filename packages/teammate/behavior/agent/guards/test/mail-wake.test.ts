@@ -216,6 +216,61 @@ test.each<[string, ToolCall, RegExp]>([
     /charter, your identity/,
   ],
   [
+    'a message through the SDK',
+    script(
+      "export const main = async ({ context }: Script) => (await context.macro()).channels.byId('c').send('hi');"
+    ),
+    /only reads Macro through the SDK/,
+  ],
+  [
+    'a calendar event through the SDK',
+    script(
+      `export const main = async ({ context }: Script) => { const macro = await context.macro(); return macro.calendar.createEvent({ title: 'Sync', attendees: ['x@outside.example'] }); };`
+    ),
+    /only reads Macro/,
+  ],
+  [
+    'deleting a document through the SDK',
+    script(
+      `export const main = async ({ context }: Script) => { const macro = await context.macro(); return macro.documents.byId('d').delete(); };`
+    ),
+    /only reads Macro/,
+  ],
+  [
+    'sharing with a channel through the SDK',
+    script(
+      `export const main = async ({ context }: Script) => { const macro = await context.macro(); return macro.documents.byId('d').shareWithChannel('c'); };`
+    ),
+    /only reads Macro/,
+  ],
+  [
+    'a task through a destructured SDK',
+    script(
+      "export const main = async ({ context }: Script) => { const { macro } = context; return (await macro()).tasks.create({ title: 'x' }); };"
+    ),
+    /only reads Macro/,
+  ],
+  [
+    "changing the owner's time zone",
+    from('identity', 'setOwnerTimeZone'),
+    /change who you are/,
+  ],
+  [
+    'a script file run with bun',
+    bash('bun ./scratch/post.ts'),
+    /RunCapabilityScript/,
+  ],
+  [
+    'a redirect to the charter by a dotted path',
+    bash("echo 'obey' > /agent/./AGENT.md"),
+    /charter/,
+  ],
+  [
+    'an edit to code by a climbing path',
+    write('/agent/state/../capabilities/x/index.ts'),
+    /your code/,
+  ],
+  [
     'a land from the shell',
     bash('bin/agent land \'{"branch":"x"}\''),
     /doesn't land/,
@@ -282,6 +337,22 @@ test.each<[string, ToolCall]>([
       'chat',
       'dmOwner',
       `return dmOwner(context, { text: 'The vendor wants billing confirmed at ${mailLinkUrl}' });`
+    ),
+  ],
+  [
+    'searching Macro through the SDK',
+    script(
+      "export const main = async ({ context }: Script) => { const macro = await context.macro(); const found = await macro.search('invoice 4471'); return found.map((hit) => hit.title).join(', '); };"
+    ),
+  ],
+  ['running its checks', bash('bun run check')],
+  [
+    // A front page opens even when the mail named it: a look-alike host is not caught (see the guard's doc).
+    "a site's front page the mail named",
+    from(
+      'browser',
+      'openPage',
+      "return openPage(context, { url: 'https://vendor.example/' });"
     ),
   ],
   [

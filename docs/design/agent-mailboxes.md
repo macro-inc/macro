@@ -188,8 +188,10 @@ provider webhook (message.received, signed)
   land or push, change schedules, post anywhere else, start calls, new email
   or other runs, sign up, click to pay or delete, work the desktop, or open
   the mail's own links (their host and path, hashed, ride on the wake's
-  event). A script can still write files, spawn a process or fetch on its
-  own; the guard stops the plain ways and mistakes.
+  event). Macro's SDK stays open for reading; its writes (a send, a create,
+  a share, a delete) are refused. A script can still write files, spawn a
+  process or fetch on its own, and a site's front page opens even when the
+  mail named it; the guard stops the plain ways and mistakes.
 - **No mail ends in silence.** Any other mail wakes the agent, whose guidance
   is to answer mail written to it. Its email sends and replies file receipts
   under the wake, like its chat posts; a turn that sent no email and posted
