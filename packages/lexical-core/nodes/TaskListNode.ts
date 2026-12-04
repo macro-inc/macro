@@ -4,6 +4,7 @@ import {
   $setState,
   createState,
   type EditorConfig,
+  isHTMLElement,
   type LexicalEditor,
   type LexicalNode,
   type LexicalUpdateJSON,
@@ -94,10 +95,11 @@ export class TaskListNode extends ListNode {
 
   exportDOM(editor: LexicalEditor) {
     // ListNode.exportDOM reuses createDOM; keep the chrome mount out of
-    // exported (clipboard) HTML.
+    // exported (clipboard) HTML. isHTMLElement, not instanceof: the lexical
+    // service exports with a linkedom document and no HTMLElement global.
     const output = super.exportDOM(editor);
     const element = output.element;
-    if (element instanceof HTMLElement) {
+    if (isHTMLElement(element)) {
       element.querySelector(`:scope > .${TASK_LIST_BAR_CLASS}`)?.remove();
     }
     return output;

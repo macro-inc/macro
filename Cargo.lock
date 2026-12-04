@@ -843,6 +843,7 @@ dependencies = [
  "team_agents",
  "teammate_billing",
  "teammate_work_log",
+ "teammates_control",
  "teams",
  "tempfile",
  "thiserror 2.0.18",
@@ -22027,15 +22028,39 @@ dependencies = [
  "macro_user_id",
  "reqwest 0.13.4",
  "rootcause",
+ "semver",
  "serde",
  "serde_json",
  "sqlx",
  "team_agents",
+ "teammates_control",
  "tokio",
  "tracing",
  "uuid",
  "workspace-hack",
  "zeroize",
+]
+
+[[package]]
+name = "teammates_control"
+version = "0.1.0"
+dependencies = [
+ "axum",
+ "hosted_runtimes",
+ "macro_authorization",
+ "model_user",
+ "rootcause",
+ "semver",
+ "serde",
+ "serde_json",
+ "strum 0.27.2",
+ "thiserror 2.0.18",
+ "tokio",
+ "tower 0.5.3",
+ "tracing",
+ "utoipa",
+ "uuid",
+ "workspace-hack",
 ]
 
 [[package]]
