@@ -1118,5 +1118,15 @@ export default {
       other: 'Pokaż jeszcze {{count}} wydarzenia',
     },
     newEvent: 'Nowe wydarzenie',
+    teamOutOfOffice: 'Nieobecności zespołu',
+    expandGroup: 'Rozwiń {{name}}',
+    collapseGroup: 'Zwiń {{name}}',
+    configureTeam: 'Konfiguruj',
+    configureTeamCalendars: 'Konfiguruj kalendarze zespołu',
+    searchTeammates: 'Szukaj członków zespołu',
+    teamUpcoming: 'Nadchodzące wydarzenia',
+    noSharedTimeOff:
+      'Brak udostępnionych nieobecności w ciągu najbliższych 90 dni',
+    timeOffLoadFailed: 'Nie udało się wczytać nieobecności',
   },
 } satisfies PartialDictionary;

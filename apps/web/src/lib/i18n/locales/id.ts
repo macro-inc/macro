@@ -1028,5 +1028,15 @@ export default {
       other: 'Tampilkan {{count}} acara lainnya',
     },
     newEvent: 'Acara baru',
+    teamOutOfOffice: 'Ketidakhadiran tim',
+    expandGroup: 'Luaskan {{name}}',
+    collapseGroup: 'Ciutkan {{name}}',
+    configureTeam: 'Konfigurasi',
+    configureTeamCalendars: 'Konfigurasi kalender tim',
+    searchTeammates: 'Cari rekan tim',
+    teamUpcoming: 'Acara mendatang',
+    noSharedTimeOff:
+      'Tidak ada ketidakhadiran yang dibagikan dalam 90 hari ke depan',
+    timeOffLoadFailed: 'Tidak dapat memuat ketidakhadiran',
   },
 } satisfies PartialDictionary;

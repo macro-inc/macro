@@ -280,4 +280,13 @@ export default {
   // The flag on a task's chip on its due day.
   taskDue: 'Due',
   taskOverdue: 'Overdue',
+  teamOutOfOffice: 'Team out of office',
+  expandGroup: 'Expand {{name}}',
+  collapseGroup: 'Collapse {{name}}',
+  configureTeam: 'Configure',
+  configureTeamCalendars: 'Configure team calendars',
+  searchTeammates: 'Search teammates',
+  teamUpcoming: 'Upcoming events',
+  noSharedTimeOff: 'No shared time off in the next 90 days',
+  timeOffLoadFailed: "Couldn't load time off",
 };

@@ -11,6 +11,8 @@ interface Absence {
   title?: string;
   /** Days from today the all-day absence starts. */
   inDays: number;
+  /** How many days it lasts; two by default. */
+  days?: number;
 }
 
 // The page's clock is held at this instant, the same calendar day in UTC and
@@ -28,7 +30,7 @@ const item = (absence: Absence) => ({
   time: {
     kind: 'allDay',
     startDate: day(absence.inDays),
-    endDate: day(absence.inDays + 2),
+    endDate: day(absence.inDays + (absence.days ?? 2)),
   },
   ...(absence.title === undefined ? {} : { title: absence.title }),
 });
@@ -147,19 +149,54 @@ test.describe('team out of office in the calendar sidebar', () => {
   });
 });
 
-// Twelve trips, two more than the list shows before it is opened.
+// Twelve trips, two more than the list shows before it is opened: the first
+// on Friday 4 January 2030 alone, the second on 7 and 8 January.
 const TRIPS: Absence[] = Array.from({ length: 12 }, (_, index) => ({
   eventId: `event-trip-${index}`,
   ownerId: SHARES_DETAILS,
   title: `Trip ${index + 1}`,
   inDays: 2 + index * 3,
+  days: index === 0 ? 1 : 2,
 }));
 
 const TOGGLE_WORDINGS = [
-  { locale: 'en-US', more: '+2 more', less: 'Show less' },
-  { locale: 'de-DE', more: '+2 weitere', less: 'Weniger anzeigen' },
-  { locale: 'ja-JP', more: '他2件', less: '表示を減らす' },
+  {
+    locale: 'en-US',
+    more: '+2 more',
+    less: 'Show less',
+    oneDay: 'Fri, Jan 4',
+    twoDays: 'Jan 7 – 8',
+    empty: 'No shared time off in the next 90 days',
+    failed: "Couldn't load time off",
+  },
+  {
+    locale: 'de-DE',
+    more: '+2 weitere',
+    less: 'Weniger anzeigen',
+    oneDay: 'Fr., 4. Jan.',
+    twoDays: '7.–8. Jan.',
+    empty: 'Keine geteilten Abwesenheiten in den nächsten 90 Tagen',
+    failed: 'Abwesenheiten konnten nicht geladen werden',
+  },
+  {
+    locale: 'ja-JP',
+    more: '他2件',
+    less: '表示を減らす',
+    oneDay: '1月4日(金)',
+    twoDays: '01/07～01/08',
+    empty: '今後90日間に共有された不在はありません',
+    failed: '不在情報を読み込めませんでした',
+  },
 ];
+
+/** The date a time-off row shows, its spaces made plain. */
+async function rowDate(page: Page, title: string) {
+  const text = await page
+    .getByRole('button', { name: new RegExp(`${title}$`) })
+    .locator('span.shrink-0')
+    .textContent();
+  return text?.replace(/\s+/g, ' ');
+}
 
 for (const wording of TOGGLE_WORDINGS) {
   test.describe(`a long list of time off in ${wording.locale}`, () => {
@@ -189,6 +226,8 @@ for (const wording of TOGGLE_WORDINGS) {
       });
 
       await expect(trips).toHaveCount(10);
+      await expect.poll(() => rowDate(page, 'Trip 1')).toBe(wording.oneDay);
+      await expect.poll(() => rowDate(page, 'Trip 2')).toBe(wording.twoDays);
       await expect(more).toHaveAttribute('aria-expanded', 'false');
       await more.click();
       await expect(trips).toHaveCount(12);
@@ -197,6 +236,33 @@ for (const wording of TOGGLE_WORDINGS) {
       await page.keyboard.press('Enter');
       await expect(trips).toHaveCount(10);
       await expect(more).toBeFocused();
+    });
+
+    // Class web-cal-interface-language: when this fails, a teammate list
+    // with no time off says so in English whatever the interface language.
+    test('says there is no time off in the interface language', async ({
+      page,
+    }) => {
+      await routeTeam(page);
+      await page.route(OOO_ROUTE, (route) => route.fulfill(absences([])));
+      await openFixture(page, '/team-ooo.html');
+      await expect(
+        page.getByText(wording.empty, { exact: true })
+      ).toBeVisible();
+    });
+
+    // Class web-cal-interface-language: when this fails, a time-off list
+    // that failed to load says so in English whatever the interface
+    // language.
+    test('says the list failed to load in the interface language', async ({
+      page,
+    }) => {
+      await routeTeam(page);
+      await page.route(OOO_ROUTE, (route) =>
+        route.fulfill({ status: 500, json: { message: 'unavailable' } })
+      );
+      await openFixture(page, '/team-ooo.html');
+      await expect(page.getByRole('alert')).toHaveText(wording.failed);
     });
   });
 }
