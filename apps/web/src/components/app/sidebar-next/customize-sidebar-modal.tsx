@@ -111,8 +111,7 @@ function CustomizeNavRow(props: {
               aria-label={t('nav.moveItemUp', { label: props.item.label })}
               tooltip={t('nav.moveItemUp', { label: props.item.label })}
               variant="ghost"
-              size="icon-sm"
-              class="size-6"
+              size="icon-xs"
               disabled={!canMoveUp()}
               onClick={() => props.onMove(-1)}
             >
@@ -122,8 +121,7 @@ function CustomizeNavRow(props: {
               aria-label={t('nav.moveItemDown', { label: props.item.label })}
               tooltip={t('nav.moveItemDown', { label: props.item.label })}
               variant="ghost"
-              size="icon-sm"
-              class="size-6"
+              size="icon-xs"
               disabled={!canMoveDown()}
               onClick={() => props.onMove(1)}
             >
@@ -138,7 +136,7 @@ function CustomizeNavRow(props: {
             aria-label={t('nav.reorderItem', { label: props.item.label })}
             variant="ghost"
             size="icon-sm"
-            class="size-7 cursor-grab touch-none active:cursor-grabbing"
+            class="cursor-grab touch-none active:cursor-grabbing"
             onKeyDown={handleKeyDown}
           >
             <DotsSixVerticalIcon class="size-4 text-ink-muted" />
