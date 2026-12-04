@@ -9,6 +9,7 @@ use std::sync::Arc;
 const USER: &str = "macro|message-test@example.com";
 
 mod initiative;
+mod link_previews;
 mod schema_drop;
 
 async fn setup(pool: &PgPool) {

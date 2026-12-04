@@ -126,6 +126,7 @@
       "crates/static_file_service_client",
       "crates/subsequence_match",
       "crates/system_properties",
+      "crates/unfurl",
       "crates/user_api_key",
       "crates/user_events",
       "crates/user_quota",
@@ -297,6 +298,7 @@
       "crates/subsequence_match",
       "crates/system_properties",
       "crates/teams",
+      "crates/unfurl",
       "crates/user_events",
       "crates/user_quota",
       "crates/workspace-hack"
@@ -409,6 +411,7 @@
       "crates/system_properties",
       "crates/teams",
       "crates/trigger_context",
+      "crates/unfurl",
       "crates/user_events",
       "crates/user_quota",
       "crates/workspace-hack"
@@ -734,6 +737,7 @@
       "crates/task_dedup",
       "crates/teams",
       "crates/trigger_context",
+      "crates/unfurl",
       "crates/upstream_error",
       "crates/user_events",
       "crates/user_quota",
@@ -841,6 +845,7 @@
       "crates/subsequence_match",
       "crates/system_properties",
       "crates/teams",
+      "crates/unfurl",
       "crates/user_api_key",
       "crates/user_events",
       "crates/user_quota",
@@ -990,6 +995,7 @@
       "crates/task_dedup",
       "crates/teams",
       "crates/trigger_context",
+      "crates/unfurl",
       "crates/upstream_error",
       "crates/user_events",
       "crates/user_quota",
@@ -1650,6 +1656,7 @@
       "crates/system_properties",
       "crates/teams",
       "crates/trigger_context",
+      "crates/unfurl",
       "crates/user_events",
       "crates/user_quota",
       "crates/workspace-hack"
@@ -1759,6 +1766,7 @@
       "crates/system_properties",
       "crates/teams",
       "crates/trigger_context",
+      "crates/unfurl",
       "crates/user_events",
       "crates/user_quota",
       "crates/workspace-hack"
@@ -1873,6 +1881,7 @@
       "crates/system_properties",
       "crates/teams",
       "crates/trigger_context",
+      "crates/unfurl",
       "crates/user_events",
       "crates/user_quota",
       "crates/workspace-hack"
@@ -2100,6 +2109,7 @@
       "crates/subsequence_match",
       "crates/system_properties",
       "crates/teams",
+      "crates/unfurl",
       "crates/user_events",
       "crates/user_quota",
       "crates/workspace-hack"
@@ -2197,6 +2207,7 @@
       "crates/subsequence_match",
       "crates/system_properties",
       "crates/teams",
+      "crates/unfurl",
       "crates/user_events",
       "crates/user_quota",
       "crates/workspace-hack",
@@ -2941,6 +2952,7 @@
       "crates/static_file_service_client",
       "crates/subsequence_match",
       "crates/system_properties",
+      "crates/unfurl",
       "crates/user_events",
       "crates/user_quota",
       "crates/workspace-hack"
@@ -3560,6 +3572,7 @@
       "crates/static_file_service_client",
       "crates/subsequence_match",
       "crates/system_properties",
+      "crates/unfurl",
       "crates/user_events",
       "crates/user_quota",
       "crates/workspace-hack"
@@ -3660,6 +3673,7 @@
       "crates/subsequence_match",
       "crates/system_properties",
       "crates/teams",
+      "crates/unfurl",
       "crates/user_events",
       "crates/user_quota",
       "crates/workspace-hack"
@@ -3770,6 +3784,7 @@
       "crates/subsequence_match",
       "crates/system_properties",
       "crates/teams",
+      "crates/unfurl",
       "crates/user_events",
       "crates/user_quota",
       "crates/workspace-hack",
@@ -3860,6 +3875,7 @@
       "crates/static_file_service_client",
       "crates/subsequence_match",
       "crates/system_properties",
+      "crates/unfurl",
       "crates/user_events",
       "crates/user_quota",
       "crates/workspace-hack"
@@ -4224,6 +4240,7 @@
       "crates/static_file_service_client",
       "crates/subsequence_match",
       "crates/system_properties",
+      "crates/unfurl",
       "crates/user_events",
       "crates/user_quota",
       "crates/workspace-hack"
@@ -4409,6 +4426,7 @@
       "crates/system_properties",
       "crates/teams",
       "crates/trigger_context",
+      "crates/unfurl",
       "crates/user_events",
       "crates/user_quota",
       "crates/workspace-hack"
@@ -4519,6 +4537,7 @@
       "crates/system_properties",
       "crates/teams",
       "crates/trigger_context",
+      "crates/unfurl",
       "crates/user_events",
       "crates/user_quota",
       "crates/workspace-hack"
@@ -4673,6 +4692,7 @@
       "crates/task_dedup",
       "crates/teams",
       "crates/trigger_context",
+      "crates/unfurl",
       "crates/user_events",
       "crates/user_quota",
       "crates/webhook",
@@ -4774,6 +4794,7 @@
       "crates/subsequence_match",
       "crates/system_properties",
       "crates/teams",
+      "crates/unfurl",
       "crates/user_events",
       "crates/user_quota",
       "crates/workspace-hack"
@@ -4862,6 +4883,7 @@
       "crates/sync_service_client",
       "crates/system_properties",
       "crates/trigger_context",
+      "crates/unfurl",
       "crates/user_quota",
       "crates/workspace-hack"
     ],
@@ -4949,6 +4971,7 @@
       "crates/static_file_service_client",
       "crates/subsequence_match",
       "crates/system_properties",
+      "crates/unfurl",
       "crates/user_events",
       "crates/user_quota",
       "crates/workspace-hack"
@@ -5437,6 +5460,7 @@
       "crates/static_file_service_client",
       "crates/subsequence_match",
       "crates/system_properties",
+      "crates/unfurl",
       "crates/user_events",
       "crates/user_quota",
       "crates/workspace-hack"
@@ -5524,6 +5548,7 @@
       "crates/static_file_service_client",
       "crates/subsequence_match",
       "crates/system_properties",
+      "crates/unfurl",
       "crates/user_events",
       "crates/user_quota",
       "crates/workspace-hack",
@@ -5616,6 +5641,7 @@
       "crates/sqs_worker",
       "crates/static_file_service_client",
       "crates/system_properties",
+      "crates/unfurl",
       "crates/user_quota",
       "crates/workspace-hack",
       "services/convert_service"
@@ -5830,6 +5856,7 @@
       "crates/system_properties",
       "crates/teams",
       "crates/trigger_context",
+      "crates/unfurl",
       "crates/user_events",
       "crates/user_quota",
       "crates/workspace-hack"
@@ -6827,6 +6854,7 @@
       "crates/task_dedup",
       "crates/teams",
       "crates/trigger_context",
+      "crates/unfurl",
       "crates/user_events",
       "crates/user_quota",
       "crates/workspace-hack",
@@ -6955,6 +6983,7 @@
       "crates/task_dedup",
       "crates/teams",
       "crates/trigger_context",
+      "crates/unfurl",
       "crates/user_events",
       "crates/user_quota",
       "crates/workspace-hack"
@@ -7089,6 +7118,7 @@
       "crates/task_dedup",
       "crates/teams",
       "crates/trigger_context",
+      "crates/unfurl",
       "crates/user_events",
       "crates/user_quota",
       "crates/workspace-hack",
@@ -7316,6 +7346,7 @@
       "crates/static_file_service_client",
       "crates/subsequence_match",
       "crates/system_properties",
+      "crates/unfurl",
       "crates/user_events",
       "crates/user_quota",
       "crates/workspace-hack"
@@ -8184,6 +8215,7 @@
       "crates/single_flight",
       "crates/static_file_service_client",
       "crates/system_properties",
+      "crates/unfurl",
       "crates/user_quota",
       "crates/workspace-hack",
       "services/email_suppression_service"
@@ -8658,6 +8690,7 @@
       "crates/system_properties",
       "crates/teams",
       "crates/trigger_context",
+      "crates/unfurl",
       "crates/user_events",
       "crates/user_quota",
       "crates/workspace-hack"
@@ -8826,6 +8859,7 @@
       "crates/task_dedup",
       "crates/teams",
       "crates/trigger_context",
+      "crates/unfurl",
       "crates/upstream_error",
       "crates/user_events",
       "crates/user_quota",
@@ -9026,6 +9060,7 @@
       "crates/static_file_service_client",
       "crates/subsequence_match",
       "crates/system_properties",
+      "crates/unfurl",
       "crates/user_events",
       "crates/user_quota",
       "crates/workspace-hack"
@@ -9171,6 +9206,7 @@
       "crates/static_file_service_client",
       "crates/subsequence_match",
       "crates/system_properties",
+      "crates/unfurl",
       "crates/user_events",
       "crates/user_quota",
       "crates/workspace-hack"
@@ -9260,6 +9296,7 @@
       "crates/static_file_service_client",
       "crates/subsequence_match",
       "crates/system_properties",
+      "crates/unfurl",
       "crates/user_events",
       "crates/user_quota",
       "crates/workspace-hack"
@@ -9369,6 +9406,7 @@
       "crates/static_file_service_client",
       "crates/subsequence_match",
       "crates/system_properties",
+      "crates/unfurl",
       "crates/user_events",
       "crates/user_quota",
       "crates/workspace-hack"
@@ -11266,6 +11304,7 @@
       "crates/system_properties",
       "crates/team_agents",
       "crates/teams",
+      "crates/unfurl",
       "crates/user_api_key",
       "crates/user_events",
       "crates/user_quota",
@@ -11821,6 +11860,7 @@
       "crates/system_properties",
       "crates/teams",
       "crates/trigger_context",
+      "crates/unfurl",
       "crates/user_events",
       "crates/user_quota",
       "crates/workspace-hack"
@@ -11913,6 +11953,7 @@
       "crates/single_flight",
       "crates/static_file_service_client",
       "crates/system_properties",
+      "crates/unfurl",
       "crates/user_quota",
       "crates/workspace-hack",
       "services/image_proxy_service"
@@ -12053,6 +12094,7 @@
       "crates/task_dedup",
       "crates/teams",
       "crates/trigger_context",
+      "crates/unfurl",
       "crates/user_events",
       "crates/user_quota",
       "crates/workspace-hack"
@@ -12579,6 +12621,7 @@
       "crates/sync_service_client",
       "crates/system_properties",
       "crates/trigger_context",
+      "crates/unfurl",
       "crates/user_quota",
       "crates/workspace-hack"
     ],
@@ -12740,6 +12783,7 @@
       "crates/subsequence_match",
       "crates/system_properties",
       "crates/teams",
+      "crates/unfurl",
       "crates/user_events",
       "crates/user_quota",
       "crates/workspace-hack"
@@ -12832,6 +12876,7 @@
       "crates/static_file_service_client",
       "crates/system_properties",
       "crates/trigger_context",
+      "crates/unfurl",
       "crates/workspace-hack"
     ],
     "lexical_mention_extractor": [
@@ -12907,6 +12952,7 @@
       "crates/static_file_service_client",
       "crates/system_properties",
       "crates/trigger_context",
+      "crates/unfurl",
       "crates/workspace-hack"
     ],
     "load-test": [
@@ -13063,6 +13109,7 @@
       "crates/single_flight",
       "crates/static_file_service_client",
       "crates/system_properties",
+      "crates/unfurl",
       "crates/user_quota",
       "crates/workspace-hack"
     ],
@@ -13178,6 +13225,7 @@
       "crates/single_flight",
       "crates/static_file_service_client",
       "crates/system_properties",
+      "crates/unfurl",
       "crates/user_quota",
       "crates/workspace-hack"
     ],
@@ -13535,6 +13583,7 @@
       "crates/single_flight",
       "crates/static_file_service_client",
       "crates/system_properties",
+      "crates/unfurl",
       "crates/workspace-hack"
     ],
     "mobile_welcome_email_db_client": [
@@ -14047,6 +14096,7 @@
       "crates/static_file_service_client",
       "crates/subsequence_match",
       "crates/system_properties",
+      "crates/unfurl",
       "crates/user_events",
       "crates/user_quota",
       "crates/workspace-hack"
@@ -14795,6 +14845,7 @@
       "crates/single_flight",
       "crates/static_file_service_client",
       "crates/system_properties",
+      "crates/unfurl",
       "crates/user_api_key",
       "crates/user_quota",
       "crates/workspace-hack"
@@ -15001,6 +15052,7 @@
       "crates/task_dedup",
       "crates/teams",
       "crates/trigger_context",
+      "crates/unfurl",
       "crates/user_events",
       "crates/user_quota",
       "crates/workspace-hack"
@@ -15392,6 +15444,7 @@
       "crates/static_file_service_client",
       "crates/subsequence_match",
       "crates/system_properties",
+      "crates/unfurl",
       "crates/user_events",
       "crates/user_quota",
       "crates/workspace-hack"
@@ -15485,6 +15538,7 @@
       "crates/static_file_service_client",
       "crates/subsequence_match",
       "crates/system_properties",
+      "crates/unfurl",
       "crates/user_events",
       "crates/user_quota",
       "crates/workspace-hack"
@@ -16772,6 +16826,7 @@
       "crates/task_dedup",
       "crates/teams",
       "crates/trigger_context",
+      "crates/unfurl",
       "crates/user_events",
       "crates/user_quota",
       "crates/workspace-hack",
@@ -16915,6 +16970,7 @@
       "crates/task_dedup",
       "crates/teams",
       "crates/trigger_context",
+      "crates/unfurl",
       "crates/user_events",
       "crates/user_quota",
       "crates/workspace-hack"
@@ -18130,6 +18186,7 @@
       "crates/subsequence_match",
       "crates/system_properties",
       "crates/system_skills",
+      "crates/unfurl",
       "crates/user_events",
       "crates/user_quota",
       "crates/workspace-hack"
@@ -18290,6 +18347,7 @@
       "crates/system_properties",
       "crates/task_dedup",
       "crates/trigger_context",
+      "crates/unfurl",
       "crates/workspace-hack"
     ],
     "task_templates": [
@@ -18407,6 +18465,7 @@
       "crates/system_properties",
       "crates/team_agents",
       "crates/teams",
+      "crates/unfurl",
       "crates/user_api_key",
       "crates/user_events",
       "crates/user_quota",
@@ -18547,6 +18606,7 @@
       "crates/system_properties",
       "crates/team_agents",
       "crates/teams",
+      "crates/unfurl",
       "crates/user_api_key",
       "crates/user_events",
       "crates/user_quota",
@@ -18644,6 +18704,7 @@
       "crates/subsequence_match",
       "crates/system_properties",
       "crates/teams",
+      "crates/unfurl",
       "crates/user_events",
       "crates/user_quota",
       "crates/workspace-hack"
@@ -18830,6 +18891,7 @@
       "crates/subsequence_match",
       "crates/system_properties",
       "crates/teams",
+      "crates/unfurl",
       "crates/universal_input",
       "crates/user_events",
       "crates/user_quota",
@@ -19052,6 +19114,7 @@
       "crates/single_flight",
       "crates/static_file_service_client",
       "crates/system_properties",
+      "crates/unfurl",
       "crates/user_quota",
       "crates/workspace-hack",
       "services/user_link_cleanup_service"
@@ -19153,6 +19216,7 @@
       "crates/subsequence_match",
       "crates/system_properties",
       "crates/teams",
+      "crates/unfurl",
       "crates/user_events",
       "crates/user_quota",
       "crates/web_search",
@@ -19290,6 +19354,7 @@
       "crates/task_dedup",
       "crates/teams",
       "crates/trigger_context",
+      "crates/unfurl",
       "crates/user_events",
       "crates/user_quota",
       "crates/webhook",

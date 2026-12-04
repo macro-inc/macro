@@ -7,6 +7,9 @@ pub mod connection_gateway;
 /// Current audience capabilities from the entity access service.
 #[cfg(feature = "outbound")]
 pub mod entity_access_audience;
+/// Who has link previews, read from the `enable-link-previews` flag.
+#[cfg(feature = "link_previews")]
+pub mod flagged_link_previews;
 /// Contextual notification transport.
 #[cfg(feature = "delivery")]
 pub mod notification_sender;
@@ -22,3 +25,6 @@ pub mod record_merge;
 /// Displayed sizes of uploaded images and videos, read from their files.
 #[cfg(feature = "static_media")]
 pub mod static_media_sizes;
+/// Link previews read through the SSRF-safe unfurl crate.
+#[cfg(feature = "link_previews")]
+pub mod unfurl_link_previews;

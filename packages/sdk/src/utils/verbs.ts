@@ -332,7 +332,7 @@ const methods: Record<string, Partial<Record<SdkVerb, string>>> = {
     `,
     removed: `
       removeBotFromChannelByBot removeParticipants removeFavoriteByEntity removePinHandler
-      removeCrmPipelineEntries removeCrmMailboxRecords
+      removeCrmPipelineEntries removeCrmMailboxRecords entityMessageRemoveLinkPreviews
     `,
     added: `
       addChannelBot addParticipants addFavorite addPinHandler
