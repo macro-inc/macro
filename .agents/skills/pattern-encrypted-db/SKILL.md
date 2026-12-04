@@ -7,8 +7,9 @@ description: How user and third-party secrets (API keys, OAuth tokens, passwords
 
 A secret at rest is a KMS ciphertext bound to one owner. `crates/macro_kms`
 does all of it: the KMS calls, AES-256-GCM for larger secrets, the encryption
-context and associated data, and the column types. A feature adds a `Purpose`,
-says which ids the ciphertext is bound to, and stores what the cipher returns.
+context and associated data, and the column types. A feature declares a
+`Purpose`, says which ids the ciphertext is bound to, and stores what the
+cipher returns. Every feature spells its context the same way.
 KMS enforces the binding, so a row copied to another owner doesn't decrypt,
 and CloudTrail records every read.
 
@@ -20,21 +21,22 @@ decrypts) and `src/outbound/pg.rs` (columns typed as `KmsCiphertext`,
 `SchemeVersion`, `KmsKeyArn`), with the compatibility tests in
 `src/outbound/kms/test.rs` and `src/outbound/pg/test.rs`. Role-model PR: #13195.
 
-Don't copy the hand-written ciphers still on `main` (`cursor_api_key`,
-`codex_connection`, `whatsapp_store_pg`, `mcp_auth_proxy`, the Microsoft token
-cipher in `authentication_service`). Each spells its own context, and the
-ast-grep ignore list names them until they move. The static-key AES in
+Every KMS caller is on `macro_kms`. Three of them (`codex_connection`, the
+Microsoft token cipher in `authentication_service`, `team_agents` browser
+proxies) build their context with `EncryptionContext::unmigrated`, because
+their rows predate the standard layout; don't copy that. The static-key AES in
 `connectors` (`mcp_servers.credentials`) and `granola_sync` has no KMS and no
 owner binding; never copy it.
 
 ## How we do it
 
-- Add a variant to `macro_kms::Purpose` with a new purpose string. Its
-  context layout is `Standard` and its AAD is `Canonical`; the legacy layouts
-  exist only for rows written before the crate.
-- Build the `EncryptionContext` in one function per feature from the owner's
-  ids (`ContextKey::UserId`, `BotId`, …). Normalize ids (trim, case) before
-  binding; a context that differs by one byte never decrypts again.
+- Declare constants beside the storage code: `Purpose::new("agent-api-key")`,
+  one `ContextKey::new("bot-id")` per owner id, and `SchemeVersion::new(1)`.
+  Names are kebab-case, checked at compile time.
+- Build the context in one function per feature with
+  `EncryptionContext::new(PURPOSE, VERSION, &[(BOT_ID, &id), …])`. Normalize
+  ids (trim, case) before binding; a context that differs by one byte never
+  decrypts again.
 - Pick the scheme by size: `DirectCipher` (one `kms:Encrypt`, ≤ 4 KiB, the
   default), `EnvelopeCipher` (fresh data key per write, larger payloads), or
   `DataKeyWrapper` + `DataKey` (one key per owner sealing many small values).
@@ -55,7 +57,8 @@ owner binding; never copy it.
 
 - [CS-72](../../rules/rust/security.md): secrets only through `macro_kms`.
 - ast-grep `kms-only-through-macro-kms`: no `aws_sdk_kms` or `aes_gcm` outside
-  the crate. Migrating a copy deletes its line from the rule's `ignores`.
+  the crate. ast-grep `kms-unmigrated-context`: `EncryptionContext::unmigrated`
+  only in the three files that read pre-standard rows.
 - [Config](../../rules/config-and-service-urls.md): KMS key ids are Doppler
   config, read through `MacroConfig`.
 - [Observability](../../rules/observability.md): `AwsKms` spans every call
@@ -64,13 +67,10 @@ owner binding; never copy it.
 
 ## Gotchas
 
-- Never change an existing purpose's context keys, values, version or AAD.
+- Never change a stored purpose's name, keys, value normalization or version.
   Every row written under it becomes unreadable, and there is no recovery
   without the old spelling. A new scheme is a new `encryption_version`, read
-  side by side with the old one.
-- Migrating a hand-written cipher onto `macro_kms` must not re-encrypt rows or
-  change keys: the registry already pins each legacy layout. Prove it with the
-  tests below before deleting the old code.
+  side by side with the old one until a backfill re-encrypts the old rows.
 - Deleting a row doesn't revoke the secret upstream; say so in disconnect UI.
 - Locally, LocalStack provides the KMS keys (`tooling/xtask/crates/xtask_local/src/local/localstack.rs`);
   a new purpose with its own CMK adds an alias there and a Doppler key id.
@@ -84,8 +84,9 @@ owner binding; never copy it.
   call" (`agent_api_keys/src/outbound/kms/test.rs`).
 - Storage: a `#[sqlx::test]` that inserts a row as plain `bytea`/`smallint`/
   `text` and reads it back byte for byte (`agent_api_keys/src/outbound/pg/test.rs`).
-- Migrating a legacy cipher additionally needs the old-writes/new-reads gate:
-  the purpose's golden context and AAD vectors in `macro_kms`, and for an
-  envelope a fixture sealed by the old code with a fixed data key and nonce.
+- Changing how a feature encrypts additionally needs the old-writes/new-reads
+  gate in that feature's tests: the literal context map and associated data
+  bytes, and for an envelope a fixture sealed by the old code with a fixed data
+  key and nonce (`codex_connection/src/outbound/cipher/test.rs`).
 - `cargo test -p macro_kms --all-features` and the feature crate's tests with
   `SQLX_OFFLINE` unset ([pattern-sqlx](../pattern-sqlx/SKILL.md)).
