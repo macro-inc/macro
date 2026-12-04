@@ -484,8 +484,8 @@ function ChannelBlockAdapter(props: BlockChannelProps) {
   blockHotkeyScopeSignal.set(splitPanel.splitHotkeyScope);
   const canAutofocusSplitContent = useCanAutofocusSplitContent();
   const { navigatedFromJK } = useNavigatedFromJK();
-  // An inline preview (the Notifications list's) focuses the composer when a
-  // click or Enter opened it, and hands Esc back to that list.
+  // An inline preview (the Notifications list's) focuses the composer when
+  // its host asks (Enter on the list's row), and hands Esc back to that list.
   const preview = useMaybePreviewPanel();
   const channelId = useBlockId();
   const conversationChannel = useChannel(channelId);

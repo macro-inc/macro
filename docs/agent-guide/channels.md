@@ -64,7 +64,10 @@ focus in the list. Back/Forward, switching to a view that restores its last
 conversation (the sidebar or a `g` shortcut), and taps leave focus where it
 is, so the on-screen keyboard stays down. Enter on the conversation already
 open focuses its composer again. Each list asks for focus from its activation
-`reason` (`'keyboard'`, not `'pointer'`).
+`reason` (`'keyboard'`, not `'pointer'`). Sending from New message or a new
+DM's first message opens the conversation as a creation (`referredFrom:
+'launcher'`), so its composer keeps the keyboard. The Agents view's teammate
+DMs are separate: opening one focuses its composer.
 
 Esc steps back out. In the composer, the first Esc moves focus to the message
 list; anything in the composer that answers Esc first still does (mention and

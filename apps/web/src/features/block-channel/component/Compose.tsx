@@ -112,6 +112,7 @@ export function ChannelCompose() {
     if (destination.type === 'channel') {
       const sent = await postToExistingChannel(sendToChannel, {
         span: 'channels.compose_send_to_channel',
+        referredFrom: 'launcher',
         channelId: destination.id,
         content,
         mentions,
@@ -133,7 +134,11 @@ export function ChannelCompose() {
         content,
         mentions,
         attachments,
-        navigate: { navigate: true, mergeHistory: true },
+        navigate: {
+          navigate: true,
+          mergeHistory: true,
+          referredFrom: 'launcher',
+        },
       });
       if (!sent)
         throw new Error(
@@ -156,7 +161,11 @@ export function ChannelCompose() {
         content,
         mentions,
         attachments,
-        navigate: { navigate: true, mergeHistory: true },
+        navigate: {
+          navigate: true,
+          mergeHistory: true,
+          referredFrom: 'launcher',
+        },
       });
     } else {
       await sendToUsers({
@@ -164,7 +173,11 @@ export function ChannelCompose() {
         content,
         mentions,
         attachments,
-        navigate: { navigate: true, mergeHistory: true },
+        navigate: {
+          navigate: true,
+          mergeHistory: true,
+          referredFrom: 'launcher',
+        },
       });
     }
   }
