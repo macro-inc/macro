@@ -1,6 +1,6 @@
 ---
 source: crates/agent_language/tests/productions/expressions.rs
-expression: "reject_bodies(&[\"n = a ?? b || c;\", \"n = a || b ?? c;\", \"n = a ?? b && c;\",\n\"n = -a ** 2;\", \"n = typeof a ** 2;\", \"n = 'k' in xs ? 1 : 0;\",\n\"const t = xs satisfies number[];\", \"n = a instanceof 'Error';\", \"n = a +;\",])"
+expression: "reject_bodies(&[\"n = a ?? b || c;\", \"n = a || b ?? c;\", \"n = a ?? b && c;\",\n\"n = -a ** 2;\", \"n = typeof a ** 2;\", \"n = (await a) ** 2;\",\n\"n = (await a as number) ** 2;\", \"n = (await a)! ** 2;\",\n\"n = ((await a)) ** 2;\", \"n = 'k' in xs ? 1 : 0;\",\n\"const t = xs satisfies number[];\", \"n = a instanceof 'Error';\", \"n = a +;\",])"
 ---
 === n = a ?? b || c;
 error[E-PAREN] 7:5
@@ -41,6 +41,38 @@ error[E-PAREN] 7:5
 found: `typeof a` before `**`
 why:   a unary operator before `**` is ambiguous, so JavaScript requires parentheses
 write: (typeof a) ** …
+
+=== n = (await a) ** 2;
+error[E-PAREN] 7:5
+    n = (await a) ** 2;
+        ^^^^^^^^^^^^
+found: `(await a)` before `**`
+why:   the runtime strips types and parentheses here, leaving `await e ** n`, which JavaScript refuses
+write: put the awaited value in a const first: const v = await e; v ** n
+
+=== n = (await a as number) ** 2;
+error[E-PAREN] 7:5
+    n = (await a as number) ** 2;
+        ^^^^^^^^^^^^^^^^^^^^^^
+found: `(await a as number)` before `**`
+why:   the runtime strips types and parentheses here, leaving `await e ** n`, which JavaScript refuses
+write: put the awaited value in a const first: const v = await e; v ** n
+
+=== n = (await a)! ** 2;
+error[E-PAREN] 7:5
+    n = (await a)! ** 2;
+        ^^^^^^^^^^^^^
+found: `(await a)!` before `**`
+why:   the runtime strips types and parentheses here, leaving `await e ** n`, which JavaScript refuses
+write: put the awaited value in a const first: const v = await e; v ** n
+
+=== n = ((await a)) ** 2;
+error[E-PAREN] 7:5
+    n = ((await a)) ** 2;
+        ^^^^^^^^^^^^^^
+found: `((await a))` before `**`
+why:   the runtime strips types and parentheses here, leaving `await e ** n`, which JavaScript refuses
+write: put the awaited value in a const first: const v = await e; v ** n
 
 === n = 'k' in xs ? 1 : 0;
 error[E-IN] 7:9

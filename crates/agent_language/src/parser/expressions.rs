@@ -97,6 +97,28 @@ fn is_unary(expression: &Expression) -> bool {
     )
 }
 
+/// Whether an expression is an `await` wrapped in parentheses, `as` or `!`.
+/// Deno's type stripper drops those parentheses before `**`, which V8 then
+/// refuses (`(await e) ** n` becomes `await e ** n`).
+fn is_wrapped_await(expression: &Expression) -> bool {
+    let mut current = expression;
+    let mut wrapped = false;
+    loop {
+        match &current.kind {
+            ExpressionKind::Paren(inner)
+            | ExpressionKind::NonNull(inner)
+            | ExpressionKind::As {
+                expression: inner, ..
+            } => {
+                wrapped = true;
+                current = inner;
+            }
+            ExpressionKind::Await(_) => return wrapped,
+            _ => return false,
+        }
+    }
+}
+
 /// Whether an expression is `||` / `&&` (`want_logical`) or `??` (otherwise),
 /// unparenthesized.
 fn is_logical(expression: &Expression, want_logical: bool) -> bool {
@@ -609,6 +631,16 @@ impl<'a> Parser<'a> {
                             format!("`{}` before `**`", self.text(left.span.start, left.span.end)),
                             "a unary operator before `**` is ambiguous, so JavaScript requires parentheses",
                             Some(format!("({}) ** …", self.text(left.span.start, left.span.end))),
+                        );
+                    }
+                    if operator == BinaryOperator::Exponent && is_wrapped_await(&left) {
+                        return self.refuse(
+                            ErrorCode::Paren,
+                            left.span.start,
+                            op_at + 2,
+                            format!("`{}` before `**`", self.text(left.span.start, left.span.end)),
+                            "the runtime strips types and parentheses here, leaving `await e ** n`, which JavaScript refuses",
+                            Some("put the awaited value in a const first: const v = await e; v ** n".to_string()),
                         );
                     }
                     let (rest, _) = self.punctuator(i, op)?;
