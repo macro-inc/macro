@@ -388,6 +388,16 @@ A write that blocks the call's one JS thread is silence at the far end.
 - The agent leaves as soon as the last human goes (1.5 s, for a reconnect
   blip), 60 s if nobody came, and a call it placed after the 40 s ring.
 
+## The call's conversation
+
+A channel's or DM's call belongs to that conversation (`conversation.ts`).
+The brain's first message carries its messages from the last 30 minutes, by
+display name, the agent's own as "You", newest kept within 4,000 characters;
+the read runs beside the briefing and never holds up the call. While the call
+runs, the join reads the conversation every 5 s (`chatPollMs`), and each new
+message reaches the brain's next turn as a context line marked "(in the
+chat)" (`Addressing.noted`). So "I just sent you X" works.
+
 ## Placing calls
 
 `place.ts` holds the record; the rule is `placeRules` in the arbiter.
