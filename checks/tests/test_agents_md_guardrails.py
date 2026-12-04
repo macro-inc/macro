@@ -119,6 +119,15 @@ class AgentsMdGuardrails(unittest.TestCase):
         (fixture / "CLAUDE.md").write_text("# seeded fixture copy\n")
         self.assertEqual(self.run_check(), (0, ""))
 
+    def test_starter_agent_product_template_is_exempt(self) -> None:
+        starter = self.root / "packages/starter-agent"
+        starter.mkdir(parents=True)
+        (starter / "AGENTS.md").write_text(
+            "# starter-agent\n" + "".join(f"- line {i}\n" for i in range(65))
+        )
+        os.symlink("AGENTS.md", starter / "CLAUDE.md")
+        self.assertEqual(self.run_check(), (0, ""))
+
     def test_rule_per_file_line_and_byte_budget_enforced(self) -> None:
         self.write_rule(
             "web/too-long.md",

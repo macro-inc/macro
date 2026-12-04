@@ -67,9 +67,12 @@ BLANKET_GLOBS: set[str] = {
     "apps/web/src/**/*.css",
 }
 
-# Non-guidance templates or deployed guest payloads exempted from sibling checks.
+# Non-guidance templates or deployed runtime payloads exempted from repo doc budgets.
 TEMPLATE_FILES: set[str] = {
     ".agents/templates/AGENTS.md",
+    # Embedded into every hosted agent repo by crates/agent_git/build.rs; changing it
+    # requires a teammate brain migration rather than a repo doc trim.
+    "packages/starter-agent/AGENTS.md",
 }
 STANDALONE_CLAUDE_FILES: set[str] = {
     "nix/macro-box/files/etc/claude-code/CLAUDE.md",
