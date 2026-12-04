@@ -1,8 +1,11 @@
 /**
  * Restarting onto code that landed, once nothing is running. A landing only
  * records that a restart is pending (`restartPending`), in the heartbeat's
- * run state, so a crash or a stop doesn't forget it. The agent's process
- * checks every minute (`restartPass`): it restarts when no wake (a job's
+ * run state, so a crash or a stop doesn't forget it, and sets the
+ * one-minute check (`restart-check`). The check is there only while a
+ * restart is pending: the pass removes it once none is, and a boot sets it
+ * again when one still is (`armIfPending`). The agent's process checks
+ * (`restartPass`): it restarts when no wake (a job's
  * run is one) and no call is running, at most once in `guard`, and after
  * `maxWait` restarts anyway, saying what it cut off, so a wake that never
  * ends can't hold the old code forever. A process that started after the
@@ -116,6 +119,8 @@ export type RestartPorts = {
   readonly read: () => Promise<RestartRecord | undefined>;
   readonly write: (record: RestartRecord) => Promise<void>;
   readonly now: () => Temporal.Instant;
+  /** Sets the one-minute check (resumed, if it was paused). */
+  readonly arm: () => Promise<void>;
 };
 
 /** What a landing does instead of restarting: records the restart as pending. */
@@ -134,7 +139,16 @@ export const restartPending =
           at,
         },
       });
+      await ports.arm();
     });
+
+/** At a boot: sets the check again when a restart is still pending, in case it was removed or paused. */
+export const armIfPending = async (ports: RestartPorts): Promise<boolean> => {
+  const pending = (await ports.read())?.pending;
+  if (pending === undefined) return false;
+  await ports.arm();
+  return true;
+};
 
 export type PassPorts = RestartPorts & {
   /** This process's start. */
@@ -143,6 +157,10 @@ export type PassPorts = RestartPorts & {
   readonly busy: readonly (() => Promise<string | undefined>)[];
   /** Asks the supervisor for the restart (`restarter`). */
   readonly restart: () => Promise<void>;
+  /** Removes the one-minute check: nothing is pending. */
+  readonly disarm: () => Promise<void>;
+  /** Whether HEAD holds this commit: false when a boot rolled the landing back. */
+  readonly onHead: (sha: string) => Promise<boolean>;
   readonly limits: RestartLimits;
   /** Adds a line to the heartbeat log. */
   readonly log: (entry: object) => Promise<void>;
@@ -185,12 +203,21 @@ export const restartPass = async (
       ports.limits
     );
     if (decision.action !== 'wait') said.delete('wait');
-    if (decision.action === 'none') return decision;
+    if (decision.action === 'none') {
+      await ports.disarm();
+      return decision;
+    }
     const sha = pending?.sha.slice(0, 12);
     if (decision.action === 'done') {
       const { pending: _, ...rest } = record;
       await ports.write(rest);
-      await ports.log({ line: `restart: running ${sha}, which landed` });
+      const kept = pending !== undefined && (await ports.onHead(pending.sha));
+      await ports.log({
+        line: kept
+          ? `restart: running ${sha}, which landed`
+          : `restart: ${sha} landed, but this boot doesn't hold it: rolled back after failed boots`,
+      });
+      await ports.disarm();
       return decision;
     }
     if (decision.action === 'wait') {

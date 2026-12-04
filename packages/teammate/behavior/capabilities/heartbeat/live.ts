@@ -34,6 +34,7 @@ import type { Committer } from './committer.ts';
 import { limits, logs, restartLimits, settings } from './config.ts';
 import type { HeartbeatContext } from './context.ts';
 import {
+  armIfPending,
   type PassPorts,
   type RestartPorts,
   RestartRecord,
@@ -48,7 +49,11 @@ import {
 import { stuckRequest, tickRequest } from './prompt.ts';
 import { prune, type Rule } from './prune.ts';
 import { githubRepo, type Repository } from './repository.ts';
-import { watchedFile } from './schedules.ts';
+import {
+  restartCheck,
+  restartCheckSchedule,
+  watchedFile,
+} from './schedules.ts';
 import { type Misplaced, misplaced } from './state.ts';
 import {
   commitFindings,
@@ -282,7 +287,11 @@ export const restartPortsOf = ({
   heartbeat,
   disk,
   clock,
-}: Pick<Needs, 'heartbeat' | 'disk' | 'clock'>): RestartPorts => ({
+  schedules,
+}: Pick<
+  Needs,
+  'heartbeat' | 'disk' | 'clock' | 'schedules'
+>): RestartPorts => ({
   locked: async (act) => {
     // A holder stuck past the wait must not cost a landing its restart.
     const held = await heartbeat.lock(
@@ -298,11 +307,20 @@ export const restartPortsOf = ({
   read: () => readJson(disk, heartbeat.paths.restart, RestartRecord),
   write: (record) => writeJson(disk, heartbeat.paths.restart, record),
   now: () => clock.now(),
+  arm: async () => {
+    const set = await schedules.set(restartCheck, restartCheckSchedule);
+    if (set.kind === 'invalid') throw new Error(set.error);
+  },
 });
+
+/** At a boot, the one-minute check again if a restart is still pending. */
+export const armRestartIfPending = (
+  context: Pick<Needs, 'heartbeat' | 'disk' | 'clock' | 'schedules'>
+): Promise<boolean> => armIfPending(restartPortsOf(context));
 
 /** What the agent's process checks a pending restart with, or undefined when nothing supervises it. */
 export const restartPassOf = (
-  context: Pick<Needs, 'heartbeat' | 'disk' | 'clock' | 'log'>
+  context: Pick<Needs, 'heartbeat' | 'disk' | 'clock' | 'log' | 'schedules'>
 ): PassPorts | undefined => {
   const { heartbeat, log } = context;
   const { restart } = heartbeat;
@@ -312,6 +330,12 @@ export const restartPassOf = (
     startedAt: heartbeat.startedAt,
     busy: heartbeat.busy,
     restart,
+    disarm: async () => {
+      await context.schedules.remove(restartCheck);
+    },
+    onHead: async (sha) =>
+      (await heartbeat.git(['merge-base', '--is-ancestor', sha, 'HEAD']))
+        .code === 0,
     limits: restartLimits,
     log: (entry) => log.event(logs.heartbeat, entry),
   };

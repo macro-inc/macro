@@ -3,6 +3,7 @@ import { readJson, writeJson } from '../../../context/disk.ts';
 import { fixedClock, memoryDisk } from '../../../context/test/fakes.ts';
 import { restartLimits } from '../config.ts';
 import {
+  armIfPending,
   decideRestart,
   type PassPorts,
   type Pending,
@@ -149,6 +150,9 @@ const file = '/agent/state/run/heartbeat/restart.json';
 /** The pass's ports on a memory disk, from a process that started at `started`. */
 const setup = (busy: (string | undefined)[] = []) => {
   const clock = fixedClock(started);
+  /** Whether the one-minute check is set, and the commits HEAD holds. */
+  const check = { armed: false };
+  const head = new Set(['a'.repeat(40), 'b'.repeat(40), 'c'.repeat(40)]);
   const disk = memoryDisk(undefined, clock);
   const logged: string[] = [];
   const restarts: string[] = [];
@@ -165,6 +169,13 @@ const setup = (busy: (string | undefined)[] = []) => {
     read: () => readJson(disk, file, RestartRecord),
     write: (record) => writeJson(disk, file, record),
     now: () => clock.now(),
+    arm: async () => {
+      check.armed = true;
+    },
+    disarm: async () => {
+      check.armed = false;
+    },
+    onHead: async (sha) => head.has(sha),
     startedAt: at(started),
     busy: busy.map((line) => async () => line),
     restart: async () => {
@@ -176,7 +187,17 @@ const setup = (busy: (string | undefined)[] = []) => {
     },
   };
   const record = () => readJson(disk, file, RestartRecord);
-  return { clock, ports, logged, restarts, locks, record, said: new Map() };
+  return {
+    clock,
+    ports,
+    logged,
+    restarts,
+    locks,
+    record,
+    check,
+    head,
+    said: new Map(),
+  };
 };
 
 const minute = 60_000;
@@ -303,4 +324,42 @@ test('nothing pending asks no area what runs', async () => {
   };
   expect(await restartPass(ports, box.said)).toEqual({ action: 'none' });
   expect(asked).toBe(0);
+});
+
+test('the one-minute check is set only while a restart is pending', async () => {
+  const box = setup();
+  box.clock.advance(20 * minute);
+  await restartPending(box.ports)({ sha: 'b'.repeat(40), branch: 'feat' });
+  expect(box.check.armed).toBe(true);
+  box.clock.advance(minute);
+  expect(await restartPass(box.ports, box.said)).toEqual({ action: 'restart' });
+  // Still set: the restart may never come, and is asked again after the guard.
+  expect(box.check.armed).toBe(true);
+  // Nothing pending at all: it removes itself.
+  const idle = setup();
+  idle.check.armed = true;
+  expect(await restartPass(idle.ports, idle.said)).toEqual({ action: 'none' });
+  expect(idle.check.armed).toBe(false);
+});
+
+test('a boot sets the check again only when a restart is still pending', async () => {
+  const box = setup();
+  expect(await armIfPending(box.ports)).toBe(false);
+  expect(box.check.armed).toBe(false);
+  await box.ports.write({ pending: landing('2026-12-03T10:30:00Z') });
+  expect(await armIfPending(box.ports)).toBe(true);
+  expect(box.check.armed).toBe(true);
+});
+
+test('a boot that rolled the landing back says so, and clears it all the same', async () => {
+  const box = setup();
+  box.head.delete('a'.repeat(40));
+  box.check.armed = true;
+  await box.ports.write({ pending: landing('2026-12-03T09:40:00Z') });
+  expect(await restartPass(box.ports, box.said)).toEqual({ action: 'done' });
+  expect(box.logged).toEqual([
+    "restart: aaaaaaaaaaaa landed, but this boot doesn't hold it: rolled back after failed boots",
+  ]);
+  expect(box.check.armed).toBe(false);
+  expect((await box.record())?.pending).toBeUndefined();
 });
