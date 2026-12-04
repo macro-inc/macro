@@ -3,8 +3,9 @@
 Repository rules that a short script can check: file layout, naming, the shape
 of the tree. Code structure belongs in [`rules/ast-grep/`](../rules/ast-grep/).
 
-Run them all with `just checks` (or `python3 checks/run.py`); `just check` and
-CI's Conventions workflow run them too.
+Run them all with `just checks` (or `python3 checks/run.py`); `just check` runs
+them too, and CI runs them on every pull request (`repository checks`, which
+`CI gate` waits for).
 
 ## Layout
 
