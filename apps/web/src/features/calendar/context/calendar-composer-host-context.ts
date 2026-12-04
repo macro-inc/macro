@@ -18,6 +18,7 @@ export interface CalendarComposerHostContextValue {
   setCardPinned: (pinned: boolean) => void;
   leftPanelPinned: Accessor<boolean>;
   open: (request: ComposerOpenRequest) => Promise<number | undefined>;
+  previewOwner: Accessor<symbol | undefined>;
   preview: Accessor<CalendarComposerPreview | undefined>;
   previewEvent: Accessor<CalendarEvent | undefined>;
   bindPreview: (

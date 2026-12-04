@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import type { CalendarEvent } from '../types';
 import {
   COMPOSER_PREVIEW_ID,
+  createComposerPreviewNavigation,
   projectComposerPreview,
 } from './composer-preview';
 import { keepUnchangedEvents } from './keep-unchanged-events';
@@ -145,4 +146,15 @@ describe('composer preview projection', () => {
     expect(cached).toHaveLength(1);
     expect(projectComposerPreview(cached, undefined, undefined)).toBe(cached);
   });
+});
+
+it('claims each preview range once across hosts and distinguishes new composer owners', () => {
+  const claim = createComposerPreviewNavigation();
+  const owner = Symbol('preview');
+  const range = '2026-12-04T14:00/2026-12-04T15:00';
+  expect(claim(owner, range)).toBe(true);
+  expect(claim(owner, range)).toBe(false);
+  expect(claim(owner, '2026-12-05T14:00/2026-12-05T15:00')).toBe(true);
+  expect(claim(owner, range)).toBe(true);
+  expect(claim(Symbol('preview'), range)).toBe(true);
 });
