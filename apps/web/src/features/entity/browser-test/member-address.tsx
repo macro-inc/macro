@@ -61,7 +61,8 @@ const channels = [
   channelFound('planning', 'Quarterly planning and launch coordination'),
 ];
 
-/** One list of the found channels; under 512px its rows are narrow. */
+/** One list of the found channels; under 512px its rows are narrow, single
+ * line as on Search. */
 function FixtureList(props: { name: string; width: string }) {
   const [ref, setRef] = createSignal<HTMLElement>();
   return (
@@ -70,7 +71,7 @@ function FixtureList(props: { name: string; width: string }) {
       ref={setRef}
       class={props.width}
     >
-      <ListLayoutProvider ref={ref} narrowLayout="inbox">
+      <ListLayoutProvider ref={ref} narrowLayout="single-line">
         <For each={channels}>
           {(channel) => <ListEntity entity={channel} onClick={() => {}} />}
         </For>

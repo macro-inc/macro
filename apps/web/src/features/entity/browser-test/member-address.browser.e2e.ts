@@ -37,6 +37,8 @@ test('a wide list shows every channel member address in full in one column', asy
   page,
 }) => {
   const list = page.getByTestId('list-wide');
+  // Launch shows its latest message; Roadmap and the long name don't.
+  await expect(list.getByText('Shipping on Friday').first()).toBeVisible();
   const lefts: number[] = [];
   for (const address of await addresses(list)) {
     const box = await address.boundingBox();
@@ -46,7 +48,6 @@ test('a wide list shows every channel member address in full in one column', asy
       await address.evaluate((el) => el.scrollWidth <= el.clientWidth)
     ).toBe(true);
   }
-  // Launch shows its latest message; Roadmap and the long name don't.
   expect(new Set(lefts).size).toBe(1);
 });
 
