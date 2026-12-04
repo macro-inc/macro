@@ -116,12 +116,30 @@ export type Runner = Pick<LaterContext, 'jobs' | 'post' | 'clock'> & {
   readonly work: Orphans['work'];
   /** The status line, told which job runs. */
   readonly status: Pick<StatusPorts, 'signal' | 'jobEnded'>;
+  /** Writes the work log's line for a job that ended cancelled (who stopped it). Never throws. */
+  readonly logCancelled: (job: Digest) => Promise<void>;
+};
+
+/**
+ * A job's run in this process, from just before its claim: `over` once it
+ * is settled and its place freed, which a cancel waits on (`cancelJob`).
+ */
+export type JobRun = {
+  readonly over: Promise<void>;
+  readonly end: () => void;
+};
+
+/** A run not started yet. */
+export const jobRun = (): JobRun => {
+  const { promise, resolve } = Promise.withResolvers<void>();
+  return { over: promise, end: resolve };
 };
 
 /** The jobs one process runs at once. */
 export type Pool = {
   readonly size: number;
-  readonly running: Set<string>;
+  /** Each job running here, by id. */
+  readonly running: Map<string, JobRun>;
   picking: boolean;
   again: boolean;
 };
@@ -129,7 +147,7 @@ export type Pool = {
 /** An empty pool of `size`. */
 export const pool = (size: number): Pool => ({
   size,
-  running: new Set(),
+  running: new Map(),
   picking: false,
   again: false,
 });
@@ -162,7 +180,8 @@ export type Running = Runner & {
 /**
  * How a run's wake ended, for the job. `credits`: its payer ran out of AI
  * credits, which the owner is told of (`budget.ts`), so the job pauses
- * (`hold`) with no line of its own.
+ * (`hold`) with no line of its own. A wake called off is `failed` here: the
+ * cancel on the job's digest decides how it ends (`endingOf`).
  */
 export type RunWoke = 'done' | 'failed' | 'timed_out' | 'credits';
 
@@ -252,7 +271,8 @@ const lineFor = (
 /**
  * Ends a job's run of this boot: its final word is the run's own if it gave
  * one that got through; a final word that didn't is tried once more; a run
- * that gave none and isn't waiting on a person has one said for it
+ * called off (`cancelJob`) without one ends cancelled, with nothing said; a
+ * run that gave none and isn't waiting on a person has one said for it
  * ("stopped before finishing" for a run that ended in order). Then the slot
  * is free.
  */
@@ -291,6 +311,9 @@ export const hold = async (
   return close(context, jobId, (digest) => {
     if (digest.status !== 'running' || digest.run?.bootId !== boot.bootId)
       return undefined;
+    // Called off while it was being refused: it is over, not paused.
+    if (digest.cancel !== undefined)
+      return { next: ended(digest, 'cancelled', clock.now()) };
     const held = paused(digest, clock.now());
     if (restores.count === before) return { next: held };
     return { next: unpaused(held, clock.now()) ?? held };
@@ -381,6 +404,8 @@ const runJob = async (
       context.status.signal({ kind: 'job', label: job.label });
       await startTiming(context, span, job);
       const restoresBefore = context.restores.count;
+      // A wake called off (`cancelJob`) ends however its brain ends it; the
+      // cancel on the digest decides how the job ends (`settle`).
       const woke = await context
         .wake(asked)
         .catch(
@@ -409,6 +434,19 @@ const runJob = async (
       }
       const after = await settle(context, job.id, ending);
       span.set('agent.job.status', after?.status ?? 'missing');
+      if (after?.status === 'cancelled') {
+        // Called off: no run answers what reached it, and nothing is said.
+        // Its unread messages are set aside, never dropped; the work log
+        // says who stopped it.
+        await context.steer.notes.orphan(job.id).catch((error: unknown) =>
+          context.log.event(laterLog, {
+            orphans: job.id,
+            error: String(error),
+          })
+        );
+        await context.logCancelled(after);
+        return;
+      }
       // Finished with messages for it unread: a run of its own answers them.
       // A job waiting on a person keeps them for its next run.
       if (after !== undefined && finished(after))
@@ -471,20 +509,31 @@ export const runNext = async (context: Running): Promise<void> => {
       }
       const depth = digests.filter(({ status }) => status === 'queued').length;
       for (const job of chosen.start) {
-        const claimed = await jobs.change(job.id, (now) =>
-          now?.status === 'queued'
-            ? claim(now, boot.bootId, clock.now())
-            : undefined
-        );
+        // In the pool before its claim: a cancel that finds the job running
+        // always finds the run to call off.
+        const run = jobRun();
+        jobPool.running.set(job.id, run);
+        const claimed = await jobs
+          .change(job.id, (now) =>
+            now?.status === 'queued'
+              ? claim(now, boot.bootId, clock.now())
+              : undefined
+          )
+          .catch((error: unknown) => {
+            jobPool.running.delete(job.id);
+            run.end();
+            throw error;
+          });
         // Changed under us (cancelled, say): look again.
         if (
           claimed?.status !== 'running' ||
           claimed.run?.bootId !== boot.bootId
         ) {
+          jobPool.running.delete(job.id);
+          run.end();
           jobPool.again = true;
           continue;
         }
-        jobPool.running.add(claimed.id);
         ask(context, claimed, 'started', false);
         void trackMaintenanceTask(async () => {
           try {
@@ -504,6 +553,7 @@ export const runNext = async (context: Running): Promise<void> => {
             );
           } finally {
             jobPool.running.delete(claimed.id);
+            run.end();
             kick(context);
           }
         });
@@ -595,8 +645,8 @@ export const recover = async (
     const { digests } = await jobs.list();
     const cut = interrupted(digests, started.bootId);
     span.set('agent.job.interrupted', cut.length);
-    for (const { id } of cut)
-      await close(context, id, (digest) => {
+    for (const { id } of cut) {
+      const after = await close(context, id, (digest) => {
         if (
           digest.status !== 'running' ||
           digest.run?.bootId === started.bootId
@@ -622,6 +672,9 @@ export const recover = async (
           ? { next, say: fallbackText(digest.label, 'lost') }
           : { next };
       });
+      // Called off before the restart: it ends cancelled, never runs again.
+      if (after?.status === 'cancelled') await context.logCancelled(after);
+    }
     return cut.length;
   });
 };

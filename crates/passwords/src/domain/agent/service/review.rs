@@ -8,7 +8,7 @@ use crate::domain::{
         AgentItemAccess, AgentPolicy, ResolveRequest, RevokeBody, RevokeScope, StoredRequestStatus,
         ports::*, request_state,
     },
-    models::{Actor, Grant, GranteeKind, ItemId, Record, TeamId},
+    models::{Actor, Grant, GranteeKind, ItemId, ItemPage, ItemQuery, Record, TeamId, VaultChange},
 };
 use macro_user_id::user_id::MacroUserIdStr;
 use uuid::Uuid;
@@ -108,6 +108,54 @@ impl AgentVaultService {
             .vault
             .repository
             .is_team_admin(&actor.user_id, team)
+            .await?)
+    }
+
+    /// Whether this human may grant `agent` access to the items they manage:
+    /// their own agent-vault rollout, and an agent the directory admits to
+    /// this team now (enabled, with a live computer). Anything else is
+    /// `NotFound`, so a reviewer learns nothing about other teams' agents.
+    #[tracing::instrument(skip_all, err, name = "passwords.agent.review.grant_target", fields(team_id = %team.0))]
+    pub async fn grant_target(
+        &self,
+        actor: &Actor,
+        team: TeamId,
+        agent: &MacroUserIdStr<'_>,
+    ) -> Result<(), AgentError> {
+        self.reviewer(actor, team).await?;
+        match self.directory.resolve(agent).await? {
+            Some(found)
+                if found.agent_user_id.as_ref() == agent.as_ref()
+                    && found.team_id == team
+                    && found.enabled
+                    && found.computer_live =>
+            {
+                Ok(())
+            }
+            _ => Err(AgentError::NotFound),
+        }
+    }
+
+    /// One page of the items this human may grant `agent`: the items they
+    /// manage (those they created, or any for a team admin), metadata only.
+    pub async fn grantable_items(
+        &self,
+        actor: &Actor,
+        team: TeamId,
+        agent: &MacroUserIdStr<'_>,
+        query: ItemQuery,
+    ) -> Result<ItemPage, AgentError> {
+        self.grant_target(actor, team, agent).await?;
+        Ok(self
+            .vault
+            .list_page(
+                actor,
+                team,
+                ItemQuery {
+                    managed_only: true,
+                    ..query
+                },
+            )
             .await?)
     }
 
@@ -334,6 +382,11 @@ impl AgentVaultService {
                 action,
             })
             .await?;
+        self.vault.changes.publish(VaultChange::AgentAccess {
+            team,
+            item,
+            request: Some(request),
+        });
         let current = self.vault.repository.get(team, item).await?;
         let policy = AgentPolicy::of(&current, &agent, Some(&row));
         Ok(request_state(item, &agent, Some(&row), &policy))
@@ -391,6 +444,11 @@ impl AgentVaultService {
                 action: AgentAction::AgentAccessRevoke,
             })
             .await?;
+        self.vault.changes.publish(VaultChange::AgentAccess {
+            team,
+            item,
+            request: row.request.as_ref().map(|request| request.id),
+        });
         let current = self.vault.repository.get(team, item).await?;
         Ok(AgentPolicy::of(&current, &agent, Some(&row)).access())
     }

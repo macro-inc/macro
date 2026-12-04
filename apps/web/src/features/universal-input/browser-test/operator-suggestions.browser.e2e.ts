@@ -32,7 +32,7 @@ async function expectOnScreen(page: Page, row: Locator) {
   expect(hit).toContain(await row.textContent());
 }
 
-test('shows the operator rows over a header that clips them, and a click picks one', async ({
+test('shows the operator rows outside a header that clips them, and a click picks one', async ({
   page,
 }) => {
   await openField(page);
@@ -42,6 +42,68 @@ test('shows the operator rows over a header that clips them, and a click picks o
   await row.click();
   await expect(page.getByTestId('operator-query')).toHaveText('type:task');
   await expect(page.getByTestId('opened-results')).toHaveText('0');
+});
+
+test('lists the rows above the results, and a click on a result opens it', async ({
+  page,
+}) => {
+  await openField(page);
+  const rows = page.getByRole('listbox');
+  await expect(rows).toBeVisible();
+  const result = page.getByRole('button', { name: 'First result' });
+  const rowsBox = await rows.boundingBox();
+  const resultBox = await result.boundingBox();
+  if (!rowsBox || !resultBox) throw new Error('no box');
+  expect(resultBox.y).toBeGreaterThanOrEqual(rowsBox.y + rowsBox.height);
+
+  await result.click();
+  await expect(page.getByTestId('opened-names')).toHaveText('First result');
+  await expect(rows).toBeHidden();
+  await expect(page.getByTestId('operator-query')).toHaveText('type:');
+});
+
+test('a press on a result keeps the rows until its click is over', async ({
+  page,
+}) => {
+  await openField(page);
+  const rows = page.getByRole('listbox');
+  const result = page.getByRole('button', { name: 'First result' });
+  const box = await result.boundingBox();
+  if (!box) throw new Error('no box');
+
+  await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+  await page.mouse.down();
+  await expect(result).toBeFocused();
+  await expect(rows).toBeVisible();
+  await page.mouse.up();
+  await expect(page.getByTestId('opened-names')).toHaveText('First result');
+  await expect(rows).toBeHidden();
+});
+
+test('a right-button press whose release never comes leaves the rows free to close', async ({
+  page,
+}) => {
+  const field = await openField(page);
+  const rows = page.getByRole('listbox');
+  const box = await field.boundingBox();
+  if (!box) throw new Error('no box');
+  // A native context menu swallows the release, as it does on macOS and Linux.
+  await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+  await page.mouse.down({ button: 'right' });
+  await field.evaluate((element) => (element as HTMLElement).blur());
+  await expect(rows).toBeHidden();
+});
+
+test.describe('on a touchscreen computer', () => {
+  test.use({ hasTouch: true });
+
+  test('a tap on a result opens it while the rows show', async ({ page }) => {
+    await openField(page);
+    await expect(page.getByRole('listbox')).toBeVisible();
+    await page.getByRole('button', { name: 'First result' }).tap();
+    await expect(page.getByTestId('opened-names')).toHaveText('First result');
+    await expect(page.getByRole('listbox')).toBeHidden();
+  });
 });
 
 test('ArrowDown moves through rows that are on screen, and Enter picks one', async ({
@@ -87,6 +149,36 @@ test('the arrows move the highlighted row and leave the cursor where it was', as
   await page.keyboard.press('ArrowUp');
   await expect(active).toHaveText('type:task');
   expect(await cursorOffset(field)).toBe(4);
+});
+
+test('ArrowUp with no row highlighted highlights the last row and leaves the cursor', async ({
+  page,
+}) => {
+  const field = await openField(page);
+  const rows = page.getByRole('option');
+  await expect(rows.first()).toBeVisible();
+  const last = await rows.last().textContent();
+  await expect.poll(() => cursorOffset(field)).toBe(5);
+
+  await page.keyboard.press('ArrowUp');
+  await expect(page.getByRole('option', { selected: true })).toHaveText(
+    last ?? ''
+  );
+  expect(await cursorOffset(field)).toBe(5);
+
+  // As reported: rows closed with Escape, opened again by an edit.
+  await page.keyboard.press('Escape');
+  await expect(rows).toHaveCount(0);
+  await page.keyboard.type('x');
+  await page.keyboard.press('Backspace');
+  await expect(rows.first()).toBeVisible();
+  await expect(page.getByRole('option', { selected: true })).toHaveCount(0);
+
+  await page.keyboard.press('ArrowUp');
+  await expect(page.getByRole('option', { selected: true })).toHaveText(
+    last ?? ''
+  );
+  expect(await cursorOffset(field)).toBe(5);
 });
 
 test('a word typed right after a picked value starts a new term', async ({

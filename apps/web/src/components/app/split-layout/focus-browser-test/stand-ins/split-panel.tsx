@@ -1,3 +1,5 @@
+import { DraftOriginBar } from '@app/features/suggestions/components/draft-origin-bar';
+import { openSuggestion } from '@app/features/suggestions/suggestion-actions';
 import { globalSplitManager } from '@app/signal/splitLayout';
 import { useSplitLayout } from '@components/app/split-layout/layout';
 import type {
@@ -87,6 +89,8 @@ export function SplitPanel(props: {
     `split=${props.split.id}`
   );
   const layout = useSplitLayout();
+  // Each press opens another suggestion, so For you's search changes each time.
+  let opened = 0;
   registerSplitHotkeys({
     splitHotkeyScope,
     insertSplit: () => {},
@@ -120,6 +124,20 @@ export function SplitPanel(props: {
         </Match>
         <Match when={props.split.content.id === 'grid'}>
           <Grid />
+        </Match>
+        <Match when={props.split.content.id === 'thread'}>
+          {/* A drafted reply's footer, as a thread shows it under the draft. */}
+          <DraftOriginBar
+            onOpenSuggestion={() =>
+              openSuggestion(
+                layout,
+                { id: `suggestion-${++opened}`, status: 'open' },
+                globalSplitManager(),
+                props.handle
+              )
+            }
+            onRewrite={() => {}}
+          />
         </Match>
       </Switch>
       <textarea aria-label={`${props.split.content.id} draft`} />

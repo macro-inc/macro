@@ -208,6 +208,15 @@ export const hydrateCalendarOccurrencePage: FetchCalendarOccurrencePage =
     ).user.calendarOccurrences;
 
 /**
+ * The cache changes calendar readers refresh for. Calendar pages hydrated in
+ * the background (`fetchCalendarWindow`, the streamed sync's calendar lanes)
+ * count once their window commits, which publishes a cache change; a
+ * hydration alone, such as one of Soup's backfill pages, shows calendar
+ * readers nothing new.
+ */
+export const CALENDAR_CACHE_CHANGES = { includeHydration: false } as const;
+
+/**
  * Fetches every page of one window and commits its coverage with the lowest
  * watermark any page captured, so later deltas replay what a page predates.
  */

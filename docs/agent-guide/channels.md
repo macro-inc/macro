@@ -193,7 +193,11 @@ is created, changed, renamed or deleted (or the teammate is taken off one),
 which the server pushes to everyone viewing the DM; Computer shows its screen live with Take over and Hand back (the
 screen split's own controls) and says so when the computer was deleted; Mail
 shows its address on top (while its mailbox, made when it is added, is still
-being set up: "Setting up <name>'s mailbox…", or when a setup attempt failed "Couldn't set up <name>'s mailbox" with the reason and when it is tried again) and lists its mail read-only; Access lists the passwords it holds or asks for,
+being set up: "Setting up <name>'s mailbox…", or when a setup attempt failed "Couldn't set up <name>'s mailbox" with the reason and when it is tried again) and lists its mail read-only. An opened message with an HTML body
+renders through the email renderer (`packages/email-renderer`, in a shadow
+root) with remote and inline images blocked, its quoted reply and signature
+folded behind the "Show quoted text" button; one without HTML shows its plain
+text; Access lists the passwords it holds or asks for,
 with Approve, Deny and Revoke, its account manager row (see Account manager
 requests), and the channels it is in; Costs shows this
 month's actual model usage at API prices, per day, with the part counted
@@ -509,6 +513,30 @@ button that copies the whole section; a call that failed shows its plain row,
 with no failure label or fade. Rows for a call still running
 show whatever has arrived so far.
 
+## Entity cards in messages
+
+An agent posts an item into a channel or DM as an `<m-document-card>`; a sent
+message draws it by `blockName` (`features/agent-cards/core/message-card-route.ts`),
+always as a card, whatever `enable-static-document-cards` says:
+
+| `blockName` | Card |
+| --- | --- |
+| `calendar` | The event card: day tile, title, time and place; opens the viewer's copy. |
+| `routine` | The routine card: state, schedule, next run, Pause, Run now, Open. |
+| `agent` | The agent session card (Magic Chip) with its live status and response. |
+| `pr` | The pull request row (status, title, line counts, Merge when ready); the URL is `blockParams.url` or the id. |
+| `email` | An email thread: subject, people, last message time and a two-line excerpt, with Open. Without access it says only `Email thread`. |
+| `agent-mail` | An email from the DM teammate's own mailbox, read from the email service's `GET /email/agent-mailbox/snapshots/{blockParams.snapshotId}` (the server makes the snapshot; a non-participant gets the same 404 as a missing one): `<agent>'s mailbox`, sender and recipients, time, excerpt and attachment count. `Ask <agent> to reply` puts `Reply to "<subject>": ` in the DM's composer; team owners and admins also get `Open in Mail pane`. A snapshot that is gone, malformed or not the viewer's shows only `Email from <agent>'s mailbox`; a failed read offers `Try again`. |
+
+`task` and every other block keep today's rendering (a mention while static
+document cards are off). In a composer or a document every card stays the
+document card. Posting an email card never shares the thread with the channel,
+and links in messages still unfurl only on hover. On a phone the cards are
+full width with one main action and a `More actions` sheet for the rest.
+
+To exercise them without a backend: `bunx playwright test --config
+src/features/agent-cards/browser-test/playwright.config.ts` from `apps/web`.
+
 ## Inline image actions
 
 An image attached to a channel message renders inline. So does a document
@@ -586,6 +614,33 @@ in the DM (`<m-account-manager-request>{"id":"<grant>"}</...>`).
   gives), **Withdraw** on the person's own request, **Approve** (confirmed)
   and **Decline** on the agent's, and **Revoke** (confirmed) once approved or
   active.
+
+## Agent request cards
+
+An agent that needs a credential asks in a channel or DM with an
+`agent_requested` timeline activity, rendered as a fixed-height card in the
+timeline (`[data-agent-request="<request>"]`): the agent's face and name,
+"Needs a login / card / verification code / API key for `<host>`", the agent's
+reason as a quote (never followed as instructions), and one status line. The
+live state comes from `GET /passwords/teams/{team}/credential-requests/{request}`.
+
+- Who may answer (`canAnswer` from the server): the agent's owner, or a manager
+  of a fitting vault item. Everyone else sees the card read-only: "Waiting for
+  `<who the agent asked>`".
+- Desktop: **Choose from vault**, **Add new**, **Decline** on the card. Touch:
+  **Choose from vault** plus a more button (aria-label "More ways to answer")
+  whose sheet holds **Add new** and **Decline**; the picker and the form are
+  full-screen sheets.
+- **Choose from vault** lists the viewer's vault items of the needed kind, for a
+  login or API key only those for the host (and its subdomains) until **Show
+  other sites**. Picking answers with the item id: shared at once if the viewer
+  manages the item, else "Sent to the item's reviewers for approval". A 403
+  shows a toast and keeps the card.
+- **Add new** opens the vault's item form prefilled with the kind and site,
+  saves through the vault's create route, then answers with the new item.
+- Outcomes: "Shared `<item>` · by `<who>` · `<when>`", "Declined by `<who>`",
+  and after the expiry (24 hours) "Expired · ask again". No value ever appears
+  on the card, and card fields have no copy control.
 
 ## Message composer
 
@@ -1374,7 +1429,10 @@ back to Messages; changing unread notifications does not restart navigation.
 With the keyboard on the conversation (the message list, after Esc leaves the
 composer), Tab, Shift+Tab and the number keys move along those tabs; in the
 composer Tab stays the composer's, and in a split beside a list (Home, New
-Home) the list's own tabs keep its keys.
+Home) the list's own tabs keep its keys. In the Calls tab, Enter on a focused
+button beside the call rows (the channel's actions menu, **Ask Macro**,
+**Invite**, **Call**) or on **Load more** does what a click does instead of
+opening the highlighted call (the list controller's `element` option).
 
 On desktop, switching conversations selects and mounts the cached conversation
 immediately. Messages load alongside the notification refresh. Explicit message

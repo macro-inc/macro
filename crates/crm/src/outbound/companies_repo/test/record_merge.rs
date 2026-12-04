@@ -40,7 +40,7 @@ use crate::domain::record_merge::{
     service::{RecordMergeRepository, SharingOwner},
 };
 use crate::domain::service::CrmServiceImpl;
-use crate::domain::stages::{StageDefinitionStore, StageReplacePlan, TeamStage, TeamStageSet};
+use crate::domain::stages::{DefaultStageStore, TeamStage};
 use crate::outbound::{
     companies_repo::CompaniesRepositoryImpl, no_op_resolver::NoOpCompanyMetadataResolver,
     pipelines::PgPipelineRepo, record_merge::PgRecordMergeRepository,
@@ -61,41 +61,15 @@ type Workflows = PipelineWorkflowServiceImpl<
 
 struct Stages;
 
-impl StageDefinitionStore for Stages {
-    async fn get_team_stage_set(
+impl DefaultStageStore for Stages {
+    async fn default_stages(
         &self,
         _: &CrmTeamReceipt<MemberTeamRole>,
-    ) -> Result<Option<TeamStageSet>, CrmError> {
-        Ok(Some(TeamStageSet {
-            definition_id: Uuid::nil(),
-            stages: vec![TeamStage {
-                id: Uuid::nil(),
-                label: "Lead".into(),
-                display_order: 0,
-            }],
-        }))
-    }
-    async fn create_team_stage_set(
-        &self,
-        _: &CrmTeamReceipt<MemberTeamRole>,
-        _: &[String],
-    ) -> Result<TeamStageSet, CrmError> {
-        unreachable!()
-    }
-    async fn replace_stages(
-        &self,
-        _: &CrmTeamReceipt<MemberTeamRole>,
-        _: Uuid,
-        _: StageReplacePlan,
-    ) -> Result<TeamStageSet, CrmError> {
-        unreachable!()
-    }
-    async fn delete_team_stage_set(
-        &self,
-        _: &CrmTeamReceipt<MemberTeamRole>,
-        _: Uuid,
-    ) -> Result<(), CrmError> {
-        unreachable!()
+    ) -> Result<Option<Vec<TeamStage>>, CrmError> {
+        Ok(Some(vec![TeamStage {
+            id: Uuid::nil(),
+            label: "Lead".into(),
+        }]))
     }
 }
 
@@ -2270,6 +2244,32 @@ async fn a_contact_that_stays_without_an_address_takes_the_oldest_it_gains(pool:
 }
 
 #[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+async fn companies_named_alike_are_named_with_their_domain_in_the_review(pool: PgPool) {
+    let world = World::new(pool.clone()).await;
+    let stays = world.company("Harbor", true, &["harbor.example.com"]).await;
+    let namesake = world
+        .company("Harbor", true, &["harbor-old.example.com"])
+        .await;
+    let preview = world
+        .merges
+        .preview(&world.scope(), &targets(stays, &[namesake]), &[])
+        .await
+        .unwrap();
+    assert_eq!(
+        preview.survivor.label.as_deref(),
+        Some("Harbor (harbor.example.com)")
+    );
+    assert_eq!(
+        preview
+            .sources
+            .iter()
+            .map(|source| (source.id, source.label.as_deref()))
+            .collect::<Vec<_>>(),
+        vec![(namesake, Some("Harbor (harbor-old.example.com)"))]
+    );
+}
+
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
 async fn a_person_kept_without_linkedin_takes_a_merged_persons_and_the_review_shows_the_other(
     pool: PgPool,
 ) {
@@ -2341,7 +2341,7 @@ async fn a_person_kept_without_linkedin_takes_a_merged_persons_and_the_review_sh
 }
 
 #[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
-async fn a_merged_person_named_like_the_one_kept_is_named_with_their_address(pool: PgPool) {
+async fn people_named_alike_are_named_with_their_address_in_the_review_and_activity(pool: PgPool) {
     let world = World::new(pool.clone()).await;
     let stays = world
         .contact(None, Some("Robin Okafor"), &["robin@harbor.example.com"], 1)
@@ -2357,6 +2357,35 @@ async fn a_merged_person_named_like_the_one_kept_is_named_with_their_address(poo
     let other = world
         .contact(None, Some("Rob O."), &["rob@home.example.com"], 1)
         .await;
+    let preview = world
+        .merges
+        .preview(
+            &world.scope(),
+            &contact_targets(stays, &[namesake, other]),
+            &[],
+        )
+        .await
+        .unwrap();
+    assert_eq!(
+        preview.survivor.label.as_deref(),
+        Some("Robin Okafor (robin@harbor.example.com)"),
+        "the review names the Robin Okafor kept by address too"
+    );
+    let mut labels: Vec<(Uuid, Option<String>)> = preview
+        .sources
+        .iter()
+        .map(|source| (source.id, source.label.clone()))
+        .collect();
+    labels.sort();
+    let mut expected_labels = vec![
+        (
+            namesake,
+            Some("Robin Okafor (r.okafor@mail.example.com)".to_owned()),
+        ),
+        (other, None),
+    ];
+    expected_labels.sort();
+    assert_eq!(labels, expected_labels, "a name of its own needs no label");
     world
         .merge(
             &contact_targets(stays, &[namesake, other]),

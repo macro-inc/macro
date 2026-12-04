@@ -19,7 +19,11 @@ import {
   SettingsRow,
   SettingsSection,
 } from '../../../settings/primitives';
-import { restoreMessage, trashDate } from '../../components/mailbox-removal';
+import {
+  restoreMessage,
+  trashDate,
+  trashTime,
+} from '../../components/mailbox-removal';
 import type { CrmQuery } from '../../context/crm-sources';
 import {
   type RemovalRefusal,
@@ -188,6 +192,15 @@ export function SharedMailboxesSection(props: {
   );
 }
 
+/** What a removal's buttons act on, which two removals of one mailbox differ in. */
+function removalLabel(removal: TrashRemoval) {
+  return {
+    records: removalRecords(removal.companies, removal.contacts),
+    mailbox: removal.mailbox,
+    removed: trashTime(removal.removedAt),
+  };
+}
+
 function removalSummary(removal: TrashRemoval, removedBy: string) {
   return t('crm.trashSummary', {
     records: removalRecords(removal.companies, removal.contacts),
@@ -234,9 +247,10 @@ export function TrashSection(props: {
                   <Button
                     variant="ghost"
                     size="sm"
-                    aria-label={t('crm.trashViewLabel', {
-                      mailbox: removal().mailbox,
-                    })}
+                    aria-label={t(
+                      'crm.trashViewLabel',
+                      removalLabel(removal())
+                    )}
                     onClick={() => props.onView(removal().id)}
                   >
                     {t('crm.trashView')}
@@ -245,9 +259,10 @@ export function TrashSection(props: {
                     variant="secondary"
                     size="sm"
                     disabled={!!props.restore.busy()}
-                    aria-label={t('crm.trashRestoreAllLabel', {
-                      mailbox: removal().mailbox,
-                    })}
+                    aria-label={t(
+                      'crm.trashRestoreAllLabel',
+                      removalLabel(removal())
+                    )}
                     onClick={() =>
                       fireAndForget(
                         props.restore.restore({ removalId: removal().id }),

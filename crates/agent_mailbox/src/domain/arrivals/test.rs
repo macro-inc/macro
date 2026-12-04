@@ -235,6 +235,7 @@ fn inbound(id: &str, from: &str) -> MailMessage {
         cc: vec![],
         subject: "Hello".to_owned(),
         text_body: Some("Hi Ada".to_owned()),
+        html_body: None,
         created_at: Some("2026-12-01T10:00:00Z".parse().unwrap()),
         injection_risk: InjectionRisk::None,
         headers: BTreeMap::new(),

@@ -2708,9 +2708,19 @@ export type TeamAgentMail = {
      */
     from: string;
     /**
+     * HTML body, sanitized, when the provider has one. Untrusted HTML:
+     * render it only through the email renderer with remote images blocked.
+     */
+    htmlBody?: string | null;
+    /**
      * The provider's id.
      */
     id: string;
+    /**
+     * [`Self::html_body`] without the quoted thread, so the renderer can
+     * fold it. Untrusted HTML, like `html_body`.
+     */
+    replylessHtmlBody?: string | null;
     /**
      * Subject line.
      */
@@ -3106,6 +3116,11 @@ export type UpdateTeamAgent = {
      */
     name?: string | null;
     portrait?: null | AgentPortrait;
+    /**
+     * The call voice, `aura-2-<name>-<language>`, checked as at invite; the
+     * agent's next call speaks with it.
+     */
+    voice?: string | null;
 };
 
 /**
@@ -5763,6 +5778,33 @@ export type CreateTeamAgentResponses = {
 };
 
 export type CreateTeamAgentResponse = CreateTeamAgentResponses[keyof CreateTeamAgentResponses];
+
+export type UpdateOwnTeamAgentData = {
+    body: UpdateTeamAgent;
+    path?: never;
+    query?: never;
+    url: '/team_agents/me';
+};
+
+export type UpdateOwnTeamAgentErrors = {
+    400: ErrorResponse;
+    401: ErrorResponse;
+    403: ErrorResponse;
+    404: ErrorResponse;
+    500: ErrorResponse;
+    /**
+     * Saved for Macro, but the agent's repository did not take it; saving again finishes
+     */
+    502: ErrorResponse;
+};
+
+export type UpdateOwnTeamAgentError = UpdateOwnTeamAgentErrors[keyof UpdateOwnTeamAgentErrors];
+
+export type UpdateOwnTeamAgentResponses = {
+    200: TeamAgent;
+};
+
+export type UpdateOwnTeamAgentResponse = UpdateOwnTeamAgentResponses[keyof UpdateOwnTeamAgentResponses];
 
 export type ReportTeamAgentOnlineData = {
     body?: never;

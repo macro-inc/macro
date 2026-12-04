@@ -44,6 +44,8 @@ const rig = async ({
   readonly budgetUsd?: number;
 } = {}) => {
   const toolSpans: { tool: string; outcome: string }[] = [];
+  const jobCalls: (readonly string[])[] = [];
+  const handedOff: { readonly id: string; readonly label: string }[] = [];
   const runtime = await emptyRuntime();
   const faux = fauxProvider({
     provider: 'anthropic',
@@ -120,11 +122,19 @@ const rig = async ({
       environment: async () => ({ PATH: process.env.PATH ?? '' }),
       guards,
       work: {
-        start: async () => {
-          throw new Error('nothing is handed off here');
-        },
+        start: async () => ({ id: 'job-1', ack: 'none' }),
         inFlight: async () =>
           'c47d16a3 running: draw the frog (started 2 minutes ago)',
+      },
+      jobs: {
+        steer: async (taskId, text) => {
+          jobCalls.push(['steer', taskId, text]);
+          return true;
+        },
+        cancel: async (taskId, who) => {
+          jobCalls.push(['cancel', taskId, who]);
+          return 'cancelled';
+        },
       },
       toolSpan: (tool) => {
         const span = { tool, outcome: '' };
@@ -147,6 +157,8 @@ const rig = async ({
         events.push({ type, ...(data === undefined ? {} : { data }) });
       },
       onHangUp: () => hungUp.push(callId),
+      onHandOff: (job) => handedOff.push(job),
+      speakerName: () => 'Wolf',
       ...(budgetUsd === undefined ? {} : { budgetUsd }),
     }
   );
@@ -154,6 +166,8 @@ const rig = async ({
     brain,
     faux,
     toolSpans,
+    jobCalls,
+    handedOff,
     events,
     posted,
     hungUp,
@@ -264,6 +278,44 @@ test('asked how a job is going, the brain reads its jobs, and every tool it runs
 
   expect(seen).toContain('c47d16a3 running: draw the frog');
   expect(toolSpans).toEqual([{ tool: 'job_status', outcome: 'ok' }]);
+});
+
+test('work asked for on a call starts now and is watched by the call; the people there can steer it and stop it', async () => {
+  const { brain, faux, jobCalls, handedOff } = await rig();
+  faux.setResponses([
+    fauxAssistantMessage('ready'),
+    fauxAssistantMessage(
+      fauxToolCall('hand_off', {
+        title: 'Draw the frog in Excalidraw',
+        task: 'Wolf asked: draw the frog from scratch.',
+      }),
+      { stopReason: 'toolUse' }
+    ),
+    fauxAssistantMessage("On it, I'll tell you as it goes."),
+    fauxAssistantMessage(
+      fauxToolCall('steer_job', { text: 'Wolf: make it green.' }),
+      { stopReason: 'toolUse' }
+    ),
+    fauxAssistantMessage('Passed on.'),
+    fauxAssistantMessage(fauxToolCall('stop_job', {}), {
+      stopReason: 'toolUse',
+    }),
+    fauxAssistantMessage('Stopped it.'),
+  ]);
+
+  await brain.start();
+  await collect(brain.ask(1, 'Wolf [u1] says to you: draw the frog'));
+  await collect(brain.ask(2, 'Wolf [u1] says to you: make it green'));
+  await collect(brain.ask(3, 'Wolf [u1] says to you: actually stop'));
+  await brain.close();
+
+  expect(handedOff).toEqual([
+    { id: 'job-1', label: 'Draw the frog in Excalidraw' },
+  ]);
+  expect(jobCalls).toEqual([
+    ['steer', 'job-1', 'Wolf: make it green.'],
+    ['cancel', 'job-1', 'Wolf'],
+  ]);
 });
 
 test('the guards hold a call as they hold a wake: a refused command never runs, and the brain hears why', async () => {

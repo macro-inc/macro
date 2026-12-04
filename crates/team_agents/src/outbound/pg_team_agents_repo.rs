@@ -11,7 +11,7 @@ use crate::domain::admission::AgentAccountFacts;
 use crate::domain::browser_network::ProxyCountry;
 use crate::domain::models::{
     CreatedAccount, NewAgentAccount, PersonaSeed, TeamAgentManager, TeamAgentProfileChange,
-    TeamAgentRecord,
+    TeamAgentRecord, VoiceModel,
 };
 use crate::domain::ports::{AgentAccounts, TeamAgentManagers, TeamAgentRepository};
 use crate::outbound::pg_browser_proxies::POOL_LOCK;
@@ -288,7 +288,8 @@ impl TeamAgentRepository for PgTeamAgentsRepo {
                 || jsonb_strip_nulls(jsonb_build_object(
                     'name', $3::text,
                     'job_description', $4::text,
-                    'portrait', $6::jsonb
+                    'portrait', $6::jsonb,
+                    'voice', $7::text
                 ))
             WHERE user_id = $1 AND team_id = $2
             RETURNING user_id
@@ -299,6 +300,7 @@ impl TeamAgentRepository for PgTeamAgentsRepo {
             change.job_description.as_deref(),
             change.picture.is_some(),
             portrait as _,
+            change.voice.as_ref().map(VoiceModel::as_str),
         )
         .fetch_optional(&mut *transaction)
         .await?;

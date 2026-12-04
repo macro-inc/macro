@@ -47,6 +47,9 @@ export interface EmailMessageViewProps {
   isSelected: boolean;
   allowHover: boolean;
   isExpanded: boolean;
+  /** Seen above a reply the reader sent from here: the send's fold takes
+   *  effect at once, so the reply appears where it stays. */
+  aboveSentReply?: boolean;
   onExpand?: () => void;
   onExpandedChange?: (expanded: boolean) => void;
   onSelect?: () => void;
@@ -176,6 +179,7 @@ export function EmailMessageView(props: EmailMessageViewProps) {
       isSelected={props.isSelected}
       allowHover={props.allowHover}
       isTouch={props.isTouch}
+      aboveSentReply={props.aboveSentReply}
       onActivate={isBodyExpanded() ? undefined : props.onExpand}
       onSelect={props.onSelect}
       onHover={props.onHover}
