@@ -1,5 +1,5 @@
 ---
-pr: 0
+pr: 13690
 title: "fix(email): bring a trashed email back once on Undo before the cache holds it"
 date: 2026-12-04
 area: "email"
@@ -21,7 +21,7 @@ source: written
 
 # fix(email): bring a trashed email back once on Undo before the cache holds it
 
-[#0](https://github.com/macro-inc/macro/pull/0), merged YYYY-MM-DD.
+[#13690](https://github.com/macro-inc/macro/pull/13690), merged YYYY-MM-DD.
 
 ## Symptom
 
