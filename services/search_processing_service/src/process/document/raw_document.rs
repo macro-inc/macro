@@ -485,7 +485,8 @@ pub async fn update_search_with_raw_document(
                     .enumerate()
                     .map(|(i, page_content)| UpsertDocumentArgs {
                         document_id: search_extractor_message.document_id.clone(),
-                        node_id: i.to_string(), // page number
+                        // A page; a Word hit's node id reads the same.
+                        node_id: DocxNodeId::Page(i).to_string(),
                         raw_content: None,
                         document_name: document_name.clone(),
                         content: page_content.clone(),
