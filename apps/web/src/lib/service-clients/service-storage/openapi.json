@@ -1929,7 +1929,7 @@
     "/artifacts/{document_id}/preview": {
       "get": {
         "tags": ["artifacts"],
-        "summary": "The picture of the artifact's page, for someone who gets its own view.\n404 until a render has stored one; asks for a new render when the last\nis a day old.",
+        "summary": "The picture of the artifact's page, for someone who gets its own view and\nreads its own database through it.\n404 until a render has stored one; asks for a new render when the last\nis a day old.",
         "operationId": "get_artifact_preview",
         "parameters": [
           {
@@ -1969,7 +1969,7 @@
             }
           },
           "403": {
-            "description": "Only the artifact's link lets the caller in",
+            "description": "Only the artifact's link lets the caller in, or it keeps a database they don't read through it",
             "content": {
               "application/json": {
                 "schema": {

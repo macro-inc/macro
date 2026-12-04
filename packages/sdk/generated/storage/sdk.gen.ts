@@ -397,7 +397,8 @@ export class Sdk extends HeyApiClient {
     }
 
     /**
-     * The picture of the artifact's page, for someone who gets its own view.
+     * The picture of the artifact's page, for someone who gets its own view and
+     * reads its own database through it.
      * 404 until a render has stored one; asks for a new render when the last
      * is a day old.
      */

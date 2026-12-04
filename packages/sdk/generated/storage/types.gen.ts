@@ -28103,7 +28103,7 @@ export type GetArtifactPreviewData = {
 export type GetArtifactPreviewErrors = {
     401: ErrorResponse;
     /**
-     * Only the artifact's link lets the caller in
+     * Only the artifact's link lets the caller in, or it keeps a database they don't read through it
      */
     403: ErrorResponse;
     /**
