@@ -5,13 +5,12 @@
 use std::collections::{HashMap, HashSet};
 
 use entity_access::domain::models::MemberTeamRole;
-use serde::{Deserialize, Serialize};
 use system_properties::StageOption;
 use uuid::Uuid;
 
 use crate::domain::{
     auth::CrmTeamReceipt,
-    model::{CrmError, CrmTeamSettings, CrmTeamSettingsPatch},
+    model::{CrmError, CrmTeamSettings, CrmTeamSettingsPatch, TeamStage},
 };
 
 #[cfg(test)]
@@ -38,15 +37,6 @@ const MACRO_STAGES: [StageOption; 7] = [
     StageOption::Customer,
     StageOption::Churned,
 ];
-
-/// One default stage.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-pub struct TeamStage {
-    /// Stable id, kept through renames and moves.
-    pub id: Uuid,
-    /// Display label.
-    pub label: String,
-}
 
 /// A team's default stages, in pipeline order.
 #[derive(Debug, Clone, PartialEq, Eq)]

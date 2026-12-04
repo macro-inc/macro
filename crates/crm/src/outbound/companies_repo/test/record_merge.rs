@@ -40,7 +40,8 @@ use crate::domain::record_merge::{
     service::{RecordMergeRepository, SharingOwner},
 };
 use crate::domain::service::CrmServiceImpl;
-use crate::domain::stages::{DefaultStageStore, TeamStage};
+use crate::domain::model::TeamStage;
+use crate::domain::stages::DefaultStageStore;
 use crate::outbound::{
     companies_repo::CompaniesRepositoryImpl, no_op_resolver::NoOpCompanyMetadataResolver,
     pipelines::PgPipelineRepo, record_merge::PgRecordMergeRepository,
