@@ -32,6 +32,7 @@ const state = vi.hoisted(() => ({
   splitScope: '',
   closeThread: vi.fn(),
   previous: null as SplitContent | null,
+  openedFromList: undefined as { id: string } | undefined,
   goBack: vi.fn(),
   loadFailed: false,
   cancel: vi.fn(() => false),
@@ -52,6 +53,7 @@ vi.mock('../email-view-context', () => ({
     selectedThread: () => undefined,
     threadFocusRequest: () => undefined,
     requestThreadFocus: () => {},
+    openedFromList: () => state.openedFromList,
   }),
 }));
 vi.mock('../reader-pane', () => ({ useEmailReaderPane: () => undefined }));
@@ -150,6 +152,7 @@ vi.mock('../views/email-detail', () => ({
 beforeEach(() => {
   state.closeThread.mockReset();
   state.previous = null;
+  state.openedFromList = undefined;
   state.goBack.mockReset();
   state.cancel.mockReset().mockReturnValue(false);
   state.returnToRow.mockReset();
@@ -258,6 +261,19 @@ it("walks Mail's list from a thread reached from Mail", async () => {
   expect(state.afterReminderSaved).toHaveBeenCalledOnce();
   state.onTrashUndone?.([{ id: 'thread-1' }], Promise.resolve());
   expect(state.returnToRow).toHaveBeenCalledOnce();
+});
+
+it("keeps a thread Mail's list opened in its list after the pane's cursor replaced Mail's entry", () => {
+  state.previous = { type: 'component', id: 'home' };
+  state.openedFromList = { id: 'thread-1' };
+  renderThread(false);
+  const detail = state.detail!;
+  expect(detail.listNavigation).toBeDefined();
+  expect(detail.host.listNavigation).toBe(detail.listNavigation);
+  detail.onTrashed();
+  detail.onClose();
+  expect(state.closeThread).toHaveBeenCalledTimes(2);
+  expect(state.goBack).not.toHaveBeenCalled();
 });
 
 it('leaves a thread opened from Search back to Search on a phone', () => {

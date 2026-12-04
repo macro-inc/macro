@@ -18,7 +18,7 @@ import { buildMentionMarkdownString } from '@macro-inc/lexical-core';
 import { useInboxEmail } from '@queries/email/inbox-email';
 import { useEmailLinksQuery } from '@queries/email/link';
 import { queryReadyGate } from '@queries/gate';
-import type { Accessor, JSX } from 'solid-js';
+import { type Accessor, type JSX, mergeProps } from 'solid-js';
 import { QueuedSendStatus } from '../email-compose/queued-send-status';
 import { EmailSidePanelSections } from './component/sidepanel/EmailSidePanelSections';
 
@@ -94,15 +94,16 @@ export function EmailThreadHostView(props: EmailThreadHostViewProps) {
     createEvent,
     canCreateEvent,
   };
-  const host: EmailThreadHost = {
-    ...props.host,
-    registerKeyboard: (handlers) =>
+  const host: EmailThreadHost = mergeProps(props.host, {
+    registerKeyboard: (
+      handlers: Parameters<NonNullable<EmailThreadHost['registerKeyboard']>>[0]
+    ) =>
       props.host.registerKeyboard?.({
         ...handlers,
         createEvent,
         canCreateEvent,
       }),
-  };
+  });
 
   return (
     <EmailThread
