@@ -1157,8 +1157,9 @@ html[data-touch-device="true"] .calendar-view-content {
 	display: flex;
 }
 
-/* A day too narrow for "+NN more" and the flag (a phone's week) shows "+N"
-   beside the flag; screen readers still read "+N more". */
+/* A day too narrow for "+NN more" and the flag (a phone's week, a narrow
+   month) shows "+N" beside the flag; screen readers still read "+N more".
+   8em is Month's link, the widest, at two digits. */
 .calendar-view .fc .fc-daygrid-day-bottom {
 	container-type: inline-size;
 }
@@ -1167,7 +1168,7 @@ html[data-touch-device="true"] .calendar-view-content {
 	display: none;
 }
 
-@container (width < 7em) {
+@container (width < 8em) {
 	.calendar-view
 		.fc
 		.fc-daygrid-day:has(

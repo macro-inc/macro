@@ -36,6 +36,19 @@ const trip = (name: string) =>
     endsAt: '2030-01-03T01:00:00Z',
   });
 
+// Twelve half-hour meetings on Friday, enough to fold a two-digit count into
+// the month's "+N more".
+const meetings = () =>
+  Array.from({ length: 12 }, (_, index) => {
+    const hour = String(13 + (index % 8)).padStart(2, '0');
+    return organizedEvent({
+      id: `event-meeting-${index}`,
+      title: `Meeting ${index}`,
+      startsAt: `2030-01-04T${hour}:00:00Z`,
+      endsAt: `2030-01-04T${hour}:30:00Z`,
+    });
+  });
+
 async function openGrid(
   page: Page,
   view: 'week' | 'month',
@@ -214,6 +227,32 @@ test.describe('task due flags on the calendar grid', () => {
     const tuesday = allDayCell(page, '2030-01-01');
     await expect(tuesday.locator('.calendar-more-text')).toBeVisible();
     await expect(tuesday.locator('.calendar-more-short-text')).toBeHidden();
+  });
+
+  // Class web-cal-grid-rendering: when this fails, a narrow month's "+N
+  // more", whose text is larger than the week's, runs into the next day with
+  // its flag.
+  test('a narrow month keeps "+N more" and its flag inside the day', async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 575, height: 420 });
+    await openGrid(page, 'month', {
+      surface: 'page',
+      tasks: true,
+      events: meetings(),
+    });
+
+    const friday = page.locator('.fc-daygrid-day[data-date="2030-01-04"]');
+    await expect(friday.locator('.calendar-more-text')).toHaveText(
+      /^\+\d\d more$/
+    );
+    const flag = friday.getByRole('img', hiddenDue);
+    await expect(flag).toBeVisible();
+    const day = await edges(friday);
+    const link = await edges(friday.locator('.fc-daygrid-more-link'));
+    const shown = await edges(flag);
+    expect(link.right).toBeLessThanOrEqual(day.right);
+    expect(shown.right).toBeLessThanOrEqual(link.right);
   });
 
   // Class web-cal-grid-rendering: when this fails, "+N more" hides an
