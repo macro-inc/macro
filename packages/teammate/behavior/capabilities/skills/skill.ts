@@ -198,6 +198,7 @@ export const granted = (kit: Kit, needs: Needs): Kit => {
     },
     mailbox: {
       address: guard(read, 'mailbox read', kit.mailbox.address),
+      expect: guard(read, 'mailbox read', kit.mailbox.expect),
       code: guard(read, 'mailbox read', kit.mailbox.code),
       link: guard(read, 'mailbox read', kit.mailbox.link),
     },

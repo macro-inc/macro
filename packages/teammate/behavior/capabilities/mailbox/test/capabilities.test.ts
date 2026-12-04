@@ -76,6 +76,7 @@ const rig = ({ capped = false }: { readonly capped?: boolean } = {}) => {
       cancelled.push(queuedId);
       return 'cancelled';
     },
+    expect: async () => {},
   };
   const receipts = {
     record: async (receipt: unknown) => {
