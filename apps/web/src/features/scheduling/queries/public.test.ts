@@ -1,3 +1,4 @@
+import { interfaceLanguage } from '@app/lib/i18n';
 import type { ResultError } from '@core/util/result';
 import type { BaseFetchErrorCode } from '@core/util/safeFetch';
 import { schedulingClient } from '@service-email/scheduling';
@@ -68,6 +69,7 @@ it('resends an unreadable answer by itself but unlocks rejected requests', async
     await vi.advanceTimersByTimeAsync(1000);
     await submitted;
     expect(book.mock.calls[1]).toEqual(book.mock.calls[0]);
+    expect(book.mock.calls[0]?.[3]).toBe(interfaceLanguage());
     expect(flow.receipt()).toEqual(receipt);
     expect(flow.finishing()).toBe(false);
     for (const status of [413, 422, 429]) {
