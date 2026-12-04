@@ -1,0 +1,59 @@
+---
+source: crates/agent_language/tests/productions/expressions.rs
+expression: "reject_bodies(&[\"delete xs[0];\", \"void a;\", \"n = <number>a;\", \"yield a;\",\n\"n = ~a;\", \"n++ ++;\", \"++n++;\",])"
+---
+=== delete xs[0];
+error[E-DELETE] 7:1
+    delete xs[0];
+    ^^^^^^
+found: the `delete` operator
+why:   it is not part of this language
+write: build a new object without the key
+
+=== void a;
+error[E-VOID] 7:1
+    void a;
+    ^^^^
+found: the `void` operator
+why:   it is not part of this language
+write: `await` the call, or write `undefined`
+
+=== n = <number>a;
+error[E-TYPEARGS] 7:5
+    n = <number>a;
+        ^
+found: `<…>` before an expression (a type assertion or a generic arrow function)
+why:   it is not part of this language
+write: drop `<…>`; write `value as T` for an assertion
+
+=== yield a;
+error[E-GENERATOR] 7:1
+    yield a;
+    ^^^^^
+found: `yield`
+why:   it is not part of this language
+write: a loop
+
+=== n = ~a;
+error[E-BITWISE] 7:5
+    n = ~a;
+        ^
+found: the bitwise operator `~`
+why:   it is not part of this language
+write: `Math` functions
+
+=== n++ ++;
+error[E-SYNTAX] 7:5
+    n++ ++;
+        ^^
+found: `++` where the statement should end
+why:   a statement ends with `;`
+write: end the statement with `;`, or fix the expression before it
+
+=== ++n++;
+error[E-ASSIGN] 7:3
+    ++n++;
+      ^^^
+found: `++` on something that is not a name or member
+why:   only a `let` name or a member of plain data is assigned
+write: assign to a `let` name, or build a new value

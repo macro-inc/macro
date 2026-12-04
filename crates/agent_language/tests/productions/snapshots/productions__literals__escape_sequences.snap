@@ -1,0 +1,67 @@
+---
+source: crates/agent_language/tests/productions/literals.rs
+expression: "reject_bodies(&[\"const t = '\\\\01';\", \"const t = '\\\\1';\", \"const t = '\\\\8';\",\n\"const t = '\\\\x4';\", \"const t = '\\\\u004';\", \"const t = '\\\\u{110000}';\",\n\"const t = '\\\\u{}';\", \"const t = `\\\\1`;\",])"
+---
+=== const t = '\01';
+error[E-ESCAPE] 7:12
+    const t = '\01';
+               ^^
+found: `\0`, a legacy octal escape
+why:   strict code has no octal escapes
+write: write `\x07` or `\u0007` for a character code, or `\0` alone for NUL
+
+=== const t = '\1';
+error[E-ESCAPE] 7:12
+    const t = '\1';
+               ^^
+found: `\1`, a legacy octal escape
+why:   strict code has no octal escapes
+write: write `\x07` or `\u0007` for a character code, or `\0` alone for NUL
+
+=== const t = '\8';
+error[E-ESCAPE] 7:12
+    const t = '\8';
+               ^^
+found: `\8`, a legacy octal escape
+why:   strict code has no octal escapes
+write: write `\x07` or `\u0007` for a character code, or `\0` alone for NUL
+
+=== const t = '\x4';
+error[E-ESCAPE] 7:12
+    const t = '\x4';
+               ^^
+found: `\x` without two hex digits
+why:   this is not a valid escape sequence
+write: write `\xHH`, `\uHHHH` or `\u{H…}` with hex digits, or `\\` for a backslash
+
+=== const t = '\u004';
+error[E-ESCAPE] 7:12
+    const t = '\u004';
+               ^^
+found: `\u` without four hex digits
+why:   this is not a valid escape sequence
+write: write `\xHH`, `\uHHHH` or `\u{H…}` with hex digits, or `\\` for a backslash
+
+=== const t = '\u{110000}';
+error[E-ESCAPE] 7:12
+    const t = '\u{110000}';
+               ^^
+found: `\u{…}` that is not a code point up to 10FFFF
+why:   this is not a valid escape sequence
+write: write `\xHH`, `\uHHHH` or `\u{H…}` with hex digits, or `\\` for a backslash
+
+=== const t = '\u{}';
+error[E-ESCAPE] 7:12
+    const t = '\u{}';
+               ^^
+found: `\u{…}` that is not a code point up to 10FFFF
+why:   this is not a valid escape sequence
+write: write `\xHH`, `\uHHHH` or `\u{H…}` with hex digits, or `\\` for a backslash
+
+=== const t = `\1`;
+error[E-ESCAPE] 7:12
+    const t = `\1`;
+               ^^
+found: `\1` in a template
+why:   strict code has no octal escapes
+write: write `\x07` or `\u0007` for a character code, or `\0` alone for NUL

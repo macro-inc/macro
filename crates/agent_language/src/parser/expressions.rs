@@ -915,8 +915,21 @@ impl<'a> Parser<'a> {
         Ok(())
     }
 
-    /// The `IdentifierName` after `.` or `?.` (G7 checked).
+    /// The `IdentifierName` after `.` or `?.`, on the same line (G2-like) and
+    /// not a G7 name.
     fn member_name(&self, i: &'a str) -> PResult<'a, Ident> {
+        let at = self.offset(i);
+        if self.newline_before(at) && self.peek_word(i).is_some() {
+            let dot = self.previous_end(at).saturating_sub(1);
+            return self.refuse(
+                ErrorCode::LineBreak,
+                dot,
+                at,
+                "a line break between `.` and the property name",
+                "a property name stays on the line of its `.` (put a line break before the `.` instead)",
+                Some("write `macro\n  .tasks` rather than `macro.\n  tasks`".to_string()),
+            );
+        }
         if i.starts_with('#') {
             let at = self.offset(i);
             return self.removed(

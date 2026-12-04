@@ -1,0 +1,67 @@
+---
+source: crates/agent_language/tests/productions/program.rs
+expression: "reject_programs(&[\"export function main({ macro }: CodeContext) {}\\n\",\n\"export default async function main({ macro }: CodeContext) {}\\n\",\n\"export const main = async ({ macro }: CodeContext) => {};\\n\",\n\"export { main };\\nasync function main({ macro }: CodeContext) {}\\n\",\n\"export async function* main({ macro }: CodeContext) {}\\n\",\n\"export async\\nfunction main({ macro }: CodeContext) {}\\n\",\n\"export async function main({ macro }: CodeContext) {}\\nexport async function other({ macro }: CodeContext) {}\\n\",\n\"export async function run({ macro }: CodeContext) {}\\n\",])"
+---
+=== export function main({ macro }: CodeContext) {}
+error[E-EXPORT] 1:1
+    export function main({ macro }: CodeContext) {}
+    ^^^^^^^^^^^^^^^
+found: `export` followed by `function`
+why:   the host imports exactly `main`, declared as `export async function main`
+write: export async function main({ macro }: CodeContext) { … }, and declare helpers without `export`
+
+=== export default async function main({ macro }: CodeContext) {}
+error[E-EXPORT] 1:1
+    export default async function main({ macro }: CodeContext) {}
+    ^^^^^^^^^^^^^^
+found: `export` followed by `default`
+why:   the host imports exactly `main`, declared as `export async function main`
+write: export async function main({ macro }: CodeContext) { … }, and declare helpers without `export`
+
+=== export const main = async ({ macro }: CodeContext) => {};
+error[E-EXPORT] 1:1
+    export const main = async ({ macro }: CodeContext) => {};
+    ^^^^^^^^^^^^
+found: `export` followed by `const`
+why:   the host imports exactly `main`, declared as `export async function main`
+write: export async function main({ macro }: CodeContext) { … }, and declare helpers without `export`
+
+=== export { main };⏎async function main({ macro }: CodeContext) {}
+error[E-EXPORT] 1:1
+    export { main };
+    ^^^^^^^^
+found: `export` followed by `{`
+why:   the host imports exactly `main`, declared as `export async function main`
+write: export async function main({ macro }: CodeContext) { … }, and declare helpers without `export`
+
+=== export async function* main({ macro }: CodeContext) {}
+error[E-GENERATOR] 1:8
+    export async function* main({ macro }: CodeContext) {}
+           ^^^^^^^^^^^^^^^
+found: a generator function `function*`
+why:   it is not part of this language
+write: a loop
+
+=== export async⏎function main({ macro }: CodeContext) {}
+error[E-EXPORT] 1:1
+    export async
+    ^^^^^^^^^^^^
+found: `export` followed by `async`
+why:   the host imports exactly `main`, declared as `export async function main`
+write: export async function main({ macro }: CodeContext) { … }, and declare helpers without `export`
+
+=== export async function main({ macro }: CodeContext) {}⏎export async function other({ macro }: CodeContext) {}
+error[E-CONTEXT] 2:23
+    export async function other({ macro }: CodeContext) {}
+                          ^^^^^
+found: a second exported function `other`
+why:   the host imports exactly one function, `main`
+write: declare helpers without `export`
+
+=== export async function run({ macro }: CodeContext) {}
+error[E-CONTEXT] 1:23
+    export async function run({ macro }: CodeContext) {}
+                          ^^^
+found: `export async function run`
+why:   the host imports and calls `main`
+write: export async function main({ macro }: CodeContext) { … }, and declare other functions without `export`

@@ -1,0 +1,115 @@
+---
+source: crates/agent_language/tests/productions/expressions.rs
+expression: "reject_bodies(&[\"n = a, b;\", \"const x = (n = 1);\", \"const x = n++;\",\n\"if (n = 1) {}\", \"const f = () => n++;\", \"(n) = 1;\", \"n! = 1;\",\n\"const o = { k: 1 }; o?.k = 2;\", \"a + 1 = 2;\", \"a = 2;\", \"xs = [];\",\n\"Math = 1;\", \"Math.PI = 3;\", \"undefined = 1;\",])"
+---
+=== n = a, b;
+error[E-COMMA] 7:6
+    n = a, b;
+         ^
+found: the comma operator `,`
+why:   it is not part of this language
+write: separate statements
+
+=== const x = (n = 1);
+error[E-ASSIGN] 7:12
+    const x = (n = 1);
+               ^^^^^
+found: `=` inside another expression
+why:   an assignment or update is a statement of its own, so every write is seen in order
+write: write it as its own statement: `x = …;`, then use `x`
+
+=== const x = n++;
+error[E-ASSIGN] 7:11
+    const x = n++;
+              ^^^
+found: `++` inside another expression
+why:   an assignment or update is a statement of its own, so every write is seen in order
+write: write it as its own statement: `x = …;`, then use `x`
+
+=== if (n = 1) {}
+error[E-ASSIGN] 7:5
+    if (n = 1) {}
+        ^^^^^
+found: `=` inside another expression
+why:   an assignment or update is a statement of its own, so every write is seen in order
+write: write it as its own statement: `x = …;`, then use `x`
+
+=== const f = () => n++;
+error[E-ASSIGN] 7:17
+    const f = () => n++;
+                    ^^^
+found: `++` inside another expression
+why:   an assignment or update is a statement of its own, so every write is seen in order
+write: write it as its own statement: `x = …;`, then use `x`
+
+=== (n) = 1;
+error[E-ASSIGN] 7:1
+    (n) = 1;
+    ^^^
+found: `(n)` as the target of `=`
+why:   only a name or a member such as `obj.field` or `list[i]` (without `?.`) can be assigned
+write: assign to a `let` name or to a member of plain data
+
+=== n! = 1;
+error[E-ASSIGN] 7:1
+    n! = 1;
+    ^^
+found: `n!` as the target of `=`
+why:   only a name or a member such as `obj.field` or `list[i]` (without `?.`) can be assigned
+write: assign to a `let` name or to a member of plain data
+
+=== const o = { k: 1 }; o?.k = 2;
+error[E-ASSIGN] 7:21
+    const o = { k: 1 }; o?.k = 2;
+                        ^^^^
+found: `o?.k` as the target of `=`
+why:   only a name or a member such as `obj.field` or `list[i]` (without `?.`) can be assigned
+write: assign to a `let` name or to a member of plain data
+
+=== a + 1 = 2;
+error[E-ASSIGN] 7:1
+    a + 1 = 2;
+    ^^^^^
+found: `a + 1` as the target of `=`
+why:   only a name or a member such as `obj.field` or `list[i]` (without `?.`) can be assigned
+write: assign to a `let` name or to a member of plain data
+
+=== a = 2;
+error[E-ASSIGN] 7:1
+    a = 2;
+    ^
+found: `=` on `a`, a `const` (declared at 2:9)
+why:   only a `let` binding is assigned; constants, parameters, functions, loop constants and caught values keep their value
+write: declare it with `let a = …;`, or use a new name
+
+=== xs = [];
+error[E-ASSIGN] 7:1
+    xs = [];
+    ^^
+found: `=` on `xs`, a `const` (declared at 4:9)
+why:   only a `let` binding is assigned; constants, parameters, functions, loop constants and caught values keep their value
+write: declare it with `let xs = …;`, or use a new name
+
+=== Math = 1;
+error[E-ASSIGN] 7:1
+    Math = 1;
+    ^^^^
+found: `=` on the built-in name `Math`
+why:   only a `let` name or a member of plain data is assigned
+write: assign to a `let` name, or build a new value
+
+=== Math.PI = 3;
+error[E-ASSIGN] 7:1
+    Math.PI = 3;
+    ^^^^^^^
+found: `=` on a member of the built-in `Math`
+why:   only a `let` name or a member of plain data is assigned
+write: assign to a `let` name, or build a new value
+
+=== undefined = 1;
+error[E-ASSIGN] 7:1
+    undefined = 1;
+    ^^^^^^^^^
+found: `=` on the built-in name `undefined`
+why:   only a `let` name or a member of plain data is assigned
+write: assign to a `let` name, or build a new value

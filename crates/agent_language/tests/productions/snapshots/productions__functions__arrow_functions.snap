@@ -1,0 +1,83 @@
+---
+source: crates/agent_language/tests/productions/functions.rs
+expression: "reject_bodies(&[\"const f = (x): number => x;\",\n\"const f = async (x): Promise<number> => x;\",\n\"const f = function (x) { return x; };\",\n\"const f = async function (x) { return x; };\", \"const f = function* () {};\",\n\"const f = <T>(x: T) => x;\", \"const f = (x)\\n=> x;\",\n\"const f = async\\n(x) => x;\", \"const f = () => { return 1 };\",\n\"const f = x => y => z;\",])"
+---
+=== const f = (x): number => x;
+error[E-ARROWTYPE] 7:14
+    const f = (x): number => x;
+                 ^^^^^^^^
+found: a result type on an arrow function
+why:   it is not part of this language
+write: move the result type to a `function` declaration: `async function load(id: string): Promise<Task> { … }`
+
+=== const f = async (x): Promise<number> => x;
+error[E-ARROWTYPE] 7:20
+    const f = async (x): Promise<number> => x;
+                       ^^^^^^^^^^^^^^^^^
+found: a result type on an arrow function
+why:   it is not part of this language
+write: move the result type to a `function` declaration: `async function load(id: string): Promise<Task> { … }`
+
+=== const f = function (x) { return x; };
+error[E-FUNCEXPR] 7:11
+    const f = function (x) { return x; };
+              ^^^^^^^^
+found: a `function` expression
+why:   it is not part of this language
+write: an arrow function: `(x) => …`, or a `function` declaration statement
+
+=== const f = async function (x) { return x; };
+error[E-FUNCEXPR] 7:11
+    const f = async function (x) { return x; };
+              ^^^^^^^^^^^^^^
+found: a `function` expression
+why:   it is not part of this language
+write: an arrow function: `(x) => …`, or a `function` declaration statement
+
+=== const f = function* () {};
+error[E-GENERATOR] 7:11
+    const f = function* () {};
+              ^^^^^^^^^
+found: a generator function `function*`
+why:   it is not part of this language
+write: a loop
+
+=== const f = <T>(x: T) => x;
+error[E-TYPEARGS] 7:11
+    const f = <T>(x: T) => x;
+              ^
+found: `<…>` before an expression (a type assertion or a generic arrow function)
+why:   it is not part of this language
+write: drop `<…>`; write `value as T` for an assertion
+
+=== const f = (x)⏎=> x;
+error[E-LINEBREAK] 8:1
+    => x;
+    ^^
+found: a line break before `=>`
+why:   an arrow's parameters and its `=>` must be on the same line
+write: move `=>` up to the line of the parameters
+
+=== const f = async⏎(x) => x;
+error[E-SYNTAX] 8:5
+    (x) => x;
+        ^^
+found: `=>` where the statement should end
+why:   a statement ends with `;`
+write: end the statement with `;`, or fix the expression before it
+
+=== const f = () => { return 1 };
+error[E-SEMI] 7:27
+    const f = () => { return 1 };
+                              ^
+found: the statement ends without `;`
+why:   statements must end with `;` so that line breaks never change what the program means
+write: add `;` at the end of the statement
+
+=== const f = x => y => z;
+error[E-NAME] 7:21
+    const f = x => y => z;
+                        ^
+found: `z`, which is not declared in this program
+why:   nothing is available here except `macro`, `session`, `execution`, `module` and the standard names (Promise, JSON, Object, Array, Math, Number, String, Boolean, Date, Map, Set, Error, console)
+write: declare it first (`const z = …;`), or pass it as a parameter

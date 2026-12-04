@@ -1,0 +1,195 @@
+---
+source: crates/agent_language/tests/productions/static_rules.rs
+expression: "reject_bodies(&[\"const P = Promise;\", \"const all = Promise.all;\",\n\"const t = Promise.all(xs, xs);\", \"const t = Promise.resolve();\",\n\"const t = JSON.stringify(xs, null);\",\n\"const t = Object.defineProperty({}, 'k', {});\",\n\"Object.setPrototypeOf({}, null);\", \"Array.prototype.map = 1;\",\n\"const t = Math.floor;\", \"const t = Math.PI();\", \"const t = Math?.max(1);\",\n\"const t = Math['max'](1);\", \"const t = Date();\", \"const t = Map();\",\n\"const t = String(1, 2);\", \"const t = xs.forEach(String);\",\n\"const t = xs.map(String, 1);\", \"const t = [console];\", \"const t = { Math };\",\n\"const t = typeof JSON;\", \"const t = Date.now(1);\", \"const t = Number.foo;\",\n\"const t = xs instanceof Array;\", \"class Foo {}\",])"
+---
+=== const P = Promise;
+error[E-NOTVALUE] 7:11
+    const P = Promise;
+              ^^^^^^^
+found: `Promise` used as a value
+why:   a built-in name is not a value; `Promise` is used only as `Promise.all/allSettled/race/any/resolve/reject(…)`
+write: write one of those forms: `Promise.all/allSettled/race/any/resolve/reject(…)`
+
+=== const all = Promise.all;
+error[E-NOTVALUE] 7:13
+    const all = Promise.all;
+                ^^^^^^^^^^^
+found: `Promise.all` used without calling it
+why:   a built-in name is not a value; `Promise` is used only as `Promise.all/allSettled/race/any/resolve/reject(…)`
+write: write one of those forms: `Promise.all/allSettled/race/any/resolve/reject(…)`
+
+=== const t = Promise.all(xs, xs);
+error[E-NOTVALUE] 7:11
+    const t = Promise.all(xs, xs);
+              ^^^^^^^^^^^^^^^^^^^
+found: `Promise.all` called with 2 arguments
+why:   a built-in name is not a value; `Promise` is used only as `Promise.all/allSettled/race/any/resolve/reject(…)`
+write: write one of those forms: `Promise.all/allSettled/race/any/resolve/reject(…)`
+
+=== const t = Promise.resolve();
+error[E-NOTVALUE] 7:11
+    const t = Promise.resolve();
+              ^^^^^^^^^^^^^^^^^
+found: `Promise.resolve` called with 0 arguments
+why:   a built-in name is not a value; `Promise` is used only as `Promise.all/allSettled/race/any/resolve/reject(…)`
+write: write one of those forms: `Promise.all/allSettled/race/any/resolve/reject(…)`
+
+=== const t = JSON.stringify(xs, null);
+error[E-NOTVALUE] 7:11
+    const t = JSON.stringify(xs, null);
+              ^^^^^^^^^^^^^^^^^^^^^^^^
+found: `JSON.stringify` called with 2 arguments
+why:   a built-in name is not a value; `JSON` is used only as `JSON.stringify(value)`, `JSON.stringify(value, null, 2)`, `JSON.parse(text)`
+write: write one of those forms: `JSON.stringify(value)`, `JSON.stringify(value, null, 2)`, `JSON.parse(text)`
+
+=== const t = Object.defineProperty({}, 'k', {});
+error[E-NAME] 7:11
+    const t = Object.defineProperty({}, 'k', {});
+              ^^^^^^^^^^^^^^^^^^^^^
+found: `Object.defineProperty`, which is not available
+why:   only these forms of `Object` are available: `Object.keys/values/entries/fromEntries/assign/hasOwn(…)`
+write: use one of those forms, or move this work into `module`
+
+=== Object.setPrototypeOf({}, null);
+error[E-NAME] 7:1
+    Object.setPrototypeOf({}, null);
+    ^^^^^^^^^^^^^^^^^^^^^
+found: `Object.setPrototypeOf`, which is not available
+why:   only these forms of `Object` are available: `Object.keys/values/entries/fromEntries/assign/hasOwn(…)`
+write: use one of those forms, or move this work into `module`
+
+=== Array.prototype.map = 1;
+error[E-BANNED] 7:7
+    Array.prototype.map = 1;
+          ^^^^^^^^^
+found: `.prototype`, a property name that cannot be used
+why:   `constructor`, `prototype`, `__proto__` and the accessor helpers lead from a value to the Function constructor, a prototype object or an accessor
+write: this name cannot be used
+
+=== const t = Math.floor;
+error[E-NOTVALUE] 7:11
+    const t = Math.floor;
+              ^^^^^^^^^^
+found: `Math.floor` used without calling it
+why:   a built-in name is not a value; `Math` is used only as `Math.abs/ceil/floor/round/trunc/sign/min/max/pow/sqrt/cbrt/log/log2/log10/exp/hypot/random(…)`, `Math.PI`, `{name}.E`
+write: write one of those forms: `Math.abs/ceil/floor/round/trunc/sign/min/max/pow/sqrt/cbrt/log/log2/log10/exp/hypot/random(…)`, `Math.PI`, `{name}.E`
+
+=== const t = Math.PI();
+error[E-NOTVALUE] 7:11
+    const t = Math.PI();
+              ^^^^^^^^^
+found: `Math.PI` called, which is a value, not a function
+why:   a built-in name is not a value; `Math` is used only as `Math.abs/ceil/floor/round/trunc/sign/min/max/pow/sqrt/cbrt/log/log2/log10/exp/hypot/random(…)`, `Math.PI`, `{name}.E`
+write: write one of those forms: `Math.abs/ceil/floor/round/trunc/sign/min/max/pow/sqrt/cbrt/log/log2/log10/exp/hypot/random(…)`, `Math.PI`, `{name}.E`
+
+=== const t = Math?.max(1);
+error[E-NOTVALUE] 7:11
+    const t = Math?.max(1);
+              ^^^^^^^^^^^^
+found: `Math.max` called with 1 argument through `?.`
+why:   a built-in name is not a value; `Math` is used only as `Math.abs/ceil/floor/round/trunc/sign/min/max/pow/sqrt/cbrt/log/log2/log10/exp/hypot/random(…)`, `Math.PI`, `{name}.E`
+write: write one of those forms: `Math.abs/ceil/floor/round/trunc/sign/min/max/pow/sqrt/cbrt/log/log2/log10/exp/hypot/random(…)`, `Math.PI`, `{name}.E`
+
+=== const t = Math['max'](1);
+error[E-NOTVALUE] 7:11
+    const t = Math['max'](1);
+              ^^^^
+found: `Math[…]`
+why:   a built-in name is not a value; `Math` is used only as `Math.abs/ceil/floor/round/trunc/sign/min/max/pow/sqrt/cbrt/log/log2/log10/exp/hypot/random(…)`, `Math.PI`, `{name}.E`
+write: write one of those forms: `Math.abs/ceil/floor/round/trunc/sign/min/max/pow/sqrt/cbrt/log/log2/log10/exp/hypot/random(…)`, `Math.PI`, `{name}.E`
+
+=== const t = Date();
+error[E-NOTVALUE] 7:11
+    const t = Date();
+              ^^^^^^
+found: `Date(…)` with these arguments
+why:   a built-in name is not a value; `Date` is used only as `Date.now/parse/UTC(…)`, `new Date(…)`
+write: write one of those forms: `Date.now/parse/UTC(…)`, `new Date(…)`
+
+=== const t = Map();
+error[E-NOTVALUE] 7:11
+    const t = Map();
+              ^^^^^
+found: `Map(…)` with these arguments
+why:   a built-in name is not a value; `Map` is used only as `new Map()` or `new Map(values)`
+write: write one of those forms: `new Map()` or `new Map(values)`
+
+=== const t = String(1, 2);
+error[E-NOTVALUE] 7:11
+    const t = String(1, 2);
+              ^^^^^^^^^^^^
+found: `String(…)` with these arguments
+why:   a built-in name is not a value; `String` is used only as `String(value)`, `.map(String)`
+write: write one of those forms: `String(value)`, `.map(String)`
+
+=== const t = xs.forEach(String);
+error[E-NOTVALUE] 7:22
+    const t = xs.forEach(String);
+                         ^^^^^^
+found: `String` used as a value
+why:   a built-in name is not a value; `String` is used only as `String(value)`, `.map(String)`
+write: write one of those forms: `String(value)`, `.map(String)`
+
+=== const t = xs.map(String, 1);
+error[E-NOTVALUE] 7:18
+    const t = xs.map(String, 1);
+                     ^^^^^^
+found: `String` used as a value
+why:   a built-in name is not a value; `String` is used only as `String(value)`, `.map(String)`
+write: write one of those forms: `String(value)`, `.map(String)`
+
+=== const t = [console];
+error[E-NOTVALUE] 7:12
+    const t = [console];
+               ^^^^^^^
+found: `console` used as a value
+why:   a built-in name is not a value; `console` is used only as `console.log/info/debug/warn/error(…)`
+write: write one of those forms: `console.log/info/debug/warn/error(…)`
+
+=== const t = { Math };
+error[E-NOTVALUE] 7:13
+    const t = { Math };
+                ^^^^
+found: `Math` used as a value
+why:   a built-in name is not a value; `Math` is used only as `Math.abs/ceil/floor/round/trunc/sign/min/max/pow/sqrt/cbrt/log/log2/log10/exp/hypot/random(…)`, `Math.PI`, `{name}.E`
+write: write one of those forms: `Math.abs/ceil/floor/round/trunc/sign/min/max/pow/sqrt/cbrt/log/log2/log10/exp/hypot/random(…)`, `Math.PI`, `{name}.E`
+
+=== const t = typeof JSON;
+error[E-NOTVALUE] 7:18
+    const t = typeof JSON;
+                     ^^^^
+found: `JSON` used as a value
+why:   a built-in name is not a value; `JSON` is used only as `JSON.stringify(value)`, `JSON.stringify(value, null, 2)`, `JSON.parse(text)`
+write: write one of those forms: `JSON.stringify(value)`, `JSON.stringify(value, null, 2)`, `JSON.parse(text)`
+
+=== const t = Date.now(1);
+error[E-NOTVALUE] 7:11
+    const t = Date.now(1);
+              ^^^^^^^^^^^
+found: `Date.now` called with 1 argument
+why:   a built-in name is not a value; `Date` is used only as `Date.now/parse/UTC(…)`, `new Date(…)`
+write: write one of those forms: `Date.now/parse/UTC(…)`, `new Date(…)`
+
+=== const t = Number.foo;
+error[E-NAME] 7:11
+    const t = Number.foo;
+              ^^^^^^^^^^
+found: `Number.foo`, which is not available
+why:   only these forms of `Number` are available: `Number(value)`, `.map(Number)`, `Number.isFinite/isInteger/isSafeInteger/isNaN/parseFloat/parseInt(…)`, `Number.MAX_SAFE_INTEGER`, `{name}.MIN_SAFE_INTEGER`, `{name}.EPSILON`
+write: use one of those forms, or move this work into `module`
+
+=== const t = xs instanceof Array;
+error[E-INSTANCEOF] 7:25
+    const t = xs instanceof Array;
+                            ^^^^^
+found: `instanceof Array`
+why:   `instanceof` is used only as `e instanceof Error`
+write: test a field instead, e.g. `item.type === 'task'`
+
+=== class Foo {}
+error[E-CLASS] 7:1
+    class Foo {}
+    ^^^^^
+found: a class
+why:   classes bring `this`, prototypes and constructors, which the checker cannot follow
+write: use plain objects and functions

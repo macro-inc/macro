@@ -1,0 +1,99 @@
+---
+source: crates/agent_language/tests/productions/program.rs
+expression: "reject_programs(&[&main_with(\"{ macro, token }: CodeContext\"),\n&main_with(\"ctx: CodeContext\"), &main_with(\"\"), &main_with(\"{ macro }\"),\n&main_with(\"{ macro }: Context\"), &main_with(\"{ macro: m }: CodeContext\"),\n&main_with(\"{ macro = null }: CodeContext\"),\n&main_with(\"{ macro, macro }: CodeContext\"),\n&main_with(\"{ macro, ...rest }: CodeContext\"),\n&main_with(\"{ macro }: CodeContext, extra: number\"),\n&main_with(\"[macro]: CodeContext\"),\n\"export async function main({ macro }: CodeContext) {\\n  return { data: token };\\n}\\n\",])"
+---
+=== export async function main({ macro, token }: CodeContext) {⏎  return { data: 1 };⏎}
+error[E-CONTEXT] 1:37
+    export async function main({ macro, token }: CodeContext) {
+                                        ^^^^^
+found: `token` in main's parameter
+why:   main receives only `macro`, `session`, `execution` and `module`; the SDK is already authenticated
+write: export async function main({ macro }: CodeContext)
+
+=== export async function main(ctx: CodeContext) {⏎  return { data: 1 };⏎}
+error[E-CONTEXT] 1:28
+    export async function main(ctx: CodeContext) {
+                               ^^^^^^^^^^^^^^^^
+found: main's parameter is not `{ … }`
+why:   main's parameter names exactly what it uses, so nothing else of the context (such as the token) can be reached
+write: export async function main({ macro }: CodeContext)
+
+=== export async function main() {⏎  return { data: 1 };⏎}
+error[E-CONTEXT] 1:23
+    export async function main() {
+                          ^^^^
+found: main without its parameter
+why:   main receives only `macro`, `session`, `execution` and `module`; the SDK is already authenticated
+write: export async function main({ macro }: CodeContext)
+
+=== export async function main({ macro }) {⏎  return { data: 1 };⏎}
+error[E-CONTEXT] 1:28
+    export async function main({ macro }) {
+                               ^^^^^^^^^
+found: main's parameter without `: CodeContext`
+why:   main's parameter is typed `CodeContext`, as the host declares it
+write: export async function main({ macro }: CodeContext)
+
+=== export async function main({ macro }: Context) {⏎  return { data: 1 };⏎}
+error[E-CONTEXT] 1:28
+    export async function main({ macro }: Context) {
+                               ^^^^^^^^^^^^^^^^^^
+found: main's parameter without `: CodeContext`
+why:   main's parameter is typed `CodeContext`, as the host declares it
+write: export async function main({ macro }: CodeContext)
+
+=== export async function main({ macro: m }: CodeContext) {⏎  return { data: 1 };⏎}
+error[E-CONTEXT] 1:30
+    export async function main({ macro: m }: CodeContext) {
+                                 ^^^^^^^^
+found: a renamed property in main's parameter
+why:   main receives only `macro`, `session`, `execution` and `module`; the SDK is already authenticated
+write: use the names as they are: export async function main({ macro }: CodeContext)
+
+=== export async function main({ macro = null }: CodeContext) {⏎  return { data: 1 };⏎}
+error[E-CONTEXT] 1:30
+    export async function main({ macro = null }: CodeContext) {
+                                 ^^^^^^^^^^^^
+found: a default value for `macro` in main's parameter
+why:   main receives only `macro`, `session`, `execution` and `module`; the SDK is already authenticated
+write: export async function main({ macro }: CodeContext)
+
+=== export async function main({ macro, macro }: CodeContext) {⏎  return { data: 1 };⏎}
+error[E-REDECLARE] 1:37
+    export async function main({ macro, macro }: CodeContext) {
+                                        ^^^^^
+found: `macro` twice in main's parameter
+why:   a name is declared once in a scope
+write: name it once
+
+=== export async function main({ macro, ...rest }: CodeContext) {⏎  return { data: 1 };⏎}
+error[E-CONTEXT] 1:40
+    export async function main({ macro, ...rest }: CodeContext) {
+                                           ^^^^
+found: `...rest` in main's parameter
+why:   main receives only `macro`, `session`, `execution` and `module`; the SDK is already authenticated
+write: export async function main({ macro }: CodeContext)
+
+=== export async function main({ macro }: CodeContext, extra: number) {⏎  return { data: 1 };⏎}
+error[E-CONTEXT] 1:52
+    export async function main({ macro }: CodeContext, extra: number) {
+                                                       ^^^^^^^^^^^^^
+found: a second parameter of main
+why:   main receives only `macro`, `session`, `execution` and `module`; the SDK is already authenticated
+write: export async function main({ macro }: CodeContext)
+
+=== export async function main([macro]: CodeContext) {⏎  return { data: 1 };⏎}
+error[E-CONTEXT] 1:28
+    export async function main([macro]: CodeContext) {
+                               ^^^^^^^^^^^^^^^^^^^^
+found: main's parameter is not `{ … }`
+why:   main's parameter names exactly what it uses, so nothing else of the context (such as the token) can be reached
+write: export async function main({ macro }: CodeContext)
+
+=== export async function main({ macro }: CodeContext) {⏎  return { data: token };⏎}
+error[E-NAME] 2:18
+      return { data: token };
+                     ^^^^^
+found: `token`, which is not declared in this program
+why:   nothing is available here except `macro`, `session`, `execution`, `module` and the standard names (Promise, JSON, Object, Array, Math, Number, String, Boolean, Date, Map, Set, Error, console)
+write: declare it first (`const token = …;`), or pass it as a parameter

@@ -1,0 +1,72 @@
+---
+source: crates/agent_language/tests/productions/declarations.rs
+expression: "reject_bodies(&[\"const x;\", \"const x: number;\", \"let { length };\",\n\"let [first];\", \"const x = ;\", \"const = 1;\", \"let x = 1,;\",\n\"const enum E { A }\", \"var x = 1;\",])"
+---
+=== const x;
+error[E-INIT] 7:7
+    const x;
+          ^
+found: a `const` without a value
+why:   a `const` is given its value where it is declared, and a pattern destructures a value
+write: x = …;
+
+=== const x: number;
+error[E-INIT] 7:7
+    const x: number;
+          ^^^^^^^^^
+found: a `const` without a value
+why:   a `const` is given its value where it is declared, and a pattern destructures a value
+write: x: number = …;
+
+=== let { length };
+error[E-INIT] 7:5
+    let { length };
+        ^^^^^^^^^^
+found: a destructuring declaration without `= value`
+why:   a `const` is given its value where it is declared, and a pattern destructures a value
+write: { length } = …;
+
+=== let [first];
+error[E-INIT] 7:5
+    let [first];
+        ^^^^^^^
+found: a destructuring declaration without `= value`
+why:   a `const` is given its value where it is declared, and a pattern destructures a value
+write: [first] = …;
+
+=== const x = ;
+error[E-SYNTAX] 7:11
+    const x = ;
+              ^
+found: `;`
+why:   expected an expression here
+
+=== const = 1;
+error[E-SYNTAX] 7:7
+    const = 1;
+          ^
+found: `=`
+why:   expected a name here
+
+=== let x = 1,;
+error[E-SYNTAX] 7:11
+    let x = 1,;
+              ^
+found: `;`
+why:   expected a name here
+
+=== const enum E { A }
+error[E-TYPEDECL] 7:1
+    const enum E { A }
+    ^^^^^^^^^^
+found: a `const enum` declaration
+why:   it is not part of this language
+write: inline the values as constants
+
+=== var x = 1;
+error[E-VAR] 7:1
+    var x = 1;
+    ^^^
+found: a `var` declaration
+why:   it is not part of this language
+write: `const`, or `let` when the value changes
