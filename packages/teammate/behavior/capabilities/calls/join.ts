@@ -17,6 +17,13 @@ import type { Disk } from '../../context/disk.ts';
 import { ringMs } from './arbiter.ts';
 import { type Brain, type BrainNeeds, uninvitedNote } from './brain.ts';
 import { type CallsPaths, placePrefix } from './config.ts';
+import {
+  chatPollMs,
+  liveLine,
+  recentMs,
+  recentSection,
+  unseen,
+} from './conversation.ts';
 import { type EventLog, type TrackRecorder, watchLoop } from './events.ts';
 import type { IdList } from './ledger.ts';
 import {
@@ -195,7 +202,10 @@ export type JoinPorts = {
   readonly trace: Trace;
   /** The agent's name: how it greets, and what it answers to. */
   readonly name: string;
-  readonly api: Pick<CallApi, 'join' | 'publishScreen'>;
+  readonly api: Pick<
+    CallApi,
+    'join' | 'publishScreen' | 'me' | 'messagesSince'
+  >;
   /** Makes Macro ready (its key decrypted), so the token request's deadline is spent on the request. */
   readonly secrets: () => Promise<void>;
   readonly outbound: Outbound;
@@ -216,6 +226,8 @@ export type JoinPorts = {
   readonly clock: Clock;
   /** Monotonic milliseconds. */
   readonly monotonic: () => number;
+  /** How often the call reads its conversation for new messages; `chatPollMs` unless a test says. */
+  readonly chatPollMs?: number;
   readonly paths: CallsPaths;
   readonly disk: Pick<Disk, 'read' | 'write' | 'remove'>;
   readonly proc: Proc;
@@ -440,6 +452,7 @@ export const joinCall = async (
   const leaving = async (why: string): Promise<void> => {
     emit('call.leave', { why });
     clearInterval(aloneCheck);
+    clearInterval(chatWatch);
     clearTimeout(agentCap);
     stopLoopWatch();
     if (placed !== undefined) {
@@ -519,9 +532,54 @@ export const joinCall = async (
     await leaveAfterGoodbye('the other agent hung up');
   };
 
+  // The conversation the call belongs to: its recent messages for the brain's
+  // first message, and every new one, as it comes, for its next turn.
+  const conversationId = kind === 'channel' ? id : undefined;
+  const seenMessages = new Set<string>();
+  const joinedAt = clock.now();
+  const me = api.me().catch(() => '');
+  const recent =
+    conversationId === undefined
+      ? undefined
+      : async () => {
+          const messages = await api.messagesSince(
+            conversationId,
+            joinedAt.subtract({ milliseconds: recentMs })
+          );
+          unseen(messages, seenMessages);
+          emit('chat.recent', { messages: messages.length });
+          return recentSection(messages, await me);
+        };
+  const addressed = addressing({
+    name: ports.name,
+    nameOnly: uninvited,
+    screen: ports.screen,
+  });
+  let reading = false;
+  const chatWatch = setInterval(() => {
+    if (conversationId === undefined || reading || finished) return;
+    reading = true;
+    void (async () => {
+      try {
+        const fresh = unseen(
+          await api.messagesSince(conversationId, joinedAt),
+          seenMessages
+        );
+        const mine = await me;
+        for (const message of fresh) addressed.noted(liveLine(message, mine));
+        if (fresh.length > 0) emit('chat.live', { messages: fresh.length });
+      } catch (error) {
+        emit('chat.read_failed', { error: message(error) });
+      } finally {
+        reading = false;
+      }
+    })();
+  }, ports.chatPollMs ?? chatPollMs);
+
   const brain = ports.brain({
     callId,
     channel: kind === 'channel' ? id : undefined,
+    recent,
     placed:
       placed === undefined
         ? undefined
@@ -630,6 +688,7 @@ export const joinCall = async (
   const abandon = async (stage: string, error: unknown): Promise<Outcome> => {
     finished = true;
     clearInterval(aloneCheck);
+    clearInterval(chatWatch);
     clearTimeout(agentCap);
     stopLoopWatch();
     await session?.close().catch(ignore);
@@ -649,11 +708,7 @@ export const joinCall = async (
         humans: () => room?.humans().length ?? 0,
         current: () => room?.lastSpeaker() ?? nobody,
       },
-      addressing: addressing({
-        name: ports.name,
-        nameOnly: uninvited,
-        screen: ports.screen,
-      }),
+      addressing: addressed,
       emit,
       now: log.now,
       card: (who, alone) => ports.people.cards([who], 'call', { alone }),
