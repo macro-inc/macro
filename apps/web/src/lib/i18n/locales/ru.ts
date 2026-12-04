@@ -1107,6 +1107,11 @@ export default {
     keepCurrentTime: 'Оставить текущее время',
   },
   calendar: {
+    allDay: 'Весь день',
+    scheduleAllDay: '{{date}} · Весь день',
+    scheduleAt: '{{date}}, {{time}}',
+    scheduleNoDuration: '{{date}}, {{time}} · Без продолжительности',
+    scheduleRange: '{{start}} – {{end}}',
     moreEvents: {
       one: 'Ещё {{count}}',
       few: 'Ещё {{count}}',

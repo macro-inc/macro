@@ -1042,6 +1042,11 @@ export default {
     keepCurrentTime: 'Behåll nuvarande tid',
   },
   calendar: {
+    allDay: 'Heldag',
+    scheduleAllDay: '{{date}} · Heldag',
+    scheduleAt: '{{date}} {{time}}',
+    scheduleNoDuration: '{{date}} {{time}} · Ingen varaktighet',
+    scheduleRange: '{{start}} – {{end}}',
     moreEvents: {
       one: '+{{count}} till',
       other: '+{{count}} till',

@@ -1041,6 +1041,11 @@ export default {
     keepCurrentTime: 'Behold nåværende tidspunkt',
   },
   calendar: {
+    allDay: 'Hele dagen',
+    scheduleAllDay: '{{date}} · Hele dagen',
+    scheduleAt: '{{date}} kl. {{time}}',
+    scheduleNoDuration: '{{date}} kl. {{time}} · Ingen varighet',
+    scheduleRange: '{{start}} – {{end}}',
     moreEvents: {
       one: '+{{count}} til',
       other: '+{{count}} til',

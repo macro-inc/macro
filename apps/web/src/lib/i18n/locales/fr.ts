@@ -1083,6 +1083,11 @@ export default {
     keepCurrentTime: 'Conserver le créneau actuel',
   },
   calendar: {
+    allDay: 'Toute la journée',
+    scheduleAllDay: '{{date}} · Toute la journée',
+    scheduleAt: '{{date}}, {{time}}',
+    scheduleNoDuration: '{{date}}, {{time}} · Sans durée',
+    scheduleRange: '{{start}} – {{end}}',
     moreEvents: {
       one: '+{{count}} de plus',
       many: '+{{count}} de plus',

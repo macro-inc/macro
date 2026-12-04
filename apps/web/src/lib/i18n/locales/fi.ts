@@ -1044,6 +1044,11 @@ export default {
     keepCurrentTime: 'Säilytä nykyinen aika',
   },
   calendar: {
+    allDay: 'Koko päivän',
+    scheduleAllDay: '{{date}} · Koko päivän',
+    scheduleAt: '{{date}} klo {{time}}',
+    scheduleNoDuration: '{{date}} klo {{time}} · Ei kestoa',
+    scheduleRange: '{{start}} – {{end}}',
     moreEvents: {
       one: '+{{count}} lisää',
       other: '+{{count}} lisää',

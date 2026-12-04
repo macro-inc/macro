@@ -1030,6 +1030,11 @@ export default {
     keepCurrentTime: 'मौजूदा समय रखें',
   },
   calendar: {
+    allDay: 'पूरे दिन',
+    scheduleAllDay: '{{date}} · पूरे दिन',
+    scheduleAt: '{{date}}, {{time}}',
+    scheduleNoDuration: '{{date}}, {{time}} · कोई अवधि नहीं',
+    scheduleRange: '{{start}} – {{end}}',
     moreEvents: {
       one: '+{{count}} और',
       other: '+{{count}} और',

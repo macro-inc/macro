@@ -985,6 +985,11 @@ export default {
     keepCurrentTime: '保留目前時間',
   },
   calendar: {
+    allDay: '全天',
+    scheduleAllDay: '{{date}} · 全天',
+    scheduleAt: '{{date}} {{time}}',
+    scheduleNoDuration: '{{date}} {{time}} · 無時長',
+    scheduleRange: '{{start}} – {{end}}',
     moreEvents: {
       other: '還有 {{count}} 項',
     },

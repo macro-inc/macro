@@ -991,6 +991,11 @@ export default {
     keepCurrentTime: 'ใช้เวลาเดิม',
   },
   calendar: {
+    allDay: 'ทั้งวัน',
+    scheduleAllDay: '{{date}} · ทั้งวัน',
+    scheduleAt: '{{date}} {{time}}',
+    scheduleNoDuration: '{{date}} {{time}} · ไม่มีระยะเวลา',
+    scheduleRange: '{{start}} – {{end}}',
     moreEvents: {
       other: '+{{count}} รายการ',
     },

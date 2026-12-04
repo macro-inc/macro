@@ -1019,6 +1019,11 @@ export default {
     keepCurrentTime: 'Pertahankan waktu saat ini',
   },
   calendar: {
+    allDay: 'Sepanjang hari',
+    scheduleAllDay: '{{date}} · Sepanjang hari',
+    scheduleAt: '{{date}}, {{time}}',
+    scheduleNoDuration: '{{date}}, {{time}} · Tanpa durasi',
+    scheduleRange: '{{start}} – {{end}}',
     moreEvents: {
       other: '+{{count}} lainnya',
     },

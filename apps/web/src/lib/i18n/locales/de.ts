@@ -1053,6 +1053,11 @@ export default {
     keepCurrentTime: 'Aktuelle Zeit behalten',
   },
   calendar: {
+    allDay: 'Ganztägig',
+    scheduleAllDay: '{{date}} · Ganztägig',
+    scheduleAt: '{{date}}, {{time}}',
+    scheduleNoDuration: '{{date}}, {{time}} · Ohne Dauer',
+    scheduleRange: '{{start}} – {{end}}',
     moreEvents: {
       one: '+{{count}} weitere',
       other: '+{{count}} weitere',

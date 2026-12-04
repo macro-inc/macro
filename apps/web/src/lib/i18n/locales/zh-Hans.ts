@@ -977,6 +977,11 @@ export default {
     keepCurrentTime: '保留当前时间',
   },
   calendar: {
+    allDay: '全天',
+    scheduleAllDay: '{{date}} · 全天',
+    scheduleAt: '{{date}} {{time}}',
+    scheduleNoDuration: '{{date}} {{time}} · 无时长',
+    scheduleRange: '{{start}} – {{end}}',
     moreEvents: {
       other: '另外 {{count}} 项',
     },

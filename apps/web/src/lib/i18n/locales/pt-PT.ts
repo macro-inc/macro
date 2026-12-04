@@ -1082,6 +1082,11 @@ export default {
     keepCurrentTime: 'Manter horário atual',
   },
   calendar: {
+    allDay: 'Todo o dia',
+    scheduleAllDay: '{{date}} · Todo o dia',
+    scheduleAt: '{{date}}, {{time}}',
+    scheduleNoDuration: '{{date}}, {{time}} · Sem duração',
+    scheduleRange: '{{start}} – {{end}}',
     moreEvents: {
       one: '+{{count}} mais',
       many: '+{{count}} mais',

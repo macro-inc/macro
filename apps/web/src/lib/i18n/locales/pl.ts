@@ -1103,6 +1103,11 @@ export default {
     keepCurrentTime: 'Zachowaj obecny termin',
   },
   calendar: {
+    allDay: 'Cały dzień',
+    scheduleAllDay: '{{date}} · Cały dzień',
+    scheduleAt: '{{date}}, {{time}}',
+    scheduleNoDuration: '{{date}}, {{time}} · Bez czasu trwania',
+    scheduleRange: '{{start}} – {{end}}',
     moreEvents: {
       one: '+{{count}} więcej',
       few: '+{{count}} więcej',

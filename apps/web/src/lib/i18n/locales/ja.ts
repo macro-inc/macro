@@ -1012,6 +1012,11 @@ export default {
     keepCurrentTime: '現在の時間を維持',
   },
   calendar: {
+    allDay: '終日',
+    scheduleAllDay: '{{date}} · 終日',
+    scheduleAt: '{{date}} {{time}}',
+    scheduleNoDuration: '{{date}} {{time}} · 所要時間なし',
+    scheduleRange: '{{start}}～{{end}}',
     moreEvents: {
       other: '他{{count}}件',
     },

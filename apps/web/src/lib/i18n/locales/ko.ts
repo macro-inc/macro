@@ -1008,6 +1008,11 @@ export default {
     keepCurrentTime: '현재 시간 유지',
   },
   calendar: {
+    allDay: '종일',
+    scheduleAllDay: '{{date}} · 종일',
+    scheduleAt: '{{date}} {{time}}',
+    scheduleNoDuration: '{{date}} {{time}} · 소요 시간 없음',
+    scheduleRange: '{{start}} ~ {{end}}',
     moreEvents: {
       other: '외 {{count}}개',
     },

@@ -1044,6 +1044,11 @@ export default {
     keepCurrentTime: 'Huidige tijd behouden',
   },
   calendar: {
+    allDay: 'Hele dag',
+    scheduleAllDay: '{{date}} · Hele dag',
+    scheduleAt: '{{date}}, {{time}}',
+    scheduleNoDuration: '{{date}}, {{time}} · Geen duur',
+    scheduleRange: '{{start}} – {{end}}',
     moreEvents: {
       one: '+{{count}} meer',
       other: '+{{count}} meer',

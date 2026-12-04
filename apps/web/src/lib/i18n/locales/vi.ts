@@ -1013,6 +1013,11 @@ export default {
     keepCurrentTime: 'Giữ thời gian hiện tại',
   },
   calendar: {
+    allDay: 'Cả ngày',
+    scheduleAllDay: '{{date}} · Cả ngày',
+    scheduleAt: '{{date}}, {{time}}',
+    scheduleNoDuration: '{{date}}, {{time}} · Không có thời lượng',
+    scheduleRange: '{{start}} – {{end}}',
     moreEvents: {
       other: '+{{count}} mục khác',
     },
