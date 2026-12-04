@@ -44,4 +44,4 @@ Phone usability pass over the public booking page.
 
 ## Prior art
 
-- [#13146](https://github.com/macro-inc/macro/pull/13146): CRM kept compact desktop controls while giving touch 44 px targets with touch-only sizing, the approach used here.
+- [#11982](https://github.com/macro-inc/macro/pull/11982): CRM kept compact desktop controls while giving touch 44 px targets with touch-only sizing, the approach used here.
