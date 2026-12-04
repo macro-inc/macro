@@ -719,13 +719,21 @@ pub async fn build_tool_service_context_from_env(
                 Arc::clone(&connections),
             )))
             .with_attio(Arc::new(import_attio::outbound::client::AttioApi::new(
-                connections,
+                Arc::clone(&connections),
             )))
             .with_crm_writer(Arc::new(crate::CrmRecordWriter::new(
                 &crm_tool_context,
                 &pipeline_tool_context,
-                entity_creator,
+                entity_creator.clone(),
             )))
+            .with_drive(
+                Arc::new(import_drive::outbound::client::DriveApi::new(connections)),
+                Arc::new(crate::DriveDocumentWriter::new(
+                    entity_creator,
+                    document_tool_context.awaited_creator(),
+                    sync_client.as_ref().clone(),
+                )),
+            )
             .with_admission(admission.clone())
             .with_notifier(import::outbound::gateway_notifier::gateway_import_notify(
                 side_effect_clients.connection_gateway.clone(),
