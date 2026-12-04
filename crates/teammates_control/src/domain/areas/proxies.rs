@@ -13,6 +13,7 @@ use serde::{Deserialize, Serialize};
 #[serde(tag = "command", rename_all = "camelCase", deny_unknown_fields)]
 #[strum_discriminants(
     name(ProxiesCommandKind),
+    doc = "Which command it is, without its fields.",
     derive(strum::EnumIter, strum::IntoStaticStr),
     strum(serialize_all = "camelCase")
 )]

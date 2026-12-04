@@ -97,6 +97,7 @@ impl DesiredRuntime {
 )]
 #[strum_discriminants(
     name(RuntimeCommandKind),
+    doc = "Which command it is, without its fields.",
     derive(strum::EnumIter, strum::IntoStaticStr),
     strum(serialize_all = "camelCase")
 )]

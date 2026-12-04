@@ -18,6 +18,7 @@ use crate::domain::areas::proxies::{ProxiesCommand, ProxiesOutcome};
 #[serde(tag = "area", rename_all = "camelCase")]
 #[strum_discriminants(
     name(AdminCommandKind),
+    doc = "Which command it is, without its fields.",
     derive(strum::EnumIter, strum::IntoStaticStr),
     strum(serialize_all = "camelCase")
 )]
