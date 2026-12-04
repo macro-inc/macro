@@ -102614,6 +102614,24 @@ export const startTimerBody = zod
       .describe(
         "The caller's planned session on the task to work from; the entry the\ntimer saves replaces it."
       ),
+    restoreSession: zod
+      .union([
+        zod.null(),
+        zod
+          .object({
+            endsAt: zod.iso
+              .datetime({})
+              .describe('When it was planned to end.'),
+            id: zod.uuid().describe("The session's id."),
+            startsAt: zod.iso
+              .datetime({})
+              .describe('When it was planned to start.'),
+          })
+          .describe(
+            "A planned session a stopped timer's entry replaced, as it stood: what\nUndo on that switch sends back to plan it again."
+          ),
+      ])
+      .optional(),
     startedAt: zod.iso
       .datetime({})
       .nullish()
@@ -102694,12 +102712,24 @@ export const startTimerResponse = zod
           ),
       ])
       .optional(),
-    stoppedReplacedSessionId: zod
-      .uuid()
-      .nullish()
-      .describe(
-        'The planned session that saved entry replaced, when the previous timer\nwas started from one.'
-      ),
+    stoppedReplacedSession: zod
+      .union([
+        zod.null(),
+        zod
+          .object({
+            endsAt: zod.iso
+              .datetime({})
+              .describe('When it was planned to end.'),
+            id: zod.uuid().describe("The session's id."),
+            startsAt: zod.iso
+              .datetime({})
+              .describe('When it was planned to start.'),
+          })
+          .describe(
+            "A planned session a stopped timer's entry replaced, as it stood: what\nUndo on that switch sends back to plan it again."
+          ),
+      ])
+      .optional(),
     timer: zod
       .object({
         id: zod

@@ -694,14 +694,17 @@ due flag's does, its time, Start timer (or the running count with Stop), `Log
 while one of its sessions in the next 28 days has not ended. Start timer on a
 planned or missed block starts the task's timer from that session
 (`plannedSessionId`): the entry Stop saves replaces it, and Stop's reply
-(`replacedSessionId`, or `stoppedReplacedSessionId` when a start on another
+(`replacedSessionId`, or `stoppedReplacedSession` when a start on another
 task stops it) turns the block logged at once, by editing the cached planned
 and logged windows (`cacheStoppedTimer`); the `plannedSessions` push still
-reads them again. A server older than that field refuses it, and so does the
-server for a session gone since the page read it; the start then goes again
-without it (`running-timer.ts`). A server from before planned sessions refuses
-a document selecting the replaced session, and the write goes again without it
-(`StopTimerWithoutSession`, `StartTimerWithoutSession`).
+reads them again. Undo on that switch plans the block again
+(`restoreSession`), and the restart's reply puts it back on the cached planned
+windows and its task's list the same way. A server older than that field
+refuses it, and so does the server for a session gone since the page read it;
+the start then goes again without it (`running-timer.ts`). A server from
+before the replaced session was in replies refuses a document selecting it,
+and the write goes again without it (`StopTimerWithoutSession`,
+`StartTimerWithoutSession`).
 A server without the planned-session fields fails the reads: no blocks, and rows
 don't drag.
 

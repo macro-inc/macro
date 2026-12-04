@@ -66325,6 +66325,29 @@
           }
         }
       },
+      "ReplacedSession": {
+        "type": "object",
+        "description": "A planned session a stopped timer's entry replaced, as it stood: what\nUndo on that switch sends back to plan it again.",
+        "required": ["id", "startsAt", "endsAt"],
+        "properties": {
+          "endsAt": {
+            "type": "string",
+            "format": "date-time",
+            "description": "When it was planned to end."
+          },
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "description": "The session's id."
+          },
+          "startsAt": {
+            "type": "string",
+            "format": "date-time",
+            "description": "When it was planned to start."
+          }
+        },
+        "additionalProperties": false
+      },
       "RequestAccess": {
         "type": "object",
         "description": "Requester submission; an existing pending request requires its revision.",
@@ -72618,6 +72641,17 @@
             "format": "uuid",
             "description": "The caller's planned session on the task to work from; the entry the\ntimer saves replaces it."
           },
+          "restoreSession": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/ReplacedSession",
+                "description": "The session the switch being undone replaced (its start's\n`stoppedReplacedSession`), planned again and worked from; only Undo\nsends it, never with `plannedSessionId`."
+              }
+            ]
+          },
           "startedAt": {
             "type": ["string", "null"],
             "format": "date-time",
@@ -72650,10 +72684,16 @@
               }
             ]
           },
-          "stoppedReplacedSessionId": {
-            "type": ["string", "null"],
-            "format": "uuid",
-            "description": "The planned session that saved entry replaced, when the previous timer\nwas started from one."
+          "stoppedReplacedSession": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/ReplacedSession",
+                "description": "The planned session that saved entry replaced, as it stood, when the\nprevious timer was started from one."
+              }
+            ]
           },
           "timer": {
             "$ref": "#/components/schemas/RunningTimer",
