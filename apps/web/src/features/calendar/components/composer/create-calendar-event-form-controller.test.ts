@@ -132,17 +132,19 @@ describe('title submission', () => {
       ...timedRange(24),
       calendarId: 'calendar-1',
     });
-    controller.setField('title', 'Lunch \n\n with Sam\r\nand Ana');
-    expect(controller.submitValues()?.title).toBe('Lunch with Sam and Ana');
+    controller.setField('title', 'Lunch \n\n with Sam\r\nand Ana\u2028today');
+    expect(controller.submitValues()?.title).toBe(
+      'Lunch with Sam and Ana today'
+    );
   });
 
   it('saves the title a new event was given on one line', () => {
     const controller = controllerFor({
-      title: 'Plan the launch\n',
+      title: '\nPlan the launch \n',
       ...timedRange(24),
       calendarId: 'calendar-1',
     });
-    expect(controller.submitValues()?.title).toBe('Plan the launch ');
+    expect(controller.submitValues()?.title).toBe('Plan the launch');
   });
 
   it("keeps an edited event's untouched title as its calendar has it", () => {

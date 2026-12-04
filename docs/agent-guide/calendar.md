@@ -192,8 +192,8 @@ open. Tab and Shift+Tab leave Description like any field, and an Escape there th
 no menu takes moves to the next field (on touch it only leaves the field). A new
 event opened as a popover split (`b` on an email thread, a Mail draft's Create
 event) starts on its title. A title is one line: Enter saves, Shift+Enter adds
-nothing, and a pasted line break becomes a space; a save sends it on one line,
-except an edited event's untouched title. Dates and times join with a
+nothing, and a pasted line break goes in as a space at the caret; a save sends
+it on one line, except an edited event's untouched title. Dates and times join with a
 comma. The date group contains the shared All day switch, Time zone, and Repeat,
 without Duration or More/Fewer. Desktop and agent date/time controls use the same
 control surface, height, and radius. Guest/reminder multiselects preserve protected

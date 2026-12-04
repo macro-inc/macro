@@ -410,17 +410,20 @@ export function guestEmail(option: SelectedEventEditorGuest) {
   return option.data.email;
 }
 
-/** An event title is one line: each line break, with the spaces around it, becomes one space. */
-export function singleLineTitle(title: string): string {
-  return title.replace(/[^\S\r\n]*[\r\n]+\s*/g, ' ');
+const LINE_BREAK_RUN = /\s*[\n\v\f\r\u0085\u2028\u2029]\s*/g;
+
+/** Turns each run of spaces that holds a line break into one space. */
+export function lineBreaksToSpaces(text: string): string {
+  return text.replace(LINE_BREAK_RUN, ' ');
 }
 
-/** The line break Return (or Shift+Return) would add, which a title refuses. */
-export function isLineBreakInput(event: InputEvent): boolean {
-  return (
-    !event.isComposing &&
-    (event.inputType === 'insertLineBreak' ||
-      event.inputType === 'insertParagraph')
+/**
+ * An event title is one line: a line break inside it becomes a space, and one
+ * at either end goes, with the spaces around it.
+ */
+export function singleLineTitle(title: string): string {
+  return title.replace(LINE_BREAK_RUN, (run, offset: number) =>
+    offset === 0 || offset + run.length === title.length ? '' : ' '
   );
 }
 

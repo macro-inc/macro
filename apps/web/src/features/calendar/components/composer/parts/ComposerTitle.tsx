@@ -2,7 +2,7 @@ import { t } from '@app/lib/i18n';
 import { TextField } from '@ui';
 import type { Ref } from 'solid-js';
 import { useCalendarComposer } from '../../../context/calendar-composer-context';
-import { isLineBreakInput, singleLineTitle } from '../event-form-model';
+import { keepTitleOnOneLine } from '../title-input';
 
 export function ComposerTitle(
   props: {
@@ -13,23 +13,20 @@ export function ComposerTitle(
 ) {
   const model = useCalendarComposer();
   const submitOnEnter = () => props.submitOnEnter ?? true;
-  // A title is one line, so it never takes the line break Return would add:
-  // where Enter submits it already has, and on a phone, whose next controls
-  // are buttons, Return puts the keyboard away. Shift+Enter adds nothing.
-  const takeLineBreak = (
+  // A title is one line: on a phone, whose next controls are buttons,
+  // Return puts the keyboard away instead of adding a line; where Enter
+  // submits, it already has.
+  const onBeforeInput = (
     event: InputEvent & { currentTarget: HTMLTextAreaElement }
   ) => {
-    if (!isLineBreakInput(event)) return;
-    event.preventDefault();
-    if (!submitOnEnter()) event.currentTarget.blur();
+    if (keepTitleOnOneLine(event) && !submitOnEnter())
+      event.currentTarget.blur();
   };
   return (
     <TextField
       class="min-w-0 w-full"
       value={model.state().title}
-      onChange={(title) =>
-        model.controller.setField('title', singleLineTitle(title))
-      }
+      onChange={(title) => model.controller.setField('title', title)}
       disabled={model.fieldIsDisabled('title')}
     >
       <TextField.TextArea
@@ -40,7 +37,8 @@ export function ComposerTitle(
         autoResize
         submitOnEnter={submitOnEnter()}
         enterkeyhint={submitOnEnter() ? undefined : 'done'}
-        onBeforeInput={takeLineBreak}
+        onBeforeInput={onBeforeInput}
+        aria-multiline="false"
         autofocus={props.autofocus ?? !model.isEdit()}
         aria-label={t('calendar.composerTitle')}
         placeholder={t('calendar.composerNewEvent')}

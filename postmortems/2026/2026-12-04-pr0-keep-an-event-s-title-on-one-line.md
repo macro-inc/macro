@@ -13,6 +13,7 @@ paths:
   - "apps/web/src/features/calendar/components/composer/create-calendar-event-form-controller.ts"
   - "apps/web/src/features/calendar/components/composer/event-form-model.ts"
   - "apps/web/src/features/calendar/components/composer/parts/ComposerTitle.tsx"
+  - "apps/web/src/features/calendar/components/composer/title-input.ts"
   - "apps/web/src/features/universal-input/actions.ts"
   - "docs/agent-guide/calendar.md"
 severity: user-facing
@@ -41,12 +42,15 @@ handled, and neither the form nor the save path normalized the title.
 ## Fix
 
 Both title fields cancel the `beforeinput` line break that Return or
-Shift+Return would insert, skipping a composing input method's Return. On a
-phone, Return puts the keyboard away instead, and the key is labelled Done
-(`enterkeyhint`). Edits turn a line break into a space (`singleLineTitle`).
-The composer's submit values and Cmd+K's create send the title on one line,
-except an edited event's untouched title, which is left as its calendar has
-it so that saving other fields never rewrites it.
+Shift+Return would insert, skipping a composing input method's Return, and put
+text typed or pasted with line breaks in at the caret with them as spaces
+(`keepTitleOnOneLine`). Normalizing the field's whole value on each edit
+instead would send the caret to its end. On touch, Return puts the keyboard
+away, and the key is labelled Done (`enterkeyhint`). The composer's submit
+values and Cmd+K's create send the title on one line (`singleLineTitle`: a
+line break inside becomes a space, one at either end goes). An edited
+event's untouched title is the exception: it is left as its calendar has it,
+so that saving other fields never rewrites it.
 
 ## How it was found
 
@@ -56,9 +60,12 @@ with its line break.
 ## Prevention
 
 `composer.browser.e2e.ts` presses Shift+Enter, inserts text with line breaks
-and saves on desktop, and presses Return in the phone title.
+(at the end, then at the start, where the caret must stay), edits a title
+imported with a line break and saves on desktop, and presses Return in the
+phone title.
 `create-calendar-event-form-controller.test.ts` checks that typed and seeded
-titles are submitted on one line and that an untouched edited title is kept.
+titles are submitted on one line, with a line break at either end dropped,
+and that an untouched edited title is kept.
 
 ## Prior art
 

@@ -740,11 +740,50 @@ test.describe('the keyboard in the composer', () => {
     await expect(title).toHaveValue('Planning');
     await page.keyboard.insertText('\nwith\r\nthe team');
     await expect(title).toHaveValue('Planning with the team');
+    // Text with a line break goes in where the caret is, and the caret stays
+    // after it.
+    await page.keyboard.press('Home');
+    await page.keyboard.insertText('Team\n');
+    await page.keyboard.type('Q1 ');
+    await expect(title).toHaveValue('Team Q1 Planning with the team');
 
     await page.keyboard.press('Enter');
     await expect(saves(page)).toHaveText('Saved 1');
     expect(calendar.patches.map(({ body }) => body.title)).toEqual([
-      'Planning with the team',
+      'Team Q1 Planning with the team',
+    ]);
+  });
+
+  test("a title imported with a line break keeps it until it's edited, then saves on one line", async ({
+    page,
+  }) => {
+    const calendar = await answerCalendar(page, {
+      events: [
+        organizedEvent({
+          id: 'event-board',
+          title: 'Board\nmeeting',
+          startsAt: '2030-01-03T15:00:00Z',
+          endsAt: '2030-01-03T16:00:00Z',
+        }),
+      ],
+    });
+    await openFixture(page, '/composer.html');
+    await page.getByRole('button', { name: 'Board meeting' }).click();
+    const composer = page.getByRole('region', { name: 'Event composer' });
+    const title = composer.getByLabel('Title');
+    await expect(title).toHaveValue('Board\nmeeting');
+
+    await title.focus();
+    await title.evaluate((field: HTMLTextAreaElement) =>
+      field.setSelectionRange(2, 2)
+    );
+    await page.keyboard.type('xy');
+    await expect(title).toHaveValue('Boxyard\nmeeting');
+
+    await page.keyboard.press('Enter');
+    await expect(saves(page)).toHaveText('Saved 1');
+    expect(calendar.patches.map(({ body }) => body.title)).toEqual([
+      'Boxyard meeting',
     ]);
   });
 
