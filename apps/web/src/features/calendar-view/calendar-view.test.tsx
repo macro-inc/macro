@@ -419,9 +419,16 @@ describe('phone Month presentation', () => {
           },
         ]}
         timeFormat="24-hour"
+        tasks={{
+          isOverdue: () => false,
+          canComplete: () => false,
+          complete: () => {},
+          open: () => {},
+        }}
         onOpenChange={() => {}}
         onCreate={create}
         onSelect={select}
+        onOpenTask={() => {}}
         ref={() => {}}
       />
     ));

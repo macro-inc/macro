@@ -3,6 +3,8 @@ import type { Property, PropertyApiValues } from '@property/types';
 import type { SoupProperty } from '@service-storage/generated/schemas/soupProperty';
 import type { Accessor, JSX, ParentProps } from 'solid-js';
 import { createContext, useContext } from 'solid-js';
+import type { ProjectTemplates } from '../../project-templates/context/project-templates';
+import type { ProjectTemplateApplication } from '../../project-templates/core/template';
 import type { ProjectAssignmentResult } from '../core/assignment';
 import type {
   Project,
@@ -58,6 +60,8 @@ export type ProjectCreationInput = {
   properties: readonly ProjectPropertyDraft[];
   /** Tag option ids drafted per tag set definition. */
   tags?: readonly ProjectTagDraft[];
+  /** The selected template and durable creation identity; absent for ordinary creation. */
+  templateApplication?: ProjectTemplateApplication;
 };
 
 export type ProjectTagDraft = {
@@ -85,6 +89,8 @@ export type ProjectReferencesSource = {
 };
 
 export type ProjectsContext = {
+  /** Optional template capabilities; feature rollout gates their entry points. */
+  templates?: ProjectTemplates;
   userId: Accessor<string | undefined>;
   /**
    * Whether a project's dates read as a range and edit their start too; see

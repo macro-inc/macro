@@ -722,7 +722,7 @@ test('finishing the last thing in Today shows all caught up above what was finis
   );
 });
 
-test('the suggestion opened from Home is scrolled to, in its place', async ({
+test('the suggestion a link names is scrolled to, in its place', async ({
   page,
 }) => {
   await page.setViewportSize({ width: 1280, height: 420 });
@@ -733,6 +733,24 @@ test('the suggestion opened from Home is scrolled to, in its place', async ({
     'data-suggestion',
     'suggestion-drafted-reply'
   );
+});
+
+test('a link to a suggestion For you already shows scrolls to it', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1280, height: 420 });
+  await page.goto('/');
+  await expect(rows(page).first()).toBeInViewport();
+  await expect(row(page, 'suggestion-failed')).not.toBeInViewport();
+
+  // As the app's link does with For you open in another split: the same
+  // view, now naming one suggestion.
+  await page.evaluate(() => {
+    history.pushState(null, '', '/?suggestion=suggestion-failed');
+    dispatchEvent(new PopStateEvent('popstate'));
+  });
+
+  await expect(row(page, 'suggestion-failed')).toBeInViewport();
 });
 
 test('Run on a suggestion that changed shows the new text and starts nothing until pressed again', async ({

@@ -26,6 +26,56 @@ fn legacy_not_uploaded_is_pending() {
         DocumentContent {
             state: DocumentContentState::Pending,
             location: None,
+            failure: None,
+        }
+    );
+}
+
+#[test]
+fn failed_content_reads_back_from_its_columns() {
+    for failure in [
+        DocumentContentFailure::PasswordProtected,
+        DocumentContentFailure::Damaged,
+        DocumentContentFailure::NotWordDocument,
+    ] {
+        let content = DocumentContent::failed(failure);
+        assert_eq!(content.state_db_value(), "failed");
+        assert_eq!(
+            DocumentContent::from_db_columns(
+                content.state_db_value(),
+                content.location_db_value(),
+                content.failure_db_value(),
+            ),
+            Some(content)
+        );
+    }
+}
+
+#[test]
+fn failed_content_names_its_reason_on_the_wire() {
+    let failed = DocumentContent::failed(DocumentContentFailure::PasswordProtected);
+    assert_eq!(
+        serde_json::to_value(&failed).unwrap(),
+        serde_json::json!({ "state": "failed", "failure": "password_protected" })
+    );
+    assert_eq!(
+        serde_json::to_value(DocumentContent::pending_at(
+            DocumentContentLocation::ConvertedPdf
+        ))
+        .unwrap(),
+        serde_json::json!({ "state": "pending", "location": "converted_pdf" })
+    );
+}
+
+#[test]
+fn moving_content_keeps_its_failure() {
+    assert_eq!(
+        DocumentContent::failed(DocumentContentFailure::Damaged)
+            .at_location(DocumentContentLocation::ConvertedPdf),
+        DocumentContent {
+            state: DocumentContentState::Failed,
+            location: Some(DocumentContentLocation::ConvertedPdf),
+            failure: Some(DocumentContentFailure::Damaged),
         }
     );
 }

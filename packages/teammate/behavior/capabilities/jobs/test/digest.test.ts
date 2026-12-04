@@ -12,11 +12,13 @@ import {
   matchAnswer,
   maxAttempts,
   needsFallback,
-  pick,
+  paused,
+  picks,
   queuePosition,
   reported,
   resumed,
   statusText,
+  unpaused,
 } from '../digest.ts';
 
 const t0 = Temporal.Instant.from('2026-12-01T12:00:00Z');
@@ -53,30 +55,38 @@ describe('created', () => {
   });
 });
 
-describe('pick: one job at a time', () => {
-  test('runs the oldest queued job when nothing runs', () => {
-    const picked = pick([job('b', 2), job('a', 1)], after(5), boot);
-    expect(picked.kind === 'run' && picked.job.id).toBe('a');
+const one = { size: 1, held: false };
+const started = (
+  digests: Parameters<typeof picks>[0],
+  at: Temporal.Instant,
+  size = one
+) => picks(digests, at, boot, size).start.map(({ id }) => id);
+
+describe('picks: the pool', () => {
+  test('starts the oldest queued job when nothing runs', () => {
+    expect(started([job('b', 2), job('a', 1)], after(5))).toEqual(['a']);
   });
-  test('a running job of this boot holds the slot', () => {
+  test('a running job of this boot fills a pool of one', () => {
     const running = claim(job('a', 1), boot, after(2));
-    const picked = pick([running, job('b', 0)], after(5), boot);
-    expect(picked.kind).toBe('busy');
+    const chosen = picks([running, job('b', 0)], after(5), boot, one);
+    expect(chosen.start).toEqual([]);
+    expect(chosen.waiting.get('b')).toBe('pool_full');
   });
-  test("a run of another boot doesn't hold the slot", () => {
+  test("a run of another boot doesn't take a place", () => {
     const old = claim(job('a', 1), 'boot-0', after(2));
-    const picked = pick([old, job('b', 3)], after(5), boot);
-    expect(picked.kind === 'run' && picked.job.id).toBe('b');
+    expect(started([old, job('b', 3)], after(5))).toEqual(['b']);
     expect(interrupted([old, job('b', 3)], boot).map(({ id }) => id)).toEqual([
       'a',
     ]);
   });
   test('waits for notBefore, and says when the next is due', () => {
     const later = job('a', 0, { notBefore: after(30) });
-    const picked = pick([later], after(5), boot);
-    expect(picked).toEqual({ kind: 'idle', next: after(30) });
-    const now = pick([later], after(31), boot);
-    expect(now.kind).toBe('run');
+    expect(picks([later], after(5), boot, one)).toEqual({
+      start: [],
+      waiting: new Map(),
+      next: after(30),
+    });
+    expect(started([later], after(31))).toEqual(['a']);
   });
   test('blocked, done and failed jobs are never picked', () => {
     const blocked = ended(
@@ -84,7 +94,50 @@ describe('pick: one job at a time', () => {
       'blocked',
       after(2)
     );
-    expect(pick([blocked], after(3), boot)).toEqual({ kind: 'idle' });
+    expect(started([blocked], after(3))).toEqual([]);
+  });
+  test('three at once; the most urgent first, then the oldest; no preemption', () => {
+    const three = { size: 3, held: false };
+    const running = claim(job('r', 0), boot, after(1));
+    const queue = [
+      job('low', 1, { priority: 'low' }),
+      job('old', 2),
+      job('urgent', 9, { priority: 'urgent' }),
+      job('new', 8),
+    ];
+    const chosen = picks([running, ...queue], after(10), boot, three);
+    expect(chosen.start.map(({ id }) => id)).toEqual(['urgent', 'old']);
+    expect(chosen.waiting.get('new')).toBe('pool_full');
+    expect(chosen.waiting.get('low')).toBe('pool_full');
+  });
+  test("one computer job at a time, and a waiting one doesn't hold up the rest", () => {
+    const three = { size: 3, held: false };
+    const queue = [
+      job('c1', 1, { computer: true }),
+      job('c2', 2, { computer: true }),
+      job('plain', 3),
+    ];
+    const chosen = picks(queue, after(10), boot, three);
+    expect(chosen.start.map(({ id }) => id)).toEqual(['c1', 'plain']);
+    expect(chosen.waiting.get('c2')).toBe('computer_busy');
+    // c1 running: c2 still waits for the computer.
+    const running = claim(job('c1', 1, { computer: true }), boot, after(10));
+    expect(
+      picks(
+        [running, queue[1] ?? job('x')],
+        after(11),
+        boot,
+        three
+      ).waiting.get('c2')
+    ).toBe('computer_busy');
+  });
+  test('held (the spending cap) starts nothing, and says so', () => {
+    const chosen = picks([job('a', 1)], after(5), boot, {
+      size: 3,
+      held: true,
+    });
+    expect(chosen.start).toEqual([]);
+    expect(chosen.waiting.get('a')).toBe('held');
   });
   test('queue position follows queue order', () => {
     const digests = [job('c', 3), job('a', 1), job('b', 2)];
@@ -198,8 +251,7 @@ describe('lost to a restart', () => {
     expect(back.queuedAt).toBe(after(1).toString());
     expect(back.run?.outcome).toBe('lost');
     // It goes ahead of newer work.
-    const picked = pick([job('b', 5), back], after(11), boot);
-    expect(picked.kind === 'run' && picked.job.id).toBe('a');
+    expect(started([job('b', 5), back], after(11))).toEqual(['a']);
   });
   test(`fails after ${maxAttempts} runs`, () => {
     let digest = job('a');
@@ -304,7 +356,11 @@ describe('resume on an answer', () => {
 describe('statusText', () => {
   test('shows the running job, the queue in order, and what blocks', () => {
     const running = claim(job('a', 0), boot, after(1));
-    const queued = job('b', 2);
+    const queued = { ...job('b', 2), waiting: 'pool_full' as const };
+    const computer = {
+      ...job('d', 5, { computer: true, priority: 'urgent' }),
+      waiting: 'computer_busy' as const,
+    };
     const blocked = ended(
       reported(
         claim(job('c', 3), boot, after(3)),
@@ -314,11 +370,12 @@ describe('statusText', () => {
       'blocked',
       after(4)
     );
-    const text = statusText([queued, blocked, running], after(10));
+    const text = statusText([queued, blocked, running, computer], after(10));
     expect(text).toBe(
       [
+        '- d "job d" [urgent, computer] (for channel dm): queued, 1st in line, waiting for the computer; no update yet',
         '- a "job a" (for channel dm): running for 9 min; no update yet',
-        '- b "job b" (for channel dm): queued, 1st in line, after "job a"; no update yet',
+        '- b "job b" (for channel dm): queued, 2nd in line, waiting for a free place (as many tasks as run at once are running); no update yet',
         '- c "job c" (for channel dm): blocked 6 min, waiting on: "What email should I use?"; last update 6 min ago, blocker: "What email should I use?"',
       ].join('\n')
     );
@@ -422,5 +479,50 @@ describe('waiting is only for a blocker someone can answer', () => {
       root: 'm-blocker',
     });
     expect(found.kind).toBe('resume');
+  });
+});
+
+describe('paused', () => {
+  const running = claim(job('a'), boot, after(1));
+
+  test('a refused run pauses in place, its attempt given back', () => {
+    const held = paused(running, after(2));
+    expect(held.status).toBe('paused');
+    expect(held.attempts).toBe(0);
+    expect(held.queuedAt).toBe(running.queuedAt);
+    expect(held.run?.outcome).toBe('paused');
+    expect(held.pausedAt).toBe(after(2).toString());
+    expect(DigestSchema.parse(held)).toEqual(held);
+  });
+
+  test('a paused job is never picked, and holds no slot', () => {
+    const held = paused(running, after(2));
+    const other = job('b', 3);
+    expect(picks([held, other], after(4), boot, one).start).toEqual([other]);
+    expect(picks([held], after(4), boot, one).start).toEqual([]);
+    expect(queuePosition([held], 'a')).toBeUndefined();
+  });
+
+  test('credits back put it back in its place', () => {
+    const held = paused(running, after(2));
+    const back = unpaused(held, after(6));
+    expect(back?.status).toBe('queued');
+    expect(back?.pausedAt).toBeUndefined();
+    expect(back?.queuedAt).toBe(running.queuedAt);
+    expect(
+      picks(back === undefined ? [] : [back], after(6), boot, one).start
+    ).toHaveLength(1);
+  });
+
+  test('a job that is not paused is left as it is', () => {
+    expect(unpaused(job('b'), after(13))).toBeUndefined();
+    expect(unpaused(running, after(13))).toBeUndefined();
+  });
+
+  test('a paused job says so where a wake reads its jobs', () => {
+    const held = paused(running, after(2));
+    expect(statusText([held], after(12))).toContain(
+      'paused 10 min, out of AI credits'
+    );
   });
 });

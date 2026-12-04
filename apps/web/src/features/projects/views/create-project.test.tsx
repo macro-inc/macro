@@ -6,9 +6,16 @@ import type { StartDueEditorProps } from '@property/editors/popover/StartDueEdit
 import { SYSTEM_PROPERTY_IDS } from '@property/identifiers';
 import type { Property } from '@property/types';
 import { cleanup, fireEvent, render, screen } from '@solidjs/testing-library';
-import { type ComponentProps, Show } from 'solid-js';
+import { type ComponentProps, createRoot, createSignal, Show } from 'solid-js';
 import { Dynamic } from 'solid-js/web';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+import type { ProjectTemplates } from '../../project-templates/context/project-templates';
+import type { SavedProjectTemplate } from '../../project-templates/core/template';
+import {
+  TemplateDropdown,
+  TemplatePicker,
+} from '../../templates/components/template-picker';
+import { createTemplateDiscardGuard } from '../../templates/views/shared/template-discard';
 import {
   type ProjectsContext,
   ProjectsProvider,
@@ -20,12 +27,16 @@ import type {
 } from '../primitives/create-project';
 import { CreateProject } from './create-project';
 
+const confirmation = vi.hoisted(() => vi.fn(async () => false));
 vi.mock('@ui', async () => ({
   ...(await import('@app/components/ui/components/Button')),
   ...(await import('@app/components/ui/components/Checkbox')),
   ...(await import('@app/components/ui/components/EntityComposer')),
   ...(await import('@app/components/ui/components/ToggleSwitch')),
+  ...(await import('@app/components/ui/components/Dialog')),
+  ...(await import('@app/components/ui/components/Dropdown')),
   ...(await import('@app/components/ui/utils/classname')),
+  confirmDialog: confirmation,
 }));
 vi.mock('@core/mobile/isMobile', () => ({ isMobile: () => false }));
 vi.mock('@core/mobile/isTouchDevice', () => ({ isTouchDevice: () => false }));
@@ -140,7 +151,10 @@ vi.mock('../components/project-description-composer', () => ({
     );
   },
 }));
-beforeEach(() => vi.stubGlobal('scrollTo', vi.fn()));
+beforeEach(() => {
+  vi.stubGlobal('scrollTo', vi.fn());
+  confirmation.mockReset().mockResolvedValue(false);
+});
 afterEach(() => {
   cleanup();
   vi.unstubAllGlobals();
@@ -185,7 +199,11 @@ function setup(
   service = commands(),
   initialDraft?: ProjectComposerDraft,
   popover = false,
-  dates: { properties?: Property[]; startDatesEnabled?: boolean } = {}
+  dates: {
+    properties?: Property[];
+    startDatesEnabled?: boolean;
+    templates?: ProjectTemplates;
+  } = {}
 ) {
   const unused = (): never => {
     throw new Error('Unused capability');
@@ -202,6 +220,7 @@ function setup(
     }),
     createCommands: () => service,
     startDatesEnabled: () => dates.startDatesEnabled ?? false,
+    templates: dates.templates,
   };
   const onSubmit = vi.fn((_submission: ProjectComposerSubmission) => {});
   const onClose = vi.fn();
@@ -586,3 +605,311 @@ it('keeps the record a project starts from through Clear Draft', () => {
   expect(screen.getByRole('button', { name: 'Set companies' })).toBeTruthy();
   expect(clearDraft()).toBeNull();
 });
+
+it('loads the next template page on scrolling without changing task picker defaults', () => {
+  const select = vi.fn();
+  const [loading, setLoading] = createSignal(false);
+  const loadMore = vi.fn(() => setLoading(true));
+  const [items, setItems] = createSignal([
+    { key: 'first', label: 'First', shared: false, select: () => {} },
+  ]);
+  render(() => (
+    <TemplatePicker
+      open
+      onOpenChange={() => {}}
+      items={items()}
+      selectedKey="none"
+      selectedLabel="None"
+      teamName="Team"
+      dirty={false}
+      pending={false}
+      loading={false}
+      error={false}
+      hasMore
+      loadingMore={loading()}
+      loadMore={loadMore}
+      onSelectNone={() => {}}
+      onRetry={() => {}}
+    />
+  ));
+  const dialog = screen.getByRole('dialog');
+  const list = dialog.querySelector('.overflow-y-auto');
+  if (!(list instanceof HTMLElement))
+    throw new Error('Missing scroll container');
+  Object.defineProperties(list, {
+    scrollHeight: { value: 400, configurable: true },
+    clientHeight: { value: 100, configurable: true },
+    scrollTop: { value: 100, configurable: true, writable: true },
+  });
+  fireEvent.scroll(list);
+  expect(loadMore).not.toHaveBeenCalled();
+  list.scrollTop = 230;
+  fireEvent.scroll(list);
+  expect(loadMore).toHaveBeenCalledTimes(1);
+  fireEvent.scroll(list);
+  expect(loadMore).toHaveBeenCalledTimes(1);
+  setItems([
+    ...items(),
+    { key: 'later', label: 'Later', shared: false, select },
+  ]);
+  setLoading(false);
+  fireEvent.click(screen.getByRole('button', { name: 'Later' }));
+  expect(select).toHaveBeenCalledTimes(1);
+});
+
+it('keeps pagination reachable when searching only the loaded templates', () => {
+  const loadMore = vi.fn();
+  render(() => (
+    <TemplatePicker
+      open
+      onOpenChange={() => {}}
+      items={[]}
+      selectedKey="none"
+      selectedLabel="None"
+      teamName="Team"
+      dirty={false}
+      pending={false}
+      loading={false}
+      error={false}
+      hasMore
+      loadMore={loadMore}
+      onSelectNone={() => {}}
+      onRetry={() => {}}
+    />
+  ));
+  const input = screen.getByRole('dialog').querySelector('input');
+  if (!(input instanceof HTMLInputElement))
+    throw new Error('Missing search input');
+  fireEvent.input(input, { target: { value: 'later page' } });
+  fireEvent.click(screen.getByRole('button', { name: 'Show more' }));
+  expect(loadMore).toHaveBeenCalledOnce();
+});
+
+it('does not detach a selected template that is absent from the loaded pages', async () => {
+  const later: SavedProjectTemplate = {
+    id: 'later',
+    name: 'Later',
+    revision: 1,
+    teamId: null,
+    canManage: false,
+    contents: {
+      propertyIds: [],
+      propertyDefaults: {},
+      descriptionMarkdown: '',
+      starterTasks: [],
+    },
+  };
+  const findById = vi.fn(async () => later);
+  const capabilities: ProjectTemplates = {
+    enabled: () => true,
+    userId: () => 'owner',
+    team: () => undefined,
+    source: () => ({
+      templates: () => [{ ...later, id: 'first', name: 'First' }],
+      loading: () => false,
+      error: () => false,
+      hasMore: () => true,
+      loadingMore: () => false,
+      loadMore: async () => {},
+      findById,
+      refresh: async () => {},
+    }),
+    editorSources: () => {
+      throw new Error('Unused editor');
+    },
+    save: async () => later,
+    remove: async () => {},
+    capture: async () => later.contents,
+  };
+  const { onContinueInSplit } = setup(
+    commands(),
+    {
+      name: 'Launch',
+      description: '',
+      shareWithTeam: true,
+      properties: [],
+      templateApplication: { creationId: 'creation', template: later },
+    },
+    false,
+    { templates: capabilities }
+  );
+  const trigger = screen.getByText('Later').closest('button');
+  if (!trigger) throw new Error('Missing template picker trigger');
+  fireEvent.keyDown(trigger, { key: 'ArrowDown' });
+  await vi.waitFor(() => expect(findById).toHaveBeenCalledWith('later'));
+  fireEvent.keyDown(document.activeElement ?? trigger, { key: 'Escape' });
+  fireEvent.click(
+    screen.getByRole('button', { name: 'Continue editing in split' })
+  );
+  expect(onContinueInSplit).toHaveBeenCalledWith(
+    expect.objectContaining({
+      templateApplication: expect.objectContaining({
+        template: expect.objectContaining({ id: 'later' }),
+      }),
+    })
+  );
+});
+
+it('closes pristine editors directly and confirms changed editor dismissals', async () => {
+  const discard = vi.fn();
+  const [dirty, setDirty] = createSignal(false);
+  const session = createRoot((dispose) => {
+    const close = createTemplateDiscardGuard({
+      dirty,
+      pending: () => false,
+      discard,
+    });
+    close();
+    expect(discard).toHaveBeenCalledOnce();
+    expect(confirmation).not.toHaveBeenCalled();
+    return { dispose, close };
+  });
+  setDirty(true);
+  session.close();
+  await Promise.resolve();
+  expect(confirmation).toHaveBeenCalledOnce();
+  expect(discard).toHaveBeenCalledOnce();
+  confirmation.mockResolvedValue(true);
+  session.close();
+  await Promise.resolve();
+  expect(discard).toHaveBeenCalledTimes(2);
+  session.dispose();
+});
+
+it('does not dismiss or open a discard prompt while an editor save is pending', () => {
+  const discard = vi.fn();
+  createRoot((dispose) => {
+    createTemplateDiscardGuard({
+      dirty: () => true,
+      pending: () => true,
+      discard,
+    })();
+    expect(discard).not.toHaveBeenCalled();
+    expect(confirmation).not.toHaveBeenCalled();
+    dispose();
+  });
+});
+
+it('opens template editing after the picker has completed dismissal', async () => {
+  const events: string[] = [];
+  const [open, setOpen] = createSignal(true);
+  const edit = vi.fn(() => events.push('edit'));
+  render(() => (
+    <Show when={open()}>
+      <TemplatePicker
+        open
+        onOpenChange={(value) => {
+          if (!value) {
+            events.push('close');
+            setOpen(false);
+          }
+        }}
+        items={[
+          {
+            key: 'template',
+            label: 'Template',
+            shared: false,
+            select: () => {},
+            edit,
+          },
+        ]}
+        selectedKey="none"
+        selectedLabel="None"
+        teamName="Team"
+        dirty={false}
+        pending={false}
+        loading={false}
+        error={false}
+        onSelectNone={() => {}}
+        onRetry={() => {}}
+      />
+    </Show>
+  ));
+  fireEvent.click(
+    screen.getByRole('button', { name: 'Edit template Template' })
+  );
+  expect(events).toEqual(['close']);
+  await Promise.resolve();
+  expect(events).toEqual(['close', 'edit']);
+  expect(edit).toHaveBeenCalledOnce();
+});
+
+it('does not offer an active Edit action while template fields are loading', () => {
+  const edit = vi.fn();
+  render(() => (
+    <TemplatePicker
+      open
+      onOpenChange={() => {}}
+      items={[
+        {
+          key: 'template',
+          label: 'Template',
+          shared: false,
+          select: () => {},
+          edit,
+        },
+      ]}
+      selectedKey="none"
+      selectedLabel="None"
+      teamName="Team"
+      dirty={false}
+      pending={false}
+      loading
+      error={false}
+      onSelectNone={() => {}}
+      onRetry={() => {}}
+    />
+  ));
+  fireEvent.click(
+    screen.getByRole('button', { name: 'Edit template Template' })
+  );
+  expect(edit).not.toHaveBeenCalled();
+});
+
+it.each([TemplatePicker, TemplateDropdown])(
+  'keeps loaded template selection open until property definitions are ready (%#)',
+  (Picker) => {
+    const [loading, setLoading] = createSignal(true);
+    const [open, setOpen] = createSignal(true);
+    const [selected, setSelected] = createSignal('none');
+    render(() => (
+      <Picker
+        open={open()}
+        onOpenChange={setOpen}
+        disabled={false}
+        items={[
+          {
+            key: 'template',
+            label: 'Template',
+            shared: false,
+            select: () => setSelected('template'),
+          },
+        ]}
+        selectedKey={selected()}
+        selectedLabel="None"
+        teamName="Team"
+        dirty={false}
+        pending={false}
+        loading={loading()}
+        error={false}
+        onSelectNone={() => setSelected('none')}
+        onRetry={() => {}}
+      />
+    ));
+
+    const option = screen.getByRole(
+      Picker === TemplatePicker ? 'button' : 'menuitemradio',
+      { name: 'Template' }
+    );
+    fireEvent.click(option);
+    fireEvent.keyDown(option, { key: 'Enter' });
+    expect(selected()).toBe('none');
+    expect(open()).toBe(true);
+    setLoading(false);
+    if (Picker === TemplateDropdown)
+      fireEvent.keyDown(option, { key: 'Enter' });
+    else fireEvent.click(option);
+    expect(selected()).toBe('template');
+    expect(open()).toBe(false);
+  }
+);

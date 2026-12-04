@@ -57,6 +57,10 @@ macro_env_var::env_vars!(
     /// teammates' Gemini 4 Hydrogen calls with (the same key `crates/agent`
     /// runs Gemini on); never leaves the gateway.
     pub struct GoogleGenerativeAiApiKey;
+    /// KMS key (alias or ARN) that encrypts the sign-ins of the residential
+    /// proxies agent teammates' browsers exit through. Its key policy only
+    /// allows the `agent-browser-proxy` encryption context.
+    pub struct AgentBrowserProxyKmsKeyId;
 );
 
 macro_env_var::maybe_env_vars!(
@@ -171,15 +175,6 @@ pub struct Config {
     /// Dev only: comma-separated Macro user ids that get computers without the
     /// PostHog flag. Refused in production.
     pub computers_rollout_allowlist: Option<String>,
-    /// Days a Macro computer whose billing ended keeps its disk before it is
-    /// destroyed; the timers the fleet operator fires use it. The same value
-    /// authentication_service reads.
-    #[macro_config_default(14)]
-    pub computer_retention_days: u32,
-    /// Days a Macro computer keeps running on a past-due subscription before
-    /// it is turned off.
-    #[macro_config_default(7)]
-    pub computer_past_due_grace_days: u32,
     /// Dedicated OAuth encryption key; absent deployments keep Codex unavailable.
     pub codex_oauth_kms_key_id: CodexOauthKmsKeyId,
     /// Comma-separated Kafka bootstrap servers.
@@ -190,6 +185,9 @@ pub struct Config {
     pub redis_uri: RedisUri,
     /// KMS key for the public MCP OAuth broker's authorization codes.
     pub mcp_oauth_kms_key_id: McpOauthKmsKeyId,
+    /// KMS key for agent browser proxy sign-ins (see
+    /// [`AgentBrowserProxyKmsKeyId`]).
+    pub agent_browser_proxy_kms_key_id: AgentBrowserProxyKmsKeyId,
     /// Base URL of the Daytona REST API.
     #[macro_config_default(String::from("https://app.daytona.io/api"))]
     pub daytona_api_url: String,
@@ -540,17 +538,6 @@ impl Config {
         hosted_runtimes::outbound::rollout_allowlist::configured(
             self.computers_rollout_allowlist.as_deref(),
             self.environment,
-        )
-        .map_err(|error| macro_config::MacroConfigError::Deserialize(error.to_string()))
-    }
-
-    /// Macro computers' retention and past-due grace.
-    pub fn computer_billing_policy(
-        &self,
-    ) -> macro_config::MacroConfigResult<hosted_runtimes::domain::lifecycle::BillingPolicy> {
-        hosted_runtimes::domain::lifecycle::BillingPolicy::from_days(
-            self.computer_retention_days,
-            self.computer_past_due_grace_days,
         )
         .map_err(|error| macro_config::MacroConfigError::Deserialize(error.to_string()))
     }

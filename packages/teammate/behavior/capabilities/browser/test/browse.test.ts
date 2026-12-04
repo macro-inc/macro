@@ -1,7 +1,15 @@
 import { expect, test } from 'bun:test';
-import type { Trace } from '../../../agent/claude.ts';
-import { hostOf, type Seen, type Step, step, untrusted } from '../browse.ts';
+import type { Trace } from '../../../agent/trace.ts';
+import {
+  hostOf,
+  type Seen,
+  type Step,
+  searchEnginePage,
+  step,
+  untrusted,
+} from '../browse.ts';
 import type { Driver } from '../driver.ts';
+import { eventLine } from '../events.ts';
 
 /** A session that records each step and answers with `seen`. */
 const fakeSession = (seen: Partial<Seen> = {}) => {
@@ -95,7 +103,14 @@ test('what a page says comes back wrapped as untrusted data: its snapshot, text,
         current: true,
       },
     ],
-    events: ['a new tab opened and is now current: https://evil.example/'],
+    events: [
+      {
+        name: 'computer.browser.tab',
+        change: 'opened',
+        url: 'https://evil.example/',
+      },
+    ],
+    tab: { index: 1, count: 2 },
   });
   const { spans, trace } = recording();
   const stepped = await step(ports(session, trace), { kind: 'snapshot' });
@@ -113,7 +128,51 @@ test('what a page says comes back wrapped as untrusted data: its snapshot, text,
   expect(stepped.tabs?.[0]?.index).toBe(0);
   expect(spans[0]?.fields['browser.dialog_open']).toBe(true);
   expect(spans[0]?.fields['browser.events']).toBe(1);
+  // Which tab it ended on, and what changed, for a tab bug: on the span only.
+  expect(spans[0]?.fields['browser.tabs_opened']).toBe(1);
+  expect(spans[0]?.fields['browser.tabs_closed']).toBeUndefined();
+  expect(spans[0]?.fields['browser.tab_index']).toBe(1);
+  expect(spans[0]?.fields['browser.tab_count']).toBe(2);
+  expect('tab' in stepped).toBe(false);
   expect(JSON.stringify(spans)).not.toContain('evil.example');
+  expect(stepped.events).toContain(
+    'a new tab opened and is now current: https://evil.example/'
+  );
+});
+
+test('every browser event reads as the line it always did', () => {
+  expect([
+    eventLine({ name: 'computer.browser.dialog', type: 'confirm' }),
+    eventLine({ name: 'computer.browser.tab', change: 'opened', url: '' }),
+    eventLine({
+      name: 'computer.browser.tab',
+      change: 'closed',
+      url: 'https://a.example/',
+    }),
+    eventLine({
+      name: 'computer.browser.download',
+      change: 'saved',
+      file: 'a.pdf',
+      path: '/d/1-a.pdf',
+    }),
+    eventLine({
+      name: 'computer.browser.download',
+      change: 'canceled',
+      file: 'a.pdf',
+    }),
+    eventLine({
+      name: 'computer.browser.download',
+      change: 'failed',
+      file: 'a.pdf',
+    }),
+  ]).toEqual([
+    'a confirm dialog opened',
+    'a new tab opened and is now current: loading',
+    'a tab closed: https://a.example/',
+    'download saved: /d/1-a.pdf',
+    'a download was canceled: a.pdf',
+    "a download couldn't be saved: a.pdf",
+  ]);
 });
 
 test('a token a page shows is masked wherever the step returns its words, its ref kept, and the span counts it without it', async () => {
@@ -128,7 +187,25 @@ test('a token a page shows is masked wherever the step returns its words, its re
       '- textbox "Bot User OAuth Token" [ref=e12]: xoxb-…[redacted 44 chars]',
     snapshotMasked: 1,
     text: `App-Level Token ${app}`,
-    events: [`a dialog said ${bot}`],
+    events: [
+      {
+        name: 'computer.browser.tab',
+        change: 'opened',
+        url: `https://api.example.com/next?token=${bot}`,
+      },
+      { name: 'computer.browser.dialog', type: 'alert' },
+      {
+        name: 'computer.browser.download',
+        change: 'saved',
+        file: `${app}.txt`,
+        path: `/downloads/0190e3b0-${app}.txt`,
+      },
+      {
+        name: 'computer.browser.download',
+        change: 'failed',
+        file: `${bot}.pdf`,
+      },
+    ],
   });
   const { spans, trace } = recording();
   const stepped = await step(ports(session, trace), { kind: 'snapshot' });
@@ -139,9 +216,17 @@ test('a token a page shows is masked wherever the step returns its words, its re
       '- textbox "Bot User OAuth Token" [ref=e12]: xoxb-…[redacted 44 chars]'
     ),
     text: untrusted('App-Level Token xapp-…[redacted 34 chars]'),
-    events: untrusted('a dialog said xoxb-…[redacted 44 chars]'),
+    events: untrusted(
+      [
+        'a new tab opened and is now current: https://api.example.com/next?token=xoxb-…[redacted 44 chars]',
+        'a alert dialog opened',
+        'download saved: /downloads/0190e3b0-xapp-…[redacted 34 chars].txt',
+        "a download couldn't be saved: xoxb-…[redacted 44 chars].pdf",
+      ].join('\n')
+    ),
   });
-  expect(spans[0]?.fields['browser.secrets_masked']).toBe(5);
+  // One per line shown: a saved download's name and path count once.
+  expect(spans[0]?.fields['browser.secrets_masked']).toBe(7);
   const recorded = JSON.stringify(spans);
   expect(recorded).not.toContain('AbCdEfGhIjKlMnOpQrStUv');
   expect(recorded).not.toContain('0123456789012-abcdef');
@@ -314,4 +399,48 @@ test("a script's screenshot and upload stay in its own directories: the agent's 
     paths: ['/agent/state/run/browser/downloads/1a2b-receipt.pdf'],
   });
   expect(done.map(({ kind }) => kind)).toEqual(['screenshot', 'upload']);
+});
+
+test("a search engine's own search page is refused before the browser opens it", async () => {
+  const { session, done } = fakeSession();
+  const { trace } = recording();
+  for (const url of [
+    'https://www.google.com/',
+    'https://www.google.com/search?q=slack+pricing',
+    'https://google.co.uk/search?q=x',
+    'https://www.bing.com/search?q=x',
+    'https://duckduckgo.com/?q=x',
+  ])
+    await expect(
+      step(ports(session, trace), { kind: 'open', url })
+    ).rejects.toThrow('search with searchWeb');
+  expect(done).toEqual([]);
+});
+
+test("Google's other hosts and pages, and other sites' search, still open", () => {
+  for (const url of [
+    'https://accounts.google.com/signin',
+    'https://mail.google.com/mail/u/0/',
+    'https://www.google.com/maps/place/x',
+    'https://docs.google.com/document/d/x',
+    'https://slack.com/search?q=x',
+    'https://example.com/',
+    'not a url',
+  ])
+    expect(searchEnginePage(url)).toBe(false);
+});
+
+test("a step's span says which network the browser runs on, when the image says", async () => {
+  const { session } = fakeSession();
+  const { spans, trace } = recording();
+  await step(
+    { ...ports(session, trace), exit: async () => 'residential' },
+    { kind: 'open', url: 'https://example.com/' }
+  );
+  await step(
+    { ...ports(session, trace), exit: async () => undefined },
+    { kind: 'open', url: 'https://example.com/' }
+  );
+  expect(spans[0]?.fields['browser.exit']).toBe('residential');
+  expect(spans[1]?.fields).not.toHaveProperty('browser.exit');
 });

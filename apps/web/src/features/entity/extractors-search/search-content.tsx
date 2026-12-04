@@ -11,6 +11,10 @@ interface SearchContentProps {
   hit?: ContentHitData;
   twoLineClamp?: boolean;
   singleLine?: boolean;
+  /** Half the row's width in characters (useCharacterCount). A one-line row
+   * given it starts near the first match, as HitSnippet does, when the match
+   * is further in than the row has room for. */
+  chars?: number;
 }
 
 /**
@@ -39,7 +43,12 @@ export function SearchContent(props: SearchContentProps) {
           fallback={<span class="italic text-ink-disabled">No content</span>}
         >
           {(trimmedContent) => (
-            <StaticMarkdown inert markdown={trimmedContent()} theme={theme()} />
+            <StaticMarkdown
+              inert
+              markdown={trimmedContent()}
+              theme={theme()}
+              matchWindowChars={props.chars}
+            />
           )}
         </Show>
       )}

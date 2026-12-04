@@ -44,7 +44,7 @@ fn request(record: &Record, agent: &MacroUserIdStr<'static>, limits: RequestLimi
         team: record.metadata.team_id,
         item: record.metadata.id,
         agent: agent.clone(),
-        wake: crate::domain::agent::WakeId(Uuid::now_v7()),
+        wake: agent_wake::WakeId(Uuid::now_v7()),
         permission: Permission::View,
         human_creator: Some(record.user_id.clone()),
         request_id: Uuid::now_v7(),
@@ -120,6 +120,90 @@ async fn requests_dedupe_rate_limit_and_notify_only_current_reviewers(pool: PgPo
         .await
         .expect("limited");
     assert!(matches!(limited, RequestOutcome::RetryAt(_)));
+}
+
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+async fn one_agents_access_lists_its_grants_and_pending_requests_by_item(pool: PgPool) {
+    let (repository, owner, record) = folder_fixture(pool.clone()).await;
+    let team = record.metadata.team_id;
+    let agent = account(&pool, "macro|agent@example.test", true).await;
+    let other_agent = account(&pool, "macro|other-agent@example.test", true).await;
+    let mut granted = record.clone();
+    granted.metadata.id = ItemId(Uuid::now_v7());
+    granted.revision = 0;
+    granted.grants.push(crate::domain::models::Grant {
+        kind: crate::domain::models::GranteeKind::Agent,
+        id: agent.to_string(),
+        permission: Permission::Edit,
+    });
+    repository.save(&granted, None).await.expect("granted item");
+    let mut unrelated = record.clone();
+    unrelated.metadata.id = ItemId(Uuid::now_v7());
+    unrelated.revision = 0;
+    repository
+        .save(&unrelated, None)
+        .await
+        .expect("unrelated item");
+    repository
+        .request(request(&record, &agent, LIMITS))
+        .await
+        .expect("request");
+    repository
+        .request(request(&unrelated, &other_agent, LIMITS))
+        .await
+        .expect("another agent's request");
+
+    let all = repository
+        .agent_access(team, &agent, None, None, 10)
+        .await
+        .expect("all");
+    let first = repository
+        .agent_access(team, &agent, None, None, 1)
+        .await
+        .expect("first page");
+    let rest = repository
+        .agent_access(team, &agent, None, Some(first[0].0.metadata.id), 10)
+        .await
+        .expect("next page");
+    let not_theirs = repository
+        .agent_access(team, &agent, Some(&other_agent), None, 10)
+        .await
+        .expect("creator filter");
+
+    let ids: Vec<Uuid> = all.iter().map(|(item, _)| item.metadata.id.0).collect();
+    let mut expected = vec![record.metadata.id.0, granted.metadata.id.0];
+    expected.sort();
+    assert_eq!(ids, expected);
+    let requested = all
+        .iter()
+        .find(|(item, _)| item.metadata.id == record.metadata.id)
+        .expect("requested item");
+    assert_eq!(
+        requested
+            .1
+            .as_ref()
+            .and_then(|row| row.request.as_ref())
+            .map(|request| request.status),
+        Some(StoredRequestStatus::Pending)
+    );
+    let with_grant = all
+        .iter()
+        .find(|(item, _)| item.metadata.id == granted.metadata.id)
+        .expect("granted item");
+    assert!(with_grant.1.is_none(), "a grant needs no access row");
+    assert_eq!(first.len(), 1);
+    assert_eq!(first[0].0.metadata.id.0, expected[0]);
+    assert_eq!(rest.len(), 1);
+    assert_eq!(rest[0].0.metadata.id.0, expected[1]);
+    assert!(not_theirs.is_empty());
+    assert_eq!(
+        repository
+            .agent_access(team, &agent, Some(&owner.user_id), None, 10)
+            .await
+            .expect("owner's items")
+            .len(),
+        2
+    );
 }
 
 #[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
@@ -206,7 +290,7 @@ async fn agent_intents_bind_their_publisher_and_audit_with_completion(pool: PgPo
     let wake = Uuid::now_v7();
     let publisher = IntentAgent {
         agent: agent.clone(),
-        wake: crate::domain::agent::WakeId(wake),
+        wake: agent_wake::WakeId(wake),
         action: AgentAction::AgentUpdate,
     };
     let mut next = record.clone();
@@ -256,7 +340,7 @@ async fn agent_intents_bind_their_publisher_and_audit_with_completion(pool: PgPo
     assert!(matches!(aliased, Err(Error::Conflict)));
     // The same publisher retrying with a new wake keeps the original wake.
     let retry = IntentAgent {
-        wake: crate::domain::agent::WakeId(Uuid::now_v7()),
+        wake: agent_wake::WakeId(Uuid::now_v7()),
         ..publisher
     };
     AgentRepository::stage(&repository, operation, &next, &retry)
@@ -302,7 +386,7 @@ async fn agent_enrollment_staging_rejects_foreign_or_settled_keys(pool: PgPool) 
     let wake = Uuid::now_v7();
     let publisher = IntentAgent {
         agent: agent.clone(),
-        wake: crate::domain::agent::WakeId(wake),
+        wake: agent_wake::WakeId(wake),
         action: AgentAction::AgentTotpSetup,
     };
     AgentRepository::stage_totp(&repository, team, record.metadata.id, key, &publisher)
@@ -312,7 +396,7 @@ async fn agent_enrollment_staging_rejects_foreign_or_settled_keys(pool: PgPool) 
         AgentRepository::stage_totp(&repository, team, other.metadata.id, key, &publisher).await;
     assert!(matches!(foreign, Err(Error::Conflict)));
     let resumed = IntentAgent {
-        wake: crate::domain::agent::WakeId(Uuid::now_v7()),
+        wake: agent_wake::WakeId(Uuid::now_v7()),
         ..publisher.clone()
     };
     AgentRepository::stage_totp(&repository, team, record.metadata.id, key, &resumed)
@@ -424,7 +508,7 @@ async fn staging_refuses_an_operation_id_already_naming_an_audit_entry(pool: PgP
     next.metadata.version = 2;
     let update = IntentAgent {
         agent: agent.clone(),
-        wake: crate::domain::agent::WakeId(Uuid::now_v7()),
+        wake: agent_wake::WakeId(Uuid::now_v7()),
         action: AgentAction::AgentUpdate,
     };
 
@@ -488,7 +572,7 @@ async fn human_and_agent_publication_never_share_an_enrollment_or_intent_id(pool
     let agent = account(&pool, "macro|agent@example.test", true).await;
     let setup = IntentAgent {
         agent: agent.clone(),
-        wake: crate::domain::agent::WakeId(Uuid::now_v7()),
+        wake: agent_wake::WakeId(Uuid::now_v7()),
         action: AgentAction::AgentTotpSetup,
     };
     let enrolled = TotpKeyId(Uuid::now_v7());
@@ -673,7 +757,7 @@ async fn an_overlapping_human_intent_and_enrollment_reserve_one_operation(pool: 
     let agent = account(&pool, "macro|agent@example.test", true).await;
     let setup = IntentAgent {
         agent,
-        wake: crate::domain::agent::WakeId(Uuid::now_v7()),
+        wake: agent_wake::WakeId(Uuid::now_v7()),
         action: AgentAction::AgentTotpSetup,
     };
     let mut next = record.clone();
@@ -733,7 +817,7 @@ async fn an_overlapping_agent_update_and_enrollment_reserve_one_operation(pool: 
     next.metadata.version = current.metadata.version + 1;
     let update = IntentAgent {
         agent: agent.clone(),
-        wake: crate::domain::agent::WakeId(Uuid::now_v7()),
+        wake: agent_wake::WakeId(Uuid::now_v7()),
         action: AgentAction::AgentUpdate,
     };
     let setup = IntentAgent {
@@ -781,4 +865,210 @@ async fn a_held_operation_lock_is_busy_after_the_lock_budget_with_no_journal(poo
     assert!(waited < std::time::Duration::from_secs(5), "{waited:?}");
     holder.rollback().await.expect("release");
     assert_eq!(reservations(&pool, team, operation).await, (0, 0));
+}
+
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+async fn a_pinned_use_round_trips_and_item_changes_hint_granted_agents(pool: PgPool) {
+    let (repository, owner, record) = folder_fixture(pool.clone()).await;
+    let team = record.metadata.team_id;
+    let item = record.metadata.id;
+    let agent = account(&pool, "macro|agent@example.test", true).await;
+    let pinned: crate::domain::agent::credential::CredentialUse =
+        serde_json::from_value(serde_json::json!({
+            "hosts": ["example.com", "*.example.com"],
+            "scheme": {"header": "X-Api-Key"},
+        }))
+        .expect("use");
+
+    // A grant transition: no hint, since nothing about the item changed.
+    let mut granted = record.clone();
+    granted.grants.push(Grant {
+        kind: GranteeKind::Agent,
+        id: agent.to_string(),
+        permission: Permission::View,
+    });
+    repository
+        .transition(AccessTransition {
+            record: granted,
+            agent: agent.clone(),
+            approved: true,
+            expected: Expected::PermissionRevision(0),
+            request_status: None,
+            permission_changed: true,
+            reviewer: owner.user_id.clone(),
+            action: AgentAction::AgentAccessApprove,
+        })
+        .await
+        .expect("grant");
+    let mut current = repository.get(team, item).await.expect("item");
+    assert_eq!(current.credential_use, None);
+
+    current.credential_use = Some(pinned.clone());
+    repository
+        .save(&current, Some(current.metadata.version))
+        .await
+        .expect("pin");
+    let stored = repository.get(team, item).await.expect("pinned");
+    assert_eq!(stored.credential_use, Some(pinned));
+    let hinted = sqlx::query_scalar!(
+        "SELECT agent_user_id FROM password_agent_credential_events WHERE team_id=$1 AND item_id=$2",
+        team.0,
+        item.0
+    )
+    .fetch_all(&pool)
+    .await
+    .expect("hints");
+    assert_eq!(hinted, vec![agent.to_string()]);
+
+    let revoked = repository
+        .transition(AccessTransition {
+            record: stored,
+            agent: agent.clone(),
+            approved: false,
+            expected: Expected::PermissionRevision(1),
+            request_status: None,
+            permission_changed: true,
+            reviewer: owner.user_id.clone(),
+            action: AgentAction::AgentAccessRevoke,
+        })
+        .await;
+    assert!(revoked.is_ok());
+    let events = repository
+        .undelivered_credential_events()
+        .await
+        .expect("undelivered");
+    assert_eq!(events.len(), 2);
+    repository
+        .credential_event_delivered(events[0].id)
+        .await
+        .expect("delivered");
+    repository
+        .defer_credential_event(events[1].id)
+        .await
+        .expect("deferred");
+    assert!(
+        repository
+            .undelivered_credential_events()
+            .await
+            .expect("none due")
+            .is_empty()
+    );
+}
+
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+async fn credential_fetches_are_audited_and_limited_per_agent_and_item(pool: PgPool) {
+    let (repository, _, record) = folder_fixture(pool.clone()).await;
+    let team = record.metadata.team_id;
+    let item = record.metadata.id;
+    let agent = account(&pool, "macro|agent@example.test", true).await;
+    let other = account(&pool, "macro|other-agent@example.test", true).await;
+    let limits = FetchLimits {
+        max_fetches: 2,
+        window: chrono::TimeDelta::hours(1),
+    };
+    let run = Uuid::now_v7();
+    let fetch = |by: &MacroUserIdStr<'static>| AgentAudit {
+        team,
+        item,
+        actor: by.clone(),
+        agent: by.clone(),
+        attribution: Some(crate::domain::agent::Attribution::Run(
+            crate::domain::agent::RunId(run),
+        )),
+        action: AgentAction::AgentCredentialFetch,
+        permission_revision: Some(1),
+        item_version: Some(3),
+        event_id: Uuid::now_v7(),
+    };
+
+    for _ in 0..2 {
+        let admitted = repository
+            .record_credential_fetch(&fetch(&agent), limits)
+            .await
+            .expect("fetch");
+        assert_eq!(admitted, FetchAdmission::Recorded);
+    }
+    let limited = repository
+        .record_credential_fetch(&fetch(&agent), limits)
+        .await
+        .expect("limited");
+    assert!(matches!(limited, FetchAdmission::RetryAt(_)));
+    let other_agent = repository
+        .record_credential_fetch(&fetch(&other), limits)
+        .await
+        .expect("other agent");
+    assert_eq!(other_agent, FetchAdmission::Recorded);
+
+    let rows = sqlx::query!(
+        r#"SELECT wake_id,run_id,item_version FROM password_activity
+        WHERE team_id=$1 AND item_id=$2 AND agent_user_id=$3 AND action='agent_credential_fetch'"#,
+        team.0,
+        item.0,
+        agent.as_ref()
+    )
+    .fetch_all(&pool)
+    .await
+    .expect("audit");
+    assert_eq!(rows.len(), 2);
+    for row in rows {
+        assert_eq!(row.wake_id, None);
+        assert_eq!(row.run_id, Some(run));
+        assert_eq!(row.item_version, Some(3));
+    }
+    // Agent audit never shows in the human activity list.
+    let human = repository.activity(team, item).await.expect("activity");
+    assert!(human.is_empty());
+}
+
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+async fn an_agents_search_ranks_resembling_names_and_pages_in_that_order(pool: PgPool) {
+    let (repository, _owner, record) = folder_fixture(pool.clone()).await;
+    let team = record.metadata.team_id;
+    let agent = account(&pool, "macro|searcher@example.test", true).await;
+    for name in ["Google", "Google Cloud", "GitHub", "Stripe"] {
+        let mut item = record.clone();
+        item.metadata.id = ItemId(Uuid::now_v7());
+        item.metadata.name = name.into();
+        item.revision = 0;
+        item.grants.push(Grant {
+            kind: crate::domain::models::GranteeKind::Agent,
+            id: agent.to_string(),
+            permission: Permission::View,
+        });
+        repository.save(&item, None).await.expect("item");
+    }
+    let names = |records: &[Record]| -> Vec<String> {
+        records
+            .iter()
+            .map(|record| record.metadata.name.clone())
+            .collect()
+    };
+
+    let typo = AgentRepository::catalog(&repository, team, &agent, "gogle", None, 10)
+        .await
+        .expect("typo");
+    assert_eq!(names(&typo), ["Google", "Google Cloud"]);
+
+    // One per page, in rank order, resuming after the cursor's place.
+    let first = AgentRepository::catalog(&repository, team, &agent, "gogle", None, 1)
+        .await
+        .expect("first page");
+    assert_eq!(names(&first), ["Google"]);
+    let second = AgentRepository::catalog(
+        &repository,
+        team,
+        &agent,
+        "gogle",
+        Some(first[0].metadata.id),
+        1,
+    )
+    .await
+    .expect("second page");
+    assert_eq!(names(&second), ["Google Cloud"]);
+
+    // The item it has no grant on is never found.
+    let all = AgentRepository::catalog(&repository, team, &agent, "", None, 10)
+        .await
+        .expect("all");
+    assert_eq!(names(&all), ["Stripe", "GitHub", "Google Cloud", "Google"]);
 }

@@ -1,77 +1,148 @@
 /**
- * solveCaptcha around the solver run, with a stand-in run: what it answers
- * when the run ends, what it tells the harness the page did, and what
- * whoever waits on the running task is told around it.
+ * solveCaptcha end to end on a real Chromium, against local fixture pages
+ * and a stand-in harness: the run it starts and ends, the attempts it
+ * makes, what it answers, what it tells the harness the page did, and what
+ * whoever waits on the running task is told around it. Runs when `chromium`
+ * is on PATH (the agent's image has it).
  */
-import { afterAll, afterEach, expect, test } from 'bun:test';
+
+import { afterAll, afterEach, beforeAll, expect, test } from 'bun:test';
 import { mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import type { Trace } from '../../../agent/claude.ts';
-import type { Shell } from '../../../context/shell.ts';
+import { chromium, type Running } from '@macro-inc/muppet/utilities/browser';
+import { chromium as playwright } from 'playwright-core';
+import { passthrough, type Trace } from '../../../agent/trace.ts';
 import { fixedClock, memoryDisk } from '../../../context/test/fakes.ts';
+import { unmarked } from '../../browser/busy.ts';
 import { driverPorts } from '../../browser/driver.ts';
 import { claim, created } from '../../jobs/digest.ts';
 import { jobStore } from '../../jobs/store.ts';
-import { solveCaptcha } from '../index.ts';
+import type { StatusSignal } from '../../status/signals.ts';
+import { nextStep, solveCaptcha } from '../index.ts';
+import {
+  type Page,
+  targetIdOf,
+  withCurrentPage,
+  withTargetPage,
+} from '../page.ts';
+import { findChallenge } from '../solve.ts';
+import type { SubmitWatch } from '../submit.ts';
+import { fileTries, type Tries } from '../tries.ts';
 import { recaptchaTestKey, standInRunId, startFixture } from './fixture.ts';
 
-const solve = () => ({
+const available = Bun.which('chromium') !== null;
+const port = 9439;
+const endpoint = `http://127.0.0.1:${port}`;
+const token = 'XXXX.DUMMY.TOKEN.XXXX';
+const solved = {
   outcome: 'solved',
-  token: 'unused',
+  token,
   userAgent: null,
   taskId: 'task-1',
-});
-const fixture = startFixture({ solve });
+};
+
+/** What the stand-in harness answers to each solve, in order; `solved` once they run out. */
+let answers: unknown[] = [];
+/** What happens while the stand-in harness "solves": nothing, unless a test sets it. */
+let duringSolve: () => Promise<void> = () => Promise.resolve();
+const answer = async () => {
+  await duringSolve();
+  return answers.shift() ?? solved;
+};
+const fixture = startFixture({ solve: answer });
 /** A harness that fails every end. */
 const failingEnd = startFixture({
-  solve,
+  solve: answer,
   end: () => new Response('down', { status: 503 }),
 });
 /** A harness that refuses every run, as one over the agent's solve budget does. */
 const refusingStart = startFixture({
-  solve,
+  solve: answer,
   start: () => new Response('over budget', { status: 429 }),
 });
+
+/** The take-over file of the solve under way. */
+let advisoryNow = '';
+let profile = '';
+let running: Running | undefined;
 const directories: string[] = [];
 
+beforeAll(async () => {
+  if (!available) return;
+  profile = await mkdtemp(join(tmpdir(), 'captcha-run-browser-'));
+  running = await chromium({ profile, port });
+});
+
 afterEach(async () => {
+  answers = [];
+  duringSolve = () => Promise.resolve();
   for (const directory of directories.splice(0))
     await rm(directory, { recursive: true, force: true });
 });
-afterAll(() => {
+
+afterAll(async () => {
   fixture.stop();
   failingEnd.stop();
   refusingStart.stop();
+  await running?.stop();
+  if (profile !== '') await rm(profile, { recursive: true, force: true });
 });
 
-/** The bodies solveCaptcha sent to end the stand-in run, since `before`. */
-const endBodies = (before: number) =>
-  fixture.seen
-    .slice(before)
-    .filter(({ path }) => path === `/brain/captcha/runs/${standInRunId}/end`)
-    .map(({ body }) => body);
+const open = (harness: typeof fixture, path: string) =>
+  withCurrentPage(endpoint, async (page) => {
+    await page.goto(`${harness.origin}${path}`);
+  });
+
+/** What solveCaptcha sent the stand-in harness since `before`, as path and body. */
+const sent = (harness: typeof fixture, before: number) =>
+  harness.seen.slice(before).map(({ path, body }) => ({ path, body }));
 
 /**
- * Runs solveCaptcha while task j1, asked in channel dm1, is running: the tab
- * shows `page` (a found reCAPTCHA unless given), and the solver run is
- * `during` (given the screen advisory and the run's record file) and then a
- * timed-out exit. `posted` collects each line said, with how many solver
- * runs had started by then.
+ * Runs solveCaptcha on the browser's current tab while task j1, asked in
+ * channel dm1, is running. The browser session's current tab is the newest
+ * one unless a test names another (`currentTab`); `withTab` reaches a tab by
+ * its target id unless a test gives its own. `posted` collects each line
+ * said; `signals` what the status line was told; `spans` each span's
+ * attributes by name.
  */
-const solveWith = async (
-  during: (advisory: string, record: string) => Promise<void>,
+const solveOn = async ({
   harness = fixture,
-  page?: object,
-  posted: { channelId: string; text: string; runsStarted: number }[] = []
-) => {
+  currentTab = () => withCurrentPage(endpoint, targetIdOf),
+  withTab = <Value>(targetId: string, use: (page: Page) => Promise<Value>) =>
+    withTargetPage(endpoint, targetId, use),
+  posted = [],
+  deadlineMs = 300_000,
+  tries = fileTries({
+    disk: memoryDisk(),
+    file: 'run/captcha/tries.json',
+    clock: fixedClock('2026-01-05T10:00:00Z'),
+  }),
+  ownerAsked = false,
+  asks = [],
+}: {
+  /** Collects each time the solve asked a person to take over. */
+  readonly asks?: string[];
+  readonly tries?: Tries;
+  readonly ownerAsked?: boolean;
+  readonly harness?: typeof fixture;
+  readonly currentTab?: () => Promise<string>;
+  readonly withTab?: <Value>(
+    targetId: string,
+    use: (page: Page) => Promise<Value>
+  ) => Promise<Value | undefined>;
+  readonly deadlineMs?: number;
+  readonly posted?: { channelId: string; text: string }[];
+} = {}) => {
   const directory = await mkdtemp(join(tmpdir(), 'captcha-run-'));
   directories.push(directory);
+  const advisory = join(directory, 'screen-driver');
+  advisoryNow = advisory;
   const clock = fixedClock('2026-01-05T10:00:00Z');
   const jobs = jobStore({
     disk: memoryDisk(),
     join,
-    directory: 'state/jobs',
+    directory: '.jobs',
     locks: 'run/jobs',
     lock: async () => ({ release: () => {} }),
   });
@@ -88,28 +159,14 @@ const solveWith = async (
       clock.now()
     )
   );
-  const runs = { started: 0 };
-  const advisory = join(directory, 'screen-driver');
   const driving = driverPorts({
     advisory,
     lease: join(directory, 'run', 'solver-lease.json'),
     now: () => Date.now(),
   });
-  const shell: Shell = {
-    run: async () => {
-      runs.started += 1;
-      await during(
-        advisory,
-        join(directory, 'runs', standInRunId, 'record.jsonl')
-      );
-      return { code: 124, stdout: '', stderr: '' };
-    },
-    start: () => {
-      throw new Error('the solver run is never started in the background');
-    },
-    alive: () => false,
-  };
+  const signals: StatusSignal[] = [];
   const spans: Record<string, Record<string, string | number | boolean>> = {};
+  const watched: SubmitWatch[] = [];
   const trace: Trace = (name, run) => {
     const attributes: Record<string, string | number | boolean> = {};
     spans[name] = attributes;
@@ -124,34 +181,43 @@ const solveWith = async (
     {
       captcha: {
         config: {
-          runs: join(directory, 'runs'),
           harnessIdFile: join(directory, 'harness-id'),
-          server: join(import.meta.dir, '..', 'mcp.ts'),
-          runLimitMs: 1_000,
+          deadlineMs,
+          ownerPollMs: 50,
+          fallback: {
+            role: 'vision',
+            timeoutMs: 60_000,
+            maxTurns: 6,
+            maxOutputTokens: 1_024,
+            inputCeilingTokens: 60_000,
+          },
+          submitWatchMs: 1_000,
         },
-        browserEndpoint: 'http://127.0.0.1:1',
-        screenDriver: advisory,
-        withPage: <Value>() =>
-          Promise.resolve(
-            (page ?? {
-              targetId: 'tab-1',
-              url: `${harness.origin}/recaptcha`,
-              pageUrl: `${harness.origin}/recaptcha`,
-              challenge: {
-                kind: 'recaptchaV2',
-                siteKey: recaptchaTestKey,
-                invisible: false,
-                enterprise: false,
-              },
-            }) as Value
-          ),
+        currentTab,
+        withTab,
         driving,
+        busy: unmarked,
+        exit: async () => 'residential',
+        tries,
+        askTakeOver: async () => {
+          asks.push('asked');
+        },
         fetch: (request) => fetch(request),
+        workLog: {
+          relay: () =>
+            Promise.resolve({ url: 'http://127.0.0.1:1', token: 't' }),
+          fetch: () => Promise.resolve(Response.json({ written: true })),
+          trace: passthrough,
+          timeoutMs: 1_000,
+          log: { event: async () => undefined },
+          wakeId: () => undefined,
+          id: () => crypto.randomUUID(),
+        },
+        watchSubmit: (watch) => {
+          watched.push(watch);
+        },
       },
       config: { me: 'agent-1@example.invalid' },
-      shell,
-      sandbox: [],
-      join,
       relay: () =>
         Promise.resolve({ url: harness.origin, token: 'relay-capability' }),
       macro: () => Promise.reject(new Error('no web app in this test')),
@@ -160,162 +226,380 @@ const solveWith = async (
       clock,
       agentBoot: async () => 'boot-1',
       post: async ({ channelId }, text) => {
-        posted.push({ channelId, text, runsStarted: runs.started });
+        posted.push({ channelId, text });
         return { messageId: `m${posted.length}` };
       },
+      status: {
+        signal: (signal) => {
+          signals.push(signal);
+        },
+      },
     },
-    { reason: 'signing in to the shop' }
+    { reason: 'signing in to the shop', ownerAsked }
   );
-  return { answer, driving, posted, runs, spans };
+  return { answer, advisory, driving, posted, signals, spans, watched };
 };
 
-test('a run the owner cut short by taking the screen answers ownerDriving', async () => {
-  const before = fixture.seen.length;
-  const { answer, driving } = await solveWith((advisory) =>
-    writeFile(advisory, 'human')
-  );
-  expect(answer).toEqual({
-    outcome: 'ownerDriving',
-    next: 'Your owner is driving your screen. Do not reach it another way (desktop tools included) until they hand it back, then look before acting.',
-  });
-  expect(endBodies(before)).toEqual([
-    { observed: { outcome: 'ownerDriving' } },
-  ]);
-  expect(await driving.driver()).toEqual({ kind: 'owner' });
-});
+test.skipIf(!available)(
+  'a check the page takes is solved in one attempt, and the run ends with what the page showed',
+  async () => {
+    await open(fixture, '/turnstile');
+    const before = fixture.seen.length;
+    const { answer, driving, posted, signals, spans, watched } =
+      await solveOn();
+    expect(await driving.driver()).toEqual({ kind: 'agent' });
+    // The page took it in place: its own submit is watched for, in the run.
+    expect(watched).toEqual([
+      {
+        targetId: expect.any(String),
+        runId: standInRunId,
+        solveId: expect.any(String),
+        injectedAt: expect.any(Number),
+      },
+    ]);
+    expect(answer).toEqual({
+      outcome: 'solved',
+      evidence: 'challengeGone',
+      next: 'Cleared. Carry on with the page.',
+    });
+    expect(sent(fixture, before).map(({ path }) => path)).toEqual([
+      '/brain/captcha/runs',
+      '/brain/captcha/solve',
+      `/brain/captcha/runs/${standInRunId}/end`,
+    ]);
+    expect(sent(fixture, before).at(-1)?.body).toEqual({
+      observed: { outcome: 'solved', evidence: 'challengeGone' },
+    });
+    const host = new URL(fixture.origin).hostname;
+    expect(posted).toEqual([
+      {
+        channelId: 'dm1',
+        text: `Working through a human check on ${host}; this can take a minute or two.`,
+      },
+      { channelId: 'dm1', text: `Got past the human check on ${host}.` },
+    ]);
+    // The status line hears the solve start, on the page's host only, and end.
+    expect(signals).toEqual([
+      { kind: 'captcha', phase: 'start', host },
+      { kind: 'captcha', phase: 'end' },
+    ]);
+    expect(spans['captcha.solve_captcha']?.['captcha.attempts']).toBe(1);
+    expect(spans['captcha.solve_captcha']?.['captcha.run_id']).toBe(
+      standInRunId
+    );
+  }
+);
 
-test('a run that ends with no attempt while the agent drives is a solver failure', async () => {
-  const before = fixture.seen.length;
-  const { answer } = await solveWith(() => Promise.resolve());
-  expect(endBodies(before)).toEqual([
-    { observed: { outcome: 'solverFailed' } },
-  ]);
-  expect(answer).toEqual({
-    outcome: 'solverFailed',
-    exitCode: 124,
-    next: "The solver could not clear this check. Stop working on this page and don't call solveCaptcha again for it. Tell your owner the website wants a human check that a person has to complete in your browser: they, or a team owner or admin if they can't, can Take over your screen (send them the screen link if there is one), complete it, then Hand back. Carry on once they hand it back.",
-  });
-});
+test.skipIf(!available)(
+  'a token the page never took is injected, and not tried again',
+  async () => {
+    await open(fixture, '/recaptcha');
+    const before = fixture.seen.length;
+    const { answer, spans } = await solveOn();
+    expect(answer.outcome).toBe('injected');
+    expect(answer.next).toBe(
+      "The token is in the form, but the page hasn't reacted: submit the form, then check the page."
+    );
+    expect(
+      sent(fixture, before).filter(
+        ({ path }) => path === '/brain/captcha/solve'
+      ).length
+    ).toBe(1);
+    expect(sent(fixture, before).at(-1)?.body).toEqual({
+      observed: { outcome: 'injected' },
+    });
+    expect(spans['captcha.solve_captcha']?.['captcha.attempts']).toBe(1);
+  }
+);
 
-test('ending the run tells the harness the best attempt the page showed', async () => {
-  const before = fixture.seen.length;
-  const { answer } = await solveWith((_, record) =>
-    writeFile(
-      record,
-      `${JSON.stringify({ attempt: 1, outcome: { outcome: 'solved', evidence: 'navigated' } })}\n${JSON.stringify({ attempt: 2, outcome: { outcome: 'noChallenge' } })}\n`
-    )
-  );
-  expect(answer).toEqual({
-    outcome: 'solved',
-    evidence: 'navigated',
-    next: 'Cleared. Carry on with the page.',
-  });
-  expect(endBodies(before)).toEqual([
-    { observed: { outcome: 'solved', evidence: 'navigated' } },
-  ]);
-});
+test.skipIf(!available)(
+  'a check the solver could not solve is tried once more, and the second attempt stands',
+  async () => {
+    await open(fixture, '/turnstile');
+    answers = [{ outcome: 'unsolvable' }];
+    const before = fixture.seen.length;
+    const { answer, spans } = await solveOn();
+    expect(answer.outcome).toBe('solved');
+    const solves = sent(fixture, before).filter(
+      ({ path }) => path === '/brain/captcha/solve'
+    );
+    expect(solves.length).toBe(2);
+    const [first, second] = solves.map(
+      ({ body }) => (body as { solveId?: unknown }).solveId
+    );
+    expect(typeof first === 'string' && first !== '').toBe(true);
+    expect(typeof second === 'string' && second !== '').toBe(true);
+    expect(first).not.toBe(second);
+    expect(sent(fixture, before).at(-1)?.body).toEqual({
+      observed: { outcome: 'solved', evidence: 'challengeGone' },
+    });
+    expect(spans['captcha.solve_captcha']?.['captcha.attempts']).toBe(2);
+  }
+);
 
-test('an injected token the page never took is told as injected, and nothing else of the outcome', async () => {
-  const before = fixture.seen.length;
-  await solveWith((_, record) =>
-    writeFile(
-      record,
-      `${JSON.stringify({ attempt: 1, outcome: { outcome: 'vendorError', kind: 'unavailable' } })}\n${JSON.stringify({ attempt: 2, outcome: { outcome: 'injected' } })}\n`
-    )
-  );
-  expect(endBodies(before)).toEqual([{ observed: { outcome: 'injected' } }]);
-});
+test.skipIf(!available)(
+  'two attempts the solver could not solve end there, and hand the check to a person',
+  async () => {
+    await open(fixture, '/turnstile');
+    answers = [{ outcome: 'unsolvable' }, { outcome: 'timeout' }];
+    const before = fixture.seen.length;
+    const { answer } = await solveOn();
+    expect(answer.outcome).toBe('timeout');
+    expect(
+      sent(fixture, before).filter(
+        ({ path }) => path === '/brain/captcha/solve'
+      ).length
+    ).toBe(2);
+    expect(sent(fixture, before).at(-1)?.body).toEqual({
+      observed: { outcome: 'timeout' },
+    });
+  }
+);
 
-test("the solver's time after its last tool answered is on the run's span", async () => {
-  const { spans } = await solveWith((_, record) =>
-    writeFile(
-      record,
-      `${JSON.stringify({ attempt: 1, outcome: { outcome: 'injected' }, answeredAt: Date.now() - 90_000 })}\n`
-    )
-  );
+test.skipIf(!available)(
+  "the solve runs on the agent's current tab, not on whichever tab is newest",
+  async () => {
+    await open(fixture, '/turnstile');
+    const current = await withCurrentPage(endpoint, targetIdOf);
+    // A second tab, opened after: newer, but not the one the agent works in.
+    const other = await playwright.connectOverCDP(endpoint);
+    const newer = await other.contexts()[0]?.newPage();
+    await newer?.goto(`${fixture.origin}/recaptcha`);
+    try {
+      const before = fixture.seen.length;
+      await solveOn({ currentTab: async () => current });
+      const solve = fixture.seen
+        .slice(before)
+        .find(({ path }) => path === '/brain/captcha/solve');
+      expect(solve?.body).toMatchObject({
+        challenge: {
+          kind: 'turnstile',
+          pageUrl: `${fixture.origin}/turnstile`,
+        },
+      });
+    } finally {
+      await newer?.close();
+      await other.close();
+    }
+  }
+);
+
+test.skipIf(!available)(
+  'a retry that throws leaves the first attempt standing',
+  async () => {
+    await open(fixture, '/turnstile');
+    answers = [{ outcome: 'unsolvable' }];
+    const before = fixture.seen.length;
+    // The tab can be looked at, but not reached again to put the second attempt's token in.
+    const { answer, spans } = await solveOn({
+      withTab: <Value>(
+        targetId: string,
+        use: (page: Page) => Promise<Value>
+      ) =>
+        use === (findChallenge as unknown)
+          ? withTargetPage(endpoint, targetId, use)
+          : Promise.reject(new Error('the tab is out of reach')),
+    });
+    expect(answer.outcome).toBe('unsolvable');
+    expect(sent(fixture, before).at(-1)?.body).toEqual({
+      observed: { outcome: 'unsolvable' },
+    });
+    expect(spans['captcha.solve_captcha']?.['captcha.attempts']).toBe(1);
+  }
+);
+
+test.skipIf(!available)(
+  'a token with nowhere to go is still challenged, and tried once more',
+  async () => {
+    await open(fixture, '/recaptcha-no-field');
+    const before = fixture.seen.length;
+    const { answer, spans } = await solveOn();
+    expect(answer.outcome).toBe('stillChallenged');
+    expect(
+      sent(fixture, before).filter(
+        ({ path }) => path === '/brain/captcha/solve'
+      ).length
+    ).toBe(2);
+    expect(spans['captcha.solve_captcha']?.['captcha.attempts']).toBe(2);
+  }
+);
+
+test.skipIf(!available)('a solver error is not tried again', async () => {
+  await open(fixture, '/turnstile');
+  answers = [{ outcome: 'vendorError', kind: 'unavailable' }];
+  const before = fixture.seen.length;
+  const { answer } = await solveOn();
+  expect(answer.outcome).toBe('vendorError');
   expect(
-    spans['captcha.opencode_run']?.['captcha.after_last_tool_ms']
-  ).toBeGreaterThanOrEqual(90_000);
-});
-
-test('a run the harness fails to end still answers what the page did', async () => {
-  const { answer } = await solveWith(
-    (_, record) =>
-      writeFile(
-        record,
-        `${JSON.stringify({ attempt: 1, outcome: { outcome: 'injected' } })}\n`
-      ),
-    failingEnd
-  );
-  expect(answer.outcome).toBe('injected');
-  expect(
-    failingEnd.seen.filter(
-      ({ path }) => path === `/brain/captcha/runs/${standInRunId}/end`
-    ).length
+    sent(fixture, before).filter(({ path }) => path === '/brain/captcha/solve')
+      .length
   ).toBe(1);
 });
 
-test('whoever waits on the task hears the solve start before the solver runs, and how it went after', async () => {
-  const host = new URL(fixture.origin).hostname;
-  const { posted, runs } = await solveWith(() => Promise.resolve());
-  expect(runs.started).toBe(1);
-  expect(posted).toEqual([
-    {
-      channelId: 'dm1',
-      text: `Working through a human check on ${host}; this takes a few minutes.`,
-      runsStarted: 0,
-    },
-    {
-      channelId: 'dm1',
-      text: `Couldn't get past the human check on ${host} on my own; a person has to complete it.`,
-      runsStarted: 1,
-    },
-  ]);
-});
+test.skipIf(!available)(
+  'an owner who takes the screen during the second attempt gets it, and that is reported',
+  async () => {
+    await open(fixture, '/turnstile');
+    answers = [{ outcome: 'unsolvable' }];
+    let solves = 0;
+    duringSolve = async () => {
+      solves += 1;
+      if (solves === 2) await writeFile(advisoryNow, 'human');
+    };
+    const before = fixture.seen.length;
+    const { answer } = await solveOn();
+    expect(answer.outcome).toBe('ownerDriving');
+    expect(sent(fixture, before).at(-1)?.body).toEqual({
+      observed: { outcome: 'ownerDriving' },
+    });
+  }
+);
 
-test('a tab with no human check says nothing and starts no solver run', async () => {
-  const { answer, posted, runs } = await solveWith(
-    () => Promise.resolve(),
-    fixture,
-    { outcome: 'noChallenge' }
-  );
-  expect(answer).toEqual({
-    outcome: 'noChallenge',
-    next: 'No human check on this tab.',
-  });
-  expect(runs.started).toBe(0);
-  expect(posted).toEqual([]);
-});
+test.skipIf(!available)(
+  'a solve past its deadline answers timeout, and lets the browser go',
+  async () => {
+    await open(fixture, '/turnstile');
+    // The harness holds its answer until the test lets it go: only the deadline can end the solve.
+    let reached = false;
+    let release = () => {};
+    const held = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    duringSolve = () => {
+      reached = true;
+      return held;
+    };
+    const before = fixture.seen.length;
+    try {
+      const { answer, driving } = await solveOn({ deadlineMs: 2_000 });
+      expect(reached).toBe(true);
+      expect(answer.outcome).toBe('timeout');
+      expect(await driving.driver()).toEqual({ kind: 'agent' });
+      expect(sent(fixture, before).at(-1)?.body).toEqual({
+        observed: { outcome: 'timeout' },
+      });
+    } finally {
+      release();
+    }
+  }
+);
 
-test('a solver run that throws still tells whoever waits how it went', async () => {
-  const host = new URL(fixture.origin).hostname;
-  const posted: { channelId: string; text: string; runsStarted: number }[] = [];
-  await expect(
-    solveWith(
-      () => Promise.reject(new Error('sandbox gone')),
-      fixture,
-      undefined,
-      posted
-    )
-  ).rejects.toThrow('sandbox gone');
-  expect(posted.map(({ text }) => text)).toEqual([
-    `Working through a human check on ${host}; this takes a few minutes.`,
-    `Couldn't get past the human check on ${host} on my own; a person has to complete it.`,
-  ]);
-});
+test.skipIf(!available)(
+  'an owner who takes the screen while the solver waits ends the run at once as theirs, and nothing is tried after they hand it back',
+  async () => {
+    await open(fixture, '/turnstile');
+    // The harness holds its answer: only the take-over can end the solve.
+    let solves = 0;
+    let release = () => {};
+    const held = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    duringSolve = async () => {
+      solves += 1;
+      await writeFile(advisoryNow, 'human');
+      return held;
+    };
+    const before = fixture.seen.length;
+    try {
+      const { answer, spans } = await solveOn();
+      expect(answer.outcome).toBe('ownerDriving');
+      expect(spans['captcha.solve_captcha']?.['captcha.owner_took_over']).toBe(
+        true
+      );
+      // They hand it back: the run is over, nothing tries the check again.
+      await writeFile(advisoryNow, '');
+      expect(solves).toBe(1);
+      expect(sent(fixture, before).at(-1)?.body).toEqual({
+        observed: { outcome: 'ownerDriving' },
+      });
+    } finally {
+      release();
+    }
+  }
+);
 
-test('a run the harness refuses to start says nothing, since nobody waited', async () => {
-  const { answer, posted, runs } = await solveWith(
-    () => Promise.resolve(),
-    refusingStart
-  );
-  expect(answer.outcome).toBe('refused');
-  expect(runs.started).toBe(0);
-  expect(posted).toEqual([]);
-});
+test.skipIf(!available)(
+  'an owner who takes the screen during the solve gets it: nothing touches the page',
+  async () => {
+    await open(fixture, '/recaptcha-render-callback');
+    duringSolve = () => writeFile(advisoryNow, 'human');
+    const posted: { channelId: string; text: string }[] = [];
+    const { answer, driving } = await solveOn({ posted });
+    expect(answer.outcome).toBe('ownerDriving');
+    expect(await driving.driver()).toEqual({ kind: 'owner' });
+    const continueDisabled = await withCurrentPage(endpoint, (page) =>
+      page.evaluate(
+        () =>
+          (
+            globalThis as unknown as {
+              document: {
+                getElementById: (id: string) => { disabled: boolean } | null;
+              };
+            }
+          ).document.getElementById('continue')?.disabled
+      )
+    );
+    expect(continueDisabled).toBe(true);
+    expect(fixture.seen.at(-1)?.body).toEqual({
+      observed: { outcome: 'ownerDriving' },
+    });
+    const host = new URL(fixture.origin).hostname;
+    expect(posted.at(-1)?.text).toBe(
+      `Paused on the human check on ${host} while my owner uses my screen.`
+    );
+  }
+);
 
-test('a page with no host is called "the page"', async () => {
-  const { posted } = await solveWith(() => Promise.resolve(), fixture, {
+test.skipIf(!available)(
+  'a run the harness fails to end still answers what the page did',
+  async () => {
+    await open(failingEnd, '/recaptcha');
+    const before = failingEnd.seen.length;
+    const { answer } = await solveOn({ harness: failingEnd });
+    expect(answer.outcome).toBe('injected');
+    expect(
+      sent(failingEnd, before).filter(
+        ({ path }) => path === `/brain/captcha/runs/${standInRunId}/end`
+      ).length
+    ).toBe(1);
+  }
+);
+
+test.skipIf(!available)(
+  'a tab with no human check says nothing and starts no run',
+  async () => {
+    await open(fixture, '/plain');
+    const before = fixture.seen.length;
+    const { answer, posted } = await solveOn();
+    expect(answer).toEqual({
+      outcome: 'noChallenge',
+      next: 'No human check on this tab.',
+    });
+    expect(sent(fixture, before)).toEqual([]);
+    expect(posted).toEqual([]);
+  }
+);
+
+test.skipIf(!available)(
+  'a run the harness refuses to start says nothing, since nobody waited',
+  async () => {
+    await open(refusingStart, '/recaptcha');
+    const before = refusingStart.seen.length;
+    const { answer, driving, posted } = await solveOn({
+      harness: refusingStart,
+    });
+    expect(answer.outcome).toBe('refused');
+    expect(await driving.driver()).toEqual({ kind: 'agent' });
+    expect(sent(refusingStart, before).map(({ path }) => path)).toEqual([
+      '/brain/captcha/runs',
+    ]);
+    expect(posted).toEqual([]);
+  }
+);
+
+test('a solver that throws ends the run as a solver failure and hands the check to a person: whoever waits heard the start, and the agent says the rest in one message', async () => {
+  const before = fixture.seen.length;
+  const found = {
     targetId: 'tab-1',
     url: 'about:blank',
     pageUrl: `${fixture.origin}/recaptcha`,
@@ -325,9 +609,93 @@ test('a page with no host is called "the page"', async () => {
       invisible: false,
       enterprise: false,
     },
+  };
+  const posted: { channelId: string; text: string }[] = [];
+  const { answer, driving, signals, spans } = await solveOn({
+    // Every look at the tab finds the check; the tab itself is out of reach.
+    currentTab: async () => 'tab-1',
+    withTab: <Value>(_targetId: string, use: (page: Page) => Promise<Value>) =>
+      use === (findChallenge as unknown)
+        ? Promise.resolve(found as Value)
+        : Promise.reject(new Error('the tab is out of reach')),
+    posted,
+  });
+  // The first of three tries at this page: the agent tries a fresh check itself.
+  expect(answer).toEqual({
+    outcome: 'solverFailed',
+    next: nextStep({ outcome: 'solverFailed' }, 2),
+  });
+  expect(answer.next).toContain(
+    'reload the page for a fresh check, then call solveCaptcha again (2 more tries for this page)'
+  );
+  expect(await driving.driver()).toEqual({ kind: 'agent' });
+  expect(spans['captcha.solve_captcha']?.['captcha.attempts']).toBe(0);
+  expect(sent(fixture, before).at(-1)?.body).toEqual({
+    observed: { outcome: 'solverFailed' },
   });
   expect(posted.map(({ text }) => text)).toEqual([
-    'Working through a human check on the page; this takes a few minutes.',
-    "Couldn't get past the human check on the page on my own; a person has to complete it.",
+    'Working through a human check on the page; this can take a minute or two.',
   ]);
+  expect(spans['captcha.solve_captcha']?.['captcha.outcome_line']).toBe(
+    'handOff'
+  );
+  // A page with no host still tells the status line the solve started and ended.
+  expect(signals).toEqual([
+    { kind: 'captcha', phase: 'start' },
+    { kind: 'captcha', phase: 'end' },
+  ]);
+});
+
+test('after three tries at one page in half an hour the check goes to a person, and the owner asking again starts the tries over', async () => {
+  const found = {
+    targetId: 'tab-1',
+    url: 'about:blank',
+    pageUrl: `${fixture.origin}/recaptcha`,
+    challenge: {
+      kind: 'recaptchaV2',
+      siteKey: recaptchaTestKey,
+      invisible: false,
+      enterprise: false,
+    },
+  };
+  const tries = fileTries({
+    disk: memoryDisk(),
+    file: 'run/captcha/tries.json',
+    clock: fixedClock('2026-01-05T10:00:00Z'),
+  });
+  const failing = {
+    currentTab: async () => 'tab-1',
+    withTab: <Value>(_targetId: string, use: (page: Page) => Promise<Value>) =>
+      use === (findChallenge as unknown)
+        ? Promise.resolve(found as Value)
+        : Promise.reject(new Error('the tab is out of reach')),
+    tries,
+  };
+  const nexts: string[] = [];
+  const asks: string[] = [];
+  for (let attempt = 0; attempt < 3; attempt += 1) {
+    nexts.push((await solveOn({ ...failing, asks })).answer.next);
+    // Only the try that hands the check to a person asks for a take-over.
+    expect(asks).toHaveLength(attempt === 2 ? 1 : 0);
+  }
+  expect(nexts[0]).toContain('(2 more tries for this page)');
+  expect(nexts[1]).toContain('(1 more try for this page)');
+  expect(nexts[2]).toBe(nextStep({ outcome: 'solverFailed' }));
+
+  const spent = await solveOn(failing);
+  expect(spent.answer).toEqual({
+    outcome: 'tooManyTries',
+    next: nextStep({ outcome: 'tooManyTries' }),
+  });
+  expect(spent.answer.next).toStartWith(
+    "The solver has already tried this check three times in the last half hour and couldn't clear it."
+  );
+  expect(spent.posted).toEqual([]);
+
+  const asked = await solveOn({ ...failing, ownerAsked: true });
+  expect(asked.answer.outcome).toBe('solverFailed');
+  expect(asked.answer.next).toContain('(2 more tries for this page)');
+  expect(asked.spans['captcha.solve_captcha']?.['captcha.owner_asked']).toBe(
+    true
+  );
 });

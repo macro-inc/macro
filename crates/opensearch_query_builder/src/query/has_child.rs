@@ -53,6 +53,8 @@ pub struct InnerHits<'a> {
     /// document: the request-level `_source` does not reach inner hits.
     #[serde(rename = "_source")]
     pub source: Option<Cow<'a, [Cow<'a, str>]>>,
+    /// Optional order of the matching children (default by score).
+    pub sort: Option<Value>,
 }
 
 impl<'a> InnerHits<'a> {
@@ -63,6 +65,7 @@ impl<'a> InnerHits<'a> {
             highlight: None,
             size: None,
             source: None,
+            sort: None,
         }
     }
 
@@ -82,6 +85,12 @@ impl<'a> InnerHits<'a> {
     /// Set the maximum number of inner hits to return.
     pub fn size(mut self, size: u32) -> Self {
         self.size = Some(size);
+        self
+    }
+
+    /// Order the matching children (raw sort JSON).
+    pub fn sort(mut self, sort: Value) -> Self {
+        self.sort = Some(sort);
         self
     }
 
@@ -107,6 +116,7 @@ impl<'a> InnerHits<'a> {
                     .map(|field| Cow::Owned(field.to_string()))
                     .collect()
             }),
+            sort: self.sort.clone(),
         }
     }
 }
@@ -135,6 +145,9 @@ impl<'a> ToOpenSearchJson for InnerHits<'a> {
                 .map(|field| Value::String(field.to_string()))
                 .collect();
             obj.insert("_source".to_string(), Value::Array(fields));
+        }
+        if let Some(sort) = &self.sort {
+            obj.insert("sort".to_string(), sort.clone());
         }
         Value::Object(obj)
     }

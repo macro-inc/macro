@@ -1,0 +1,80 @@
+import {
+  type DateBucketBoundaries,
+  taskDueDateUrgency,
+} from '@app/features/tasks-view/core/task-due-date';
+import { getTaskStatusOptionId, type TaskEntityWithProperties } from '@entity';
+import { soupPropertyToProperty } from '@entity/extractors-property';
+import { getTaskDueDate, isTaskClosed } from '@entity/utils/task-properties';
+import {
+  PROPERTY_OPTION_IDS,
+  SYSTEM_PROPERTY_IDS,
+} from '@property/identifiers';
+import type { Property } from '@property/types';
+import { startDueOf } from '@property/utils/start-due';
+import type { CalendarTask } from '../core/calendar-task';
+
+/** A task as the calendar shows it, with the entity it opens and completes. */
+export type CalendarTaskItem = CalendarTask & {
+  entity: TaskEntityWithProperties;
+  canceled: boolean;
+};
+
+/** A task's own property, as its pill and the Tasks list read it. */
+export function taskPropertyOf(
+  task: TaskEntityWithProperties,
+  definitionId: string
+): Property | undefined {
+  const property = task.properties?.find(
+    (candidate) => candidate.definition.id === definitionId
+  );
+  if (!property) return undefined;
+  try {
+    return soupPropertyToProperty(property);
+  } catch {
+    return undefined;
+  }
+}
+
+/**
+ * A task as the calendar shows it. Its due date is read the way the task's
+ * pill and list cell read it (`startDueOf`), so a whole day lands on the same
+ * calendar day in all three.
+ */
+export function calendarTaskOf(
+  task: TaskEntityWithProperties
+): CalendarTaskItem {
+  const dates = startDueOf(
+    undefined,
+    taskPropertyOf(task, SYSTEM_PROPERTY_IDS.DUE_DATE)
+  );
+  const statusId = getTaskStatusOptionId(task);
+  return {
+    id: task.id,
+    title: task.name,
+    due: dates.due ?? undefined,
+    timed: dates.timed === true,
+    completed:
+      statusId === PROPERTY_OPTION_IDS.STATUS.COMPLETED ||
+      (statusId === undefined && task.subType?.is_completed === true),
+    statusId,
+    entity: task,
+    canceled: statusId === PROPERTY_OPTION_IDS.STATUS.CANCELED,
+  };
+}
+
+/**
+ * How urgent an open task's due date reads, by the rule the Tasks list's due
+ * date cell uses: `danger` once overdue, `warning` through tomorrow.
+ */
+export function calendarTaskUrgency(
+  task: CalendarTaskItem,
+  calendar: DateBucketBoundaries,
+  now: number
+): 'danger' | 'warning' | undefined {
+  return taskDueDateUrgency(
+    getTaskDueDate(task.entity),
+    isTaskClosed(task.entity),
+    calendar,
+    task.timed ? { now } : undefined
+  );
+}

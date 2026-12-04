@@ -55,6 +55,15 @@ impl ComputerAgents for PgComputerRepo {
             .has_live_computer(team_id, agent)
             .await
     }
+
+    async fn live_computer_of_agent(
+        &self,
+        agent: &MacroUserIdStr<'_>,
+    ) -> Result<Option<ComputerId>, PgComputerError> {
+        PgComputerAgents::new(self.pool.clone())
+            .live_computer_of_agent(agent)
+            .await
+    }
 }
 
 /// The harness listings mark an agent teammate's computer by its agent.
@@ -167,5 +176,25 @@ impl ComputerAgents for PgComputerAgents {
         )
         .fetch_one(&self.pool)
         .await?)
+    }
+
+    #[tracing::instrument(skip(self, agent), err)]
+    async fn live_computer_of_agent(
+        &self,
+        agent: &MacroUserIdStr<'_>,
+    ) -> Result<Option<ComputerId>, PgComputerError> {
+        let id = sqlx::query_scalar!(
+            r#"
+            SELECT id FROM hosted_runtime
+            WHERE agent_user_id = $1
+              AND (state->'phase'->>'phase') <> 'destroying'
+            ORDER BY created_at DESC
+            LIMIT 1
+            "#,
+            agent.as_ref(),
+        )
+        .fetch_optional(&self.pool)
+        .await?;
+        Ok(id.map(ComputerId::new_from_uuid))
     }
 }

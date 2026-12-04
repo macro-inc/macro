@@ -19,26 +19,32 @@ const fixture = vi.hoisted(() => ({
   requested: [] as { id: string; type?: string }[],
 }));
 
-vi.mock('@queries/preview', () => ({
-  useItemPreview: (entity: () => { id: string; type?: string }) => {
-    fixture.requested.push(entity());
-    return [
-      () =>
-        fixture.previews.get(entity().id)?.() ?? {
-          loading: true,
-          id: entity().id,
-          type: 'document',
-        },
-    ];
-  },
-  isAccessiblePreviewItem: (item: { loading: boolean; access?: string }) =>
-    !item.loading && item.access === 'access',
-}));
+vi.mock('@queries/preview', async () => {
+  const { createComputed } = await import('solid-js');
+  return {
+    // Records the entity each time the query would read it again.
+    useItemPreview: (entity: () => { id: string; type?: string }) => {
+      createComputed(() => fixture.requested.push(entity()));
+      return [
+        () =>
+          fixture.previews.get(entity().id)?.() ?? {
+            loading: true,
+            id: entity().id,
+            type: 'document',
+          },
+      ];
+    },
+    isAccessiblePreviewItem: (item: { loading: boolean; access?: string }) =>
+      !item.loading && item.access === 'access',
+  };
+});
 
 vi.mock('@core/constant/allBlocks', () => ({
   verifyBlockName: (name?: string) => name ?? 'unknown',
   fileTypeToResolvedBlockName: (fileType?: string) =>
-    fileType === 'png' || fileType === 'jpg' ? 'image' : 'unknown',
+    fileType === 'png' || fileType === 'jpg' || fileType === 'image'
+      ? 'image'
+      : 'unknown',
 }));
 
 vi.mock('@service-storage/itemType', () => ({
@@ -50,14 +56,18 @@ vi.mock('@core/component/ImageDocumentCard', () => ({
   ImageDocumentCard: (props: { documentId: string; fileName: string }) => (
     <figure data-document-id={props.documentId}>{props.fileName}</figure>
   ),
+  // Fetches and opens nothing, unlike the card.
+  ImageDocumentCardPlaceholder: (props: { fileName: string }) => (
+    <figure data-placeholder>{props.fileName}</figure>
+  ),
 }));
 
 import { MentionedImages } from './MentionedImages';
 
-const mention = (documentId: string, blockName = 'md') =>
+const mention = (documentId: string, blockName = 'md', documentName = '') =>
   `<m-document-mention>${JSON.stringify({
     documentId,
-    documentName: '',
+    documentName,
     blockName,
     blockParams: {},
   })}</m-document-mention>`;
@@ -117,7 +127,7 @@ describe('MentionedImages', () => {
     ).toBeNull();
   });
 
-  it('renders nothing for inaccessible or pending documents', () => {
+  it('renders nothing for inaccessible documents', () => {
     fixture.previews.set('secret', () => ({
       loading: false,
       access: 'no_access',
@@ -125,15 +135,62 @@ describe('MentionedImages', () => {
       type: 'document',
     }));
     const view = render(() => (
-      <MentionedImages
-        content={`${mention('secret', 'image')} ${mention('pending', 'image')}`}
-      />
+      <MentionedImages content={mention('secret', 'image')} />
     ));
     expect(view.queryByRole('figure')).toBeNull();
     expect(fixture.requested.map((entity) => entity.type)).toEqual([
       'document',
-      'document',
     ]);
+  });
+
+  it('holds an inert card for a mention that names an image before its preview', () => {
+    const [preview, setPreview] = createSignal<Preview>({
+      loading: true,
+      id: 'frog',
+      type: 'document',
+    });
+    fixture.previews.set('frog', preview);
+    const view = render(() => (
+      <MentionedImages
+        content={`${mention('frog', 'png', 'frog.png')} ${mention('notes')}`}
+      />
+    ));
+    const held = view.getByRole('figure');
+    expect(held.hasAttribute('data-placeholder')).toBe(true);
+    expect(held.textContent).toBe('frog.png');
+
+    setPreview(accessible('frog', 'Frog.png', 'png'));
+    const card = view.getByRole('figure');
+    expect(card.getAttribute('data-document-id')).toBe('frog');
+    expect(card.textContent).toBe('Frog.png');
+  });
+
+  it('keeps the preview subscription when the message is re-parsed', () => {
+    fixture.previews.set('frog', () => accessible('frog', 'frog.png', 'png'));
+    const [content, setContent] = createSignal(mention('frog', 'png'));
+    const view = render(() => <MentionedImages content={content()} />);
+    const requests = fixture.requested.length;
+
+    setContent(`edited ${mention('frog', 'png')}`);
+    expect(fixture.requested).toHaveLength(requests);
+    expect(view.getByRole('figure').getAttribute('data-document-id')).toBe(
+      'frog'
+    );
+  });
+
+  it('drops a held card when the preview is not an image', () => {
+    const [preview, setPreview] = createSignal<Preview>({
+      loading: true,
+      id: 'frog',
+      type: 'document',
+    });
+    fixture.previews.set('frog', preview);
+    const view = render(() => (
+      <MentionedImages content={mention('frog', 'image')} />
+    ));
+    expect(view.getByRole('figure')).toBeTruthy();
+    setPreview(accessible('frog', 'Frog notes', 'md'));
+    expect(view.queryByRole('figure')).toBeNull();
   });
 
   it('shows one card when the same image is mentioned twice', () => {
@@ -153,9 +210,7 @@ describe('MentionedImages', () => {
       type: 'document',
     });
     fixture.previews.set('frog', preview);
-    const view = render(() => (
-      <MentionedImages content={mention('frog', 'image')} />
-    ));
+    const view = render(() => <MentionedImages content={mention('frog')} />);
     expect(view.queryByRole('figure')).toBeNull();
     setPreview(accessible('frog', 'frog.png', 'png'));
     expect(view.getByRole('figure').textContent).toBe('frog.png');

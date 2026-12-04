@@ -1,4 +1,4 @@
-) SELECT id, company_id, team_id, company_name, email, name, hidden,
+) SELECT id, company_id, team_id, company_name, email, name, linkedin_url, hidden,
        first_interaction, last_interaction, created_at, updated_at, viewed_at,
        -- Evaluated for the rows of the page only: the planner defers
        -- subqueries in the select list until after the sort and limit.

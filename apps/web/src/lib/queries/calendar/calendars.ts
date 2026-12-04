@@ -15,6 +15,7 @@ import { type Accessor, createEffect, onCleanup } from 'solid-js';
 import { withinReadDeadline } from '../cache-read';
 import { useGraphqlCalendarHost } from './graphql/flag';
 import { mapVisibleCalendar } from './graphql/map';
+import { CALENDAR_CACHE_CHANGES } from './graphql/range';
 import { calendarCacheAnswered } from './graphql/readiness';
 import { calendarKeys } from './keys';
 
@@ -45,11 +46,14 @@ export function useVisibleCalendarsQuery(
     const queryKey = calendarKeys.visibleCalendars(userId())._ctx.graphql
       .queryKey;
     onCleanup(
-      subscribeToVisibleCacheChanges(host, () =>
-        activeQueryClient.invalidateQueries(
-          { queryKey },
-          { cancelRefetch: false }
-        )
+      subscribeToVisibleCacheChanges(
+        host,
+        () =>
+          activeQueryClient.invalidateQueries(
+            { queryKey },
+            { cancelRefetch: false }
+          ),
+        CALENDAR_CACHE_CHANGES
       )
     );
   });

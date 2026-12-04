@@ -1,0 +1,34 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n            SELECT line, kind AS \"kind: ActivityKind\", updated_at\n            FROM team_agent_activity\n            WHERE user_id = $1\n            ",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "line",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 1,
+        "name": "kind: ActivityKind",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 2,
+        "name": "updated_at",
+        "type_info": "Timestamptz"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Text"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      false
+    ]
+  },
+  "hash": "6fe162a6674851388f2d20c1752969cca95c38c639acbf2393f9a4bc3307941e"
+}

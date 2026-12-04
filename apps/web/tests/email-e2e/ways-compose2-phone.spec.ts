@@ -76,11 +76,12 @@ for (const provider of ['GMAIL', 'OUTLOOK'] as const) {
     }) => {
       const subject = 'Phone copy';
       const { composer, editor } = await phoneReply(page, mailbox, subject);
-      // The caret has a tooltip but no name: it is the To: row's own button.
+      // The caret has a tooltip but no name: it is the To: row's button that
+      // expands.
       const caret = composer
         .getByText('To:', { exact: true })
         .locator('xpath=..')
-        .locator('> button');
+        .locator('button[aria-expanded]');
       const cc = composer.getByText('Cc:', { exact: true });
       const bcc = composer.getByText('Bcc:', { exact: true });
       await expect(caret).toHaveAttribute('aria-expanded', 'false');

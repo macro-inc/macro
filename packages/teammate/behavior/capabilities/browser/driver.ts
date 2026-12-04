@@ -5,9 +5,9 @@
  * solver doesn't start while the owner does.
  *
  * The owner's take-over is the harness's advisory file
- * (`$HOME/state/screen-driver`: `human`, or `human:<id>` from older
- * harnesses); the harness itself also
- * holds the agent's brain calls until hand-back. The solver's lease is a
+ * (`$HOME/state/screen-driver`: `human:<driveId>:<takenAtMs>`). Only the agent's computer use pauses: a refused
+ * step is recorded (`capabilities/screen`), so the hand-back can wake the
+ * agent to carry on. The solver's lease is a
  * file of the agent's own, made exclusively, so two solves never overlap.
  */
 import { mkdir, open, readFile, rm } from 'node:fs/promises';
@@ -15,10 +15,11 @@ import { dirname } from 'node:path';
 
 export type Driver =
   | { readonly kind: 'agent' }
-  | { readonly kind: 'owner' }
+  /** A person drives; `driveId` from the advisory (absent if it names none). */
+  | { readonly kind: 'owner'; readonly driveId?: string }
   | { readonly kind: 'solver'; readonly solveId: string };
 
-/** A solver lease older than this is from a solve that died: longer than a solve's whole run (`captcha/config.ts`) with a margin. */
+/** A solver lease older than this is from a solve that died: longer than a solve's deadline (`captcha/config.ts`, 5 minutes) with a margin. */
 export const staleLeaseMs = 7 * 60_000;
 
 type Lease = { readonly solveId: string; readonly since: number };
@@ -52,7 +53,12 @@ export const driverOf = (
   lease: string | undefined,
   now: number
 ): Driver => {
-  if (ownerDriving(advisory)) return { kind: 'owner' };
+  if (ownerDriving(advisory)) {
+    const driveId = advisory?.trim().split(':')[1];
+    return driveId === undefined || driveId === ''
+      ? { kind: 'owner' }
+      : { kind: 'owner', driveId };
+  }
   const held = parseLease(lease);
   if (held === undefined || now - held.since > staleLeaseMs)
     return { kind: 'agent' };

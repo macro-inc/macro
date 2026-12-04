@@ -4,7 +4,13 @@
 // made to fail or held back, threads long enough to load in pages, and the
 // calendar files of a cancelled event and of a guest's answer.
 
-import { expect, type Locator, type Page, type Route } from '@playwright/test';
+import {
+  expect,
+  type Locator,
+  type Page,
+  type Request,
+  type Route,
+} from '@playwright/test';
 import { graphqlOperation } from './drafts';
 import type { Mailbox } from './fixtures';
 import { gmailSaveDraft } from './send';
@@ -125,6 +131,16 @@ export async function emptyReplyAtGmail(
   return id;
 }
 
+function isOperation(
+  request: Request,
+  operation: string | readonly string[]
+): boolean {
+  const name = graphqlOperation(request);
+  return typeof operation === 'string'
+    ? name === operation
+    : operation.some((one) => one === name);
+}
+
 /**
  * Makes the document storage service refuse a GraphQL operation for good
  * while `failing()` answers true: an `INVALID` error, which the mutation
@@ -132,11 +148,11 @@ export async function emptyReplyAtGmail(
  */
 export async function refuseOperation(
   page: Page,
-  operation: string,
+  operation: string | readonly string[],
   failing: () => boolean = () => true
 ): Promise<void> {
   await page.route(GRAPHQL, (route) => {
-    if (graphqlOperation(route.request()) !== operation || !failing())
+    if (!isOperation(route.request(), operation) || !failing())
       return route.fallback();
     return route.fulfill({
       json: {
@@ -153,7 +169,7 @@ export async function refuseOperation(
  */
 export async function holdOperation(
   page: Page,
-  operation: string,
+  operation: string | readonly string[],
   matches: (body: string) => boolean = () => true
 ): Promise<{ held: () => number; release: () => Promise<void> }> {
   const held: Route[] = [];
@@ -162,7 +178,7 @@ export async function holdOperation(
     const request = route.request();
     if (
       !holding ||
-      graphqlOperation(request) !== operation ||
+      !isOperation(request, operation) ||
       !matches(request.postData() ?? '')
     )
       return route.fallback();

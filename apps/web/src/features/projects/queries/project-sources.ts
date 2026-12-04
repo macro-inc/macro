@@ -40,6 +40,8 @@ const accessLost = (error: unknown) =>
 export type ProjectSoupTransport = {
   client(): Client;
   cacheHost?(): CacheHost | undefined;
+  /** The zone lists compare whole days in; none while whole days are off. */
+  wholeDayZone?(): string | undefined;
 };
 
 /** Transport and cache mechanics stay outside the feature's reactive consumers. */
@@ -48,10 +50,12 @@ export function createProjectSources(
   soup: ProjectSoupTransport,
   cache: QueryClient,
   userId: Accessor<string | undefined>,
-  createReadGate: () => Accessor<boolean> = () => () => true
+  createReadGate: () => Accessor<boolean> = () => () => true,
+  createFromTemplate?: Parameters<typeof createProjectMutation>[4]
 ): ProjectsContext {
-  const refresh = () =>
+  const refresh = (projectIds: Iterable<string> | null) =>
     refreshProjectQueries(
+      projectIds,
       soup.client(),
       cache,
       soup.cacheHost ?? (() => undefined)
@@ -77,7 +81,8 @@ export function createProjectSources(
       return createProjectSoupSource(
         soup.client,
         filters,
-        () => Boolean(userId()) && readEnabled() && enabled()
+        () => Boolean(userId()) && readEnabled() && enabled(),
+        () => soup.wholeDayZone?.()
       );
     },
     createProjectSource(id) {
@@ -101,7 +106,7 @@ export function createProjectSources(
         error: () => (readEnabled() ? (query.error ?? undefined) : undefined),
         refresh: async () => {
           if (!readEnabled()) return;
-          await refresh();
+          await refresh([id()]);
         },
       };
     },
@@ -145,7 +150,8 @@ export function createProjectSources(
         client,
         cache,
         userId,
-        soup.cacheHost
+        soup.cacheHost,
+        createFromTemplate
       );
       const update = useMutation(
         () => ({
@@ -157,7 +163,7 @@ export function createProjectSources(
             name?: string;
             memberIds?: string[];
           }) => throwOnErr(() => client.update(id, body)),
-          onSuccess: refresh,
+          onSuccess: (_result, { id }) => refresh([id]),
         }),
         () => cache
       );
@@ -179,7 +185,7 @@ export function createProjectSources(
           },
           onSuccess: async (failures, ids) => {
             if (failures.length === ids.length) return;
-            await refresh();
+            await refresh(ids);
             // Search reads an index that catches up asynchronously, so its
             // refetch can still return the deleted projects.
             const failed = new Set(failures.map(({ id }) => id));
@@ -194,7 +200,7 @@ export function createProjectSources(
       const property = createGraphqlBulkSaveEntityPropertiesMutation({
         onSuccess: async (input) => {
           await Promise.all([
-            refresh(),
+            refresh(input.properties.map(({ entityId }) => entityId)),
             ...[
               ...new Set(input.properties.map(({ entityId }) => entityId)),
             ].map(refetchGraphqlInitiativeProperties),
@@ -236,9 +242,10 @@ export function createProjectSources(
               projectId,
               taskIds
             ),
-          onSettled: async (_results, _error, { taskIds }) => {
+          onSettled: async (_results, _error, { projectId, taskIds }) => {
             await Promise.all([
-              refresh(),
+              // Clearing tasks' project cannot name the projects they leave.
+              refresh(projectId ? [projectId] : null),
               cache.invalidateQueries({ queryKey: soupKeys._def }),
               ...taskIds.map((entityId) =>
                 cache.invalidateQueries({
