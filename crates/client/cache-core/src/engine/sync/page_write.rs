@@ -187,8 +187,10 @@ where
 
     /// Writes one page and its lane state in one storage transaction, doing
     /// only what a background page needs. Records still merge with what is
-    /// cached (screen loads write the same keys), and projections and live
-    /// queries see the write like any authoritative one. Left out, because
+    /// cached (screen loads write the same keys), the viewer keeps neither
+    /// its page wrappers nor its channel reads, as in the general write, and
+    /// projections and live queries see the write like any authoritative
+    /// one. Left out, because
     /// hosts publish a sync page only as "hydrated" with its revision and
     /// search buckets: the response projection, field changes, viewer
     /// fields, dependency fan-out, and new hot-tier entries (a background
@@ -210,6 +212,7 @@ where
         if self.current_identity().await?.is_none() {
             self.bind_identity(identity).await?;
         }
+        crate::page_retention::omit_channel_reads(&mut updates);
         crate::page_retention::omit_hydration_pages(&mut updates);
 
         let mut existing: HashMap<EntityKey<'static>, crate::value::Record> = HashMap::new();

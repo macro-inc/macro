@@ -83,3 +83,36 @@ fn a_sync_page_never_replaces_newer_channel_content() {
         );
     });
 }
+
+#[test]
+fn a_sync_page_keeps_no_channel_read_on_the_viewer() {
+    block_on(async {
+        let mut engine = Engine::new(InMemoryStorage::new());
+        let query = message_lane_query();
+        let plan = args(vec![lane(
+            "messages",
+            &query,
+            "soup",
+            json!({"kind": "hydrate", "members": false}),
+        )]);
+        let mut run = start(&mut engine, &plan).await;
+        // A read that found no message holds no channel entry, so it takes
+        // the fast path; the timeline answers channel reads, never the viewer.
+        let mut page = message_page("11", "unused");
+        page["response"]["data"]["user"]["channelMessage"]["message"] = Json::Null;
+        run_stream(&mut engine, &mut run, &ndjson(&[page]))
+            .await
+            .unwrap();
+        let viewer = EntityKey::entity("GraphqlUser", &["viewer"]);
+        let stored = engine.storage().get_batch(&[viewer]).await.unwrap();
+        let fields = stored[0].as_ref().map(|record| {
+            record
+                .fields
+                .keys()
+                .filter(|field| field.starts_with("channel"))
+                .cloned()
+                .collect::<Vec<_>>()
+        });
+        assert_eq!(fields, Some(Vec::new()));
+    });
+}
