@@ -1,0 +1,359 @@
+crates/agent_language/tests/fixtures/examples/example16.report
+  s_b8056f265a3576::t_2af069c381e88d 1
+crates/agent_language/tests/productions/functions.rs
+  s_b8056f265a3576::t_2af069c381e88d 63-64,75
+crates/agent_language/src/analyze/methods.rs
+  s_b8056f265a3576::t_2af069c381e88d 1-846
+crates/agent_language/src/analyze/member.rs
+  s_b8056f265a3576::t_2af069c381e88d 1-488
+crates/agent_language/tests/rules/bindings.rs
+  s_b8056f265a3576::t_2af069c381e88d 1-279
+crates/agent_language/tests/fixtures/examples/example13.report
+  s_b8056f265a3576::t_2af069c381e88d 1-2
+crates/agent_language/tests/attacks.rs
+  s_b8056f265a3576::t_2af069c381e88d 1-546
+crates/agent_language/tests/fixtures/examples/example07.report
+  s_b8056f265a3576::t_2af069c381e88d 1-3
+crates/agent_language/tests/table.rs
+  s_b8056f265a3576::t_2af069c381e88d 32
+crates/agent_language/tests/fixtures/examples/example08.ts
+  s_b8056f265a3576::t_2af069c381e88d 1-8
+crates/agent_language/tests/properties.rs
+  s_b8056f265a3576::t_2af069c381e88d 1-229
+crates/agent_language/tests/fixtures/examples/example15.ts
+  s_b8056f265a3576::t_2af069c381e88d 1-10
+crates/agent_language/src/table.rs
+  s_b8056f265a3576::t_2af069c381e88d 5-8,190,205,218,220,229,231,260,262-263,283,305,333,339,353,367,394,408-416,461-462,493,503,529,536,543,548,560,566,572,587,598,607,672-673,675-677
+crates/agent_language/src/analyze/expect.rs
+  s_b8056f265a3576::t_2af069c381e88d 1-460
+crates/agent_language/tests/fixtures/examples/example04.ts
+  s_b8056f265a3576::t_2af069c381e88d 1-11
+crates/agent_language/src/analyze/scope.rs
+  s_b8056f265a3576::t_2af069c381e88d 1-98
+crates/agent_language/AGENTS.md
+  s_b8056f265a3576::t_2af069c381e88d 38-54
+crates/agent_language/tests/fixtures/examples/example03.ts
+  s_b8056f265a3576::t_2af069c381e88d 1-9
+crates/agent_language/tests/fixtures/examples/example07.ts
+  s_b8056f265a3576::t_2af069c381e88d 1-8
+crates/agent_language/tests/fixtures/tables/minimal.json
+  s_b8056f265a3576::t_2af069c381e88d 1-42
+crates/agent_language/tests/fixtures/examples/example05.ts
+  s_b8056f265a3576::t_2af069c381e88d 1-28
+crates/agent_language/tests/fixtures/examples/example01.ts
+  s_b8056f265a3576::t_2af069c381e88d 1-12
+crates/agent_language/tests/support/table_strategy.rs
+  s_b8056f265a3576::t_2af069c381e88d 14-15,23,67-68,90-91,97,128-160,162-177
+crates/agent_language/src/analyze/stmt.rs
+  s_b8056f265a3576::t_2af069c381e88d 1-926
+crates/agent_language/src/analyze/prescan.rs
+  s_b8056f265a3576::t_2af069c381e88d 1-271
+crates/agent_language/tests/messages.rs
+  s_b8056f265a3576::t_2af069c381e88d 1-261
+crates/agent_language/src/analyze/method_names.rs
+  s_b8056f265a3576::t_2af069c381e88d 1-167
+crates/agent_language/tests/fixtures/examples/example14.ts
+  s_b8056f265a3576::t_2af069c381e88d 1-15
+crates/agent_language/tests/fixtures/examples/example06.ts
+  s_b8056f265a3576::t_2af069c381e88d 1-19
+crates/agent_language/tests/rules/statements.rs
+  s_b8056f265a3576::t_2af069c381e88d 1-139
+crates/agent_language/src/analyze.rs
+  s_b8056f265a3576::t_2af069c381e88d 1-263
+crates/agent_language/tests/fixtures/examples/example12.ts
+  s_b8056f265a3576::t_2af069c381e88d 1-12
+crates/agent_language/tests/fixtures/examples/example09.ts
+  s_b8056f265a3576::t_2af069c381e88d 1-16
+crates/agent_language/tests/fixtures/examples/example13.ts
+  s_b8056f265a3576::t_2af069c381e88d 1-15
+crates/agent_language/tests/fixtures/examples/example11.report
+  s_b8056f265a3576::t_2af069c381e88d 1-2
+crates/agent_language/src/analyze/report.rs
+  s_b8056f265a3576::t_2af069c381e88d 1-104
+crates/agent_language/tests/fixtures/examples/example10.ts
+  s_b8056f265a3576::t_2af069c381e88d 1-12
+crates/agent_language/src/analyze/test.rs
+  s_b8056f265a3576::t_2af069c381e88d 1-120
+crates/agent_language/tests/productions/static_rules.rs
+  s_b8056f265a3576::t_2af069c381e88d 17-20,22-24,36-37,71
+crates/agent_language/src/analyze/expr.rs
+  s_b8056f265a3576::t_2af069c381e88d 1-743
+crates/agent_language/src/rules/scopes.rs
+  s_b8056f265a3576::t_2af069c381e88d 15-18,471-472,478,482,484,491,498-508,784-785,788
+crates/agent_language/src/lib.rs
+  s_b8056f265a3576::t_2af069c381e88d 22,33,37,49-55
+crates/agent_language/tests/fixtures/examples/example11.ts
+  s_b8056f265a3576::t_2af069c381e88d 1-15
+crates/agent_language/src/analyze/call.rs
+  s_b8056f265a3576::t_2af069c381e88d 1-869
+crates/agent_language/tests/rules/literals.rs
+  s_b8056f265a3576::t_2af069c381e88d 1-111
+crates/agent_language/tests/fixtures/examples/example02.report
+  s_b8056f265a3576::t_2af069c381e88d 1-2
+crates/agent_language/tests/analyzer_limits.rs
+  s_b8056f265a3576::t_2af069c381e88d 1-96
+crates/agent_language/tests/fixtures/examples/example08.report
+  s_b8056f265a3576::t_2af069c381e88d 1-3
+crates/agent_language/src/analyze/function.rs
+  s_b8056f265a3576::t_2af069c381e88d 1-671
+crates/agent_language/tests/fixtures/examples/example12.report
+  s_b8056f265a3576::t_2af069c381e88d 1-2
+crates/agent_language/tests/examples.rs
+  s_b8056f265a3576::t_2af069c381e88d 1-179
+crates/agent_language/tests/fixtures/examples/example05.report
+  s_b8056f265a3576::t_2af069c381e88d 1-7
+crates/agent_language/tests/rules/calls.rs
+  s_b8056f265a3576::t_2af069c381e88d 1-241
+crates/agent_language/tests/rules/members.rs
+  s_b8056f265a3576::t_2af069c381e88d 1-138
+crates/agent_language/tests/fixtures/examples/example02.ts
+  s_b8056f265a3576::t_2af069c381e88d 1-21
+crates/agent_language/tests/fixtures/examples/example15.report
+  s_b8056f265a3576::t_2af069c381e88d 1-2
+crates/agent_language/tests/fixtures/examples/example03.report
+  s_b8056f265a3576::t_2af069c381e88d 1
+crates/agent_language/tests/fixtures/examples/example10.report
+  s_b8056f265a3576::t_2af069c381e88d 1-5
+crates/agent_language/tests/fixtures/examples/example04.report
+  s_b8056f265a3576::t_2af069c381e88d 1-2
+crates/agent_language/tests/fixtures/examples/example01.report
+  s_b8056f265a3576::t_2af069c381e88d 1-4
+crates/agent_language/src/parser/expressions.rs
+  s_b8056f265a3576::t_2af069c381e88d 283-287
+crates/agent_language/tests/rules/functions.rs
+  s_b8056f265a3576::t_2af069c381e88d 1-172
+crates/agent_language/tests/fixtures/examples/example14.report
+  s_b8056f265a3576::t_2af069c381e88d 1-3
+crates/agent_language/tests/fixtures/examples/example16.ts
+  s_b8056f265a3576::t_2af069c381e88d 1-12
+crates/agent_language/tests/rules.rs
+  s_b8056f265a3576::t_2af069c381e88d 1-281
+crates/agent_language/examples/check.rs
+  s_b8056f265a3576::t_2af069c381e88d 44-77,81,83-92,104-130,133-139,152,179-183,186-189
+crates/agent_language/src/table/test.rs
+  s_b8056f265a3576::t_2af069c381e88d 33,78,92,99,115,121,129,135,145,151,215,221,227,233,240
+crates/agent_language/src/analyze/annot.rs
+  s_b8056f265a3576::t_2af069c381e88d 1-108
+crates/agent_language/tests/fixtures/examples/example09.report
+  s_b8056f265a3576::t_2af069c381e88d 1-5
+crates/agent_language/tests/fixtures/examples/example06.report
+  s_b8056f265a3576::t_2af069c381e88d 1-2
+crates/agent_language/src/analyze/messages.rs
+  s_b8056f265a3576::t_2af069c381e88d 1-218
+crates/agent_language/census/census.ts
+  s_b8056f265a3576::t_2af069c381e88d 1-114
+crates/agent_language/src/analyze/builtins.rs
+  s_b8056f265a3576::t_2af069c381e88d 1-491
+crates/agent_language/tests/productions/snapshots/productions__functions__arrow_functions.snap
+  s_b8056f265a3576::t_50bb64ebd75202 3,69-76
+crates/agent_language/tests/productions/snapshots/productions__static_rules__names_resolve_statically.snap
+  s_b8056f265a3576::t_63b96e2ece66c8 3,61-76
+crates/agent_language/tests/snapshots/examples__example_01_list_and_update_tasks.snap
+  s_b8056f265a3576::t_46f0ffcb79f0a3 1-9
+crates/agent_language/tests/snapshots/examples__example_02_check_then_create.snap
+  s_b8056f265a3576::t_8098b32554083e 1-6
+crates/agent_language/tests/snapshots/examples__example_03_read_documents.snap
+  s_b8056f265a3576::t_365636d2e609d6 1-6
+crates/agent_language/tests/snapshots/examples__example_04_send_a_message_with_a_mention.snap
+  s_b8056f265a3576::t_fcd681cde9563a 1-9
+crates/agent_language/tests/snapshots/examples__example_05_fan_out_with_a_typed_helper.snap
+  s_b8056f265a3576::t_0e17020a137a43 1-10
+crates/agent_language/tests/snapshots/examples__example_06_drafts_with_a_module.snap
+  s_b8056f265a3576::t_f64f749f049728 1-7
+crates/agent_language/tests/snapshots/examples__example_07_render_a_canvas.snap
+  s_b8056f265a3576::t_d9fa8043220da9 1-9
+crates/agent_language/tests/snapshots/examples__example_08_present_a_view.snap
+  s_b8056f265a3576::t_5d353e69df10b8 1-6
+crates/agent_language/tests/snapshots/examples__example_09_module_then_write_and_share.snap
+  s_b8056f265a3576::t_69a4661a3f7af5 1-13
+crates/agent_language/tests/snapshots/examples__example_10_search_across_kinds.snap
+  s_b8056f265a3576::t_a64a27266dbc56 1-19
+crates/agent_language/tests/snapshots/examples__example_11_task_with_assignee_and_due_date.snap
+  s_b8056f265a3576::t_6b42e9833ab759 1-8
+crates/agent_language/tests/snapshots/examples__example_12_routine.snap
+  s_b8056f265a3576::t_47c0479484a47f 1-5
+crates/agent_language/tests/snapshots/examples__example_13_edit_documents_and_report_failures.snap
+  s_b8056f265a3576::t_dcc7d01af3c1f2 1-6
+crates/agent_language/tests/snapshots/examples__example_14_one_helper_for_two_classes.snap
+  s_b8056f265a3576::t_5a34c4579d97a0 1-10
+crates/agent_language/tests/snapshots/examples__example_15_share_a_document.snap
+  s_b8056f265a3576::t_1dda9288c43459 1-9
+crates/agent_language/tests/snapshots/examples__example_16_count_with_a_map.snap
+  s_b8056f265a3576::t_25318b8b02fd2f 1-6
+crates/agent_language/tests/snapshots/rules__K-ANNOT__task_or_string.snap
+  s_b8056f265a3576::t_78a135aba75020 1-10
+crates/agent_language/tests/snapshots/rules__K-ARRAY__caught_value_in_an_array.snap
+  s_b8056f265a3576::t_0d9fe2cded005c 1-10
+crates/agent_language/tests/snapshots/rules__K-ARRAY__spread_of_data_with_a_task.snap
+  s_b8056f265a3576::t_b9caec6be36b6c 1-10
+crates/agent_language/tests/snapshots/rules__K-ASSIGN-M__member_of_an_sdk_object.snap
+  s_b8056f265a3576::t_cd4035bdaa6171 1-10
+crates/agent_language/tests/snapshots/rules__K-ASSIGN-M__sdk_object_into_data.snap
+  s_b8056f265a3576::t_454bdaaf5c5848 1-10
+crates/agent_language/tests/snapshots/rules__K-ASSIGN-M__wrong_class_into_a_list.snap
+  s_b8056f265a3576::t_cd080a27f9c614 1-10
+crates/agent_language/tests/snapshots/rules__K-ASSIGN__another_kind.snap
+  s_b8056f265a3576::t_b427d6d8b4935b 1-10
+crates/agent_language/tests/snapshots/rules__K-ASSIGN__arithmetic_on_a_task.snap
+  s_b8056f265a3576::t_450281bfac6676 1-10
+crates/agent_language/tests/snapshots/rules__K-ASSIGN__const_rewritten.snap
+  s_b8056f265a3576::t_9d91f3455489fd 1-10
+crates/agent_language/tests/snapshots/rules__K-AS__cast_changes_nothing.snap
+  s_b8056f265a3576::t_16379f28f48b99 1-10
+crates/agent_language/tests/snapshots/rules__K-AWAIT__await_a_caught_value.snap
+  s_b8056f265a3576::t_d5aa046b82c2e1 1-10
+crates/agent_language/tests/snapshots/rules__K-BIND-T__data_as_a_task.snap
+  s_b8056f265a3576::t_5aade38a140ddc 1-10
+crates/agent_language/tests/snapshots/rules__K-BIND-T__shared_list_widened.snap
+  s_b8056f265a3576::t_5bd7da4375a79f 1-10
+crates/agent_language/tests/snapshots/rules__K-BIND__let_written_with_data_is_not_an_index.snap
+  s_b8056f265a3576::t_c8115d111df08e 1-10
+crates/agent_language/tests/snapshots/rules__K-BIND__raw_let.snap
+  s_b8056f265a3576::t_432cb9ed60d42a 1-10
+crates/agent_language/tests/snapshots/rules__K-BUILTIN__keys_of_a_task.snap
+  s_b8056f265a3576::t_9915c0b0e1ace4 1-10
+crates/agent_language/tests/snapshots/rules__K-BUILTIN__stringify_a_task.snap
+  s_b8056f265a3576::t_05834460c91aae 1-10
+crates/agent_language/tests/snapshots/rules__K-CALLBACK__annotation_narrower_than_supplied.snap
+  s_b8056f265a3576::t_b0f71f6e5ab151 1-10
+crates/agent_language/tests/snapshots/rules__K-CALLBACK__named_function_of_another_class.snap
+  s_b8056f265a3576::t_2e6b7a2c34a749 1-10
+crates/agent_language/tests/snapshots/rules__K-CALL__data_called.snap
+  s_b8056f265a3576::t_d1450612f8d90b 1-10
+crates/agent_language/tests/snapshots/rules__K-CALL__parenthesized_callee.snap
+  s_b8056f265a3576::t_9b0234f5e6f037 1-10
+crates/agent_language/tests/snapshots/rules__K-CALL__spread_arguments.snap
+  s_b8056f265a3576::t_ebb78990ccd380 1-10
+crates/agent_language/tests/snapshots/rules__K-CALL__task_to_an_untyped_parameter.snap
+  s_b8056f265a3576::t_e3a374e987bde1 1-10
+crates/agent_language/tests/snapshots/rules__K-CALL__too_many_arguments.snap
+  s_b8056f265a3576::t_ee323f2670ef24 1-10
+crates/agent_language/tests/snapshots/rules__K-CTX__name_the_run_does_not_have.snap
+  s_b8056f265a3576::t_24909d7d7b20b1 1-10
+crates/agent_language/tests/snapshots/rules__K-DATACALL__not_a_data_method.snap
+  s_b8056f265a3576::t_785ffb855b0d8c 1-10
+crates/agent_language/tests/snapshots/rules__K-DATACALL__task_pushed_into_data.snap
+  s_b8056f265a3576::t_221a8928f72472 1-10
+crates/agent_language/tests/snapshots/rules__K-DESTRUCT__array_pattern_on_a_task.snap
+  s_b8056f265a3576::t_5595f5143a73a3 1-10
+crates/agent_language/tests/snapshots/rules__K-DESTRUCT__method_destructured.snap
+  s_b8056f265a3576::t_b2953aab7b2593 1-10
+crates/agent_language/tests/snapshots/rules__K-DESTRUCT__rest_of_a_task.snap
+  s_b8056f265a3576::t_63e7f057d78c33 1-10
+crates/agent_language/tests/snapshots/rules__K-EQ__loose_equality_of_tasks.snap
+  s_b8056f265a3576::t_1553214a5505b2 1-10
+crates/agent_language/tests/snapshots/rules__K-FLOAT__dropped_promise.snap
+  s_b8056f265a3576::t_ddf41918305656 1-10
+crates/agent_language/tests/snapshots/rules__K-FN-FWD__forward_call_without_a_result_type.snap
+  s_b8056f265a3576::t_7c06bac2ffef78 1-10
+crates/agent_language/tests/snapshots/rules__K-FN__declared_result_not_met.snap
+  s_b8056f265a3576::t_f45b0dcbb64364 1-10
+crates/agent_language/tests/snapshots/rules__K-FN__task_or_data_returned.snap
+  s_b8056f265a3576::t_ebd3a4dea7f7ac 1-10
+crates/agent_language/tests/snapshots/rules__K-FOR__promise_as_a_test.snap
+  s_b8056f265a3576::t_ebbe98b0b6fc00 1-10
+crates/agent_language/tests/snapshots/rules__K-FOR__stream_without_await.snap
+  s_b8056f265a3576::t_2420c9fc3b7f28 1-10
+crates/agent_language/tests/snapshots/rules__K-FOR__task_iterated.snap
+  s_b8056f265a3576::t_33e1d3725f7f85 1-10
+crates/agent_language/tests/snapshots/rules__K-INDEX__index_of_a_promise.snap
+  s_b8056f265a3576::t_3cf4e00e705bda 1-10
+crates/agent_language/tests/snapshots/rules__K-INDEX__index_of_a_task.snap
+  s_b8056f265a3576::t_b886c20a3490ba 1-10
+crates/agent_language/tests/snapshots/rules__K-INDEX__string_key.snap
+  s_b8056f265a3576::t_0d215f2a10966e 1-10
+crates/agent_language/tests/snapshots/rules__K-LISTCALL__join_of_tasks.snap
+  s_b8056f265a3576::t_017d74b9c8fcff 1-10
+crates/agent_language/tests/snapshots/rules__K-LISTCALL__mutating_a_tuple.snap
+  s_b8056f265a3576::t_c62332e548217f 1-10
+crates/agent_language/tests/snapshots/rules__K-LISTCALL__wrong_class_pushed.snap
+  s_b8056f265a3576::t_bd3f60c510e895 1-10
+crates/agent_language/tests/snapshots/rules__K-LOGIC__data_and_task.snap
+  s_b8056f265a3576::t_5760952f32a57e 1-10
+crates/agent_language/tests/snapshots/rules__K-LOGIC__task_or_data.snap
+  s_b8056f265a3576::t_3a75bbb6b9f493 1-10
+crates/agent_language/tests/snapshots/rules__K-MEMBER__caught_value_other_field.snap
+  s_b8056f265a3576::t_6e33bf8ab8a781 1-10
+crates/agent_language/tests/snapshots/rules__K-MEMBER__list_has_only_length.snap
+  s_b8056f265a3576::t_1ae5bc76ed7646 1-10
+crates/agent_language/tests/snapshots/rules__K-MEMBER__member_of_a_promise.snap
+  s_b8056f265a3576::t_e7f462a2e0b664 1-10
+crates/agent_language/tests/snapshots/rules__K-MODULE__sdk_object_argument.snap
+  s_b8056f265a3576::t_2de764abae0487 1-10
+crates/agent_language/tests/snapshots/rules__K-NAME__function_as_a_value.snap
+  s_b8056f265a3576::t_5d1475c412a54a 1-10
+crates/agent_language/tests/snapshots/rules__K-NAME__module_as_a_value.snap
+  s_b8056f265a3576::t_5fea39fda53cfd 1-10
+crates/agent_language/tests/snapshots/rules__K-NOFN__arrow_in_an_array.snap
+  s_b8056f265a3576::t_d9ae9cf487674b 1-10
+crates/agent_language/tests/snapshots/rules__K-NOFN__arrow_passed_to_a_function.snap
+  s_b8056f265a3576::t_107f54af8af7d4 1-10
+crates/agent_language/tests/snapshots/rules__K-NOFN__arrow_passed_to_the_sdk.snap
+  s_b8056f265a3576::t_cc651a8da727af 1-10
+crates/agent_language/tests/snapshots/rules__K-NOSPREAD__array_spread_of_a_task.snap
+  s_b8056f265a3576::t_bea4be6f35db7f 1-10
+crates/agent_language/tests/snapshots/rules__K-NOSPREAD__spread_of_a_task.snap
+  s_b8056f265a3576::t_e4a0d60c48ed0b 1-10
+crates/agent_language/tests/snapshots/rules__K-OBJECT__spread_after_a_task_field.snap
+  s_b8056f265a3576::t_2d0e3a3554aee2 1-10
+crates/agent_language/tests/snapshots/rules__K-OBJECT__task_under_a_computed_key.snap
+  s_b8056f265a3576::t_ea449442413d04 1-10
+crates/agent_language/tests/snapshots/rules__K-OP__task_in_arithmetic.snap
+  s_b8056f265a3576::t_938f183b4623d0 1-10
+crates/agent_language/tests/snapshots/rules__K-PENDING__assigned_data_then_a_task.snap
+  s_b8056f265a3576::t_d2dc610df953af 1-10
+crates/agent_language/tests/snapshots/rules__K-PENDING__data_then_a_task.snap
+  s_b8056f265a3576::t_b08ab05f1b3cde 1-10
+crates/agent_language/tests/snapshots/rules__K-RAW__passed_to_the_module.snap
+  s_b8056f265a3576::t_0548dbb1b8750a 1-10
+crates/agent_language/tests/snapshots/rules__K-RAW__stored_in_an_object.snap
+  s_b8056f265a3576::t_4cbc948b7d42b8 1-10
+crates/agent_language/tests/snapshots/rules__K-RESULT__not_an_object.snap
+  s_b8056f265a3576::t_1d16dd633e2e0e 1-10
+crates/agent_language/tests/snapshots/rules__K-RESULT__task_as_an_image.snap
+  s_b8056f265a3576::t_dbf80e0f48ef99 1-10
+crates/agent_language/tests/snapshots/rules__K-RESULT__task_in_data.snap
+  s_b8056f265a3576::t_9e2e2ec2f9f744 1-10
+crates/agent_language/tests/snapshots/rules__K-RESULT__unknown_key.snap
+  s_b8056f265a3576::t_e269c0aeafa560 1-10
+crates/agent_language/tests/snapshots/rules__K-SDKCALL__hidden_method.snap
+  s_b8056f265a3576::t_10fc46b3fbe4a1 1-10
+crates/agent_language/tests/snapshots/rules__K-SDKCALL__no_such_method.snap
+  s_b8056f265a3576::t_222294811df03f 1-10
+crates/agent_language/tests/snapshots/rules__K-SDKCALL__promise_argument.snap
+  s_b8056f265a3576::t_71c6216c9dd55c 1-10
+crates/agent_language/tests/snapshots/rules__K-SDKCALL__property_called.snap
+  s_b8056f265a3576::t_ebc4b37615f71b 1-10
+crates/agent_language/tests/snapshots/rules__K-SDKPROP__hidden_member.snap
+  s_b8056f265a3576::t_19c1f7f29e106f 1-10
+crates/agent_language/tests/snapshots/rules__K-SDKPROP__method_read.snap
+  s_b8056f265a3576::t_98beac38f96ba3 1-10
+crates/agent_language/tests/snapshots/rules__K-SDKPROP__no_such_member.snap
+  s_b8056f265a3576::t_b7e64433d65cc4 1-10
+crates/agent_language/tests/snapshots/rules__K-SDKPROP__string_index.snap
+  s_b8056f265a3576::t_1daacadc49c5ac 1-10
+crates/agent_language/tests/snapshots/rules__K-TEMPLATE__sdk_object_in_a_template.snap
+  s_b8056f265a3576::t_20c21a7ae08b81 1-10
+crates/agent_language/tests/snapshots/rules__K-THEN__task_or_data.snap
+  s_b8056f265a3576::t_38043f6df6971f 1-10
+crates/agent_language/tests/snapshots/rules__K-THROW__task_thrown.snap
+  s_b8056f265a3576::t_a4f1a84be30f9b 1-10
+crates/agent_language/tests/snapshots/rules__K-TRY__annotation_is_not_trusted.snap
+  s_b8056f265a3576::t_3a69bb285ab6ce 1-10
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "7f5f4cf4b2767f1b780187e42ec98486fb4975b0",
+  "prompts": {},
+  "sessions": {
+    "s_b8056f265a3576": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "99de57dd-6f6c-4927-b3d2-d53d1d98eef9",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    }
+  }
+}
