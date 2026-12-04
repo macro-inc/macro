@@ -261,7 +261,7 @@ mod test {
             [write(SPAM, true)]
         );
         assert_eq!(
-            GmailFolderMove::Trash(false).label_writes(&[trashed.clone()]),
+            GmailFolderMove::Trash(false).label_writes(std::slice::from_ref(&trashed)),
             [write(INBOX, true), write(TRASH, false)]
         );
         assert_eq!(
