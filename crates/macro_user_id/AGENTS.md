@@ -17,7 +17,8 @@ backend.
 
 ## Scope
 
-- Owns: parsing and representing the `macro|<email>` user id shape.
+- Owns: parsing and representing the `macro|<email>` user id shape, and
+  `AGENT_EMAIL_DOMAIN`, the domain of every agent teammate account.
 - Not here: resolving a user id to a user record (MacroDB) — that's
   `macro_db_client`/the owning domain crate.
 

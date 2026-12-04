@@ -324,6 +324,10 @@ const REDELIVERED_KEY: &str =
 /// when the answer is lost: the repo may exist.
 const LOST_REPO_ANSWER: &str = "Lost Answer";
 
+/// An agent invited with the name "Undeletable Repo" gets an id starting
+/// with this, and deleting its repo fails, as when the git host is down.
+const UNDELETABLE_REPO_AGENT: &str = "macro|undeletable-repo-";
+
 struct FakeRepos(Journal);
 
 impl AgentRepos for FakeRepos {
@@ -360,8 +364,14 @@ impl AgentRepos for FakeRepos {
         Ok(())
     }
 
-    async fn delete(&self, _: &MacroUserIdStr<'_>) -> Result<(), TeamAgentError> {
+    async fn delete(&self, agent: &MacroUserIdStr<'_>) -> Result<(), TeamAgentError> {
         self.0.record("repo.delete");
+        if agent.as_ref().starts_with(UNDELETABLE_REPO_AGENT) {
+            return Err(TeamAgentError::RepoUnavailable(
+                rootcause::Report::new(std::io::Error::other("git host unavailable"))
+                    .into_dynamic(),
+            ));
+        }
         Ok(())
     }
 
@@ -815,6 +825,53 @@ async fn a_refused_purchase_takes_back_the_repo_seat_and_account() {
         ]
     );
     assert!(service.repository.agents.lock().unwrap().is_empty());
+}
+
+/// Deleting the account would drop the only row naming the repository, so
+/// an undo that can't delete it keeps the agent listed for removal.
+#[tokio::test]
+async fn a_refused_purchase_whose_repo_cannot_be_deleted_keeps_the_agent_for_removal() {
+    let (service, journal) = service(
+        true,
+        FakeComputers {
+            refuse_purchase: true,
+            ..FakeComputers::default()
+        },
+    );
+
+    let result = service
+        .create(
+            receipt(),
+            CreateTeamAgent {
+                name: "Undeletable Repo".to_owned(),
+                ..request()
+            },
+        )
+        .await;
+
+    assert!(matches!(
+        result,
+        Err(TeamAgentError::ComputerUnavailable(_))
+    ));
+    let entries = journal.entries();
+    assert_eq!(
+        entries[4..],
+        [
+            "computer.purchase Undeletable Repo by macro|admin@example.com".to_owned(),
+            "api_key.revoke_all".to_owned(),
+            "agent.browser_network_key cleared".to_owned(),
+            "mailbox.release".to_owned(),
+            "repo.delete".to_owned(),
+        ]
+    );
+    let records = service.repository.records();
+    assert_eq!(records.len(), 1);
+    assert!(
+        records[0]
+            .user_id
+            .as_ref()
+            .starts_with(UNDELETABLE_REPO_AGENT)
+    );
 }
 
 /// The repo made beside the invite is only a head start: enrollment
