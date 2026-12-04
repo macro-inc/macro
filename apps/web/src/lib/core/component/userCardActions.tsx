@@ -5,7 +5,7 @@ import { useSplitLayout } from '@components/app/split-layout/layout';
 import { toast } from '@core/component/Toast/Toast';
 import { isBotPrincipalId } from '@core/constant/macroAgent';
 import { useUserId } from '@core/context/user';
-import { useIsConnectedSecondaryInbox } from '@core/user';
+import { getShownEmailFor, useIsConnectedSecondaryInbox } from '@core/user';
 import { useOpenDirectMessage } from '@core/util/open-direct-message';
 import WideChat from '@icon/system/regular/chat.svg';
 import CopyIcon from '@icon/system/regular/copy.svg';
@@ -20,6 +20,7 @@ import {
 /** The person a user card describes. */
 export type UserCardTarget = {
   displayName: string;
+  /** Shown only when `id` is not an account id; see `getShownEmailFor`. */
   email?: string;
   id?: string;
   isDeleted?: boolean;
@@ -133,7 +134,8 @@ export function useUserCardActions(
   };
 
   return createMemo(() => {
-    const { displayName, email } = target();
+    const { displayName } = target();
+    const email = getShownEmailFor(target().id, target().email);
     const actions: UserCardAction[] = [];
 
     if (email) {

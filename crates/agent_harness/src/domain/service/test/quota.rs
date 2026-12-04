@@ -981,3 +981,48 @@ async fn an_unreadable_key_is_unavailable_and_never_charged() {
     assert!(repo.get(id).await.is_err());
     assert!(admission.calls.lock().unwrap().is_empty());
 }
+
+/// An open the owner's allowance refuses is an answer, not a fault: its span
+/// is not an error, so error spans stay about faults. An open the billing
+/// check could not decide still is one.
+#[tokio::test]
+async fn an_allowance_refusal_is_not_an_error_span_but_an_unreachable_check_is() {
+    use agent_session::domain::ports::SelectedManagedPersona;
+    for (failure, is_error) in [(denied(), false), (AiAdmissionError::Unavailable, true)] {
+        let (exporter, provider, _guard) = span_exporter();
+        let (service, _, _) = bench(Some(failure));
+        let result = service
+            .open_managed_session(OpenManagedSession {
+                billing: Default::default(),
+                origin: trigger_context::TriggerOrigin::Unknown,
+                id: Some(AgentSessionId::new()),
+                owner: Owner::User(sender()),
+                repo_url: None,
+                repo_branch: None,
+                instructions: None,
+                model: None,
+                prompt: None,
+                profile: Some(SelectedManagedPersona {
+                    bot_id: bot_id::MACRO_CODER_BOT_ID,
+                    profile: None,
+                }),
+                source: agent_session::domain::model::SessionSource::User,
+                visibility: agent_session::domain::model::SessionVisibility::Listed,
+            })
+            .await;
+        assert!(matches!(result, Err(AgentSessionError::Admission(error)) if error == failure));
+
+        provider.force_flush().expect("flush");
+        let spans = exporter.get_finished_spans().expect("finished spans");
+        let span = spans
+            .iter()
+            .find(|span| span.name == "open_managed_session_inner")
+            .expect("an open span");
+        assert_eq!(
+            matches!(span.status, opentelemetry::trace::Status::Error { .. }),
+            is_error,
+            "{failure:?}: {:?}",
+            span.status
+        );
+    }
+}

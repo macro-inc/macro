@@ -17,7 +17,8 @@ agent_harness_service serves with the proxy pool. Both build
 hosted_runtimes' `PurchaseKey`, profile and avatar checks), so a bad field is a
 400 before anything is created →
 account rows + `team_agents` row in one transaction (`"User"."isAgent"`, a
-placeholder `@agents.macro.invalid` address, no sign-in) →
+placeholder `@agents.macro.invalid` address, no sign-in; never shown: the
+name reads serve its mailbox address as `email`, or none) →
 `TeamService::add_team_agent` (included seat, no Stripe change) → workspace
 repo on agent_git (served by agent_harness_service) → `ComputerService::purchase_for_agent`, the normal
 per-computer purchase with the computer linked to the agent
@@ -265,7 +266,10 @@ the agent's team (anyone else's agent is a 404):
 mailbox through email_service's internal routes (the `AgentMailboxReader`
 port, implemented next to `AgentMailboxes` in authentication_service's
 `outbound/agent_mailboxes.rs`); reading never makes a mailbox, so `address`
-is `null` until the agent first uses email. `GET /team_agents/{agent_user_id}/costs?month=YYYY-MM`
+is `null` until the agent first uses email. One message carries its HTML body
+sanitized (`htmlBody`, and `replylessHtmlBody` without the quoted thread),
+which the web app renders only through its email renderer with remote images
+blocked; the agent's own routes never carry HTML. `GET /team_agents/{agent_user_id}/costs?month=YYYY-MM`
 (current UTC month by default) gives every UTC day's model cost in cost
 cents, from ai_billing's `DailyUsageCostReader` (the `AgentModelCosts` port),
 priced as billing prices usage: the days and total are everything the agent

@@ -4,7 +4,7 @@
 
 use std::time::Duration;
 
-use agent_mailbox::domain::models::MessageList;
+use agent_mailbox::domain::models::{MessageList, OverseenMailMessage};
 use agent_mailbox::wire::{
     AgentMailboxErrorBody, AgentMailboxErrorCode, ExistingAgentMailboxResponse,
 };
@@ -165,8 +165,22 @@ fn setup(setup: agent_mailbox::domain::models::MailboxSetup) -> TeamAgentMailbox
     }
 }
 
-fn mail(message: agent_mailbox::domain::models::MailMessage) -> TeamAgentMail {
+/// A message of a list; listings carry no bodies.
+fn listed_mail(message: agent_mailbox::domain::models::MailMessage) -> TeamAgentMail {
+    mail(OverseenMailMessage {
+        message,
+        html_body: None,
+        replyless_html_body: None,
+    })
+}
+
+fn mail(overseen: OverseenMailMessage) -> TeamAgentMail {
     use agent_mailbox::domain::models::MessageDirection;
+    let OverseenMailMessage {
+        message,
+        html_body,
+        replyless_html_body,
+    } = overseen;
     TeamAgentMail {
         id: message.id.0,
         thread_id: message.thread_id,
@@ -179,6 +193,8 @@ fn mail(message: agent_mailbox::domain::models::MailMessage) -> TeamAgentMail {
         cc: message.cc,
         subject: message.subject,
         text_body: message.text_body,
+        html_body,
+        replyless_html_body,
         created_at: message.created_at,
     }
 }
@@ -248,7 +264,7 @@ impl AgentMailboxReader for EmailServiceAgentMailboxes {
             .await
             .map_err(TeamAgentError::MailUnavailable)?;
         Ok(MailList {
-            messages: list.messages.into_iter().map(mail).collect(),
+            messages: list.messages.into_iter().map(listed_mail).collect(),
             next_cursor: list.next_cursor,
         })
     }
@@ -283,7 +299,7 @@ impl AgentMailboxReader for EmailServiceAgentMailboxes {
                 ))),
             };
         }
-        let message = Self::json(response)
+        let message: OverseenMailMessage = Self::json(response)
             .await
             .map_err(TeamAgentError::MailUnavailable)?;
         Ok(Some(mail(message)))

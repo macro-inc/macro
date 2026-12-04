@@ -57,6 +57,9 @@ pub enum CheckTrigger {
 pub enum Outcome {
     /// The feed offers nothing newer.
     UpToDate,
+    /// The feed has no build for this platform, so it offers nothing and the
+    /// app stays on its version.
+    PlatformMissing,
     /// The feed offers a newer version; its download starts now.
     UpdateFound { target_version: String },
     /// The feed offers a newer version built for a newer OS than this
