@@ -75,6 +75,8 @@ export type CallsPaths = {
   readonly calledByAgent: string;
   /** A finished call's page: summary and transcript, for the agent's other runs. */
   readonly transcript: (callId: string) => string;
+  /** What was said on a call before the agent left it to come straight back with a new voice: the join that comes back starts from it. */
+  readonly carried: (callId: string) => string;
   /** Every finished call's summary, with its conversation: what the next reply there is shown. */
   readonly notes: string;
 };
@@ -82,6 +84,9 @@ export type CallsPaths = {
 /** A participant's identity as a file name. */
 export const fileName = (who: string): string =>
   who.replace(/[^\w.@-]+/g, '_').replace(/^_+|_+$/g, '') || 'unknown';
+
+/** What was said before a rejoin for a new voice, in the call's directory. */
+const carriedFile = 'carried.json';
 
 const recordingExtension = '.wav';
 
@@ -105,6 +110,7 @@ export const callsPaths = ({
     pid: (id) => join(call(id), pidFile),
     joinLog: (id) => join(call(id), joinLogFile),
     joinErrors: (id) => join(call(id), joinErrorsFile),
+    carried: (id) => join(call(id), carriedFile),
     recording: (id, who) =>
       join(call(id), `${fileName(who)}${recordingExtension}`),
     arbiter: join(log, arbiterFile),

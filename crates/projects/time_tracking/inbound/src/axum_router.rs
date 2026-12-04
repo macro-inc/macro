@@ -40,6 +40,7 @@ use time_tracking_core::{
         StoppedTimer, TaskTimeTotal, TimeEntryChanges, TimeEntryCursor, TimeEntryPage,
         TimeEntryPageRequest, TimeTrackingError, TimerEnding, TimerState, parse_time_zone,
     },
+    planned::ReplacedSession,
     service::{TimeTrackingService, planned::PlannedSessionService},
 };
 
@@ -402,6 +403,11 @@ pub struct StartTimerRequest {
     /// timer saves replaces it.
     #[serde(default)]
     pub planned_session_id: Option<Uuid>,
+    /// The session the switch being undone replaced (its start's
+    /// `stoppedReplacedSession`), planned again and worked from; only Undo
+    /// sends it, never with `plannedSessionId`.
+    #[serde(default)]
+    pub restore_session: Option<ReplacedSession>,
 }
 
 /// Stop the caller's timer.
@@ -684,6 +690,7 @@ where
                 time_zone,
                 started_at: request.started_at,
                 planned_session_id: request.planned_session_id,
+                restore_session: request.restore_session,
             },
         )
         .await?;

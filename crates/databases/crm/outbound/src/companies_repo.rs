@@ -37,10 +37,11 @@ use crm_core::{
     model::{
         CrmAddressStatus, CrmBlockedDomain, CrmCompany, CrmCompanyContactsPage,
         CrmCompanyContactsQuery, CrmCompanyForSoup, CrmCompanySummary, CrmCompanyWithContacts,
-        CrmContact, CrmContactDetail, CrmDomain, CrmDomainStatus, CrmError, CrmScopePrecheck,
-        CrmTeamSettings, CrmTeamSettingsPatch, DepopulateContactOutcome, DomainMetadata,
+        CrmContact, CrmContactDetail, CrmDomain, CrmDomainStatus, CrmError, CrmPermissionRole,
+        CrmScopePrecheck, CrmTeamSettings, CrmTeamSettingsPatch, DepopulateContactOutcome,
+        DomainMetadata, TeamStage,
     },
-    stages::{DefaultStageStore, TeamSettingsStore, TeamStage},
+    stages::{DefaultStageStore, TeamSettingsStore},
 };
 use entity_access_core::models::MemberTeamRole;
 use sqlx::PgPool;

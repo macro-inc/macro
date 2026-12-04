@@ -40,6 +40,7 @@ use crate::{
 use crm_core::auth::CrmTeamReceipt;
 use crm_core::email_rules::{EmailInclusionRule, EmailRuleSet};
 use crm_core::model::CrmError;
+use crm_core::model::TeamStage;
 use crm_core::pipeline_workflows::*;
 use crm_core::pipelines::{PipelineRecordType, PipelineServiceImpl, PipelineSharing};
 use crm_core::record_merge::{
@@ -49,7 +50,7 @@ use crm_core::record_merge::{
     service::{RecordMergeRepository, SharingOwner},
 };
 use crm_core::service::CrmServiceImpl;
-use crm_core::stages::{DefaultStageStore, TeamStage};
+use crm_core::stages::DefaultStageStore;
 
 const OWNER: &str = "macro|merge-owner@example.com";
 const SHARER: &str = "macro|merge-sharer@example.com";

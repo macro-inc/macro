@@ -1,0 +1,19 @@
+[package]
+name = "graphql_passwords"
+version = "0.1.0"
+edition = "2024"
+publish = false
+
+[dependencies]
+async-graphql = { workspace = true, features = ["chrono"] }
+chrono = { workspace = true }
+graphql_common = { workspace = true }
+macro_user_id = { workspace = true }
+passwords_core = { workspace = true }
+tokio = { workspace = true, features = ["sync"] }
+tracing = { workspace = true }
+uuid = { workspace = true }
+workspace-hack = { version = "0.1", path = "../../workspace_hack" }
+
+[dev-dependencies]
+tokio = { workspace = true, features = ["macros", "rt"] }

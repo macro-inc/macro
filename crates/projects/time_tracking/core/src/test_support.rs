@@ -25,7 +25,8 @@ use crate::{
     events::{TimeEntryEventPublisher, TimeEntryMacroEvent, TimeEntryTopicEvent},
     models::{EntryValues, LoggedTime, NewEntryRow, RunningTimer, TimeEntry, TimeEntryCursor},
     planned::{
-        DayRange, NewSessionRow, PlannedSession, PlannedSessionCursor, SessionRange, SessionSpan,
+        DayRange, NewSessionRow, PlannedSession, PlannedSessionCursor, ReplacedSession,
+        SessionRange, SessionSpan,
     },
     ports::{
         Clock, DeleteEntryOutcome, InsertEntryOutcome, InsertSessionOutcome, LogSessionOutcome,
@@ -302,6 +303,7 @@ impl TimeTrackingRepository for FakeRepo {
         user_id: &MacroUserIdStr<'_>,
         timer: &RunningTimer,
         previous: Option<PreviousTimer<'_>>,
+        restore: Option<SessionSpan>,
     ) -> Result<StartTimerOutcome, Infallible> {
         let mut state = self.0.lock().unwrap();
         if state.timer_changes_before_start > 0 {
@@ -322,13 +324,31 @@ impl TimeTrackingRepository for FakeRepo {
             .timers
             .get(user_id.as_ref())
             .and_then(|timer| timer.planned_session_id);
-        let (stopped, replaced_session_id) = match previous {
+        let (stopped, replaced_session) = match previous {
             Some(PreviousTimer::Stop(row)) => (
                 Some(store(&mut state, row)),
                 replace_session(&mut state, previous_session),
             ),
             Some(PreviousTimer::Drop(_)) | None => (None, None),
         };
+        if let (Some(session_id), Some(span)) = (timer.planned_session_id, restore)
+            && !state.sessions.contains_key(&session_id)
+        {
+            if state.entries.contains_key(&session_id) {
+                return Ok(StartTimerOutcome::SessionUnavailable);
+            }
+            let restored = PlannedSession {
+                id: session_id,
+                task_id: timer.task_id.clone(),
+                user_id: user_id.clone().into_owned(),
+                starts_at: span.starts_at(),
+                ends_at: span.ends_at(),
+                minutes: span.minutes(),
+                created_at: timer.started_at,
+                updated_at: timer.started_at,
+            };
+            state.sessions.insert(session_id, restored);
+        }
         if let Some(session_id) = timer.planned_session_id {
             let usable = state.sessions.get(&session_id).is_some_and(|session| {
                 session.user_id.as_ref() == user_id.as_ref() && session.task_id == timer.task_id
@@ -342,7 +362,7 @@ impl TimeTrackingRepository for FakeRepo {
             .insert(user_id.as_ref().to_string(), timer.clone());
         Ok(StartTimerOutcome::Started {
             stopped,
-            replaced_session_id,
+            replaced_session,
         })
     }
 
@@ -362,7 +382,8 @@ impl TimeTrackingRepository for FakeRepo {
         let logged = store(&mut state, row);
         Ok(StopTimerOutcome::Stopped {
             logged,
-            replaced_session_id: replace_session(&mut state, session_id),
+            replaced_session_id: replace_session(&mut state, session_id)
+                .map(|replaced| replaced.id),
         })
     }
 
@@ -401,8 +422,13 @@ fn session_from(row: &NewSessionRow) -> PlannedSession {
 }
 
 /// The session a stopped timer's entry replaces, removed.
-fn replace_session(state: &mut RepoState, session_id: Option<Uuid>) -> Option<Uuid> {
-    session_id.filter(|session_id| delete_session(state, *session_id).is_some())
+fn replace_session(state: &mut RepoState, session_id: Option<Uuid>) -> Option<ReplacedSession> {
+    let removed = delete_session(state, session_id?)?;
+    Some(ReplacedSession {
+        id: removed.id,
+        starts_at: removed.starts_at,
+        ends_at: removed.ends_at,
+    })
 }
 
 /// Remove a session, unlinking timers started from it as the foreign key does.

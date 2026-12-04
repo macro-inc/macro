@@ -367,6 +367,41 @@ const whenOf = (composer: Locator) =>
     )
   );
 
+for (const { locale, newEvent } of [
+  { locale: 'de-DE', newEvent: 'Neuer Termin' },
+  { locale: 'ja-JP', newEvent: '新しい予定' },
+]) {
+  test.describe(`a new event's composer in ${locale}`, () => {
+    test.use({ locale });
+
+    // Class web-cal-interface-language: when this fails, the composer, which
+    // isn't translated yet, names a new event in the interface language above
+    // its English fields, because it reads the message the grid's translated
+    // new-event block shares. Translating the composer whole changes what
+    // this expects.
+    test('names the new event in the language of its fields', async ({
+      page,
+    }) => {
+      await answerCalendar(page, { events: [] });
+      await openFixture(page, '/composer.html?grid');
+      const start = await emptyTime(page);
+      await page.mouse.move(start.x, start.y);
+      await page.mouse.down();
+      await page.mouse.move(start.x, start.y + 40, { steps: 8 });
+      // The grid's block is translated: once it reads in the interface
+      // language, the messages have loaded.
+      await expect(
+        page.locator('.calendar-event-selection-preview span').first()
+      ).toHaveText(newEvent);
+      await page.mouse.up();
+      const composer = page.getByRole('region', { name: 'Event composer' });
+      await expect(
+        composer.getByLabel('Title', { exact: true })
+      ).toHaveAttribute('placeholder', 'New event');
+    });
+  });
+}
+
 test.describe('a click on empty grid time with a composer menu open', () => {
   const MENUS = [
     {
@@ -575,6 +610,37 @@ test.describe('a new event started before the first calendar arrives', () => {
     await expect(calendarRow).toHaveText('viewer@example.com');
   });
 });
+
+for (const { locale, allDay } of [
+  { locale: 'de-DE', allDay: 'Ganztägig' },
+  { locale: 'ja-JP', allDay: '終日' },
+]) {
+  test.describe(`a new event's composer in ${locale}`, () => {
+    test.use({ locale });
+
+    // Class web-cal-interface-language: when this fails, the composer, which
+    // isn't translated yet, shows a label in the interface language among its
+    // English ones, because it reads a message that a translated surface
+    // (Agenda, the grid) shares.
+    test('speaks one language', async ({ page }) => {
+      await answerCalendar(page, { events: [] });
+      await openFixture(page, '/composer.html?grid');
+      // The grid's hidden all-day label is translated: once it is, the
+      // interface language has loaded.
+      await expect(page.locator('.fc-timegrid-axis-cushion').last()).toHaveText(
+        allDay
+      );
+      const slot = await emptyTime(page);
+      await page.mouse.click(slot.x, slot.y);
+      const composer = page.getByRole('region', { name: 'Event composer' });
+      await expect(composer.getByLabel('Title', { exact: true })).toBeVisible();
+      await composer.getByRole('button', { name: /:30/ }).click();
+      await expect(
+        composer.getByRole('switch', { name: 'All day' })
+      ).toBeVisible();
+    });
+  });
+}
 
 test.describe("a new event's Task tab", () => {
   /** A new event on empty grid time; `?plan` gives its popover the Task tab. */

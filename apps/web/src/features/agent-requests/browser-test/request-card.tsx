@@ -7,12 +7,12 @@ import { applyTheme } from '@app/features/theme/utils/themeUtils';
 import { isTouchDevice } from '@core/mobile/isTouchDevice';
 import { For, Show } from 'solid-js';
 import { render } from 'solid-js/web';
-import type { PasswordItem } from '../../passwords/core/types';
 import { AgentRequestsProvider } from '../context/agent-requests-context';
 import type {
   AgentRequestEvent,
   CredentialNeed,
   CredentialRequestState,
+  VaultPickerItem,
 } from '../core/request';
 import {
   createFakeAgentRequestsContext,
@@ -63,39 +63,45 @@ const request: AgentRequestEvent = {
 function item(
   id: string,
   name: string,
-  kind: PasswordItem['kind'],
-  url: string | null
-): PasswordItem {
+  kind: VaultPickerItem['kind'],
+  url: string | null,
+  options: { creatorId?: string; canGrantToAgent?: boolean } = {}
+): VaultPickerItem {
   return {
     id,
-    teamId: 'fixture-team',
     name,
     kind,
     url,
-    folderId: null,
     favorite: false,
-    version: 1,
-    hasTotp: false,
-    shared: true,
-    shareCount: 1,
-    sharedWithTeam: true,
-    canManage: true,
-    canEdit: true,
-    credentialUse: null,
-    createdAt: '2026-01-01T00:00:00Z',
-    updatedAt: '2026-01-01T00:00:00Z',
-    lastUsedAt: null,
+    creatorId: options.creatorId ?? OWNER,
+    canGrantToAgent: options.canGrantToAgent ?? true,
   };
 }
 
 const VAULT = [
   item('github-deploy', 'GitHub deploy account', 'login', 'https://github.com'),
-  item('github-gist', 'Gist bot', 'login', 'https://gist.github.com'),
+  item('github-gist', 'Gist bot', 'login', 'https://gist.github.com', {
+    creatorId: MEMBER,
+    canGrantToAgent: false,
+  }),
   item('gitlab', 'GitLab', 'login', 'https://gitlab.com'),
   item('company-card', 'Company card', 'card', null),
   item('travel-card', 'Travel card', 'card', null),
   item('github-key', 'GitHub API token', 'api', 'https://api.github.com'),
 ];
+// `crowded`: more GitHub logins than a picker page holds, so the first page,
+// ranked by the site, is all GitHub. Their names sort last, so the page by
+// name still reaches the other sites.
+const CROWD = params.has('crowded')
+  ? Array.from({ length: 120 }, (_, index) =>
+      item(
+        `github-${index}`,
+        `Zeta bot ${index}`,
+        'login',
+        'https://github.com'
+      )
+    )
+  : [];
 
 const base: CredentialRequestState = {
   requestId: 'request-1',
@@ -135,7 +141,7 @@ const answerAs: FakeAnswer =
 
 const { context, calls } = createFakeAgentRequestsContext({
   states: [STATES[scenario] ?? base],
-  items: VAULT,
+  items: [...CROWD, ...VAULT],
   answerAs,
   viewer: OWNER,
   names: NAMES,

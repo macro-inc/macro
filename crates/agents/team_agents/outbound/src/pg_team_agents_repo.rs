@@ -103,6 +103,7 @@ struct AgentRow {
     activity_line: Option<String>,
     activity_kind: Option<ActivityKind>,
     activity_at: Option<DateTime<Utc>>,
+    activity_listening_until: Option<DateTime<Utc>>,
 }
 
 /// The agent's stored status line, from the columns of its left-joined
@@ -111,6 +112,7 @@ fn stored_activity(
     line: Option<String>,
     kind: Option<ActivityKind>,
     at: Option<DateTime<Utc>>,
+    listening_until: Option<DateTime<Utc>>,
 ) -> Result<Option<Activity>, PgTeamAgentsError> {
     match (line, kind, at) {
         (None, None, None) => Ok(None),
@@ -118,6 +120,7 @@ fn stored_activity(
             line: ActivityLine::try_new(&line).map_err(|_| PgTeamAgentsError::MalformedActivity)?,
             kind: kind.into(),
             at,
+            listening_until,
         })),
         _ => Err(PgTeamAgentsError::MalformedActivity),
     }
@@ -138,7 +141,12 @@ impl TryFrom<AgentRow> for TeamAgentRecord {
                 .browser_proxy_country
                 .parse::<ProxyCountry>()
                 .map_err(|_| PgTeamAgentsError::MalformedBrowserCountry)?,
-            activity: stored_activity(row.activity_line, row.activity_kind, row.activity_at)?,
+            activity: stored_activity(
+                row.activity_line,
+                row.activity_kind,
+                row.activity_at,
+                row.activity_listening_until,
+            )?,
         })
     }
 }
@@ -217,7 +225,8 @@ impl TeamAgentRepository for PgTeamAgentsRepo {
                    agent.created_at, agent.first_online_at, agent.browser_proxy_country,
                    activity.line AS "activity_line?",
                    activity.kind AS "activity_kind?: ActivityKind",
-                   activity.updated_at AS "activity_at?"
+                   activity.updated_at AS "activity_at?",
+                   activity.listening_until AS "activity_listening_until?"
             FROM team_agents agent
             LEFT JOIN team_agent_activity activity ON activity.user_id = agent.user_id
             WHERE agent.user_id = $1
@@ -240,7 +249,8 @@ impl TeamAgentRepository for PgTeamAgentsRepo {
                    agent.created_at, agent.first_online_at, agent.browser_proxy_country,
                    activity.line AS "activity_line?",
                    activity.kind AS "activity_kind?: ActivityKind",
-                   activity.updated_at AS "activity_at?"
+                   activity.updated_at AS "activity_at?",
+                   activity.listening_until AS "activity_listening_until?"
             FROM team_agents agent
             LEFT JOIN team_agent_activity activity ON activity.user_id = agent.user_id
             WHERE agent.team_id = $1
@@ -528,7 +538,8 @@ impl PgTeamAgentsRepo {
                        agent.created_at, agent.first_online_at, agent.browser_proxy_country,
                        activity.line AS "activity_line?",
                        activity.kind AS "activity_kind?: ActivityKind",
-                       activity.updated_at AS "activity_at?"
+                       activity.updated_at AS "activity_at?",
+                   activity.listening_until AS "activity_listening_until?"
                 FROM team_agents agent
                 LEFT JOIN team_agent_activity activity ON activity.user_id = agent.user_id
                 WHERE agent.team_id = $1 AND agent.purchase_key = $2

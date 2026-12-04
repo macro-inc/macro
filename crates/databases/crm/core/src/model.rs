@@ -408,6 +408,15 @@ impl CrmPermissionRole {
     }
 }
 
+/// One default stage.
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+pub struct TeamStage {
+    /// Stable id, kept through renames and moves.
+    pub id: uuid::Uuid,
+    /// Display label.
+    pub label: String,
+}
+
 /// Team-level CRM configuration stored on `team_crm_settings`
 /// (excluding the retired `crm_enabled` flag owned by the teams crate).
 #[derive(Debug, Clone)]
@@ -425,7 +434,7 @@ pub struct CrmTeamSettings {
     /// Entries may outlive their stage; readers check membership in the set.
     pub legacy_stage_ids: BTreeMap<uuid::Uuid, uuid::Uuid>,
     /// The stages the team's new pipelines start with; `None` = Macro's.
-    pub default_stages: Option<Vec<super::stages::TeamStage>>,
+    pub default_stages: Option<Vec<TeamStage>>,
     /// Team saved views — an opaque JSON array owned by the frontend.
     pub team_views: Value,
     /// Team view applied by default when a member opens the CRM view.
@@ -477,7 +486,7 @@ pub struct CrmTeamSettingsPatch {
     /// Replacement `legacy_stage_ids` map.
     pub legacy_stage_ids: Option<BTreeMap<uuid::Uuid, uuid::Uuid>>,
     /// New `default_stages`; `Some(None)` goes back to Macro's.
-    pub default_stages: Option<Option<Vec<super::stages::TeamStage>>>,
+    pub default_stages: Option<Option<Vec<TeamStage>>>,
     /// Replacement `team_views` array.
     pub team_views: Option<Value>,
     /// New `default_team_view_id`; `Some(None)` clears it.

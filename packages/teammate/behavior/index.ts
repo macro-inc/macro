@@ -273,6 +273,7 @@ export const assistant = (
     jobs: later.decorations.jobs,
     catalog: () => functionNames,
     side,
+    listeningUntil: () => listening.decorations.listeningUntil(),
   });
   const people = peopleContext(base, chat.decorations, side);
   const workLog = workLogContext(base, later.decorations.jobs);
@@ -322,7 +323,10 @@ export const assistant = (
   const captcha = captchaContext(base, browser.decorations.browser, sideRun);
   const credentials = credentialsContext(base);
   const credentialsEvents = credentialsSources(credentials.decorations);
-  const listening = listeningContext(base);
+  // A session starting or ending goes up with the status line at once.
+  const listening = listeningContext(base, () =>
+    status.decorations.status.refresh()
+  );
   const listeningEvents = listeningSources(listening.decorations);
   const mailbox = mailboxContext(base);
   const mcp = mcpContext(base);
@@ -458,7 +462,6 @@ export const assistant = (
     .use(status)
     .use(statusHandlers(booted))
     .use(settings)
-    .use(settingsCapabilities)
     .use(chat)
     .use(chatEvents)
     .use(chatCapabilities)
@@ -477,6 +480,8 @@ export const assistant = (
     .use(heartbeat)
     .use(heartbeatCapabilities)
     .use(gitCapabilities)
+    // Its changes commit through the agent's own git, so after the heartbeat.
+    .use(settingsCapabilities)
     .use(self)
     .use(patchesCapabilities)
     .use(patchesHandlers(booted))

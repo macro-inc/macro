@@ -846,11 +846,19 @@ impl Repository for FakeRepository {
             parent_id: parent,
         })
     }
-    async fn delete_folder(&self, _: TeamId, id: Uuid) -> Result<FolderDeletion, Error> {
+    /// Unfiles the folder's own items, as the real one does for a subtree.
+    async fn delete_folder(&self, team: TeamId, id: Uuid) -> Result<FolderDeletion, Error> {
         self.calls.fetch_add(1, Ordering::SeqCst);
+        let mut items = Vec::new();
+        for record in self.records.lock().expect("fixture lock").values_mut() {
+            if record.metadata.team_id == team && record.metadata.folder_id == Some(id) {
+                record.metadata.folder_id = None;
+                items.push(record.metadata.id);
+            }
+        }
         Ok(FolderDeletion {
             folders: vec![id],
-            items: vec![],
+            items,
         })
     }
 }

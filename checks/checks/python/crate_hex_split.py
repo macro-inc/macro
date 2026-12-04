@@ -177,6 +177,7 @@ EXCLUSIONS: dict[str, str | tuple[str, ...]] = {
     "crates/graphql/graphql_notification": "not_hexagonal",
     "crates/graphql/graphql_notification_inbox": "not_hexagonal",
     "crates/graphql/graphql_permission": "not_hexagonal",
+    "crates/graphql/graphql_passwords": "not_hexagonal",
     "crates/graphql/graphql_properties": "not_hexagonal",
     "crates/graphql/graphql_registered_work": "not_hexagonal",
     "crates/graphql/graphql_scheduled_action": "not_hexagonal",

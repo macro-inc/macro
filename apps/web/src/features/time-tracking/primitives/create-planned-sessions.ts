@@ -25,6 +25,7 @@ import {
   logPlannedSession,
   movePlannedSession,
   type PlannedSession,
+  type PlannedSessionSpan,
   planTime,
   removePlannedSession,
 } from '../queries/planned-sessions';
@@ -41,7 +42,8 @@ export type PlannedSessionSurface =
   | 'calendar.drag'
   | 'calendar.popover'
   | 'calendar.keyboard'
-  | 'task.time';
+  | 'task.time'
+  | 'timer.undo';
 
 async function traced(
   name: string,
@@ -108,7 +110,7 @@ export function createPlannedSessionWrites(
       );
     },
     remove(
-      session: PlannedSession,
+      session: PlannedSessionSpan,
       surface: PlannedSessionSurface
     ): Promise<TimeWriteResult> {
       return traced(

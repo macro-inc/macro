@@ -341,6 +341,7 @@ members = [
   "crates/graphql/graphql_notification",
   "crates/graphql/graphql_notification_inbox",
   "crates/graphql/graphql_permission",
+  "crates/graphql/graphql_passwords",
   "crates/graphql/graphql_properties",
   "crates/graphql/graphql_registered_work",
   "crates/graphql/graphql_scheduled_action",
@@ -1234,6 +1235,7 @@ graphql_scheduled_action = { path = "crates/graphql/graphql_scheduled_action" }
 graphql_soup = { path = "crates/graphql/graphql_soup" }
 graphql_soup_filter_input = { path = "crates/graphql/graphql_soup_filter_input" }
 graphql_time_tracking = { path = "crates/graphql/graphql_time_tracking" }
+graphql_passwords = { path = "crates/graphql/graphql_passwords" }
 graphql_team_agent_mail = { path = "crates/graphql/graphql_team_agent_mail" }
 graphql_work_feed = { path = "crates/graphql/graphql_work_feed" }
 grouping_types = { path = "crates/types/grouping_types" }

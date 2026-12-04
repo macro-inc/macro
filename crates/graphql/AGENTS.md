@@ -28,6 +28,7 @@ lists what this group may depend on. `cargo x deps` reports edges that break it.
 | [`graphql_notification`](graphql_notification/AGENTS.md) | Backs the Notifications feature: the GraphQL inbound adapter exposing the notification object type, the DataLoader-backed entity notification edge, mutations, and the … |
 | [`graphql_notification_inbox`](graphql_notification_inbox/AGENTS.md) | Belongs to the unified notifications inbox. |
 | `graphql_permission` |  |
+| [`graphql_passwords`](graphql_passwords/AGENTS.md) | GraphQL reads and changes of the team password vault. |
 | [`graphql_properties`](graphql_properties/AGENTS.md) | Shared infrastructure for features that attach custom properties to entities (CRM, Initiatives): the GraphQL inbound adapter exposing property object types, definitions … |
 | [`graphql_registered_work`](graphql_registered_work/AGENTS.md) | Part of agent sessions: the GraphQL inbound adapter for registered work, the sessions an account registered as its work. |
 | [`graphql_scheduled_action`](graphql_scheduled_action/AGENTS.md) | Backs the AI routines (scheduled actions) feature: the GraphQL inbound adapter for listing `ScheduledAction` records. |

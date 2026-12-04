@@ -77,6 +77,10 @@ export default {
     other: 'Share items',
   },
   downloadDocx: 'Download',
+  downloadFailed: 'Unable to download file',
+  downloadFailedTryAgain: 'Try again. The file may no longer be available.',
+  downloadStillProcessing:
+    'This document is still processing. Try again shortly.',
   downloadEml: 'Download .eml',
   downloadEmlFailed: 'Failed to download email. Please try again.',
   createEvent: 'Create event',

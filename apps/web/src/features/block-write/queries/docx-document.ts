@@ -6,6 +6,7 @@ import { syncServiceClient } from '@service-sync/client';
 import { createSyncServiceSource } from '@service-sync/source';
 import type { DocumentSyncAuthorization } from '@service-sync/source/authorization';
 import { buildSeedSnapshot } from '../core/docx-seed';
+import { isWordPackage } from '../core/word-package';
 import { docxOriginalQueryOptions } from './docx-original';
 import type { DocxConnection } from './docx-session';
 
@@ -25,6 +26,7 @@ export function fetchOriginalDocx(documentId: string): Promise<Uint8Array> {
         })
       );
       span.setAttr('docx.export.outcome', 'ready');
+      span.setAttr('docx.original.word_package', isWordPackage(original));
       return original;
     } catch (error) {
       span.setAttr(

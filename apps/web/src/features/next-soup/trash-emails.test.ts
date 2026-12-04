@@ -8,6 +8,8 @@ const operationMocks = vi.hoisted(() => ({
   getQueryData: vi.fn(),
   invalidateQueries: vi.fn(async () => {}),
   setQueryData: vi.fn(),
+  searchRestore: vi.fn(),
+  searchRefresh: vi.fn(),
   /** Whether the cache queues writes in order; without it they are sent
    * side by side and a later write must wait for the earlier answers. */
   queues: true,
@@ -101,6 +103,13 @@ vi.mock('@queries/email/undo-intents', () => ({
         operationMocks.undoIntent.push('left to the replay'),
     };
   },
+}));
+vi.mock('@queries/soup/cache', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@queries/soup/cache')>()),
+  searchEntityRestorePoint: vi.fn(() => ({
+    restore: operationMocks.searchRestore,
+    refresh: operationMocks.searchRefresh,
+  })),
 }));
 vi.mock('@queries/email/thread', () => ({
   fetchAndCacheThread: operationMocks.fetchAndCacheThread,
@@ -202,6 +211,48 @@ describe('trashEmails', () => {
     await undone;
   });
 
+  it('puts the threads back in the searches at Undo and again once the restore is answered', async () => {
+    let answerRestore = () => {};
+    operationMocks.setMailboxState.mockImplementation((args) =>
+      args.value
+        ? Promise.resolve()
+        : new Promise<void>((resolve) => {
+            answerRestore = resolve;
+          })
+    );
+    const handle = trashEmails([{ id: 'thread-a', linkId: 'link-a' }]);
+    await handle.done;
+    expect(operationMocks.searchRestore).not.toHaveBeenCalled();
+
+    const undone = handle.undo();
+    expect(operationMocks.searchRestore).toHaveBeenCalledTimes(1);
+
+    // The Trash's deletion can drop them from the searches while the
+    // restore is on its way.
+    await vi.waitFor(() =>
+      expect(operationMocks.setMailboxState).toHaveBeenCalledWith({
+        threadId: 'thread-a',
+        field: 'TRASHED',
+        value: false,
+      })
+    );
+    expect(operationMocks.searchRestore).toHaveBeenCalledTimes(1);
+    answerRestore();
+    await undone;
+    expect(operationMocks.searchRestore).toHaveBeenCalledTimes(2);
+    expect(operationMocks.searchRefresh).not.toHaveBeenCalled();
+  });
+
+  it('reads the searches again when the restore fails', async () => {
+    operationMocks.setMailboxState.mockImplementation(async (args) => {
+      if (!args.value) throw new Error('Provider unavailable');
+    });
+    const handle = trashEmails([{ id: 'thread-a', linkId: 'link-a' }]);
+    await expect(handle.undo()).rejects.toThrow('Provider unavailable');
+    expect(operationMocks.searchRefresh).toHaveBeenCalledTimes(1);
+    await handle.done;
+  });
+
   it('keeps an Undo on the device until its restore is sent', async () => {
     let sendRestore = () => {};
     operationMocks.setMailboxState.mockImplementation((args) =>
@@ -251,8 +302,9 @@ describe('trashEmails', () => {
     operationMocks.restoreRefused?.();
     operationMocks.restoreRefused?.();
     expect(onRefused).toHaveBeenCalledTimes(1);
-    // The legacy lists read the thread's state again.
+    // The legacy lists and the searches read the thread's state again.
     expect(operationMocks.invalidateQueries).toHaveBeenCalled();
+    expect(operationMocks.searchRefresh).toHaveBeenCalled();
     await handle.done;
   });
 
@@ -423,6 +475,8 @@ describe('trashEmails', () => {
       field: 'TRASHED',
       value: false,
     });
+    // Its deletion may have dropped it from the searches.
+    expect(operationMocks.searchRestore).toHaveBeenCalledTimes(1);
 
     await handle.undo();
     expect(operationMocks.setMailboxState).not.toHaveBeenCalledWith(

@@ -305,7 +305,9 @@ DSS serves them, with `mail_message` for a message's HTML, over GraphQL
 
 An agent's live status line (`domain/activity.rs`) is one
 `team_agent_activity` row per agent (cascading with its `team_agents` row),
-written only when its line or kind changed, each write `pg_notify`ing
+written only when its line, kind or `listening_until` (the end of the
+listening session the agent runs, which every viewer shows until then)
+changed, each write `pg_notify`ing
 `team_agent_activity_changed` with the change in JSON
 (`outbound/pg_activity.rs`, which also holds the `LISTEN` side: it uses
 `try_recv` and sends `ActivityEvent::Resync` after each reconnect, since

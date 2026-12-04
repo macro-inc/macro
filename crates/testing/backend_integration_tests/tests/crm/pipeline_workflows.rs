@@ -1,6 +1,7 @@
 //! Pipeline workflows as an agent drives them: records and fields by name,
 //! through the real pipeline, CRM and access services.
 
+use crm_core::model::TeamStage;
 use entity_access_outbound::PgAccessRepository;
 use macro_db_migrator::MACRO_DB_MIGRATIONS;
 use macro_event_broker_core::NoopMacroEventBroker;

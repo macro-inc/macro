@@ -389,7 +389,7 @@ async fn trashed_tasks_and_documents_that_are_not_tasks_take_no_time(
             "{task_id}"
         );
         assert_eq!(
-            repo.start_timer(&user(AUTHOR), &timer(0x71, task_id, at(9, 0)), None)
+            repo.start_timer(&user(AUTHOR), &timer(0x71, task_id, at(9, 0)), None, None)
                 .await?,
             StartTimerOutcome::TaskUnavailable,
             "{task_id}"
@@ -423,15 +423,21 @@ async fn a_person_has_at_most_one_running_timer(pool: PgPool) -> anyhow::Result<
     let repo = PgTimeTrackingRepository::new(pool.clone());
     let running = timer(0x71, TASK, at(9, 0));
     assert_eq!(
-        repo.start_timer(&user(AUTHOR), &running, None).await?,
+        repo.start_timer(&user(AUTHOR), &running, None, None)
+            .await?,
         StartTimerOutcome::Started {
             stopped: None,
-            replaced_session_id: None,
+            replaced_session: None,
         }
     );
 
     let unseen = repo
-        .start_timer(&user(AUTHOR), &timer(0x72, OTHER_TASK, at(9, 5)), None)
+        .start_timer(
+            &user(AUTHOR),
+            &timer(0x72, OTHER_TASK, at(9, 5)),
+            None,
+            None,
+        )
         .await?;
     let second_row = sqlx::query!(
         "INSERT INTO time_timer (user_id, id, task_id, started_at) VALUES ($1, $2, $3, now())",
@@ -457,7 +463,7 @@ async fn a_start_while_running_saves_the_first_timer_in_the_same_transaction(
 ) -> anyhow::Result<()> {
     let repo = PgTimeTrackingRepository::new(pool.clone());
     let first = timer(0x71, TASK, at(9, 0));
-    repo.start_timer(&user(AUTHOR), &first, None).await?;
+    repo.start_timer(&user(AUTHOR), &first, None, None).await?;
 
     let second = timer(0x72, OTHER_TASK, at(9, 42));
     let outcome = repo
@@ -465,12 +471,13 @@ async fn a_start_while_running_saves_the_first_timer_in_the_same_transaction(
             &user(AUTHOR),
             &second,
             Some(PreviousTimer::Stop(&timer_entry(&first, AUTHOR, at(9, 42)))),
+            None,
         )
         .await?;
 
     let StartTimerOutcome::Started {
         stopped: Some(stopped),
-        replaced_session_id: None,
+        replaced_session: None,
     } = outcome
     else {
         panic!("expected the first timer saved, got {outcome:?}");
@@ -493,6 +500,7 @@ async fn a_start_while_running_saves_the_first_timer_in_the_same_transaction(
                 AUTHOR,
                 at(10, 0),
             ))),
+            None,
         )
         .await?;
     assert_eq!(stale, StartTimerOutcome::TimerChanged);
@@ -508,18 +516,23 @@ async fn a_start_while_running_saves_the_first_timer_in_the_same_transaction(
 async fn a_start_can_drop_the_running_timer_without_saving_it(pool: PgPool) -> anyhow::Result<()> {
     let repo = PgTimeTrackingRepository::new(pool.clone());
     let first = timer(0x71, TASK, at(9, 0));
-    repo.start_timer(&user(AUTHOR), &first, None).await?;
+    repo.start_timer(&user(AUTHOR), &first, None, None).await?;
 
     let second = timer(0x72, OTHER_TASK, at(9, 1));
     let outcome = repo
-        .start_timer(&user(AUTHOR), &second, Some(PreviousTimer::Drop(first.id)))
+        .start_timer(
+            &user(AUTHOR),
+            &second,
+            Some(PreviousTimer::Drop(first.id)),
+            None,
+        )
         .await?;
 
     assert_eq!(
         outcome,
         StartTimerOutcome::Started {
             stopped: None,
-            replaced_session_id: None,
+            replaced_session: None,
         }
     );
     assert_eq!(repo.timer(&user(AUTHOR)).await?, Some(second.clone()));
@@ -532,6 +545,7 @@ async fn a_start_can_drop_the_running_timer_without_saving_it(pool: PgPool) -> a
             &user(AUTHOR),
             &timer(0x73, TASK, at(9, 2)),
             Some(PreviousTimer::Drop(first.id)),
+            None,
         )
         .await?;
     assert_eq!(stale, StartTimerOutcome::TimerChanged);
@@ -546,12 +560,12 @@ async fn a_start_can_drop_the_running_timer_without_saving_it(pool: PgPool) -> a
 async fn a_stopped_timer_id_cannot_start_again(pool: PgPool) -> anyhow::Result<()> {
     let repo = PgTimeTrackingRepository::new(pool.clone());
     let first = timer(0x71, TASK, at(9, 0));
-    repo.start_timer(&user(AUTHOR), &first, None).await?;
+    repo.start_timer(&user(AUTHOR), &first, None, None).await?;
     repo.stop_timer(&timer_entry(&first, AUTHOR, at(9, 30)))
         .await?;
 
     assert_eq!(
-        repo.start_timer(&user(AUTHOR), &first, None).await?,
+        repo.start_timer(&user(AUTHOR), &first, None, None).await?,
         StartTimerOutcome::IdTaken
     );
     Ok(())
@@ -564,7 +578,8 @@ async fn a_stopped_timer_id_cannot_start_again(pool: PgPool) -> anyhow::Result<(
 async fn a_stop_sent_twice_saves_one_entry(pool: PgPool) -> anyhow::Result<()> {
     let repo = PgTimeTrackingRepository::new(pool.clone());
     let running = timer(0x71, TASK, at(9, 0));
-    repo.start_timer(&user(AUTHOR), &running, None).await?;
+    repo.start_timer(&user(AUTHOR), &running, None, None)
+        .await?;
     let row = timer_entry(&running, AUTHOR, at(9, 50));
 
     let first = repo.stop_timer(&row).await?;
@@ -592,7 +607,8 @@ async fn a_stop_sent_twice_saves_one_entry(pool: PgPool) -> anyhow::Result<()> {
 async fn a_timer_on_a_task_trashed_meanwhile_still_stops(pool: PgPool) -> anyhow::Result<()> {
     let repo = PgTimeTrackingRepository::new(pool.clone());
     let running = timer(0x71, TASK, at(9, 0));
-    repo.start_timer(&user(AUTHOR), &running, None).await?;
+    repo.start_timer(&user(AUTHOR), &running, None, None)
+        .await?;
     sqlx::query!(
         r#"UPDATE "Document" SET "deletedAt" = now() WHERE id = $1"#,
         TASK
@@ -619,7 +635,8 @@ async fn discarding_saves_nothing_and_only_touches_ones_own_timer(
 ) -> anyhow::Result<()> {
     let repo = PgTimeTrackingRepository::new(pool.clone());
     let running = timer(0x71, TASK, at(9, 0));
-    repo.start_timer(&user(AUTHOR), &running, None).await?;
+    repo.start_timer(&user(AUTHOR), &running, None, None)
+        .await?;
 
     assert!(!repo.discard_timer(&user(EDITOR), running.id).await?);
     assert_eq!(repo.timer(&user(AUTHOR)).await?, Some(running.clone()));
@@ -639,7 +656,7 @@ async fn purging_a_task_deletes_its_entries_and_timers(pool: PgPool) -> anyhow::
     let repo = PgTimeTrackingRepository::new(pool.clone());
     inserted(repo.insert_entry(&typed(1, AUTHOR, TASK, 45)).await?);
     inserted(repo.insert_entry(&typed(2, AUTHOR, OTHER_TASK, 10)).await?);
-    repo.start_timer(&user(EDITOR), &timer(0x71, TASK, at(9, 0)), None)
+    repo.start_timer(&user(EDITOR), &timer(0x71, TASK, at(9, 0)), None, None)
         .await?;
 
     sqlx::query!(
@@ -667,8 +684,13 @@ async fn a_deleted_account_keeps_its_entries_and_loses_its_timer(
 ) -> anyhow::Result<()> {
     let repo = PgTimeTrackingRepository::new(pool.clone());
     inserted(repo.insert_entry(&typed(1, EDITOR, TASK, 45)).await?);
-    repo.start_timer(&user(EDITOR), &timer(0x71, OTHER_TASK, at(9, 0)), None)
-        .await?;
+    repo.start_timer(
+        &user(EDITOR),
+        &timer(0x71, OTHER_TASK, at(9, 0)),
+        None,
+        None,
+    )
+    .await?;
 
     sqlx::query!(r#"DELETE FROM "User" WHERE id = $1"#, EDITOR)
         .execute(&pool)
@@ -750,10 +772,16 @@ async fn a_write_behind_a_held_task_lock_gives_up_as_contended(pool: PgPool) -> 
 async fn a_timer_cannot_take_another_persons_running_timer_id(pool: PgPool) -> anyhow::Result<()> {
     let repo = PgTimeTrackingRepository::new(pool.clone());
     let authors = timer(0x71, TASK, at(9, 0));
-    repo.start_timer(&user(AUTHOR), &authors, None).await?;
+    repo.start_timer(&user(AUTHOR), &authors, None, None)
+        .await?;
 
     let copied = repo
-        .start_timer(&user(EDITOR), &timer(0x71, OTHER_TASK, at(9, 5)), None)
+        .start_timer(
+            &user(EDITOR),
+            &timer(0x71, OTHER_TASK, at(9, 5)),
+            None,
+            None,
+        )
         .await?;
 
     assert_eq!(copied, StartTimerOutcome::IdTaken);
@@ -769,7 +797,8 @@ async fn a_timer_cannot_take_another_persons_running_timer_id(pool: PgPool) -> a
 async fn a_stop_never_returns_another_persons_entry(pool: PgPool) -> anyhow::Result<()> {
     let repo = PgTimeTrackingRepository::new(pool.clone());
     let authors = timer(0x71, TASK, at(9, 0));
-    repo.start_timer(&user(AUTHOR), &authors, None).await?;
+    repo.start_timer(&user(AUTHOR), &authors, None, None)
+        .await?;
     repo.stop_timer(&timer_entry(&authors, AUTHOR, at(9, 30)))
         .await?;
     // A running timer whose id is already the author's entry, as a client
@@ -807,13 +836,18 @@ async fn two_people_starting_one_timer_id_at_once_get_one_timer(
 ) -> anyhow::Result<()> {
     let (late, checked, release) = paused(pool.clone(), Checkpoint::TimerIdChecked);
     let late_start = tokio::spawn(async move {
-        late.start_timer(&user(AUTHOR), &timer(0x71, TASK, at(9, 0)), None)
+        late.start_timer(&user(AUTHOR), &timer(0x71, TASK, at(9, 0)), None, None)
             .await
     });
     checked.await?;
 
     let first = PgTimeTrackingRepository::new(pool.clone())
-        .start_timer(&user(EDITOR), &timer(0x71, OTHER_TASK, at(9, 0)), None)
+        .start_timer(
+            &user(EDITOR),
+            &timer(0x71, OTHER_TASK, at(9, 0)),
+            None,
+            None,
+        )
         .await?;
     release.send(()).unwrap();
     let late = late_start.await??;
@@ -822,7 +856,7 @@ async fn two_people_starting_one_timer_id_at_once_get_one_timer(
         first,
         StartTimerOutcome::Started {
             stopped: None,
-            replaced_session_id: None,
+            replaced_session: None,
         }
     );
     assert_eq!(late, StartTimerOutcome::IdTaken);

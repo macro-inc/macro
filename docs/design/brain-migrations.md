@@ -96,8 +96,10 @@ A migration in the runtime with no record in the brain is pending.
         brain, runs main.ts, commits "migration 02: <title>" (trailer
         Macro-Migration: 2), records applied, or adapted when the brain's
         main.ts differs from the runtime's; a throw or a change outside
-        touches is undone and recorded failed; refused while the agent
-        has uncommitted changes in touches (its own to commit first)
+        touches is undone and recorded failed; while the agent has
+        uncommitted changes in touches it doesn't run and answers
+        refused: uncommitted-changes with the files (its own to commit
+        first; nothing is recorded)
      bin/agent stageMigration {number}       copies it without running, to
                                              edit main.ts first (adapt)
      bin/agent declineMigration {number, reason}

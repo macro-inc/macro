@@ -6,6 +6,7 @@ version = "0.1.0"
 
 [dependencies]
 email_thread_id = { workspace = true }
+graphql_passwords = { workspace = true }
 graphql_team_agent_mail = { workspace = true }
 serde_json = { workspace = true }
 chrono = { workspace = true }

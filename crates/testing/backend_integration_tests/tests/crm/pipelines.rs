@@ -7,6 +7,7 @@ mod entries;
 #[path = "pipelines/references.rs"]
 mod references;
 
+use crm_core::model::TeamStage;
 use crm_outbound::pipelines::PgPipelineRepo;
 use databases_core::models::DatabaseError;
 use databases_types::*;

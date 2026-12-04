@@ -670,7 +670,9 @@ existing credentials: no new pairing and no Claude login.
   group; the inbox exists from boot (macro, 0700); the agent stays down
   without `agent.env`; its Chromium serves
   DevTools on loopback only with a profile under its home; the `agent` sink
-  and its monitor exist; the clipboard round-trips on `:1`; AT-SPI reports
+  and its monitor exist; the listening capture (parec on the monitor, 16 kHz
+  mono PCM16) reads an idle desktop as silence under the capability's gate
+  and a tone played into the sink well above it; the clipboard round-trips on `:1`; AT-SPI reports
   `IsEnabled`; computer-use-linux lists Chromium's
   window, reads its AT-SPI tree and returns a screenshot PNG; the agent rejects a credentialed repo URL without
   contacting the repo; an environment macro stages in the inbox is installed

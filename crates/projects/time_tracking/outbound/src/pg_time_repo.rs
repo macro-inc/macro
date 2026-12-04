@@ -31,6 +31,7 @@ use time_tracking_core::{
         EntryValues, LoggedTime, NewEntryRow, RunningTimer, TimeEntry, TimeEntryCursor,
         TimeEntrySource as DomainTimeEntrySource,
     },
+    planned::{ReplacedSession, SessionSpan},
     ports::{
         DeleteEntryOutcome, InsertEntryOutcome, PreviousTimer, RepositoryError, StartTimerOutcome,
         StopTimerOutcome, TimeTrackingRepository, UpdateEntryOutcome,
@@ -350,19 +351,23 @@ async fn replace_session(
     tx: &mut Transaction<'_, Postgres>,
     session_id: Option<Uuid>,
     user_id: &MacroUserIdStr<'_>,
-) -> Result<Option<Uuid>, PgTimeTrackingError> {
+) -> Result<Option<ReplacedSession>, PgTimeTrackingError> {
     let Some(session_id) = session_id else {
         return Ok(None);
     };
-    let owner = sqlx::query_scalar!(
-        "DELETE FROM time_planned_session WHERE id = $1 RETURNING user_id",
+    let removed = sqlx::query!(
+        "DELETE FROM time_planned_session WHERE id = $1 RETURNING user_id, starts_at, ends_at",
         session_id,
     )
     .fetch_optional(&mut **tx)
     .await?;
-    match owner {
+    match removed {
         None => Ok(None),
-        Some(owner) if owner == user_id.as_ref() => Ok(Some(session_id)),
+        Some(removed) if removed.user_id == user_id.as_ref() => Ok(Some(ReplacedSession {
+            id: session_id,
+            starts_at: removed.starts_at,
+            ends_at: removed.ends_at,
+        })),
         Some(_) => Err(PgTimeTrackingError::InvalidRow(format!(
             "timer started from another person's session {session_id}"
         ))),
@@ -586,12 +591,13 @@ impl TimeTrackingRepository for PgTimeTrackingRepository {
         user_id: &MacroUserIdStr<'_>,
         timer: &RunningTimer,
         previous: Option<PreviousTimer<'_>>,
+        restore: Option<SessionSpan>,
     ) -> Result<StartTimerOutcome, Self::Err> {
         let mut tx = self.begin().await?;
         if !is_live_task(&mut tx, &timer.task_id).await? {
             return Ok(StartTimerOutcome::TaskUnavailable);
         }
-        let (stopped, replaced_session_id) = match previous {
+        let (stopped, replaced_session) = match previous {
             None => (None, None),
             Some(previous) => {
                 let Some(previous_session) = sqlx::query_scalar!(
@@ -616,6 +622,37 @@ impl TimeTrackingRepository for PgTimeTrackingRepository {
                 }
             }
         };
+
+        if let (Some(session_id), Some(span)) = (timer.planned_session_id, restore) {
+            let restored = sqlx::query!(
+                r#"
+                INSERT INTO time_planned_session (id, task_id, user_id, starts_at, ends_at)
+                VALUES ($1, $2, $3, $4, $5)
+                ON CONFLICT (id) DO NOTHING
+                "#,
+                session_id,
+                timer.task_id,
+                user_id.as_ref(),
+                span.starts_at(),
+                span.ends_at(),
+            )
+            .execute(&mut *tx)
+            .await?
+            .rows_affected()
+                == 1;
+            // As when planning: checked after the insert, which waits for a
+            // log deleting a session under this id to commit.
+            if restored
+                && sqlx::query_scalar!(
+                    r#"SELECT EXISTS (SELECT 1 FROM time_entry WHERE id = $1) AS "logged!""#,
+                    session_id,
+                )
+                .fetch_one(&mut *tx)
+                .await?
+            {
+                return Ok(StartTimerOutcome::SessionUnavailable);
+            }
+        }
 
         // Checked after the previous timer's entry replaced its session, so a
         // start from that same session finds it gone. The share lock keeps the
@@ -691,7 +728,7 @@ impl TimeTrackingRepository for PgTimeTrackingRepository {
 
         Ok(StartTimerOutcome::Started {
             stopped,
-            replaced_session_id,
+            replaced_session,
         })
     }
 
@@ -717,7 +754,9 @@ impl TimeTrackingRepository for PgTimeTrackingRepository {
         let Some(logged) = self.store_timer_entry(&mut tx, row).await? else {
             return Ok(StopTimerOutcome::IdTaken);
         };
-        let replaced_session_id = replace_session(&mut tx, session_id, &row.user_id).await?;
+        let replaced_session_id = replace_session(&mut tx, session_id, &row.user_id)
+            .await?
+            .map(|replaced| replaced.id);
         tx.commit().await?;
         Ok(StopTimerOutcome::Stopped {
             logged,

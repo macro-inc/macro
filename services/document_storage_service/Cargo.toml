@@ -45,6 +45,7 @@ location_check = []
 
 [dependencies]
 ai_billing_outbound = { workspace = true, default-features = false }
+graphql_passwords = { workspace = true }
 graphql_team_agent_mail = { workspace = true }
 password_events = { workspace = true }
 async-trait = { workspace = true }

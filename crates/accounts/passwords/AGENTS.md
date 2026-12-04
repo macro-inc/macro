@@ -93,7 +93,16 @@ Do not add plaintext values to any metadata record, errors or tracing fields.
   and managed filters (`outbound/postgres/page.rs`). The opaque `ItemCursor`
   carries the last row's sort key (rank and id), not just its id, so a page
   resumes in place after that item changes; a cursor from another search is
-  `Invalid`. `vault_item` and pages return each item's `creator_id`.
+  `Invalid`. `vault_item` and pages return each item's `creator_id` and its
+  human `grants` (from the record already loaded; show them only when
+  `view.can_manage`).
+- `crates/graphql_passwords` is the GraphQL consumer of these metadata reads
+  for the web's normalized cache. It calls only this service: `list_page`,
+  `vault_item`, `vault_member` (admission alone: rollout, a human account,
+  membership), `folders`, the folder and sharing writes, and `move_item`,
+  which files an item under the item lease with edit access (as the REST
+  PATCH move does) and changes nothing else. It never names a value-bearing
+  type (`rust-passwords-graphql-no-secret-types`).
 - Every committed metadata change calls `VaultChangeSink::publish` with ids only
   (`VaultChange`): item writes, deletes, shares, credential-use clears, TOTP,
   disclosures (they move `lastUsedAt`), folders, imports and agent access. Publish
