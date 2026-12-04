@@ -208,7 +208,10 @@ fn simple_save_refuses_files_saved_through_save_document() {
 
 #[test]
 fn simple_save_refuses_images() {
-    assert_eq!(check_simple_save(FileType::Png), Err(SimpleSaveRefusal::Image));
+    assert_eq!(
+        check_simple_save(FileType::Png),
+        Err(SimpleSaveRefusal::Image)
+    );
 }
 
 #[test]

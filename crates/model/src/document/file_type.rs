@@ -103,7 +103,12 @@ pub fn check_simple_save(file_type: FileType) -> Result<(), SimpleSaveRefusal> {
     if file_type.is_image() {
         return Err(SimpleSaveRefusal::Image);
     }
-    Ok(())
+    match file_type {
+        FileType::Docx | FileType::Pdf => {
+            Err(SimpleSaveRefusal::SavedThroughSaveDocument(file_type))
+        }
+        _ => Ok(()),
+    }
 }
 
 /// extension trait for [ContentType]
