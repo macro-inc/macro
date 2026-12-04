@@ -33,15 +33,16 @@ it nor its brain's tools can read the enrollment's secrets.
   off, it joins and listens. A placed call's opening and the uninvited line
   are always said. A value that isn't valid is logged
   (`call.settings_invalid`) and read as its default, so a bad edit never
-  keeps it off a call. The older `config/calls.json` is read only for a
-  `greetOnJoin` that `behavior.json` doesn't set.
+  keeps it off a call.
 - **The voice** is `config/voice.json` in the agent's repository,
   `{ "model": "aura-2-<voice>-<language>" }`, which Macro's agent settings
   commit; Thalia until one is chosen (`parseVoice` in `voices.ts`). Each
   call fetches the remote's main and reads the file there
   (`voice-file.ts`), so a new voice is used on the next call without a pull
   or restart; the checkout's copy is the fallback. A file that names no
-  Aura-2 voice fails the join.
+  Aura-2 voice fails the join. The agent lists and changes it as its
+  `voice` setting (`mySettings`, `setMySetting`), which goes through
+  `setVoice`.
 - **Changing voice on a call**: asked to, the brain offers voices
   (`list_voices`, and `voice_samples` posts playable samples in the call's
   chat), says it'll be right back, and calls `change_voice`, which saves

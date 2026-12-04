@@ -1716,6 +1716,7 @@ impl CallRepository for PgCallRepo {
                 guests,
                 transcript,
                 source: None,
+                imported: false,
             }));
         }
 
@@ -1841,6 +1842,7 @@ impl CallRepository for PgCallRepo {
             guests,
             transcript,
             source: None,
+            imported: false,
         }))
     }
 

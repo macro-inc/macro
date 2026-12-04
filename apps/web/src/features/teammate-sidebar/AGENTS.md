@@ -3,8 +3,8 @@
 ## What it is
 
 The right sidebar in a 1:1 DM with an agent teammate (`enable-agent-teammates`):
-face header, status, and one pane at a time (Tasks, Computer, Mail, Access,
-Costs). Walkthrough: `docs/agent-guide/channels.md` (agent teammates).
+face header, status, and one pane at a time (Tasks, Computer, Costs, Mail,
+People, Access). Walkthrough: `docs/agent-guide/channels.md` (agent teammates).
 
 ## Start here
 
@@ -33,6 +33,17 @@ Costs). Walkthrough: `docs/agent-guide/channels.md` (agent teammates).
   (`features/settings/views/remove-team-agent.tsx`); once removed the
   teammate is no longer the team's, so the sidebar goes and the DM stays.
 - `views/panes/`: one file per pane.
+- People (`views/panes/people-pane.tsx`, `person-view.tsx`) is a read-only
+  mock behind the env-only `ENABLE_TEAMMATE_PEOPLE` (dev builds only): who
+  the teammate knows, each with a status (Close … On thin ice), and per
+  person its opinion (its own words, the feeling words, like/trust/respect
+  over 90 days with a dot per moment that moved them) and an interaction
+  log. It follows the teammate `people` capability
+  (`packages/teammate/behavior/capabilities/people`) and reads a
+  `PeopleSource` (`context/people-source.tsx`) that the pane fills with the
+  in-memory fixture (`queries/people-fixture.ts`, invented people); a real
+  adapter replaces that one line. The model is `core/people.ts`. Only the
+  teammate's creator (`TeamAgent.createdBy`) sees it; nobody edits it here.
 
 ## Scope
 
@@ -77,12 +88,29 @@ Costs). Walkthrough: `docs/agent-guide/channels.md` (agent teammates).
 - In a teammate DM the header's account manager button and the in-chat
   account manager cards are off (`useTeammateSidebar()?.teammate()`); the
   Access pane's row replaces them.
-- Mail and Costs are owner/admin reads through `/team_agents/{agent}/…`;
-  agents still only reach their own mailbox (`crates/agent_mailbox/AGENTS.md`).
+- Costs is an owner/admin read through `/team_agents/{agent}/costs`; Mail
+  reads GraphQL through the normalized cache (`lib/queries/team-agents/mail.ts`:
+  `teamAgentMailbox(agentId)` with a page of rows, no bodies, and
+  `teamAgentMailMessage(id)` with the bodies, opened by the row's GraphQL
+  `id`, not the provider's). Both, and the Computer pane's network row, are
+  for the agent's team owners and admins only: the body wraps Mail and Costs
+  in `AdminsOnly` (`views/panes/pane-states.tsx`), so a member's reads never
+  start, and gate the network read on `useIsTeamAdmin(teamId)`. The server
+  still answers `null` (mail) or `FORBIDDEN` (costs) to anyone else, which
+  the panes show as admins only for a role that changes while open. Agents still
+  only reach their own mailbox (`crates/agent_mailbox/AGENTS.md`).
+- Mail has no poll. Only a mailbox without an address is read again (every
+  5 s while it is being set up, 30 s after a failed attempt). Changes arrive
+  through `teamAgentMailUpdates`, opened before the mailbox's first read: a
+  shown message updates in the cache, a deletion removes its record (the page
+  holding it reads again), and a message the list does not show reads the
+  first page again. The server replays nothing, so a reopened subscription
+  (backing off 0, 1, 3, 10, 30 s) reads every loaded page again; `NOT_FOUND`
+  (the viewer lost access) stops it.
 - An opened message's body is `components/mail-body.tsx` (`MailBody`), which
   takes a plain `MailBodyContent` (`html`, `replylessHtml`, `text`) and knows
   nothing of the read; `mail-pane.tsx`'s `mailBody` is the one place a
-  `TeamAgentMail` becomes it. HTML goes only through
+  `TeamAgentMail` (`lib/queries/team-agents/mail-model.ts`) becomes it. HTML goes only through
   `@macro-inc/email-renderer` with `remote: 'block'` (`core/mail-body.ts`):
   agent mail is untrusted, and no Show images override exists. Inline
   (`cid:`) images are removed, since nothing here resolves them through an
@@ -92,3 +120,5 @@ Costs). Walkthrough: `docs/agent-guide/channels.md` (agent teammates).
 
 - `bun run test src/features/teammate-sidebar` (from `apps/web`)
 - Browser: `bunx playwright test --config src/features/teammate-sidebar/browser-test/playwright.config.ts`
+  (`?pane=people`, `?people=empty`, `?viewer=member` for a viewer who
+  doesn't own the teammate)

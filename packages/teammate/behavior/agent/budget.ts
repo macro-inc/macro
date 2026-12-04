@@ -64,6 +64,8 @@ export type Ledger = {
   readonly add: (day: Temporal.PlainDate, spend: Spend) => Promise<void>;
   /** What the runs of that day spent, in USD. */
   readonly spent: (day: Temporal.PlainDate) => Promise<number>;
+  /** That day's finished runs, oldest first. */
+  readonly spends: (day: Temporal.PlainDate) => Promise<readonly Spend[]>;
   /** The last day the owner was told its cap was reached, so a restart doesn't tell them again. */
   readonly told: {
     readonly read: () => Promise<string | undefined>;
@@ -83,21 +85,23 @@ export const fileLedger = ({
   readonly disk: Pick<Disk, 'read' | 'write' | 'append'>;
   readonly join: (...parts: readonly string[]) => string;
   readonly directory: string;
-}): Ledger => ({
-  add: (day, spend) =>
-    disk.append(join(directory, dayFile(day)), jsonLine(spend)),
-  spent: async (day) =>
-    parseLines(Spend, await disk.read(join(directory, dayFile(day)))).reduce(
-      (sum, { costUsd }) => sum + costUsd,
-      0
-    ),
-  told: {
-    read: async () =>
-      (await disk.read(join(directory, toldFile)))?.trim() || undefined,
-    write: (day) =>
-      disk.write(join(directory, toldFile), `${day.toString()}\n`),
-  },
-});
+}): Ledger => {
+  const spends = async (day: Temporal.PlainDate): Promise<readonly Spend[]> =>
+    parseLines(Spend, await disk.read(join(directory, dayFile(day))));
+  return {
+    add: (day, spend) =>
+      disk.append(join(directory, dayFile(day)), jsonLine(spend)),
+    spent: async (day) =>
+      (await spends(day)).reduce((sum, { costUsd }) => sum + costUsd, 0),
+    spends,
+    told: {
+      read: async () =>
+        (await disk.read(join(directory, toldFile)))?.trim() || undefined,
+      write: (day) =>
+        disk.write(join(directory, toldFile), `${day.toString()}\n`),
+    },
+  };
+};
 
 /** The directory, in the run bucket, the ledger and every `told` file are kept in. */
 export const budgetOwner = 'budget';

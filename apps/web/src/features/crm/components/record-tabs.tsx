@@ -25,6 +25,40 @@ const SECTION_ICONS: Record<
   calls: getIconConfig('call').icon,
 };
 
+const STEPS: Record<string, (index: number, count: number) => number> = {
+  ArrowDown: (index, count) => (index + 1) % count,
+  ArrowRight: (index, count) => (index + 1) % count,
+  ArrowUp: (index, count) => (index - 1 + count) % count,
+  ArrowLeft: (index, count) => (index - 1 + count) % count,
+  Home: () => 0,
+  End: (_index, count) => count - 1,
+};
+
+/**
+ * Arrow keys move focus between the picker's sections, as in a radio group.
+ * Choosing switches the section and closes the drawer, so moving doesn't
+ * choose; Enter or Space does. The group is the drawer's only Tab stop, so
+ * Tab stays on the focused section: the drawer's focus trap only catches Tab
+ * on the chosen one, and Tab from a section the arrows reached would leave.
+ */
+function moveBetweenSections(
+  event: KeyboardEvent & { currentTarget: HTMLElement }
+) {
+  if (event.key === 'Tab') {
+    event.preventDefault();
+    return;
+  }
+  const step = STEPS[event.key];
+  if (!step || event.altKey || event.ctrlKey || event.metaKey) return;
+  const radios = [
+    ...event.currentTarget.querySelectorAll<HTMLElement>('[role="radio"]'),
+  ];
+  const index = radios.findIndex((radio) => radio === document.activeElement);
+  if (index < 0) return;
+  event.preventDefault();
+  radios[step(index, radios.length)]?.focus();
+}
+
 /** Desktop section tabs and a touch header island with a section drawer. */
 export function RecordTabs<S extends CrmRecordSection>(props: {
   sections: readonly S[];
@@ -99,12 +133,14 @@ export function RecordTabs<S extends CrmRecordSection>(props: {
                     role="radiogroup"
                     aria-label={t('tabs.recordSections')}
                     class="flex flex-col"
+                    onKeyDown={moveBetweenSections}
                   >
                     <For each={props.sections}>
                       {(section) => (
                         <MobileDrawer.Close
                           as={MobileDrawer.Item}
                           role="radio"
+                          tabIndex={props.value === section ? 0 : -1}
                           aria-label={label(section)}
                           class={
                             props.value === section

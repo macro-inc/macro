@@ -10,7 +10,7 @@ import {
   searchOperatorIndexes,
   searchOperatorsApart,
   searchQueryParts,
-  splitSearchTerms,
+  splitOperatorTerms,
 } from '../../next-soup/core/search-operators';
 import type { InputFields } from './input';
 import {
@@ -162,7 +162,7 @@ export function parseSearchHeld(value: string): string[] {
 
 /** The held operators `text` still holds, word for word. */
 export function searchHeldIn(text: string, held: readonly string[]): string[] {
-  const terms = new Set(splitSearchTerms(text));
+  const terms = new Set(splitOperatorTerms(text));
   return held.filter((term) => terms.has(term));
 }
 
@@ -177,7 +177,7 @@ const WHOLE_ADDRESS = /^[^@\s]+@[^@\s]+\.[^@\s]+$/;
  * than by `me`: by a name, an address, or an address still being typed.
  */
 function searchPeopleOperators(text: string): SearchPersonNamed[] {
-  const terms = splitSearchTerms(text);
+  const terms = splitOperatorTerms(text);
   const read = readSearchOperators(terms);
   const types = read.groups
     .filter((group) => group.name === 'type')

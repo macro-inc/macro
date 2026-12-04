@@ -128,6 +128,7 @@ test('what you are', () => {
         reportUnansweredMail: true,
         typingKeyDelayMs: 30,
       },
+      spend: { todayUsd: 1.5, last30DaysUsd: 42.25 },
     })
   ).toMatchSnapshot('everything known');
   expect(
@@ -144,6 +145,7 @@ test('what you are', () => {
         reportUnansweredMail: true,
         typingKeyDelayMs: 30,
       },
+      spend: { todayUsd: undefined, last30DaysUsd: undefined },
     })
   ).toMatchSnapshot('nothing known');
 });

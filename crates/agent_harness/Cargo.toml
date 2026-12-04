@@ -30,7 +30,6 @@ documents = { path = "../documents", default-features = false, features = [
 entity_access = { path = "../entity_access" }
 anyhow = { workspace = true }
 axum = { workspace = true, features = ["ws"] }
-base64 = { workspace = true }
 bot_id = { path = "../bot_id" }
 bots = { path = "../bots", default-features = false, features = ["ports"] }
 channels = { path = "../channels", default-features = false, features = ["ports"] }
