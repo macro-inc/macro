@@ -249,7 +249,8 @@ image with systemd as PID 1 (for the dev-only DockerFleet).
   `MUPPET_BROWSER_NETWORK_FILE` (root's snapshot of the browser's network,
   read for the `browser.exit` span attribute), `DISPLAY`, the agent's bus,
   `PULSE_SERVER`, LiveKit's ffmpeg and the libstdc++ path. A call shares `:1`
-  (`ffmpeg-x11grab`) and records the default sink's monitor (`parec`).
+  (`ffmpeg-x11grab`) and records the default sink's monitor (`parec`); a
+  listening session (`capabilities/listening`) records the same monitor.
 - `start-agent run` reads `MACRO_REPO_URL` (HTTP(S), no credentials),
   `MACRO_REPO_TOKEN`, `MACRO_AGENT_USER_ID` (`macro|email`) and
   `MACRO_AGENT_NAME` from the credential file (missing or invalid: exit 78),
@@ -296,7 +297,7 @@ image with systemd as PID 1 (for the dev-only DockerFleet).
   `macro-agent-bus` (a session bus at `/run/macro-agent/bus` that activates
   only AT-SPI), `macro-agent-sound` (PulseAudio at
   `/run/macro-agent/pulse/native` with the default null sink `agent`, whose
-  monitor a call records) and `macro-agent-browser` (Chromium with forced
+  monitor a call or a listening session records) and `macro-agent-browser` (Chromium with forced
   accessibility, profile `~macro/agent/browser`, DevTools on 127.0.0.1:9223
   as `MUPPET_BROWSER_CDP_URL`). The agent unit neither wants nor is ordered
   after them; `JoinsNamespaceOf` is symmetric, so whichever starts first

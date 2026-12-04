@@ -99,6 +99,8 @@ export default {
     focusSplitLeft: '왼쪽 분할 화면으로 포커스 이동',
   },
   common: {
+    showMore: '더 보기',
+    showLess: '간략히 보기',
     cancel: '취소',
     close: '닫기',
     loading: '로드 중…',
@@ -1006,5 +1008,25 @@ export default {
     rescheduling: '일정 변경 중…',
     confirmNewTime: '새 시간 확정',
     keepCurrentTime: '현재 시간 유지',
+  },
+  calendar: {
+    moreEvents: {
+      other: '외 {{count}}개',
+    },
+    showMoreEvents: {
+      other: '일정 {{count}}개 더보기',
+    },
+    newEvent: '새 일정',
+    teamOutOfOffice: '팀 부재',
+    expandGroup: '{{name}} 펼치기',
+    collapseGroup: '{{name}} 접기',
+    configureTeam: '구성',
+    configureTeamCalendars: '팀 캘린더 구성',
+    searchTeammates: '팀원 검색',
+    teamUpcoming: '다가오는 일정',
+    noSharedTimeOff: '향후 90일 동안 공유된 부재가 없습니다',
+    timeOffLoadFailed: '부재 정보를 불러올 수 없습니다',
+    selectAll: '모두 선택',
+    reset: '초기화',
   },
 } satisfies PartialDictionary;

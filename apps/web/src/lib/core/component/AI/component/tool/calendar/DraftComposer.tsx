@@ -173,6 +173,16 @@ function CalendarDraftComposerContent(props: CalendarDraftComposerProps) {
     !requestedInbox() &&
     writableCalendars().length === 0 &&
     !agent.model.calendarFirstSync();
+  const unavailableAdvice = () => {
+    const canChoose = agent.model.showsCalendarChoice();
+    if (requestedNeedsAccess())
+      return canChoose
+        ? 'Reconnect it or choose another calendar.'
+        : 'Reconnect it.';
+    return canChoose
+      ? 'Wait for it to sync or choose another calendar.'
+      : 'Wait for it to sync.';
+  };
   const calendarsSpanInboxes = () => spansMultipleInboxes(writableCalendars());
   const calendarOptions = createMemo(() =>
     writableCalendars().map((calendar) => ({
@@ -284,7 +294,7 @@ function CalendarDraftComposerContent(props: CalendarDraftComposerProps) {
         : undefined) ??
       (state.title.trim() ? undefined : t('calendar.previewMissingTitle')) ??
       controller.conferenceError() ??
-      (controller.selectedCalendarOption()
+      (controller.selectedCalendarOption() || !agent.model.showsCalendarChoice()
         ? undefined
         : t('calendar.chooseCalendar'))
     );
@@ -326,10 +336,7 @@ function CalendarDraftComposerContent(props: CalendarDraftComposerProps) {
                   'Connect a calendar to create this event.'
                 ) : (
                   <>
-                    The requested calendar is unavailable.{' '}
-                    {requestedNeedsAccess()
-                      ? 'Reconnect it or choose another calendar.'
-                      : 'Wait for it to sync or choose another calendar.'}
+                    The requested calendar is unavailable. {unavailableAdvice()}
                   </>
                 )}
               </span>

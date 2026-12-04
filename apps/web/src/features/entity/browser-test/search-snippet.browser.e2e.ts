@@ -69,7 +69,12 @@ async function openFixture(page: Page) {
     };
   });
   await page.route('**/*', async (route) => {
-    if (new URL(route.request().url()).hostname === 'localhost')
+    const url = new URL(route.request().url());
+    // The dev server proxies `/__macro_dev/` to the hosted backend.
+    if (
+      url.hostname === 'localhost' &&
+      !url.pathname.startsWith('/__macro_dev/')
+    )
       await route.continue();
     else await route.fulfill({ status: 401, body: '{}' });
   });
@@ -234,4 +239,152 @@ test.describe('phone', () => {
       expect(await windowOpens(page)).toEqual([]);
     });
   }
+});
+
+/** The day a calendar event's row shows in each zone: the event's own day
+ * there, as the calendar shows it, never the day it last synced (Jan 19). */
+const EVENT_DAYS = [
+  { zone: 'America/Los_Angeles', timed: 'Dec 24', allDay: 'Dec 24' },
+  { zone: 'Asia/Tokyo', timed: 'Dec 25', allDay: 'Dec 24' },
+];
+
+for (const { zone, timed, allDay } of EVENT_DAYS) {
+  test.describe(`calendar event rows in ${zone}`, () => {
+    test.use({ timezoneId: zone });
+
+    test.beforeEach(async ({ page }) => {
+      await page.clock.setFixedTime(new Date('2026-12-03T12:00:00Z'));
+    });
+
+    test.describe('phone', () => {
+      test.use({
+        viewport: { width: 390, height: 844 },
+        hasTouch: true,
+        isMobile: true,
+      });
+
+      test('a row shows the day the event happens', async ({ page }) => {
+        await openFixture(page);
+
+        await expect(page.getByTestId('list-event-phone')).toContainText(timed);
+        await expect(
+          page.getByTestId('list-all-day-event-phone')
+        ).toContainText(allDay);
+        for (const section of ['list-event-phone', 'list-all-day-event-phone'])
+          await expect(page.getByTestId(section)).not.toContainText('Jan 19');
+      });
+    });
+
+    test.describe('desktop', () => {
+      test.use({ viewport: { width: 1100, height: 900 } });
+
+      test('a row shows the day the event happens', async ({ page }) => {
+        await openFixture(page);
+
+        for (const section of [
+          'list-event-narrow',
+          'list-event-single-line',
+          'list-event-wide',
+        ]) {
+          await expect(page.getByTestId(section)).toContainText(timed);
+          await expect(page.getByTestId(section)).not.toContainText('Jan 19');
+        }
+      });
+    });
+  });
+}
+
+/** Rows for messages matched far into their text, and the matched word. */
+const FAR_MATCHES = [
+  { section: 'list-far-phone', match: 'Quokka', phone: true },
+  { section: 'list-far-single-line-phone', match: 'Quokka', phone: true },
+  { section: 'list-mention-phone', match: 'roadmap', phone: true },
+  { section: 'list-far-narrow', match: 'Quokka', phone: false },
+  { section: 'list-far-inbox', match: 'Quokka', phone: false },
+  { section: 'list-far-wide', match: 'Quokka', phone: false },
+];
+
+/** Whether an element's whole width is drawn: inside the window and every
+ * box that clips it. */
+function shownWhole(locator: Locator) {
+  return locator.evaluate((el) => {
+    const box = el.getBoundingClientRect();
+    let left = 0;
+    let right = window.innerWidth;
+    for (let parent = el.parentElement; parent; parent = parent.parentElement) {
+      const style = getComputedStyle(parent);
+      if (style.overflowX === 'visible') continue;
+      const clip = parent.getBoundingClientRect();
+      left = Math.max(left, clip.left);
+      right = Math.min(right, clip.right);
+    }
+    return box.width > 0 && box.left >= left - 0.5 && box.right <= right + 0.5;
+  });
+}
+
+function matchIn(page: Page, section: string, match: string) {
+  return page
+    .getByTestId(section)
+    .locator('.markdown-content')
+    .getByText(match, { exact: true });
+}
+
+for (const phone of [true, false]) {
+  test.describe(phone ? 'phone' : 'desktop', () => {
+    test.use(
+      phone
+        ? {
+            viewport: { width: 390, height: 844 },
+            hasTouch: true,
+            isMobile: true,
+          }
+        : { viewport: { width: 1100, height: 900 } }
+    );
+
+    test('a row shows the matched word of a message matched far into its text', async ({
+      page,
+    }) => {
+      await openFixture(page);
+      for (const { section, match } of FAR_MATCHES.filter(
+        (row) => row.phone === phone
+      )) {
+        await expect(matchIn(page, section, match)).toBeAttached();
+        expect
+          .soft(await shownWhole(matchIn(page, section, match)), section)
+          .toBe(true);
+      }
+    });
+  });
+}
+
+test.describe('phone', () => {
+  test.use({
+    viewport: { width: 390, height: 844 },
+    hasTouch: true,
+    isMobile: true,
+  });
+
+  test('a mention before the match still shows as a mention', async ({
+    page,
+  }) => {
+    await openFixture(page);
+    const row = page.getByTestId('list-mention-phone');
+
+    await expect(matchIn(page, 'list-mention-phone', 'roadmap')).toBeAttached();
+    await expect(row).not.toContainText('m-user-mention');
+    await expect(row).not.toContainText('"}');
+  });
+
+  test('a screen reader still reads a trimmed row from its start', async ({
+    page,
+  }) => {
+    await openFixture(page);
+
+    await expect(matchIn(page, 'list-far-phone', 'Quokka')).toBeAttached();
+    await expect(
+      page
+        .getByTestId('list-far-phone')
+        .locator('.sr-only', { hasText: 'Quokka' })
+    ).toContainText('Notes from the planning review');
+  });
 });

@@ -961,6 +961,9 @@ pub struct TeamOutOfOffice {
     pub visibility: EventVisibility,
     /// Occurrence time span.
     pub time: EventTime,
+    /// Raw RFC 5545 recurrence properties of the series, empty for a one-off
+    /// absence.
+    pub recurrence_lines: Vec<String>,
 }
 
 /// One mentioned event to resolve for a requester's mention preview.

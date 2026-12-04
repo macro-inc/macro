@@ -3,7 +3,10 @@ use macro_db_migrator::MACRO_DB_MIGRATIONS;
 use sqlx::PgPool;
 
 use super::*;
-use crate::domain::{models::EntryValues, ports::TimeTrackingRepository};
+use crate::domain::{
+    models::{EntrySpan, EntryValues, RunningTimer},
+    ports::{PreviousTimer, StartTimerOutcome, StopTimerOutcome, TimeTrackingRepository},
+};
 
 const AUTHOR: &str = "macro|author@example.com";
 const EDITOR: &str = "macro|editor@example.com";
@@ -396,6 +399,349 @@ async fn sessions_go_with_their_task_and_their_planner(pool: PgPool) -> anyhow::
 
     assert_eq!(repo.session(on_task.id).await?, None);
     assert_eq!(repo.session(by_editor.id).await?, None);
+    Ok(())
+}
+
+fn timer_from(id: u128, task_id: &str, session: Option<&PlannedSession>) -> RunningTimer {
+    RunningTimer {
+        id: Uuid::from_u128(id),
+        task_id: task_id.to_string(),
+        started_at: at(20, 9, 0),
+        planned_session_id: session.map(|session| session.id),
+    }
+}
+
+fn timer_row(timer: &RunningTimer, user_id: &str, ended_at: DateTime<Utc>) -> NewEntryRow {
+    NewEntryRow {
+        id: timer.id,
+        task_id: timer.task_id.clone(),
+        user_id: user(user_id),
+        values: EntryValues {
+            date: timer.started_at.date_naive(),
+            minutes: u16::try_from((ended_at - timer.started_at).num_minutes()).unwrap(),
+            note: None,
+            span: Some(EntrySpan {
+                started_at: timer.started_at,
+                ended_at,
+            }),
+        },
+        source: TimeEntrySource::Timer,
+    }
+}
+
+const NOT_REPLACED: StartTimerOutcome = StartTimerOutcome::Started {
+    stopped: None,
+    replaced_session_id: None,
+};
+
+#[sqlx::test(
+    migrator = "MACRO_DB_MIGRATIONS",
+    fixtures(path = "../../../../fixtures", scripts("time_tracking"))
+)]
+async fn a_timer_started_from_a_session_replaces_it_with_its_entry_when_stopped(
+    pool: PgPool,
+) -> anyhow::Result<()> {
+    let repo = PgTimeTrackingRepository::new(pool.clone());
+    let session = planned(&repo, 1, AUTHOR, TASK, at(20, 9, 0), at(20, 10, 0)).await;
+    let timer = timer_from(0x71, TASK, Some(&session));
+
+    assert_eq!(
+        repo.start_timer(&user(AUTHOR), &timer, None).await?,
+        NOT_REPLACED
+    );
+    assert_eq!(repo.timer(&user(AUTHOR)).await?, Some(timer.clone()));
+
+    let stopped = repo
+        .stop_timer(&timer_row(&timer, AUTHOR, at(20, 9, 50)))
+        .await?;
+    let StopTimerOutcome::Stopped {
+        logged,
+        replaced_session_id,
+    } = stopped
+    else {
+        panic!("expected the timer saved, got {stopped:?}");
+    };
+    assert_eq!(replaced_session_id, Some(session.id));
+    assert_eq!(logged.entry.minutes, 50);
+    assert_eq!(logged.entry.ended_at, Some(at(20, 9, 50)));
+    assert_eq!(repo.session(session.id).await?, None);
+    assert_eq!(stored_total(&pool, TASK).await, 50);
+    Ok(())
+}
+
+#[sqlx::test(
+    migrator = "MACRO_DB_MIGRATIONS",
+    fixtures(path = "../../../../fixtures", scripts("time_tracking"))
+)]
+async fn starting_the_next_timer_replaces_the_session_the_last_one_came_from(
+    pool: PgPool,
+) -> anyhow::Result<()> {
+    let repo = PgTimeTrackingRepository::new(pool);
+    let first_session = planned(&repo, 1, AUTHOR, TASK, at(20, 9, 0), at(20, 10, 0)).await;
+    let next_session = planned(&repo, 2, AUTHOR, OTHER_TASK, at(20, 10, 0), at(20, 11, 0)).await;
+    let first = timer_from(0x71, TASK, Some(&first_session));
+    let next = timer_from(0x72, OTHER_TASK, Some(&next_session));
+    repo.start_timer(&user(AUTHOR), &first, None).await?;
+
+    let outcome = repo
+        .start_timer(
+            &user(AUTHOR),
+            &next,
+            Some(PreviousTimer::Stop(&timer_row(
+                &first,
+                AUTHOR,
+                at(20, 9, 40),
+            ))),
+        )
+        .await?;
+
+    let StartTimerOutcome::Started {
+        stopped: Some(stopped),
+        replaced_session_id,
+    } = outcome
+    else {
+        panic!("expected the first timer saved, got {outcome:?}");
+    };
+    assert_eq!(stopped.entry.id, first.id);
+    assert_eq!(replaced_session_id, Some(first_session.id));
+    assert_eq!(repo.session(first_session.id).await?, None);
+    assert_eq!(repo.session(next_session.id).await?, Some(next_session));
+    assert_eq!(repo.timer(&user(AUTHOR)).await?, Some(next));
+    Ok(())
+}
+
+#[sqlx::test(
+    migrator = "MACRO_DB_MIGRATIONS",
+    fixtures(path = "../../../../fixtures", scripts("time_tracking"))
+)]
+async fn only_the_persons_own_session_on_the_timers_task_starts_a_timer(
+    pool: PgPool,
+) -> anyhow::Result<()> {
+    let repo = PgTimeTrackingRepository::new(pool);
+    let editors = planned(&repo, 1, EDITOR, TASK, at(20, 9, 0), at(20, 10, 0)).await;
+    let other_task = planned(&repo, 2, AUTHOR, OTHER_TASK, at(20, 9, 0), at(20, 10, 0)).await;
+    let mut gone = timer_from(0x71, TASK, None);
+    gone.planned_session_id = Some(Uuid::from_u128(3));
+
+    for timer in [
+        timer_from(0x71, TASK, Some(&editors)),
+        timer_from(0x71, TASK, Some(&other_task)),
+        gone,
+    ] {
+        assert_eq!(
+            repo.start_timer(&user(AUTHOR), &timer, None).await?,
+            StartTimerOutcome::SessionUnavailable,
+            "{timer:?}"
+        );
+    }
+    assert_eq!(repo.timer(&user(AUTHOR)).await?, None);
+    Ok(())
+}
+
+#[sqlx::test(
+    migrator = "MACRO_DB_MIGRATIONS",
+    fixtures(path = "../../../../fixtures", scripts("time_tracking"))
+)]
+async fn restarting_from_the_session_the_running_timer_replaces_changes_nothing(
+    pool: PgPool,
+) -> anyhow::Result<()> {
+    let repo = PgTimeTrackingRepository::new(pool);
+    let session = planned(&repo, 1, AUTHOR, TASK, at(20, 9, 0), at(20, 10, 0)).await;
+    let first = timer_from(0x71, TASK, Some(&session));
+    repo.start_timer(&user(AUTHOR), &first, None).await?;
+
+    assert_eq!(
+        repo.start_timer(
+            &user(AUTHOR),
+            &timer_from(0x72, TASK, Some(&session)),
+            Some(PreviousTimer::Stop(&timer_row(
+                &first,
+                AUTHOR,
+                at(20, 9, 40)
+            ))),
+        )
+        .await?,
+        StartTimerOutcome::SessionUnavailable
+    );
+    assert_eq!(repo.timer(&user(AUTHOR)).await?, Some(first.clone()));
+    assert_eq!(repo.session(session.id).await?, Some(session));
+    assert_eq!(repo.entry(first.id).await?, None);
+    Ok(())
+}
+
+#[sqlx::test(
+    migrator = "MACRO_DB_MIGRATIONS",
+    fixtures(path = "../../../../fixtures", scripts("time_tracking"))
+)]
+async fn a_session_removed_while_its_timer_runs_leaves_the_timer_unlinked(
+    pool: PgPool,
+) -> anyhow::Result<()> {
+    let repo = PgTimeTrackingRepository::new(pool);
+    let session = planned(&repo, 1, AUTHOR, TASK, at(20, 9, 0), at(20, 10, 0)).await;
+    let timer = timer_from(0x71, TASK, Some(&session));
+    repo.start_timer(&user(AUTHOR), &timer, None).await?;
+
+    repo.remove_session(session.id, &user(AUTHOR)).await?;
+
+    assert_eq!(
+        repo.timer(&user(AUTHOR)).await?,
+        Some(timer_from(0x71, TASK, None))
+    );
+    let stopped = repo
+        .stop_timer(&timer_row(&timer, AUTHOR, at(20, 9, 50)))
+        .await?;
+    assert!(
+        matches!(
+            stopped,
+            StopTimerOutcome::Stopped {
+                replaced_session_id: None,
+                ..
+            }
+        ),
+        "{stopped:?}"
+    );
+    Ok(())
+}
+
+#[sqlx::test(
+    migrator = "MACRO_DB_MIGRATIONS",
+    fixtures(path = "../../../../fixtures", scripts("time_tracking"))
+)]
+async fn a_discarded_timer_leaves_its_session_planned(pool: PgPool) -> anyhow::Result<()> {
+    let repo = PgTimeTrackingRepository::new(pool);
+    let session = planned(&repo, 1, AUTHOR, TASK, at(20, 9, 0), at(20, 10, 0)).await;
+    let timer = timer_from(0x71, TASK, Some(&session));
+    repo.start_timer(&user(AUTHOR), &timer, None).await?;
+
+    assert!(repo.discard_timer(&user(AUTHOR), timer.id).await?);
+
+    assert_eq!(repo.session(session.id).await?, Some(session));
+    Ok(())
+}
+
+/// Saves the task's Status as `option` at `at`, as the properties service does.
+async fn set_status(pool: &PgPool, task_id: &str, option: Uuid, at: DateTime<Utc>) {
+    sqlx::query!(
+        r#"
+        INSERT INTO entity_properties
+            (id, entity_id, entity_type, property_definition_id, values, updated_at)
+        VALUES ($1, $2, 'TASK', $3,
+                jsonb_build_object('type', 'SelectOption', 'value', jsonb_build_array($4::text)), $5)
+        ON CONFLICT (entity_id, entity_type, property_definition_id)
+        DO UPDATE SET values = EXCLUDED.values, updated_at = EXCLUDED.updated_at
+        "#,
+        Uuid::now_v7(),
+        task_id,
+        SystemPropertyKey::STATUS_UUID,
+        option.to_string(),
+        at,
+    )
+    .execute(pool)
+    .await
+    .unwrap();
+}
+
+#[sqlx::test(
+    migrator = "MACRO_DB_MIGRATIONS",
+    fixtures(path = "../../../../fixtures", scripts("time_tracking"))
+)]
+async fn a_release_takes_everyones_sessions_not_started_on_that_task_only(
+    pool: PgPool,
+) -> anyhow::Result<()> {
+    let repo = PgTimeTrackingRepository::new(pool.clone());
+    let started = planned(&repo, 1, AUTHOR, TASK, at(20, 9, 0), at(20, 10, 0)).await;
+    planned(&repo, 2, AUTHOR, TASK, at(21, 9, 0), at(21, 10, 0)).await;
+    planned(&repo, 3, AUTHOR, TASK, at(22, 9, 0), at(22, 10, 0)).await;
+    planned(&repo, 4, EDITOR, TASK, at(21, 9, 0), at(21, 10, 0)).await;
+    let elsewhere = planned(&repo, 5, AUTHOR, OTHER_TASK, at(21, 9, 0), at(21, 10, 0)).await;
+    let logged = planned(&repo, 6, AUTHOR, TASK, at(19, 9, 0), at(19, 10, 0)).await;
+    repo.log_session(&logged, &entry_row(&logged)).await?;
+    set_status(&pool, TASK, StatusOption::COMPLETED_UUID, at(20, 9, 30)).await;
+
+    let mut people = repo.release_sessions(TASK, at(20, 9, 30)).await?;
+    people.sort_by(|left, right| left.as_ref().cmp(right.as_ref()));
+
+    assert_eq!(people, vec![user(AUTHOR), user(EDITOR)]);
+    assert_eq!(repo.session(started.id).await?, Some(started));
+    assert_eq!(repo.session(elsewhere.id).await?, Some(elsewhere));
+    for released in [2, 3, 4] {
+        assert_eq!(repo.session(Uuid::from_u128(released)).await?, None);
+    }
+    assert_eq!(stored_total(&pool, TASK).await, 60);
+    assert_eq!(repo.release_sessions(TASK, at(20, 9, 30)).await?, vec![]);
+    Ok(())
+}
+
+#[sqlx::test(
+    migrator = "MACRO_DB_MIGRATIONS",
+    fixtures(path = "../../../../fixtures", scripts("time_tracking"))
+)]
+async fn a_release_waits_for_a_stop_replacing_one_of_its_sessions(
+    pool: PgPool,
+) -> anyhow::Result<()> {
+    let repo = PgTimeTrackingRepository::new(pool.clone());
+    let session = planned(&repo, 1, AUTHOR, TASK, at(21, 9, 0), at(21, 10, 0)).await;
+    let later = planned(&repo, 2, EDITOR, TASK, at(22, 9, 0), at(22, 10, 0)).await;
+    let timer = timer_from(0x71, TASK, Some(&session));
+    repo.start_timer(&user(AUTHOR), &timer, None).await?;
+    set_status(&pool, TASK, StatusOption::COMPLETED_UUID, at(20, 12, 0)).await;
+
+    // A stop's statements in its order, held open: the timer, then its session.
+    let mut stop = pool.begin().await?;
+    sqlx::query!(
+        "DELETE FROM time_timer WHERE user_id = $1 AND id = $2",
+        AUTHOR,
+        timer.id,
+    )
+    .execute(&mut *stop)
+    .await?;
+    let mut release = tokio::spawn({
+        let repo = repo.clone();
+        async move { repo.release_sessions(TASK, at(20, 12, 0)).await }
+    });
+    assert!(
+        tokio::time::timeout(std::time::Duration::from_millis(500), &mut release)
+            .await
+            .is_err(),
+        "the release waits for the stop"
+    );
+    sqlx::query!("DELETE FROM time_planned_session WHERE id = $1", session.id)
+        .execute(&mut *stop)
+        .await?;
+    stop.commit().await?;
+
+    let people = release.await??;
+    assert_eq!(people, vec![user(EDITOR)]);
+    assert_eq!(repo.session(later.id).await?, None);
+    Ok(())
+}
+
+#[sqlx::test(
+    migrator = "MACRO_DB_MIGRATIONS",
+    fixtures(path = "../../../../fixtures", scripts("time_tracking"))
+)]
+async fn an_old_close_spares_sessions_planned_after_the_task_reopened(
+    pool: PgPool,
+) -> anyhow::Result<()> {
+    let repo = PgTimeTrackingRepository::new(pool.clone());
+    set_status(&pool, TASK, StatusOption::COMPLETED_UUID, at(20, 9, 0)).await;
+    set_status(&pool, TASK, StatusOption::IN_PROGRESS_UUID, at(20, 10, 0)).await;
+    let replanned = planned(&repo, 1, AUTHOR, TASK, at(21, 9, 0), at(21, 10, 0)).await;
+
+    assert_eq!(repo.release_sessions(TASK, at(20, 9, 0)).await?, vec![]);
+    assert_eq!(repo.session(replanned.id).await?, Some(replanned.clone()));
+
+    // Closed again once the replanned session was under way: the old close
+    // takes only what the new one does.
+    let later = planned(&repo, 2, EDITOR, TASK, at(22, 9, 0), at(22, 10, 0)).await;
+    set_status(&pool, TASK, StatusOption::CANCELED_UUID, at(21, 9, 30)).await;
+
+    assert_eq!(
+        repo.release_sessions(TASK, at(20, 9, 0)).await?,
+        vec![user(EDITOR)]
+    );
+    assert_eq!(repo.session(replanned.id).await?, Some(replanned));
+    assert_eq!(repo.session(later.id).await?, None);
     Ok(())
 }
 

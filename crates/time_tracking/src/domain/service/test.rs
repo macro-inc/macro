@@ -419,6 +419,7 @@ async fn with_the_rollout_off_every_write_is_refused_and_reads_still_answer() {
             id: Uuid::from_u128(0x71),
             task_id: TASK.to_string(),
             started_at: noon(),
+            planned_session_id: None,
         },
     );
 

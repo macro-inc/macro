@@ -7,6 +7,7 @@
  */
 import type { AboutPorts } from '../../capabilities/about/picture.ts';
 import { aboutSection } from '../../capabilities/about/prompt.ts';
+import type { BehaviorSettingsPorts } from '../../capabilities/settings/context.ts';
 import type { Base } from '../../context/index.ts';
 import type { Section } from './prompt.ts';
 
@@ -68,6 +69,7 @@ const answersWithin = async (
 
 export const showAbout: Section<{
   readonly about: AboutPorts;
+  readonly behaviorSettings: Pick<BehaviorSettingsPorts, 'read'>;
   readonly trace: Base['trace'];
   readonly config: {
     readonly identity: Pick<Base['config']['identity'], 'name'>;
@@ -75,11 +77,12 @@ export const showAbout: Section<{
 }> = async ({ add }, context) => {
   const reads = glimpseOf(context.about);
   await context.trace('agent.about.section', async (span) => {
-    const [owner, team, email, computer] = await Promise.all([
+    const [owner, team, email, computer, behavior] = await Promise.all([
       reads.owner(),
       reads.team(),
       reads.email(),
       answersWithin(context.about.browserReady, browserProbeMs),
+      context.behaviorSettings.read(),
     ]);
     span.set('about.owner_known', owner !== undefined);
     span.set('about.team_known', team !== undefined);
@@ -92,6 +95,7 @@ export const showAbout: Section<{
         team,
         email,
         computer,
+        settings: behavior.settings,
       })
     );
   });

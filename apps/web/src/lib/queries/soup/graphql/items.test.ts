@@ -119,6 +119,7 @@ import {
 import { registerChannelNotificationRefresh } from '../../channel/register-notification-refresh';
 import {
   EMAIL_TRASH_HOLD_MS,
+  emailFolderWrite,
   emailTrashHoldsOf,
   holdEmailRestore,
   holdEmailTrash,
@@ -7835,6 +7836,13 @@ describe('email trash holds', () => {
     };
   }
 
+  /** A Trash the queue took, as transaction `uuid`. */
+  const queuedWrite = (uuid: string) => {
+    const write = emailFolderWrite(uuid);
+    write.enqueued(uuid);
+    return write;
+  };
+
   afterEach(() => {
     vi.useRealTimers();
   });
@@ -7845,7 +7853,7 @@ describe('email trash holds', () => {
     try {
       f.first('one', 'two');
       await vi.waitFor(() => expect(f.ids()).toEqual(['one', 'two']));
-      holdEmailTrash('bulk-trash', ['one']);
+      holdEmailTrash(queuedWrite('bulk-trash'), ['one']);
       expect(f.ids()).toEqual(['two']);
 
       // A revalidation issued before the write committed answers after it.
@@ -7872,13 +7880,13 @@ describe('email trash holds', () => {
     try {
       f.first('one', 'two');
       await vi.waitFor(() => expect(f.ids()).toEqual(['one', 'two']));
-      holdEmailTrash('failed', ['one']);
+      holdEmailTrash(queuedWrite('failed'), ['one']);
       expect(f.ids()).toEqual(['two']);
       f.failed('failed');
       expect(f.ids()).toEqual(['one', 'two']);
 
       // The host settles the whole batch; the answer refuses one thread.
-      const hold = holdEmailTrash('partial', ['one', 'two']);
+      const hold = holdEmailTrash(queuedWrite('partial'), ['one', 'two']);
       expect(f.ids()).toEqual([]);
       f.committed('partial');
       hold.settle(['one']);
@@ -7897,7 +7905,7 @@ describe('email trash holds', () => {
     try {
       f.first('one', 'two');
       await vi.waitFor(() => expect(f.ids()).toEqual(['one', 'two']));
-      holdEmailTrash('queued', ['one', 'two']);
+      holdEmailTrash(queuedWrite('queued'), ['one', 'two']);
       // A replay settles the whole write, then its answer accepts one thread.
       f.committed('queued');
       expect(f.ids()).toEqual([]);
@@ -8017,9 +8025,13 @@ describe('email restore holds', () => {
     };
   }
 
-  function hold(kind: Hold) {
+  /** A restore the cache queued, or with `unqueued` one an Undo started
+   * before it could queue it. */
+  function hold(kind: Hold, { unqueued = false } = {}) {
     if (kind === 'none') return { release: () => {} };
-    return holdEmailRestore(crypto.randomUUID(), [
+    const write = emailFolderWrite();
+    if (!unqueued) write.enqueued('restore');
+    return holdEmailRestore(write, [
       kind === 'restored thread' ? 'one' : 'three',
     ]);
   }
@@ -8092,6 +8104,34 @@ describe('email restore holds', () => {
     ]);
   });
 
+  it('keeps a restored thread when a server page read before the restore also leaves out another thread', async () => {
+    const f = fixture();
+    const restore = hold('restored thread');
+    try {
+      f.serve(['one', 'two', 'three']);
+      await f.cache('2', 'one', 'two', 'three');
+      expect(f.ids()).toEqual(['one', 'two', 'three']);
+      // 'three' left the inbox elsewhere; the page was read before the
+      // restore of 'one' was sent.
+      const write = deferred<string | undefined>();
+      f.read();
+      f.serve(['two'], write.promise);
+      const pending = f.ids();
+      write.resolve('3');
+      await Promise.resolve();
+      const written = f.ids();
+      await f.cache('4', 'one', 'two');
+      expect([pending, written, f.ids()]).toEqual([
+        ['one', 'two', 'three'],
+        ['one', 'two', 'three'],
+        ['one', 'two'],
+      ]);
+    } finally {
+      restore.release();
+      f.dispose();
+    }
+  });
+
   it("keeps the cache's evaluation when an older server page still lists a restored thread", async () => {
     const f = fixture();
     try {
@@ -8120,6 +8160,41 @@ describe('email restore holds', () => {
       }
     } finally {
       restore.release();
+    }
+  });
+
+  it("keeps showing a thread an Undo restores while the cache's lists leave it out before its restore is queued", async () => {
+    const f = fixture();
+    const undo = hold('restored thread', { unqueued: true });
+    try {
+      f.serve(['one', 'two']);
+      await f.cache('2', 'one', 'two');
+      // The Trash's prediction lands in the cache before the restore's.
+      await f.cache('3', 'two');
+      const trashed = f.ids();
+      await f.cache('4', 'one', 'two');
+      expect([trashed, f.ids()]).toEqual([
+        ['one', 'two'],
+        ['one', 'two'],
+      ]);
+    } finally {
+      undo.release();
+      f.dispose();
+    }
+  });
+
+  it("lets a thread an Undo restores go once its hold ends without the restore in the cache's lists", async () => {
+    const f = fixture();
+    const undo = hold('restored thread', { unqueued: true });
+    try {
+      f.serve(['one', 'two']);
+      await f.cache('2', 'one', 'two');
+      await f.cache('3', 'two');
+      expect(f.ids()).toEqual(['one', 'two']);
+      undo.release();
+      expect(f.ids()).toEqual(['two']);
+    } finally {
+      f.dispose();
     }
   });
 

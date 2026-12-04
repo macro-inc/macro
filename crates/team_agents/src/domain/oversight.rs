@@ -111,6 +111,12 @@ pub struct TeamAgentMail {
     pub subject: String,
     /// Plain-text body, when the provider has one.
     pub text_body: Option<String>,
+    /// HTML body, sanitized, when the provider has one. Untrusted HTML:
+    /// render it only through the email renderer with remote images blocked.
+    pub html_body: Option<String>,
+    /// [`Self::html_body`] without the quoted thread, so the renderer can
+    /// fold it. Untrusted HTML, like `html_body`.
+    pub replyless_html_body: Option<String>,
     /// When the provider received or sent it.
     pub created_at: Option<DateTime<Utc>>,
 }
