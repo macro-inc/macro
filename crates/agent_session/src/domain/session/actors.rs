@@ -884,13 +884,16 @@ where
     }
 
     /// Whether this session is handshaking. One waiting on another session's
-    /// `initialize` of their shared connection is too: its runtime is up.
+    /// `initialize` of their shared connection is too, and so is one that
+    /// initialize has just readied but that has not yet opened: its runtime is
+    /// up.
     fn handshake_under_way(&self) -> bool {
         match self.machine.status() {
             RuntimeStatus::Handshaking => true,
-            RuntimeStatus::Booting => {
-                matches!(*self.handshake_seen.borrow(), HandshakeStatus::InFlight)
-            }
+            RuntimeStatus::Booting => matches!(
+                *self.handshake_seen.borrow(),
+                HandshakeStatus::InFlight | HandshakeStatus::ReadyWithContext { .. }
+            ),
             RuntimeStatus::Live { .. } | RuntimeStatus::Dead => false,
         }
     }

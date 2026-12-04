@@ -1623,6 +1623,8 @@ async fn a_command_behind_a_handshake_that_never_finishes_fails_at_the_actor_dea
 /// for it as for one the session runs itself.
 #[tokio::test(start_paused = true)]
 async fn a_session_behind_a_shared_initialize_has_its_handshake_under_way() {
+    use crate::domain::session::{InitializationContext, SessionRestoreSupport};
+
     let repo = InMemoryAgentSessionRepo::new();
     let id = AgentSessionId::new();
     repo.insert_session(test_agent_session(id));
@@ -1659,6 +1661,47 @@ async fn a_session_behind_a_shared_initialize_has_its_handshake_under_way() {
     let deadline = (*until.borrow()).expect("a handshake under way");
     let now = tokio::time::Instant::now();
     assert!(deadline > now && deadline <= now + crate::domain::session::actors::HANDSHAKE_TIMEOUT);
+
+    // The other session's `initialize` finishes. Until this one takes that
+    // up and opens, its handshake is still under way.
+    let init_id = agent_client_protocol::schema::v1::RequestId::Str("shared-initialize".into());
+    handshake.send_replace(HandshakeStatus::ReadyWithContext {
+        restore: SessionRestoreSupport {
+            resume: false,
+            load: false,
+        },
+        context: Arc::new(InitializationContext {
+            request: ToRuntimeMessage::Acp(AcpMessage(
+                agent_client_protocol::RawJsonRpcMessage::request(
+                    "initialize".to_owned(),
+                    serde_json::json!({"protocolVersion": 1}),
+                    init_id.clone(),
+                )
+                .unwrap(),
+            )),
+            response: ToServerMessage::Acp(AcpMessage(
+                agent_client_protocol::RawJsonRpcMessage::response(
+                    init_id,
+                    Ok(serde_json::to_value(
+                        agent_client_protocol::schema::v1::InitializeResponse::new(
+                            PROTOCOL_VERSION,
+                        ),
+                    )
+                    .unwrap()),
+                ),
+            )),
+        }),
+    });
+    let readied = actor.next_input().await;
+    assert!(matches!(
+        readied,
+        ActorInput::Protocol(Input::SharedReady { .. })
+    ));
+    assert_eq!(
+        *until.borrow(),
+        Some(deadline),
+        "a session readied by the shared initialize has not opened yet"
+    );
 
     handshake.send_replace(HandshakeStatus::Pending);
     tokio::select! {
