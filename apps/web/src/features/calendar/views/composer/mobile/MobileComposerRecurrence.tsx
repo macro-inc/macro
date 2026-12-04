@@ -86,7 +86,7 @@ function CustomRepeatPage() {
       <For each={RECURRENCE_FREQUENCIES}>
         {(frequency) => (
           <PhoneMenuChoice
-            label={t(frequency.label)}
+            label={t(frequency.label, { count: value().interval })}
             selected={value().frequency === frequency.value}
             onChoose={() => model.frequency(frequency.value)}
           />
