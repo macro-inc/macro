@@ -10,8 +10,8 @@
 #[cfg(test)]
 mod test;
 
-use crate::cipher::EncryptedCursorApiKey;
 use chrono::{DateTime, Utc};
+use macro_kms::{KmsCiphertext, KmsKeyArn, SchemeVersion, SealedDirect};
 
 /// A user's stored Cursor configuration, as the row holds it.
 #[derive(Clone, Debug, Eq, PartialEq)]
@@ -19,7 +19,7 @@ pub struct StoredCursorConfig {
     /// The Macro user the configuration belongs to.
     pub user_id: String,
     /// The ciphertext and what is needed to decrypt it.
-    pub encrypted: EncryptedCursorApiKey,
+    pub encrypted: SealedDirect,
     /// The Cursor model id this user's sessions start on, when they have
     /// chosen one. `None` means "use the deployment's built-in default".
     pub default_model_id: Option<String>,
@@ -48,7 +48,7 @@ pub struct StoredCursorConfig {
 pub async fn upsert_cursor_api_key(
     executor: impl sqlx::PgExecutor<'_>,
     user_id: &str,
-    encrypted: &EncryptedCursorApiKey,
+    encrypted: &SealedDirect,
 ) -> anyhow::Result<StoredCursorConfig> {
     let row = sqlx::query!(
         r#"
@@ -66,28 +66,28 @@ pub async fn upsert_cursor_api_key(
             updated_at           = NOW()
         RETURNING
             user_id,
-            key_ciphertext,
-            encryption_version,
-            kms_key_id,
+            key_ciphertext AS "key_ciphertext: KmsCiphertext",
+            encryption_version AS "encryption_version: SchemeVersion",
+            kms_key_id AS "kms_key_id: KmsKeyArn",
             default_model_id,
             default_effort,
             created_at,
             updated_at
         "#,
         user_id,
-        &encrypted.key_ciphertext,
-        encrypted.encryption_version,
-        encrypted.kms_key_id,
+        &encrypted.ciphertext as &KmsCiphertext,
+        encrypted.version as SchemeVersion,
+        &encrypted.kms_key_id as &KmsKeyArn,
     )
     .fetch_one(executor)
     .await?;
 
     Ok(StoredCursorConfig {
         user_id: row.user_id,
-        encrypted: EncryptedCursorApiKey {
-            key_ciphertext: row.key_ciphertext,
-            encryption_version: row.encryption_version,
+        encrypted: SealedDirect {
+            ciphertext: row.key_ciphertext,
             kms_key_id: row.kms_key_id,
+            version: row.encryption_version,
         },
         default_model_id: row.default_model_id,
         default_effort: row.default_effort,
@@ -112,9 +112,9 @@ pub async fn get_cursor_api_key(
         r#"
         SELECT
             user_id,
-            key_ciphertext,
-            encryption_version,
-            kms_key_id,
+            key_ciphertext AS "key_ciphertext: KmsCiphertext",
+            encryption_version AS "encryption_version: SchemeVersion",
+            kms_key_id AS "kms_key_id: KmsKeyArn",
             default_model_id,
             default_effort,
             created_at,
@@ -129,10 +129,10 @@ pub async fn get_cursor_api_key(
 
     Ok(row.map(|row| StoredCursorConfig {
         user_id: row.user_id,
-        encrypted: EncryptedCursorApiKey {
-            key_ciphertext: row.key_ciphertext,
-            encryption_version: row.encryption_version,
+        encrypted: SealedDirect {
+            ciphertext: row.key_ciphertext,
             kms_key_id: row.kms_key_id,
+            version: row.encryption_version,
         },
         default_model_id: row.default_model_id,
         default_effort: row.default_effort,

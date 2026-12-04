@@ -5,11 +5,12 @@ use sqlx::{Pool, Postgres};
 const USER_ID: &str = "macro-user-1";
 const OTHER_USER_ID: &str = "macro-user-2";
 
-fn encrypted(seed: u8) -> EncryptedCursorApiKey {
-    EncryptedCursorApiKey {
-        key_ciphertext: vec![seed, 0, 255, seed.wrapping_add(1)],
-        encryption_version: 1,
-        kms_key_id: format!("arn:aws:kms:us-east-1:123456789012:key/{seed}"),
+fn encrypted(seed: u8) -> SealedDirect {
+    SealedDirect {
+        ciphertext: KmsCiphertext::for_tests(vec![seed, 0, 255, seed.wrapping_add(1)]),
+        kms_key_id: KmsKeyArn::new(format!("arn:aws:kms:us-east-1:123456789012:key/{seed}"))
+            .expect("a non-blank key id"),
+        version: SchemeVersion::new(1),
     }
 }
 
