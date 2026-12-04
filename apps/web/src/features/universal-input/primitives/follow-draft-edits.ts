@@ -23,8 +23,8 @@ export function followDraftEdits(
       restored = false;
     }
     // A composition's end is reported even when it left the text as it was,
-    // and setting the same text would start inference over, as would
-    // formatting that leaves the words as they were.
+    // and setting the same text would start inference over. Formatting alone
+    // leaves the words, so the controller decides what it changes.
     if (text !== controller.draft().text) {
       if (edit.sameWords) controller.reformat(text);
       else controller.setText(text);

@@ -374,10 +374,12 @@ test('extracts Search for again when an edit changes the words', async ({
   const query = dialog.getByRole('textbox', { name: 'Search for', exact: true });
   await expect(query).toHaveText('type:channel from:julia@macro.com budget');
   await page.keyboard.press('End');
-  await page.keyboard.press('Backspace');
+  for (let i = 0; i < 'budget'.length; i++) {
+    await page.keyboard.press('Backspace');
+  }
   await page.keyboard.type('forecast');
 
-  await expect(query).toContainText('forecast');
+  await expect(query).toHaveText('type:channel from:julia@macro.com forecast');
 });
 
 test('opens a cleared restored composer afresh when the same text comes back', async ({

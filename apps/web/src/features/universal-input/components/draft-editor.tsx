@@ -10,12 +10,39 @@ import {
   COMMAND_PRIORITY_LOW,
   type EditorState,
   KEY_ESCAPE_COMMAND,
+  type SerializedElementNode,
+  type SerializedLexicalNode,
+  type SerializedTextNode,
 } from 'lexical';
 import { createEffect, createSignal, onCleanup, untrack } from 'solid-js';
 import type { DraftEdit, InputSession } from '../context/input-session';
 
 function textOf(state: EditorState) {
   return state.read(() => $getRoot().getTextContent());
+}
+
+/**
+ * The document without its inline formatting, which splits and merges text
+ * nodes: two states of the same shape differ only in bold, italic and such,
+ * while a link or mention changes it.
+ */
+function shapeOf(state: EditorState) {
+  const shape = (node: SerializedLexicalNode): unknown => {
+    if (node.type === 'text') return (node as SerializedTextNode).text;
+    const { children, textFormat, textStyle, ...rest } =
+      node as SerializedElementNode & { textFormat?: unknown; textStyle?: unknown };
+    if (!children) return rest;
+    const merged: unknown[] = [];
+    for (const child of children) {
+      const value = shape(child);
+      const last = merged.length - 1;
+      if (typeof value === 'string' && typeof merged[last] === 'string')
+        merged[last] += value;
+      else merged.push(value);
+    }
+    return { ...rest, children: merged };
+  };
+  return JSON.stringify(shape(state.toJSON().root));
 }
 
 function selectsAllText(state: EditorState) {
@@ -61,8 +88,10 @@ export function DraftEditor(props: {
       const before =
         commit?.after === now ? commit.before : (commit?.after ?? now);
       // Formatting changes the Markdown, not the text.
-      const sameWords = textOf(before) === textOf(now);
-      const replacedAll = !sameWords && selectsAllText(before);
+      const textChanged = textOf(before) !== textOf(now);
+      const replacedAll = textChanged && selectsAllText(before);
+      const sameWords =
+        !!commit && !textChanged && shapeOf(before) === shapeOf(now);
       reportedComposing = editor.isComposing();
       props.onChange(markdown, {
         replacedAll,
