@@ -86,7 +86,7 @@ describe('taskGanttDates', () => {
     expect(dates).toEqual({ start: due.value, end: due.value });
     expect(
       ganttTimedBarGeometry(
-        { start: new Date(dates.start), end: at },
+        { start: at, end: at },
         deriveGanttRange([dates], CREATED),
         40
       )
