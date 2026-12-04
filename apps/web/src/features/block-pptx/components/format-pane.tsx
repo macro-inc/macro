@@ -8,6 +8,7 @@
 
 import type {
   BodyOutline,
+  ParagraphFormatOutline,
   ShapeOutline,
   TextDirection,
 } from '@core/pptx-engine/types';
@@ -117,6 +118,17 @@ export function FormatPane(props: {
     shared(shapes(), (s) => s.body?.[key]);
   const inset = (index: number) =>
     shared(shapes(), (s) => s.body?.insets[index]);
+  /**
+   * A paragraph setting every paragraph of the selection shares, else
+   * `undefined` (PowerPoint leaves a mixed value blank too).
+   */
+  const paragraph = <K extends keyof ParagraphFormatOutline>(key: K) => {
+    const values = shapes().flatMap((s) =>
+      (s.paragraphs ?? []).map((p) => p.format?.[key])
+    );
+    const first = values[0];
+    return values.every((v) => v === first) ? first : undefined;
+  };
   /** Every margin the selection shares (a margin edit sets all four). */
   const insets = () => {
     const all = [0, 1, 2, 3].map(inset);
@@ -449,7 +461,7 @@ export function FormatPane(props: {
         <PaneGroup title="Paragraph">
           <PaneSelect
             label="Alignment"
-            value={c.format().align}
+            value={env.editingText() ? c.format().align : paragraph('align')}
             disabled={ro()}
             options={[
               { value: 'left', label: 'Left' },
@@ -467,7 +479,7 @@ export function FormatPane(props: {
           <PaneNumber
             label="Before text"
             unit="pt"
-            value={undefined}
+            value={paragraph('marginLeft')}
             min={0}
             max={1000}
             disabled={ro()}
@@ -478,7 +490,7 @@ export function FormatPane(props: {
           <PaneNumber
             label="First line"
             unit="pt"
-            value={undefined}
+            value={paragraph('indent')}
             min={-1000}
             max={1000}
             disabled={ro()}
@@ -489,7 +501,7 @@ export function FormatPane(props: {
           <PaneNumber
             label="Space before"
             unit="pt"
-            value={undefined}
+            value={paragraph('spaceBefore')}
             min={0}
             max={1000}
             disabled={ro()}
@@ -500,7 +512,7 @@ export function FormatPane(props: {
           <PaneNumber
             label="Space after"
             unit="pt"
-            value={undefined}
+            value={paragraph('spaceAfter')}
             min={0}
             max={1000}
             disabled={ro()}
@@ -510,8 +522,9 @@ export function FormatPane(props: {
           />
           <PaneNumber
             label="Line spacing"
+            testId="pptx-pane-line-spacing"
             unit="×"
-            value={undefined}
+            value={paragraph('lineSpacing')}
             min={0.5}
             max={10}
             step={0.1}

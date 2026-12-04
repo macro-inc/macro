@@ -51,13 +51,10 @@ fn outline_lists_shapes_text_tables_and_notes() {
     assert_eq!((tb.x, tb.y, tb.w, tb.h), (72.0, 36.0, 200.0, 100.0));
     assert_eq!(tb.paragraphs.len(), 2);
     assert_eq!(
-        tb.paragraphs[1],
-        ParagraphOutline {
-            text: "Second\u{b}line".into(),
-            level: 1,
-            equations: Vec::new(),
-        }
+        (tb.paragraphs[1].text.as_str(), tb.paragraphs[1].level),
+        ("Second\u{b}line", 1)
     );
+    assert!(tb.paragraphs[1].equations.is_empty());
     let title = slide.shapes.iter().find(|s| s.id == 5).unwrap();
     assert_eq!(title.placeholder.as_deref(), Some("title"));
     // The title inherits its box from the master.
