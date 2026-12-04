@@ -224,8 +224,8 @@ export const landSelf = async (
   }
 
   // Recorded, and shown in Activity, before landing: a landing restarts the
-  // agent, and nothing after it runs. A row the harness refuses leaves the
-  // change in the changes log all the same.
+  // agent once nothing runs, which may be before this is. A row the harness
+  // refuses leaves the change in the changes log all the same.
   await record('applied', {});
   await postSelfChange(context.selfActivity, {
     id: change,
@@ -310,13 +310,13 @@ export const developCharacter = async (
     return landed;
   });
 
-/** How long after a revert lands its wake comes: the restart onto the reverted layer first. */
+/** How long after a revert lands its wake comes. The wake reads the reverted layer from disk, so it needn't wait for the restart. */
 const wakeAfterRevert = { minutes: 2 };
 
 /**
  * Acts on the owner's requests, from the Activity tab, to revert self
- * changes: at most one revert lands per call, since landing restarts the
- * agent. A change whose files moved on since is marked pending and handed
+ * changes: at most one revert lands per call, since each landing leaves a
+ * restart pending. A change whose files moved on since is marked pending and handed
  * to the agent instead. Run by the self-reverts schedule.
  */
 export const actOnReverts = async (
@@ -417,7 +417,7 @@ export const actOnReverts = async (
       await git(['worktree', 'remove', '--force', checkout]);
       await heartbeat.scratch.remove(directory);
     }
-    // Marked, and the wake set, before landing: landing restarts the agent.
+    // Marked, and the wake set, before landing: a restart may follow it.
     await mark('reverted');
     await wakeLater(name, revertedWake(plan));
     const landed = await land(context, {

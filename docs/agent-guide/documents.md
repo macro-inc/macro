@@ -1623,6 +1623,23 @@ editor of that deck reloads in place and says **Updated with changes made
 elsewhere.** If it holds unsaved edits it keeps them and says the deck also
 changed elsewhere; saving those edits replaces the other version.
 
+Macro AI also looks at slides: `RenderPresentation` renders up to 8 slides
+with the engine into at most two PNGs (one per slide for one or two, two-column
+sheets of four otherwise), and an `EditPresentation` result shows the slides
+it changed the same way (not for `saveAs`). The model sees those images only
+in that turn; the conversation keeps only the stored renders' file ids. Their
+chat tool rows (**Looked at presentation**, **Edit presentation**) expand to
+the rendered slides, loaded from `GET /documents/{id}/presentation/renders/{fileId}`
+with the viewer's access to the deck. SDK programs render with
+`document.renderPresentation({ slides })`.
+
+New decks come from `POST /documents/create_presentation`
+(`{documentName, projectId?}` → `{documentId}`), `CreateDocument` with
+`fileExtension: "pptx"` and empty content, or the SDK's
+`macro.documents.createPresentation({ name })`. Each stores the engine's blank
+deck (16:9, Office theme, the eleven standard layouts, one empty Title Slide)
+as an ordinary `.pptx` that opens at `/app/pptx/<documentId>`.
+
 To exercise the editor without a backend, run the browser fixture from
 `apps/web`:
 

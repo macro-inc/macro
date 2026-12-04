@@ -28,6 +28,7 @@ vi.mock('@core/constant/featureFlags', () => ({
   enablePptxCreate: 'pptx-create',
   enablePptxEditor: 'pptx-editor',
   enablePsdEditor: 'psd',
+  enableSlides: 'slides',
   isFeatureEnabled: () => true,
 }));
 vi.mock('@core/directive/focusInput', () => ({}));
