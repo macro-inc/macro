@@ -25,10 +25,11 @@ identity header, status, and lazy panes (Tasks, Computer, Costs, Mail, People, A
 - Agent mail is untrusted. Render it only through `components/mail-body.tsx`
   with `@macro-inc/email-renderer` `remote: 'block'`: no Show images override,
   `cid:` images stripped.
-- Mail reads the normalized cache (`lib/queries/team-agents/mail.ts`); only
-  owners and admins get messages. It polls only during address setup; updates
-  come from `teamAgentMailUpdates`, opened before the first read, which re-reads
-  loaded pages on reconnect (the server replays nothing).
+- Mail reads the normalized cache (`lib/queries/team-agents/mail.ts`); wrap Mail
+  and Costs in `AdminsOnly` (`views/panes/pane-states.tsx`) and gate Computer's
+  network row on `useIsTeamAdmin(teamId)` so members never start admin reads. Mail
+  polls only during address setup; updates come from `teamAgentMailUpdates`, opened
+  before the first read, which re-reads loaded pages on reconnect (no replay).
 - Read DM titles via `useConversationName`, not the channel directory name.
 - The Tasks pane passes `hideTaskAssignees` and `hideTaskProject` and refreshes
   on `team_agent_tasks_changed` pushes, never by polling.
