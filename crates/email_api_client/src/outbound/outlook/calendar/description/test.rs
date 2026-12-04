@@ -72,3 +72,37 @@ fn tag_names_ignore_case() {
     let document = "<HTML><BODY>One\r\nTwo</BODY></HTML>";
     assert!(matches!(html_body(document), Cow::Borrowed(same) if same == document));
 }
+
+#[test]
+fn a_bookings_angle_brackets_stay_text_before_its_macro_call_paragraph() {
+    let description = format!("Jane <jane@example.com>\nSee <https://example.com/x>\n{CALL}");
+
+    assert_eq!(
+        html_body(&description),
+        format!("Jane &lt;jane@example.com><br>See &lt;https://example.com/x>\n{CALL}")
+    );
+}
+
+#[test]
+fn a_quoted_bracket_does_not_end_its_tag() {
+    assert_eq!(
+        html_body("<a title=\"1 > 0\"\nhref=\"https://example.com\">z</a>\nnext"),
+        "<a title=\"1 > 0\"\nhref=\"https://example.com\">z</a><br>next"
+    );
+}
+
+#[test]
+fn a_style_keeps_its_source() {
+    assert_eq!(
+        html_body("<style>\n.a { color: red }\n</style><p class=\"a\">x\ny</p>"),
+        "<style>\n.a { color: red }\n</style><p class=\"a\">x<br>y</p>"
+    );
+}
+
+#[test]
+fn googles_html_wrapper_is_html() {
+    assert_eq!(
+        html_body("<html-blob>Quick sync\nNext</html-blob>"),
+        "<html-blob>Quick sync<br>Next</html-blob>"
+    );
+}

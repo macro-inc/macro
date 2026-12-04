@@ -2,8 +2,9 @@
 use std::borrow::Cow;
 
 /// Tags a description holds only when it was written as HTML, as the web
-/// app's description sanitizer counts them: plain text legitimately holds
-/// angle brackets, such as `<bob@example.com>` or `<TBD>`.
+/// app's description sanitizer counts them, and Google's `html-blob` wrapper:
+/// plain text legitimately holds angle brackets, such as `<bob@example.com>`
+/// or `<TBD>`.
 const HTML_TAGS: &[&str] = &[
     "a",
     "abbr",
@@ -33,6 +34,7 @@ const HTML_TAGS: &[&str] = &[
     "head",
     "hr",
     "html",
+    "html-blob",
     "i",
     "iframe",
     "img",
@@ -123,19 +125,29 @@ pub(super) fn html_body(description: &str) -> Cow<'_, str> {
     let mut body = String::with_capacity(description.len());
     let mut text_from = 0;
     let mut after_line_tag = false;
+    let mut raw: Option<&str> = None;
     for tag in tags(description) {
+        let text = &description[text_from..tag.start];
         let before_line_tag = tag.is_one_of(LINE_TAGS);
-        push_text(
-            &mut body,
-            &description[text_from..tag.start],
-            after_line_tag,
-            before_line_tag,
-        );
+        match raw {
+            Some(_) => body.push_str(text),
+            None => push_text(&mut body, text, after_line_tag, before_line_tag),
+        }
         body.push_str(&description[tag.start..tag.end]);
         text_from = tag.end;
         after_line_tag = before_line_tag;
+        raw = match raw {
+            Some(name) if !(tag.closing && tag.is_one_of(&[name])) => Some(name),
+            Some(_) => None,
+            None if !tag.closing && tag.is_one_of(&["script", "style"]) => Some(tag.name),
+            None => None,
+        };
     }
-    push_text(&mut body, &description[text_from..], after_line_tag, false);
+    let text = &description[text_from..];
+    match raw {
+        Some(_) => body.push_str(text),
+        None => push_text(&mut body, text, after_line_tag, false),
+    }
     Cow::Owned(body)
 }
 
@@ -143,6 +155,7 @@ struct Tag<'a> {
     start: usize,
     end: usize,
     name: &'a str,
+    closing: bool,
 }
 
 impl Tag<'_> {
@@ -167,11 +180,12 @@ fn tags(html: &str) -> impl Iterator<Item = Tag<'_>> {
                     start,
                     end,
                     name: "!--",
+                    closing: false,
                 });
             }
             let named = rest.strip_prefix('/').unwrap_or(rest);
             let length = named
-                .find(|c: char| !c.is_ascii_alphanumeric())
+                .find(|c: char| !c.is_ascii_alphanumeric() && c != '-')
                 .unwrap_or(named.len());
             let is_tag = named.starts_with(|c: char| c.is_ascii_alphabetic())
                 && named[length..]
@@ -180,19 +194,41 @@ fn tags(html: &str) -> impl Iterator<Item = Tag<'_>> {
                 from = start + 1;
                 continue;
             }
-            let end = rest.find('>').map_or(html.len(), |at| start + 1 + at + 1);
+            let end = tag_end(html, html.len() - named.len() + length);
             from = end;
             return Some(Tag {
                 start,
                 end,
                 name: &named[..length],
+                closing: rest.starts_with('/'),
             });
         }
     })
 }
 
+/// Just past the `>` that ends a tag whose name ends at `from`, skipping a
+/// `>` inside a quoted attribute value; the end of `html` if none does.
+fn tag_end(html: &str, from: usize) -> usize {
+    let mut quote = None;
+    let mut after_equals = false;
+    for (at, c) in html[from..].char_indices() {
+        match quote {
+            Some(open) if c == open => quote = None,
+            Some(_) => {}
+            None if c == '>' => return from + at + 1,
+            None if after_equals && (c == '"' || c == '\'') => quote = Some(c),
+            None => {}
+        }
+        if !c.is_ascii_whitespace() {
+            after_equals = quote.is_none() && c == '=';
+        }
+    }
+    html.len()
+}
+
 /// Push a run of text from between two tags, its line breaks as `<br>`,
-/// except the blank space next to a tag that already breaks the line.
+/// except the blank space next to a tag that already breaks the line. An
+/// angle bracket that opens no tag is text.
 fn push_text(body: &mut String, text: &str, after_line_tag: bool, before_line_tag: bool) {
     let blank = |c: char| c.is_ascii_whitespace();
     let start = if after_line_tag {
@@ -206,7 +242,7 @@ fn push_text(body: &mut String, text: &str, after_line_tag: bool, before_line_ta
         text.len()
     };
     body.push_str(&text[..start]);
-    body.push_str(&break_lines(&text[start..end]));
+    body.push_str(&break_lines(&text[start..end].replace('<', "&lt;")));
     body.push_str(&text[end..]);
 }
 
