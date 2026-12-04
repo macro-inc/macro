@@ -153,6 +153,7 @@ block is
   approval set `current_on_public_link` (`held_on_public_link`). Never move
   that rule into a client.
 - Previewing, approving, revoking and refreshing are person-only
-  (`person_only` in `shared_reads_router.rs`, `is_program_run`); the last
+  (`person_only` in `shared_reads_router.rs`: the person's own session, and
+  `is_program_run`), never an API key, SDK token or manager's credential; the last
   three also need the recorded owner, not an Owner grant: an Owner receipt can come from
   a share or a folder.
