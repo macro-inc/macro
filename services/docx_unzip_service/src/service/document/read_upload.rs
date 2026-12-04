@@ -1,10 +1,10 @@
 use std::borrow::Cow;
-use std::io::Cursor;
+use std::io::{Cursor, Read, Seek};
 
 use documents::domain::content::DocumentContentFailure;
 
 use super::unzip;
-use crate::models::DocumentBomPart;
+use crate::models::{DocumentBomPart, StagedObject};
 
 /// The first bytes of an OLE compound file: a legacy Office file, or an
 /// OpenXML package encrypted with a password.
@@ -15,6 +15,17 @@ const ZIP_SIGNATURE: [u8; 4] = *b"PK\x03\x04";
 
 /// The streams a password-encrypted OpenXML package keeps (MS-OFFCRYPTO).
 const ENCRYPTION_STREAMS: [&str; 2] = ["/EncryptionInfo", "/EncryptedPackage"];
+
+/// The stream of a legacy Word file (`.doc`) that starts with its File
+/// Information Block (MS-DOC).
+const WORD_DOCUMENT_STREAM: &str = "/WordDocument";
+
+/// `wIdent`, the first two bytes of a Word File Information Block.
+const WORD_FIB_IDENT: u16 = 0xA5EC;
+
+/// `fEncrypted` in the flags at bytes 10 and 11 of the File Information
+/// Block: the file is protected with a password.
+const WORD_FIB_ENCRYPTED: u16 = 0x0100;
 
 const CONTENT_TYPES_PART: &str = "[Content_Types].xml";
 
@@ -32,12 +43,69 @@ const WORD_MAIN_CONTENT_TYPES: [&str; 4] = [
 pub enum Upload {
     /// A Word document, read into its parts.
     Word(Vec<DocumentBomPart>),
+    /// A legacy Word file (`.doc`) under a `.docx` name, which the `.doc`
+    /// upgrade's conversion turns into a Word document.
+    LegacyWord,
     /// A file without Word parts that the PDF conversion may still read,
-    /// since it opens files by their content: a legacy Office file, or a PDF,
-    /// RTF, HTML or text file under a `.docx` name.
+    /// since it opens files by their content: a legacy Excel or PowerPoint
+    /// file, or a PDF, RTF, HTML or text file under a `.docx` name.
     WithoutParts,
     /// A file neither the unzip nor the PDF conversion can read.
     Unreadable(DocumentContentFailure),
+}
+
+impl Upload {
+    /// What the upload turned out to be, for its span.
+    pub fn kind(&self) -> &'static str {
+        match self {
+            Self::Word(_) => "word",
+            Self::LegacyWord => "legacy_word",
+            Self::WithoutParts => "without_parts",
+            Self::Unreadable(_) => "unreadable",
+        }
+    }
+}
+
+/// What the unzip step does with a staged object.
+#[derive(Debug, PartialEq, Eq)]
+pub enum Route {
+    /// Save its Word parts and convert it to PDF.
+    Unzip(Vec<DocumentBomPart>),
+    /// Keep the original and ask for the `.doc` upgrade.
+    Upgrade,
+    /// Keep the original and convert it to PDF as it is.
+    KeepOriginal,
+    /// Keep the original and mark the document failed.
+    Fail(DocumentContentFailure),
+    /// The upgrade wrote something that isn't a Word document: mark the
+    /// document damaged. Its upload already kept the original.
+    UpgradeFailed,
+}
+
+impl Route {
+    /// The route's name, for its span.
+    pub fn name(&self) -> &'static str {
+        match self {
+            Self::Unzip(_) => "unzip",
+            Self::Upgrade => "upgrade",
+            Self::KeepOriginal => "keep_original",
+            Self::Fail(_) => "fail",
+            Self::UpgradeFailed => "upgrade_failed",
+        }
+    }
+}
+
+/// Decides what happens to a staged object. The `.doc` upgrade's own output
+/// is unzipped only when it is a Word document: anything else fails, so an
+/// upgrade can never ask for another upgrade of its own output.
+pub fn route(object: &StagedObject, upload: Upload) -> Route {
+    match (object, upload) {
+        (_, Upload::Word(parts)) => Route::Unzip(parts),
+        (StagedObject::Upgraded { .. }, _) => Route::UpgradeFailed,
+        (StagedObject::Upload, Upload::LegacyWord) => Route::Upgrade,
+        (StagedObject::Upload, Upload::WithoutParts) => Route::KeepOriginal,
+        (StagedObject::Upload, Upload::Unreadable(failure)) => Route::Fail(failure),
+    }
 }
 
 /// Reads an uploaded `.docx` by its first bytes and, for a zip, its declared
@@ -52,6 +120,7 @@ pub fn read_upload(bytes: &[u8]) -> Upload {
             {
                 Upload::Unreadable(DocumentContentFailure::PasswordProtected)
             }
+            Ok(mut file) if file.is_stream(WORD_DOCUMENT_STREAM) => read_legacy_word(&mut file),
             Ok(_) => Upload::WithoutParts,
             Err(_) => Upload::Unreadable(DocumentContentFailure::Damaged),
         };
@@ -63,6 +132,25 @@ pub fn read_upload(bytes: &[u8]) -> Upload {
         Ok(parts) if declares_word_main_part(&parts) => Upload::Word(parts),
         Ok(_) => Upload::WithoutParts,
         Err(_) => Upload::Unreadable(DocumentContentFailure::Damaged),
+    }
+}
+
+/// A legacy Word file is protected with a password when its File
+/// Information Block says so; such a file keeps no encryption streams.
+/// Anything else is left to the upgrade's conversion to read.
+fn read_legacy_word<F: Read + Seek>(file: &mut cfb::CompoundFile<F>) -> Upload {
+    let mut fib_base = [0; 12];
+    let encrypted = file
+        .open_stream(WORD_DOCUMENT_STREAM)
+        .and_then(|mut stream| stream.read_exact(&mut fib_base))
+        .is_ok_and(|()| {
+            u16::from_le_bytes([fib_base[0], fib_base[1]]) == WORD_FIB_IDENT
+                && u16::from_le_bytes([fib_base[10], fib_base[11]]) & WORD_FIB_ENCRYPTED != 0
+        });
+    if encrypted {
+        Upload::Unreadable(DocumentContentFailure::PasswordProtected)
+    } else {
+        Upload::LegacyWord
     }
 }
 

@@ -7,20 +7,40 @@ const WORD_FIXTURE: &str = "fixtures/documents/simple_test.docx";
 /// `simple_test.docx` encrypted with a password by msoffcrypto-tool.
 const PASSWORD_PROTECTED_FIXTURE: &str = "fixtures/documents/password_protected.docx";
 
+/// A Word 97 file (`.doc`), as convert_service's legacy fixtures have it.
+const LEGACY_WORD_FIXTURE: &str = "fixtures/documents/legacy_word.doc";
+
 fn word_fixture() -> Vec<u8> {
     std::fs::read(WORD_FIXTURE).expect("the Word fixture is readable")
 }
 
 fn compound_file(streams: &[&str]) -> Vec<u8> {
+    let streams: Vec<(&str, &[u8])> = streams
+        .iter()
+        .map(|stream| (*stream, b"stream content".as_slice()))
+        .collect();
+    compound_file_of_bytes(&streams)
+}
+
+fn compound_file_of_bytes(streams: &[(&str, &[u8])]) -> Vec<u8> {
     let mut file = cfb::CompoundFile::create(Cursor::new(Vec::new())).unwrap();
-    for stream in streams {
+    for (stream, content) in streams {
         file.create_stream(stream)
             .unwrap()
-            .write_all(b"stream content")
+            .write_all(content)
             .unwrap();
     }
     file.flush().unwrap();
     file.into_inner().into_inner()
+}
+
+/// A legacy Word file whose File Information Block starts with `flags` at
+/// bytes 10 and 11.
+fn legacy_word_file(flags: u16) -> Vec<u8> {
+    let mut fib = vec![0; 32];
+    fib[..2].copy_from_slice(&WORD_FIB_IDENT.to_le_bytes());
+    fib[10..12].copy_from_slice(&flags.to_le_bytes());
+    compound_file_of_bytes(&[("/WordDocument", &fib), ("/1Table", b"table")])
 }
 
 fn zip_archive(entries: &[(&str, &str)]) -> Vec<u8> {
@@ -50,7 +70,7 @@ fn content_types(main_part: &str, main_content_type: &str) -> String {
 fn failure(upload: Upload) -> Option<DocumentContentFailure> {
     match upload {
         Upload::Unreadable(failure) => Some(failure),
-        Upload::Word(_) | Upload::WithoutParts => None,
+        Upload::Word(_) | Upload::LegacyWord | Upload::WithoutParts => None,
     }
 }
 
@@ -121,9 +141,41 @@ fn a_compound_file_with_the_encryption_streams_is_password_protected() {
 }
 
 #[test]
-fn a_legacy_word_file_under_a_docx_name_has_no_parts() {
-    let bytes = compound_file(&["/WordDocument", "/1Table"]);
-    assert!(matches!(read_upload(&bytes), Upload::WithoutParts));
+fn a_legacy_word_file_under_a_docx_name_is_upgraded() {
+    let bytes = std::fs::read(LEGACY_WORD_FIXTURE).expect("the legacy Word fixture is readable");
+    assert!(matches!(read_upload(&bytes), Upload::LegacyWord));
+    assert!(matches!(
+        read_upload(&legacy_word_file(0)),
+        Upload::LegacyWord
+    ));
+}
+
+#[test]
+fn a_legacy_word_file_the_upgrade_has_to_read_is_upgraded() {
+    for bytes in [
+        compound_file(&["/WordDocument", "/1Table"]),
+        compound_file_of_bytes(&[("/WordDocument", &[]), ("/1Table", b"table")]),
+    ] {
+        assert!(matches!(read_upload(&bytes), Upload::LegacyWord));
+    }
+}
+
+#[test]
+fn a_password_protected_legacy_word_file_is_unreadable() {
+    assert_eq!(
+        failure(read_upload(&legacy_word_file(WORD_FIB_ENCRYPTED))),
+        Some(DocumentContentFailure::PasswordProtected)
+    );
+}
+
+#[test]
+fn legacy_excel_and_powerpoint_files_under_a_docx_name_have_no_parts() {
+    for stream in ["/Workbook", "/PowerPoint Document"] {
+        assert!(matches!(
+            read_upload(&compound_file(&[stream])),
+            Upload::WithoutParts
+        ));
+    }
 }
 
 #[test]
@@ -194,5 +246,71 @@ fn other_files_under_a_docx_name_have_no_parts() {
         Vec::new(),
     ] {
         assert!(matches!(read_upload(&bytes), Upload::WithoutParts));
+    }
+}
+
+fn upgraded() -> StagedObject {
+    StagedObject::Upgraded {
+        upstream_trace_id: None,
+    }
+}
+
+#[test]
+fn an_upload_routes_by_what_it_is() {
+    let legacy_word =
+        std::fs::read(LEGACY_WORD_FIXTURE).expect("the legacy Word fixture is readable");
+    let password_protected =
+        std::fs::read(PASSWORD_PROTECTED_FIXTURE).expect("the encrypted fixture is readable");
+
+    assert!(matches!(
+        route(&StagedObject::Upload, read_upload(&word_fixture())),
+        Route::Unzip(_)
+    ));
+    assert_eq!(
+        route(&StagedObject::Upload, read_upload(&legacy_word)),
+        Route::Upgrade
+    );
+    assert_eq!(
+        route(
+            &StagedObject::Upload,
+            read_upload(&compound_file(&["/Workbook"]))
+        ),
+        Route::KeepOriginal
+    );
+    assert_eq!(
+        route(&StagedObject::Upload, read_upload(&password_protected)),
+        Route::Fail(DocumentContentFailure::PasswordProtected)
+    );
+}
+
+#[test]
+fn the_upgrade_output_that_is_a_word_document_is_unzipped() {
+    assert!(matches!(
+        route(&upgraded(), read_upload(&word_fixture())),
+        Route::Unzip(_)
+    ));
+}
+
+/// An upgrade that wrote anything but a Word document, even another legacy
+/// Word file, fails instead of asking for another upgrade.
+#[test]
+fn the_upgrade_output_that_is_not_a_word_document_fails_without_another_upgrade() {
+    let legacy_word =
+        std::fs::read(LEGACY_WORD_FIXTURE).expect("the legacy Word fixture is readable");
+    let mut truncated = word_fixture();
+    truncated.truncate(truncated.len() / 2);
+    for bytes in [
+        legacy_word,
+        legacy_word_file(WORD_FIB_ENCRYPTED),
+        compound_file(&["/Workbook"]),
+        truncated,
+        zip_archive(&[("notes.txt", "hello")]),
+        b"%PDF-1.7".to_vec(),
+        Vec::new(),
+    ] {
+        assert_eq!(
+            route(&upgraded(), read_upload(&bytes)),
+            Route::UpgradeFailed
+        );
     }
 }

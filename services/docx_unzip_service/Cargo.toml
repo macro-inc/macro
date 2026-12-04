@@ -28,6 +28,7 @@ macro_sha_count_client = { path = "../../crates/macro_sha_count_client" }
 macro_uuid = { path = "../../crates/macro_uuid" }
 model = { path = "../../crates/model" }
 model_owner = { path = "../../crates/model_owner" }
+opentelemetry = { workspace = true, features = ["trace"] }
 s3_key = { path = "../../crates/s3_key" }
 redis = { workspace = true, features = [
   "aio",
@@ -40,6 +41,7 @@ sqlx = { workspace = true }
 sqs_client = { path = "../../crates/sqs_client" }
 tokio = { workspace = true }
 tracing = { workspace = true }
+tracing-opentelemetry = { workspace = true }
 urlencoding = { workspace = true }
 zip = { workspace = true }
 workspace-hack = { version = "0.1", path = "../../crates/workspace-hack" }
