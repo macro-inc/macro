@@ -96,7 +96,8 @@ export const PROTECTED: RegExp[] = [
  * Changes an agent's fix may never make: test files and their setup, skips,
  * removed assertions. A file with tests in it is off limits too
  * (`TEST_CODE`): a changed expected value weakens a test without touching
- * its assertion.
+ * its assertion. The report job checks the same patterns as ERE
+ * (`main_guard_report.sh`); change both.
  */
 export const TEST_FILE =
   /((^|\/)([^/]*[._-])?(tests?|testing|specs?|fixtures?|setup|mocks?)([._-][^/]*)?$|(^|\/)(tests?|testing|test[_-]?(utils?|helpers?|support)|testutils?|__tests__|fixtures?|snapshots?|__snapshots__|__mocks__)\/|(^|\/)(vitest|playwright|jest)\.[\w.]*config\.[cm]?[jt]s$|(^|\/)\.config\/nextest\.toml$)/i;

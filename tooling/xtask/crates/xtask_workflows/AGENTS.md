@@ -44,9 +44,6 @@ derived from them (`checks.lock`, `.github/actionlint.yaml`, the typed bindings 
   `cloud_storage_tests.rs` reuse the jobs of the PR checks `web_app_check_main.rs` and
   `code_check_cloud_storage.rs` over the changes since `main` last passed
   (`scripts/main_tests_base.sh`).
-- `main_guard.rs` runs when `Main Tests` turns red ([CI guide](../../../../docs/development/ci.md#main-guard)).
-  Keep secrets and remote caches out of the jobs that run tests; `PROTECTED`, `TEST_FILE`
-  and `TEST_CODE` in `scripts/main_guard.ts` have ERE twins in `main_guard_report.sh`.
 - `teammate_runtime_release.rs` publishes the catalog from `main`, embedding
   `scripts/agent_runtime_pack.sh` (shared with `xtask_local/teammate_runtime.rs` —
   keep free of CI-only state) and `agent_runtime_bundle.sh`.
