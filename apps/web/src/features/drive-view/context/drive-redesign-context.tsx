@@ -85,7 +85,7 @@ export type DriveRedesignContextValue = {
    * and the provenance reads it drives agree on which folders match.
    */
   today: Date;
-  /** Creates a live folder contents source for inline expansion & Miller columns. */
+  /** Creates a live folder contents source for inline folder expansion. */
   createFolderContents: (folderId: Accessor<string | null>) => DriveListSource;
   /** The selection of the active browser view; empty when it has none. */
   selectedEntities: Accessor<EntityData[]>;

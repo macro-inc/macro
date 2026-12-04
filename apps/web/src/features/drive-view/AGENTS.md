@@ -16,7 +16,7 @@ legacy workspace intact when the flag is off.
   between `views/redesign/drive-redesign-workspace.tsx` (desktop) and
   `views/mobile/drive-redesign-mobile.tsx` (touch).
 - `core/`: pure models for folder/file ordering, Browse vs All files filtering,
-  time buckets, extension-preserving rename ranges, Miller column paths, undo
+  time buckets, extension-preserving rename ranges, breadcrumb collapsing, undo
   entries, Trash hierarchy summaries, filter presets and the folder
   eligibility rule the list and provenance reads share (`drive-filters.ts`),
   optimistic folder state (`drive-optimistic-folders.ts`), and Shared with me
@@ -52,7 +52,7 @@ legacy workspace intact when the flag is off.
 ## Scope
 
 - Owns: Drive browsing UI, folder hierarchy presentation, view modes
-  (List/Grid/Columns), inline rename/create, undoable moves/trash, Starred &
+  (List/Grid), inline rename/create, undoable moves/trash, Starred &
   Trash tabs.
 - Not here: GraphQL Soup list transport (`apps/web/src/lib/queries/soup/`),
   on-device GraphQL cache (`apps/web/src/lib/graphql-cache/`), Projects

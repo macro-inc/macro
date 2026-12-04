@@ -547,9 +547,8 @@ existing workspace intact when the flag is off.
   from **Shared folders** with drag-and-drop spring-loaded auto-expand and
   hover `+` subfolder creation.
 - **View modes & navigation**: Desktop switches between **List** (with inline
-  folder disclosure up to 3 levels deep and **Recent** time buckets), two-band
-  **Grid** (**Folders** + **Files** cards), and Finder-style **Miller Columns**
-  with a right-hand file preview column. Drop-target breadcrumbs collapse deep
+  folder disclosure up to 3 levels deep and **Recent** time buckets) and
+  two-band **Grid** (**Folders** + **Files** cards). Drop-target breadcrumbs collapse deep
   trails with an overflow menu and keep **Search** and **Filters** available
   inside folders, with a **Search all of Drive** escape hatch (it widens the
   search to **All files**, every owner's files) and dismissible active filter

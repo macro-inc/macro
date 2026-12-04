@@ -30,11 +30,7 @@ import {
 } from '../../components/redesign/redesign-breadcrumbs';
 import { useDriveView } from '../../context/drive-context';
 import { useDriveRedesign } from '../../context/drive-redesign-context';
-import {
-  type DriveRootBrowseMode,
-  effectiveDesktopViewMode,
-  supportsColumnsView,
-} from '../../core/drive-view-mode';
+import type { DriveRootBrowseMode } from '../../core/drive-view-mode';
 import { folderAncestors } from '../../core/folder-tree';
 import { DRIVE_SORT_OPTIONS, type DriveSort } from '../../core/types';
 import { DriveRedesignCreateMenu } from '../../drive-redesign-create-menu';
@@ -83,24 +79,7 @@ export function DriveRedesignHeader(props: {
     return loc.kind === 'tab' && loc.tab === 'recent';
   };
 
-  const showColumnsToggle = () =>
-    !isStarred() &&
-    !isRecent() &&
-    !isTrash() &&
-    supportsColumnsView({
-      location: location(),
-      rootMode: preferences.rootMode(),
-      isSearching: display.isSearching(),
-      hasFilters: display.hasFilters(),
-    });
-
-  const activeViewMode = () =>
-    effectiveDesktopViewMode(preferences.viewMode(), {
-      location: location(),
-      rootMode: preferences.rootMode(),
-      isSearching: display.isSearching(),
-      hasFilters: display.hasFilters(),
-    });
+  const activeViewMode = () => preferences.viewMode();
 
   const activeFolderId = () => state.projectId();
 
@@ -356,17 +335,6 @@ export function DriveRedesignHeader(props: {
             >
               <SquaresFourIcon class="size-4" aria-hidden="true" />
             </ButtonGroup.Button>
-            <Show when={showColumnsToggle()}>
-              <ButtonGroup.Button
-                size="icon-md"
-                aria-label={t('drive.viewColumns')}
-                tooltip={t('drive.viewColumns')}
-                aria-pressed={activeViewMode() === 'columns'}
-                onClick={() => preferences.setViewMode('columns')}
-              >
-                <ColumnsIcon class="size-4" aria-hidden="true" />
-              </ButtonGroup.Button>
-            </Show>
 
             <Show when={showSortMenu()}>
               <Dropdown placement="bottom-end">

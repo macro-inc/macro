@@ -11,7 +11,7 @@ test.beforeEach(async ({ page }) => {
   });
 });
 
-test('desktop My Drive unifies folders and files, supports inline expand, Grid, Columns, and long filename truncation', async ({
+test('desktop My Drive unifies folders and files, supports inline expand, Grid, and long filename truncation', async ({
   page,
 }) => {
   await page.setViewportSize({ width: 1440, height: 900 });
@@ -61,20 +61,8 @@ test('desktop My Drive unifies folders and files, supports inline expand, Grid, 
     page.locator('[data-drive-card-id="folder-product"]')
   ).toBeVisible();
 
-  // Switch to Finder Miller Columns and drill 3 levels deep.
-  await page.getByRole('button', { name: 'Columns' }).click();
-  await page.locator('[data-drive-column-item="folder-product"]').click();
-  await expect(
-    page.locator('[data-drive-column-item="folder-specs"]')
-  ).toBeVisible();
-  await page.locator('[data-drive-column-item="folder-specs"]').click();
-  await expect(
-    page.locator('[data-drive-column-item="folder-q3"]')
-  ).toBeVisible();
-  await page.locator('[data-drive-column-item="folder-q3"]').click();
-  await expect(
-    page.locator('[data-drive-column-item="doc-q3-spec"]')
-  ).toBeVisible();
+  // List and Grid are the only layouts.
+  await expect(page.getByRole('button', { name: 'Columns' })).toHaveCount(0);
 });
 
 test('desktop keyboard navigation, extension-preserving inline rename, trash, undo, and Trash restore', async ({

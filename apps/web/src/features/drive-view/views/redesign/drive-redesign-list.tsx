@@ -200,7 +200,7 @@ function InlineExpandedFolderChildren(props: {
                 class="flex h-9 items-center text-xs text-ink-subtle"
                 style={{ 'padding-left': `${indentPx() + 34}px` }}
               >
-                {t('drive.columnEmpty')}
+                {t('drive.folderEmpty')}
               </div>
             }
           >

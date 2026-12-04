@@ -84,7 +84,6 @@ import { createDriveUndoManager } from '../primitives/drive-undo';
 import { createDriveViewPreferences } from '../primitives/drive-view-preferences';
 import type { DriveTrashSource } from '../queries/drive-trash';
 import { DriveRedesignMobileWorkspace } from '../views/mobile/drive-redesign-mobile';
-import { DriveRedesignColumns } from '../views/redesign/drive-redesign-columns';
 import { DriveRedesignGrid } from '../views/redesign/drive-redesign-grid';
 import { DriveRedesignHeader } from '../views/redesign/drive-redesign-header';
 import { DriveRedesignList } from '../views/redesign/drive-redesign-list';
@@ -929,16 +928,10 @@ function DriveRedesignFixture() {
     const loc = state.value().location;
     return loc.kind === 'tab' && loc.tab === 'starred';
   };
-  const isRecent = () => {
-    const loc = state.value().location;
-    return loc.kind === 'tab' && loc.tab === 'recent';
-  };
   const startInlineFolder = () => {
-    const mode = preferences.viewMode();
     inlineEdit.startCreateFolder({
       parentId: state.projectId() ?? null,
-      surface:
-        mode === 'grid' ? 'grid' : mode === 'columns' ? 'columns' : 'list',
+      surface: preferences.viewMode(),
     });
   };
 
@@ -1207,14 +1200,6 @@ function DriveRedesignFixture() {
                                                   </Match>
                                                   <Match when={isStarred()}>
                                                     <DriveRedesignStarred />
-                                                  </Match>
-                                                  <Match
-                                                    when={
-                                                      preferences.viewMode() ===
-                                                        'columns' && !isRecent()
-                                                    }
-                                                  >
-                                                    <DriveRedesignColumns />
                                                   </Match>
                                                   <Match
                                                     when={
