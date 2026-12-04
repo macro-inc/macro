@@ -1,50 +1,18 @@
 # agent_egress
 
-## What it is
-
-Part of agent sessions: the security boundary for sandboxed coding agents.
-A sandbox holds only a short-lived session token; this crate resolves it to
-the right upstream credential (MCP app, custom server, GitHub installation
-token) per request and decides whether the request is allowed.
-
-## Start here
-
-- `src/lib.rs` doc comment: the request flow (token → grant → credential →
-  forward).
-- `src/domain/service.rs`: `EgressServiceImpl`; `src/domain/ports.rs`:
-  `SessionAuthority`, `McpCredentials`, `GithubTokens`, `Forwarder`.
-- `src/domain/service/actor.rs`: per-call requester/owner selection, approval
-  policy, `SessionMcpExchange`, and `traced_exchange` telemetry.
-- `src/domain/service/account.rs`: `AccountMcpExchange` (an account's own
-  apps, no session).
-- `src/outbound/budgeted_mcp.rs`: per-instance call budget lanes per account
-  and upstream (`tools/call` only).
-- `src/inbound/axum_router.rs`: the HTTP entry point the sandbox calls.
-
-## Scope
-
-- Not here: forwarding bytes; `src/outbound/forwarder.rs` stays a thin port
-  so the decision logic is testable without a socket.
-
-## Boundaries
-
-- Depends on: `agent_session`, `agent_runtime_protocol`, `connectors`.
-- Used by: `agent_harness_service`, `preview_gateway`.
-
-## Recipes
-
-- New upstream credential type: port in `src/domain/ports.rs` → adapter in
-  `src/outbound/` → dispatch in `src/domain/service.rs` →
-  `src/domain/approval.rs` if it needs owner approval.
-
-## Checks
-
-- `cargo test -p agent_egress` (`SQLX_OFFLINE` unset).
+The security boundary for sandboxed coding agents. A sandbox holds only a
+short-lived session token; this crate resolves it per request to the upstream
+credential (MCP app, custom server, GitHub installation token) and decides
+whether the request is allowed. The `src/lib.rs` doc comment maps the flow;
+`src/outbound/forwarder.rs` stays a thin port so decisions test without a
+socket.
 
 ## Gotchas
 
 - The sandbox never sees an upstream credential; every egress path goes
-  through a port here, never a bypass in the harness.
+  through a port here, never a bypass in the harness. A new credential type
+  is a port in `src/domain/ports.rs`, an adapter, dispatch in
+  `src/domain/service.rs`, and `src/domain/approval.rs` if the owner approves.
 - Connected apps and custom servers resolve only through
   `connectors::McpConnectionsService`; never read a connection store, flag or
   overlay table here.
@@ -69,6 +37,6 @@ token) per request and decides whether the request is allowed.
 - An event-stream `GET` answered 2xx without `text/event-stream` is returned
   as 405, or MCP clients reconnect in a loop.
 
-## Related
+## Checks
 
-- Rules: `.agents/rules/rust/security.md`, `.agents/rules/rust/architecture.md`
+- `cargo test -p agent_egress` (`SQLX_OFFLINE` unset).
