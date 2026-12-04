@@ -10,7 +10,7 @@ import {
 } from '../../calendar/types';
 import { consumeSuppressedCalendarDateSelection } from '../../calendar/utils/open-event-outside-press';
 import { macroLightTheme } from '../../theme/themes/macro-light';
-import { SelectedEventDetails } from '../components/SelectedEventDetails';
+import { SelectedCalendarEvent } from '../views/SelectedCalendarEvent';
 
 for (const [token, value] of Object.entries(macroLightTheme.colorTokens)) {
   document.documentElement.style.setProperty(`--color-${token}`, value);
@@ -185,11 +185,55 @@ const shownEvent = asViewer(params.has('series') ? seriesEvent() : sampleEvent);
 // and any other is listed as a new event.
 const showGrid = params.has('grid');
 
+// `?follow` lets the test move the event elsewhere, as another tab or device
+// does, in the two steps the calendar's selection can take without anyone
+// choosing the event again: `window.detailsFixture.moveElsewhere()` lands the
+// details on the occurrence that replaced it while its old chip is gone and
+// the new one not drawn yet, and `drawMovedChip()` moves them onto the new chip.
+const follow = params.has('follow');
+const movedEvent: CalendarEvent = {
+  ...shownEvent,
+  id: JSON.stringify([shownEvent.eventId, '2026-10-30T19:00:00Z']),
+  occurrenceKey: '2026-10-30T19:00:00Z',
+  start: '2026-10-30T19:00:00Z',
+  end: '2026-10-30T20:00:00Z',
+};
+
+// `?follow=created` opens an event this tab just created, under its local id,
+// and `window.detailsFixture.landServerCopy()` replaces it with the server's
+// copy, as a create's landing does.
+const followsCreate = params.get('follow') === 'created';
+const localCopy: CalendarEvent = {
+  ...shownEvent,
+  eventId: 'local-event-1',
+  id: JSON.stringify(['local-event-1', shownEvent.occurrenceKey]),
+};
+
+declare global {
+  interface Window {
+    detailsFixture: {
+      moveElsewhere: () => void;
+      drawMovedChip: () => void;
+      landServerCopy: () => void;
+    };
+  }
+}
+
 /** An event the viewer organizes, its chip placed `?top=` px down the page. */
 function Fixture() {
-  const [selected, setSelected] = createSignal(false);
+  const [selection, setSelection] = createSignal<number>();
+  let choices = 0;
+  const [moved, setMoved] = createSignal(false);
+  const [movedChipDrawn, setMovedChipDrawn] = createSignal(false);
+  const [serverCopy, setServerCopy] = createSignal(!followsCreate);
+  window.detailsFixture = {
+    moveElsewhere: () => setMoved(true),
+    drawMovedChip: () => setMovedChipDrawn(true),
+    landServerCopy: () => setServerCopy(true),
+  };
   const [boundary, setBoundary] = createSignal<HTMLDivElement>();
   const [anchor, setAnchor] = createSignal<HTMLButtonElement>();
+  const [movedAnchor, setMovedAnchor] = createSignal<HTMLButtonElement>();
   const [message, setMessage] = createSignal('');
   const onMessage = (event: Event) => {
     if (event instanceof CustomEvent && typeof event.detail === 'string')
@@ -242,28 +286,51 @@ function Fixture() {
           {message()}
         </p>
       </Show>
-      <div
-        class="absolute left-[30%] z-10 w-40"
-        style={{ top: `${Number(params.get('top') ?? 40)}px` }}
-      >
-        <Button
-          ref={setAnchor}
-          variant="secondary"
-          size="md"
-          fullWidth
-          onClick={() => setSelected(true)}
+      <Show when={!moved()}>
+        <div
+          class="absolute left-[30%] z-10 w-40"
+          style={{ top: `${Number(params.get('top') ?? 40)}px` }}
         >
-          Planning review
-        </Button>
-      </div>
+          <Button
+            ref={setAnchor}
+            variant="secondary"
+            size="md"
+            fullWidth
+            onClick={() => setSelection(++choices)}
+          >
+            Planning review
+          </Button>
+        </div>
+      </Show>
+      <Show when={follow}>
+        <div
+          class="absolute top-40 left-[45%] z-10 w-40"
+          classList={{ invisible: !movedChipDrawn() }}
+        >
+          <Button
+            ref={setMovedAnchor}
+            variant="secondary"
+            size="md"
+            fullWidth
+            onClick={() => setSelection(++choices)}
+          >
+            Planning review
+          </Button>
+        </div>
+      </Show>
       <Show when={boundary()}>
         {(element) => (
-          <SelectedEventDetails
+          <SelectedCalendarEvent
             boundary={element()}
-            anchor={anchor}
-            event={() => (selected() ? shownEvent : undefined)}
+            anchor={() => (movedChipDrawn() ? movedAnchor() : anchor())}
+            event={() => {
+              if (selection() === undefined) return undefined;
+              if (moved()) return movedEvent;
+              return serverCopy() ? shownEvent : localCopy;
+            }}
+            selection={selection}
             timeFormat={() => '12-hour'}
-            onClose={() => setSelected(false)}
+            onClose={() => setSelection(undefined)}
           />
         )}
       </Show>

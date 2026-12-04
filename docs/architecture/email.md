@@ -338,6 +338,14 @@ discarding queues the same attempt, and the two coalesce. Only the server's
 refusal withdraws a request: a cache read that gives up, or an enqueue the
 cache does not take, leaves it for the next start. Until then it keeps saves of
 that revision out.
+
+A discard from the composer or the Drafts list, through the queue or REST,
+publishes a `deleted` draft lifecycle change (`draft-lifecycle-events.ts`,
+every tab): an open composer on that draft rereads it, and closes once the
+server no longer has it, and For you drops the draft from the card that links
+it. A delete the queue holds behind an earlier write is also marked `queued`,
+so For you doesn't read the server for it. Scheduling and unscheduling publish
+a plain change, which only composers act on.
 The list's Discard draft queues the deletes of working copies on this device
 while it reads the thread for the server's other drafts. A discard on its way to the server is never
 shown as a failure. **Retry discard** follows a server rejection or a delete the
@@ -667,6 +675,19 @@ mutation queue until then. Both then name the target by the draft handle it was
 written under; the server resolves a reply target through the caller-scoped
 draft handle mapping, as it does the draft's own handle, and a sent message
 keeps its binding.
+A delivered send stays in the journal until its message is in the normalized
+cache: the fetch-only status reads write nothing there, and a cached thread
+page still lists the message as a draft under the same id. So before retiring
+a delivered send, `email-send-recovery.ts` reads its status once more through
+the cache client (`graphql/delivered-send.ts`) and waits up to 5 s for the
+answer to be persisted, then ends the request. One tab does this per send (a
+Web Lock on its id), each send on its own, so a slow read holds up neither
+other sends nor Undo restores. A page opened meanwhile shows the send from the
+journal, and the next page's recovery repeats the read if the page that saw the
+delivery closed first.
+When a status check finds a send delivered, `outbox-session.ts` publishes a
+`sent` draft lifecycle change for its draft, once, from the tab that saw it, so
+For you reads again; composers ignore it and follow their own send.
 Cancellation requested before any submission claim stays local; after a claim it
 requires authoritative server cancellation. The exception is a definitive inbox-access
 rejection of the first exclusive submission: the journal records local cancellation

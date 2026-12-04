@@ -1339,7 +1339,10 @@ async function createThroughQueue(
       // arrives before this call returns always clears it.
       onEnqueued: () => {
         pendingCreates.add(clientId);
-        onAccepted?.(mapCalendarEvent(event));
+        onAccepted?.(
+          mapCalendarEvent(event),
+          mapCalendarOccurrence(occurrence)
+        );
       },
       identityBindings: [
         {

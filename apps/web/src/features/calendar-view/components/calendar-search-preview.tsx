@@ -33,7 +33,7 @@ export function formatEventWhen(
   if (time.kind === 'allDay') {
     const date = parseLocalDate(time.startDate);
     return date
-      ? `${formatDateLabel(date)} · ${t('calendar.searchAllDay')}`
+      ? t('calendar.upcomingAllDay', { day: formatDateLabel(date) })
       : '';
   }
   const start = new Date(time.startsAt);

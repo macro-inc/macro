@@ -75,7 +75,10 @@ calendar account metadata and other conferencing providers keep their original U
 
 With the calendar cache, `Create event` and `Save` close the composer as soon as
 the write is saved locally and queued (as property saves do), before the provider
-answers; the event is already on the grid under a local id. The composer hands
+answers; the event is already on the grid under a local id. The create puts that
+copy on every week whose dates hold it as the queue takes the create, without
+waiting for the cache to read the week again (`calendar.create_event` records
+how many as `calendar.create.shown_viewports`). The composer hands
 the create the calendar it shows, so the create reads no calendar list first.
 Its details open while the reply is on its way and move to the server's copy
 the create's answer carries as soon as it arrives, before the grid's own reads
@@ -97,7 +100,8 @@ which occurrence replaced the moved one (a queued move), or another tab or
 device moved the event, details opened from the grid on a standalone event
 follow it to its new chip when the page has exactly one occurrence of it, and
 leave the event's notifications as they were; only a landing the answer names
-marks the event read. They close as the old occurrence leaves the grid for a
+marks the event read. Following any of these keeps the card or drawer the same
+element, so an open delete confirmation and the keyboard in it stay. They close as the old occurrence leaves the grid for a
 series (a whole series moved, or an event that became a series elsewhere), an
 event with more than one occurrence on the page, a teammate's card, and a move
 onto a hidden calendar or out of the dates shown. Details opened from a list
@@ -635,7 +639,8 @@ Outlook puts on every event of a read-only calendar are not meetings. The switch
 saves at once and restores itself with a toast when the save fails. Phones reach
 the same rows from the global mobile Settings sheet's **Calendar** page or from
 Calendar's drawer → **Settings** → **Availability** → **Busy calendars**. The latter
-is a full-page drill-in, not another drawer. Visibility and colors remain separate
+is a full-page drill-in, not another drawer, that lists each account's calendars
+under its address, as the drawer does. Visibility and colors remain separate
 controls in Calendar's navigation drawer.
 
 The **Sidebar** section's **Next meeting countdown** switch (on by default, saved in

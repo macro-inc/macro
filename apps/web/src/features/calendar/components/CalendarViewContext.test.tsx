@@ -168,6 +168,30 @@ describe('createCalendarEventSelection', () => {
     });
   });
 
+  it('keeps one key for a choice through whatever replaces its event and choosing it again, and a new one for another event', () => {
+    withSelection((selection) => {
+      const moved = { ...EVENT, id: 'ooo-moved' } as CalendarEvent;
+      selection.select(EVENT, document.createElement('a'));
+      const chosen = selection.key();
+      expect(chosen).toBeDefined();
+
+      selection.land(moved, document.createElement('a'), true);
+      selection.reanchor(moved, document.createElement('a'));
+      selection.refresh(moved);
+      expect(selection.key()).toBe(chosen);
+
+      selection.select(moved, document.createElement('a'));
+      expect(selection.key()).toBe(chosen);
+
+      selection.select(EVENT, document.createElement('a'));
+      expect(selection.key()).toBeDefined();
+      expect(selection.key()).not.toBe(chosen);
+
+      selection.close();
+      expect(selection.key()).toBeUndefined();
+    });
+  });
+
   it('moves a grid selection to the chip that replaced its own', () => {
     withSelection((selection) => {
       const chip = document.createElement('a');
@@ -757,6 +781,19 @@ describe('details opened on an event another tab or device moves', () => {
     expect(view().selectedEvent()).toBe(after);
     expect(view().selectedEventAnchor()).toBe(chip);
     expect(focused).toHaveBeenLastCalledWith('event-1', TO, true);
+  });
+
+  it('keep the choice they were opened for, so the details stay mounted through the follow', () => {
+    const { view } = renderContexts();
+    view().selectEvent(before, document.createElement('a'));
+    const chosen = view().selectedEventKey();
+
+    view().refreshSelectedEventFromPage(page(after), true);
+    view().reanchorSelectedEvent(after, document.createElement('a'));
+
+    expect(view().selectedEvent()).toBe(after);
+    expect(chosen).toBeDefined();
+    expect(view().selectedEventKey()).toBe(chosen);
   });
 
   it('leave the event’s notifications alone when its chip mounts after the follow', () => {

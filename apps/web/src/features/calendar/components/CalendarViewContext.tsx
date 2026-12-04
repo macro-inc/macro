@@ -82,10 +82,16 @@ export function createCalendarEventSelection(
   // The occurrence these details followed to after a move made elsewhere.
   // Its chip can mount after the landing, which is still nobody's choice.
   const [followedElsewhere, setFollowedElsewhere] = createSignal<string>();
+  // Names each choice of an event. Following what replaced it, or choosing
+  // the open occurrence again, keeps it, so the details stay mounted with
+  // whatever they have open.
+  const [key, setKey] = createSignal<number>();
+  let choices = 0;
 
   const close = (notify = true) => {
     const hadSelection = event() !== undefined || anchor() !== undefined;
     batch(() => {
+      setKey(undefined);
       setEvent(undefined);
       setAnchor(undefined);
       setFollowing(undefined);
@@ -93,16 +99,16 @@ export function createCalendarEventSelection(
     });
     if (notify && hadSelection) onFocusedEventIdChange?.(undefined);
   };
-  const show = (
+  const place = (
     nextEvent: CalendarEvent,
     nextAnchor: HTMLElement,
-    nextOrigin: 'grid' | 'agenda' = 'grid'
+    nextOrigin: 'grid' | 'agenda'
   ) => {
-    batch(() => {
-      setEvent(() => nextEvent);
-      setAnchor(nextAnchor);
-      setOrigin(nextOrigin);
-    });
+    setEvent(() => nextEvent);
+    setAnchor(nextAnchor);
+    setOrigin(nextOrigin);
+  };
+  const announce = (nextEvent: CalendarEvent) =>
     // Opaque team projections have no direct-event navigation capability,
     // and a local id the server never issued names no event to navigate to;
     // a created event is reported once it lands.
@@ -111,13 +117,23 @@ export function createCalendarEventSelection(
         ? undefined
         : serverEventId(nextEvent.eventId)
     );
+  const show = (
+    nextEvent: CalendarEvent,
+    nextAnchor: HTMLElement,
+    nextOrigin: 'grid' | 'agenda' = 'grid'
+  ) => {
+    batch(() => place(nextEvent, nextAnchor, nextOrigin));
+    announce(nextEvent);
   };
-  const select: typeof show = (...args) => {
+  const select: typeof show = (nextEvent, nextAnchor, nextOrigin = 'grid') => {
     batch(() => {
       setFollowing(undefined);
       setFollowedElsewhere(undefined);
+      if (key() === undefined || event()?.id !== nextEvent.id)
+        setKey(++choices);
+      place(nextEvent, nextAnchor, nextOrigin);
     });
-    show(...args);
+    announce(nextEvent);
   };
   const refresh = (nextEvent: CalendarEvent) => {
     if (event()?.id === nextEvent.id) setEvent(nextEvent);
@@ -183,6 +199,7 @@ export function createCalendarEventSelection(
     event,
     follow,
     following,
+    key,
     land,
     origin,
     reanchor,
@@ -573,6 +590,7 @@ export const [CalendarViewContextProvider, useCalendarView] =
         setSourceVisibility,
         setSourcesVisibility,
         selectedEvent: selection.event,
+        selectedEventKey: selection.key,
         invalidatedOccurrence,
         selectedEventAnchor: selection.anchor,
         setPeriodView: (periodView: CalendarPeriodView) => {

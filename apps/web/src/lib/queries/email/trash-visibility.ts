@@ -353,13 +353,14 @@ export function holdEmailRestore(
   };
 
   // Its Trash's deletion can reach the cache after the restore's own write.
-  const stopDeferring = deferEmailThreadDeletions((threadId, recheck) => {
-    if (queryAccountSession() !== session) return false;
-    if (!restoreHolds.get(uuid)?.keys.includes(threadKey(threadId)))
-      return false;
-    if (answered) recheck();
-    else rechecks.push(recheck);
-    return true;
+  const stopDeferring = deferEmailThreadDeletions({
+    holds: (threadId) =>
+      queryAccountSession() === session &&
+      restoreHolds.get(uuid)?.keys.includes(threadKey(threadId)) === true,
+    defer: (recheck) => {
+      if (answered) recheck();
+      else rechecks.push(recheck);
+    },
   });
   const unsubscribeSettlement = host?.onMutationSettled((settlement) =>
     write.own(settlement, ({ status }) => {

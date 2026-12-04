@@ -115,6 +115,12 @@ At narrow touch widths, selecting a file opens its standalone view. Router middl
 preserves explicit Drive detail routes so folding an open preview can keep its
 editor mounted.
 
+On touch, a PDF's toolbar row (page number, markup tools, tabs toggle) starts
+below the floating header, so its tools take taps wherever Drive's PDF view
+opens (Drive, Home, a CRM item, a Word file's PDF preview): `PdfDetailFrame`
+pads by `--mobile-content-inset-top` and zeroes it for the viewer, which would
+pad again. Checked by Drive's browser suite (`pdf-detail-frame`).
+
 On touch devices (phones and tablets), the Drive header holds only **Show
 sidebar** and the filter-drawer button, like Tasks; tabs and folders are picked
 from the sidebar sheet. Opening Files from the mobile dock starts on **Recent**;
@@ -476,9 +482,10 @@ not as a card in a document) puts the same name and
 menu in the split's title, read from the document's metadata and access
 queries, since the block's own header is not rendered. In Drive's and Home's desktop
 file views the header names the file beside either panel, and beside a file
-that failed to load. A touch view that shows the file beside its list (Drive
-on a tablet) puts the file's icon and name in its header there, without the
-menu its access decides.
+of any type that failed to load, with the same menu (Rename, Move to folder,
+Delete; `UnavailableFileMenu`) read the same way. A touch view that shows the
+file beside its list (Drive on a tablet) puts the file's icon, name and that
+menu, with Share, in its header there.
 
 A PDF whose bytes pdf.js can't read (a damaged file, or another format named
 `.pdf`) shows **This PDF couldn’t be displayed.** with **Try again** and

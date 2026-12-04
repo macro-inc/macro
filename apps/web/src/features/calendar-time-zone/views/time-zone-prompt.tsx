@@ -50,7 +50,7 @@ export function CalendarTimeZonePrompt() {
       title: t('calendarPrompt.timeZoneTitle'),
       icon: GlobeIcon,
       color: 'var(--color-accent)',
-      dismissLabel: t('common.notNow'),
+      dismissLabel: t('calendarPrompt.notNow'),
       // The toast lives as long as the device stays in this zone, so it
       // reads the person's zone as it is now, not as it was when it opened.
       content(): string {

@@ -294,6 +294,12 @@ open the file, and Down after clicking a tab moves into the list so Enter opens
 the file it lands on:
 `bunx playwright test --config src/features/drive-view/browser-test/playwright.config.ts`.
 
+A file that can't be shown keeps its file menu (the real Drive and Home
+breadcrumbs, the touch header beside a list, and the load gate's failed panel,
+with every request failing): Rename, Move to folder and Delete for a PDF and
+an image, and Share on touch. It is in the same Drive suite:
+`bunx playwright test --config src/features/drive-view/browser-test/playwright.config.ts unavailable-file-menu`.
+
 The keyboard around a tutorial entry (the real row, sidebar items and video
 dialog, with the support link stubbed out) has a backend-free regression:
 closing the video by Escape or its X returns the keyboard to the tutorial that
@@ -351,8 +357,10 @@ extraction leaving **Search for** with the typed words and searching them; the
 fixture's `extract-fail` stands in for the failure), and a draft closed with
 Escape coming back selected, an edited **Search for** included, until a result
 uses it (a replacing edit, paste or input method composition starting it over,
-and closing during that composition keeping none of the replaced text),
-are in the same suite's `command-drafts.browser.e2e.ts`; its input method tests
+and closing during that composition keeping none of the replaced text), and
+without the format menu until the person changes that selection or selects all
+(`SELECTION_FROM_CODE_COMMAND` in `popupPlugin.ts`), are in the same suite's
+`command-drafts.browser.e2e.ts`; its input method tests
 set a Firefox user agent so Lexical composes the way Firefox and Safari do.
 `composer.browser.e2e.ts` drives a real Chromium composition over CDP
 (`Input.imeSetComposition`) to check that committing it asks for no extra
@@ -838,7 +846,12 @@ creates an event, a New York weekly series mapped as the grid maps it
 (`?series`, its occurrence without a zone, as the server sends it) naming
 the reader's weekday in UTC and New York, with its Original time only where
 the clocks differ (never for `?series=utc`, kept in UTC as Outlook keeps some
-imported meetings), and the phone hour gutter (`axis.html`, the real
+imported meetings), the card and the drawer (the real `SelectedCalendarEvent`)
+staying the same element, with their delete confirmation open and the keyboard
+in it, when a move made elsewhere replaces the event (`?follow`), and that
+confirmation deleting the server's copy a created event's details landed on
+(`?follow=created`), and the
+phone hour gutter (`axis.html`, the real
 `MobileCalendarGridAxis` beside a Day, 3-day or Week grid at a fixed clock)
 hiding an hour label the current time would overlap:
 `just test-calendar-details-browser`. CI runs
@@ -851,7 +864,20 @@ in every narrower pane, an open Search that hides the controls it covers, and
 Escape from Search leaving the keyboard on the Search icon through the measure
 that follows, with Tab and Shift+Tab going on from it (from the field where
 Search is one), and every letter typed into an open Search staying.
-It mounts the real Search, its queries stubbed (`header/stubs`). The measure
+The same server reads the calendar in German and Japanese: the header (Today,
+every view's arrows, the view switch, New, Search and its filter menu;
+`language.browser.e2e.ts`), the phone header and its month sheet under touch
+emulation (`phone-language.browser.e2e.ts`), the desktop sidebar
+(`sidebar.html`: its title, sections, Watch tutorial, the Settings menu and
+an upcoming event's start; `sidebar-language.browser.e2e.ts`), and the
+time-zone and notifications prompts and the turn-off confirmation, which
+Settings shows in English (`prompts.html`, which waits for the interface
+language as the app's first render does; `prompts-language.browser.e2e.ts`).
+Each first checks the language has every message it reads: a missing one
+reads in English, which the check would then expect.
+It mounts the real Search, its queries stubbed (`header/stubs`), signed out
+(`user-context.ts`), every PostHog flag off (`posthog.tsx`), and a time-zone
+setting in New York (`calendar-time-zone.ts`). The measure
 starts again from nothing collapsed, so Search passes through its inline face:
 keep both faces mounted (a remounted icon drops the focus), and select the
 field's text only when Search opens from closed. The details fixture
@@ -934,6 +960,13 @@ loads; a saved page with no active link says No booking links and opens link
 creation; and the first link is made once a calendar can take bookings:
 `bunx playwright test --config src/features/calendar/browser-test/playwright.config.ts booking-links.browser.e2e.ts`.
 
+The phone Settings page's Busy calendars list (the real `MobileBusyCalendars`
+over the availability query) has a backend-free phone regression: each
+account's calendars sit under its address, so a calendar of the same name on
+two accounts is told apart, and a tap saves only that account's calendar.
+`BUSY_CALENDARS_SCREENSHOT_DIR` saves its screenshot:
+`bunx playwright test --config src/features/calendar/browser-test/playwright.config.ts busy-calendars.browser.e2e.ts`.
+
 A busy day of the month says how many more meetings it holds in the interface
 language (English, German, Japanese, Polish), with its tooltip and the list's
 close button, opened by mouse and keyboard, and a month drawn before the
@@ -966,10 +999,14 @@ calendar's in `calendar-invitation.test.tsx`) until it is translated. The phone
 calendar menu speaks it too (`phone-menu.browser.e2e.ts`, the real
 `MobileCalendarSidebar`; the fixture leaves out its Tasks list and Copy
 availability): its title, views, section headings and controls, a calendar's
-options page and color picker, and the Configure sheet's buttons and empty
-search. The Tasks list's rows and its empty and failed states are checked in
-`tasks-list.browser.e2e.ts`. Where the menu shares a message with a surface not
-translated yet (the header's view names, the desktop Booking links), it reads its own `calendar.menu*` key; Settings → Calendar keeps
+options page and color picker, and the Configure sheet's buttons, a long
+German title wrapping between Cancel and Done (`PickerSheet`'s header), and
+its empty search. The Tasks list's rows and its empty and failed states are checked in
+`tasks-list.browser.e2e.ts`. The menu reads its own `calendar.menu*` keys,
+from before the header and the desktop Booking links were translated. Show
+sidebar and the sheet it
+opens are in the view shell suite's `touch-sidebar-language.browser.e2e.ts`.
+Settings → Calendar keeps
 the color picker in English (`CalendarColorPicker`'s `english`), which
 `colors.browser.e2e.ts` checks in German. The banners above the grid and in
 Agenda speak it too (`setup.browser.e2e.ts`, the real `SetupBanner`,
@@ -1680,7 +1717,11 @@ stays cut off.
   it is written: in a busy cache the Trash's own late writes can land in
   between. A failed read drops the deletion. Holds live in the
   tab that sent the write, like Trash holds: another open tab's socket still
-  applies the deletion.
+  applies the deletion. Cached search results skip a held thread's deletion
+  that passed the exchange before its restore began, which a slow cache can
+  hand on after Undo put the thread back, and one the exchange confirmed before
+  a later restore of it began (`emailDeletionPredatesRestore`, from
+  `dropDeletedSearchResults`).
 
 Agent split headers show live viewers through `BlockLiveIndicators` with the
 resolved session ID; keep the existing `AgentSessionProvider` subscription to
@@ -1755,8 +1796,9 @@ resolved session ID; keep the existing `AgentSessionProvider` subscription to
   `src/features/crm/README.md` and `docs/agent-guide/crm.md` at the repo root.
   Keep Files scoped to the contact when it has no email; emit one
   email-attachment participant literal per address the contact holds.
-  Put Archive in the details panel for visible CRM records; put the Archived chip and
-  separate compact secondary Restore button in the identity heading for archived records.
+  Put Archive in the details panel for visible CRM records and Restore there for archived
+  ones; also put the Archived chip and a separate compact secondary Restore button in the
+  identity heading for archived records.
   Match record metadata to the 24px property-control scale while reserving separate
   44px touch targets; see the CRM README for the visible-face and hit-area contract.
   Keep explanations on the chip and retain company-only Email sharing controls.
