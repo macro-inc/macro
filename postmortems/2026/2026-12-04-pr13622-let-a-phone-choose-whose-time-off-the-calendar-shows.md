@@ -28,7 +28,7 @@ The calendar redesign (#11964) switched touch devices from the desktop sidebar t
 
 ## Fix
 
-The phone menu's Team section gets Configure with the number of teammates chosen, and it opens the same picker sheet. Both sidebars build the picker's choice with `useTeamOooMemberChoice`. The unreachable desktop branch is removed.
+The phone menu's Team section gets Configure with the number of teammates chosen, and it opens the same picker sheet. Its tap keeps the menu open, as the menu's other rows do: a sidebar row's click closes the phone menu otherwise, and the sheet with it. Both sidebars build the picker's choice with `useTeamOooMemberChoice`. The unreachable desktop branch is removed.
 
 ## How it was found
 
@@ -36,7 +36,7 @@ The dev walk of the picker's Select all and Reset (#13568) on a phone found no w
 
 ## Prevention
 
-The picker's browser fixture opened the phone sheet from its own stand-in button, so its phone test passed while no phone could reach the sheet. The fixture now mounts the real phone calendar menu on touch. Its phone tests open the sheet from the menu's Configure row and fail without it.
+The picker's browser fixture opened the phone sheet from its own stand-in button, so its phone test passed while no phone could reach the sheet. The fixture now mounts the real phone calendar menu on touch, and its stand-in sidebar row closes that menu after a click the row doesn't keep, as the app's shell does. Its phone tests open the sheet from the menu's Configure row and fail without it, or when the row lets the menu close.
 
 ## Prior art
 
