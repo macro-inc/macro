@@ -54,6 +54,9 @@ composer alone.
   never polls.
 - **Solid keying:** Key rows by suggestion ID (`<Key>`), never by rebuilt
   objects, and keep menu items keyed by `<Index>` so refreshes preserve focus.
+- **Drafted by Macro split focus:** When another split already shows For you
+  (`paneShowing`), open without `preferNewSplit` and call `focusShownPane` so
+  the existing split receives keyboard focus instead of updating in the background.
 
 ## Checks
 
