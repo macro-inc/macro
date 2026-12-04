@@ -8,6 +8,7 @@ import { subscribeToVisibleCacheChanges } from '@queries/subscribe-to-visible-ca
 import type { CalendarOccurrenceItem } from '@service-storage/generated/schemas/calendarOccurrenceItem';
 import type { CalendarOccurrenceResponse } from '@service-storage/generated/schemas/calendarOccurrenceResponse';
 import { CalendarSyncStatus } from '@service-storage/generated/schemas/calendarSyncStatus';
+import type { EventTime } from '@service-storage/generated/schemas/eventTime';
 import { CalendarOccurrencesDocument } from '@service-storage/graphql/generated/graphql';
 import {
   hashKey,
@@ -21,6 +22,7 @@ import {
 } from '@tanstack/solid-query';
 import { type Result, ResultAsync } from 'neverthrow';
 import { type Accessor, createEffect, on, onCleanup, untrack } from 'solid-js';
+import { match } from 'ts-pattern';
 import { queryAccountSession } from '../auth/account-scope';
 import { cacheReadSummary, withinReadDeadline } from '../cache-read';
 import {
@@ -612,26 +614,85 @@ export function holdOccurrencePatch(
   };
 }
 
+/** A created event as a viewport can show it while its create is out. */
+type ShownCreate = {
+  /** Its local id, and the server's once the create lands. */
+  ids: () => readonly string[];
+  /** Whether the create is still out or has landed; false once it is refused. */
+  live: () => boolean;
+};
+
 /**
  * Keeps a new event on each viewport that shows it while its create is out.
  * The server has no copy of it until the create commits, and a viewport read
  * can still be answered by the server meanwhile (a cache busy past the read
  * deadline races it), or by one that began before the commit and lands after
- * it. `eventIds` names the event as a viewport can show it: its local id, and
- * the server's once the create lands.
+ * it. The server's copy can reach a viewport before its id is known, so a
+ * copy that arrives at the time the viewport shows the local one stands for
+ * it. `drop`, for a create that failed, also takes the local copy off.
  */
 export function holdShownEvent(
-  eventIds: () => readonly string[],
+  client: QueryClient,
+  create: ShownCreate,
   session = queryAccountSession()
 ) {
-  return holdOccurrencePatch((items, shown) => {
-    const ids = eventIds();
-    const isEvent = (item: CalendarOccurrenceItem) =>
-      ids.includes(item.event.id);
-    if (items.some(isEvent)) return items;
-    const kept = shown.filter(isEvent);
-    return kept.length > 0 ? [...items, ...kept] : items;
+  const arrived = new Set<string>();
+  const held = holdOccurrencePatch((items, shown) => {
+    if (!create.live()) return items;
+    const ids = new Set([...create.ids(), ...arrived]);
+    const isCreated = (item: CalendarOccurrenceItem) => ids.has(item.event.id);
+    if (items.some(isCreated)) return items;
+    const kept = shown.filter(isCreated);
+    if (kept.length === 0) return items;
+    const before = new Set(shown.map(occurrenceIdentity));
+    const serverCopy = items.find(
+      (item) =>
+        !before.has(occurrenceIdentity(item)) &&
+        kept.some((local) =>
+          sameEventTime(local.occurrence.time, item.occurrence.time)
+        )
+    );
+    if (!serverCopy) return [...items, ...kept];
+    arrived.add(serverCopy.event.id);
+    return items;
   }, session);
+  return {
+    release: held.release,
+    drop: () => {
+      held.drop();
+      removeShownEvent(client, create.ids());
+    },
+  };
+}
+
+function sameEventTime(a: EventTime, b: EventTime) {
+  return match([a, b])
+    .with(
+      [{ kind: 'timed' }, { kind: 'timed' }],
+      ([x, y]) =>
+        Date.parse(x.startsAt) === Date.parse(y.startsAt) &&
+        Date.parse(x.endsAt) === Date.parse(y.endsAt)
+    )
+    .with(
+      [{ kind: 'allDay' }, { kind: 'allDay' }],
+      ([x, y]) => x.startDate === y.startDate && x.endDate === y.endDate
+    )
+    .otherwise(() => false);
+}
+
+function removeShownEvent(client: QueryClient, eventIds: readonly string[]) {
+  const isEvent = (item: CalendarOccurrenceItem) =>
+    eventIds.includes(item.event.id);
+  for (const query of client
+    .getQueryCache()
+    .findAll({ queryKey: calendarKeys.occurrences._def })) {
+    const data = client.getQueryData<CalendarOccurrencesData>(query.queryKey);
+    if (!data?.items.some(isEvent)) continue;
+    client.setQueryData(query.queryKey, {
+      ...data,
+      items: data.items.filter((item) => !isEvent(item)),
+    });
+  }
 }
 
 /**

@@ -731,7 +731,8 @@ describe('calendar week while a new event’s create is out', () => {
     await query.refetch();
   }
 
-  it('keeps the new event on the week when the server answers before the create lands', async () => {
+  /** A week the cache shows with the new event's local copy. */
+  async function weekWithNewEvent() {
     const cache = fakeCalendarCache([existing, created]);
     cacheHost = cache.host;
     setActiveCalendarSyncController(cache.controller);
@@ -740,7 +741,29 @@ describe('calendar week while a new event’s create is out', () => {
     await vi.waitFor(() =>
       expect(eventIds(query.data)).toEqual(['event-1', 'event-2'])
     );
-    const shown = holdShownEvent(() => ['event-2']);
+    return { cache, query };
+  }
+
+  const landed = graphqlOccurrence({
+    ...created,
+    id: 'event-3:2026-10-07T09:00:00+00:00',
+    eventId: 'event-3',
+    // The server writes the same time with another offset spelling.
+    time: {
+      __typename: 'GraphqlTimedEventTime',
+      startsAt: '2026-10-07T09:00:00Z',
+      endsAt: '2026-10-07T09:30:00Z',
+      timeZone: null,
+    },
+    event: graphqlEvent({ id: 'event-3', title: '[dev-verify] created' }),
+  });
+
+  it('keeps the new event on the week when the server answers before the create lands', async () => {
+    const { cache, query } = await weekWithNewEvent();
+    const shown = holdShownEvent(client, {
+      ids: () => ['event-2'],
+      live: () => true,
+    });
 
     await readFromServer(cache, query, [existing]);
     expect(mocks.directPage).toHaveBeenCalledOnce();
@@ -748,30 +771,42 @@ describe('calendar week while a new event’s create is out', () => {
 
     // The server refused the create.
     shown.drop();
+    await vi.waitFor(() => expect(eventIds(query.data)).toEqual(['event-1']));
+    expect(mocks.directPage).toHaveBeenCalledOnce();
     await readFromServer(cache, query, [existing]);
     expect(eventIds(query.data)).toEqual(['event-1']);
     cache.controller.dispose();
   });
 
-  it('shows the event once under the id the server gave it', async () => {
-    const cache = fakeCalendarCache([existing, created]);
-    cacheHost = cache.host;
-    setActiveCalendarSyncController(cache.controller);
-    await cache.controller.runDelta();
-    const query = renderWeek();
-    await vi.waitFor(() =>
-      expect(eventIds(query.data)).toEqual(['event-1', 'event-2'])
-    );
-    const shown = holdShownEvent(() => ['event-2', 'event-3']);
-    const landed = graphqlOccurrence({
-      ...created,
-      id: 'event-3:2026-10-07T09:00:00+00:00',
-      eventId: 'event-3',
-      event: graphqlEvent({ id: 'event-3', title: '[dev-verify] created' }),
+  it('shows the event once when the server’s copy arrives before its id is known', async () => {
+    const { cache, query } = await weekWithNewEvent();
+    const shown = holdShownEvent(client, {
+      ids: () => ['event-2'],
+      live: () => true,
     });
 
     await readFromServer(cache, query, [existing, landed]);
     expect(eventIds(query.data)).toEqual(['event-1', 'event-3']);
+
+    // A read that began before the commit lands after it.
+    await readFromServer(cache, query, [existing]);
+    expect(eventIds(query.data)).toEqual(['event-1', 'event-3']);
+    shown.release();
+    cache.controller.dispose();
+  });
+
+  it('keeps nothing once the create is refused where it was not heard', async () => {
+    const { cache, query } = await weekWithNewEvent();
+    let live = true;
+    const shown = holdShownEvent(client, {
+      ids: () => ['event-2'],
+      live: () => live,
+    });
+
+    // Another cache host took over and the server refused the create there.
+    live = false;
+    await readFromServer(cache, query, [existing]);
+    expect(eventIds(query.data)).toEqual(['event-1']);
     shown.release();
     cache.controller.dispose();
   });

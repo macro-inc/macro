@@ -1061,9 +1061,14 @@ async function createCalendarEvent(
           {
             ...args,
             onAccepted: (event) => {
-              shown = holdShownEvent(() => {
-                const landed = createdCalendarEventId(event.id);
-                return landed ? [event.id, landed] : [event.id];
+              shown = holdShownEvent(queryClient, {
+                ids: () => {
+                  const landed = createdCalendarEventId(event.id);
+                  return landed ? [event.id, landed] : [event.id];
+                },
+                live: () =>
+                  isCalendarEventCreating(event.id) ||
+                  createdCalendarEventId(event.id) !== undefined,
               });
               args.onAccepted?.(event);
             },
