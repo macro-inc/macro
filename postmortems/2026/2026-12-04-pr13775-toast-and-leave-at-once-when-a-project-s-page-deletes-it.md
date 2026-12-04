@@ -47,8 +47,13 @@ reads nothing for either, so its `Switch` showed the content skeleton and then
 The page's own delete (`commands.delete`) resolves when the server answers and
 starts the refresh without waiting for it, as a document's delete does, so the
 dialog toasts `Deleted` and the page leaves at once; cached Search drops the
-project then, and again once the refresh lands. List rows' `deleteMany` still
-waits for its refresh. The page also wraps its project source and its
+project then, and again once the refresh lands. Before it resolves, the
+delete drops the project's record from the GraphQL cache (`deleteRecords`),
+as the server's own cache deletion does when it reaches the tab: that arrives
+after the page has left, and until then the Projects list it leaves to served
+its cached page with the project still in it, for as long as its own read took
+(5 to 8 seconds throttled), where the slower leave had found the list unloaded.
+List rows' `deleteMany` still waits for its refresh. The page also wraps its project source and its
 delete in `createShownProjectDeleteHold`: from the confirm it keeps the project
 it shows, with no loading or error, until `leaveDeletedProject` settles, so the
 re-read never empties the page while it leaves. A refused delete lets go at
@@ -59,13 +64,18 @@ once, so the dialog shows its error over what the source reads.
 "Project unavailable" was seen once in three runs while verifying #13759 on
 dev; a later check of #13759 on dev saw it in five of six deletes, and
 deleting throwaway projects, throttled and not, showed the skeleton every time.
+The stale Projects list row was found on this PR's preview, deleting a project
+opened from its link with the network throttled; main's slower leave showed
+the list loading instead.
 
 ## Prevention
 
 `project-sources.test.ts` holds the refresh open and checks the page's delete
-answers before it lands, with the project dropped from Search, and that a
-refused delete rejects without a refresh; it fails while the delete waits for
-its refresh. `delete-shown-project.test.ts`
+answers before it lands, with the project dropped from Search, that the answer
+waits for the cache to drop the project's record, that a cache that cannot
+drop it still answers, and that a refused delete rejects without a refresh or
+a cache drop; it fails while the delete waits for its refresh or answers
+before the cache drop. `delete-shown-project.test.ts`
 puts the page's source through a pending re-read and a not-found answer and
 checks the hold still reads the project, and that a refused delete, another
 project, or a project the page has left holds nothing. The page's wiring has no
