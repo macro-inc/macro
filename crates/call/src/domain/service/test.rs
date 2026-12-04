@@ -1195,6 +1195,17 @@ fn reconcile_repo(joined: DateTime<Utc>) -> MockCallRepository {
     repo
 }
 
+/// Members left in the call after a departure: none, so there is no one
+/// whose absence from the room needs checking.
+fn expect_no_remaining_members(repo: &mut MockCallRepository, departures: usize) {
+    repo.expect_get_participants()
+        .times(departures)
+        .returning(|_| Box::pin(async { Ok(vec![]) }));
+    repo.expect_get_active_guests()
+        .times(departures)
+        .returning(|_| Box::pin(async { Ok(vec![]) }));
+}
+
 async fn reconcile(mut repo: MockCallRepository, rtc_client: MockRtcClient) {
     repo.expect_archive_call_if_program_only()
         .returning(|_, _| Box::pin(async { Ok(None) }));
@@ -1273,6 +1284,63 @@ async fn reconcile_gives_recent_joiners_time_to_connect() {
         .returning(|_| Box::pin(async { Ok(2) }));
 
     // The room is gone, but both people joined moments ago.
+    reconcile(repo, MockRtcClient::new()).await;
+}
+
+/// A young call whose one member joined `joined` ago.
+fn young_call_repo(joined: DateTime<Utc>) -> MockCallRepository {
+    let mut repo = MockCallRepository::new();
+    repo.expect_list_active_calls().times(1).returning(move || {
+        let call = Call {
+            id: RECONCILED_CALL_ID,
+            channel_id: None,
+            room_name: RECONCILED_ROOM.to_string(),
+            created_by: STARTED_EVENT_CREATOR.to_string(),
+            created_at: joined,
+            egress_id: None,
+        };
+        Box::pin(async move { Ok(vec![call]) })
+    });
+    repo.expect_get_participants()
+        .times(1)
+        .returning(move |call_id| {
+            let participant = CallParticipant {
+                call_id: *call_id,
+                user_id: user("requester@example.com").as_ref().to_string(),
+                joined_at: joined,
+            };
+            Box::pin(async move { Ok(vec![participant]) })
+        });
+    repo.expect_get_active_guests()
+        .times(1)
+        .returning(|_| Box::pin(async { Ok(vec![]) }));
+    repo
+}
+
+#[tokio::test]
+async fn reconcile_ends_a_young_call_whose_only_member_never_connected() {
+    let mut repo = young_call_repo(Utc::now() - chrono::TimeDelta::seconds(50));
+    repo.expect_remove_participant()
+        .withf(|call_id, _| *call_id == RECONCILED_CALL_ID)
+        .times(1)
+        .returning(|_, _| Box::pin(async { Ok(()) }));
+    repo.expect_get_participant_count()
+        .times(1)
+        .returning(|_| Box::pin(async { Ok(0) }));
+    repo.expect_archive_call_if_empty()
+        .withf(|call_id, _| *call_id == RECONCILED_CALL_ID)
+        .times(1)
+        .returning(|_, _| Box::pin(async { Ok(None) }));
+
+    // The room exists, but the member who started the call never joined it.
+    reconcile(repo, MockRtcClient::new().with_room(RECONCILED_ROOM, &[])).await;
+}
+
+#[tokio::test]
+async fn reconcile_waits_for_a_member_still_inside_the_connect_window() {
+    // Joined 10 s ago: still connecting, so the room is not even read.
+    let repo = young_call_repo(Utc::now() - chrono::TimeDelta::seconds(10));
+
     reconcile(repo, MockRtcClient::new()).await;
 }
 
@@ -1495,6 +1563,7 @@ async fn participant_left_publishes_last_participant_archived_event() {
             assert_eq!(*call_id, ARCHIVED_EVENT_CALL_ID);
             Box::pin(async { Ok(0) })
         });
+    expect_no_remaining_members(&mut repo, 1);
     repo.expect_archive_call_if_empty()
         .times(1)
         .return_once(move |call_id, _| {
@@ -1525,6 +1594,132 @@ async fn participant_left_publishes_last_participant_archived_event() {
         &[ARCHIVED_EVENT_CREATOR, ARCHIVED_EVENT_JOINER],
         false,
     );
+}
+
+/// The call's creator, recorded when they started it `joined` ago, who is
+/// still a member after another participant's departure.
+fn remaining_creator(joined: DateTime<Utc>) -> CallParticipant {
+    CallParticipant {
+        call_id: ARCHIVED_EVENT_CALL_ID,
+        user_id: user(ARCHIVED_EVENT_CREATOR).as_ref().to_string(),
+        joined_at: joined,
+    }
+}
+
+#[tokio::test]
+async fn participant_left_ends_the_call_when_the_remaining_member_never_connected() {
+    let active_call = active_call_for_archived_event(ARCHIVED_EVENT_CREATOR, None);
+    let archived_call = archived_call_for_event(
+        ARCHIVED_EVENT_CREATOR,
+        &[ARCHIVED_EVENT_CREATOR, ARCHIVED_EVENT_JOINER],
+        false,
+    );
+    let mut repo = MockCallRepository::new();
+    repo.expect_get_call_by_room_name()
+        .times(1)
+        .return_once(move |_| Box::pin(async move { Ok(Some(active_call)) }));
+    let creator = remaining_creator(Utc::now() - chrono::TimeDelta::minutes(1));
+    repo.expect_get_participants()
+        .times(1)
+        .return_once(move |_| Box::pin(async move { Ok(vec![creator]) }));
+    repo.expect_get_active_guests()
+        .times(1)
+        .returning(|_| Box::pin(async { Ok(vec![]) }));
+    let removed = Arc::new(Mutex::new(Vec::new()));
+    let removed_by_repo = removed.clone();
+    repo.expect_remove_participant()
+        .times(2)
+        .returning(move |call_id, participant| {
+            assert_eq!(*call_id, ARCHIVED_EVENT_CALL_ID);
+            removed_by_repo
+                .lock()
+                .unwrap()
+                .push(participant.as_ref().to_string());
+            Box::pin(async { Ok(()) })
+        });
+    repo.expect_get_participant_count()
+        .times(1)
+        .returning(|_| Box::pin(async { Ok(0) }));
+    repo.expect_archive_call_if_empty()
+        .times(1)
+        .return_once(move |_, _| Box::pin(async move { Ok(Some(archived_call)) }));
+
+    let mut rtc_client = webhook_rtc_client("participant_left", Some(ARCHIVED_EVENT_PARTICIPANT));
+    // The room is empty: the creator never connected to it.
+    rtc_client
+        .expect_list_participant_identities()
+        .times(1)
+        .returning(|room_name| {
+            assert_eq!(room_name, ARCHIVED_EVENT_ROOM_NAME);
+            Box::pin(async { Ok(Some(vec![])) })
+        });
+    rtc_client
+        .expect_delete_room()
+        .times(1)
+        .returning(|_| Box::pin(async { Ok(()) }));
+    let event_broker = RecordingEventBroker::default();
+    let service = build_webhook_service(repo, rtc_client, event_broker.clone());
+
+    service
+        .process_webhook_event("webhook-body", "webhook-token")
+        .await
+        .expect("participant-left webhook succeeds");
+
+    assert_eq!(
+        *removed.lock().unwrap(),
+        [
+            user(ARCHIVED_EVENT_PARTICIPANT).as_ref().to_string(),
+            user(ARCHIVED_EVENT_CREATOR).as_ref().to_string(),
+        ]
+    );
+    assert_archived_event(
+        &event_broker,
+        "last_participant_left",
+        2,
+        &[ARCHIVED_EVENT_CREATOR, ARCHIVED_EVENT_JOINER],
+        false,
+    );
+}
+
+#[tokio::test]
+async fn participant_left_keeps_a_remaining_member_who_is_still_connecting() {
+    let active_call = active_call_for_archived_event(ARCHIVED_EVENT_CREATOR, None);
+    let mut repo = MockCallRepository::new();
+    repo.expect_get_call_by_room_name()
+        .times(1)
+        .return_once(move |_| Box::pin(async move { Ok(Some(active_call)) }));
+    let creator = remaining_creator(Utc::now());
+    repo.expect_get_participants()
+        .times(1)
+        .return_once(move |_| Box::pin(async move { Ok(vec![creator]) }));
+    repo.expect_get_active_guests()
+        .times(1)
+        .returning(|_| Box::pin(async { Ok(vec![]) }));
+    // Only the departing participant is removed.
+    repo.expect_remove_participant()
+        .times(1)
+        .returning(|_, participant| {
+            assert_eq!(
+                participant.as_ref(),
+                user(ARCHIVED_EVENT_PARTICIPANT).as_ref()
+            );
+            Box::pin(async { Ok(()) })
+        });
+    repo.expect_get_participant_count()
+        .times(1)
+        .returning(|_| Box::pin(async { Ok(1) }));
+
+    // No room lookup: mockall fails the test on an unexpected call.
+    let rtc_client = webhook_rtc_client("participant_left", Some(ARCHIVED_EVENT_PARTICIPANT));
+    let event_broker = RecordingEventBroker::default();
+    let service = build_webhook_service(repo, rtc_client, event_broker.clone());
+
+    service
+        .process_webhook_event("webhook-body", "webhook-token")
+        .await
+        .expect("participant-left webhook succeeds");
+
+    assert!(event_broker.events().is_empty());
 }
 
 #[tokio::test]
@@ -4425,6 +4620,7 @@ async fn guest_webhook_events_reconcile_join_and_leave() {
             repo.expect_get_participant_count()
                 .times(1)
                 .returning(|_| Box::pin(async { Ok(1) }));
+            expect_no_remaining_members(&mut repo, 1);
         }
         let event = CallWebhookEvent {
             event: event_type.to_string(),
@@ -4482,6 +4678,18 @@ async fn mixed_call_archives_only_after_both_users_and_guests_leave() {
         .returning(move |_| {
             let count = counts.next().unwrap_or(0);
             Box::pin(async move { Ok(count) })
+        });
+    repo.expect_get_participants()
+        .times(2)
+        .returning(|_| Box::pin(async { Ok(vec![]) }));
+    // The guest still connected joined moments ago, so the room is not
+    // checked for them; after their departure no one remains.
+    let mut guests = vec![vec![(guest_id, Utc::now())], vec![]].into_iter();
+    repo.expect_get_active_guests()
+        .times(2)
+        .returning(move |_| {
+            let remaining = guests.next().unwrap_or_default();
+            Box::pin(async move { Ok(remaining) })
         });
     repo.expect_archive_call_if_empty()
         .times(1)

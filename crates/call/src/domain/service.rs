@@ -1996,6 +1996,15 @@ impl<
                     ));
                 }
 
+                // Someone recorded at join who never connected (a closed tab,
+                // a crashed client) would hold the call open for everyone:
+                // check the room now rather than at the next sweep.
+                self.drop_absent_members(&call, chrono::Utc::now())
+                    .await
+                    .inspect_err(|error| {
+                        tracing::warn!(call_id = %call.id, error = ?error, "failed to drop absent call members");
+                    })
+                    .ok();
                 self.finish_empty_call(&call).await?;
             }
             "egress_started" | "egress_updated" => {

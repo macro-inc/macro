@@ -113,6 +113,11 @@ in-call chat.
 - Publish viewer-scoped attendance after a successful participant write. Share
   edits and deletions capture the list audience before altering the grants
   and publish it in batches of at most 500 viewers.
+- A start or join records its member when the RTC token is issued, before the
+  client connects. A member still missing from the room `CONNECT_GRACE` (30 s)
+  later is marked left (`drop_absent_members`, run by the sweeper and on every
+  `participant_left`), so a client that never connects can't hold a call open
+  or show as in it; a late connection is re-added by `participant_joined`.
 - Declining a call on one device must stop ringing on every other device — this
   regressed once (#7092); route the decline through the shared call state, not
   a per-device signal.
