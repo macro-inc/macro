@@ -1,7 +1,7 @@
 import EmptyStateEmailGraphic from '@design/empty-state-email.svg';
 import type { CrmCompanyEntity } from '@entity';
 import { Tabs } from '@ui';
-import { createMemo, createSignal } from 'solid-js';
+import { createSignal } from 'solid-js';
 import { CrmListEmpty } from '../components/list-state';
 import {
   RecordSection,
@@ -13,24 +13,20 @@ import type {
   CrmEmailScope as EmailView,
 } from '../context/crm-sources';
 import { RecordItemList } from './record-item-list';
+import { useCompanyMail } from './record-mail';
 import { useCompanyEmailsQuery } from './use-crm';
 
 export function CompanyEmailsSection(props: { company?: CrmCompanyEntity }) {
-  const archived = () => !!props.company?.hidden;
-  // An archived company's mail isn't served, so it isn't read until a restore.
-  const domains = createMemo(() =>
-    archived()
-      ? []
-      : (props.company?.domains.map((domain) => domain.domain) ?? [])
-  );
+  const mail = useCompanyMail(() => props.company);
   const [search, setSearch] = createSignal('');
   const crm = useCrmContext();
   const [view, setView] = createSignal<EmailView>('team');
   const [signalView, setSignalView] = createSignal<EmailSignalView>('all');
-  const emailsQuery = useCompanyEmailsQuery(domains, view, signalView);
+  const emailsQuery = useCompanyEmailsQuery(mail.domains, view, signalView);
 
   const emptyMessage = () => {
-    if (archived()) return 'Emails are hidden while this company is archived.';
+    if (mail.block() === 'archived')
+      return 'Emails are hidden while this company is archived.';
     const kind = signalView() === 'signal' ? 'signal emails' : 'emails';
     if (view() === 'me') return `No ${kind} with this company in your inbox.`;
     if (props.company?.emailSync === false) {
@@ -93,7 +89,11 @@ export function CompanyEmailsSection(props: { company?: CrmCompanyEntity }) {
           <CrmListEmpty
             graphic={EmptyStateEmailGraphic}
             title={emptyMessage()}
-            description="Conversations with this company's email domains will appear here."
+            description={
+              mail.block()
+                ? undefined
+                : "Conversations with this company's email domains will appear here."
+            }
             action={
               props.company?.emailSync === false
                 ? undefined

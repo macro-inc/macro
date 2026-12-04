@@ -1,6 +1,6 @@
 import EmptyStateEmailGraphic from '@design/empty-state-email.svg';
 import { Tabs } from '@ui';
-import { createMemo, createSignal } from 'solid-js';
+import { createSignal, Match, Switch } from 'solid-js';
 import { CrmListEmpty } from '../components/list-state';
 import {
   RecordSection,
@@ -11,29 +11,20 @@ import type {
   CrmEmailSignal as EmailSignalView,
   CrmEmailScope as EmailView,
 } from '../context/crm-sources';
-import {
-  type CrmContact as CrmContactResponse,
-  contactArchived,
-  contactEmails,
-} from '../core/contact';
+import type { CrmContact as CrmContactResponse } from '../core/contact';
 import { RecordItemList } from './record-item-list';
+import { useContactMail } from './record-mail';
 import { useContactEmailsQuery } from './use-crm';
 
 export function ContactEmailsSection(props: { contact?: CrmContactResponse }) {
   const email = () => props.contact?.email ?? undefined;
-  const archived = () => !!props.contact && contactArchived(props.contact);
-  // The list covers every address; a new email goes to the primary. An
-  // archived person's mail isn't served, so it isn't read until a restore.
-  const emails = createMemo(
-    () => (props.contact && !archived() ? contactEmails(props.contact) : []),
-    [],
-    { equals: (a, b) => a.join('\n') === b.join('\n') }
-  );
+  // The list covers every address; a new email goes to the primary.
+  const mail = useContactMail(() => props.contact);
   const [search, setSearch] = createSignal('');
   const crm = useCrmContext();
   const [view, setView] = createSignal<EmailView>('team');
   const [signalView, setSignalView] = createSignal<EmailSignalView>('all');
-  const emailsQuery = useContactEmailsQuery(emails, view, signalView);
+  const emailsQuery = useContactEmailsQuery(mail.addresses, view, signalView);
 
   return (
     <RecordSection
@@ -82,25 +73,35 @@ export function ContactEmailsSection(props: { contact?: CrmContactResponse }) {
       <RecordItemList
         source={emailsQuery}
         search={search()}
-        pending={!props.contact}
+        pending={!props.contact || mail.checking()}
         onClearSearch={() => setSearch('')}
         emptyContent={
-          archived() ? (
-            <CrmListEmpty
-              graphic={EmptyStateEmailGraphic}
-              title="Emails are hidden while this person is archived."
-            />
-          ) : (
-            <CrmListEmpty
-              graphic={EmptyStateEmailGraphic}
-              title={`No ${signalView() === 'signal' ? 'signal emails' : 'emails'} with this contact ${view() === 'me' ? 'in your inbox' : 'yet'}.`}
-              description="Email this contact to start a conversation."
-              action={{
-                label: 'New email',
-                onClick: () => crm.openEmailComposer(email()),
-              }}
-            />
-          )
+          <Switch
+            fallback={
+              <CrmListEmpty
+                graphic={EmptyStateEmailGraphic}
+                title={`No ${signalView() === 'signal' ? 'signal emails' : 'emails'} with this contact ${view() === 'me' ? 'in your inbox' : 'yet'}.`}
+                description="Email this contact to start a conversation."
+                action={{
+                  label: 'New email',
+                  onClick: () => crm.openEmailComposer(email()),
+                }}
+              />
+            }
+          >
+            <Match when={mail.block() === 'archived'}>
+              <CrmListEmpty
+                graphic={EmptyStateEmailGraphic}
+                title="Emails are hidden while this person is archived."
+              />
+            </Match>
+            <Match when={mail.block() === 'syncOff'}>
+              <CrmListEmpty
+                graphic={EmptyStateEmailGraphic}
+                title="Email sync is disabled for this person's company."
+              />
+            </Match>
+          </Switch>
         }
       />
     </RecordSection>

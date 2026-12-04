@@ -551,3 +551,32 @@ test('an archived company says why its emails are hidden', async ({ page }) => {
   ).toBeVisible();
   expect(await page.evaluate(() => window.archiveFixture.emailReads())).toBe(0);
 });
+
+test('a person whose company has email sync off says so instead of an error', async ({
+  page,
+}) => {
+  await page.goto('/?syncOff');
+  await expect(
+    page.getByRole('button', { name: 'Show details', exact: true })
+  ).toBeVisible();
+  await expect(page.getByText("Couldn't load this list.")).toHaveCount(0);
+  await expect(page.getByRole('region', { name: 'Recent emails' })).toHaveCount(
+    0
+  );
+  await showSection(page, 'Emails');
+  await expect(
+    page.getByText("Email sync is disabled for this person's company.")
+  ).toBeVisible();
+  await expect(page.getByText("Couldn't load this list.")).toHaveCount(0);
+  expect(await page.evaluate(() => window.archiveFixture.emailReads())).toBe(0);
+});
+
+test('a person read without its company summary follows the company read', async ({
+  page,
+}) => {
+  await page.goto('/?companyArchived&legacyParent');
+  await expect(
+    page.getByRole('region', { name: 'Recent emails' })
+  ).toContainText('Hidden while this person is archived.');
+  expect(await page.evaluate(() => window.archiveFixture.emailReads())).toBe(0);
+});

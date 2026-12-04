@@ -467,6 +467,12 @@ Escape dismisses it. Restore is a separate focus target. Verify 320px and 390px 
 widths, aligned 24px visible controls and metadata, and separate 44px touch targets.
 Tap above and below the painted Archived, Restore and company controls to verify
 their expanded targets, then check focus after confirmation or cancellation.
+An archived record's email lists don't read its mail, which the server refuses:
+Overview's **Recent emails** says "Hidden while this person is archived." (or
+company), and **Emails** says the emails are hidden. Restoring a person loads them
+in place, without a reload. A person whose company has **Sync Emails** off, as a
+company restore leaves it, gets no **Recent emails**, and **Emails** says sync is
+disabled for their company.
 
 Company archive archives all its people and turns off team email sync. Restoring the
 company requires an explicit confirmation: every person is restored, including those

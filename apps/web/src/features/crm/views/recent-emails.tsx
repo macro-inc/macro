@@ -2,14 +2,11 @@ import { t } from '@app/lib/i18n';
 import type { CrmCompanyEntity } from '@entity';
 import CaretDownIcon from '@icon/system/regular/caret-down.svg';
 import CaretRightIcon from '@icon/system/regular/caret-right.svg';
-import { createMemo, createSignal, Show } from 'solid-js';
+import { createSignal, Show } from 'solid-js';
 import type { ItemListSource } from '../context/crm-sources';
-import {
-  type CrmContact,
-  contactArchived,
-  contactEmails,
-} from '../core/contact';
+import type { CrmContact } from '../core/contact';
 import { RecordItemList } from './record-item-list';
+import { useCompanyMail, useContactMail } from './record-mail';
 import { useCompanyEmailsQuery, useContactEmailsQuery } from './use-crm';
 
 const PREVIEW_COUNT = 5;
@@ -77,16 +74,9 @@ export function ContactRecentEmails(props: {
   contact?: CrmContact;
   onViewAll?: () => void;
 }) {
-  const archived = () => !!props.contact && contactArchived(props.contact);
-  // The team's mail isn't served for an archived record, so it isn't read
-  // until a restore.
-  const emails = createMemo(
-    () => (props.contact && !archived() ? contactEmails(props.contact) : []),
-    [],
-    { equals: (a, b) => a.join('\n') === b.join('\n') }
-  );
+  const mail = useContactMail(() => props.contact);
   const source = useContactEmailsQuery(
-    emails,
+    mail.addresses,
     () => 'team',
     () => 'all',
     PREVIEW_COUNT
@@ -95,7 +85,9 @@ export function ContactRecentEmails(props: {
     <RecentEmails
       source={source}
       archivedNote={
-        archived() ? t('crmRecord.emailsArchivedContact') : undefined
+        mail.block() === 'archived'
+          ? t('crmRecord.emailsArchivedContact')
+          : undefined
       }
       onViewAll={props.onViewAll}
     />
@@ -107,17 +99,9 @@ export function CompanyRecentEmails(props: {
   company?: CrmCompanyEntity;
   onViewAll?: () => void;
 }) {
-  const archived = () => !!props.company?.hidden;
-  const domains = createMemo(
-    () =>
-      archived()
-        ? []
-        : (props.company?.domains.map((domain) => domain.domain) ?? []),
-    [],
-    { equals: (a, b) => a.join('\n') === b.join('\n') }
-  );
+  const mail = useCompanyMail(() => props.company);
   const source = useCompanyEmailsQuery(
-    domains,
+    mail.domains,
     () => 'team',
     () => 'all',
     PREVIEW_COUNT
@@ -126,7 +110,9 @@ export function CompanyRecentEmails(props: {
     <RecentEmails
       source={source}
       archivedNote={
-        archived() ? t('crmRecord.emailsArchivedCompany') : undefined
+        mail.block() === 'archived'
+          ? t('crmRecord.emailsArchivedCompany')
+          : undefined
       }
       onViewAll={props.onViewAll}
     />

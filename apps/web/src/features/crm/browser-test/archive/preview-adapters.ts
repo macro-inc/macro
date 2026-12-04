@@ -74,7 +74,8 @@ let company: CrmCompanyResponse = {
   name: params.get('companyName') ?? 'Example company',
   teamId: 'team-1',
   hidden: params.has('companyArchived'),
-  emailSync: !params.has('companyArchived'),
+  // `syncOff` is a live company with sync off, as a company restore leaves it.
+  emailSync: !params.has('companyArchived') && !params.has('syncOff'),
   // `domains=a,b` lists them in that order; `domains=` gives none.
   domains: (params.get('domains')?.split(',') ?? ['example.com'])
     .filter(Boolean)
