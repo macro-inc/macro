@@ -255,7 +255,7 @@ export function canWidenToAllSites(
  * every site (`allSites`) with nothing typed, the page is by name.
  */
 export function pickerQuery(
-  request: Pick<AgentRequestEvent, 'need' | 'host' | 'agentUserId'>,
+  request: Pick<CredentialRequestEvent, 'need' | 'host' | 'agentUserId'>,
   typed: string,
   allSites: boolean
 ): VaultPickerQuery {
