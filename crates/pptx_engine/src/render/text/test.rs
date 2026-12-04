@@ -135,3 +135,58 @@ fn hanging_indent_margin_is_the_first_tab_stop() {
     let stop = l.lines[0].stops.iter().find(|s| s.index == 1).unwrap();
     assert!(stop.x > 7.2 + 27.5, "{}", stop.x);
 }
+
+/// Caret x for each source character of the first line.
+fn caret_xs(l: &TextLayout) -> Vec<(usize, f32)> {
+    l.lines[0].stops.iter().map(|s| (s.index, s.x)).collect()
+}
+
+fn x_of(stops: &[(usize, f32)], index: usize) -> f32 {
+    stops.iter().find(|s| s.0 == index).unwrap().1
+}
+
+#[test]
+fn right_to_left_words_read_right_to_left_inside_left_to_right_text() {
+    // "ab " then three Hebrew letters, then " cd".
+    let l = lay(
+        "<a:p><a:r><a:rPr lang=\"en-US\"/><a:t>ab \u{05D0}\u{05D1}\u{05D2} cd</a:t></a:r></a:p>",
+        5_080_000,
+    );
+    let xs = caret_xs(&l);
+    assert!(x_of(&xs, 0) < x_of(&xs, 1), "Latin left to right");
+    // Each Hebrew letter's caret sits on its right edge, and the letters
+    // run leftwards.
+    assert!(x_of(&xs, 3) > x_of(&xs, 4));
+    assert!(x_of(&xs, 4) > x_of(&xs, 5));
+    // The Hebrew word stays between the Latin ones.
+    assert!(x_of(&xs, 1) < x_of(&xs, 5));
+    assert!(x_of(&xs, 3) < x_of(&xs, 7));
+}
+
+#[test]
+fn right_to_left_paragraph_starts_on_the_right() {
+    // Hebrew word, space, Latin word, in a right-to-left paragraph.
+    let l = lay(
+        "<a:p><a:pPr rtl=\"1\"/><a:r><a:rPr lang=\"he-IL\"/><a:t>\u{05D0}\u{05D1} ab</a:t></a:r></a:p>",
+        5_080_000,
+    );
+    let xs = caret_xs(&l);
+    // The paragraph's first word is drawn to the right of the Latin word,
+    // which still reads left to right.
+    assert!(x_of(&xs, 0) > x_of(&xs, 3));
+    assert!(x_of(&xs, 3) < x_of(&xs, 4));
+}
+
+#[test]
+fn numbers_in_arabic_text_read_left_to_right() {
+    // An Arabic word, a space, and the Arabic-Indic digits 2024.
+    let l = lay(
+        "<a:p><a:pPr rtl=\"1\"/><a:r><a:rPr lang=\"ar-SA\"/><a:t>\u{0633}\u{0646}\u{0629} \u{0662}\u{0660}\u{0662}\u{0664}</a:t></a:r></a:p>",
+        5_080_000,
+    );
+    let xs = caret_xs(&l);
+    // The number is left of the word, its first digit leftmost.
+    assert!(x_of(&xs, 4) < x_of(&xs, 2));
+    assert!(x_of(&xs, 4) < x_of(&xs, 5));
+    assert!(x_of(&xs, 5) < x_of(&xs, 6));
+}

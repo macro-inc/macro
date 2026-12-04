@@ -14,7 +14,7 @@ use crate::model::numbering::{Label, NumFmt, Suffix, format_number};
 use crate::model::props::{RunProps, VertAlign};
 use crate::xml::parse_int;
 use pptx_engine::font::arabic::{self, Joining};
-use pptx_engine::font::shaping::{ShapeFeatures, ShapedGlyph};
+use pptx_engine::font::shaping::{RunDirection, ShapeFeatures, ShapedGlyph};
 use pptx_engine::model::color::Rgba;
 use std::collections::HashMap;
 use std::sync::Arc;
@@ -622,7 +622,7 @@ impl Builder<'_, '_> {
             kern,
             ligatures: false,
         };
-        let Some(shaped) = db.shape(font.face, &text, features) else {
+        let Some(shaped) = db.shape(font.face, &text, RunDirection::Guess, features) else {
             return;
         };
         let member_at = |cluster: u32| {

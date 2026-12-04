@@ -129,6 +129,7 @@ pub(super) fn make_bullet(
             glyph_w: adv,
             math: None,
             parts: None,
+            level: 0,
         });
         width += adv;
     }
