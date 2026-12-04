@@ -1814,6 +1814,8 @@ fn a_minus_sender_follows_the_plain_operator_where_it_reads_no_kind() {
 fn from_stays_a_word_where_the_request_reaches_no_event_channel_or_call() {
     let mut filters = every_kind();
     filters.should_include_calendar_events = false;
+    filters.should_include_channels = false;
+    filters.should_include_call_records = false;
     let (read, _) = apply_to(&mut filters, "type:calendar from:me");
     assert_eq!(read.terms, ["from:me"]);
 }
