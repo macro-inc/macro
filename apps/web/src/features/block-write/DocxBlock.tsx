@@ -172,7 +172,8 @@ export default function DocxBlock(props: { share?: string }) {
             return (
               <Switch>
                 <Match when={state().t === 'not-word'}>
-                  <div class="relative min-h-0 flex-1">
+                  {/* The pane already clears the header; the PDF viewer would pad for it again. */}
+                  <div class="relative min-h-0 flex-1 touch:[--mobile-content-inset-top:0px]">
                     <Suspense>
                       <PdfDetail documentId={documentId} recordsOpen={false} />
                     </Suspense>
