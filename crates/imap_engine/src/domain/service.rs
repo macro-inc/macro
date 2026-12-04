@@ -45,12 +45,19 @@ pub struct RuntimePorts {
     pub configuration: Arc<dyn ConfigurationFeed>,
 }
 
+/// The SMTP drain a host that sets none gets: inside the 90 seconds email
+/// service gives a claimed draft unit after shutdown starts.
+pub const DEFAULT_SHUTDOWN_DRAIN: std::time::Duration = std::time::Duration::from_secs(85);
+
 /// Engine orchestrator: binding checks, state transitions and admission. Hosts
 /// reach it through the inbound ports in [`super::inbound`].
 pub struct Engine {
     verification_key: VerificationScopeKey,
     submission_tasks: TaskTracker,
     shutdown: CancellationToken,
+    /// How long an in-flight SMTP submission may keep running once shutdown
+    /// starts, so the host process exits inside its stop timeout.
+    shutdown_drain: std::time::Duration,
     repository: Arc<dyn Repository>,
     cipher: Arc<dyn CredentialCipher>,
     transport: Arc<dyn MailTransport>,
@@ -134,6 +141,7 @@ impl Engine {
             verification_key,
             submission_tasks,
             shutdown,
+            shutdown_drain: DEFAULT_SHUTDOWN_DRAIN,
             repository,
             notifier: None,
             settings: None,
@@ -183,6 +191,13 @@ impl Engine {
                 );
                 Error::ConnectionUnavailable
             })?
+    }
+
+    /// Bound how long an in-flight SMTP submission keeps running after
+    /// shutdown starts. The host derives it from its process stop timeout.
+    pub fn with_shutdown_drain(mut self, drain: std::time::Duration) -> Self {
+        self.shutdown_drain = drain;
+        self
     }
 
     /// Set the bounded sync concurrency at composition, without reducing account coverage.

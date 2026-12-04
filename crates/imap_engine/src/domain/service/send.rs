@@ -326,12 +326,20 @@ impl Engine {
         let mut renew_failures = 0_u64;
         let (transport_result, recorded) = {
             let account = tokio::sync::Mutex::new(&mut *a);
+            let accepting = std::sync::atomic::AtomicBool::new(false);
             let mut fence = EngineFence {
                 repository: self.repository.as_ref(),
                 account: &account,
                 id,
                 shutdown: &self.shutdown,
+                accepting: &accepting,
                 recorded: Recorded::Nothing,
+            };
+            // Shutdown leaves the submission `shutdown_drain` to finish, so
+            // the host exits inside its stop timeout.
+            let drained = async {
+                self.shutdown.cancelled().await;
+                tokio::time::sleep(self.shutdown_drain).await;
             };
             let result = {
                 let submission = self.transport.submit(
@@ -349,13 +357,36 @@ impl Engine {
                     &account,
                     &mut renew_failures,
                 );
-                tokio::pin!(submission, heartbeat);
-                tokio::select! {
-                    result = &mut submission => result,
-                    never = &mut heartbeat => match never {},
+                tokio::pin!(submission, heartbeat, drained);
+                let mut past_drain = false;
+                loop {
+                    tokio::select! {
+                        result = &mut submission => break Some(result),
+                        never = &mut heartbeat => match never {},
+                        () = &mut drained, if !past_drain => {
+                            // A 250 is being saved: the acceptance commits
+                            // first, within its own bounded attempts.
+                            if accepting.load(std::sync::atomic::Ordering::Acquire) {
+                                past_drain = true;
+                                continue;
+                            }
+                            break None;
+                        }
+                    }
                 }
             };
             (result, fence.recorded)
+        };
+        let Some(transport_result) = transport_result else {
+            // Dropping the submission closes the socket. Before the fence no
+            // terminator was sent, so the host replays the same frozen
+            // submission elsewhere; after it the outcome stays Unknown.
+            tracing::warn!(smtp.recorded = ?recorded, "SMTP submission stopped at the shutdown drain");
+            return match recorded {
+                Recorded::Nothing => Err(Error::ShuttingDown),
+                Recorded::Unknown => Ok(SubmissionOutcome::Unknown),
+                Recorded::Accepted => Ok(SubmissionOutcome::Accepted),
+            };
         };
         tracing::Span::current().record("smtp.renew_failures", renew_failures);
         let deadline_exceeded = transport_result
@@ -427,6 +458,8 @@ struct EngineFence<'a, 'b> {
     account: &'a tokio::sync::Mutex<&'b mut Account>,
     id: &'a MessageId,
     shutdown: &'a CancellationToken,
+    /// Set once a 250 arrives, so the shutdown drain lets its save finish.
+    accepting: &'a std::sync::atomic::AtomicBool,
     recorded: Recorded,
 }
 
@@ -462,6 +495,8 @@ impl SubmissionFence for EngineFence<'_, '_> {
     }
 
     async fn accepted(&mut self) {
+        self.accepting
+            .store(true, std::sync::atomic::Ordering::Release);
         let mut account = self.account.lock().await;
         let Some(draft) = account.state.drafts.get_mut(self.id) else {
             return;

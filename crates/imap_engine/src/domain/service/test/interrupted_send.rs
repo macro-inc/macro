@@ -11,6 +11,8 @@ struct Fixture {
     transport: Arc<UncertainTransport>,
     body: Arc<ProviderWorkControl>,
     started: tokio::sync::mpsc::UnboundedReceiver<Uuid>,
+    /// Signals the wait for the final reply, after the terminator left.
+    final_reply: tokio::sync::mpsc::UnboundedReceiver<Uuid>,
     binding: Binding,
     draft: Draft,
 }
@@ -19,6 +21,15 @@ const MESSAGE_ID: &str = "interrupted-send@example.net";
 
 impl Fixture {
     async fn new() -> Self {
+        Self::build(false).await
+    }
+
+    /// The peer never answers the terminator.
+    async fn with_held_final_reply() -> Self {
+        Self::build(true).await
+    }
+
+    async fn build(hold_final_reply: bool) -> Self {
         let repository = Arc::new(MemoryRepository {
             fingerprint_calls: Default::default(),
             fingerprint_failure: Default::default(),
@@ -48,13 +59,24 @@ impl Fixture {
             started: sender,
             released: tokio::sync::Semaphore::new(0),
         });
+        let (final_sender, final_reply) = tokio::sync::mpsc::unbounded_channel();
+        let held = hold_final_reply.then(|| {
+            Arc::new(ProviderWorkControl {
+                idle: None,
+                failures: Default::default(),
+                organization: None,
+                source: None,
+                started: final_sender,
+                released: tokio::sync::Semaphore::new(0),
+            })
+        });
         let transport = Arc::new(UncertainTransport {
             repository: repository.clone(),
             submissions: AtomicU32::new(0),
             deadline: AtomicBool::new(false),
             sent_found: Default::default(),
             submission_deadline: Default::default(),
-            submit_control: None,
+            submit_control: held,
             refusal: None,
             provider_work: None,
             terminators: Default::default(),
@@ -92,6 +114,7 @@ impl Fixture {
             transport,
             body,
             started,
+            final_reply,
             binding,
             draft,
         }
@@ -112,6 +135,26 @@ impl Fixture {
             tokio_util::task::TaskTracker::new(),
             shutdown,
         ))
+    }
+
+    /// An engine that gives an in-flight submission `drain` after shutdown.
+    fn draining_engine(
+        &self,
+        shutdown: CancellationToken,
+        drain: std::time::Duration,
+    ) -> Arc<Engine> {
+        Arc::new(
+            Engine::new_for_test(
+                crate::domain::service::VerificationScopeKey::derive("synthetic-test-auth-key")
+                    .unwrap(),
+                self.repository.clone(),
+                Arc::new(TestCipher),
+                self.transport.clone(),
+                tokio_util::task::TaskTracker::new(),
+                shutdown,
+            )
+            .with_shutdown_drain(drain),
+        )
     }
 
     fn submit(
@@ -207,6 +250,61 @@ async fn a_stopping_engine_abandons_the_terminator_and_another_instance_sends_it
     fixture.body.released.add_permits(1);
     let outcome: SubmissionOutcome = fixture.submit(&successor).await.unwrap().unwrap();
     assert_eq!(outcome, SubmissionOutcome::Accepted);
+    assert_eq!(fixture.transport.terminators.load(Ordering::Acquire), 1);
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_body_still_sending_at_the_shutdown_drain_is_dropped_and_stays_replayable() {
+    let mut fixture = Fixture::new().await;
+    let shutdown = CancellationToken::new();
+    let stopping = fixture.draining_engine(shutdown.clone(), std::time::Duration::from_secs(5));
+    let submission = fixture.submit(&stopping);
+    assert_eq!(fixture.started.recv().await, Some(fixture.binding.link_id));
+    shutdown.cancel();
+    // The peer never takes the rest of the body; the drain gives up on it.
+    assert_eq!(submission.await.unwrap(), Err(Error::ShuttingDown));
+    assert_eq!(fixture.transport.terminators.load(Ordering::Acquire), 0);
+    assert_eq!(fixture.stored_draft().submission, None);
+
+    let successor = Fixture::engine(
+        &fixture.repository,
+        &fixture.transport,
+        CancellationToken::new(),
+    );
+    fixture.body.released.add_permits(1);
+    let outcome: SubmissionOutcome = fixture.submit(&successor).await.unwrap().unwrap();
+    assert_eq!(outcome, SubmissionOutcome::Accepted);
+    assert_eq!(fixture.transport.terminators.load(Ordering::Acquire), 1);
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_final_reply_held_past_the_shutdown_drain_stays_unknown_and_is_never_resent() {
+    let mut fixture = Fixture::with_held_final_reply().await;
+    let shutdown = CancellationToken::new();
+    let stopping = fixture.draining_engine(shutdown.clone(), std::time::Duration::from_secs(5));
+    fixture.body.released.add_permits(1);
+    let submission = fixture.submit(&stopping);
+    // The terminator left; the peer holds its reply as shutdown starts.
+    assert_eq!(
+        fixture.final_reply.recv().await,
+        Some(fixture.binding.link_id)
+    );
+    shutdown.cancel();
+    assert_eq!(submission.await.unwrap(), Ok(SubmissionOutcome::Unknown));
+    assert_eq!(fixture.transport.terminators.load(Ordering::Acquire), 1);
+    assert_eq!(
+        fixture.stored_draft().submission,
+        Some(SubmissionOutcome::Unknown)
+    );
+
+    // A successor never sends the stored Unknown again.
+    let successor = Fixture::engine(
+        &fixture.repository,
+        &fixture.transport,
+        CancellationToken::new(),
+    );
+    let _ = fixture.submit(&successor).await.unwrap();
+    assert_eq!(fixture.transport.submissions.load(Ordering::Acquire), 1);
     assert_eq!(fixture.transport.terminators.load(Ordering::Acquire), 1);
 }
 

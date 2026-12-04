@@ -154,6 +154,10 @@ only on the models the public email API exposes (discovery, settings, refusals).
   Deliver durable host callbacks after releasing the command lease and acknowledge
   only the observed notification revision.
 - Pass the host's task tracker, shutdown token and verification scope key explicitly.
+  After shutdown starts an in-flight SMTP submission runs for at most the
+  host's `with_shutdown_drain`: dropped before the terminator fence it stays
+  replayable, after it Unknown, and a 250 being saved always finishes its save.
+  The scheduler admits no account once shutdown starts.
   `ImapDrafts::submit` spawns an admitted send on that tracker, so a dropped
   caller never abandons it; tests that simulate a killed process use
   `Engine::submit_untracked`.

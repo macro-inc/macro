@@ -66,13 +66,22 @@ impl Engine {
             .filter(|(_, owner)| !owner.task.is_finished())
             .map(|(link, _)| *link)
             .collect::<Vec<_>>();
-        let bindings = match self.bindings(&retained_links).await {
+        // Shutdown stops admission, even of a round whose query is running.
+        let bindings = tokio::select! {
+            biased;
+            _ = self.shutdown.cancelled() => return,
+            bindings = self.bindings(&retained_links) => bindings,
+        };
+        let bindings = match bindings {
             Ok(bindings) => bindings,
             Err(error) => {
                 tracing::warn!(?error, "IMAP account scheduling unavailable");
                 return;
             }
         };
+        if self.shutdown.is_cancelled() {
+            return;
+        }
         start_listener_for_bindings(&bindings, first_binding);
         owners.retain(|link, owner| {
             let keep = !owner.task.is_finished()
