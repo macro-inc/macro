@@ -62,12 +62,9 @@ agent's brain waiting while a person drives.
   hand-back, and the caller gets `ScreenError::AgentNotPausable`. The hold on
   the agent's computer-driving brain requests stays for the whole drive. A
   release tells the agent, off the caller's path.
-- `computer_screen_drives.thaw_*`, its partial index
-  `computer_screen_drives_thaw_owed` (now only written, so it grows by one
-  entry per ended drive) and the `unpaused` end reason are left from the
-  retired freeze; nothing writes them, only the take-over work log still
-  reads `unpaused` (`DriveEnd::Unpaused`) on old rows, and a later migration
-  drops them once no replica runs the freeze.
+- The `unpaused` end reason is left from the retired freeze: nothing
+  writes it, and the take-over work log still reads it
+  (`DriveEnd::Unpaused`) on old rows.
 - Notices (`computer.screen.takeOver`/`handBack`) name the driver by name
   only and go to the agent's main loop alone (the gateway decides which
   requests those are). `claim_notices` claims them for one request for

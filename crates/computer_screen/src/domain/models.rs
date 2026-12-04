@@ -387,7 +387,7 @@ pub enum DriveEnd {
     Refused,
     /// The agent couldn't be kept frozen mid-drive. Only drives from before
     /// a take-over stopped freezing the agent end so; nothing writes it now,
-    /// and it goes with the `thaw_*` columns in a later cleanup migration.
+    /// but old rows keep it (the take-over work log reads them).
     Unpaused,
 }
 
