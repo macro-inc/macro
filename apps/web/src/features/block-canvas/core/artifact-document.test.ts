@@ -54,6 +54,37 @@ describe('composeArtifactDocument', () => {
     }
   });
 
+  it('marks where each element sits in its source only while it is edited', () => {
+    const at = (composed: string, selector: string) =>
+      parse(composed).querySelector(selector)?.getAttribute('data-macro-at');
+    const slide =
+      '<section><h1>Title</h1><div><p>One</p><img alt=""></div></section>';
+    const page =
+      '<html><body><h1>Title</h1><div><p>One</p></div></body></html>';
+    const editing = { editToken: 'edit' };
+
+    const slideEdited = composeArtifactDocument(
+      slide,
+      {},
+      NO_LIBRARY,
+      'token',
+      editing
+    );
+    expect(at(slideEdited, 'h1')).toBe('0');
+    expect(at(slideEdited, 'img')).toBe('1.1');
+    expect(at(slideEdited, 'section')).toBeNull();
+    expect(
+      at(composeArtifactDocument(page, {}, NO_LIBRARY, 'token', editing), 'p')
+    ).toBe('1.0');
+
+    expect(
+      composeArtifactDocument(slide, {}, NO_LIBRARY, 'token')
+    ).not.toContain('data-macro-at');
+    expect(
+      composeArtifactDocument(page, {}, NO_LIBRARY, 'token')
+    ).not.toContain('data-macro-at');
+  });
+
   it('names each component template as the runtime mounts it, quotes and all', () => {
     const name = 'A"B&';
     const composed = composeArtifactDocument(

@@ -82,27 +82,31 @@ describe('artifact element editing', () => {
 
       editing.setStyle('width', '120px');
       editing.setAttribute('alt', 'A described first');
-      expect(editing.setAttributeAt(target!, 'src', 'new.png')).toBe(true);
+      expect(editing.setAttributeAt(target!, 'src', 'new.png')).toBe('placed');
       expect(html()).toContain('src="new.png" alt="A described first"');
       expect(html()).toContain('src="second.png" alt="Second"');
       dispose();
     }));
 
-  it('puts the later of two uploads for one image in it', () =>
+  it('keeps the later of two uploads for one image, whichever ends first', () =>
     createRoot((dispose) => {
       const { editing, html, pick } = editPage(
         '<img src="first.png" alt=""><img src="second.png" alt="">'
       );
       pick([0], 'img');
-      const earlier = editing.target();
-      const later = editing.target();
-      expect(earlier && later).toBeDefined();
+      const target = editing.target();
+      expect(target).toBeDefined();
+      const earlier = editing.start(target!);
+      const later = editing.start(target!);
 
-      expect(editing.setAttributeAt(earlier!, 'src', 'one.png')).toBe(true);
-      expect(editing.setAttributeAt(later!, 'src', 'two.png')).toBe(true);
+      expect(editing.setAttributeAt(later, 'src', 'two.png')).toBe('placed');
+      expect(editing.setAttributeAt(earlier, 'src', 'one.png')).toBe(
+        'superseded'
+      );
       expect(html()).toContain(
         '<img src="two.png" alt=""><img src="second.png"'
       );
+      expect(html()).not.toContain('one.png');
       dispose();
     }));
 
@@ -119,7 +123,7 @@ describe('artifact element editing', () => {
       // the picture it shows, moves up.
       editing.remove();
       expect(html()).not.toContain('first.png');
-      expect(editing.setAttributeAt(target!, 'src', 'new.png')).toBe(false);
+      expect(editing.setAttributeAt(target!, 'src', 'new.png')).toBe('moved');
       expect(html()).toContain('src="second.png"');
       expect(html()).not.toContain('new.png');
       dispose();

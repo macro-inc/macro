@@ -1,5 +1,6 @@
 import type { ArtifactLibrary } from '@macro-inc/graphics/loro';
 import editBridgeSource from './artifact-runtime/edit-bridge.js?raw';
+import { stampSourcePaths } from './artifact-source-edit';
 import {
   composeDesignComponentBody,
   DESIGN_COMPONENT_RUNTIME,
@@ -262,11 +263,11 @@ function composeSlide(
   // Reparsed so that markup after the section cannot fall outside the body.
   const template = document.createElement('template');
   template.innerHTML = html;
+  const section = template.content.querySelector('section');
+  // Before anything is disarmed, so the marks are the source's own places.
+  if (context.editToken && section) stampSourcePaths(section);
   disarmRefreshes(template.content);
-  const deckStyle =
-    template.content
-      .querySelector('section')
-      ?.getAttribute(DECK_STYLE_ATTRIBUTE) || DECK_STYLE;
+  const deckStyle = section?.getAttribute(DECK_STYLE_ATTRIBUTE) || DECK_STYLE;
   const deck = entry(library.styles, deckStyle) ?? '';
   const styles = [
     inline('style', SLIDE_BASE_CSS),
@@ -337,6 +338,7 @@ function composeByKind(
   }
 
   const parsed = new DOMParser().parseFromString(html, 'text/html');
+  if (context.editToken) stampSourcePaths(parsed.body);
   expandLibrary(parsed, library);
 
   disarmRefreshes(parsed);

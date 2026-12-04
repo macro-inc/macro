@@ -11,6 +11,23 @@ import type { ArtifactKind } from './artifact-document';
 
 export type ElementPath = readonly number[];
 
+/**
+ * Where an element of a slide or page sits in its source, written on it in
+ * the frame while the artifact is edited (`0.2.1`). An element the
+ * artifact's own scripts add has none, so it is never taken for one the
+ * source holds.
+ */
+export const SOURCE_PATH_ATTRIBUTE = 'data-macro-at';
+
+/** Mark every element below `root` with where it sits below it. */
+export function stampSourcePaths(root: Element, path: ElementPath = []) {
+  Array.from(root.children).forEach((child, index) => {
+    const at = [...path, index];
+    child.setAttribute(SOURCE_PATH_ATTRIBUTE, at.join('.'));
+    stampSourcePaths(child, at);
+  });
+}
+
 /** What the editing script reports about the element the person picked. */
 export interface PickedElement {
   path: ElementPath;
@@ -105,7 +122,7 @@ export const sourceEditMessage = (error: SourceEditError) =>
     .exhaustive();
 
 const TAG = /^[a-z][a-z0-9-]*$/;
-const RUNTIME_ATTRIBUTE = /^data-dc-|^contenteditable$/i;
+const RUNTIME_ATTRIBUTE = /^data-dc-|^data-macro-at$|^contenteditable$/i;
 
 interface ParsedSource {
   root: Element;

@@ -57,6 +57,17 @@
   const send = (message) =>
     host.postMessage({ macroEdit: token, ...message }, '*');
 
+  // A slide's or page's elements carry where their source has them; one the
+  // artifact's own scripts added has no mark.
+  const STAMP = 'data-macro-at';
+  function restamp(element, path) {
+    Array.prototype.forEach.call(element.children, (child, index) => {
+      const at = [...path, index];
+      child.setAttribute(STAMP, at.join('.'));
+      restamp(child, at);
+    });
+  }
+
   let selected = null;
   let editing = null;
   let editingBefore = '';
@@ -121,16 +132,17 @@
   /** Where an element sits in the source, and whether it is an import's use. */
   function locate(element) {
     if (kind !== 'component') {
+      // An element a script added stands for the nearest one the source has.
       const container = root();
-      const path = [];
       let node = element;
-      while (node && node !== container) {
-        const parent = node.parentElement;
-        if (!parent) return null;
-        path.unshift(Array.prototype.indexOf.call(parent.children, node));
-        node = parent;
-      }
-      return node === container ? { path, element, imported: false } : null;
+      while (node && node !== container && !node.hasAttribute(STAMP))
+        node = node.parentElement;
+      if (!node || !container) return null;
+      if (node === container)
+        return { path: [], element: node, imported: false };
+      if (!container.contains(node)) return null;
+      const path = node.getAttribute(STAMP).split('.').map(Number);
+      return { path, element: node, imported: false };
     }
 
     // An element drawn by an imported component stands for that import's
@@ -154,8 +166,10 @@
 
   const matching = (path, imported) => {
     if (kind !== 'component') {
-      let element = root();
-      for (const index of path) element = element?.children[index];
+      const container = root();
+      const element = path.length
+        ? container?.querySelector(`[${STAMP}="${path.join('.')}"]`)
+        : container;
       return element ? [element] : [];
     }
     const name = imported ? 'data-dc-import' : 'data-dc-path';
@@ -222,7 +236,7 @@
     target.element.removeAttribute('contenteditable');
     window.getSelection()?.removeAllRanges();
     send({ editingText: false });
-    if (target.element.innerHTML !== editingBefore)
+    if (target.element.innerHTML !== editingBefore) {
       send({
         content: {
           path: target.path,
@@ -230,6 +244,9 @@
           html: target.element.innerHTML,
         },
       });
+      // What it now holds is what its source will: its places are new.
+      if (kind !== 'component') restamp(target.element, target.path);
+    }
     place(selectBox, target.element);
   }
 

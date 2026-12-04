@@ -359,6 +359,152 @@ test.describe('Slides', () => {
   });
 });
 
+/** A picture of one colour, as a data URL an artifact's sandbox may load. */
+const swatch = (fill: string) =>
+  `data:image/svg+xml,${encodeURIComponent(
+    `<svg xmlns="http://www.w3.org/2000/svg" width="4" height="3"><rect width="4" height="3" fill="${fill}"/></svg>`
+  )}`;
+const FIRST = swatch('#c03030');
+const SECOND = swatch('#3050c0');
+const DRAWN = swatch('#30a050');
+const place = (left: number) =>
+  `position: absolute; left: ${left}px; top: 240px; width: 480px; height: 360px`;
+
+/**
+ * A slide with two pictures of its own, and a third its script draws in
+ * front of them, so every picture in the frame sits one place later than in
+ * the source.
+ */
+const PICTURE_SLIDE = `<section>
+<img src="${FIRST}" alt="First picture" style="${place(160)}">
+<img src="${SECOND}" alt="Second picture" style="${place(760)}">
+<script>
+const drawn = document.createElement('img');
+drawn.src = ${JSON.stringify(DRAWN)};
+drawn.alt = 'Drawn picture';
+drawn.style.cssText = ${JSON.stringify(place(1360))};
+document.currentScript.parentElement.prepend(drawn);
+</script>
+</section>`;
+
+const PICTURE_FILE = Buffer.from(
+  'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII=',
+  'base64'
+);
+
+/** The slide's source, read from the fixture's editor. */
+const pictureSlide = async (page: Page) =>
+  (await artifactHtml(page)).find((html) => html.includes('Second picture'));
+
+/** The held uploads, by name, in the order they were asked for. */
+const heldUploads = (page: Page) =>
+  page.evaluate(() => window.slidesFixture.held());
+
+/** Release a held upload and wait for it to be stored, returning its id. */
+async function finishUpload(page: Page, name: string) {
+  await page.evaluate((file) => window.slidesFixture.release(file), name);
+  await expect
+    .poll(() => page.evaluate((file) => window.slidesFixture.ids[file], name))
+    .toBeTruthy();
+  return page.evaluate((file) => window.slidesFixture.ids[file]!, name);
+}
+
+/** Ask to replace the picked image with a picture that stays uploading. */
+async function replaceWith(page: Page, name: string) {
+  const chooser = page.waitForEvent('filechooser');
+  await page.getByRole('button', { name: 'Replace image' }).click();
+  await (await chooser).setFiles({
+    name,
+    mimeType: 'image/png',
+    buffer: PICTURE_FILE,
+  });
+  await expect.poll(() => heldUploads(page)).toContain(name);
+}
+
+test.describe('Slide pictures', () => {
+  test.beforeEach(async ({ page }) => {
+    // Uploads wait until a test releases them, so it can act meanwhile.
+    await open(page, '?hold');
+    const { files } = syntheticDeck(1, 'Picture deck');
+    files['project/slides/slide-1.html'] = PICTURE_SLIDE;
+    await importProject(page, 'pictures', files);
+    await expect(page.getByTestId('slides-pager')).toHaveText('1 / 1');
+    await expect(
+      stage(page).getByRole('img', { name: 'Drawn picture' })
+    ).toBeVisible();
+    // The slide's editing script may still be starting: pick until it answers.
+    await expect(async () => {
+      await clickOnSlide(
+        page,
+        stage(page).getByRole('img', { name: 'First picture' })
+      );
+      await expect(
+        page.getByRole('textbox', { name: 'Image description' })
+      ).toHaveValue('First picture', { timeout: 2_000 });
+    }).toPass({ timeout: 30_000 });
+  });
+
+  test('picks the slide for a picture its script drew', async ({ page }) => {
+    await clickOnSlide(
+      page,
+      stage(page).getByRole('img', { name: 'Drawn picture' })
+    );
+    await expect(page.getByTestId('element-properties-title')).toHaveText(
+      'Slide'
+    );
+    await expect(
+      page.getByRole('button', { name: 'Replace image' })
+    ).toHaveCount(0);
+
+    // The picture beside it is still the one picked, not the one before it.
+    await clickOnSlide(
+      page,
+      stage(page).getByRole('img', { name: 'Second picture' })
+    );
+    await expect(
+      page.getByRole('textbox', { name: 'Image description' })
+    ).toHaveValue('Second picture');
+  });
+
+  test('keeps the later of two replacements, whichever finishes first', async ({
+    page,
+  }) => {
+    await replaceWith(page, 'early.png');
+    await replaceWith(page, 'late.png');
+    expect(await heldUploads(page)).toEqual(['early.png', 'late.png']);
+
+    const late = await finishUpload(page, 'late.png');
+    await expect
+      .poll(() => pictureSlide(page))
+      .toContain(`<img src="macro-static:${late}" alt="First picture"`);
+    const early = await finishUpload(page, 'early.png');
+
+    const html = await pictureSlide(page);
+    expect(html).toContain(
+      `<img src="macro-static:${late}" alt="First picture"`
+    );
+    expect(html).not.toContain(early);
+    expect(html).toContain(`<img src="${SECOND}" alt="Second picture"`);
+  });
+
+  test('puts no replacement in the picture beside one deleted while it uploads', async ({
+    page,
+  }) => {
+    await replaceWith(page, 'gone.png');
+    await page.getByRole('button', { name: 'Delete element' }).click();
+    await expect
+      .poll(() => pictureSlide(page))
+      .not.toContain('alt="First picture"');
+
+    // The source now holds the second picture where the first was.
+    await finishUpload(page, 'gone.png');
+    await expect.poll(() => heldUploads(page)).toEqual([]);
+    const html = await pictureSlide(page);
+    expect(html).toContain(`<img src="${SECOND}" alt="Second picture"`);
+    expect(html).not.toContain('macro-static:');
+  });
+});
+
 test.describe('Design canvases', () => {
   test('imports artboards that run their component logic and imports', async ({
     page,

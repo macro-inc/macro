@@ -100,7 +100,7 @@ export function ArtifactEditor(props: {
         staticImageReference(id)
       );
       interaction.span.setAttr('image.placed', placed);
-      if (!placed)
+      if (placed === 'moved')
         props.onRefused?.(
           'The image was not replaced: it changed while uploading.'
         );
@@ -209,7 +209,7 @@ export function ArtifactEditor(props: {
                     event.currentTarget.value = '';
                     if (file && target)
                       fireAndForget(
-                        replaceImage(file, target),
+                        replaceImage(file, editing.start(target)),
                         'canvas-artifact-editor'
                       );
                   }}

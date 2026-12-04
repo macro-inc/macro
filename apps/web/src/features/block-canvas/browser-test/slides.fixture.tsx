@@ -27,6 +27,12 @@ declare global {
       editor?: GraphicsEditor;
       /** Names of the pictures stored, in order. */
       uploads: string[];
+      /** The id each picture was stored under, by name. */
+      ids: Record<string, string>;
+      /** With `?hold`, the names of the pictures waiting to be stored. */
+      held: () => string[];
+      /** Let a held picture be stored. */
+      release: (name: string) => void;
       /** The canvas's shared styles, by name, as the document stores them. */
       styles: () => Readonly<Record<string, unknown>>;
     };
@@ -37,8 +43,14 @@ declare global {
  * Pictures are kept in the page as data URLs, which an artifact's sandbox may
  * load, so the fixture needs no static file service.
  */
+const params = new URLSearchParams(location.search);
 const pictures = new Map<string, string>();
 const uploads: string[] = [];
+const ids: Record<string, string> = {};
+// `?hold` keeps each upload waiting until the test releases it, by name, so
+// a test can change the slide while it uploads and end uploads in any order.
+const holding = params.has('hold');
+const waiting = new Map<string, () => void>();
 const readDataUrl = (file: File) =>
   new Promise<string>((resolve, reject) => {
     const reader = new FileReader();
@@ -50,14 +62,16 @@ const images: ArtifactImageStore = {
   url: (id) => pictures.get(id) ?? '',
   sources: [],
   upload: async (file) => {
+    if (holding)
+      await new Promise<void>((resolve) => waiting.set(file.name, resolve));
     const id = crypto.randomUUID().replaceAll('-', '');
     pictures.set(id, await readDataUrl(file));
     uploads.push(file.name);
+    ids[file.name] = id;
     return id;
   },
 };
 
-const params = new URLSearchParams(location.search);
 // `?slides=N` starts with N slides, for a viewer, who cannot add any.
 const slideCount = Number(params.get('slides') ?? 0);
 const orders = slideCount ? sortKeysBetween(null, null, slideCount) : [];
@@ -92,6 +106,12 @@ const editable = !params.has('view');
 const deck = params.has('deck');
 window.slidesFixture = {
   uploads,
+  ids,
+  held: () => [...waiting.keys()],
+  release: (name) => {
+    waiting.get(name)?.();
+    waiting.delete(name);
+  },
   styles: () => doc.getMap('artifactStyles').toJSON(),
 };
 

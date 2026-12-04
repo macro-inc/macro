@@ -163,14 +163,20 @@ source, an undo of its own edit included, or a refused edit loads the frame agai
 still, with every fragment shown and nothing animating, so what is picked is what
 the slide ends on. Messages without the token are ignored, text a
 component's logic writes cannot be retyped, event-handler attributes are refused,
-and a page built from library components is not editable. A page's scripts can add
-or move elements, so on a page an edit, retyped text included, stops when the
-source no longer holds an element of the picked tag at the picked place; one of
-the same tag is not told apart. An image replacement that ends after an upload
-(`target` and `setAttributeAt`) goes only into the image held when it was asked
-for: the same tag, the same elements around it on the way to it, and the same
-attributes but its style, its description and the one being written. An image
-the source does not hold cannot be replaced. `components/element-properties.tsx` and
+and a page built from library components is not editable. A slide's or page's
+scripts can add or move elements, so a frame composed for editing marks every
+element below the slide or the body with its place in the source
+(`stampSourcePaths`, `data-macro-at`): the bridge reports that place for what
+was picked wherever it now sits, an element a script added has no mark and
+stands for the nearest marked element around it, and the mark never reaches the
+source. On a page an edit, retyped text included, still stops when the source no
+longer holds an element of the picked tag at that place. An image replacement
+that ends after an upload (`start`, `target` and `setAttributeAt`) goes only
+into the image held when it was asked for: the same tag, the same elements
+around it on the way to it, and the same attributes but its style, its
+description and the one being written. Of two replacements for one image, the
+one asked for last goes in, whichever upload ends first. An image the source
+does not hold, such as one a script drew, cannot be replaced. `components/element-properties.tsx` and
 `components/text-format-toolbar.tsx` are the properties panel and the floating
 text toolbar. An artboard's Edit dialog (`views/artifact-editor.tsx`) has its own
 detached hotkey scope, so undo, Delete and duplicate act on its element, never on
@@ -183,7 +189,11 @@ navigation, element restyling and undo, the hidden edit token, a second deck in
 its own style undone in one step, notes, slide add/copy/delete, a copied 4:3
 slide keeping its size and the rules that name its id, Opacity, Radius and Border
 resets over the deck stylesheet's values, presenting with fragments, component
-logic and imports on the canvas, and Delete inside the Edit dialog.
+logic and imports on the canvas, and Delete inside the Edit dialog. Its slide
+pictures open `slides.html?hold`, where each upload waits until the test
+releases it: a picture the slide's script drew in front of its own picks the
+slide, the later of two replacements stays whichever ends first, and a
+replacement for a picture deleted while it uploads goes into no other picture.
 
 **Present** on a node opens `views/artifact-presentation.tsx`, full screen where the
 browser allows and otherwise covering the window. It steps through artifacts only,

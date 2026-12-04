@@ -44,7 +44,22 @@ export interface ElementTarget {
   shape: string;
   /** Its attributes, as its source writes them when it is held. */
   attributes: Readonly<Record<string, string>>;
+  /** Which change to it this is, counted as they start (`start`). */
+  order?: number;
 }
+
+/** How a change to a held element ended. */
+export type HeldChange =
+  | 'placed'
+  /** Another element is in its place, or it is gone. */
+  | 'moved'
+  /** A change to the same element started after it. */
+  | 'superseded'
+  /** The source refused it, and the person was told why. */
+  | 'refused';
+
+const heldKey = (target: ElementTarget) =>
+  `${target.id}:${target.path.join('.')}`;
 
 /**
  * What tells an element from its neighbours: its attributes, but those the
@@ -92,6 +107,10 @@ export function createArtifactEditing(options: {
     setPickedIn(element && id ? { id, element } : undefined);
   };
   const typing = () => !!typingIn() && typingIn() === options.item()?.id;
+  // The latest change started on each held element, so one that started
+  // earlier but ends later does not undo it.
+  let started = 0;
+  const latest = new Map<string, number>();
 
   /**
    * What is edited, or nothing for a page that uses shared components, whose
@@ -159,12 +178,11 @@ export function createArtifactEditing(options: {
   }
 
   /**
-   * Whether the source still holds the element where the frame found it. A
-   * page's scripts can add or move elements in the frame that its source does
-   * not have, so the place can point at another element there; an edit then
-   * stops instead of changing that one. Only the tag can be compared, so one
-   * of the same tag in that place is not told apart. `adopt` when the frame
-   * already shows the edit, which it then loads again.
+   * Whether the source still holds an element of the picked tag where the
+   * frame found it. The frame names each element by where the source had it
+   * when the frame loaded, so an element a page's scripts add or move is not
+   * taken for another; this catches a page whose source has changed since.
+   * `adopt` when the frame already shows the edit, which it then loads again.
    */
   function stillThere(
     element: Pick<PickedElement, 'path' | 'tag'>,
@@ -318,16 +336,31 @@ export function createArtifactEditing(options: {
           }
         : undefined;
     },
+    /** A held element's change has started: a later one on it wins. */
+    start(target: ElementTarget): ElementTarget {
+      started += 1;
+      latest.set(heldKey(target), started);
+      return { ...target, order: started };
+    },
     /**
-     * An attribute on a held element. False when it is no longer there: its
+     * An attribute on a held element, unless it is no longer there: its
      * artifact is not the one open, or another element took its place, such
      * as the next one after it was deleted. A new style or description, or
      * another value for the same attribute, meanwhile keeps it.
      */
-    setAttributeAt(target: ElementTarget, name: string, value: string | null) {
+    setAttributeAt(
+      target: ElementTarget,
+      name: string,
+      value: string | null
+    ): HeldChange {
+      if (
+        target.order !== undefined &&
+        latest.get(heldKey(target)) !== target.order
+      )
+        return 'superseded';
       const item = options.item();
       const artifact = kind();
-      if (!item || !artifact || item.id !== target.id) return false;
+      if (!item || !artifact || item.id !== target.id) return 'moved';
       const now = sourceElement(item.geometry.html, artifact, target.path);
       if (
         now?.tag !== target.tag ||
@@ -337,8 +370,10 @@ export function createArtifactEditing(options: {
           identity(target.attributes, name)
         )
       )
-        return false;
-      return commit({ kind: 'attribute', name, value }, target.path, false);
+        return 'moved';
+      return commit({ kind: 'attribute', name, value }, target.path, false)
+        ? 'placed'
+        : 'refused';
     },
     retag(tag: string) {
       const element = picked();

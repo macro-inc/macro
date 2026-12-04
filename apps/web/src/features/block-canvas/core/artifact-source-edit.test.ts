@@ -97,7 +97,7 @@ describe('editArtifactElement', () => {
   it('drops what the runtimes added when content is retyped', () => {
     const edited = editArtifactElement(SLIDE, 'slide', [1], {
       kind: 'content',
-      html: 'New <x-icon name="star" data-dc-bound=""><svg></svg></x-icon><em contenteditable="true">text</em>',
+      html: 'New <x-icon name="star" data-dc-bound="" data-macro-at="1.0"><svg></svg></x-icon><em contenteditable="true" data-macro-at="1.1">text</em>',
     })._unsafeUnwrap();
 
     expect(edited).toContain(
