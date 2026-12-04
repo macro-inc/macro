@@ -76,6 +76,11 @@ export function CalendarComposerSurface(props: { session: ComposerSession }) {
             []),
         ].find((element) => !element.closest('[inert]'));
         if (element) lastPreviewAnchor = element.getBoundingClientRect();
+        // Agenda has no grid chip: use pane placement, not a detached grid anchor.
+        if (!host.boundary()?.querySelector('.fc')) {
+          lastPreviewAnchor = undefined;
+          return undefined;
+        }
         return lastPreviewAnchor ?? session.request.anchorRect?.();
       },
       disabled: () => host.sessions.state.transitioning,
