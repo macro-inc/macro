@@ -253,13 +253,21 @@ describe('a kept draft typed over', () => {
   it('starts over when the first edit replaces the selected text', () => {
     expect(typesOverKeptText(kept, 'a')).toBe(true);
     expect(typesOverKeptText(kept, 's')).toBe(true);
+    expect(typesOverKeptText(kept, 't')).toBe(true);
     expect(typesOverKeptText(kept, 'atlas roadmap')).toBe(true);
   });
 
-  it('keeps going when the first edit adds to or deletes from the end', () => {
+  it('keeps going when the first edit inserts or deletes anywhere', () => {
     expect(typesOverKeptText(kept, `${kept} 2026`)).toBe(false);
     expect(typesOverKeptText(kept, kept.slice(0, -1))).toBe(false);
-    expect(typesOverKeptText(kept, 'search messages from julia about ')).toBe(
+    expect(typesOverKeptText(kept, `type:email ${kept}`)).toBe(false);
+    expect(
+      typesOverKeptText(
+        kept,
+        'search messages and docs from julia about budget'
+      )
+    ).toBe(false);
+    expect(typesOverKeptText(kept, 'search from julia about budget')).toBe(
       false
     );
   });

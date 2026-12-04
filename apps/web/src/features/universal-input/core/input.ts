@@ -131,13 +131,22 @@ export function emptyDraft(): Draft {
 /**
  * Whether the first edit of a draft given back with its text selected types
  * over that text, so the draft starts over instead of keeping its type and
- * fields. Adding to the end or deleting from it keeps them, as in a draft
- * never closed; a first typed letter that matches the text's first one is
- * still typing over it.
+ * fields. An insertion or deletion anywhere keeps the rest of the text around
+ * it, and its type and fields, as in a draft never closed. Typing over leaves
+ * at most one character in place by chance, such as a first letter that
+ * matches the text's.
  */
 export function typesOverKeptText(kept: string, text: string) {
-  if (text.startsWith(kept)) return false;
-  return !(kept.startsWith(text) && text.length > 1);
+  const longest = Math.min(kept.length, text.length);
+  let start = 0;
+  while (start < longest && kept[start] === text[start]) start++;
+  let end = 0;
+  while (
+    end < longest - start &&
+    kept[kept.length - 1 - end] === text[text.length - 1 - end]
+  )
+    end++;
+  return start + end <= 1;
 }
 
 export function applySuggestions(
