@@ -928,7 +928,9 @@ options page and color picker, and the Configure sheet's buttons and empty
 search. The Tasks list's rows and its empty and failed states are checked in
 `tasks-list.browser.e2e.ts`. Where the menu shares a message with a surface not
 translated yet (the header's view names, the desktop Booking links, the
-composer), it reads its own `calendar.menu*` key.
+composer), it reads its own `calendar.menu*` key; Settings → Calendar keeps
+the color picker in English (`CalendarColorPicker`'s `english`), which
+`colors.browser.e2e.ts` checks in German.
 
 A booking link's details step has a backend-free browser regression over the
 scheduling fixture (`/src/features/scheduling/browser-test/index.html`): a

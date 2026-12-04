@@ -1029,7 +1029,6 @@ export default {
     color: '캘린더 색상',
     namedColor: '{{name}} 색상',
     colorFor: '{{name}}({{address}}) 색상',
-    defaultColorFor: '{{address}} 기본 색상',
     colorPickerClose: '색상 선택기 닫기',
     colorPickerField: '채도 및 밝기',
     colorPickerFieldValue: '채도 {{saturation}}%, 밝기 {{brightness}}%',

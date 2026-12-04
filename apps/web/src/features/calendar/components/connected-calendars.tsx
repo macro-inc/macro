@@ -143,9 +143,8 @@ export function ConnectedCalendars(props: {
                   </Checkbox>
                   <Show when={account().calendars.length}>
                     <CalendarColorPicker
-                      label={t('calendar.defaultColorFor', {
-                        address: account().email,
-                      })}
+                      english
+                      label={`Default color for ${account().email}`}
                       color={
                         props.accountColor(account().id) ??
                         account().defaultColor ??
@@ -218,10 +217,8 @@ export function ConnectedCalendars(props: {
                           </Checkbox.Label>
                         </Checkbox>
                         <CalendarColorPicker
-                          label={t('calendar.colorFor', {
-                            name: calendar().name,
-                            address: account().email,
-                          })}
+                          english
+                          label={`Color for ${calendar().name} (${account().email})`}
                           color={calendar().color}
                           overridden={calendar().hasCustomColor === true}
                           onChange={(color) =>

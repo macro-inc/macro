@@ -1033,7 +1033,6 @@ export default {
     color: 'カレンダーの色',
     namedColor: '{{name}}の色',
     colorFor: '{{name}}（{{address}}）の色',
-    defaultColorFor: '{{address}}のデフォルトの色',
     colorPickerClose: 'カラーピッカーを閉じる',
     colorPickerField: '彩度と明度',
     colorPickerFieldValue: '彩度 {{saturation}}%、明度 {{brightness}}%',

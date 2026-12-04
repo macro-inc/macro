@@ -1103,7 +1103,6 @@ export default {
     color: 'Cor do calendário',
     namedColor: 'Cor de {{name}}',
     colorFor: 'Cor de {{name}} ({{address}})',
-    defaultColorFor: 'Cor predefinida de {{address}}',
     colorPickerClose: 'Fechar o seletor de cor',
     colorPickerField: 'Saturação e brilho',
     colorPickerFieldValue:

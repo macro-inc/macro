@@ -1034,7 +1034,6 @@ export default {
     color: 'Màu lịch',
     namedColor: 'Màu của {{name}}',
     colorFor: 'Màu của {{name}} ({{address}})',
-    defaultColorFor: 'Màu mặc định của {{address}}',
     colorPickerClose: 'Đóng bộ chọn màu',
     colorPickerField: 'Độ bão hòa và độ sáng',
     colorPickerFieldValue:

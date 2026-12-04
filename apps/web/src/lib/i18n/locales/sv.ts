@@ -1063,7 +1063,6 @@ export default {
     color: 'Kalenderfärg',
     namedColor: 'Färg för {{name}}',
     colorFor: 'Färg för {{name}} ({{address}})',
-    defaultColorFor: 'Standardfärg för {{address}}',
     colorPickerClose: 'Stäng färgväljaren',
     colorPickerField: 'Mättnad och ljusstyrka',
     colorPickerFieldValue:

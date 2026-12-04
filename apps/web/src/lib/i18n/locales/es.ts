@@ -1099,7 +1099,6 @@ export default {
     color: 'Color del calendario',
     namedColor: 'Color de {{name}}',
     colorFor: 'Color de {{name}} ({{address}})',
-    defaultColorFor: 'Color predeterminado de {{address}}',
     colorPickerClose: 'Cerrar el selector de color',
     colorPickerField: 'Saturación y brillo',
     colorPickerFieldValue:
@@ -1118,7 +1117,7 @@ export default {
     swatchBlue: 'Azul',
     swatchIris: 'Iris',
     swatchOrchid: 'Orquídea',
-    swatchBlush: 'Rubor',
+    swatchBlush: 'Rosa palo',
     swatchClay: 'Arcilla',
     swatchSlate: 'Pizarra',
     showOnly: 'Mostrar solo este calendario',

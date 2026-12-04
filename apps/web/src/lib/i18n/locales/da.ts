@@ -1062,7 +1062,6 @@ export default {
     color: 'Kalenderfarve',
     namedColor: 'Farve for {{name}}',
     colorFor: 'Farve for {{name}} ({{address}})',
-    defaultColorFor: 'Standardfarve for {{address}}',
     colorPickerClose: 'Luk farvevælgeren',
     colorPickerField: 'Mætning og lysstyrke',
     colorPickerFieldValue:

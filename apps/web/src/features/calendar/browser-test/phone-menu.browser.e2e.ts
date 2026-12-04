@@ -33,6 +33,10 @@ const WORDINGS = [
     showOnly: 'Nur diesen Kalender anzeigen',
     closeColorPicker: 'Farbauswahl schließen',
     swatch: 'Rosenrot',
+    colorField: 'Sättigung und Helligkeit',
+    hue: 'Farbton',
+    hex: 'Hex-Farbe',
+    suggested: 'Vorgeschlagene Farben',
     resetColor: 'Auf Standard zurücksetzen',
     resetColorOf: 'Farbe von Work zurücksetzen',
     cancel: 'Abbrechen',
@@ -71,6 +75,10 @@ const WORDINGS = [
     showOnly: 'このカレンダーのみ表示',
     closeColorPicker: 'カラーピッカーを閉じる',
     swatch: 'ローズ',
+    colorField: '彩度と明度',
+    hue: '色相',
+    hex: '16進カラー',
+    suggested: 'おすすめの色',
     resetColor: 'デフォルトに戻す',
     resetColorOf: 'Workの色をリセット',
     cancel: 'キャンセル',
@@ -187,7 +195,21 @@ test.describe('the phone calendar menu speaks the interface language', () => {
           exact: true,
         });
         await expect(picker).toContainText(words.colorOf);
-        await expect(button(picker, words.swatch)).toBeVisible();
+        await expect(
+          picker.getByRole('slider', { name: words.colorField, exact: true })
+        ).toBeVisible();
+        await expect(
+          picker.getByRole('slider', { name: words.hue, exact: true })
+        ).toBeVisible();
+        await expect(
+          picker.getByRole('textbox', { name: words.hex, exact: true })
+        ).toBeVisible();
+        await expect(
+          button(
+            picker.getByRole('group', { name: words.suggested, exact: true }),
+            words.swatch
+          )
+        ).toBeVisible();
         await expect(button(picker, words.resetColorOf)).toHaveText(
           words.resetColor
         );

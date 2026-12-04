@@ -1065,7 +1065,6 @@ export default {
     color: 'Kalenterin väri',
     namedColor: 'Väri: {{name}}',
     colorFor: 'Väri: {{name}} ({{address}})',
-    defaultColorFor: 'Oletusväri: {{address}}',
     colorPickerClose: 'Sulje värinvalitsin',
     colorPickerField: 'Kylläisyys ja kirkkaus',
     colorPickerFieldValue:
@@ -1074,7 +1073,7 @@ export default {
     colorPickerHex: 'Heksaväri',
     colorPickerSuggested: 'Ehdotetut värit',
     colorPickerReset: 'Palauta oletus',
-    colorPickerResetLabel: 'Palauta: {{label}}',
+    colorPickerResetLabel: 'Palauta ({{label}})',
     swatchRose: 'Ruusu',
     swatchTangerine: 'Mandariini',
     swatchHoney: 'Hunaja',

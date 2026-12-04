@@ -52,7 +52,6 @@ export default {
   color: 'Calendar color',
   namedColor: '{{name}} color',
   colorFor: 'Color for {{name}} ({{address}})',
-  defaultColorFor: 'Default color for {{address}}',
   colorPickerClose: 'Close color picker',
   colorPickerField: 'Saturation and brightness',
   colorPickerFieldValue:

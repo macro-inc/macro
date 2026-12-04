@@ -1040,7 +1040,6 @@ export default {
     color: 'Warna kalender',
     namedColor: 'Warna {{name}}',
     colorFor: 'Warna untuk {{name}} ({{address}})',
-    defaultColorFor: 'Warna default untuk {{address}}',
     colorPickerClose: 'Tutup pemilih warna',
     colorPickerField: 'Saturasi dan kecerahan',
     colorPickerFieldValue:

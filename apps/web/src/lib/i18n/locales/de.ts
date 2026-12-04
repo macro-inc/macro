@@ -1074,7 +1074,6 @@ export default {
     color: 'Kalenderfarbe',
     namedColor: 'Farbe von {{name}}',
     colorFor: 'Farbe für {{name}} ({{address}})',
-    defaultColorFor: 'Standardfarbe für {{address}}',
     colorPickerClose: 'Farbauswahl schließen',
     colorPickerField: 'Sättigung und Helligkeit',
     colorPickerFieldValue:
@@ -1094,7 +1093,7 @@ export default {
     swatchIris: 'Iris',
     swatchOrchid: 'Orchidee',
     swatchBlush: 'Puderrosa',
-    swatchClay: 'Ton',
+    swatchClay: 'Lehm',
     swatchSlate: 'Schiefer',
     showOnly: 'Nur diesen Kalender anzeigen',
     menuViewAgenda: 'Agenda',

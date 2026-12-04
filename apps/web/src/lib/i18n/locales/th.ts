@@ -1012,7 +1012,6 @@ export default {
     color: 'สีปฏิทิน',
     namedColor: 'สีของ {{name}}',
     colorFor: 'สีของ {{name}} ({{address}})',
-    defaultColorFor: 'สีเริ่มต้นของ {{address}}',
     colorPickerClose: 'ปิดตัวเลือกสี',
     colorPickerField: 'ความอิ่มตัวและความสว่าง',
     colorPickerFieldValue: 'ความอิ่มตัว {{saturation}}% ความสว่าง {{brightness}}%',

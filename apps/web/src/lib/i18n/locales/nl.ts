@@ -1065,7 +1065,6 @@ export default {
     color: 'Agendakleur',
     namedColor: 'Kleur van {{name}}',
     colorFor: 'Kleur voor {{name}} ({{address}})',
-    defaultColorFor: 'Standaardkleur voor {{address}}',
     colorPickerClose: 'Kleurkiezer sluiten',
     colorPickerField: 'Verzadiging en helderheid',
     colorPickerFieldValue:

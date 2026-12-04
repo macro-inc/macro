@@ -1128,7 +1128,6 @@ export default {
     color: 'Цвет календаря',
     namedColor: 'Цвет: {{name}}',
     colorFor: 'Цвет: {{name}} ({{address}})',
-    defaultColorFor: 'Цвет по умолчанию для {{address}}',
     colorPickerClose: 'Закрыть выбор цвета',
     colorPickerField: 'Насыщенность и яркость',
     colorPickerFieldValue:
@@ -1137,7 +1136,7 @@ export default {
     colorPickerHex: 'Цвет в HEX',
     colorPickerSuggested: 'Предлагаемые цвета',
     colorPickerReset: 'Вернуть цвет по умолчанию',
-    colorPickerResetLabel: 'Сбросить: {{label}}',
+    colorPickerResetLabel: 'Сбросить ({{label}})',
     swatchRose: 'Роза',
     swatchTangerine: 'Мандарин',
     swatchHoney: 'Мёд',

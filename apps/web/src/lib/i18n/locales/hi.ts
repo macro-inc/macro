@@ -1051,7 +1051,6 @@ export default {
     color: 'कैलेंडर का रंग',
     namedColor: '{{name}} का रंग',
     colorFor: '{{name}} ({{address}}) का रंग',
-    defaultColorFor: '{{address}} का डिफ़ॉल्ट रंग',
     colorPickerClose: 'रंग चयनकर्ता बंद करें',
     colorPickerField: 'संतृप्ति और चमक',
     colorPickerFieldValue: '{{saturation}}% संतृप्ति, {{brightness}}% चमक',

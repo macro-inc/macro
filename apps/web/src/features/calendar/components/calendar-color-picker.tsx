@@ -1,4 +1,4 @@
-import { t } from '@app/lib/i18n';
+import { inEnglish, t } from '@app/lib/i18n';
 import ResetIcon from '@icon/system/regular/arrow-counter-clockwise.svg';
 import CheckIcon from '@icon/system/regular/check.svg';
 import CloseIcon from '@icon/system/regular/x.svg';
@@ -44,7 +44,8 @@ const SLIDER_KEYS = [
 /**
  * Picks a calendar's color. Dragging previews in the picker and saves once on
  * release, so a drag is one save. `compact` draws the trigger as the small
- * square calendar rows show beside a calendar's name.
+ * square calendar rows show beside a calendar's name. `english` keeps the
+ * picker in English on a page not translated yet (Settings → Calendar).
  */
 export function CalendarColorPicker(props: {
   label: string;
@@ -52,7 +53,10 @@ export function CalendarColorPicker(props: {
   overridden: boolean;
   onChange: (color: string | undefined) => void;
   compact?: boolean;
+  english?: boolean;
 }) {
+  const say = (read: () => string) =>
+    props.english ? inEnglish(read) : read();
   const [open, setOpen] = createSignal(false);
   const [color, setColor] = createSignal<CalendarColor>({
     hue: 210,
@@ -172,7 +176,7 @@ export function CalendarColorPicker(props: {
           <div class="mb-3 flex items-start justify-between gap-2 px-1">
             <div class="min-w-0">
               <Popover.Title class="text-sm font-medium">
-                {t('calendar.color')}
+                {say(() => t('calendar.color'))}
               </Popover.Title>
               <Popover.Description
                 class="mt-0.5 truncate text-xs text-ink-muted"
@@ -182,7 +186,7 @@ export function CalendarColorPicker(props: {
               </Popover.Description>
             </div>
             <Popover.CloseButton
-              aria-label={t('calendar.colorPickerClose')}
+              aria-label={say(() => t('calendar.colorPickerClose'))}
               class="flex size-6 shrink-0 items-center justify-center rounded-full text-ink-muted hover:bg-hover focus-visible:outline-2 focus-visible:outline-accent"
             >
               <CloseIcon class="size-3.5" />
@@ -191,14 +195,16 @@ export function CalendarColorPicker(props: {
           <div
             role="slider"
             tabIndex={0}
-            aria-label={t('calendar.colorPickerField')}
+            aria-label={say(() => t('calendar.colorPickerField'))}
             aria-valuemin={0}
             aria-valuemax={100}
             aria-valuenow={Math.round(color().saturation * 100)}
-            aria-valuetext={t('calendar.colorPickerFieldValue', {
-              saturation: Math.round(color().saturation * 100),
-              brightness: Math.round(color().brightness * 100),
-            })}
+            aria-valuetext={say(() =>
+              t('calendar.colorPickerFieldValue', {
+                saturation: Math.round(color().saturation * 100),
+                brightness: Math.round(color().brightness * 100),
+              })
+            )}
             class="relative h-44 w-full touch-none rounded-xl outline-none focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-offset-2 ring-offset-menu"
             style={{
               background: `linear-gradient(to top, #000, transparent), linear-gradient(to right, #fff, transparent), ${hueColor()}`,
@@ -267,7 +273,7 @@ export function CalendarColorPicker(props: {
             maxValue={360}
             step={1}
             value={[color().hue]}
-            aria-label={t('calendar.colorPickerHue')}
+            aria-label={say(() => t('calendar.colorPickerHue'))}
             onChange={([hue]) => preview({ ...color(), hue: hue ?? 0 })}
             onChangeEnd={commit}
             onKeyUp={(event) => {
@@ -283,7 +289,7 @@ export function CalendarColorPicker(props: {
               }}
             >
               <Slider.Thumb
-                aria-label={t('calendar.colorPickerHue')}
+                aria-label={say(() => t('calendar.colorPickerHue'))}
                 class="top-1/2 size-4 -translate-y-1/2 rounded-full border-2 border-border-secondary shadow-md outline-none focus-visible:ring-2 focus-visible:ring-accent"
                 style={{
                   'background-color': hueColor(),
@@ -300,7 +306,7 @@ export function CalendarColorPicker(props: {
             />
             <span class="text-xs text-ink-muted">HEX</span>
             <input
-              aria-label={t('calendar.colorPickerHex')}
+              aria-label={say(() => t('calendar.colorPickerHex'))}
               aria-invalid={invalid()}
               class="min-w-0 flex-1 bg-transparent text-right font-mono text-sm uppercase outline-none aria-invalid:text-failure"
               value={draft() ?? hex()}
@@ -320,15 +326,16 @@ export function CalendarColorPicker(props: {
             />
           </div>
           <div
+            role="group"
             class="mt-4 grid grid-cols-6 gap-2"
-            aria-label={t('calendar.colorPickerSuggested')}
+            aria-label={say(() => t('calendar.colorPickerSuggested'))}
           >
             <For each={SWATCHES}>
               {(item) => (
                 <button
                   type="button"
-                  aria-label={item.name()}
-                  title={item.name()}
+                  aria-label={say(item.name)}
+                  title={say(item.name)}
                   aria-pressed={hex().toLowerCase() === item.color}
                   onClick={() => changeHex(item.color)}
                   class="flex size-8 items-center justify-center justify-self-center rounded-full border border-border-secondary outline-none transition-transform hover:scale-110 focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-offset-2 ring-offset-menu aria-pressed:ring-2 aria-pressed:ring-accent aria-pressed:ring-offset-2"
@@ -355,16 +362,17 @@ export function CalendarColorPicker(props: {
           <button
             type="button"
             disabled={!props.overridden}
-            aria-label={t('calendar.colorPickerResetLabel', {
-              label: props.label,
-            })}
+            aria-label={say(() =>
+              t('calendar.colorPickerResetLabel', { label: props.label })
+            )}
             onClick={() => {
               props.onChange(undefined);
               setOpen(false);
             }}
             class="mt-4 flex w-full items-center justify-center gap-1.5 rounded-lg py-2 text-xs text-ink-muted hover:bg-hover disabled:opacity-40 focus-visible:outline-2 focus-visible:outline-accent"
           >
-            <ResetIcon class="size-3.5" /> {t('calendar.colorPickerReset')}
+            <ResetIcon class="size-3.5" />{' '}
+            {say(() => t('calendar.colorPickerReset'))}
           </button>
         </Popover.Content>
       </Popover.Portal>
