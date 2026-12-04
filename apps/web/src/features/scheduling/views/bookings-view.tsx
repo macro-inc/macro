@@ -93,7 +93,7 @@ export function BookingsView(props: {
     >
       <div class="min-w-0">
         <SelectInput
-          label="Filter bookings by event type"
+          label="Filter by booking link"
           value={state.eventId()}
           options={state.eventOptions()}
           onChange={state.setEventId}
