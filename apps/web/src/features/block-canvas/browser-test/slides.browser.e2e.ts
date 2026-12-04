@@ -377,13 +377,14 @@ const line = (top: number, size: number) =>
 /**
  * A slide with two pictures of its own, and a third its script draws in
  * front of them, so every picture in the frame sits one place later than in
- * the source. The script also adds to the caption's text.
+ * the source. The script also adds to the caption's text and copies a note.
  */
 const PICTURE_SLIDE = `<section>
 <img src="${FIRST}" alt="First picture" style="${place(160)}">
 <img src="${SECOND}" alt="Second picture" style="${place(760)}">
 <h2 style="${line(680, 72)}">Caption</h2>
 <p style="${line(820, 64)}">Plain note</p>
+<p style="${line(940, 40)}">Copied note</p>
 <script>
 const slide = document.currentScript.parentElement;
 const drawn = document.createElement('img');
@@ -394,6 +395,9 @@ slide.prepend(drawn);
 const added = document.createElement('span');
 added.textContent = ' (drawn)';
 slide.querySelector('h2').append(added);
+const copy = slide.querySelectorAll('p')[1].cloneNode(true);
+copy.style.left = '1000px';
+slide.append(copy);
 </script>
 </section>`;
 
@@ -492,6 +496,28 @@ test.describe('Slide pictures', () => {
       page.getByRole('textbox', { name: 'Font size', exact: true })
     ).toHaveValue('72');
     await expect(caption).not.toHaveAttribute('contenteditable');
+  });
+
+  test('edits neither a note a script copied nor its original', async ({
+    page,
+  }) => {
+    const notes = stage(page).getByText('Copied note');
+    await expect(notes).toHaveCount(2);
+    for (const note of [notes.last(), notes.first()]) {
+      await clickOnSlide(page, note, 2);
+      // Either could be the source's: the press picks the slide around them.
+      await expect(page.getByTestId('element-properties-title')).toHaveText(
+        'Slide'
+      );
+      await expect(note).not.toHaveAttribute('contenteditable');
+      await clickOnSlide(
+        page,
+        stage(page).getByRole('img', { name: 'First picture' })
+      );
+      await expect(page.getByTestId('element-properties-title')).toHaveText(
+        'Image'
+      );
+    }
   });
 
   test('keeps the later of two replacements, whichever finishes first', async ({

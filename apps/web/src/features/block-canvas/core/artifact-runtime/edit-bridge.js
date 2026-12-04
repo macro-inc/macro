@@ -61,12 +61,17 @@
   // artifact's own scripts added has no mark.
   const STAMP = 'data-macro-at';
   const STAMP_PATH = /^\d+(\.\d+)*$/;
-  /** The source place a mark names; one the artifact wrote itself names none. */
-  function stampOf(element) {
+  /**
+   * The source place an element's mark names. A mark the artifact wrote
+   * itself names none, and neither does one a script copied: the copy and
+   * its original cannot be told apart.
+   */
+  function stampOf(element, container) {
     const stamp = element.getAttribute(STAMP);
-    return stamp && STAMP_PATH.test(stamp)
-      ? stamp.split('.').map(Number)
-      : null;
+    if (!stamp || !STAMP_PATH.test(stamp)) return null;
+    if (container.querySelectorAll(`[${STAMP}="${stamp}"]`).length !== 1)
+      return null;
+    return stamp.split('.').map(Number);
   }
   function restamp(element, path) {
     Array.prototype.forEach.call(element.children, (child, index) => {
@@ -142,14 +147,15 @@
     if (kind !== 'component') {
       // An element a script added stands for the nearest one the source has.
       const container = root();
+      if (!container) return null;
       let node = element;
-      while (node && node !== container && !stampOf(node))
+      while (node && node !== container && !stampOf(node, container))
         node = node.parentElement;
-      if (!node || !container) return null;
+      if (!node) return null;
       if (node === container)
         return { path: [], element: node, imported: false };
       if (!container.contains(node)) return null;
-      return { path: stampOf(node), element: node, imported: false };
+      return { path: stampOf(node, container), element: node, imported: false };
     }
 
     // An element drawn by an imported component stands for that import's
@@ -190,9 +196,13 @@
   function editable(element, imported) {
     if (imported || !TEXT_TAGS.has(element.localName)) return false;
     if (element.hasAttribute('data-dc-bound')) return false;
-    // Text holding what a script added would write that into the source.
-    if (kind !== 'component' && element.querySelector(`:not([${STAMP}])`))
-      return false;
+    // Text holding what a script added or copied would write that into the
+    // source.
+    if (kind !== 'component') {
+      const container = root();
+      for (const inner of element.querySelectorAll('*'))
+        if (!container || !stampOf(inner, container)) return false;
+    }
     return !element.querySelector(
       '[data-dc-bound], sc-for, img, svg, x-icon, table'
     );
