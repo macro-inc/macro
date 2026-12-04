@@ -22,8 +22,12 @@ async function archive(page: Page) {
 
 /** Closes the details so the record beneath them takes clicks again. */
 async function closeDetails(page: Page, isMobile: boolean) {
-  if (isMobile) await page.keyboard.press('Escape');
-  else
+  if (isMobile) {
+    const sheet = page.getByRole('dialog', { name: 'Item details' });
+    // A tap on the scrim above the sheet dismisses it.
+    await page.touchscreen.tap(195, 40);
+    await expect(sheet).toHaveCount(0);
+  } else
     await page
       .getByRole('button', { name: 'Hide details', exact: true })
       .click();
@@ -98,6 +102,9 @@ test('archive, cancel, rejected save, retry and direct person restore', async ({
     page.getByRole('button', { name: 'Archived — details' })
   ).toBeVisible();
   await expect(archiveAction(page)).toHaveCount(0);
+  await expect(
+    page.getByRole('button', { name: 'Restore person', exact: true })
+  ).toBeFocused();
   await closeDetails(page, isMobile);
   const restore = page.getByRole('button', { name: 'Restore', exact: true });
   await expect(restore).toBeVisible();
@@ -697,14 +704,117 @@ for (const kind of ['contact', 'company'] as const) {
         `Emails are hidden while this ${kind === 'company' ? 'company' : 'person'} is archived.`
       )
     ).toBeVisible();
-    // On a phone the details are a sheet that stays open and keeps focus.
+    // Archive turns into Restore in place, desktop panel or phone sheet.
     await expect(
-      isMobile
-        ? page.getByRole('dialog', { name: 'Item details' })
-        : openSection(page, 'Emails', isMobile)
+      page.getByRole('button', {
+        name: `Restore ${kind === 'company' ? 'company' : 'person'}`,
+        exact: true,
+      })
     ).toBeFocused();
+    if (isMobile)
+      await expect(
+        page.getByRole('dialog', { name: 'Item details' })
+      ).toBeVisible();
+  });
+
+  test(`an archived ${kind} restores from Record details on Emails`, async ({
+    page,
+  }) => {
+    const noun = kind === 'company' ? 'company' : 'person';
+    await page.goto(
+      kind === 'company' ? '/?kind=company&companyArchived' : '/?archived'
+    );
+    await showSection(page, 'Emails');
+    await expect(
+      page.getByText(`Emails are hidden while this ${noun} is archived.`)
+    ).toBeVisible();
+    await page
+      .getByRole('button', { name: 'Show details', exact: true })
+      .click();
+    await page
+      .getByRole('button', { name: `Restore ${noun}`, exact: true })
+      .press('Enter');
+    if (kind === 'company') {
+      const dialog = page.getByRole('dialog', { name: 'Restore company?' });
+      await expect(dialog).not.toHaveAttribute('data-transitioning');
+      await dialog
+        .getByRole('button', { name: 'Restore', exact: true })
+        .press('Enter');
+      await expect(dialog).toHaveCount(0);
+    }
+    await expect(
+      page.getByText(`Emails are hidden while this ${noun} is archived.`)
+    ).toHaveCount(0);
+    await expect(
+      page.getByRole('button', { name: `Archive ${noun}`, exact: true })
+    ).toBeFocused();
+    const saved = await page.evaluate(() => window.archiveFixture.snapshot());
+    expect(
+      kind === 'company' ? saved.company.hidden : saved.contacts[0].hidden
+    ).toBe(false);
   });
 }
+
+test('a person archived with their company sends Restore in Record details to the company', async ({
+  page,
+}) => {
+  await page.goto('/?companyArchived');
+  await page.getByRole('button', { name: 'Show details', exact: true }).click();
+  await page
+    .getByRole('button', { name: 'Restore person', exact: true })
+    .click();
+  const dialog = page.getByRole('dialog', {
+    name: 'Restore the company first',
+  });
+  await expect(dialog).toBeVisible();
+  await expect(
+    dialog.getByRole('button', { name: 'Open company', exact: true })
+  ).toBeVisible();
+  expect(await page.evaluate(() => window.archiveFixture.writes())).toBe(0);
+});
+
+test('the phone section picker moves with the arrow keys and has one Tab stop', async ({
+  page,
+  isMobile,
+}) => {
+  test.skip(!isMobile, 'Desktop shows the sections as tabs.');
+  await page.goto('/');
+  const drawer = page.getByRole('dialog', { name: 'Switch view' });
+  const sections = drawer.getByRole('radiogroup', { name: 'Switch view' });
+  const open = async (picker: Locator) => {
+    await picker.press('Enter');
+    await expect(drawer).not.toHaveAttribute('data-transitioning');
+    await expect(drawer).toBeFocused();
+  };
+  await open(page.getByRole('button', { name: 'View: Overview' }));
+  const radio = (name: string) =>
+    sections.getByRole('radio', { name, exact: true });
+  await page.keyboard.press('Tab');
+  await expect(radio('Overview')).toBeFocused();
+  await page.keyboard.press('ArrowDown');
+  await expect(radio('Emails')).toBeFocused();
+  await expect(radio('Overview')).toHaveAttribute('aria-checked', 'true');
+  await page.keyboard.press('End');
+  await expect(radio('Calls')).toBeFocused();
+  await page.keyboard.press('ArrowDown');
+  await expect(radio('Overview')).toBeFocused();
+  await page.keyboard.press('ArrowUp');
+  await expect(radio('Calls')).toBeFocused();
+  await page.keyboard.press('Home');
+  await page.keyboard.press('ArrowRight');
+  await expect(radio('Emails')).toBeFocused();
+  await page.keyboard.press('Enter');
+  await expect(drawer).toHaveCount(0);
+  const emails = page.getByRole('button', { name: 'View: Emails' });
+  await expect(emails).toBeFocused();
+  await open(emails);
+  await page.keyboard.press('Tab');
+  await expect(radio('Emails')).toBeFocused();
+  await page.keyboard.press('Tab');
+  await expect(radio('Files')).not.toBeFocused();
+  await page.keyboard.press('Shift+Tab');
+  await expect(radio('Overview')).not.toBeFocused();
+});
 
 test('restoring a person by keyboard with the details open focuses Archive', async ({
   page,

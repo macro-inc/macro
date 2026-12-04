@@ -1696,8 +1696,9 @@ resolved session ID; keep the existing `AgentSessionProvider` subscription to
   `src/features/crm/README.md` and `docs/agent-guide/crm.md` at the repo root.
   Keep Files scoped to the contact when it has no email; emit one
   email-attachment participant literal per address the contact holds.
-  Put Archive in the details panel for visible CRM records; put the Archived chip and
-  separate compact secondary Restore button in the identity heading for archived records.
+  Put Archive in the details panel for visible CRM records and Restore there for archived
+  ones; also put the Archived chip and a separate compact secondary Restore button in the
+  identity heading for archived records.
   Match record metadata to the 24px property-control scale while reserving separate
   44px touch targets; see the CRM README for the visible-face and hit-area contract.
   Keep explanations on the chip and retain company-only Email sharing controls.

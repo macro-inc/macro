@@ -52,7 +52,7 @@ export function CompanyVisibilityButton(props: {
     </Show>
   );
   return (
-    <Show when={company() && !!company()?.hidden === !!props.identity}>
+    <Show when={company() && (!props.identity || company()?.hidden)}>
       <Show when={props.identity} fallback={action()}>
         <RecordArchivedStatus kind="company">{action()}</RecordArchivedStatus>
       </Show>

@@ -84,7 +84,7 @@ export function ContactVisibilityButton(props: {
     </Show>
   );
   return (
-    <Show when={contactQuery.isSuccess && hidden() === !!props.identity}>
+    <Show when={contactQuery.isSuccess && (!props.identity || hidden())}>
       <Show when={props.identity} fallback={action()}>
         <RecordArchivedStatus kind="contact" parentArchived={parentHidden()}>
           {action()}
