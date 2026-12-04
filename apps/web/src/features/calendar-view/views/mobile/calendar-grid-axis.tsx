@@ -1,6 +1,40 @@
 import { MOBILE_EDGE_FADE_FALLOFF, mobileEdgeFade } from '@core/util/edge-fade';
-import { type Accessor, Index, Show } from 'solid-js';
+import {
+  type Accessor,
+  createEffect,
+  createMemo,
+  Index,
+  on,
+  onCleanup,
+  Show,
+} from 'solid-js';
 import { createMobileGridAxis } from '../../primitives/create-mobile-grid-axis';
+
+const AXIS_WIDTH = '--calendar-phone-axis-width';
+
+/**
+ * Widens the gutter, for everything inside `boundary` that lines up with it,
+ * when its widest hour label and a gap on each side need more than the
+ * stylesheet's width: a 12-hour clock in Korean (`오전 10시`) or Japanese.
+ */
+function fitGutterToLabels(boundary: HTMLElement, labels: HTMLElement) {
+  boundary.style.removeProperty(AXIS_WIDTH);
+  const style = getComputedStyle(boundary);
+  const width = Number.parseFloat(style.getPropertyValue(AXIS_WIDTH));
+  const gap = Number.parseFloat(
+    style.getPropertyValue('--calendar-phone-axis-gap')
+  );
+  if (Number.isNaN(width) || Number.isNaN(gap)) return;
+  const widest = Math.max(
+    0,
+    ...Array.from(
+      labels.querySelectorAll('[data-axis-label]'),
+      (label) => label.getBoundingClientRect().width
+    )
+  );
+  const needed = Math.ceil(widest) + 2 * gap;
+  if (needed > width) boundary.style.setProperty(AXIS_WIDTH, `${needed}px`);
+}
 
 /** One stationary gutter and time marker, outside every horizontally moving page. */
 export function MobileCalendarGridAxis(props: {
@@ -10,6 +44,17 @@ export function MobileCalendarGridAxis(props: {
 }) {
   const axis = createMobileGridAxis(props.root, props.viewport, props.paused);
   const labelBleed = () => Math.ceil((axis.state.labels[0]?.height ?? 14) / 2);
+  let labelList: HTMLDivElement | undefined;
+  const labelTexts = createMemo(() =>
+    axis.state.labels.map((label) => label.text).join('\n')
+  );
+  createEffect(
+    on([props.viewport, labelTexts], ([boundary]) => {
+      if (!boundary || !labelList) return;
+      fitGutterToLabels(boundary, labelList);
+      onCleanup(() => boundary.style.removeProperty(AXIS_WIDTH));
+    })
+  );
   return (
     <>
       <div
@@ -29,6 +74,7 @@ export function MobileCalendarGridAxis(props: {
           }}
         >
           <div
+            ref={labelList}
             style={{
               transform: `translateY(${labelBleed() - axis.state.scrollTop}px)`,
             }}
@@ -36,7 +82,7 @@ export function MobileCalendarGridAxis(props: {
             <Index each={axis.state.labels}>
               {(label) => (
                 <div
-                  class="absolute inset-x-0 text-right"
+                  class="absolute inset-x-0 whitespace-nowrap text-right"
                   classList={{ invisible: axis.coveredByNow(label()) }}
                   style={{
                     top: `${label().top}px`,
@@ -44,7 +90,7 @@ export function MobileCalendarGridAxis(props: {
                     'padding-right': 'var(--calendar-phone-axis-gap)',
                   }}
                 >
-                  {label().text}
+                  <span data-axis-label>{label().text}</span>
                 </div>
               )}
             </Index>

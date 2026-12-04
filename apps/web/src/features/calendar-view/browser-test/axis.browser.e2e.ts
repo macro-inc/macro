@@ -28,7 +28,7 @@ async function openAt(page: Page, view: string, time: string, label: string) {
 const hoursUnderNow = (page: Page, now: string) =>
   page.evaluate((now) => {
     const axis = document.querySelector('[data-calendar-hour-axis]');
-    const texts = [...(axis?.querySelectorAll('div') ?? [])].filter(
+    const texts = [...(axis?.querySelectorAll('div, span') ?? [])].filter(
       (element) => element.childElementCount === 0 && element.textContent
     );
     const box = (element: Element) => {
@@ -79,3 +79,65 @@ test.describe('the phone hour gutter at the current time', () => {
     });
   }
 });
+
+// A 12-hour clock in Korean or Japanese writes longer hour labels than the
+// gutter's usual width holds (`오전 10시`); English keeps that width.
+const GUTTERS = [
+  { locale: 'en-US', hour: '10am', widens: false },
+  { locale: 'ja-JP', hour: '午前10時', widens: true },
+  { locale: 'ko-KR', hour: '오전 10시', widens: true },
+] as const;
+
+for (const gutter of GUTTERS) {
+  test.describe(`the phone hour gutter in ${gutter.locale}`, () => {
+    test.use({ locale: gutter.locale });
+
+    // Class web-cal-interface-language: when this fails, a phone's hour
+    // labels in the interface language break over two lines or run off the
+    // screen's edge, or the day columns slide under the gutter.
+    test('fits every hour label on one line, the days beside it', async ({
+      page,
+    }) => {
+      const axis = await openAt(page, 'week', '10:30', '10:30');
+      await expect(axis.getByText(gutter.hour, { exact: true })).toBeVisible();
+      const fit = await page.evaluate(() => {
+        const axis = document.querySelector('[data-calendar-hour-axis]')!;
+        const box = axis.getBoundingClientRect();
+        const gap = Number.parseFloat(
+          getComputedStyle(axis).getPropertyValue('--calendar-phone-axis-gap')
+        );
+        const labels = [...axis.querySelectorAll('[data-axis-label]')].map(
+          (label) => ({
+            lines: new Set(
+              [...label.getClientRects()].map((rect) => Math.round(rect.top))
+            ).size,
+            left: label.getBoundingClientRect().left,
+            right: label.getBoundingClientRect().right,
+          })
+        );
+        const firstDay = document
+          .querySelector('.fc-timegrid-axis + .fc-timegrid-col')!
+          .getBoundingClientRect();
+        return {
+          width: Math.round(box.width),
+          wrapped: labels.filter((label) => label.lines > 1).length,
+          tightestLeft: Math.min(
+            ...labels.map((label) => label.left - box.left)
+          ),
+          widestRight: Math.max(...labels.map((label) => label.right)),
+          gutterRight: box.right,
+          gap,
+          dayStart: Math.round(firstDay.left),
+        };
+      });
+      expect(fit.wrapped).toBe(0);
+      expect(fit.tightestLeft).toBeGreaterThanOrEqual(fit.gap - 1);
+      expect(fit.widestRight).toBeLessThanOrEqual(
+        fit.gutterRight - fit.gap + 1
+      );
+      expect(fit.dayStart).toBe(fit.width);
+      if (gutter.widens) expect(fit.width).toBeGreaterThan(46);
+      else expect(fit.width).toBe(46);
+    });
+  });
+}
