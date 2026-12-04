@@ -180,32 +180,32 @@ const changeBehavior = (
   input: SettingValue
 ): Promise<SettingChanged> =>
   locked(async (commit) => {
-  const before = await behaviorSettings.read();
-  const next = BehaviorSettings.safeParse({
-    ...before.settings,
-    [key]: input,
-  });
-  if (input === undefined || !next.success)
-    throw new Error(
-      `${key} takes ${valueKind(key)}, not ${JSON.stringify(input)}`
-    );
-  await behaviorSettings.write(behaviorText(next.data));
+    const before = await behaviorSettings.read();
+    const next = BehaviorSettings.safeParse({
+      ...before.settings,
+      [key]: input,
+    });
+    if (input === undefined || !next.success)
+      throw new Error(
+        `${key} takes ${valueKind(key)}, not ${JSON.stringify(input)}`
+      );
+    await behaviorSettings.write(behaviorText(next.data));
 
-  // The confirmation is what the readers will read, not what was written.
-  const after = await behaviorSettings.read();
-  const value = after.settings[key];
-  span.set('agent.settings.changed', value !== before.settings[key]);
-  if (value !== input) {
-    span.fail?.('not_applied');
-    throw new Error(
-      `${key} still reads ${value}: ${after.problem ?? 'the file did not take the change'}`
-    );
-  }
-  // Its own commit, so a settings change never leaves the brain dirty (a
-  // migration that touches the file would refuse to run).
-  const committed = await commit(`set ${key} to ${String(value)}`);
-  span.set('agent.settings.commit', committed.result);
-  return { key, value, previous: before.settings[key], commit: committed };
+    // The confirmation is what the readers will read, not what was written.
+    const after = await behaviorSettings.read();
+    const value = after.settings[key];
+    span.set('agent.settings.changed', value !== before.settings[key]);
+    if (value !== input) {
+      span.fail?.('not_applied');
+      throw new Error(
+        `${key} still reads ${value}: ${after.problem ?? 'the file did not take the change'}`
+      );
+    }
+    // Its own commit, so a settings change never leaves the brain dirty (a
+    // migration that touches the file would refuse to run).
+    const committed = await commit(`set ${key} to ${String(value)}`);
+    span.set('agent.settings.commit', committed.result);
+    return { key, value, previous: before.settings[key], commit: committed };
   });
 
 /** `setMySetting`'s work, with the lock and commit given: the capability takes the agent's own git lock and commits through its git. */
