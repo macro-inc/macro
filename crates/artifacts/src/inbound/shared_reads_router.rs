@@ -438,7 +438,12 @@ where
     Svc: EntityAccessService,
     Auth: MacroAuthorizationService,
 {
-    if state.audience.audience(&access.entity_access_receipt).await? == Audience::Visitor {
+    if state
+        .audience
+        .audience(&access.entity_access_receipt)
+        .await?
+        == Audience::Visitor
+    {
         return Err(ArtifactError::LinkOnly);
     }
     let overview = state
