@@ -882,8 +882,9 @@ fn line_extent(
 }
 
 /// The top and bottom of a line's text: its fonts' own ascent and descent
-/// around the baseline (raised or lowered for superscripts and subscripts).
-/// An empty line takes them from the paragraph's end formatting.
+/// around the baseline (raised or lowered for superscripts and subscripts),
+/// and its equations' boxes. An empty line takes them from the paragraph's
+/// end formatting.
 fn text_extent(
     fonts: &FontDb,
     para: &Paragraph,
@@ -894,11 +895,18 @@ fn text_extent(
     let mut top = f32::INFINITY;
     let mut bottom = f32::NEG_INFINITY;
     for it in items {
-        let Some(choice) = it.choice else { continue };
-        let m = fonts.metrics(choice.face);
         let base = baseline - it.shift;
-        top = top.min(base - m.ascent * it.size);
-        bottom = bottom.max(base + m.descent * it.size);
+        // An equation spans its own typeset box.
+        let (ascent, descent) = match (&it.math, it.choice) {
+            (Some(bx), _) => (bx.ascent, bx.descent),
+            (None, Some(choice)) => {
+                let m = fonts.metrics(choice.face);
+                (m.ascent * it.size, m.descent * it.size)
+            }
+            (None, None) => continue,
+        };
+        top = top.min(base - ascent);
+        bottom = bottom.max(base + descent);
     }
     if top.is_finite() && bottom.is_finite() {
         return (top, bottom);
@@ -906,7 +914,10 @@ fn text_extent(
     let p = &para.end_props;
     let size = p.size * params.font_scale;
     fonts.select(&p.latin, p.bold, p.italic).map_or(
-        (baseline - size, baseline + size * (LINE_HEIGHT_FACTOR - 1.0)),
+        (
+            baseline - size,
+            baseline + size * (LINE_HEIGHT_FACTOR - 1.0),
+        ),
         |c| {
             let m = fonts.metrics(c.face);
             (baseline - m.ascent * size, baseline + m.descent * size)

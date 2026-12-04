@@ -80,7 +80,7 @@ export function selectionQuads(
   b: TextPos
 ): Point[][] {
   const [start, end] = orderRange(a, b);
-  const quads: Point[][] = [];
+  const spans: { i: number; x0: number; x1: number }[] = [];
   layout.lines.forEach((line, i) => {
     if (line.paragraph < start.paragraph || line.paragraph > end.paragraph)
       return;
@@ -97,39 +97,46 @@ export function selectionQuads(
     const lastOfParagraph = layout.lines[i + 1]?.paragraph !== line.paragraph;
     const breakSelected = lastOfParagraph && line.paragraph < end.paragraph;
     if (from === to && !breakSelected) return;
-    const x0 = stopX(line, from);
-    const x1 = stopX(line, to) + (breakSelected ? 4 : 0);
-    const [top, bottom] = textBand(layout, i);
-    quads.push(
-      [
-        { x: x0, y: top },
-        { x: x1, y: top },
-        { x: x1, y: bottom },
-        { x: x0, y: bottom },
-      ].map((p) => applyAffine(layout.transform, p))
-    );
+    spans.push({
+      i,
+      x0: stopX(line, from),
+      x1: stopX(line, to) + (breakSelected ? 4 : 0),
+    });
   });
-  return quads;
+  const highlighted = new Set(spans.map((s) => s.i));
+  return spans.map(({ i, x0, x1 }) => {
+    const [top, bottom] = textBand(layout, i, highlighted);
+    return [
+      { x: x0, y: top },
+      { x: x1, y: top },
+      { x: x1, y: bottom },
+      { x: x0, y: bottom },
+    ].map((p) => applyAffine(layout.transform, p));
+  });
 }
-
-/** Whether line `b` follows line `a` directly below it. */
-const stacked = (a: LineBox, b: LineBox) => Math.abs(a.bottom - b.top) < 0.5;
 
 /**
  * The text extent of line `i`, where a highlight covers it. A font's descent
- * can reach past single-spaced lines into the next one; neighbours split the
- * overlap so a highlight over both lines is not drawn twice there.
+ * can reach past single-spaced lines into the touching line above or below
+ * (lines stack either way); when that line is highlighted too, the two meet
+ * halfway so the overlap is not drawn twice.
  */
-function textBand(layout: TextLayoutInfo, i: number): [number, number] {
+function textBand(
+  layout: TextLayoutInfo,
+  i: number,
+  highlighted: Set<number>
+): [number, number] {
   const line = layout.lines[i];
-  const prev = layout.lines[i - 1];
-  const next = layout.lines[i + 1];
   let top = line.textTop;
   let bottom = line.textBottom;
-  if (prev && stacked(prev, line) && prev.textBottom > top)
-    top = (prev.textBottom + top) / 2;
-  if (next && stacked(line, next) && next.textTop < bottom)
-    bottom = (bottom + next.textTop) / 2;
+  for (const j of [i - 1, i + 1]) {
+    const other = layout.lines[j];
+    if (!other || !highlighted.has(j)) continue;
+    if (Math.abs(other.bottom - line.top) < 0.5 && other.textBottom > top)
+      top = (other.textBottom + top) / 2;
+    if (Math.abs(line.bottom - other.top) < 0.5 && other.textTop < bottom)
+      bottom = (bottom + other.textTop) / 2;
+  }
   return [top, bottom];
 }
 

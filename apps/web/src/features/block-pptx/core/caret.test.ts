@@ -26,9 +26,7 @@ const layout: TextLayoutInfo = {
       top: 0,
       baseline: 12,
       bottom: 15,
-
       textTop: 0,
-
       textBottom: 15,
       stops: [0, 1, 2, 3, 4, 5, 6].map((i) => ({ index: i, x: 5 + i * 10 })),
     },
@@ -37,9 +35,7 @@ const layout: TextLayoutInfo = {
       top: 15,
       baseline: 27,
       bottom: 30,
-
       textTop: 15,
-
       textBottom: 30,
       stops: [6, 7, 8, 9, 10, 11].map((i) => ({
         index: i,
@@ -51,9 +47,7 @@ const layout: TextLayoutInfo = {
       top: 30,
       baseline: 42,
       bottom: 45,
-
       textTop: 30,
-
       textBottom: 45,
       stops: [{ index: 0, x: 5 }],
     },
@@ -255,10 +249,50 @@ describe('highlights over lines whose text overlaps', () => {
       { paragraph: 0, offset: 11 }
     );
     // Line 1's text reaches 18 and line 2's starts at 16: they meet at 17.
-    // Line 2's reaches 33 and the next line's starts at 31: it stops at 32.
+    // The next line isn't highlighted, so line 2 keeps its whole descent.
     expect(quads.map((q) => [q[0].y, q[2].y])).toEqual([
       [201, 217],
-      [217, 232],
+      [217, 233],
+    ]);
+  });
+
+  it('split lines that stack upward too', () => {
+    // Mongolian-style text lists its lines from the far side, bottom first.
+    const up: TextLayoutInfo = {
+      ...layout,
+      paragraphs: ['ab', 'cd'],
+      lines: [
+        {
+          ...layout.lines[2],
+          paragraph: 0,
+          top: 15,
+          bottom: 30,
+          baseline: 27,
+          textTop: 13,
+          textBottom: 31,
+          stops: [0, 1, 2].map((i) => ({ index: i, x: 5 + i * 10 })),
+        },
+        {
+          ...layout.lines[2],
+          paragraph: 1,
+          top: 0,
+          bottom: 15,
+          baseline: 12,
+          textTop: -2,
+          textBottom: 17,
+          stops: [0, 1, 2].map((i) => ({ index: i, x: 5 + i * 10 })),
+        },
+      ],
+    };
+    const quads = selectionQuads(
+      up,
+      { paragraph: 0, offset: 0 },
+      { paragraph: 1, offset: 2 }
+    );
+    // The upper line's text reaches 17 and the lower's starts at 13: 15.
+    expect(quads.map((q) => [q[0].y, q[2].y])).toEqual([
+      [215, 231],
+      [198, 215],
     ]);
   });
 });
