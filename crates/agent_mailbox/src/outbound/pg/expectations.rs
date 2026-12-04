@@ -9,7 +9,9 @@ use crate::domain::expectations::{ExpectedDomain, MailExpectation};
 impl PgAgentMailboxRepository {
     /// Holds the agent's mailbox row for the transaction, so two calls at
     /// once never both pass the cap; then clears its closed expectations,
-    /// counts its open ones for other domains, and records this one.
+    /// counts its open ones for other domains, and records this one. The row
+    /// lock also holds back a mail insert for this agent for the few
+    /// milliseconds the transaction takes, which is rare and harmless.
     pub(super) async fn record_expectation(
         &self,
         agent: &MacroUserIdStr<'_>,
@@ -40,6 +42,8 @@ impl PgAgentMailboxRepository {
         .fetch_one(&mut *transaction)
         .await?;
         if others >= i64::from(max_open) {
+            // Keep the clearing of closed expectations; nothing else changed.
+            transaction.commit().await?;
             return Ok(None);
         }
         let until = sqlx::query_scalar!(
