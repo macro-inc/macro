@@ -28,7 +28,7 @@ for ownership or locks (those are Postgres rows).
 | Cached provider token with expiry | `crates/google_token/src/lib.rs`, `crates/github/src/outbound/github_auth_client.rs` |
 | Best-effort debounce or activity window | `crates/documents/src/outbound/editing_activity.rs` (`SET NX` with expiry) |
 | Batching or digest windows | `crates/notification/src/outbound/digest_batcher.rs` (sorted set) |
-| Cross-instance relay of pushes | `services/connection_gateway/src/service/redis.rs` (pub/sub) |
+| Cross-instance relay of pushes | `services/connection_gateway_service/src/service/redis.rs` (pub/sub) |
 | Ordered log with consumer groups and acks | `crates/stream`, `crates/agent_session_realtime/src/outbound/redis_stream.rs` |
 | Basic get/set/incr/delete helpers | `crates/macro_redis` |
 

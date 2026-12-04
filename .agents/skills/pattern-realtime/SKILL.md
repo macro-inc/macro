@@ -34,7 +34,7 @@ without a refetch. New list or entity updates go through it.
 - **Gateway pushes are best effort.** `ConnectionGatewayClient` has a 15 s
   timeout and callers don't wait on delivery; the gateway relays across
   instances through Redis pub/sub and tracks connections in DynamoDB
-  ([connection_gateway](../../../services/connection_gateway/AGENTS.md)). Use it to
+  ([connection_gateway](../../../services/connection_gateway_service/AGENTS.md)). Use it to
   tell a client to refetch, never as the only copy of data.
 - **Subscriptions follow, then query.** A client subscribes before it reads
   the initial state so nothing between the two is lost; the read after
