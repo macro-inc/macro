@@ -1395,6 +1395,7 @@ export class CacheWorkerCore {
    * its rows are only older, and that write's cache change refreshes them.
    * A row read that ranks with the search crosses the same fences; it carries
    * no operation, and no local change was queued ahead of it when it arrived.
+   * Neither crosses a change made on this device: that change shows in it.
    */
   private pickPastFences(
     selectedIndex: number,
@@ -1409,6 +1410,7 @@ export class CacheWorkerCore {
     if (searchEnd === -1) searchEnd = this.queue.length;
     for (let i = segmentEnd; i < searchEnd; i += 1) {
       const candidate = this.queue[i];
+      if (candidate && candidate.priority > TYPED_SEARCH_PRIORITY) break;
       if (
         candidate &&
         candidate.priority === TYPED_SEARCH_PRIORITY &&
