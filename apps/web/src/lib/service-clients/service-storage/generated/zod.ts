@@ -102514,6 +102514,12 @@ export const getTimerResponse = zod
             id: zod
               .uuid()
               .describe("The timer's id, kept by the entry it becomes."),
+            plannedSessionId: zod
+              .uuid()
+              .nullish()
+              .describe(
+                "The caller's planned session it was started from, while that session\nexists; stopping the timer replaces the session with the entry."
+              ),
             startedAt: zod.iso
               .datetime({})
               .describe("When it started, by the server's clock."),
@@ -102548,6 +102554,12 @@ export const startTimerBody = zod
       .nullish()
       .describe(
         'A UUIDv7 chosen by the client, so a retry starts once; generated when omitted.'
+      ),
+    plannedSessionId: zod
+      .uuid()
+      .nullish()
+      .describe(
+        "The caller's planned session on the task to work from; the entry the\ntimer saves replaces it."
       ),
     startedAt: zod.iso
       .datetime({})
@@ -102629,11 +102641,23 @@ export const startTimerResponse = zod
           ),
       ])
       .optional(),
+    stoppedReplacedSessionId: zod
+      .uuid()
+      .nullish()
+      .describe(
+        'The planned session that saved entry replaced, when the previous timer\nwas started from one.'
+      ),
     timer: zod
       .object({
         id: zod
           .uuid()
           .describe("The timer's id, kept by the entry it becomes."),
+        plannedSessionId: zod
+          .uuid()
+          .nullish()
+          .describe(
+            "The caller's planned session it was started from, while that session\nexists; stopping the timer replaces the session with the entry."
+          ),
         startedAt: zod.iso
           .datetime({})
           .describe("When it started, by the server's clock."),
@@ -102733,6 +102757,12 @@ export const stopTimerResponse = zod
           ),
       ])
       .optional(),
+    replacedSessionId: zod
+      .uuid()
+      .nullish()
+      .describe(
+        'The planned session the entry replaced, when the timer was started\nfrom one. A stop sent again after the first saved the entry leaves it\nout.'
+      ),
   })
   .describe(
     'The entry a stop saved; none when the timer was discarded or ran under half a minute.'

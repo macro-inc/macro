@@ -1462,6 +1462,40 @@ async fn run_server() -> anyhow::Result<()> {
         }
     });
 
+    // Releases the planned sessions of a task set to Completed or Canceled.
+    let task_close_brokers = config.kafka_brokers.as_ref().to_string();
+    consumer_tracker.spawn({
+        let cancellation_token = consumer_cancellation_token.clone();
+        let sessions = time_tracking_service.clone();
+        async move {
+            loop {
+                let result = time_tracking::inbound::task_close_consumer::run_task_close_consumer(
+                    &task_close_brokers,
+                    sessions.as_ref(),
+                    cancellation_token.cancelled(),
+                )
+                .await;
+                if cancellation_token.is_cancelled() {
+                    break;
+                }
+                match result {
+                    Ok(()) => {
+                        tracing::error!("planned session release consumer exited unexpectedly")
+                    }
+                    Err(error) => tracing::error!(
+                        error = ?error,
+                        "planned session release consumer exited unexpectedly"
+                    ),
+                }
+                tokio::select! {
+                    biased;
+                    _ = cancellation_token.cancelled() => break,
+                    _ = tokio::time::sleep(Duration::from_secs(5)) => {}
+                }
+            }
+        }
+    });
+
     // Links archived calls to the CRM records of the people on them.
     let crm_call_link_brokers = config.kafka_brokers.as_ref().to_string();
     consumer_tracker.spawn({

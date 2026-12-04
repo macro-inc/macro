@@ -119,7 +119,8 @@ threads, pins, recents, notifications, folders, activity.
   `connection_gateway` (feature-gated: `connection_gateway`).
 - `src/server.rs` also runs `bots::inbound::profile_consumer`, which pushes a
   changed bot's current profile to the people who see it (see
-  `crates/bots/README.md`).
+  `crates/bots/README.md`), and `time_tracking`'s `task_close_consumer`,
+  which releases the planned sessions of a task set to Completed or Canceled.
 - `README.md`: local setup (`just run_dbs`, `.env` from `.env.sample`).
 
 ## Scope
