@@ -228,6 +228,17 @@ inputs cannot select an agent, and ordinary user credentials remain unattributed
   id and accepts only the caller's PNG, JPEG, WebP, or GIF; it does not wait for
   the asynchronous upload event.
 
+## Support channels
+
+- A person's signup opens `Macro Support x <local part>` with every
+  `MACRO_SUPPORT_EMAILS` member (`api/webhooks/user/create_user_webhook.rs`).
+- A new team opens `<team name> x Macro` (`service/team_support_channel.rs`,
+  wired as the teams `TeamWelcome`): a connected teams channel shared by the
+  team and Macro's team, which is the team the `JULIA_EMAIL` sender is on.
+  With no such team (most local stacks) it is skipped with a warning; Macro's
+  own team gets none. That sender posts the welcome; only the creator is
+  notified.
+
 ## Gotchas
 
 - The email sign-in (`POST /login/passwordless`, `GET /oauth/passwordless/{code}`) refuses an agent's program (`middleware::refuse_program_sign_in`, 403): one that reads the code from the user's inbox would hold the session. These routes take no credential: inside the sandbox every request carries `x-macro-code-execution`, which is the guard; a sent credential signed for an agent or routine refuses too, though a program outside the sandbox can send none. A credential that does not verify counts as none, so a person with a stale session still signs in.

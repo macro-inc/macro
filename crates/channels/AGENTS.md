@@ -16,6 +16,8 @@ DMs, and the shared message store other domains discuss things on.
   with exactly one other active member (agent teammates' status line).
 - `src/domain/reference_sharing.rs`: sharing an external item (PDF, doc, CRM
   record) into a channel.
+- `src/domain/service/connected_teams.rs`, `src/outbound/pg_channels_repo/connected_teams.rs`:
+  channels shared by several teams (`comms_channel_connected_teams`).
 - `src/domain/access_requests.rs`, `src/domain/service/access_requests.rs`:
   requests to join a private or team channel, answered by any participant.
 - `src/inbound/attachment.rs`: the `AttachmentService` impl for channel messages.
@@ -166,7 +168,8 @@ DMs, and the shared message store other domains discuss things on.
   `domain/side_effects.rs`, `ChannelContactsDispatcher::record_interactions`):
   creating a non-DM channel pairs everyone in it unless the Macro system bot
   created it (the signup support channel), and an add, a join, an approved
-  request or a team auto-join pairs the newcomers with every active member.
+  request or a team auto-join pairs the newcomers with every active member,
+  except a join through a connected team (below), which pairs nobody.
   A DM counts only from a person's message in it, never from its creation,
   since Macro opens teammate and inbox DMs on its own; bot and guest posts
   never count, and nothing else posted in a channel does. The two team
@@ -175,6 +178,18 @@ DMs, and the shared message store other domains discuss things on.
   Every host wraps the contacts ingress in `contacts::domain::list_writes::ListWritesGate`,
   so these sends wait for the `contacts-list-writes` flag; the legacy
   `enqueue_contacts` sync is unchanged.
+- A connected teams channel (`ChannelService::create_connected_teams_channel`)
+  is a private channel shared by two or more teams, created by the Macro
+  system bot for an owner on one of them; there is no HTTP route to make one.
+  Its membership follows each team's roster: `auto_join_by_team_id` and
+  `leave_by_team_id` join and leave a team's own auto-join channels and its
+  connected channels in one transaction; a rejoin keeps the member's old
+  role. Creation locks its teams `FOR UPDATE` (conflicting with the key-share
+  lock a `team_user` insert takes) and a leave takes `FOR SHARE` on its team,
+  so a concurrent join or leave cannot miss a new channel. A connected channel
+  is never reused as a group's private conversation and cannot become a team
+  channel. Deleting one team drops only its connection; its former members
+  stay in the channel.
 - DM invitation emails must stay distinguishable from channel invites (#7964) —
   don't collapse the two email templates.
 - Legacy document/CRM/channel message paths were removed (#6732); don't

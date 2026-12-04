@@ -67,6 +67,7 @@ use crate::domain::{
     team_analytics::{NoOpTeamAnalytics, TeamAnalytics, TeamAnalyticsEvent},
     team_crm_settings_repo::TeamCrmSettingsRepository,
     team_repo::{TeamMembersService, TeamRepository, TeamService},
+    team_welcome::{NewTeam, NoOpTeamWelcome, TeamWelcome},
 };
 use admission::Membership;
 
@@ -172,6 +173,8 @@ pub struct TeamServiceImpl<
     invite_rewarder: Arc<dyn InviteRewarder>,
     /// Gates preference changes until every membership writer is upgraded.
     crm_access_rollout: Arc<dyn CrmAccessRollout>,
+    /// Welcomes a team once it is created.
+    team_welcome: Arc<dyn TeamWelcome>,
 }
 
 fn channel_error_to_team_error(error: ChannelMutationErr) -> TeamError {
@@ -210,6 +213,7 @@ where
             owned_entity_cleanup: self.owned_entity_cleanup.clone(),
             invite_rewarder: self.invite_rewarder.clone(),
             crm_access_rollout: self.crm_access_rollout.clone(),
+            team_welcome: self.team_welcome.clone(),
         }
     }
 }
@@ -316,6 +320,7 @@ where
             owned_entity_cleanup: UnwiredOwnedEntityCleanup,
             invite_rewarder: Arc::new(NoOpInviteRewarder),
             crm_access_rollout: Arc::new(DisabledCrmAccessRollout),
+            team_welcome: Arc::new(NoOpTeamWelcome),
         }
     }
 }
@@ -624,6 +629,7 @@ where
             owned_entity_cleanup: self.owned_entity_cleanup,
             invite_rewarder: self.invite_rewarder,
             crm_access_rollout: self.crm_access_rollout,
+            team_welcome: self.team_welcome,
         }
     }
 
@@ -650,6 +656,7 @@ where
             owned_entity_cleanup: self.owned_entity_cleanup,
             invite_rewarder: self.invite_rewarder,
             crm_access_rollout: self.crm_access_rollout,
+            team_welcome: self.team_welcome,
         }
     }
 
@@ -676,6 +683,7 @@ where
             owned_entity_cleanup: self.owned_entity_cleanup,
             invite_rewarder: self.invite_rewarder,
             crm_access_rollout: self.crm_access_rollout,
+            team_welcome: self.team_welcome,
         }
     }
 
@@ -688,6 +696,12 @@ where
     /// Replaces the rewarder for whoever brought a new member onto a team.
     pub fn with_invite_rewarder(mut self, invite_rewarder: Arc<dyn InviteRewarder>) -> Self {
         self.invite_rewarder = invite_rewarder;
+        self
+    }
+
+    /// Replaces the welcome a newly created team gets.
+    pub fn with_team_welcome(mut self, team_welcome: Arc<dyn TeamWelcome>) -> Self {
+        self.team_welcome = team_welcome;
         self
     }
 
@@ -739,6 +753,7 @@ where
             owned_entity_cleanup,
             invite_rewarder: self.invite_rewarder,
             crm_access_rollout: self.crm_access_rollout,
+            team_welcome: self.team_welcome,
         }
     }
 
@@ -1611,6 +1626,20 @@ where
             paid: subscription_id.is_some(),
             auto_join_domain,
         }));
+
+        // Best-effort: the team already exists, and a failed welcome must
+        // not fail its creation.
+        if let Err(error) = self
+            .team_welcome
+            .welcome(NewTeam {
+                team_id: *team.id(),
+                name: team.name().to_owned(),
+                owner: user_id.clone().into_owned(),
+            })
+            .await
+        {
+            tracing::error!(error = ?error, team_id = %team.id(), "failed to welcome the new team");
+        }
 
         Ok(team)
     }

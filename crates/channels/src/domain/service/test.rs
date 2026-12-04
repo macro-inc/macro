@@ -5,8 +5,9 @@ use crate::domain::{
     models::{
         Activity, ActivityType, ChannelAttachment, ChannelAttachmentType, ChannelInfo,
         ChannelMetadata, ChannelParticipant, ChannelType, CreateChannelRequest,
-        CreateEntityMentionOptions, CreatedChannel, EntityMention, GetOrCreateDmRequest,
-        ParticipantRole, PatchChannelRequest, ReferencedShareItem, Sender,
+        CreateConnectedTeamsChannelRequest, CreateEntityMentionOptions, CreatedChannel,
+        EntityMention, GetOrCreateDmRequest, ParticipantRole, PatchChannelRequest,
+        ReferencedShareItem, Sender, TeamChannelJoins,
     },
     ports::{
         ChannelEventDispatcher, ChannelReferenceSharePermissions, ChannelRepo, CommentParentAccess,
@@ -22,6 +23,7 @@ use std::{
 };
 
 mod auto_join;
+mod connected_teams;
 mod deletion;
 
 fn empty_repo() -> MockChannelRepo {
@@ -61,6 +63,12 @@ struct FakeMutationRepoState {
     channel_patches: Vec<(PatchChannelRequest, Option<Uuid>)>,
     /// The team roster an auto-join adds to the channel.
     team_members: Vec<String>,
+    /// A channel the joined team is connected to; an auto-join reports it.
+    connected_channel_id: Option<Uuid>,
+    /// Whether the channel itself is connected to teams.
+    connected_teams_channel: bool,
+    /// Connected teams channels the service asked the repo to create.
+    connected_channel_requests: Vec<(String, CreateConnectedTeamsChannelRequest)>,
 }
 
 impl FakeMutationRepo {
@@ -106,6 +114,9 @@ impl FakeMutationRepo {
                 removed_participants: vec![],
                 channel_patches: vec![],
                 team_members: vec![],
+                connected_channel_id: None,
+                connected_teams_channel: false,
+                connected_channel_requests: vec![],
             })),
         }
     }
@@ -269,18 +280,49 @@ impl ChannelRepo for FakeMutationRepo {
         })
     }
 
+    async fn create_connected_teams_channel(
+        &self,
+        owner_id: MacroUserIdStr<'_>,
+        req: CreateConnectedTeamsChannelRequest,
+    ) -> Result<CreatedChannel, Self::Err> {
+        let mut state = self.state.lock().unwrap();
+        state
+            .connected_channel_requests
+            .push((owner_id.as_ref().to_string(), req));
+        let mut participant_user_ids: Vec<_> = state
+            .team_members
+            .iter()
+            .map(|member| macro_id(member))
+            .chain([owner_id.into_owned()])
+            .collect();
+        participant_user_ids.sort_by(|a, b| a.as_ref().cmp(b.as_ref()));
+        participant_user_ids.dedup();
+        Ok(CreatedChannel {
+            id: state.channel_id,
+            participant_user_ids,
+        })
+    }
+
+    async fn is_connected_teams_channel(&self, _channel_id: Uuid) -> Result<bool, Self::Err> {
+        Ok(self.state.lock().unwrap().connected_teams_channel)
+    }
+
     async fn auto_join_by_team_id(
         &self,
         _team_id: &Uuid,
         user_id: &MacroUserIdStr<'_>,
-    ) -> Result<Vec<Uuid>, Self::Err> {
+    ) -> Result<TeamChannelJoins, Self::Err> {
         let mut state = self.state.lock().unwrap();
+        let connected_channel_ids = state.connected_channel_id.into_iter().collect();
         if state
             .participants
             .iter()
             .any(|participant| participant.user_id == user_id.as_ref())
         {
-            return Ok(Vec::new());
+            return Ok(TeamChannelJoins {
+                team_channel_ids: Vec::new(),
+                connected_channel_ids,
+            });
         }
         let channel_id = state.channel_id;
         state.participants.push(ChannelParticipant {
@@ -290,7 +332,10 @@ impl ChannelRepo for FakeMutationRepo {
             joined_at: Utc::now(),
             left_at: None,
         });
-        Ok(vec![channel_id])
+        Ok(TeamChannelJoins {
+            team_channel_ids: vec![channel_id],
+            connected_channel_ids,
+        })
     }
 
     async fn leave_by_team_id(
@@ -1356,7 +1401,7 @@ async fn team_membership_operations_delegate_to_repo() {
             }
         })
         .once()
-        .returning(|_, _| Box::pin(async { Ok(vec![]) }));
+        .returning(|_, _| Box::pin(async { Ok(TeamChannelJoins::default()) }));
     repo.expect_leave_by_team_id()
         .withf({
             let user_id = user_id.clone();

@@ -2335,6 +2335,11 @@ without declining.
 New users get `Macro Support x <name>` seeded with a welcome message that @mentions them —
 useful as a guaranteed-existing channel in tests.
 
+Creating a team also opens `<team name> x Macro`, a private channel shared by the
+new team and Macro's team, with a welcome from the support sender (`JULIA_EMAIL`)
+that @mentions the creator. Whoever joins either team later joins it, and whoever
+leaves one leaves it. Locally it appears only when that sender is on a team.
+
 Locally sent channel messages and thread replies enter with a brief upward slide
 and fade, without bubble scaling. Opening history or remounting a row does not
 replay the effect. Reduced-motion preferences disable it.

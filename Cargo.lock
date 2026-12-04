@@ -2521,6 +2521,7 @@ dependencies = [
  "model",
  "model-entity",
  "models_email",
+ "models_pagination",
  "models_permissions",
  "models_sfs",
  "native_app_service",

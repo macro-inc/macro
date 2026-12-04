@@ -761,7 +761,17 @@ async fn run_server() -> anyhow::Result<()> {
     .with_open_seat_release((*ai_billing_service).clone())
     .with_owned_entity_cleanup(team_owned_entity_cleanup)
     .with_crm_access_rollout(crm_access_rollout)
-    .with_invite_rewarder(Arc::new(invite_rewards));
+    .with_invite_rewarder(Arc::new(invite_rewards))
+    .with_team_welcome(Arc::new(
+        crate::service::team_support_channel::TeamSupportChannel::new(
+            channel_service.clone(),
+            crate::outbound::support_team::RepositorySupportTeam::new(teams_repo_impl.clone()),
+            crate::service::user::support_channel_welcome::AuthorizedSupportChannelMessages::new(
+                channel_messages.clone(),
+                entity_access_service_impl.clone(),
+            ),
+        ),
+    ));
     let computer_rollout = feature_flags
         .clone()
         .map(hosted_runtimes::domain::rollout::ComputerRollout::new)

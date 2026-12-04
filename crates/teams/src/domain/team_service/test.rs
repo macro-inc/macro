@@ -73,6 +73,7 @@ mod directory_changes;
 mod invite_link;
 mod personal_plans;
 mod team_agent;
+mod team_welcome;
 
 use delete_team::{Journal, RecordingOwnedEntityCleanup, Step};
 
