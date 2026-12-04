@@ -55,9 +55,7 @@ describe('planned sessions in New York', () => {
     expect(listedFrom({ endsAt: '2026-12-10T05:00:00.000Z' }, from)).toBe(
       false
     );
-    expect(listedFrom({ endsAt: '2026-12-10T05:01:00.000Z' }, from)).toBe(
-      true
-    );
+    expect(listedFrom({ endsAt: '2026-12-10T05:01:00.000Z' }, from)).toBe(true);
   });
 
   it('picks the session under way or still to come that starts first', () => {

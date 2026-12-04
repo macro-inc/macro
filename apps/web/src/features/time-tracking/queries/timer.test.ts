@@ -52,7 +52,11 @@ const [sessionWindow] = windowsOfSpan(session);
 const PLANNED = `PlannedSessionsCacheWrite ${JSON.stringify({
   input: plannedSessionsInput(sessionWindow),
 })}`;
-const TASK_LIST = `TaskPlannedSessionsCacheWrite ${JSON.stringify({ taskId: TASK })}`;
+const NOW = new Date(2026, 11, 8, 11, 30);
+const TASK_LIST = `TaskPlannedSessionsCacheWrite ${JSON.stringify({
+  taskId: TASK,
+  from: new Date(2026, 11, 8).toISOString(),
+})}`;
 const LOGGED = `LoggedTimeCacheWrite ${JSON.stringify({
   input: loggedTimeInput(windowOfDay(DAY)),
 })}`;
@@ -191,7 +195,10 @@ describe('stopTimer', () => {
     const { host, writes } = cache(calendarReads());
     const { client } = server(() => stopReply(SESSION));
 
-    const result = await stopTimer({ timerId: TIMER }, { client, host });
+    const result = await stopTimer(
+      { timerId: TIMER },
+      { client, host, now: () => NOW }
+    );
 
     expect(result._unsafeUnwrap()).toMatchObject({
       kind: 'committed',
@@ -247,7 +254,10 @@ describe('stopTimer', () => {
         : stopReply(null)
     );
 
-    const result = await stopTimer({ timerId: TIMER }, { client, host });
+    const result = await stopTimer(
+      { timerId: TIMER },
+      { client, host, now: () => NOW }
+    );
 
     expect(sent).toEqual(['StopTimer', 'StopTimerWithoutSession']);
     expect(result._unsafeUnwrap()).toMatchObject({
@@ -261,7 +271,7 @@ describe('stopTimer', () => {
     const { host, writes } = cache({}, false);
     const { client } = server(() => stopReply(SESSION));
 
-    await stopTimer({ timerId: TIMER }, { client, host });
+    await stopTimer({ timerId: TIMER }, { client, host, now: () => NOW });
 
     expect(writes).toEqual([]);
   });
@@ -277,7 +287,10 @@ describe('stopTimer', () => {
       }),
     }));
 
-    const result = await stopTimer({ timerId: TIMER }, { client, host });
+    const result = await stopTimer(
+      { timerId: TIMER },
+      { client, host, now: () => NOW }
+    );
 
     expect(result.isErr()).toBe(true);
     expect(writes).toEqual([]);
@@ -302,7 +315,10 @@ describe('startTimer', () => {
       },
     }));
 
-    await startTimer({ id: 'next-timer', taskId: TASK }, { client, host });
+    await startTimer(
+      { id: 'next-timer', taskId: TASK },
+      { client, host, now: () => NOW }
+    );
 
     expect(writes.map(({ list }) => list).sort()).toEqual(
       [LOGGED, PLANNED, TASK_LIST].sort()

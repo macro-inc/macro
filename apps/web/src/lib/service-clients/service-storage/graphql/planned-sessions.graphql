@@ -76,10 +76,10 @@ query PlannedSessionsCacheWrite($input: PlannedSessionsInput!) {
   }
 }
 
-query TaskPlannedSessionsCacheWrite($taskId: ID!) {
+query TaskPlannedSessionsCacheWrite($taskId: ID!, $from: String!) {
   user {
     id
-    taskPlannedSessions(taskId: $taskId, limit: 50) {
+    taskPlannedSessions(taskId: $taskId, limit: 50, from: $from) {
       sessions {
         __typename
         id

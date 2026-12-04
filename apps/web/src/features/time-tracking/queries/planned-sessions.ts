@@ -1,3 +1,4 @@
+import { useCurrentDay } from '@core/signal/currentDay';
 import { isTaskEntity, type TaskEntityWithProperties } from '@entity';
 import type { OptimisticResponse } from '@graphql-cache/exchange/optimistic';
 import {
@@ -163,17 +164,19 @@ export function createLoggedTimeQuery(
 
 /**
  * The viewer's sessions on a task from the start of today, earliest first, 50
- * at most: the next one is always among them.
+ * at most: the next one is always among them. The read moves on to the new day
+ * at midnight, so it stays the list the writes patch.
  */
 export function createTaskPlannedSessionsQuery(
   taskId: Accessor<string | undefined>,
   client: Accessor<Client>
 ) {
+  const today = useCurrentDay();
   const query = createLiveQuery(
     TaskPlannedSessionsDocument,
     () => {
       const id = taskId();
-      return id ? taskSessionsVariables(id, new Date()) : undefined;
+      return id ? taskSessionsVariables(id, today()) : undefined;
     },
     () => ({
       client: client(),
@@ -623,7 +626,8 @@ async function listLoggedEntry(
 async function unlistSession(
   host: TimerListsHost,
   generation: string,
-  id: string
+  id: string,
+  now: Date
 ): Promise<void> {
   const { records } = await readRecordsByKeys<PlannedSession>(
     host,
@@ -650,7 +654,7 @@ async function unlistSession(
       host,
       generation,
       TaskPlannedSessionsCacheWriteDocument,
-      { taskId: session.taskId },
+      taskSessionsVariables(session.taskId, now),
       (data) => {
         const taskPlannedSessions = withoutSession(
           data.user.taskPlannedSessions,
@@ -675,7 +679,8 @@ async function unlistSession(
 export async function cacheStoppedTimer(
   host: TimerListsHost,
   stopped: StoppedTimerReply,
-  generation: unknown
+  generation: unknown,
+  now: Date
 ): Promise<void> {
   if (typeof generation !== 'string') return;
   const { entry, replacedSessionId } = stopped;
@@ -683,7 +688,7 @@ export async function cacheStoppedTimer(
     await Promise.all([
       entry ? listLoggedEntry(host, generation, entry) : undefined,
       replacedSessionId
-        ? unlistSession(host, generation, replacedSessionId)
+        ? unlistSession(host, generation, replacedSessionId, now)
         : undefined,
     ]);
   } catch (error) {
