@@ -44746,7 +44746,7 @@
           },
           "edit_stages_role": {
             "$ref": "#/components/schemas/CrmPermissionRole",
-            "description": "Who can change the deal stage set in CRM settings."
+            "description": "Who can change the default stages for new pipelines."
           },
           "exclude_personal_emails": {
             "type": "boolean",

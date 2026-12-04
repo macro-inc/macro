@@ -293,17 +293,7 @@ export const useMaybeSoupView = () => useContext(SoupViewContext);
 
 /** Optional policies supplied by the owning collection surface. */
 export type CollectionExtensions = {
-  propertyGrouping?: {
-    value(entity: EntityData, definitionId: string): string | undefined;
-    label(value: string, definitionId: string): string | undefined;
-    order(definitionId: string): readonly string[];
-  };
   filterContext?: () => Partial<FilterContext>;
-  selectFilters?: import('./collection-select-filter').CollectionSelectFilter[];
-  groupOptions?: {
-    visible: Accessor<boolean>;
-    options: import('./group-options').GroupOption[];
-  };
 };
 
 export interface SoupViewContextProviderProps
@@ -811,17 +801,9 @@ export const createSoupViewState = (props: SoupViewContextProviderProps) => {
         : soup.sort.active()
   );
 
-  const isClientPropertyGroup = createMemo(
-    () =>
-      !!props.extensions?.propertyGrouping &&
-      groupByField()?.type === 'property'
-  );
-
   // The group-by actually sent to the backend (drives the grouped queries).
   const serverGroupByField = createMemo(() =>
-    isClientPropertyGroup() || groupByField()?.type === 'date'
-      ? undefined
-      : groupByField()
+    groupByField()?.type === 'date' ? undefined : groupByField()
   );
 
   // The inbox surfaces channel threads the current user participates in —
@@ -1694,18 +1676,8 @@ export const createSoupViewState = (props: SoupViewContextProviderProps) => {
   const groupPageError = (groupKey: string) =>
     groupQueryFor(groupKey)?.error() ?? null;
 
-  const resolveGroupLabel = (key: string): string | undefined => {
-    const field = groupByField();
-    const definitionId =
-      field?.type === 'property' ? field.propertyDefinitionId : '';
-    return (
-      props.extensions?.propertyGrouping?.label(key, definitionId) ??
-      getPropertyOptionLabel(key)
-    );
-  };
-
   const buildGroupMeta = (group: ApiGroupMeta): GroupMeta => {
-    const resolvedLabel = resolveGroupLabel(group.key) ?? group.label;
+    const resolvedLabel = getPropertyOptionLabel(group.key) ?? group.label;
     return {
       key: group.key,
       value: group.key,
@@ -1716,109 +1688,10 @@ export const createSoupViewState = (props: SoupViewContextProviderProps) => {
     };
   };
 
-  // Group key an entity falls under for a property grouping: the first
-  // select-option id / entity-reference id, or '' for "Not set".
-  const clientPropertyGroupKey = (
-    entity: SoupEntity,
-    propertyDefinitionId: string
-  ): string => {
-    const properties = 'properties' in entity ? (entity.properties ?? []) : [];
-    const property = properties.find(
-      (p) => p.definition.id === propertyDefinitionId
-    );
-    const value = property?.value;
-    if (!value) return '';
-    if (value.type === 'SelectOption' || value.type === 'Link') {
-      const first = value.value[0];
-      return typeof first === 'string' ? first : '';
-    }
-    if (value.type === 'EntityReference') {
-      const first = value.value[0];
-      return first && typeof first === 'object' && 'entity_id' in first
-        ? String(first.entity_id)
-        : '';
-    }
-    return '';
-  };
-
   const builtRows = createMemo((): SoupRow[] => {
     if (searchAwaitingInput()) return [];
     const field = groupByField();
     const groups = itemsSource().data()?.groups;
-
-    // Client-side property grouping (Customers view): bucket the flat
-    // (paginated) list by property value; option order comes from the
-    // statically-known stage options, then label, with "Not set" last.
-    if (enabled() && isClientPropertyGroup() && !search.isSearching()) {
-      const definitionId =
-        field?.type === 'property' ? field.propertyDefinitionId : '';
-      // Stage grouping resolves through the active deal-stage set so legacy
-      // system-stage values land in the matching custom-stage bucket.
-      const buckets = new Map<string, SoupEntity[]>();
-      for (const entity of entities()) {
-        const key =
-          props.extensions?.propertyGrouping?.value(entity, definitionId) ??
-          clientPropertyGroupKey(entity, definitionId);
-        const bucket = buckets.get(key);
-        if (bucket) {
-          bucket.push(entity);
-        } else {
-          buckets.set(key, [entity]);
-        }
-      }
-
-      const stageOrder =
-        props.extensions?.propertyGrouping?.order(definitionId) ?? [];
-      const order = [...buckets.keys()].sort((a, b) => {
-        if (a === '') return 1;
-        if (b === '') return -1;
-        const aStage = stageOrder.indexOf(a);
-        const bStage = stageOrder.indexOf(b);
-        if (aStage !== -1 || bStage !== -1) {
-          return (
-            (aStage === -1 ? stageOrder.length : aStage) -
-            (bStage === -1 ? stageOrder.length : bStage)
-          );
-        }
-        const aLabel = resolveGroupLabel(a) ?? a;
-        const bLabel = resolveGroupLabel(b) ?? b;
-        return aLabel.localeCompare(bLabel);
-      });
-
-      const groupedRows: SoupRow[] = [];
-      let index = 0;
-      for (const key of order) {
-        const groupEntities = buckets.get(key)!;
-        const groupMeta: GroupMeta = {
-          key,
-          value: key,
-          label: key === '' ? 'Not set' : (resolveGroupLabel(key) ?? key),
-          count: groupEntities.length,
-          isExpanded: () => soup.grouping.isExpanded(key),
-          toggle: () => soup.grouping.toggle(key),
-        };
-        groupedRows.push(
-          soup.buildRow({
-            id: `header:${key}`,
-            index: index++,
-            original: groupEntities[0],
-            group: groupMeta,
-            isGrouped: true,
-          })
-        );
-        for (const entity of groupEntities) {
-          groupedRows.push(
-            soup.buildRow({
-              id: entity.id,
-              index: index++,
-              original: entity,
-              group: groupMeta,
-            })
-          );
-        }
-      }
-      return groupedRows;
-    }
 
     // Client-side date grouping: reuse the single flat (paginated) list and
     // regenerate date buckets from whatever's loaded — no per-group fetching.

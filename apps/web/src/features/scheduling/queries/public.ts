@@ -1,3 +1,4 @@
+import { interfaceLanguage } from '@app/lib/i18n';
 import { ThrownResultError, throwOnErr } from '@core/util/result';
 import { type Span, Telemetry } from '@macro-inc/observability';
 import { queryClient } from '@queries/client';
@@ -228,7 +229,12 @@ export function createPublicBookingSource() {
       try {
         return validateReceipt(
           await throwOnErr(() =>
-            schedulingClient.book(args.profile, args.event, args.request)
+            schedulingClient.book(
+              args.profile,
+              args.event,
+              args.request,
+              interfaceLanguage()
+            )
           )
         );
       } catch (error) {
@@ -291,7 +297,12 @@ export function createBookingReceiptSource(
     mutationFn: async (startsAt: string) => {
       try {
         return await throwOnErr(() =>
-          schedulingClient.reschedule(id(), token(), startsAt)
+          schedulingClient.reschedule(
+            id(),
+            token(),
+            startsAt,
+            interfaceLanguage()
+          )
         );
       } catch (error) {
         if (
