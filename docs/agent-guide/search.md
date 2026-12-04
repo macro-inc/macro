@@ -131,7 +131,9 @@ no row highlighted, Enter and
 Tab write the first row while an operator is still being typed (`assignee:pi`,
 `type:`); a plain word, or an operator typed whole beside a longer one
 (`tag:launch` beside `launch-plan`, quoted or not), is searched as typed, and
-Tab moves on. ArrowUp with no row highlighted is the field's own key. Past the
+Tab moves on. ArrowUp with no row highlighted goes round to the last row, as
+Command K's list does, so it never moves the cursor while rows are open (in
+find in a channel too); ArrowUp on the first row goes back to none. Past the
 last row ArrowDown goes on to the results; an arrow or Tab the rows don't take
 closes them, and they come back when focus returns to the field. In the Search
 view that ArrowDown lands on the first result, as Mail's field does (the list's
