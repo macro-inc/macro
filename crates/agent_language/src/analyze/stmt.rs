@@ -4,7 +4,7 @@
 use super::Analyzer;
 use super::annot::property_name;
 use super::expect::{Expectation, Holds};
-use super::expr::{capitalized, strip_parens};
+use super::expr::strip_parens;
 use super::function::ParamSource;
 use super::messages::describe;
 use super::scope::Slot;
@@ -530,7 +530,7 @@ impl Analyzer<'_> {
                 self.error(
                     ErrorCode::Iterate,
                     iterable.span,
-                    format!("{} in `for…of`", capitalized(&describe(other))),
+                    format!("{} in `for…of`", describe(other)),
                     why,
                     Some(write),
                 );

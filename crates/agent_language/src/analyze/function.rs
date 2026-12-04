@@ -470,7 +470,7 @@ impl Analyzer<'_> {
 
         let ExpressionKind::Object(properties) = &strip_parens(expression).kind else {
             let found = match self.value(expression) {
-                Some(kind) => format!("{} returned from main", super::expr::capitalized(&describe(&kind))),
+                Some(kind) => format!("{} returned from main", describe(&kind)),
                 None => return false,
             };
             shape_error(self, expression.span, found);
@@ -559,7 +559,7 @@ impl Analyzer<'_> {
         self.error(
             ErrorCode::Result,
             value.span,
-            format!("{} in `{key}`", super::expr::capitalized(&describe(&kind))),
+            format!("{} in `{key}`", describe(&kind)),
             why,
             Some(write),
         );

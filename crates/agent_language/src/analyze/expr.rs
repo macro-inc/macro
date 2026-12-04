@@ -269,7 +269,7 @@ impl Analyzer<'_> {
         self.error(
             ErrorCode::NotData,
             expression.span,
-            format!("{} in {place}", capitalized(&describe(kind))),
+            format!("{} in {place}", describe(kind)),
             why.to_string(),
             Some(write),
         );
@@ -291,7 +291,7 @@ impl Analyzer<'_> {
                 self.error(
                     ErrorCode::Kind,
                     expression.span,
-                    format!("{} stored in {place}", capitalized(&describe(&kind))),
+                    format!("{} stored in {place}", describe(&kind)),
                     "arrays and objects hold plain data, SDK objects, lists of them and promises",
                     Some(match kind {
                         Kind::Unknown => format!("store `String({text})` or `{text}.message`"),
@@ -749,13 +749,14 @@ impl Analyzer<'_> {
         let key_kind = self.value(index)?;
         if !matches!(key_kind, Kind::Num | Kind::Nil) {
             let text = self.text(index.span);
+            let object_text = self.text(object.span);
             self.error(
                 ErrorCode::Key,
                 index.span,
                 format!("`[{text}]` with a key that is not a number"),
                 "a computed key could name a built-in member such as `constructor`, so data is read by fixed name or numeric index",
                 Some(format!(
-                    "use a Map (`counts.get({text})`), loop with `Object.entries(…)`, or a fixed name (`counts.open`); for an array position use `[Number({text})]`"
+                    "use a Map (`{object_text}.get({text})`), loop with `Object.entries({object_text})`, or a fixed name (`{object_text}.name`); for an array position use `[Number({text})]`"
                 )),
             );
             return None;
@@ -1101,13 +1102,4 @@ fn singular_nouns(prototypes: &[&str]) -> String {
         .map(|word| if word.starts_with(['a', 'e', 'i', 'o', 'u']) { "an" } else { "a" })
         .unwrap_or("a");
     format!("{first_article} {}", singular.join(" or "))
-}
-
-/// The first letter in upper case.
-pub(super) fn capitalized(text: &str) -> String {
-    let mut chars = text.chars();
-    match chars.next() {
-        Some(first) => first.to_uppercase().chain(chars).collect(),
-        None => String::new(),
-    }
 }

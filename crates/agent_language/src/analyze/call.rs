@@ -6,7 +6,7 @@ use std::collections::BTreeSet;
 
 use super::Analyzer;
 use super::expect::{Expectation, ordinal};
-use super::expr::{capitalized, strip_parens};
+use super::expr::strip_parens;
 use super::messages::describe;
 use super::report::Resolved;
 use super::scope::{FnId, Slot};
@@ -334,7 +334,10 @@ impl Analyzer<'_> {
                     if !accepted {
                         let text = self.text(expression.span);
                         let write = match kind {
-                            Kind::Promise(_) => format!("await it first: `(await {text})`"),
+                            Kind::Promise(_) => {
+                                let method = label.rsplit('.').next().unwrap_or(label);
+                                format!("await it first: `.{method}(await {text})`")
+                            }
                             Kind::Stream(_) => format!("collect it first with `for await (const item of {text})`"),
                             Kind::Unknown => format!("pass `String({text})`"),
                             Kind::Raw => format!("pass `String({text})`"),
@@ -445,7 +448,7 @@ impl Analyzer<'_> {
                 let found = if spread {
                     format!("`...` of {} passed to `{label}`", describe(&kind))
                 } else {
-                    format!("{} passed to `{label}`", capitalized(&describe(&kind)))
+                    format!("{} passed to `{label}`", describe(&kind))
                 };
                 self.error(
                     ErrorCode::ModuleArg,

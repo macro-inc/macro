@@ -5,7 +5,7 @@ use std::collections::BTreeMap;
 
 use super::Analyzer;
 use super::annot::property_name;
-use super::expr::{capitalized, strip_parens};
+use super::expr::strip_parens;
 use super::messages::describe;
 use super::scope::{Decision, Slot};
 use crate::ast::{ArrayElement, Expression, ExpressionKind, PropertyDefinition, PropertyName};
@@ -203,7 +203,7 @@ impl Analyzer<'_> {
     /// Reports a value that does not fit where it was expected.
     pub(super) fn misfit(&mut self, expression: &Expression, actual: &Kind, expected: &Kind, why: &Expectation) {
         let text = self.text(expression.span);
-        let actual_words = capitalized(&describe(actual));
+        let actual_words = describe(actual);
 
         match why {
             Expectation::Argument {
@@ -301,8 +301,17 @@ impl Analyzer<'_> {
             }
             Expectation::Stored { target, holds } => {
                 let write = match actual {
+                    Kind::Obj(receivers) if receivers.len() == 1 => {
+                        let class = type_text(actual);
+                        let mut plural: String = class.chars().take(1).flat_map(char::to_lowercase).collect();
+                        plural.push_str(class.get(1..).unwrap_or(""));
+                        plural.push('s');
+                        format!(
+                            "push the data you need (`{target}.push({{ id: {text}.id }})`), or use a second array for {plural}: `const {plural}: {class}[] = [];`"
+                        )
+                    }
                     Kind::Obj(_) => format!(
-                        "push the data you need (`{target}.push({{ id: {text}.id }})`), or use a second array: `const items: {}[] = [];`",
+                        "push the data you need (`{target}.push({{ id: {text}.id }})`), or use a second array: `const items: ({})[] = [];`",
                         type_text(actual)
                     ),
                     _ => "use a second array for it".to_string(),
