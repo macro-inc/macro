@@ -57,10 +57,22 @@ fn literals_schemes_and_credentials_are_checked() {
         "http://[::ffff:10.0.0.1]/",
         "http://0.0.0.0/",
     ] {
-        assert_eq!(check(&rules, private), Err(Refusal::PrivateAddress), "{private}");
+        assert_eq!(
+            check(&rules, private),
+            Err(Refusal::PrivateAddress),
+            "{private}"
+        );
     }
-    for invalid in ["ftp://example.org/", "https://user:pw@example.org/", "file:///etc/passwd"] {
-        assert_eq!(check(&rules, invalid), Err(Refusal::InvalidUrl), "{invalid}");
+    for invalid in [
+        "ftp://example.org/",
+        "https://user:pw@example.org/",
+        "file:///etc/passwd",
+    ] {
+        assert_eq!(
+            check(&rules, invalid),
+            Err(Refusal::InvalidUrl),
+            "{invalid}"
+        );
     }
     assert_eq!(check(&rules, "https://1.1.1.1/"), Ok(()));
 }

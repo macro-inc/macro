@@ -348,7 +348,13 @@ impl DenoRunner {
             )
         };
         let mut command = self.command(root);
-        command.args(["run", "--no-prompt", "--no-config", "--no-lock", "--no-remote"]);
+        command.args([
+            "run",
+            "--no-prompt",
+            "--no-config",
+            "--no-lock",
+            "--no-remote",
+        ]);
         if module.is_some() {
             // The module's worker gets its own permissions, and may import
             // npm packages, which Deno downloads into the shared cache and

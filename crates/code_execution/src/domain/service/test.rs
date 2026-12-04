@@ -489,7 +489,8 @@ fn a_missing_context_field_or_sdk_type_says_where_it_comes_from() {
             file: Some("main.ts".into()),
             message: "TS2304 [ERROR]: Cannot find name 'execution'.\n    at main.ts:3:40".into(),
         }],
-        IN_SESSION, false,
+        IN_SESSION,
+        false,
     );
     assert!(
         execution.message.ends_with(
@@ -515,7 +516,8 @@ fn a_missing_context_field_or_sdk_type_says_where_it_comes_from() {
             file: Some("main.ts".into()),
             message: "TS2304 [ERROR]: Cannot find name 'Macro'.\n    at main.ts:2:15".into(),
         }],
-        IN_SESSION, false,
+        IN_SESSION,
+        false,
     );
     assert!(
         class.message.ends_with(
@@ -530,7 +532,8 @@ fn a_missing_context_field_or_sdk_type_says_where_it_comes_from() {
             file: Some("main.ts".into()),
             message: "TS2304 [ERROR]: Cannot find name 'execution'.\n    at main.ts:3:40".into(),
         }],
-        ContextShape::default(), false,
+        ContextShape::default(),
+        false,
     );
     assert!(
         outside.message.ends_with(
@@ -545,7 +548,8 @@ fn a_missing_context_field_or_sdk_type_says_where_it_comes_from() {
             file: Some("main.ts".into()),
             message: "TS2304 [ERROR]: Cannot find name 'nope'.\n    at main.ts:1:1".into(),
         }],
-        IN_SESSION, false,
+        IN_SESSION,
+        false,
     );
     assert!(
         other.message.ends_with("    at main.ts:1:1\n"),
@@ -772,7 +776,11 @@ async fn a_program_with_a_module_is_checked_with_module_declared() {
     )
     .await;
     let checked = checker.checked.lock().unwrap();
-    assert_eq!(checked.len(), 2, "the precheck without a module didn't count");
+    assert_eq!(
+        checked.len(),
+        2,
+        "the precheck without a module didn't count"
+    );
     let (files, declarations, _) = &checked[1];
     assert_eq!(files.len(), 1);
     assert_eq!(files[0].name, "main.ts");

@@ -192,8 +192,14 @@ export async function main({ macro, module }) {
     says("cyclic", "module.echo's arguments[0].self contains itself");
     says("infinite", "the number Infinity");
     says("returnedDate", "What module.date returned is a Date");
-    says("returnedFn", "What module.fn returned.nested[0] is a function");
-    says("returnedInstance", "What module.instance returned is a Secret");
+    says(
+        "returnedFn",
+        "What module.fn returned.nested[0] is a function",
+    );
+    says(
+        "returnedInstance",
+        "What module.instance returned is a Secret",
+    );
     says("returnedMap", "What module.map returned is a Map");
     assert_eq!(
         data["proto"],
@@ -297,9 +303,14 @@ export async function main({{ module }}) {{
 }}
 "#
     );
-    let (_, outcome) =
-        run_with_module(&service, &source, MODULE_PROBES, RunEnvironment::default(), 20_000)
-            .await;
+    let (_, outcome) = run_with_module(
+        &service,
+        &source,
+        MODULE_PROBES,
+        RunEnvironment::default(),
+        20_000,
+    )
+    .await;
     let value = succeeded(outcome);
     let data = &value["data"];
     let field = |name: &str| data[name].as_str().unwrap_or_default().to_owned();
@@ -315,14 +326,24 @@ export async function main({{ module }}) {{
             field(refused)
         );
     }
-    for denied in ["connect", "websocket", "nodeNet", "programToProxy", "programToInternet"] {
+    for denied in [
+        "connect",
+        "websocket",
+        "nodeNet",
+        "programToProxy",
+        "programToInternet",
+    ] {
         let message = field(denied);
         assert!(
             message.contains("NotCapable") || message.contains("unavailable"),
             "{denied}: {message}"
         );
     }
-    assert!(field("nestedDirect").contains("NotCapable"), "{}", field("nestedDirect"));
+    assert!(
+        field("nestedDirect").contains("NotCapable"),
+        "{}",
+        field("nestedDirect")
+    );
     assert_eq!(field("nestedForgedTarget"), "ok: ok: 403");
     assert_eq!(
         macro_connections.load(std::sync::atomic::Ordering::SeqCst),
@@ -427,7 +448,15 @@ export async function main({ module, token }) {
         assert_ne!(state, "granted", "{name}");
     }
     assert_eq!(data["request"], "ok: denied");
-    for denied in ["env", "readProgram", "importProgram", "readSystem", "command", "hostname", "inheritingWorker"] {
+    for denied in [
+        "env",
+        "readProgram",
+        "importProgram",
+        "readSystem",
+        "command",
+        "hostname",
+        "inheritingWorker",
+    ] {
         let message = data[denied].as_str().unwrap();
         assert!(
             message.contains("NotCapable") || message.contains("Requires read access"),
@@ -597,7 +626,10 @@ export async function main({ hosts, module }) {
         );
         let request = server.await.unwrap().to_ascii_lowercase();
         assert!(request.starts_with("get /reached "), "{request}");
-        assert!(request.contains("x-macro-code-execution: 1\r\n"), "{request}");
+        assert!(
+            request.contains("x-macro-code-execution: 1\r\n"),
+            "{request}"
+        );
     }
     service.shutdown().await;
 }
@@ -624,8 +656,14 @@ async fn the_program_is_checked_with_its_module_typed() {
   return { data: text };
 }
 "#;
-    let (_, outcome) =
-        run_with_module(&service, unawaited, module, RunEnvironment::default(), 20_000).await;
+    let (_, outcome) = run_with_module(
+        &service,
+        unawaited,
+        module,
+        RunEnvironment::default(),
+        20_000,
+    )
+    .await;
     assert!(
         matches!(&outcome, Outcome::Failed { error } if error.code == FailureCode::Compile && error.message.contains("TS2322")),
         "{outcome:?}"

@@ -9,4 +9,3 @@ pub use public_address::{AddressPolicy, is_public};
 pub struct RefusedAddress {
     pub(crate) host: String,
 }
-
