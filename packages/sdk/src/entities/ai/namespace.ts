@@ -64,7 +64,7 @@ export type {
 /**
  * Shared cognition endpoints, charged to the authenticated acting user.
  *
- * @routing Use when asking a model to answer named yes/no questions or fill a JSON Schema from content you supply, or when reading AI usage; `usageBreakdown` shows what the user's AI usage went to (routines, agent teammates, chats, documents, SDK) and their largest routines and sessions, to help refine expensive ones; not generating images (`macro.images`) or answering the user yourself.
+ * @routing Use when asking a model to answer named yes/no questions or fill a JSON Schema from content you supply, or when reading AI usage and what it went to (routines, sessions) to refine costly ones; not generating images (`macro.images`) or answering the user yourself.
  */
 export class AiNamespace {
   /**
