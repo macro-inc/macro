@@ -71,6 +71,10 @@ in
     };
 
     nix.settings = {
+      # Flake names resolve through the computer's own registry (above),
+      # never a download of the global one on every evaluation; any flake
+      # is still reachable by URL (`github:owner/repo`).
+      flake-registry = "";
       # So the teammate never fills its disk: a build that would leave less
       # than 1 GiB free on the store's disk first collects garbage, up to
       # 4 GiB.
