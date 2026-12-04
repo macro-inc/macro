@@ -8,6 +8,8 @@ on:
     paths:
       - packages/teammate/**
       - packages/muppet/**
+      - packages/agent-portrait/package.json
+      - packages/agent-portrait/src/**
       - packages/observability/package.json
       - packages/observability/src/**
       - packages/sdk/package.json

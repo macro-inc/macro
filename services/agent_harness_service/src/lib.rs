@@ -2353,6 +2353,7 @@ pub async fn run() -> anyhow::Result<()> {
         voices: Arc::new(team_agents::domain::voice::Voices::new(
             speech_gateway::VoiceCatalog(speech),
             feature_flags.clone(),
+            agent_credentials::rollout::PgAgentCreators::new(pool.clone()),
         )),
         access: entity_access.clone(),
         authorization: MacroAuthorizationState::new(Arc::new(authorization_service.clone())),
