@@ -522,9 +522,9 @@ export function FormatPane(props: {
             label="Autofit"
             value={body('autofit')}
             options={[
-              { value: 'none', label: 'Do not autofit' },
-              { value: 'shrink', label: 'Shrink text on overflow' },
-              { value: 'resize', label: 'Resize shape to fit text' },
+              { value: 'none', label: 'Off' },
+              { value: 'shrink', label: 'Shrink text' },
+              { value: 'resize', label: 'Resize shape' },
             ]}
             disabled={ro()}
             testId="pptx-pane-autofit"
