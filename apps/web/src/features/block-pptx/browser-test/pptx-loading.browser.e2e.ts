@@ -34,7 +34,9 @@ function probeSkeleton() {
     const skeleton = document.querySelector('[data-testid="pptx-loading"]');
     if (skeleton) {
       probe.seen = true;
-      for (const part of skeleton.querySelectorAll<HTMLElement>('[data-part]')) {
+      for (const part of skeleton.querySelectorAll<HTMLElement>(
+        '[data-part]'
+      )) {
         const r = part.getBoundingClientRect();
         probe.parts[part.dataset.part ?? ''] = {
           x: r.x,

@@ -51,7 +51,9 @@ export function PresentationSkeleton(props: {
         class="flex shrink-0 flex-col border-edge-muted border-b bg-panel"
       >
         <div class="flex h-8 items-center gap-5 px-4">
-          <For each={RIBBON_TABS}>{(width) => <Bar class="h-2" width={width} />}</For>
+          <For each={RIBBON_TABS}>
+            {(width) => <Bar class="h-2" width={width} />}
+          </For>
         </div>
         <div class="flex h-10 items-center gap-4 overflow-hidden px-3">
           <For each={RIBBON_GROUPS}>
@@ -68,7 +70,8 @@ export function PresentationSkeleton(props: {
       <div aria-hidden="true" class="flex min-h-0 flex-1">
         <div
           data-part="rail"
-          class="flex h-full w-44 shrink-0 flex-col border-edge-muted border-r bg-panel">
+          class="flex h-full w-44 shrink-0 flex-col border-edge-muted border-r bg-panel"
+        >
           <div class="flex min-h-0 flex-1 flex-col gap-2 overflow-hidden p-2">
             <For each={Array.from({ length: THUMBNAILS }, (_, i) => i)}>
               {(i) => (
@@ -111,13 +114,15 @@ export function PresentationSkeleton(props: {
           </div>
           <div
             data-part="notes"
-            class="flex h-28 shrink-0 flex-col gap-2.5 border-edge-muted border-t bg-panel px-3 pt-2.5">
+            class="flex h-28 shrink-0 flex-col gap-2.5 border-edge-muted border-t bg-panel px-3 pt-2.5"
+          >
             <Bar class="h-2 w-12" />
             <Bar class="h-2 w-48" />
           </div>
           <div
             data-part="status"
-            class="flex h-6 shrink-0 items-center gap-3 border-edge-muted border-t bg-panel px-3">
+            class="flex h-6 shrink-0 items-center gap-3 border-edge-muted border-t bg-panel px-3"
+          >
             <Bar class="h-2 w-20" />
             <span class="flex-1" />
             <Bar class="h-2 w-28" />

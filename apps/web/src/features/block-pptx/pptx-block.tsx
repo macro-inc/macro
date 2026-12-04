@@ -134,11 +134,7 @@ function PresentationHost(props: {
   });
 
   return (
-    <Switch
-      fallback={
-        <PresentationSkeleton />
-      }
-    >
+    <Switch fallback={<PresentationSkeleton />}>
       <Match when={failure()}>
         {(message) => (
           <div class="flex size-full items-center justify-center p-6 text-center text-ink-muted text-sm">
@@ -188,11 +184,7 @@ function CollaborativePresentationHost(props: {
     connect: () => connectPresentationSync(props.documentId),
   });
   return (
-    <Switch
-      fallback={
-        <PresentationSkeleton />
-      }
-    >
+    <Switch fallback={<PresentationSkeleton />}>
       <Match when={session.state().t === 'unshared'}>
         <PresentationHost {...props} canEdit={() => false} />
       </Match>
@@ -322,30 +314,30 @@ export default function PptxBlock(props: { share?: string }) {
       }
     >
       <PptxFrame {...frame}>
-          <Show when={data()} keyed>
-            {(d) => (
-              <Show
-                when={d.bytes}
-                fallback={
-                  <DownloadOnly
-                    onDownload={() =>
-                      fireAndForget(downloadCurrent(), 'pptx-download')
-                    }
-                  />
-                }
-              >
-                {(bytes) => (
-                  <CollaborativePresentationHost
-                    documentId={documentId}
-                    bytes={bytes()}
-                    canEdit={canEdit}
-                    fileName={downloadName}
-                    onEngine={setEngine}
-                  />
-                )}
-              </Show>
-            )}
-          </Show>
+        <Show when={data()} keyed>
+          {(d) => (
+            <Show
+              when={d.bytes}
+              fallback={
+                <DownloadOnly
+                  onDownload={() =>
+                    fireAndForget(downloadCurrent(), 'pptx-download')
+                  }
+                />
+              }
+            >
+              {(bytes) => (
+                <CollaborativePresentationHost
+                  documentId={documentId}
+                  bytes={bytes()}
+                  canEdit={canEdit}
+                  fileName={downloadName}
+                  onEngine={setEngine}
+                />
+              )}
+            </Show>
+          )}
+        </Show>
       </PptxFrame>
     </DocumentBlockContainer>
   );
