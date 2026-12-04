@@ -26,6 +26,7 @@ import type { Ran, Shell } from '../../../context/shell.ts';
 import { state as makeState } from '../../../context/state.ts';
 import { watchedRing } from '../../../context/telemetry.ts';
 import { fixedClock, join, memoryDisk } from '../../../context/test/fakes.ts';
+import { MacroUserId } from '../../../context/user-id.ts';
 import { heartbeatHandlers } from '../../../events/handlers/heartbeat.ts';
 import type { Receipt } from '../../chat/receipts.ts';
 import { logs, paths } from '../config.ts';
@@ -54,8 +55,8 @@ const setup = (
     home: '/home/owner',
     join,
     settings: {
-      owner,
-      me: 'macro|agent@example.com',
+      owner: MacroUserId.parse(owner),
+      me: MacroUserId.parse('macro|agent@example.com'),
       name: 'Agent',
       email: 'agent@example.com',
       timeZone: 'America/New_York',
