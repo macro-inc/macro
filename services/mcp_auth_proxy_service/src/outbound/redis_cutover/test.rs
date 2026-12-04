@@ -1,18 +1,25 @@
 use std::time::{Duration, SystemTime};
 
 use macro_db_migrator::MACRO_DB_MIGRATIONS;
+use macro_kms::FakeKms;
 use sqlx::PgPool;
 
 use super::*;
 use crate::{
     domain::models::{AccessToken, RefreshToken},
-    test_support::{FakeClientRegistry, FakeInflightAuth, FakeKms},
+    test_support::{FakeClientRegistry, FakeInflightAuth},
 };
 
 type Store<C = FakeClientRegistry, I = FakeInflightAuth> = RedisCutoverAuthStore<C, I>;
 
 fn postgres(pool: PgPool) -> PostgresAuthStore {
-    PostgresAuthStore::new(pool, Arc::new(FakeKms::default()))
+    PostgresAuthStore::new(
+        pool,
+        Arc::new(FakeKms::new()),
+        "arn:aws:kms:us-east-1:123456789012:key/mcp-oauth"
+            .parse()
+            .unwrap(),
+    )
 }
 
 fn cutover(pool: PgPool) -> (Store, Arc<FakeClientRegistry>, Arc<FakeInflightAuth>) {

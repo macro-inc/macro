@@ -42,9 +42,8 @@ mod ports;
 pub use list::{ProxyListError, lapses_after, parse_proxy_list};
 pub use models::{
     BrowserNetworkEvent, BrowserNetworkEventKind, BrowserNetworkEventReason, BrowserNetworkEvents,
-    CheckRecorded, EncryptedProxyCredentials, EventCursor, ExistingProxy, HeldLease, ImportReport,
-    ImportWrite, ImportedProxy, PoolCounts, ProxyAtGeneration, ProxyCredentials, ProxyStatus,
-    RoundReport, StoredProxy,
+    CheckRecorded, EventCursor, ExistingProxy, HeldLease, ImportReport, ImportWrite, ImportedProxy,
+    PoolCounts, ProxyAtGeneration, ProxyCredentials, ProxyStatus, RoundReport, StoredProxy,
 };
 pub use ports::{BrowserProxyStore, ProbeVerdict, ProxyCredentialsCipher, ProxyProber};
 

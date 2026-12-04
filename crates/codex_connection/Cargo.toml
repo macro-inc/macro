@@ -5,11 +5,10 @@ edition = "2024"
 publish = false
 
 [dependencies]
-aes-gcm = { workspace = true }
 async-trait = { workspace = true }
-aws-sdk-kms = { workspace = true }
 chrono = { workspace = true }
 codex_cloud_agents = { path = "../codex_cloud_agents" }
+macro_kms = { path = "../macro_kms" }
 macro_user_id = { path = "../macro_user_id" }
 rootcause = { workspace = true }
 serde = { workspace = true }
@@ -18,8 +17,9 @@ sqlx = { workspace = true }
 thiserror = { workspace = true }
 tokio = { workspace = true }
 uuid = { workspace = true }
-zeroize = { workspace = true }
 workspace-hack = { version = "0.1", path = "../workspace-hack" }
 
 [dev-dependencies]
+aes-gcm = { workspace = true }
+macro_kms = { path = "../macro_kms", features = ["fake"] }
 macro_db_migrator = { path = "../macro_db_migrator" }

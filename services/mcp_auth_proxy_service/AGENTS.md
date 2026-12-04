@@ -44,6 +44,7 @@ the token minter port); see also [MCP surfaces](../../docs/architecture/mcp-surf
   and `src/outbound/redis.rs` only after every environment has logged
   `backfilled MCP OAuth state from legacy Redis` from a deploy that started with no
   Redis-only replica running.
+- Never change the `macro_kms` context `src/outbound/postgres/test.rs` pins.
 - Spans carry only opaque ids (`McpCallerIds`), never the Macro user id.
 - MCP accepts only a user's own API key (`x-macro-user-api-key`), rechecked per request;
   delegated account-manager keys are rejected.

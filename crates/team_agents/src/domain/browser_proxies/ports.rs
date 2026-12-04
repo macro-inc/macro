@@ -2,14 +2,14 @@
 
 use std::future::Future;
 
+use macro_kms::SealedDirect;
 use macro_user_id::user_id::MacroUserIdStr;
 use uuid::Uuid;
 
 use super::lease::{Assignment, CheckWeight, ComputerPause, NewestEvent, Observation, StaleLease};
 use super::models::{
-    BrowserNetworkEvent, BrowserNetworkEventReason, CheckRecorded, EncryptedProxyCredentials,
-    EventCursor, ExistingProxy, HeldLease, ImportWrite, PoolCounts, ProxyAtGeneration,
-    ProxyCredentials, StoredProxy,
+    BrowserNetworkEvent, BrowserNetworkEventReason, CheckRecorded, EventCursor, ExistingProxy,
+    HeldLease, ImportWrite, PoolCounts, ProxyAtGeneration, ProxyCredentials, StoredProxy,
 };
 use std::num::NonZeroU16;
 
@@ -193,13 +193,13 @@ pub trait ProxyCredentialsCipher: Send + Sync + 'static {
         &self,
         proxy_id: Uuid,
         credentials: &ProxyCredentials,
-    ) -> impl Future<Output = Result<EncryptedProxyCredentials, Self::Err>> + Send;
+    ) -> impl Future<Output = Result<SealedDirect, Self::Err>> + Send;
 
     /// Decrypt `proxy_id`'s sign-in.
     fn decrypt(
         &self,
         proxy_id: Uuid,
-        encrypted: &EncryptedProxyCredentials,
+        encrypted: &SealedDirect,
     ) -> impl Future<Output = Result<ProxyCredentials, Self::Err>> + Send;
 }
 

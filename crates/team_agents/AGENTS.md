@@ -27,6 +27,8 @@ pool routes run in agent_harness_service. Computer lifecycle is
   never hosts or sign-ins.
 - Browser network routes accept only the computer's browser network key, never
   the agent's Macro key (403), so the agent can't read a proxy's sign-in.
+- Proxy sign-ins use the pre-standard KMS context pinned in
+  `outbound/kms_proxy_credentials/test.rs`; never change it.
 - Every proxy lease or line change is one transaction under `POOL_LOCK` that
   reads the database clock; keep decisions in `browser_proxies/lease.rs` pure.
   An empty pool is expected: agents browse directly.

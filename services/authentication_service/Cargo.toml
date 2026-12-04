@@ -43,7 +43,6 @@ codex_connection = { path = "../../crates/codex_connection" }
 codex_cloud_agents = { path = "../../crates/codex_cloud_agents" }
 cursor_api_key = { path = "../../crates/cursor_api_key" }
 cursor_cloud_agents = { path = "../../crates/cursor_cloud_agents" }
-aes-gcm = { workspace = true }
 calendar_events = { path = "../../crates/calendar_events" }
 analytics_client = { path = "../../crates/analytics_client" }
 anyhow = { workspace = true }
@@ -54,7 +53,6 @@ async-stripe = { workspace = true, default-features = false, features = [
   "runtime-tokio-hyper",
 ] }
 async-stripe-webhook = { version = "1.0.0-alpha.4", default-features = false }
-aws-sdk-kms = { workspace = true }
 aws-sdk-secretsmanager = { workspace = true }
 aws-sdk-sesv2 = { workspace = true }
 aws-sdk-sqs = { workspace = true }
@@ -137,6 +135,7 @@ macro_env = { path = "../../crates/macro_env" }
 macro_event_broker = { path = "../../crates/macro_event_broker" }
 messages = { path = "../../crates/messages", features = ["broker", "delivery", "static_media"] }
 macro_env_var = { path = "../../crates/macro_env_var" }
+macro_kms = { path = "../../crates/macro_kms" }
 macro_queues = { path = "../../crates/macro_queues" }
 macro_middleware = { path = "../../crates/macro_middleware", default-features = false, features = [
   "tracking",
@@ -209,9 +208,11 @@ workspace-hack = { version = "0.1", path = "../../crates/workspace-hack" }
 database_env_vars = { path = "../../crates/database_env_vars" }
 
 [dev-dependencies]
+aes-gcm = { workspace = true }
 cool_asserts = "2"
 macro_auth = { path = "../../crates/macro_auth", features = ["testing"] }
 macro_db_migrator = { path = "../../crates/macro_db_migrator" }
+macro_kms = { path = "../../crates/macro_kms", features = ["fake"] }
 serde_urlencoded = { workspace = true }
 tracing-subscriber = { workspace = true }
 wiremock = { workspace = true }

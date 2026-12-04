@@ -264,7 +264,7 @@ pub(crate) struct MicrosoftCredentials {
     pub(crate) client_id: String,
     pub(crate) client_secret: String,
     pub(crate) tenant_id: String,
-    pub(crate) token_kms_key_id: String,
+    pub(crate) token_kms_key_id: macro_kms::KmsKeyId,
 }
 
 /// Parse a configured Stripe price id, rejecting anything but `price_` and a safe suffix.
@@ -437,7 +437,7 @@ fn resolve_microsoft_credentials(
                 client_id: client_id.to_owned(),
                 client_secret: client_secret.to_owned(),
                 tenant_id: tenant_id.to_owned(),
-                token_kms_key_id: token_kms_key_id.to_owned(),
+                token_kms_key_id: token_kms_key_id.parse()?,
             }))
         }
         _ => anyhow::bail!(

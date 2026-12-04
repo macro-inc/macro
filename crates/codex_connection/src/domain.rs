@@ -4,6 +4,7 @@ use async_trait::async_trait;
 use chrono::{DateTime, Utc};
 use codex_cloud_agents::domain::cloud::CloudId;
 use codex_cloud_agents::domain::{Credentials, Environment, Secret};
+use macro_kms::SealedEnvelope;
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
@@ -172,21 +173,8 @@ pub trait ConnectionTransaction: Send {
     async fn commit(self: Box<Self>) -> Result<(), ConnectionError>;
 }
 
-/// Versioned authenticated envelope; only ciphertext is serializable outside domain state.
-#[derive(Serialize, Deserialize)]
-pub struct EncryptedState {
-    /// Envelope format version.
-    pub version: u8,
-    /// AES-GCM payload ciphertext and tag.
-    pub ciphertext: Vec<u8>,
-    /// KMS-wrapped fresh AES data key.
-    pub encrypted_data_key: Vec<u8>,
-    /// Fresh random 96-bit AES-GCM nonce.
-    pub nonce: Vec<u8>,
-    /// CMK ARN returned by KMS.
-    pub kms_key_id: String,
-}
-/// Cipher boundary binds every envelope to purpose and owner.
+/// Cipher boundary binds every envelope to purpose and owner. The envelope's
+/// serde form is the `codex_connections.encrypted_state` JSONB object.
 #[async_trait]
 pub trait StateCipher: Send + Sync {
     /// Encrypt state without retaining plaintext bytes.
@@ -194,11 +182,11 @@ pub trait StateCipher: Send + Sync {
         &self,
         owner: &str,
         state: &ConnectionState,
-    ) -> Result<EncryptedState, ConnectionError>;
+    ) -> Result<SealedEnvelope, ConnectionError>;
     /// Decrypt only an envelope authenticated for this owner and feature.
     async fn decrypt(
         &self,
         owner: &str,
-        envelope: &EncryptedState,
+        envelope: &SealedEnvelope,
     ) -> Result<ConnectionState, ConnectionError>;
 }

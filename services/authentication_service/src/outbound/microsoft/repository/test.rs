@@ -32,14 +32,15 @@ fn identity() -> VerifiedGrant {
         refresh_token: MicrosoftRefreshToken::new("refresh".into()),
     }
 }
-fn envelope(seed: u8) -> EncryptedMicrosoftToken {
-    EncryptedMicrosoftToken {
-        refresh_token_ciphertext: vec![seed; 32],
-        encrypted_data_key: vec![seed; 32],
-        nonce: vec![seed; 12],
-        encryption_version: 1,
-        kms_key_id: "test-key".into(),
-    }
+fn envelope(seed: u8) -> SealedEnvelope {
+    serde_json::from_value(serde_json::json!({
+        "version": 1,
+        "ciphertext": vec![seed; 32],
+        "encrypted_data_key": vec![seed; 32],
+        "nonce": vec![seed; 12],
+        "kms_key_id": "test-key",
+    }))
+    .expect("the envelope fixture should deserialize")
 }
 
 #[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
@@ -243,10 +244,7 @@ async fn reconnect_stages_exact_attempt_and_fences_rotation_only_after_adoption(
     );
     let adopted = repo.active_grant(link, 2, 2).await.unwrap();
     assert_eq!(adopted.id, second_id);
-    assert_eq!(
-        adopted.envelope.refresh_token_ciphertext,
-        envelope(2).refresh_token_ciphertext
-    );
+    assert_eq!(adopted.envelope, envelope(2));
     assert_eq!(adopted.revision, 0);
 }
 
