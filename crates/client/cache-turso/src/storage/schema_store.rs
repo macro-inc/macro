@@ -327,13 +327,27 @@ fn resets_after(error: TursoStorageError) -> bool {
     }
 }
 
-/// Whether the cache holds no record and no queued write: nothing a schema
-/// shaped.
+/// Whether the cache holds no record, no queued write and no row of a table
+/// records feed: nothing a schema shaped. Projections write index documents
+/// without their records, and a span with no events stores only its coverage.
 pub(super) fn is_empty(connection: &Db) -> Result<bool, TursoStorageError> {
-    Ok(
-        driver::query(connection, ANY_RECORD, Vec::new())?.is_empty()
-            && driver::query(connection, ANY_QUEUED, Vec::new())?.is_empty(),
-    )
+    let derived = DERIVED_TABLES
+        .into_iter()
+        .chain(
+            DERIVED_STORES
+                .iter()
+                .flat_map(|store| store.tables.iter().copied()),
+        )
+        .map(|table| format!("SELECT 1 FROM {table} LIMIT 1"));
+    for sql in [ANY_RECORD.to_owned(), ANY_QUEUED.to_owned()]
+        .into_iter()
+        .chain(derived)
+    {
+        if !driver::query(connection, &sql, Vec::new())?.is_empty() {
+            return Ok(false);
+        }
+    }
+    Ok(true)
 }
 
 /// Applies `change`'s tier and stores its schema, inside the caller's
@@ -1055,8 +1069,8 @@ pub(super) fn salvaged(connection: &Db) -> Option<StoredRow> {
 /// would have in that database. One that stores another schema already, or
 /// `held_nothing` false and no schema, is made unreadable instead: no one
 /// schema describes both, so the adoption resets it, keeping every queued
-/// write and none of their overlays. `held_nothing` is whether it held no
-/// records or queue before this import.
+/// write and none of their overlays. `held_nothing` is whether it held
+/// nothing a schema shaped ([`is_empty`]) before this import.
 pub(super) fn import(
     connection: &Db,
     carried: Option<&StoredRow>,

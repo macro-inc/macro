@@ -84,6 +84,7 @@ import {
 } from 'wonka';
 import { supportsStoreReconciliation } from '../../urql-solid/reactive-selection';
 import { mutationTraceParentOf } from '../../urql-solid/trace-parent-exchange';
+import { CacheWriteSupersededError } from '../host/errors';
 import type { CacheHost } from '../host/types';
 import {
   type CacheReadPriority,
@@ -784,6 +785,13 @@ export function normalizedCacheExchange(
               state.retainedReplacementFallback !== retained ||
               retained.invalidated
             ) {
+              return;
+            }
+            if (error instanceof CacheWriteSupersededError) {
+              // A mutation changed its records since: ask again.
+              retained.invalidated = true;
+              state.retainedReplacementFallback = undefined;
+              refetchAfterOutage(key);
               return;
             }
             const active = activeOps.get(key);
@@ -1596,6 +1604,11 @@ export function normalizedCacheExchange(
             identity: options.extractIdentity?.(result.data),
             registerDependencies: isActive(),
             channelCommit,
+            // Nobody awaits it; a native host refuses it once a newer commit
+            // changed its records. A channel commit is written in the
+            // foreground: its per-record sequences, not arrival order, decide
+            // what it may replace, and its coverage must land with its rows.
+            background: channelCommit === undefined,
           };
           const retained: RetainedReplacementFallback | undefined =
             result.error === undefined && result.hasNext !== true && isActive()
@@ -1652,6 +1665,14 @@ export function normalizedCacheExchange(
               channel: write.channel,
             };
           } catch (error) {
+            if (error instanceof CacheWriteSupersededError) {
+              // A mutation committed after this response was sent changed its
+              // records: the same as predating it, found natively.
+              if (state.retainedReplacementFallback === retained)
+                state.retainedReplacementFallback = undefined;
+              refreshObsoleteQuery(op);
+              return undefined;
+            }
             reportError(error);
             if (
               error instanceof StaleCacheAuthorityError &&

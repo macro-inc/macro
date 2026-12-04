@@ -198,6 +198,62 @@ fn an_empty_cache_takes_the_schema_and_reopens_without_sorting() {
 }
 
 #[test]
+fn derived_rows_under_no_stored_schema_are_sorted_like_records() {
+    block_on(async {
+        // A projection is written without its record, and a span with no
+        // events stores only its coverage, so a cache that stores no schema
+        // can hold derived rows and nothing else.
+        let mut storage = TursoStorage::open_in_memory("schema-documents").unwrap();
+        storage
+            .put_batch_with_projections(
+                Vec::new(),
+                vec![ProjectionMutation::Replace(authoritative_projection(
+                    "Thing:0", "owner",
+                ))],
+            )
+            .await
+            .unwrap();
+        let documents = "SELECT count(*) FROM index_documents WHERE record_key = 'Thing:0'";
+        assert_eq!(count(&storage, documents), 1);
+
+        let adoption = storage
+            .adopt_schema(
+                &schema(RETYPED),
+                &ProjectionInputs::none(),
+                Unrecorded::Known(schema(OLD)),
+            )
+            .unwrap();
+        assert_eq!(adoption.change, types(&["Thing"], false));
+        assert_eq!(count(&storage, documents), 0);
+
+        let storage = TursoStorage::open_in_memory("schema-coverage").unwrap();
+        raw_execute(
+            &storage,
+            "INSERT INTO calendar_coverage (kind, start, end) VALUES (0, 0, 10)",
+            Vec::new(),
+        );
+        let retyped = CALENDARS.replace("name: String", "name: Int");
+        let adoption = storage
+            .adopt_schema(
+                &schema(&retyped),
+                &ProjectionInputs::none(),
+                Unrecorded::Known(schema(CALENDARS)),
+            )
+            .unwrap();
+        assert!(
+            matches!(
+                &adoption.change,
+                Some(Tier::Types { changed, .. })
+                    if changed.contains(cache_core::calendar::CALENDAR_TYPENAME)
+            ),
+            "{:?}",
+            adoption.change
+        );
+        assert_eq!(calendar_rows(&storage), 0);
+    });
+}
+
+#[test]
 fn a_compatible_change_keeps_every_row() {
     block_on(async {
         let storage = populate(TursoStorage::open_in_memory("schema-compatible").unwrap()).await;

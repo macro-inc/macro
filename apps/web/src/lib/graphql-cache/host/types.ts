@@ -95,15 +95,22 @@ export interface CacheWriteArgs extends Omit<CacheReadArgs, 'priority'> {
   identity?: string;
   /** What the response proves about a channel; stored in its transaction. */
   channelCommit?: ChannelCommitArgs;
+  /**
+   * A query result nobody waits for. The native host refuses it with
+   * `CacheWriteSupersededError` when a mutation that committed after it was
+   * sent changed one of its records; other hosts ignore it.
+   */
+  background?: boolean;
 }
 
-export interface CacheHydrateArgs extends Omit<CacheWriteArgs, 'opKey'> {
+export interface CacheHydrateArgs
+  extends Omit<CacheWriteArgs, 'opKey' | 'background'> {
   /** Reject a response from another account or cleared database before writing. */
   hydrationScope?: HydrationScope;
 }
 
 export interface EnqueueOptimisticMutationArgs
-  extends Omit<CacheWriteArgs, 'channelCommit'> {
+  extends Omit<CacheWriteArgs, 'channelCommit' | 'background'> {
   /** Caller-supplied RFC UUID used for explicit safe coalescing. */
   uuid: string;
   /** Opaque durable client correlation; never included in GraphQL variables. */
