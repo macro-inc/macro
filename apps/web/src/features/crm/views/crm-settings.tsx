@@ -305,7 +305,7 @@ function returnFocusTo(opener: () => HTMLElement | undefined) {
   };
 }
 
-function StagesSection() {
+export function StagesSection() {
   let deleteOpener: HTMLElement | undefined;
   let resetOpener: HTMLElement | undefined;
   const defaultStages = useDefaultStages();
