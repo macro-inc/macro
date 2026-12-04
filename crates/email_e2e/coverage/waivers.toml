@@ -171,6 +171,38 @@ reason = "an agent teammate's own mailbox at the mail vendor (crates/agent_mailb
 entry = "http DELETE /internal/agent-mailboxes/user/{user_id}"
 reason = "an agent teammate's own mailbox at the mail vendor (crates/agent_mailbox, whose router, service and vendor client have their own tests), not a function of a user's Gmail or Outlook inbox; the stack starts no double of the vendor"
 
+[[entry_point]]
+entry = "http GET /email/agent-mailbox/arrivals"
+reason = "an agent teammate's own mailbox at the mail vendor (crates/agent_mailbox, whose router, service and vendor client have their own tests), not a function of a user's Gmail or Outlook inbox; the stack starts no double of the vendor"
+
+[[entry_point]]
+entry = "http GET /email/agent-mailbox/caps"
+reason = "an agent teammate's own mailbox at the mail vendor (crates/agent_mailbox, whose router, service and vendor client have their own tests), not a function of a user's Gmail or Outlook inbox; the stack starts no double of the vendor"
+
+[[entry_point]]
+entry = "http DELETE /email/agent-mailbox/queued/{queued_id}"
+reason = "an agent teammate's own mailbox at the mail vendor (crates/agent_mailbox, whose router, service and vendor client have their own tests), not a function of a user's Gmail or Outlook inbox; the stack starts no double of the vendor"
+
+[[entry_point]]
+entry = "http POST /email/agent-mailbox/webhooks/deadsimple"
+reason = "an agent teammate's own mailbox at the mail vendor (crates/agent_mailbox, whose router, service and vendor client have their own tests), not a function of a user's Gmail or Outlook inbox; the stack starts no double of the vendor"
+
+[[entry_point]]
+entry = "http PUT /internal/agent-mailboxes/user/{user_id}"
+reason = "an agent teammate's own mailbox at the mail vendor (crates/agent_mailbox, whose router, service and vendor client have their own tests), not a function of a user's Gmail or Outlook inbox; the stack starts no double of the vendor"
+
+[[entry_point]]
+entry = "http GET /internal/agent-mailboxes/user/{user_id}"
+reason = "an agent teammate's own mailbox at the mail vendor (crates/agent_mailbox, whose router, service and vendor client have their own tests), not a function of a user's Gmail or Outlook inbox; the stack starts no double of the vendor"
+
+[[entry_point]]
+entry = "http GET /internal/agent-mailboxes/user/{user_id}/messages"
+reason = "an agent teammate's own mailbox at the mail vendor (crates/agent_mailbox, whose router, service and vendor client have their own tests), not a function of a user's Gmail or Outlook inbox; the stack starts no double of the vendor"
+
+[[entry_point]]
+entry = "http GET /internal/agent-mailboxes/user/{user_id}/messages/{message_id}"
+reason = "an agent teammate's own mailbox at the mail vendor (crates/agent_mailbox, whose router, service and vendor client have their own tests), not a function of a user's Gmail or Outlook inbox; the stack starts no double of the vendor"
+
 # ------------------------------------------------------- not reached yet
 #
 # The product does call these; the harness or an emulator cannot yet make
