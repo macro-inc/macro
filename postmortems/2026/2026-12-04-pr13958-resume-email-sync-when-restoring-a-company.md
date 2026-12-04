@@ -1,5 +1,5 @@
 ---
-pr: 0
+pr: 13958
 title: "fix(crm): resume email sync when restoring a company"
 date: 2026-12-04
 area: "crm"
@@ -33,7 +33,7 @@ paths:
   - "packages/sdk/generated/storage/types.gen.ts"
   - "packages/sdk/specs/storage.json"
   - "packages/sdk/src/entities/crm/company.ts"
-  - "postmortems/2026/2026-12-04-restore-company-email-sync.md"
+  - "postmortems/2026/2026-12-04-pr13958-resume-email-sync-when-restoring-a-company.md"
 severity: user-facing
 source: written
 ---
