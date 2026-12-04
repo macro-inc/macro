@@ -6,6 +6,8 @@ area: "calendar"
 crates:
   - "web"
 paths:
+  - "apps/web/src/features/calendar-view/components/Page.tsx"
+  - "apps/web/src/features/calendar/AGENTS.md"
   - "apps/web/src/features/calendar/components/CalendarGrid.test.tsx"
   - "apps/web/src/features/calendar/components/CalendarGrid.tsx"
   - "apps/web/src/features/calendar/core/keep-unchanged-events.test.ts"
@@ -31,7 +33,7 @@ FullCalendar reparses every event when its `events` option changes, keeps each h
 
 ## Fix
 
-The connector runs a generator once per mounted piece of content and passes it live render props (`mergeProps` over the current rendering), so JSX and components that read them update in place; a read in the generator's own body still reruns it. The grid's event content is a component that reads its render props, event, task flag and selection through memos and JSX. The occurrence data keeps each event equal to the one it held under the same id as that earlier object (`keepUnchangedEvents`), so an unchanged chip has nothing to update.
+The connector runs a generator once per mounted piece of content and passes it live render props (`mergeProps` over the current rendering), so JSX and components that read them update in place; a read in the generator's own body still reruns it. The grid's event content is a component that reads its render props, event, task flag and selection through memos and JSX. The occurrence data keeps each event equal to the one it held under the same id as that earlier object (`keepUnchangedEvents`), so an unchanged chip has nothing to update. The page's check that closes details on a deleted event used to rerun on every answer because the event map was always new; it now tracks whether the answer is authoritative, so an answer that only finishes a sync still runs it.
 
 ## How it was found
 
