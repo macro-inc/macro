@@ -751,9 +751,19 @@ function AgentRow(props: {
     on(
       () => props.permissions?.fromLink,
       (fromLink) => {
-        if (fromLink !== undefined) {
-          rowRef?.scrollIntoView({ block: 'start', behavior: 'smooth' });
-        }
+        // Bring a linked row into view only when it is off screen, so the
+        // page's "Back to conversation" stays visible above Macro's row.
+        if (fromLink === undefined) return;
+        requestAnimationFrame(() => {
+          const row = rowRef?.firstElementChild;
+          if (
+            !row ||
+            row.getBoundingClientRect().bottom <= window.innerHeight
+          ) {
+            return;
+          }
+          row.scrollIntoView({ block: 'center', behavior: 'smooth' });
+        });
       }
     )
   );
@@ -788,7 +798,8 @@ function AgentRow(props: {
         <div
           class={cn(
             'flex shrink-0 items-center gap-1',
-            props.permissions && 'mobile:basis-full mobile:pl-14'
+            props.permissions &&
+              'mobile:basis-full mobile:flex-wrap mobile:justify-end'
           )}
         >
           <Show when={props.onMessage}>

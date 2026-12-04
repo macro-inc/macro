@@ -1,5 +1,6 @@
 import { t } from '@app/lib/i18n';
 import MacroLogo from '@icon/macro-logo.svg';
+import CaretDownIcon from '@icon/system/regular/caret-down.svg';
 import AgentIcon from '@icon/system/regular/sparkle.svg';
 import { Avatar, Dropdown, Tabs } from '@ui';
 import { For, type JSX, Show } from 'solid-js';
@@ -90,6 +91,7 @@ export function PermissionSource(props: {
                 disabled={props.disabled || props.candidates.length === 0}
               >
                 {t('agentPermissions.setAgent')}
+                <CaretDownIcon class="size-3 touch:size-6 shrink-0 pointer-events-none" />
               </Dropdown.Trigger>
               <Dropdown.Content
                 class="min-w-56 max-w-[min(22rem,calc(100vw-1rem))]"
