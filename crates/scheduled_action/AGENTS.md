@@ -587,7 +587,8 @@ that listener is ready. Cancellation can stop the gate before startup finishes.
   for it. A stop sent while an instance's listener is reconnecting is lost.
 - The list response carries each routine's `last_run`, its latest finished
   run record (what each step did), so clients can flag failures and say what
-  it did; single reads omit it. Every finished run but a stopped one is
+  it did; a single read carries it too, read with one index probe
+  (`get_listed_action`), so a caller never needs the whole history for it. Every finished run but a stopped one is
   reported to the owner by the host's `RoutineRunObserver`
   (`services/agent_harness_service/src/scheduling/routine_run_notifications.rs`)
   as an inbox-only `routine_run_finished` notification.

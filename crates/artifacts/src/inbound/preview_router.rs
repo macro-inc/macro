@@ -2,10 +2,13 @@
 //! page, for its card on the Artifacts page.
 //!
 //! The picture shows the page with its own database and shared reads, so it
-//! goes only to someone who gets the artifact's own view: a person here only
-//! by its public link is a visitor, who sees neither through the page.
+//! goes only to someone who gets the artifact's own view and reads its own
+//! database through it: a person here only by its link sees neither through
+//! the page, or the shared reads alone.
 
 use std::collections::BTreeMap;
+use std::future::Future;
+use std::pin::Pin;
 use std::sync::Arc;
 
 use axum::Router;
@@ -19,6 +22,7 @@ use entity_access::domain::ports::EntityAccessService;
 use entity_access::inbound::axum_extractors::DocumentAccessExtractor;
 use macro_authorization::{MacroAuthorizationService, MacroAuthorizationState};
 use model_error_response::ErrorResponse;
+use entity_access::domain::models::EntityAccessReceipt;
 use models_permissions::share_permission::access_level::ViewAccessLevel;
 use utoipa::OpenApi;
 
@@ -26,7 +30,31 @@ use crate::domain::error::ArtifactError;
 use crate::domain::models::Audience;
 use crate::domain::preview::api::PreviewsApi;
 use crate::inbound::axum_router::ArtifactDocumentContext;
-use crate::inbound::shared_reads_router::ViewerAudience;
+use crate::domain::api::ArtifactsApi;
+
+/// Whether a caller sees everything an artifact's picture shows: its own
+/// view ([`ArtifactsApi::audience`]) and its own database
+/// ([`ArtifactsApi::sees_own_database`]), held by the router state without a
+/// type parameter.
+pub trait PreviewAudience: Send + Sync + 'static {
+    /// Whether the receipt's caller may see the picture.
+    fn sees_preview<'a>(
+        &'a self,
+        receipt: &'a EntityAccessReceipt<ViewAccessLevel>,
+    ) -> Pin<Box<dyn Future<Output = Result<bool, ArtifactError>> + Send + 'a>>;
+}
+
+impl<A: ArtifactsApi> PreviewAudience for A {
+    fn sees_preview<'a>(
+        &'a self,
+        receipt: &'a EntityAccessReceipt<ViewAccessLevel>,
+    ) -> Pin<Box<dyn Future<Output = Result<bool, ArtifactError>> + Send + 'a>> {
+        Box::pin(async move {
+            Ok(ArtifactsApi::audience(self, receipt).await? == Audience::Viewer
+                && ArtifactsApi::sees_own_database(self, receipt).await?)
+        })
+    }
+}
 
 /// How long a browser keeps a preview before asking again. A new version's
 /// picture takes about as long to render.
@@ -42,8 +70,9 @@ pub struct PreviewRouterState<T, D, Svc, Auth> {
     pub access_service: Arc<Svc>,
     /// Request authorization.
     pub authorization_state: MacroAuthorizationState<Auth>,
-    /// Tells a caller with the artifact's own view from a visitor.
-    pub audience: Arc<dyn ViewerAudience>,
+    /// Tells a caller who sees everything the picture shows from one who
+    /// does not.
+    pub audience: Arc<dyn PreviewAudience>,
 }
 
 impl<T, D, Svc, Auth> Clone for PreviewRouterState<T, D, Svc, Auth> {
@@ -97,7 +126,8 @@ where
     }
 }
 
-/// The picture of the artifact's page, for someone who gets its own view.
+/// The picture of the artifact's page, for someone who gets its own view and
+/// reads its own database through it.
 /// 404 until a render has stored one; asks for a new render when the last
 /// is a day old.
 #[utoipa::path(
@@ -109,7 +139,7 @@ where
     responses(
         (status = 200, description = "The picture, a WebP image", content_type = "image/webp", body = Vec<u8>),
         (status = 401, body = ErrorResponse),
-        (status = 403, description = "Only the artifact's link lets the caller in", body = ErrorResponse),
+        (status = 403, description = "Only the artifact's link lets the caller in, or it keeps a database they don't read through it", body = ErrorResponse),
         (status = 404, description = "No preview yet", body = ErrorResponse),
     )
 )]
@@ -124,7 +154,7 @@ where
     Auth: MacroAuthorizationService,
 {
     let receipt = &access.entity_access_receipt;
-    if state.audience.audience(receipt).await? == Audience::Visitor {
+    if !state.audience.sees_preview(receipt).await? {
         return Err(ArtifactError::LinkOnly);
     }
     let image = state

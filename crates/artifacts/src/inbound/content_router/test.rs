@@ -135,6 +135,13 @@ impl ArtifactsApi for OnePage {
         unreachable!("the content router only serves")
     }
 
+    async fn sees_own_database(
+        &self,
+        _: &EntityAccessReceipt<ViewAccessLevel>,
+    ) -> Result<bool, ArtifactError> {
+        unreachable!("the content router only serves")
+    }
+
     async fn apply_database_rows(
         &self,
         _: &EntityAccessReceipt<CommentAccessLevel>,
