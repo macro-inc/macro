@@ -101,6 +101,8 @@ export default {
     focusSplitLeft: 'Linken Bereich fokussieren',
   },
   common: {
+    showMore: 'Mehr anzeigen',
+    showLess: 'Weniger anzeigen',
     cancel: 'Abbrechen',
     close: 'Schließen',
     loading: 'Wird geladen…',
@@ -1051,5 +1053,27 @@ export default {
     rescheduling: 'Wird verschoben…',
     confirmNewTime: 'Neue Zeit bestätigen',
     keepCurrentTime: 'Aktuelle Zeit behalten',
+  },
+  calendar: {
+    moreEvents: {
+      one: '+{{count}} weitere',
+      other: '+{{count}} weitere',
+    },
+    showMoreEvents: {
+      one: '{{count}} weiteren Termin anzeigen',
+      other: '{{count}} weitere Termine anzeigen',
+    },
+    newEvent: 'Neuer Termin',
+    teamOutOfOffice: 'Abwesenheiten im Team',
+    expandGroup: '{{name}} aufklappen',
+    collapseGroup: '{{name}} zuklappen',
+    configureTeam: 'Konfigurieren',
+    configureTeamCalendars: 'Teamkalender konfigurieren',
+    searchTeammates: 'Teammitglieder suchen',
+    teamUpcoming: 'Anstehende Termine',
+    noSharedTimeOff: 'Keine geteilten Abwesenheiten in den nächsten 90 Tagen',
+    timeOffLoadFailed: 'Abwesenheiten konnten nicht geladen werden',
+    selectAll: 'Alle auswählen',
+    reset: 'Zurücksetzen',
   },
 } satisfies PartialDictionary;

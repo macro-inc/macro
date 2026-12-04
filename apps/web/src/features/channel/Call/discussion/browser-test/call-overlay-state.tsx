@@ -368,8 +368,10 @@ const call = {
   callLifecycle: {
     getState: () => ({ t: 'active', call: { channelId, callId } }),
     onLeave: () => () => {},
-    // Leaving, as the recording notice's Disconnect does.
+    // Leaving, as the recording notice's Disconnect does; `leaveLatency=<ms>`
+    // is how long the leave takes.
     leave: async () => {
+      await answerAfter(Number(params.get('leaveLatency') ?? 0));
       setLeft(true);
       return { callEnded: false };
     },

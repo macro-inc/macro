@@ -100,6 +100,8 @@ export default {
     focusSplitLeft: 'Fokuser på panelet til venstre',
   },
   common: {
+    showMore: 'Vis mere',
+    showLess: 'Vis mindre',
     cancel: 'Annuller',
     close: 'Luk',
     loading: 'Indlæser…',
@@ -1039,5 +1041,27 @@ export default {
     rescheduling: 'Ombooker…',
     confirmNewTime: 'Bekræft nyt tidspunkt',
     keepCurrentTime: 'Behold nuværende tidspunkt',
+  },
+  calendar: {
+    moreEvents: {
+      one: '+{{count}} mere',
+      other: '+{{count}} mere',
+    },
+    showMoreEvents: {
+      one: 'Vis {{count}} begivenhed mere',
+      other: 'Vis {{count}} flere begivenheder',
+    },
+    newEvent: 'Ny begivenhed',
+    teamOutOfOffice: 'Teamets fravær',
+    expandGroup: 'Udvid {{name}}',
+    collapseGroup: 'Skjul {{name}}',
+    configureTeam: 'Konfigurer',
+    configureTeamCalendars: 'Konfigurer teamkalendere',
+    searchTeammates: 'Søg efter teammedlemmer',
+    teamUpcoming: 'Kommende begivenheder',
+    noSharedTimeOff: 'Intet delt fravær de næste 90 dage',
+    timeOffLoadFailed: 'Fraværet kunne ikke indlæses',
+    selectAll: 'Vælg alle',
+    reset: 'Nulstil',
   },
 } satisfies PartialDictionary;

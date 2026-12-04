@@ -116,6 +116,9 @@ export type SearchData = {
   senderHighlightTerms: string[] | null;
   contentHitData: ContentHitData[] | null;
   source: 'local' | 'service';
+  /** The other member's address a word holding `@` found this channel by,
+   * shown beside a name that holds none of the typed words. */
+  memberAddress?: string;
 };
 
 export type WithSearch<T extends EntityData> = T & {

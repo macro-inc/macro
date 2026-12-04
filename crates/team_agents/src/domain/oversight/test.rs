@@ -122,6 +122,8 @@ fn ada_mail() -> TeamAgentMail {
         cc: vec![],
         subject: "Invoice".to_owned(),
         text_body: Some("Hello Ada,\n\n  the invoice\tis attached.\n".to_owned()),
+        html_body: Some("<p>Hello Ada,</p><p>the invoice is attached.</p>".to_owned()),
+        replyless_html_body: Some("<p>Hello Ada,</p>".to_owned()),
         created_at: Some(Utc.with_ymd_and_hms(2026, 11, 30, 9, 0, 0).unwrap()),
     }
 }

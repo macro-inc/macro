@@ -245,6 +245,47 @@ export const wakeTimedOut = (error: string): boolean =>
   error.startsWith(timedOutPrefix);
 
 /**
+ * How a wake called off (`WakeStops`, a job cancelled) ends. Muppet's wake
+ * has no kind for it, so it ends `failed` with this error, which nothing
+ * reads as a fault: the job runner settles the job from the cancel on its
+ * digest, never from this.
+ */
+export const cancelledError = 'cancelled: called off';
+
+/** Whether a wake's error is it being called off. */
+export const wakeCancelled = (error: string): boolean =>
+  error === cancelledError;
+
+/**
+ * The wakes running in the agent's process that can be called off, by wake
+ * id: each brain registers its own stop for the wake it runs. A script's
+ * process has none; its cancels go to the agent's over the relay.
+ */
+export type WakeStops = {
+  /** As a wake starts: `stop` ends it. Returns the unregister, for when it ends. */
+  readonly register: (wakeId: string, stop: () => void) => () => void;
+  /** Stops the wake if it is registered here; says whether it was. */
+  readonly stop: (wakeId: string) => boolean;
+};
+
+export const wakeStops = (): WakeStops => {
+  const stops = new Map<string, () => void>();
+  return {
+    register: (wakeId, stop) => {
+      stops.set(wakeId, stop);
+      return () => {
+        if (stops.get(wakeId) === stop) stops.delete(wakeId);
+      };
+    },
+    stop: (wakeId) => {
+      const stop = stops.get(wakeId);
+      stop?.();
+      return stop !== undefined;
+    },
+  };
+};
+
+/**
  * An agent whose every wake is one `agent.wake` span with a fresh id, which
  * its scripts carry: `run` does the brain's part.
  */

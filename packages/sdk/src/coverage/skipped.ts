@@ -359,7 +359,6 @@ export const staticFilesExcluded = [
   'handleBulkDeleteFile',
   'handleDeleteFile',
   'handleGetMetadata',
-  'putPresignedUrl',
 ] as const satisfies readonly (keyof StaticFilesSdk)[];
 
 export const staticFilesBacklog =
@@ -543,17 +542,8 @@ export const storageExcluded = [
   'whatsappStartLookup',
 ] as const satisfies readonly (keyof StorageSdk)[];
 
-export const storageBacklog = [
-  // A person's planned sessions on a task; wrapped on Task (planTime) and the
-  // time namespace with the agent docs that say when to plan and when to log.
-  'deletePlannedSession',
-  'getPlannedSession',
-  'listPlannedSessions',
-  'listTaskPlannedSessions',
-  'logPlannedSession',
-  'planTime',
-  'updatePlannedSession',
-] as const satisfies readonly (keyof StorageSdk)[];
+export const storageBacklog =
+  [] as const satisfies readonly (keyof StorageSdk)[];
 
 export const unfurlExcluded = [
   'proxyRequestHandler',

@@ -89,6 +89,11 @@ in `packages/sdk`:
 - Anything in an agent's repository is read from `config.root` (the
   workspace), never beside this package: the package is read-only on a
   computer. `config/screen.json` is the example: the agent tunes it.
+- Code-driven behavior an owner may want changed (a greeting, the typing
+  indicator, a fixed DM) is a setting in `behavior/capabilities/settings/registry.ts`
+  (`config/behavior.json`), read where it acts with `readBehavior`, so the
+  agent can list it (`mySettings`, its "What you are" section) and change it
+  (`setMySetting`) instead of only noting the instruction.
 - Raise `version` once per release, not per change: it is in the root
   `bun.lock`, so a bump also refreshes `nix-support/node_modules-hashes.json`.
   Raise `muppetApi` only after muppet's `apiLevel`.
@@ -148,11 +153,22 @@ in `packages/sdk`:
   that task as the teammate's own timer (`events/handlers/later.ts`
   `startTiming`/`stopTiming`, `JobTasks.startTimer`/`stopTimer`): started as
   the run starts, stopped and saved as it ends however it ends (done,
-  failed, paused for credits, waiting on a person). The teammate has one
+  failed, cancelled, paused for credits, waiting on a person). The teammate has one
   timer, so of runs at once the newest is timed and the next one resumes
   when it ends. A boot stops a timer a cut-off run left running (one past
   Macro's 8-hour limit is discarded). Never the model's to start or stop;
   outcomes on the run span (`agent.job.timer`, `agent.job.timer_stop`).
+- Cancelling a job (`capabilities/later/cancel.ts`, `cancelJob`): only the
+  agent's process cancels, since only it holds the running wakes' stops
+  (`WakeStops` in `agent/wake.ts`, on the steer ports: the Pi brain
+  registers each wake's stop, then checks whether its job was called off
+  before that); every other process forwards over the relay
+  (`/local/jobs/cancel`). Muppet's wake has no cancelled kind (and changing
+  muppet's API needs a teammate major), so a stopped wake ends `failed`
+  with `cancelledError`, which the failure telemetry and spans skip; the
+  runner never reads it, and settles the job from the `cancel` on its
+  digest. A job's own wake cancelling itself is answered `stopping` at
+  once: waiting would wait on itself. See `capabilities/steer/DESIGN.md`.
 - Credits back (`agent/restored.ts`, `events/handlers/restored.ts`): the
   harness closes the pause when the payer can spend again and wakes the
   computer; the agent reads `usage.restored {reason, remaining}` from
@@ -166,5 +182,10 @@ in `packages/sdk`:
   cursor. Delivery is at least once: whatever failed is tried at the next
   read, and a retry may repeat a line that already went out. A reason it
   doesn't know is malformed and logged, never guessed.
+- Secrets are masked only by `behavior/redaction` (`maskSecrets`, with
+  `known` for values the teammate holds): `crates/secret_masking`'s
+  algorithm over a copy of its `shapes.json`, which
+  `redaction/test/redaction.test.ts` holds equal and runs the crate's
+  `fixtures.json` against. Change the table in the crate, then copy it.
 - Its third-party packages are locked by `bun.lock` here
   (`tooling/scripts/starter-agent-lock.sh`), which the image installs from.

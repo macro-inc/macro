@@ -36,7 +36,15 @@ outbound = [
   "dep:urlencoding",
   "ports",
 ]
-ports = ["dep:entity_access", "dep:tokio", "dep:async-trait", "dep:messages", "dep:futures"]
+ports = [
+  "dep:entity_access",
+  "dep:tokio",
+  "dep:tokio-util",
+  "dep:async-trait",
+  "dep:messages",
+  "dep:futures",
+  "dep:opentelemetry",
+]
 
 [dependencies]
 activity = { path = "../activity", default-features = false }
@@ -85,6 +93,7 @@ model-error-response = { path = "../model-error-response", optional = true }
 models_pagination = { path = "../models_pagination" }
 models_permissions = { path = "../models_permissions" }
 notification = { path = "../notification" }
+opentelemetry = { workspace = true, features = ["metrics"], optional = true }
 rootcause = { workspace = true }
 pgvector = { workspace = true, optional = true }
 schemars = { workspace = true, optional = true }
@@ -95,6 +104,7 @@ sqlx = { workspace = true, optional = true }
 strum = { workspace = true }
 thiserror = { workspace = true }
 tokio = { workspace = true, features = ["macros"], optional = true }
+tokio-util = { workspace = true, features = ["rt"], optional = true }
 tracing = { workspace = true }
 utoipa = { workspace = true, optional = true }
 urlencoding = { workspace = true, optional = true }

@@ -1,0 +1,95 @@
+# The viewer's planned work sessions and the logged time the calendar draws
+# beside them.
+#
+# Range lists are read in fixed windows (`core/session-windows.ts` in the
+# time-tracking feature), so a write can patch every cached window it falls
+# in. A session's task is selected with the Soup list's own fields, so it maps
+# to the entity the Tasks list shows and a status change anywhere reaches it.
+
+fragment PlannedSessionFields on GraphqlPlannedSession {
+  __typename
+  id
+  taskId
+  startsAt
+  endsAt
+  minutes
+  createdAt
+  updatedAt
+  task {
+    ...SoupItemPreviewFields
+  }
+}
+
+query PlannedSessions($input: PlannedSessionsInput!) {
+  user {
+    id
+    plannedSessions(input: $input) {
+      sessions {
+        ...PlannedSessionFields
+      }
+      complete
+    }
+  }
+}
+
+query TaskPlannedSessions($taskId: ID!) {
+  user {
+    id
+    taskPlannedSessions(taskId: $taskId, limit: 50) {
+      sessions {
+        ...PlannedSessionFields
+      }
+      nextCursor
+    }
+  }
+}
+
+query LoggedTime($input: LoggedTimeInput!) {
+  user {
+    id
+    loggedTime(input: $input) {
+      entries {
+        ...TimeEntryFields
+      }
+      tasks {
+        ...SoupItemPreviewFields
+      }
+      complete
+    }
+  }
+}
+
+mutation PlanTime($input: PlanTimeInput!) {
+  planTime(input: $input) {
+    session {
+      ...PlannedSessionFields
+    }
+  }
+}
+
+mutation UpdatePlannedSession($input: UpdatePlannedSessionInput!) {
+  updatePlannedSession(input: $input) {
+    session {
+      ...PlannedSessionFields
+    }
+  }
+}
+
+mutation DeletePlannedSession($input: DeletePlannedSessionInput!) {
+  deletePlannedSession(input: $input) {
+    deletedSessionId
+  }
+}
+
+mutation LogPlannedSession($input: LogPlannedSessionInput!) {
+  logPlannedSession(input: $input) {
+    entry {
+      ...TimeEntryFields
+    }
+    replacedSessionId
+    task {
+      ...SoupItemPreviewFields
+      ...TimeTrackedTaskFields
+    }
+  }
+}

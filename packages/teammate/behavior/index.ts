@@ -55,7 +55,9 @@ import {
 } from './capabilities/jobs/wakes.ts';
 import { laterContext } from './capabilities/later/context.ts';
 import type { LaterContext } from './capabilities/later/index.ts';
-import { laterCapabilities } from './capabilities/later/index.ts';
+import { cancelJob, laterCapabilities } from './capabilities/later/index.ts';
+import { listeningContext } from './capabilities/listening/context.ts';
+import { listeningCapabilities } from './capabilities/listening/index.ts';
 import { mailboxContext } from './capabilities/mailbox/context.ts';
 import { mailboxCapabilities } from './capabilities/mailbox/index.ts';
 import { mcpContext } from './capabilities/mcp/context.ts';
@@ -63,6 +65,9 @@ import { mcpCapabilities } from './capabilities/mcp/index.ts';
 import { memoryCapabilities } from './capabilities/memory/index.ts';
 import { migrationsContext } from './capabilities/migrations/context.ts';
 import { migrationsCapabilities } from './capabilities/migrations/index.ts';
+import { patchesSection } from './capabilities/patches/boot.ts';
+import { patchesContext } from './capabilities/patches/context.ts';
+import { patchesCapabilities } from './capabilities/patches/index.ts';
 import {
   type PeopleContext,
   peopleContext,
@@ -80,6 +85,11 @@ import {
   developCharacter,
   selfCapabilities,
 } from './capabilities/self/index.ts';
+import {
+  type SettingsContext,
+  settingsContext,
+} from './capabilities/settings/context.ts';
+import { settingsCapabilities } from './capabilities/settings/index.ts';
 import { skillsContext } from './capabilities/skills/context.ts';
 import {
   type SkillsContext,
@@ -96,6 +106,7 @@ import {
 import {
   type SteerNeeds,
   steerCapabilities,
+  steerJob,
 } from './capabilities/steer/index.ts';
 import { telemetryContext } from './capabilities/telemetry/context.ts';
 import {
@@ -107,7 +118,7 @@ import { dailyFile, rollupRules } from './capabilities/telemetry/rollup.ts';
 import { toolsContext } from './capabilities/tools/context.ts';
 import { toolsCapabilities } from './capabilities/tools/index.ts';
 import { workLogContext } from './capabilities/work-log/context.ts';
-import { workLogCapabilities } from './capabilities/work-log/index.ts';
+import { logWork, workLogCapabilities } from './capabilities/work-log/index.ts';
 import type { Answer } from './context/harness.ts';
 import type { Base } from './context/index.ts';
 import { unclaimed } from './context/own.ts';
@@ -123,8 +134,10 @@ import { heartbeatHandlers } from './events/handlers/heartbeat.ts';
 import { showIdentity } from './events/handlers/identity.ts';
 import { laterHandlers, showTasks } from './events/handlers/later.ts';
 import { lifecycleHandlers } from './events/handlers/lifecycle.ts';
+import { listeningHandlers } from './events/handlers/listening.ts';
 import { mailboxHandlers } from './events/handlers/mailbox.ts';
 import { migrationsHandlers } from './events/handlers/migrations.ts';
+import { patchesHandlers } from './events/handlers/patches.ts';
 import { peopleHandlers, showPeople } from './events/handlers/people.ts';
 import { sectionsInOrder } from './events/handlers/prompt.ts';
 import { restoredHandlers } from './events/handlers/restored.ts';
@@ -137,6 +150,7 @@ import { telemetryHandlers } from './events/handlers/telemetry.ts';
 import { callsSources } from './events/sources/calls.ts';
 import { chatSources } from './events/sources/chat.ts';
 import { credentialsSources } from './events/sources/credentials.ts';
+import { listeningSources } from './events/sources/listening.ts';
 import { mailboxSources } from './events/sources/mailbox.ts';
 import { screenSources } from './events/sources/screen.ts';
 
@@ -175,6 +189,8 @@ export const assistant = (
   let functionNames: readonly string[] = [];
   // Notes for running jobs, and which wakes run, on the agent's disk.
   const steer = steerContext(steerOn);
+  // How the agent behaves where its code decides: read by chat, calls and mail.
+  const settings = settingsContext(base);
   const chat = chatContext(base, () => functionNames);
   const chatEvents = chatSources(chat.decorations);
   const scheduled = scheduling({
@@ -196,9 +212,14 @@ export const assistant = (
     versions: { runtime: packageJson.version },
     id: () => crypto.randomUUID(),
   });
+  // The agent's patches to its libraries, as this boot's launcher laid them.
+  const patches = patchesContext(base);
   // Other areas hand the heartbeat their snapshot sections and prune rules here.
   const heartbeat = heartbeatContext(base, {
-    sections: [async () => settingsSection(base.config.unknownSettings)],
+    sections: [
+      async () => settingsSection(base.config.unknownSettings),
+      async () => patchesSection(await patches.decorations.patches.booted()),
+    ],
     // Two weeks of failures and wakes, then one line a day each.
     prune: rollupRules({
       failures: failuresAt(base.state, base.join),
@@ -235,7 +256,8 @@ export const assistant = (
     chat.decorations.chat,
     chat.decorations.receipts,
     heartbeat.decorations.heartbeat.lock,
-    bootRecord
+    bootRecord,
+    steerOn
   );
   // What the agent is doing, as a line in Macro: its wakes tell it through
   // the agent (`index.ts`), its scripts and areas through `context.status`.
@@ -246,12 +268,29 @@ export const assistant = (
     side,
   });
   const people = peopleContext(base, chat.decorations, side);
+  const workLog = workLogContext(base, later.decorations.jobs);
   const calls = callsContext(base, {
+    workNote: (row) => logWork({ workLog: workLog.decorations.workLog }, row),
     chat: chat.decorations.chat,
     work: later.decorations.work,
     people: people.decorations.people,
     side,
     sessions: callSessions,
+    jobs: {
+      digest: async (id) =>
+        (await later.decorations.jobs.list()).digests.find(
+          (digest) => digest.id === id
+        ),
+      steer: async (taskId, text) =>
+        (await steerJob({ steer: steerOn }, { taskId, text })).running,
+      cancel: async (taskId, who) =>
+        (
+          await cancelJob(later.decorations, {
+            taskId,
+            reason: { by: 'call', note: who },
+          })
+        ).status,
+    },
   });
   const callsEvents = callsSources({ ...base, ...calls.decorations });
   const tools = toolsContext(base);
@@ -268,11 +307,12 @@ export const assistant = (
   const captcha = captchaContext(base, browser.decorations.browser, sideRun);
   const credentials = credentialsContext(base);
   const credentialsEvents = credentialsSources(credentials.decorations);
+  const listening = listeningContext(base);
+  const listeningEvents = listeningSources(listening.decorations);
   const mailbox = mailboxContext(base);
   const mcp = mcpContext(base);
   // Answers to brain migrations are committed under the same git lock.
   const migrations = migrationsContext(base, repository);
-  const workLog = workLogContext(base, later.decorations.jobs);
   // A skill's steps go through the areas above: the browser, the vault,
   // the mailbox, and the human-check solver.
   const self = selfContext(base);
@@ -366,6 +406,7 @@ export const assistant = (
     .decorate({
       agent,
       wakes,
+      callNotes: calls.decorations.calls.notesFor,
       paused: {
         ...replies,
         chat: chat.decorations.chat,
@@ -385,6 +426,7 @@ export const assistant = (
     .use(failureHandlers({ version: packageJson.version }))
     .use(booted)
     .use(lifecycleHandlers(booted))
+    .use(patches)
     .decorate({ commits })
     // The runtime's `ended(run)` port: every wake's line, and a job's run cost.
     .decorate({
@@ -400,6 +442,8 @@ export const assistant = (
     .use(scheduled)
     .use(status)
     .use(statusHandlers(booted))
+    .use(settings)
+    .use(settingsCapabilities)
     .use(chat)
     .use(chatEvents)
     .use(chatCapabilities)
@@ -417,6 +461,8 @@ export const assistant = (
     .use(heartbeatCapabilities)
     .use(gitCapabilities)
     .use(self)
+    .use(patchesCapabilities)
+    .use(patchesHandlers(booted))
     .use(selfCapabilities)
     .use(selfHandlers(scheduled))
     .use(heartbeatHandlers(scheduled, heartbeat))
@@ -440,6 +486,10 @@ export const assistant = (
     .use(credentialsEvents)
     .use(credentialsCapabilities)
     .use(credentialsHandlers(credentialsEvents))
+    .use(listening)
+    .use(listeningEvents)
+    .use(listeningCapabilities)
+    .use(listeningHandlers(listeningEvents))
     .use(mailbox)
     .use(mailboxEvents)
     .use(mailboxCapabilities)
@@ -476,7 +526,8 @@ export const assistant = (
           SecretsNeeds &
           SkillsContext &
           SteerNeeds &
-          AboutNeeds
+          AboutNeeds &
+          SettingsContext
       >([
         showIdentity,
         showAbout,

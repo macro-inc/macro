@@ -327,3 +327,55 @@ async fn racing_one_time_keys_mint_exactly_one(pool: PgPool) {
     assert_eq!(minted.iter().flatten().count(), 1);
     assert_eq!(repo.list_keys(&user).await.unwrap().len(), 1);
 }
+
+// A key minted beside the ones it replaces retires them once it is
+// presented: the older keys of its name go; it, a newer one and the user's
+// other keys stay, and an older or someone else's key revokes nothing.
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+async fn presenting_a_key_revokes_only_the_older_keys_of_its_name(pool: PgPool) {
+    insert_user(&pool, USER_A).await;
+    insert_user(&pool, USER_B).await;
+    let repo = PgUserApiKeysRepo::new(pool.clone());
+    let service = UserApiKeyServiceImpl::new(repo.clone());
+    let user_a = user(USER_A);
+    let other_name = service.create_key(&user_a, "Laptop").await.unwrap();
+    let oldest = service.create_key(&user_a, "Brain").await.unwrap();
+    let presented = service.create_key(&user_a, "Brain").await.unwrap();
+    let newer = service.create_key(&user_a, "Brain").await.unwrap();
+    let someone_elses = service.create_key(&user(USER_B), "Brain").await.unwrap();
+    let live = |key: &str| {
+        let repo = repo.clone();
+        let key = UserApiKey::from_raw(key.to_owned());
+        async move { repo.find_user_id_by_key(&key).await.unwrap().is_some() }
+    };
+
+    let by_the_oldest = service
+        .revoke_named_before(&user_a, "Brain", &UserApiKey::from_raw(oldest.key.clone()))
+        .await
+        .unwrap();
+    let by_another_user = service
+        .revoke_named_before(
+            &user_a,
+            "Brain",
+            &UserApiKey::from_raw(someone_elses.key.clone()),
+        )
+        .await
+        .unwrap();
+    assert_eq!((by_the_oldest, by_another_user), (0, 0));
+
+    let revoked = service
+        .revoke_named_before(
+            &user_a,
+            "Brain",
+            &UserApiKey::from_raw(presented.key.clone()),
+        )
+        .await
+        .unwrap();
+
+    assert_eq!(revoked, 1);
+    assert!(!live(&oldest.key).await);
+    assert!(live(&presented.key).await);
+    assert!(live(&newer.key).await);
+    assert!(live(&other_name.key).await);
+    assert!(live(&someone_elses.key).await);
+}

@@ -14,6 +14,8 @@ interface EntitySelectionToolbarModalProps {
   onAction?: VoidFunction;
   /** The list the selection is in, where focus goes when the toolbar leaves. */
   list: () => HTMLElement | undefined;
+  /** Height of chrome pinned to the split's bottom edge, which the bar sits above. */
+  bottomInset?: number;
   children?: JSX.Element;
 }
 
@@ -44,7 +46,14 @@ export const EntitySelectionToolbarModal = (
   return (
     <ScopedPortal scope="split">
       <Layer depth={2}>
-        <div class="absolute left-1/2 bottom-16 w-max max-w-[calc(100%-1rem)] -translate-x-1/2">
+        <div
+          class="absolute left-1/2 bottom-16 w-max max-w-[calc(100%-1rem)] -translate-x-1/2"
+          style={
+            props.bottomInset === undefined
+              ? undefined
+              : { bottom: `calc(${props.bottomInset}px + 0.5rem)` }
+          }
+        >
           <div
             class="menu-surface text-sm font-bold flex flex-wrap flex-row items-center gap-2 p-2"
             onPointerDown={() => {
