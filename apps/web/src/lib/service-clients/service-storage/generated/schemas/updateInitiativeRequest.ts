@@ -6,6 +6,7 @@
  */
 import type { UpdateInitiativeRequestMemberIds } from './updateInitiativeRequestMemberIds';
 import type { UpdateInitiativeRequestName } from './updateInitiativeRequestName';
+import type { UpdateInitiativeRequestParentFolderId } from './updateInitiativeRequestParentFolderId';
 import type { UpdateInitiativeRequestSharePermission } from './updateInitiativeRequestSharePermission';
 
 /**
@@ -17,5 +18,8 @@ export interface UpdateInitiativeRequest {
   memberIds?: UpdateInitiativeRequestMemberIds;
   /** Replacement name. */
   name?: UpdateInitiativeRequestName;
+  /** Optional parent folder update. Omitted leaves location unchanged; `Some(None)` moves to
+Drive root; `Some(Some(id))` moves into the target folder. Only the owner may send this. */
+  parentFolderId?: UpdateInitiativeRequestParentFolderId;
   sharePermission?: UpdateInitiativeRequestSharePermission;
 }

@@ -6,6 +6,7 @@
  */
 import type { CreateInitiativeRequestDescription } from './createInitiativeRequestDescription';
 import type { CreateInitiativeRequestMemberIds } from './createInitiativeRequestMemberIds';
+import type { CreateInitiativeRequestParentFolderId } from './createInitiativeRequestParentFolderId';
 import type { CreateInitiativeRequestShareWithTeam } from './createInitiativeRequestShareWithTeam';
 import type { InitialPropertyValue } from './initialPropertyValue';
 
@@ -20,6 +21,8 @@ edits happen in the collaborative description editor. */
   memberIds?: CreateInitiativeRequestMemberIds;
   /** Display name. */
   name: string;
+  /** Optional Drive folder (`"Project".id`) to nest this project inside on create. */
+  parentFolderId?: CreateInitiativeRequestParentFolderId;
   /** Property values set as the owner within the create. A value the properties
 service rejects fails the whole create; no initiative is left behind. */
   propertyValues?: InitialPropertyValue[];
