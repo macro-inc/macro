@@ -70,12 +70,16 @@ pub trait AutomaticDeclineRepository: Send + Sync + 'static {
         candidate: &AwayCandidate,
     ) -> impl Future<Output = Result<Option<Uuid>, Report>> + Send;
     /// Record an observation, delaying another check when still unresolved.
+    /// True when it changed what the calendar shows: the first observation
+    /// of a reply still unconfirmed five minutes after its submission shows
+    /// the calendar's issue, and a confirmation after that clears it. Either
+    /// is logged for calendar caches in the same write.
     fn observe_away_submission(
         &self,
         lease: &OutlookCalendarLease,
         id: Uuid,
         confirmed: bool,
-    ) -> impl Future<Output = Result<(), Report>> + Send;
+    ) -> impl Future<Output = Result<bool, Report>> + Send;
     /// Release only a request known not to have been submitted.
     fn defer_away_submission(
         &self,
@@ -140,20 +144,23 @@ pub fn should_decline(
 }
 
 /// Reconcile old submissions even when new provider writes are paused.
+/// True when an observation showed or cleared the calendar's issue, so its
+/// viewers refetch the calendar.
 pub async fn run<R, P>(
     repository: &R,
     provider: &P,
     lease: &OutlookCalendarLease,
     token: &str,
     writes: bool,
-) -> Result<(), CalendarProviderError>
+) -> Result<bool, CalendarProviderError>
 where
     R: OutlookCalendarRepository + AutomaticDeclineRepository,
     P: AutomaticDeclineProvider,
 {
     let Some(target) = lease.target.as_ref() else {
-        return Ok(());
+        return Ok(false);
     };
+    let mut issue_changed = false;
     for submission in repository
         .away_submissions(lease)
         .await
@@ -176,13 +183,29 @@ where
                 false
             }
         };
-        repository
+        if repository
             .observe_away_submission(lease, submission.id, confirmed)
             .await
-            .map_err(storage_error)?;
+            .map_err(storage_error)?
+        {
+            issue_changed = true;
+            if confirmed {
+                tracing::info!(
+                    calendar_id = %target.calendar_id,
+                    submission_id = %submission.id,
+                    "an unconfirmed automatic invitation reply was confirmed"
+                );
+            } else {
+                tracing::warn!(
+                    calendar_id = %target.calendar_id,
+                    submission_id = %submission.id,
+                    "an automatic invitation reply could not be confirmed"
+                );
+            }
+        }
     }
     if !writes || target.is_read_only {
-        return Ok(());
+        return Ok(issue_changed);
     }
     for candidate in repository
         .away_candidates(lease)
@@ -262,7 +285,7 @@ where
             .await
             .map_err(storage_error)?;
     }
-    Ok(())
+    Ok(issue_changed)
 }
 
 #[cfg(test)]

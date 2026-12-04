@@ -3,9 +3,9 @@
 ## What it is
 
 Part of Tasks: the time people log on a task, typed or with a running timer,
-and each task's Time logged total. Served over REST by
-`document_storage_service` at `/time`, and over GraphQL for the web app
-through `crates/graphql_time_tracking`.
+each task's Time logged total, and the sessions a person plans on a task.
+Served over REST by `document_storage_service` at `/time`, and over GraphQL
+for the web app through `crates/graphql_time_tracking`.
 
 ## Start here
 
@@ -16,6 +16,12 @@ through `crates/graphql_time_tracking`.
   start stops and saves the running timer.
 - `src/outbound/pg_time_repo.rs`: `time_entry`, `time_timer`, and the total.
 - `src/inbound/axum_router.rs`: the REST routes and the typed error body.
+- Planned sessions: `src/domain/planned.rs` (their rules: length, start
+  window, range caps, and the entry a logged session becomes),
+  `src/domain/service/planned.rs` (`PlannedSessionService`),
+  `src/outbound/pg_time_repo/planned.rs`, and
+  `src/inbound/axum_router/planned.rs` (`/time/planned`,
+  `/time/tasks/{task_id}/planned`, `/time/planned/{session_id}` and its `/log`).
 - `src/domain/report.rs` + `report_service.rs`: reports over a period (a
   project's tasks, the caller's time, the caller's team), their caps
   (`MAX_PERIOD_DAYS`, `MAX_SCOPE_TASKS`, `MAX_EXPORT_ROWS`,
@@ -28,11 +34,10 @@ through `crates/graphql_time_tracking`.
 
 ## Scope
 
-- Owns: `time_entry`, `time_timer`, the reports over them, the
-  `macro.time_entries` events, the
-  `time_logged` activity mapping (`domain/activity.rs`), the
-  `time_tracking_changed` gateway hint, and the only writes of the Time logged
-  system property (`0x16`).
+- Owns: `time_entry`, `time_timer`, `time_planned_session`, the reports over
+  entries, the `macro.time_entries` events, the `time_logged` activity
+  mapping (`domain/activity.rs`), the `time_tracking_changed` gateway hint,
+  and the only writes of the Time logged system property (`0x16`).
 - Not here: the property's storage → `crates/system_properties`
   (`time_logged`); the guard refusing other writes of it → `crates/properties`.
 
@@ -79,9 +84,10 @@ through `crates/graphql_time_tracking`.
   next metadata refresh (5 minutes at most), starting at the latest offset,
   so events published before then get no live patch or activity row.
 - Every committed write also sends `time_tracking_changed`
-  (`{ timer, taskId }`) to all of the person's open sessions through the
-  gateway: `timer` when their timer started, stopped or was discarded,
-  `taskId` for the task whose entries changed. It is a hint to read again,
+  (`{ timer, taskId, plannedSessions }`) to all of the person's open sessions
+  through the gateway: `timer` when their timer started, stopped or was
+  discarded, `taskId` for the task whose entries or sessions changed, and
+  `plannedSessions` when their sessions did. It is a hint to read again,
   spawned on the event broker's shutdown tracker so the response never waits,
   and sent with the person in the request body (a failed request's error
   names its URL). Replayed logs, starts and stops and refused writes send
@@ -104,6 +110,21 @@ through `crates/graphql_time_tracking`.
   which take 1 to 5,000 ids and a grouping per request, read ten to eighty
   times the rows on a 2-million-entry seed.
 - Reports, like a task's entry list, answer with the rollout off.
+- A planned session is the person's alone and is never logged time: nothing
+  sums `time_planned_session`, so its writes take no task lock. Planning
+  needs edit access to the task; reading, moving and removing need the
+  planner and view access, and anyone else gets not found. Logging one is an
+  entry write that keeps the session's id: it deletes the session (only if
+  it is unchanged since it was read, else it reads again, three times at
+  most) and inserts the entry under the task lock in one transaction, so a
+  replay returns the same entry and Time logged moves once.
+- The lists of one person's sessions and entries run under a five-second
+  statement timeout. A task's sessions for its Time panel force a generic
+  plan: with statistics that have not seen how much a person planned, a
+  custom plan read every session of theirs through
+  `time_planned_session_user_start` to find a task's (100,000 rows for an
+  empty page on a seed), where the generic plan reads three pages through
+  the task's index.
 
 ## Related
 

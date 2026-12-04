@@ -88,6 +88,7 @@ export function EmailDetail(
     /** The reading pane shows the list beside the thread, so no Back. */
     inReadingPane: boolean;
     hotkeyScope: string;
+    onBack: () => void;
     onClose: () => void;
     onTrashed: () => void;
     onTrashUndone: (threadId: string, undone: Promise<void>) => void;
@@ -122,7 +123,7 @@ export function EmailDetail(
             size="icon-md"
             tooltip="Back"
             aria-label="Back"
-            onClick={() => props.onClose()}
+            onClick={() => props.onBack()}
           >
             <ArrowLeftIcon class="size-4" />
           </Button>

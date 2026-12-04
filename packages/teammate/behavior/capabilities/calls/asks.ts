@@ -10,6 +10,7 @@ import type { Clock } from '@macro-inc/muppet/utilities/time';
 import { z } from 'zod';
 import type { ModelRole } from '../../agent/roles.ts';
 import type { Disk } from '../../context/disk.ts';
+import type { SideOutcome } from '../../context/side.ts';
 import { fill } from '../../prompt/fill.ts';
 import { elapsed } from './config.ts';
 import { type AskModel, jsonIn } from './judge.ts';
@@ -190,6 +191,11 @@ export const parseSwitch = (out: string): Weighed => {
         by: 'rule',
       };
 };
+
+/** A switch judgment as its side call's span records it: switch, stay, or unreadable. */
+export const switchOutcome = (weighed: Weighed): SideOutcome => ({
+  label: weighed.by === 'rule' ? 'unreadable' : weighed.go ? 'switch' : 'stay',
+});
 
 /** The switch judgment: one quick model call. A failure is a stay with the reason on record. */
 export const weigh =
