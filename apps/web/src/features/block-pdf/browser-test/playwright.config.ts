@@ -37,9 +37,23 @@ export default defineConfig({
     },
     {
       name: 'phone',
-      testMatch: 'find-bar-phone.browser.e2e.ts',
+      testMatch: [
+        'find-bar-phone.browser.e2e.ts',
+        'render-budget.browser.e2e.ts',
+      ],
       use: {
         ...devices['iPhone 13'],
+        defaultBrowserType: 'chromium',
+        launchOptions: {
+          executablePath: process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH,
+        },
+      },
+    },
+    {
+      name: 'tablet',
+      testMatch: 'render-budget.browser.e2e.ts',
+      use: {
+        ...devices['iPad Pro 11'],
         defaultBrowserType: 'chromium',
         launchOptions: {
           executablePath: process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH,
