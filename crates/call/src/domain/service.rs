@@ -11,6 +11,8 @@ mod orphan_rooms;
 mod reconcile;
 mod recording;
 
+use recording::RecordingChanges;
+
 use connection::domain::ports::ConnectionService;
 use entity_access::domain::models::{
     EditAccessLevel, EntityAccessAuth, EntityAccessReceipt, EntityPermission, EntityType,
@@ -103,6 +105,7 @@ pub struct CallServiceImpl<
     channel_threads: Option<Arc<dyn crate::domain::ports::ChannelThreads>>,
     start_limiter: Option<Arc<dyn CallStartLimiter>>,
     programmatic_call_gate: Option<Arc<dyn ProgrammaticCallGate>>,
+    recording_changes: RecordingChanges,
 }
 
 impl<
@@ -143,6 +146,7 @@ impl<
             channel_threads: None,
             start_limiter: None,
             programmatic_call_gate: None,
+            recording_changes: RecordingChanges::default(),
         }
     }
 }
@@ -232,6 +236,7 @@ impl<
             channel_threads: self.channel_threads,
             start_limiter: self.start_limiter,
             programmatic_call_gate: self.programmatic_call_gate,
+            recording_changes: self.recording_changes,
         }
     }
 
@@ -258,6 +263,7 @@ impl<
             channel_threads: self.channel_threads,
             start_limiter: self.start_limiter,
             programmatic_call_gate: self.programmatic_call_gate,
+            recording_changes: self.recording_changes,
         }
     }
 
@@ -284,6 +290,7 @@ impl<
             channel_threads: self.channel_threads,
             start_limiter: self.start_limiter,
             programmatic_call_gate: self.programmatic_call_gate,
+            recording_changes: self.recording_changes,
         }
     }
 

@@ -147,6 +147,7 @@ members = [
   "crates/import_hubspot",
   "crates/import_attio",
   "crates/import_clickup",
+  "crates/import_drive",
   "crates/import_jira",
   "crates/import_asana",
   "crates/initiative",
@@ -201,6 +202,7 @@ members = [
   "crates/unfurl",
   "crates/single_flight",
   "crates/upstream_error",
+  "crates/secret_masking",
   "crates/account_manager",
   "crates/user_api_key",
   "crates/user_events",
@@ -462,6 +464,7 @@ prost-build = "0.14"
 psl = "2.1"
 protox = "0.10"
 quote = "1"
+pulldown-cmark = { version = "0.13", default-features = false }
 rand = "0.9.0"
 ratatui = "0.29"
 # uses vendored to fix lambda builds failing.

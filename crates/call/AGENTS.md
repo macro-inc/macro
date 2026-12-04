@@ -193,8 +193,8 @@ in-call chat.
   embeddings made from discarded speech stay in `voice`: they are shared and
   deduplicated across calls, so a discard doesn't remove them.
 - Stop, discard and resume each hold the call's recording
-  (`recording_change_until`, a 30 s lease) for their whole run, and a second
-  one gets 409: a stop lists and
+  (`recording_change_until`, a 30 s lease) for their whole run; a second one
+  waits up to 10 s for the hold, then gets 409: a stop lists and
   deletes every transcription dispatch in the room, so it must never run beside
   a resume that just dispatched one, and the later room announcement must be
   the one that holds. Each runs on its own task (`RecordingChange`) and
@@ -203,6 +203,11 @@ in-call chat.
   after the answer, still under the hold, which is let go only when they are
   done. A stop stops its media at once beside the announcement and retries a
   failure five times over about 8 s; it never announces recording again. A
+  recorder still running then is tried again for about four minutes after the
+  hold is let go (`keep_stopping_runaway_recorder`, counted as
+  `call.recording.runaway_recorders`), since it writes into the stopped part's
+  file. The service tracks these tasks: a host awaits
+  `CallServiceImpl::finish_recording_changes` after its graceful shutdown. A
   resume announces before it starts the recorder and the agent, so a
   participant who never agreed unpublishes first; when the announcement or
   the media fail it runs the stop's steps (`roll_back_resume`) and announces

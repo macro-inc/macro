@@ -64,6 +64,12 @@ export type DriveRedesignHostActions = {
   }) => Promise<void>;
 };
 
+/** A browser view's selection, as the rest of the redesign sees it. */
+export type DriveActiveSelection = {
+  entities: Accessor<EntityData[]>;
+  clear: () => void;
+};
+
 export type DriveRedesignContextValue = {
   preferences: DriveViewPreferences;
   inlineEdit: DriveInlineEditState;
@@ -79,14 +85,17 @@ export type DriveRedesignContextValue = {
    * and the provenance reads it drives agree on which folders match.
    */
   today: Date;
-  /** Creates a live folder contents source for inline expansion & Miller columns. */
+  /** Creates a live folder contents source for inline folder expansion. */
   createFolderContents: (folderId: Accessor<string | null>) => DriveListSource;
-  /** Currently selected entities across the active view. */
+  /** The selection of the active browser view; empty when it has none. */
   selectedEntities: Accessor<EntityData[]>;
-  setSelectedEntities: (entities: EntityData[]) => void;
   /** Clears selection in the active browser view. */
   clearActiveSelection: () => void;
-  registerClearSelection: (handler: () => void) => () => void;
+  /**
+   * Makes a view's selection the active one until the returned function
+   * runs. The view owns it; the context only reads it.
+   */
+  registerSelection: (selection: DriveActiveSelection) => () => void;
   /** Focuses the header search bar. */
   focusSearch: () => void;
   registerFocusSearch: (handler: () => void) => () => void;

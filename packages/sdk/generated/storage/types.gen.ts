@@ -15593,6 +15593,12 @@ export type MergedRecord = {
      */
     id: string;
     /**
+     * What the review calls it when another record in the merge shares its
+     * name: the name and, in parentheses, what tells it apart. Absent when
+     * the name is enough.
+     */
+    label?: string | null;
+    /**
      * Display name, as listings show it.
      */
     name: string;
@@ -25222,6 +25228,11 @@ export type TeamOutOfOfficeItem = {
      * Macro user id of the teammate who is out.
      */
     ownerId: string;
+    /**
+     * RFC 5545 recurrence properties (`RRULE`, `RDATE`, `EXDATE`) of the
+     * series this occurrence belongs to, empty for a one-off absence.
+     */
+    recurrenceLines?: Array<string>;
     /**
      * Occurrence time span.
      */

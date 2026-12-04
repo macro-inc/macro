@@ -627,15 +627,25 @@ async fn a_recorder_that_would_not_stop_is_tried_again_and_the_stop_stands() {
     assert_eq!(events, ["call_recording_stopped"]);
 }
 
-#[tokio::test(start_paused = true)]
-async fn a_recorder_that_never_stops_is_given_up_on_without_saying_it_records() {
+/// A stop whose recorder fails to stop `failures` times, then stops. Answers
+/// how many times it was asked to stop, and how long after the stop the
+/// hold was let go and the change was done.
+async fn stop_with_runaway_recorder(failures: usize) -> (usize, Duration, Duration) {
     let hold = RecordingHold::default();
     let mut change = change_repo(&hold);
     expect_marked_stopped(&mut change);
     let mut rtc = MockCallRtcClient::new();
-    rtc.expect_stop_egress()
-        .times(5)
-        .returning(|_| Box::pin(async { Err(anyhow::anyhow!("egress unavailable")) }));
+    let attempts = Arc::new(AtomicUsize::new(0));
+    let egress_attempts = attempts.clone();
+    rtc.expect_stop_egress().returning(move |_| {
+        let attempt = egress_attempts.fetch_add(1, Ordering::SeqCst);
+        Box::pin(async move {
+            if attempt < failures {
+                return Err(anyhow::anyhow!("egress unavailable"));
+            }
+            Ok(())
+        })
+    });
     rtc.expect_stop_transcription()
         .times(1)
         .returning(|_| Box::pin(async { Ok(()) }));
@@ -655,10 +665,84 @@ async fn a_recorder_that_never_stops_is_given_up_on_without_saying_it_records() 
         .stop_call_recording(user("creator@example.com"), STARTED_EVENT_CALL_ID)
         .await;
     hold.released().await;
+    let released = started.elapsed();
+    service.recording_changes.tasks.close();
+    service.recording_changes.tasks.wait().await;
 
     assert!(result.is_ok(), "{result:?}");
-    // Five tries over 7.5 s, well inside the 30 s hold on the recording.
-    assert_eq!(started.elapsed(), Duration::from_millis(7_500));
+    (attempts.load(Ordering::SeqCst), released, started.elapsed())
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_recorder_that_never_stops_is_tried_for_minutes_after_the_hold_is_let_go() {
+    let (attempts, released, done) = stop_with_runaway_recorder(usize::MAX).await;
+
+    // Five tries over 7.5 s, well inside the 30 s hold on the recording;
+    // then six more over four minutes with the hold let go.
+    assert_eq!(released, Duration::from_millis(7_500));
+    assert_eq!(attempts, 11);
+    assert_eq!(done, Duration::from_millis(247_500));
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_recorder_that_stops_after_the_hold_is_let_go_is_tried_no_more() {
+    let (attempts, released, done) = stop_with_runaway_recorder(6).await;
+
+    assert_eq!(released, Duration::from_millis(7_500));
+    assert_eq!(attempts, 7);
+    assert_eq!(done, Duration::from_millis(37_500));
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_shutdown_waits_for_a_stop_still_stopping_and_cuts_a_runaway_recorder_short() {
+    let hold = RecordingHold::default();
+    let mut change = change_repo(&hold);
+    expect_marked_stopped(&mut change);
+    let gate = Gate::default();
+    let mut rtc = MockCallRtcClient::new();
+    let egress_gate = gate.clone();
+    let attempts = Arc::new(AtomicUsize::new(0));
+    let egress_attempts = attempts.clone();
+    rtc.expect_stop_egress().returning(move |_| {
+        let gate = egress_gate.clone();
+        let attempt = egress_attempts.fetch_add(1, Ordering::SeqCst);
+        Box::pin(async move {
+            if attempt == 0 {
+                gate.pass().await;
+            }
+            Err(anyhow::anyhow!("egress unavailable"))
+        })
+    });
+    rtc.expect_stop_transcription()
+        .returning(|_| Box::pin(async { Ok(()) }));
+    rtc.expect_announce_recording_stopped()
+        .times(1)
+        .returning(|_, _| Box::pin(async { Ok(()) }));
+    let service = stop_service(
+        stop_repo(CallRecordingSettings::default().into(), &hold),
+        rtc,
+        RecordingConnectionService::default(),
+    );
+    expect_change(&service, change);
+    service
+        .stop_call_recording(user("creator@example.com"), STARTED_EVENT_CALL_ID)
+        .await
+        .expect("answered while the recorder is still stopping");
+
+    // The recorder's first stop hangs: the shutdown waits for it.
+    let waited =
+        tokio::time::timeout(Duration::from_secs(60), service.finish_recording_changes()).await;
+    assert!(waited.is_err(), "the shutdown waited for the stop");
+    assert!(hold.held.load(Ordering::SeqCst));
+
+    // Once it fails, the remaining tries within the hold run; the slow
+    // ones after it are cut short.
+    gate.open();
+    let started = tokio::time::Instant::now();
+    service.finish_recording_changes().await;
+    assert!(!hold.held.load(Ordering::SeqCst), "the stop let go");
+    assert_eq!(attempts.load(Ordering::SeqCst), 5);
+    assert!(started.elapsed() < Duration::from_secs(10));
 }
 
 /// A gate a fake RTC call waits behind until the test opens it.
@@ -1255,32 +1339,37 @@ async fn a_resume_answers_once_everyone_is_told_while_the_recorder_still_starts(
     assert_eq!(*log.lock().unwrap(), ["announce", "egress-started"]);
 }
 
-#[tokio::test]
-async fn a_stop_then_a_quick_resume_waits_its_turn() {
+#[tokio::test(start_paused = true)]
+async fn a_quick_stop_after_a_resume_waits_for_its_recorder_then_stops() {
     let hold = RecordingHold::default();
     let gate = Gate::default();
     let mut rtc = MockCallRtcClient::new();
+    rtc.expect_announce_recording_resumed()
+        .times(1)
+        .returning(|_, _| Box::pin(async { Ok(()) }));
     let egress_gate = gate.clone();
-    rtc.expect_stop_egress().times(1).returning(move |_| {
-        let gate = egress_gate.clone();
-        Box::pin(async move {
-            gate.pass().await;
-            Ok(())
-        })
-    });
-    rtc.expect_stop_transcription()
+    rtc.expect_start_room_composite_egress()
+        .times(1)
+        .returning(move |_, _| {
+            let gate = egress_gate.clone();
+            Box::pin(async move {
+                gate.pass().await;
+                Ok(RESUME_EGRESS.to_string())
+            })
+        });
+    rtc.expect_dispatch_transcription_agent()
         .times(1)
         .returning(|_| Box::pin(async { Ok(()) }));
     rtc.expect_announce_recording_stopped()
         .times(1)
-        .returning(|_, _| Box::pin(async { Ok(()) }));
-    rtc.expect_announce_recording_resumed()
+        .returning(|_, resume_failed| {
+            assert!(!resume_failed);
+            Box::pin(async { Ok(()) })
+        });
+    rtc.expect_stop_egress()
         .times(1)
-        .returning(|_, _| Box::pin(async { Ok(()) }));
-    rtc.expect_start_room_composite_egress()
-        .times(1)
-        .returning(|_, _| Box::pin(async { Ok(RESUME_EGRESS.to_string()) }));
-    rtc.expect_dispatch_transcription_agent()
+        .returning(|_| Box::pin(async { Ok(()) }));
+    rtc.expect_stop_transcription()
         .times(1)
         .returning(|_| Box::pin(async { Ok(()) }));
     let connection = RecordingConnectionService::default();
@@ -1291,24 +1380,6 @@ async fn a_stop_then_a_quick_resume_waits_its_turn() {
         rtc,
         connection.clone(),
     );
-    let mut stop = change_repo(&hold);
-    expect_marked_stopped(&mut stop);
-    expect_change(&service, stop);
-
-    service
-        .stop_call_recording(user("creator@example.com"), STARTED_EVENT_CALL_ID)
-        .await
-        .expect("the stop answers while its recorder stops");
-    let refused = service
-        .resume_call_recording(user("creator@example.com"), STARTED_EVENT_CALL_ID)
-        .await;
-    assert!(
-        matches!(refused, Err(CallError::Conflict(_))),
-        "a resume while the stop's media still stop waits its turn: {refused:?}"
-    );
-
-    gate.open();
-    hold.released().await;
     expect_change(
         &service,
         resume_change(&hold, ResumedCallRecording::Resumed(part_one(None)), true),
@@ -1316,15 +1387,33 @@ async fn a_stop_then_a_quick_resume_waits_its_turn() {
     service
         .resume_call_recording(user("creator@example.com"), STARTED_EVENT_CALL_ID)
         .await
-        .expect("the resume runs once the stop let go");
-    hold.released().await;
+        .expect("the resume answers while its recorder starts");
 
+    // The owner stops at once; the recorder takes two seconds to start.
+    let mut stop = change_repo(&hold);
+    expect_marked_stopped(&mut stop);
+    expect_change(&service, stop);
+    let started = tokio::time::Instant::now();
+    let recorder_starts = async {
+        tokio::time::sleep(Duration::from_secs(2)).await;
+        gate.open();
+    };
+    let (stopped, ()) = tokio::join!(
+        service.stop_call_recording(user("creator@example.com"), STARTED_EVENT_CALL_ID),
+        recorder_starts,
+    );
+    service.recording_changes.tasks.close();
+    service.recording_changes.tasks.wait().await;
+
+    stopped.expect("the stop waits for the resume to let go, then stops");
+    assert!(started.elapsed() >= Duration::from_secs(2));
+    assert!(!hold.held.load(Ordering::SeqCst));
     let events: Vec<_> = connection
         .messages()
         .into_iter()
         .map(|message| message.message_type)
         .collect();
-    assert_eq!(events, ["call_recording_stopped", "call_recording_resumed"]);
+    assert_eq!(events, ["call_recording_resumed", "call_recording_stopped"]);
 }
 
 /// How long LiveKit takes, roughly, to answer each call a stop or resume
@@ -1761,8 +1850,8 @@ async fn a_recording_never_stopped_or_never_on_has_nothing_to_resume() {
     }
 }
 
-#[tokio::test]
-async fn a_resume_while_a_stop_is_under_way_is_refused() {
+#[tokio::test(start_paused = true)]
+async fn a_resume_while_another_change_holds_the_recording_too_long_is_refused() {
     let hold = RecordingHold::default();
     hold.held.store(true, Ordering::SeqCst);
     let service = resume_service(
@@ -1770,12 +1859,16 @@ async fn a_resume_while_a_stop_is_under_way_is_refused() {
         MockCallRtcClient::new(),
         RecordingConnectionService::default(),
     );
+    let started = tokio::time::Instant::now();
 
     let result = service
         .resume_call_recording(user("creator@example.com"), STARTED_EVENT_CALL_ID)
         .await;
 
     assert!(matches!(result, Err(CallError::Conflict(_))));
+    // It waited about ten seconds for the hold first.
+    assert!(started.elapsed() >= Duration::from_millis(9_750));
+    assert!(started.elapsed() <= Duration::from_secs(10));
 }
 
 #[tokio::test]

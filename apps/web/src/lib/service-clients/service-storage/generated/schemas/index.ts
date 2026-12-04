@@ -2189,6 +2189,7 @@ export * from './mergeBlockOneOfThree';
 export * from './mergeBlockOneOfThreeKind';
 export * from './mergeCommitRequest';
 export * from './mergedRecord';
+export * from './mergedRecordLabel';
 export * from './mergeEmailSync';
 export * from './mergeErrorResponse';
 export * from './mergeErrorResponseBlocked';

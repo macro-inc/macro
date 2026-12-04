@@ -20,4 +20,5 @@ export const ImportSource = {
   attio: 'attio',
   asana: 'asana',
   clickup: 'clickup',
+  google_drive: 'google_drive',
 } as const;
