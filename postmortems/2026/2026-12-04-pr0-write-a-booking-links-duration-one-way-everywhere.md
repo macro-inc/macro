@@ -12,6 +12,7 @@ paths:
   - "apps/web/src/features/block-form/components/builder/booking-card.tsx"
   - "apps/web/src/features/block-form/components/builder/booking-link-dialog.tsx"
   - "apps/web/src/features/scheduling/browser-test/booking-link-editor.browser.e2e.ts"
+  - "apps/web/src/features/scheduling/browser-test/booking.browser.e2e.ts"
   - "apps/web/src/features/scheduling/components/booking-card.tsx"
   - "apps/web/src/features/scheduling/components/booking-picker.tsx"
   - "apps/web/src/features/scheduling/components/booking-rule-sliders.tsx"
