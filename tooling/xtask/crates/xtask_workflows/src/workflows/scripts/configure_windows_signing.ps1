@@ -11,7 +11,7 @@ Set-StrictMode -Version Latest
 # workload identity this job's GitHub OIDC token stands for, so CI holds no
 # signing secret, only the non-secret ids in repository variables.
 #
-# The dlib and SignTool are found on every build, so a pull request build
+# The dlib and SignTool are found on every build, so the smoke build
 # proves they still are; signing (and its .NET check) is configured only on a
 # release tag with every variable set.
 # Outputs: signed (the installer will be signed) and publish (it may reach the

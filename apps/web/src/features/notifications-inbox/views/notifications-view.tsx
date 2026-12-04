@@ -331,7 +331,12 @@ export function NotificationsView(props: NotificationsViewProps) {
       return;
     }
     if (!guard.canSelect(target, 'navigate', yieldOptions)) return;
-    selection.select(row, notification?.id, history);
+    // Only a click or Enter locates the shown row again; the keyboard
+    // following onto it leaves the preview as it is.
+    selection.select(row, notification?.id, {
+      ...history,
+      followsKeyboard: yieldOptions.focus !== true,
+    });
     guard(target);
     markSeen(row);
   };
@@ -585,6 +590,23 @@ export function NotificationsView(props: NotificationsViewProps) {
   };
 
   /**
+   * A clear is chosen from the list's header, so as it is undone the list
+   * takes the keyboard back, as a list does as a done's undo starts, unless
+   * its split is no longer the active one or the keyboard has left the list's
+   * column (for a preview, or another split).
+   */
+  const returnToListOnUndo = () => {
+    if (!panel.isPanelActive() || !listRoot?.isConnected) return;
+    const active = document.activeElement;
+    if (active && listRoot.contains(active)) return;
+    const column = listRoot.closest('[data-view-shell-aside]');
+    if (active && active !== document.body && !column?.contains(active)) {
+      return;
+    }
+    focusList();
+  };
+
+  /**
    * Clear what the reader chose, under their filters. A preview of a row the
    * clear takes closes, as the list leaves it.
    */
@@ -592,7 +614,10 @@ export function NotificationsView(props: NotificationsViewProps) {
     const request = clearFor(choice, filters.filters(), new Date());
     const shown = selection.selected();
     if (shown && clearIncludes(request, shown)) closePreview();
-    fireAndForget(inbox.clear(request), 'notifications-inbox');
+    fireAndForget(
+      inbox.clear(request, returnToListOnUndo),
+      'notifications-inbox'
+    );
   };
 
   const markDone = (rows: readonly NotificationInboxRow[]) => {
@@ -672,7 +697,8 @@ export function NotificationsView(props: NotificationsViewProps) {
   useListInteractions({
     controller: list,
     scopeId: panel.splitHotkeyScope,
-    enabled: panel.isPanelActive,
+    // Let the open filter menu own arrows, Home/End, and selection keys.
+    enabled: () => panel.isPanelActive() && !filterOpen(),
     scrollHandle: virtualizer,
     navigation: {
       onNavigate: (event) => {
@@ -1013,7 +1039,17 @@ export function NotificationsView(props: NotificationsViewProps) {
   );
 
   const filterControls = {
+    get open() {
+      return filterOpen();
+    },
+    onOpenChange: setFilterOpen,
     isSelected: filters.isSelected,
+    isOnly: filters.isOnly,
+    onOnly: filters.toggleOnly,
+    onNone: filters.selectNone,
+    get hasTypeFilter() {
+      return filters.hasTypeFilter();
+    },
     get activeCount() {
       return filters.activeCount();
     },
@@ -1025,15 +1061,14 @@ export function NotificationsView(props: NotificationsViewProps) {
   const listActions = () => (
     <>
       <div class="relative">
-        <InboxFilterMenu
-          open={filterOpen()}
-          onOpenChange={setFilterOpen}
-          {...filterControls}
-        />
+        <InboxFilterMenu {...filterControls} />
       </div>
       <InboxClearMenu
         unreadOnly={filters.filters().status === 'unread'}
-        isShown={filters.isShown}
+        filteredKinds={
+          filters.hasTypeFilter() ? filters.selectedCategories() : []
+        }
+        disabled={filters.rowTypes().length === 0}
         onClear={clear}
       />
     </>
@@ -1059,7 +1094,12 @@ export function NotificationsView(props: NotificationsViewProps) {
                   <InboxFilterDrawer {...filterControls} />
                   <InboxClearDrawer
                     unreadOnly={filters.filters().status === 'unread'}
-                    isShown={filters.isShown}
+                    filteredKinds={
+                      filters.hasTypeFilter()
+                        ? filters.selectedCategories()
+                        : []
+                    }
+                    disabled={filters.rowTypes().length === 0}
                     onClear={clear}
                   />
                 </>

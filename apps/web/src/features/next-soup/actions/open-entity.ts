@@ -23,13 +23,15 @@ export function stayOnOpenEntity(
   list: EntityActionListState,
   entityIds: ReadonlySet<string>
 ) {
+  // Clearing a selection drops its anchor too, so it goes before the refocus
+  // that makes the open row the anchor.
+  if ([...entityIds].some((id) => list.items.get(id)?.isSelected())) {
+    list.selection.clear();
+  }
   const focusedId = list.focus.id();
   const focused =
     focusedId === undefined ? undefined : list.items.get(focusedId);
   if (focused && entityIds.has(focused.original.id)) {
     list.openEntity?.()?.refocus();
-  }
-  if ([...entityIds].some((id) => list.items.get(id)?.isSelected())) {
-    list.selection.clear();
   }
 }

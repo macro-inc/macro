@@ -81,9 +81,10 @@ account switches).
 ## 3. `GraphqlSoupEntity` owns the shared entity contract
 
 Every field implemented by all concrete Soup entity types belongs on the
-`GraphqlSoupEntity` interface. Today that contract is `id`, `entityType`,
-`displayName`, `metadata`, `properties`, `notifications`, `isFavorited`, and
-`viewerPermission`.
+`GraphqlSoupEntity` interface. Today that contract is `id`, `cacheProjection`,
+`entityType`, `displayName`, `metadata`, `properties`, `notifications`,
+`isFavorited`, `viewerPermission`, `frecencyScore`, `activity`, and
+`shareProvenance`.
 
 `content` is deliberately not part of the interface. Content has different
 domain shapes and loading policies across documents, email threads, channels,

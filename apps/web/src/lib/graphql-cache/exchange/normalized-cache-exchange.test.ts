@@ -36,7 +36,7 @@ import {
   tap,
 } from 'wonka';
 import { soupOptimisticResolvers } from '../../queries/optimistic-resolvers';
-import { resolveCrmExternalWriteTypes } from '../../queries/soup/graphql/external-write-scope';
+import { resolveSoupExternalWriteTypes } from '../../queries/soup/graphql/external-write-scope';
 import { createUrqlQuery } from '../../urql-solid/create-urql-query';
 import { TRACE_PARENT_CONTEXT_KEY } from '../../urql-solid/trace-parent-exchange';
 import { StaleCacheAuthorityError } from '../authority';
@@ -6071,6 +6071,36 @@ describe('normalizedCacheExchange', () => {
       expect(onCacheError).toHaveBeenCalledOnce();
     });
 
+    it('does not report a degradation when a page leaving refused its link patches', async () => {
+      const leaving = new CacheNavigationError();
+      host.enqueueOptimisticMutation = vi.fn().mockRejectedValue(leaving);
+      const warn = vi
+        .spyOn(console, 'warn')
+        .mockImplementation(() => undefined);
+      const onCacheError = vi.fn();
+      const { ops } = harness(host, undefined, { onCacheError });
+      const base = makeMutationOp(1, optimistic);
+      ops.next(
+        makeOperation(base.kind, base, {
+          ...base.context,
+          normalizedCacheOptimistic: {
+            uuid: crypto.randomUUID(),
+            optimisticResponse: optimistic,
+            linkPatches: [REMOVE_ITEM],
+            revalidations: [],
+          },
+        })
+      );
+      await tick();
+      warn.mockRestore();
+
+      expect(host.enqueueOptimisticMutation).toHaveBeenCalledTimes(2);
+      // Only the navigation itself reaches the reporter, which drops it.
+      expect(onCacheError.mock.calls.map(([error]) => error)).toEqual([
+        leaving,
+      ]);
+    });
+
     it.each([
       {
         name: 'without link patches',
@@ -7332,17 +7362,29 @@ describe('normalizedCacheExchange', () => {
       h.ops.next(teardownOf(query));
     });
 
-    it.each(['initial', 'continuation'] as const)(
-      'fences a contextless %s fallback shared by a later CRM observer',
-      async (mode) => {
+    it.each([
+      { mode: 'initial', type: 'GraphqlSoupCrmContact' },
+      { mode: 'continuation', type: 'GraphqlSoupCrmContact' },
+      { mode: 'initial', type: 'GraphqlSoupForeignEntity' },
+      { mode: 'continuation', type: 'GraphqlSoupForeignEntity' },
+    ] as const)(
+      'fences a contextless $mode fallback shared by a later $type observer',
+      async ({ mode, type }) => {
         const variables = {
           input:
             mode === 'initial'
               ? {
                   initial: {
-                    filters: {
-                      crmContactFilter: { literal: { hidden: false } },
-                    },
+                    filters:
+                      type === 'GraphqlSoupCrmContact'
+                        ? { crmContactFilter: { literal: { hidden: false } } }
+                        : {
+                            foreignEntityFilter: {
+                              literal: {
+                                id: '019f0000-0000-7000-8000-000000000001',
+                              },
+                            },
+                          },
                   },
                 }
               : { continuation: { cursor: 'durable-opaque-page' } },
@@ -7364,7 +7406,7 @@ describe('normalizedCacheExchange', () => {
           preferGetMethod: false,
           exchanges: [
             normalizedCacheExchange(host, {
-              externalWriteTypes: resolveCrmExternalWriteTypes,
+              externalWriteTypes: resolveSoupExternalWriteTypes,
             }),
             fetchExchange,
           ],
@@ -7394,13 +7436,13 @@ describe('normalizedCacheExchange', () => {
         const subscription = client
           .query(SoupDocument, variables, {
             requestPolicy: 'network-only',
-            externalCacheWriteTypes: ['GraphqlSoupCrmContact'],
+            externalCacheWriteTypes: [type],
           })
           .subscribe((result) => results.push(result));
         try {
           await tick();
           expect(requests).toHaveLength(1);
-          recordExternalWrite(host, ['GraphqlSoupCrmContact']);
+          recordExternalWrite(host, [type]);
           const old = {
             user: { id: 'viewer', soup: { items: [], nextCursor: null } },
           };
@@ -7422,9 +7464,8 @@ describe('normalizedCacheExchange', () => {
               soup: {
                 items: [
                   {
-                    __typename: 'GraphqlSoupCrmContact',
-                    id: 'contact-1',
-                    hidden: false,
+                    __typename: type,
+                    id: 'restored-1',
                   },
                 ],
                 nextCursor: null,
@@ -7537,13 +7578,16 @@ describe('normalizedCacheExchange', () => {
         });
         ops.next(makeMutationOp(1, optimistic));
         await tick();
+        // The write that committed is named, for an owner that takes over
+        // the reads of particular writes.
         expect(delegateRevalidation).toHaveBeenCalledWith(
           client,
           {
             document: expect.any(Object),
             variables: { input: { limit: 2 } },
           },
-          undefined
+          undefined,
+          expect.objectContaining({ kind: 'mutation', key: 1 })
         );
         expect(vi.mocked(client.query)).toHaveBeenCalledTimes(handled ? 0 : 1);
         expect(results[0]?.error).toBeUndefined();

@@ -34,6 +34,8 @@ impl Fake {
                 delivery_claim_id: None,
                 delivery_started_at: None,
                 delivery_message_id: None,
+                delivery_provider_id: None,
+                delivery_provider_thread_id: None,
                 delivery_status: "ready".into(),
                 approved_attachments: serde_json::json!(["file"]),
                 available: true,
@@ -138,6 +140,16 @@ impl DeliveryTransitions for Fake {
     async fn begin_submission(&self, claim: &DeliveryClaim, lease: i32) -> anyhow::Result<u64> {
         assert_eq!((claim.schedule.message_id, lease), (MESSAGE, 300));
         self.step("submission")?;
+        Ok(self.count)
+    }
+    async fn record_acceptance(
+        &self,
+        claim: &DeliveryClaim,
+        acceptance: &ProviderAcceptance,
+    ) -> anyhow::Result<u64> {
+        assert_eq!(claim.schedule.message_id, MESSAGE);
+        assert_eq!(acceptance.provider_id, "gmail-1");
+        self.step("acceptance")?;
         Ok(self.count)
     }
     async fn release_preparation(&self, claim: &DeliveryClaim, retry: i32) -> anyhow::Result<()> {
@@ -288,6 +300,12 @@ async fn completion_and_submission_interpret_only_one_affected_row_as_success() 
             begin_submission(&fake, &claim, 300).await.unwrap(),
             count == 1
         );
+        assert_eq!(
+            record_acceptance(&fake, &claim, &acceptance())
+                .await
+                .unwrap(),
+            count == 1
+        );
     }
     for message in [None, Some(true)] {
         let mut fake = Fake::ready();
@@ -322,11 +340,20 @@ async fn transition_failures_propagate_without_reinterpreting_the_cause() {
         );
         assert_eq!(fake.trace().last(), Some(&fail));
     }
-    for fail in ["submission", "release", "failed", "unconfirmed"] {
+    for fail in [
+        "submission",
+        "acceptance",
+        "release",
+        "failed",
+        "unconfirmed",
+    ] {
         let mut fake = Fake::ready();
         fake.fail = Some(fail);
         let result = match fail {
             "submission" => begin_submission(&fake, &claim, 300).await.map(|_| ()),
+            "acceptance" => record_acceptance(&fake, &claim, &acceptance())
+                .await
+                .map(|_| ()),
             "release" => release_preparation(&fake, &claim, 60).await,
             _ => pause_delivery(&fake, &claim, fail == "unconfirmed", 300).await,
         };
@@ -343,4 +370,60 @@ async fn legacy_schedule_without_an_attempt_keeps_both_optional_snapshots_absent
     let claim = claim.unwrap();
     assert!(claim.approved_snapshot.is_none());
     assert!(claim.prepared_content.is_none());
+}
+
+fn acceptance() -> ProviderAcceptance {
+    ProviderAcceptance {
+        provider_id: "gmail-1".into(),
+        provider_thread_id: Some("thread-1".into()),
+    }
+}
+
+async fn submitted_claim(started: chrono::DateTime<chrono::Utc>, recorded: bool) -> DeliveryClaim {
+    let fake = Fake::ready();
+    {
+        let mut guard = fake.schedule.lock().unwrap();
+        let row = guard.as_mut().unwrap();
+        row.processing = true;
+        row.delivery_claim_id = Some(Uuid::from_u128(4));
+        row.delivery_started_at = Some(started);
+        row.delivery_message_id = Some("fixed.header@example.com".into());
+        if recorded {
+            row.delivery_provider_id = Some("gmail-1".into());
+            row.delivery_provider_thread_id = Some("thread-1".into());
+        }
+    }
+    claim(fake).await.1.unwrap()
+}
+
+#[tokio::test]
+async fn a_claim_carries_its_submission_time_and_the_recorded_provider_answer() {
+    let started = chrono::DateTime::from_timestamp(20, 0).unwrap();
+    let recorded = submitted_claim(started, true).await;
+    assert_eq!(recorded.submitted_at, Some(started));
+    assert_eq!(recorded.accepted, Some(acceptance()));
+    assert!(submitted_claim(started, false).await.accepted.is_none());
+    let (_, fresh) = claim(Fake::ready()).await;
+    let fresh = fresh.unwrap();
+    assert_eq!((fresh.submitted_at, fresh.accepted), (None, None));
+}
+
+#[tokio::test]
+async fn a_possible_submission_is_looked_up_within_a_day_and_a_recorded_answer_is_always_adopted() {
+    let started = chrono::DateTime::from_timestamp(1_000_000, 0).unwrap();
+    let window = chrono::Duration::seconds(i64::from(RECONCILIATION_WINDOW_SECONDS));
+    let within = started + window;
+    let past = within + chrono::Duration::seconds(1);
+    let unrecorded = submitted_claim(started, false).await;
+    assert_eq!(unrecorded.mode(within), DeliveryMode::Reconcile);
+    assert_eq!(unrecorded.mode(past), DeliveryMode::Unresolved);
+    let recorded = submitted_claim(started, true).await;
+    assert_eq!(recorded.mode(past), DeliveryMode::Reconcile);
+    let (_, fresh) = claim(Fake::ready()).await;
+    assert_eq!(fresh.unwrap().mode(past), DeliveryMode::Send);
+    // A legacy claim has no recorded boundary yet, so its first lookup still runs.
+    let legacy = Fake::ready();
+    legacy.schedule.lock().unwrap().as_mut().unwrap().processing = true;
+    let (_, legacy) = claim(legacy).await;
+    assert_eq!(legacy.unwrap().mode(past), DeliveryMode::Reconcile);
 }

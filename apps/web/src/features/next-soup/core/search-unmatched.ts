@@ -35,7 +35,8 @@ type NamedKind = 'tag' | 'channel' | 'inbox';
  * state can say so rather than suggest the words were wrong.
  */
 export type UnmatchedSearchOperator = {
-  kind: NamedKind | 'person';
+  /** `channel-or-label`: an `in:` without `#`, which names either. */
+  kind: NamedKind | 'channel-or-label' | 'person';
   /** The name as typed. */
   name: string;
   /** Where its token sits in the search, for a fix to write over. */
@@ -124,9 +125,44 @@ const namesAlone = (term: string, name: string) =>
   readSearchOperators([term]).groups.some((group) =>
     group.values.some(
       (value) =>
-        value.kind === 'name' && value.name.toLowerCase() === name.toLowerCase()
+        (value.kind === 'name' || value.kind === 'channel-or-label') &&
+        value.name.toLowerCase() === name.toLowerCase()
     )
   );
+
+/**
+ * Whether an `in:` without `#` names nothing: no channel, no tag, and no
+ * mail label once the labels and tags are known. The service reads such a
+ * name as a label in the caller's inboxes or one of their tags.
+ */
+const namesNoChannelOrLabel = (name: string, lookup: SearchOperatorLookup) => {
+  const labels = lookup.labels?.(name);
+  return (
+    labels !== undefined &&
+    labels.length === 0 &&
+    lookup.pending?.('tag') !== true &&
+    lookup.tags(name).length === 0 &&
+    lookup.channels(name).length === 0
+  );
+};
+
+/**
+ * The kind of name a value names nothing of, if it is a name that reaches
+ * nothing: `in:` without `#` names a channel or a mail label.
+ */
+function missingNameKind(
+  value: SearchOperatorValue,
+  named: { kind: NamedKind; reach: (name: string) => unknown[] },
+  lookup: SearchOperatorLookup
+): UnmatchedSearchOperator['kind'] | undefined {
+  if (value.kind === 'channel-or-label') {
+    return namesNoChannelOrLabel(value.name, lookup)
+      ? 'channel-or-label'
+      : undefined;
+  }
+  if (value.kind !== 'name') return undefined;
+  return named.reach(value.name).length === 0 ? named.kind : undefined;
+}
 
 /** `text` read as the search reads it, with the tokens it was read from. */
 function readQueryTokens(
@@ -214,13 +250,14 @@ export function unmatchedSearchOperator(
     const named = namedKind(group, lookup);
     if (!named || loading(named.kind)) continue;
     for (const value of group.values) {
-      if (value.kind !== 'name' || named.reach(value.name).length > 0) continue;
+      const kind = missingNameKind(value, named, lookup);
+      if (!kind || !('name' in value)) continue;
       const token = tokensOfGroups[index]?.find(({ term }) =>
         namesAlone(term, value.name)
       );
       if (token) {
         found.push({
-          kind: named.kind,
+          kind,
           name: value.name,
           start: token.start,
           end: token.end,
@@ -335,12 +372,22 @@ export function closestName(
  */
 export type SearchWait = 'left-out' | 'sender' | 'unfinished';
 
-/** Why `text`, which the Search view leaves unsent, waits. */
+/**
+ * Why `text`, which the Search view leaves unsent, waits. A tag or channel
+ * `lookup` knows by a name of several words reads whole, as the search reads
+ * it, so the rest of its name is no word to search for.
+ */
 export function searchWaitReason(
   text: string,
-  bindings: readonly SearchOperatorBinding[]
+  bindings: readonly SearchOperatorBinding[],
+  lookup?: SearchOperatorLookup
 ): SearchWait {
-  const parts = searchQueryParts(text, bindings);
+  const parts = searchQueryParts(
+    text,
+    bindings,
+    undefined,
+    lookup ? searchOperatorKnownNames(lookup) : undefined
+  );
   if (parts.waitsForWord) return 'left-out';
   if (parts.read.groups.some((group) => group.name === 'from')) return 'sender';
   return 'unfinished';
@@ -374,6 +421,26 @@ export function searchOperatorFix(
       const names = values.channels.map((channel) => nameAsTyped(channel.name));
       const name = closestName(unmatched.name, names);
       if (!name) return undefined;
+      return { label: `#${name}`, insert: `in:#${asSearchValue(name)}` };
+    })
+    .with('channel-or-label', () => {
+      // Only what the search reaches: channels when it lists them, labels
+      // and tags when it searches mail.
+      const reaches = searchOperatorIndexes(searchQueryParts(text).read);
+      const channels = reaches.includes('channels')
+        ? values.channels.map((channel) => nameAsTyped(channel.name))
+        : [];
+      // A label or tag reaches mail, which `in:` without `#` keeps; it
+      // reaches a channel of the same name too.
+      const labels = reaches.includes('email')
+        ? [...(values.labels ?? []), ...values.tags.map(nameAsTyped)]
+        : [];
+      const name = closestName(unmatched.name, [...channels, ...labels]);
+      if (!name) return undefined;
+      const label = labels.find(
+        (candidate) => candidate.toLowerCase() === name.toLowerCase()
+      );
+      if (label) return { label, insert: `in:${asSearchValue(label)}` };
       return { label: `#${name}`, insert: `in:#${asSearchValue(name)}` };
     })
     .with('inbox', () => {

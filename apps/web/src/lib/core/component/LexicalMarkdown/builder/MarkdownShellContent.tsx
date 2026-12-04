@@ -7,6 +7,7 @@ export function MarkdownShellContent(props: {
   showPlaceholder: boolean;
   placeholder: string | undefined;
   ariaLabel?: string;
+  spellcheck?: boolean;
 }) {
   return (
     <>
@@ -18,6 +19,7 @@ export function MarkdownShellContent(props: {
         aria-multiline="true"
         aria-readonly={props.disabled}
         aria-label={props.ariaLabel || props.placeholder || 'Message'}
+        spellcheck={props.spellcheck}
       />
       <Show when={props.showPlaceholder}>
         <div

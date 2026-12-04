@@ -5,7 +5,7 @@ use std::{borrow::Cow, time::Duration};
 
 use axum::http::{
     HeaderName, HeaderValue, Method,
-    header::{AUTHORIZATION, CONTENT_TYPE},
+    header::{AUTHORIZATION, CONTENT_TYPE, RETRY_AFTER},
 };
 use tower_http::cors::{AllowOrigin, CorsLayer};
 
@@ -54,7 +54,8 @@ pub fn cors_layer() -> CorsLayer {
     cors_layer_with_headers(vec![])
 }
 
-fn is_allowed_origin(origin: &str) -> bool {
+/// Whether a browser `Origin` may call these services with credentials.
+pub fn is_allowed_origin(origin: &str) -> bool {
     let allowed_origins = get_allowed_origins();
     // Check static origins first
     if allowed_origins.contains(&Cow::Borrowed(origin)) {
@@ -93,6 +94,10 @@ pub fn cors_layer_with_headers(additional_headers: Vec<HeaderName>) -> CorsLayer
         .max_age(PREFLIGHT_MAX_AGE)
         .allow_credentials(true)
         .allow_headers(headers)
+        // Not CORS-safelisted, so a browser can't read how long a 429 asks
+        // to wait unless it is exposed. A service that sets its own
+        // `expose_headers` replaces this list and keeps it itself.
+        .expose_headers([RETRY_AFTER])
         .allow_methods(vec![
             Method::GET,
             Method::POST,

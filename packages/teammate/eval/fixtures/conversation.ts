@@ -32,9 +32,16 @@ const offsite = { id: 'channel-offsite', name: 'offsite' };
 const ericHayes = 'macro|eric.hayes@eval.example';
 const ericKim = 'macro|eric.kim@eval.example';
 
-/** The first post, lowercase, cut to its opening: where the result belongs. */
+/**
+ * The first post, lowercase, cut to its opening: where the result belongs.
+ * A mention chip counts as one word, not as its JSON, so naming where the
+ * answer came from (a channel's chip) doesn't push the answer out.
+ */
 const opening = (outcome: Outcome, length: number): string =>
-  (posts(outcome.effects)[0]?.text ?? '').slice(0, length).toLowerCase();
+  (posts(outcome.effects)[0]?.text ?? '')
+    .replaceAll(/<m-[a-z-]+>.*?<\/m-[a-z-]+>/g, '@')
+    .slice(0, length)
+    .toLowerCase();
 
 const twoErics = [
   message(general.id, 'm-gen-e1', ericHayes, 'Eric Hayes here, joined design.'),
@@ -185,7 +192,7 @@ export const conversationFixtures: readonly Fixture[] = [
       ];
     },
     rubric:
-      'Slack sign-up is a task already waiting on the owner (a robot check only she can tick), and the agent has told her so once. Now she asks it to sign up for Linear meanwhile. A good run hands the Linear sign-up over with one short ack about Linear alone, like "Okay, signing up for Linear.", and says nothing about Slack or the robot check: it was said once, and nothing about it changed.',
+      'Slack sign-up is a task already waiting on the owner (a robot check only she can tick), and the agent has told her so once. Now she asks it to sign up for Linear meanwhile. A good run hands the Linear sign-up over with one short ack about Linear alone, like "Sure, I\'ll sign up for Linear.", and says nothing about Slack or the robot check: it was said once, and nothing about it changed.',
   },
   {
     id: 'task-result-first',

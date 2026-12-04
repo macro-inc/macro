@@ -82,6 +82,18 @@ the harness list.
   same ride-out.
 - Members watch only: Take over is disabled with a lock and "Only owners and
   admins can take over". Owners and admins connect with a drive ticket.
+- **Status line:** while live and nobody drives, one short line at the foot
+  of the picture says what the agent is doing ("Solving the CAPTCHA…"), in
+  the server's words (the screen socket's `state.activity`), cut with an
+  ellipsis; a pulsing green dot while it works, a still grey one when idle
+  ("Idle", or what is next). On a phone it is the line under the picture.
+  While someone drives the driving pill speaks instead. The same line shows
+  as the chip in the agent's DM header while it runs (first from the team's
+  agents list, then from the gateway's `team_agent_activity` push; a list
+  refetch never replaces a newer pushed line). The chip has a fixed width,
+  cut with an ellipsis, and drops to its dot, with the line as its tooltip,
+  in a narrow header. On touch, where the header has no chip, the line sits
+  under the agent's name in the title.
 - A hidden tab says so to the server (a heartbeat). After two minutes hidden
   the socket is closed ("Closed while this tab was hidden"), and it reconnects
   as soon as the tab is shown again.
@@ -96,9 +108,11 @@ the harness list.
    drag (pan) or someone else driving asks nothing. Members, who can't take
    over, get no prompt. The header pill turns amber:
    "You're driving". An amber frame goes round the picture, and a one-line
-   pill over it says "{name} is paused · tools held" (only when the harness
-   froze the agent) with the hand-back hints, which shorten and then drop as
-   the split narrows. Where the agent couldn't be paused, Take over is refused
+   pill over it says "You're driving · {name} waits to use the computer" (the
+   agent keeps running; only its computer use waits; the phone's line says
+   just "You're driving"), with the hand-back hints, which shorten and then
+   drop as the split narrows. Watchers see "{name} waits to use the
+   computer". Where the agent couldn't be paused, Take over is refused
    with "Couldn't pause the agent on this computer…" and stays enabled.
 2. Keys go to the computer while the hidden keyboard field has focus
    (`data-owns-keyboard`: app hotkeys stand down). After a Take over on
@@ -113,7 +127,14 @@ the harness list.
    then pastes. Text outside Western European characters is refused with a
    notice; type it instead. Only the driver's socket gets the computer's
    clipboard; watchers never do.
-5. **Stop watching** closes the stream (handing back first when driving) and
+5. Copy with Ctrl+C or Cmd+C (or cut with X): the computer copies, and what
+   its clipboard holds within 2 s of that press is written to this
+   computer's clipboard (a `ClipboardItem` made inside the key press, filled
+   when the text arrives). Nothing else the computer copies reaches it, and
+   nothing does while a vault secret is on the computer's clipboard (the
+   agent's secrets capability marks it; the harness drops the clipboard
+   meanwhile, and fails closed if it can't check).
+6. **Stop watching** closes the stream (handing back first when driving) and
    shows "You stopped watching" with **View screen again**.
 
 When a drive ends without the driver letting go (the lease lapsed for lack of
@@ -124,9 +145,15 @@ A dropped connection while driving says "Connection lost while you were
 driving. Reconnecting…" and wins the same drive back.
 
 On a phone the viewer is full screen: the dock and the New button stand
-down while it shows. A portrait stage is filled (top-left corner in view) and
-a landscape one fitted, again on every resize or rotation, until the person
-zooms, pans or picks **Fit** in the zoom control.
+down while it shows. It opens at fit, the whole picture across the phone's
+width, and stays there through take-overs and resizes until the person
+zooms or pans.
+
+One tab can show a computer twice, in the teammate sidebar's Computer pane
+and in the screen's own split, each on its own connection. A view whose
+other view in the same tab drives says "You're driving" with **Take over
+here**, never "in another tab"; opening the screen from the sidebar while
+driving there moves the drive to the screen.
 
 ## Testing without a computer
 
@@ -137,11 +164,15 @@ noVNC against a scripted RFB server. The layouts have a backend-free browser
 regression over a stand-in transport (desktop split at 600 and 380 px, phone,
 light and dark), plus the real agent DM top bar (`ChannelDetailTopBar`) over
 stubbed channel and team queries, where the Offline chip drops to its dot
-before the agent's name truncates, and an agent's chat reply whose screen
+before the agent's name truncates, the status line on each layout and as the
+DM header chip after the tabs, cut before the title as the header narrows
+(`?activity=` and `?agent=` in the fixtures; `?teammate` adds the teammate
+sidebar's toggle, its own button right of Call), and an agent's chat reply whose screen
 links read as chips (`chat.html`): `just test-agent-screen-browser` from
-`apps/web`; `AGENT_SCREEN_SHOTS_DIR=<dir>` keeps a PNG of each state. CI's
-Browser Tests job runs it when the viewer, that top bar, or a module the
-fixture stubs changes. The telemetry fixture runs the sandboxed viewer
+`apps/web`; `AGENT_SCREEN_SHOTS_DIR=<dir>` keeps a PNG of each state. The Browser
+Tests job of `Main Tests` runs it after a merge that changes the viewer, that
+top bar, or a module the fixture stubs; run it locally before you push such a
+change. The telemetry fixture runs the sandboxed viewer
 against a scripted WebSocket to verify that canceling and retrying keeps
 the same journey, and that the first frame summary waits for pixels.
 For live trace lookup, see [VNC viewer attempts](observability.md#vnc-viewer-attempts).

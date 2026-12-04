@@ -60,6 +60,12 @@ export type EntityActionListState = {
    * when it takes this entity; with nothing open it moves on from focus.
    */
   openEntity?: () => OpenEntity | undefined;
+  /**
+   * Gives the list the keyboard back once something an action opened over it
+   * (an editor, a dialog) has closed. Without it `restoreSoupFocus` looks for
+   * a Soup view in the active split, so every other list passes its own.
+   */
+  restoreFocus?: (entityId?: string) => MaybePromise<void>;
 };
 
 export type EntityActionListFocusTarget = {
@@ -82,6 +88,7 @@ export type ToEntityActionListStateOptions<TItem, TMetadata> = {
   expand?: (entityId: string) => void;
   positions?: EntityActionListState['positions'];
   openEntity?: EntityActionListState['openEntity'];
+  restoreFocus?: EntityActionListState['restoreFocus'];
 };
 
 type AdaptedRow = {
@@ -292,6 +299,7 @@ export function toEntityActionListState<TItem, TMetadata>(
     expandEntity: { callback: () => options.expand },
     positions: options.positions,
     openEntity: options.openEntity,
+    restoreFocus: options.restoreFocus,
   };
 }
 

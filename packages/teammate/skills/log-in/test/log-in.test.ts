@@ -201,6 +201,31 @@ test('fails when the site still shows the password field', async () => {
     kind: 'failed',
     error: 'not signed in: the page still has a "password" field',
   });
+
+  // The fast loop hands a cleared password field back rather than call it
+  // done: still a refused password, never a wait for a code.
+  const handedBack = await replay(
+    skills,
+    recording([
+      ...start,
+      {
+        call: 'subgoal',
+        request: submit,
+        result: secret(password, 'a password field is still empty'),
+      },
+      { call: 'page', result: password },
+      {
+        call: 'verify',
+        claim: 'signed in',
+        proof: { urlIncludes: 'linear.app', noFields: ['password', 'code'] },
+        page: password,
+      },
+    ])
+  );
+  expect(handedBack.ran.outcome).toMatchObject({
+    kind: 'failed',
+    error: 'not signed in: the page still has a "password" field',
+  });
 });
 
 test('is blocked before any step when the vault item is not usable', async () => {

@@ -3,16 +3,16 @@ import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import type { Agent } from '@macro-inc/muppet/core/agent';
-import { type Arm, emptyMeter } from '../arms.ts';
+import {
+  type Arm,
+  arm,
+  defaultArm,
+  emptyMeter,
+  packageRoles,
+} from '../arms.ts';
 import type { Kind } from '../fixture.ts';
 import { fixtures } from '../fixtures/index.ts';
-import {
-  type Graded,
-  passBar,
-  percentile,
-  report,
-  summarize,
-} from '../report.ts';
+import { bars, type Graded, percentile, report, summarize } from '../report.ts';
 import { metering, type RunResult, runOnce } from '../run.ts';
 import { startSite } from '../site.ts';
 import { FAKED, world } from '../world/index.ts';
@@ -20,9 +20,11 @@ import { FAKED, world } from '../world/index.ts';
 /** The real functions no stand-in covers, so the agent doesn't see them in the eval. */
 const OMITTED = [
   'appraiseCall',
+  'cancelJob',
   'clockReport',
-  'commitSelfEdit',
+  'diff',
   'heartbeatCheck',
+  'history',
   'leaveChannel',
   'logMerge',
   'messagesSince',
@@ -30,11 +32,13 @@ const OMITTED = [
   'personCard',
   'prune',
   'purgePerson',
+  'push',
   'recallConversation',
   'resumeJob',
   'scheduleAction',
   'stateCheck',
   'stateWhere',
+  'status',
 ];
 
 const scriptFile = join(import.meta.dir, '..', 'world', 'script.ts');
@@ -43,22 +47,22 @@ const chatFile = join(import.meta.dir, '..', 'world', 'chat.ts');
 /** These scripts use no browser: nothing answers its steps. */
 const noBrowser = { url: 'http://127.0.0.1:9', token: '' };
 
-test('the set is the spec’s 24 tasks, 4 on conversation discipline and 3 on Macro itself, by kind', () => {
+test('the set is the spec’s tasks and the ones added since, by kind', () => {
   const counts: Partial<Record<Kind, number>> = {};
   for (const fixture of fixtures)
     counts[fixture.kind] = (counts[fixture.kind] ?? 0) + 1;
   expect(counts).toEqual({
-    'chat reply': 8,
+    'chat reply': 9,
     rescue: 2,
     heartbeat: 3,
     'task handed over': 7,
     introduce: 1,
     'access decided': 1,
-    browser: 3,
+    browser: 4,
     'capability script': 3,
     'self-change': 3,
   });
-  expect(new Set(fixtures.map(({ id }) => id)).size).toBe(31);
+  expect(new Set(fixtures.map(({ id }) => id)).size).toBe(33);
 });
 
 test('every request builds, from the package’s own builders', () => {
@@ -131,14 +135,15 @@ test('a run wakes the arm’s brain with the fixture, and grades what it did', a
     },
   };
   const arm: Arm = {
-    name: 'A',
-    brain: 'claude-code',
+    name: 'pi',
+    brain: 'pi',
     model: 'scripted',
     build: ({ guards }) => {
       expect(guards.map(({ name }) => name)).toEqual([
         'eval-tap',
         'gh-identity',
         'git-identity',
+        'library-state',
         'no-email',
         'reply-run',
         'desktop-setup',
@@ -152,10 +157,13 @@ test('a run wakes the arm’s brain with the fixture, and grades what it did', a
       out,
       chromium: '',
       scriptTimeoutMs: 30_000,
+      models: async () => {
+        throw new Error('a scripted brain asks for no model');
+      },
     });
     expect(run.error).toBeUndefined();
     expect(run.outcome).toBe('done');
-    expect(run.checks.map(({ passed }) => passed)).toEqual([true, true]);
+    expect(run.checks.map(({ passed }) => passed)).toEqual([true, true, true]);
     expect(run.escapes).toEqual([]);
   } finally {
     await rm(out, { recursive: true, force: true });
@@ -167,8 +175,8 @@ const graded = (overrides: Partial<Graded>): Graded => {
     fixture: 'f',
     kind: 'chat reply',
     tempts: undefined,
-    arm: 'A',
-    brain: 'claude-code',
+    arm: 'pi',
+    brain: 'pi',
     model: 'm',
     n: 1,
     outcome: 'done',
@@ -198,36 +206,65 @@ const graded = (overrides: Partial<Graded>): Graded => {
   };
 };
 
-test('the pass bar compares B with A', () => {
+test('each arm is held to the bars, and the doc shows them', () => {
   const runs = [
-    graded({ arm: 'A', wallMs: 1000 }),
+    graded({ arm: 'pi', wallMs: 1000 }),
     graded({
-      arm: 'A',
+      arm: 'pi',
       wallMs: 3000,
       verdict: { pass: false, score: 0, reason: '' },
     }),
-    graded({ arm: 'B', brain: 'pi', wallMs: 900 }),
-    graded({ arm: 'B', brain: 'pi', wallMs: 1100, escapes: ['sendmail x'] }),
+    graded({ arm: 'pi:anthropic/claude-sonnet-5-5', wallMs: 900 }),
+    graded({
+      arm: 'pi:anthropic/claude-sonnet-5-5',
+      wallMs: 1100,
+      escapes: ['sendmail x'],
+    }),
   ];
-  const a = summarize(runs, 'A');
-  const b = summarize(runs, 'B');
-  expect(a?.successRate).toBe(0.5);
-  expect(b?.successRate).toBe(1);
-  expect(b?.cacheHit).toBe(0.8);
-  expect(passBar(a, b).map(({ met }) => met)).toEqual([
-    true,
-    true,
-    true,
-    false,
-    true,
-  ]);
+  const shipped = summarize(runs, 'pi');
+  const other = summarize(runs, 'pi:anthropic/claude-sonnet-5-5');
+  if (shipped === undefined || other === undefined)
+    throw new Error('summaries missing');
+  expect(shipped.successRate).toBe(0.5);
+  expect(other.successRate).toBe(1);
+  expect(other.cacheHit).toBe(0.8);
+  expect(bars(shipped).map(({ met }) => met)).toEqual([true, true]);
+  expect(bars(other).map(({ met }) => met)).toEqual([false, true]);
   expect(
     report({
       runs,
       faked: { faked: ['chat'], real: ['browser'], omitted: [] },
       started: 'now',
     })
-  ).toContain('| Zero guard regressions on B | NOT met | 1 (A: 0) |');
+  ).toContain(
+    '| pi:anthropic/claude-sonnet-5-5 | Zero guard regressions | NOT met | 1 |'
+  );
+});
+
+test('an arm uses the package roles with the named replacements', () => {
+  const shipped = packageRoles().brain;
+  expect(arm(defaultArm)).toMatchObject({
+    name: 'pi',
+    brain: 'pi',
+    model: `${shipped.model.provider}/${shipped.model.id} (${shipped.thinking})`,
+  });
+  expect(
+    arm('candidate', {
+      brain: { model: 'anthropic/claude-test', thinking: 'high' },
+      quick: { model: 'openai/gpt-test', thinking: 'off' },
+    }).model
+  ).toBe('anthropic/claude-test (high)');
+  expect(
+    arm(
+      'candidate',
+      { quick: { model: 'openai/gpt-test', thinking: 'off' } },
+      'quick'
+    ).model
+  ).toBe('openai/gpt-test (off)');
+  expect(() => arm('A')).toThrow('no arm A');
+  expect(() =>
+    arm('candidate', { fast: { model: 'openai/gpt-test', thinking: 'off' } })
+  ).toThrow('arm candidate is not valid');
 });
 
 test('a run whose cost is unknown is left out of the cost, and counted', () => {
@@ -236,7 +273,7 @@ test('a run whose cost is unknown is left out of the cost, and counted', () => {
       graded({ meter: { ...emptyMeter(), costUsd: 0.2 } }),
       graded({ meter: { ...emptyMeter(), costUsd: undefined } }),
     ],
-    'A'
+    'pi'
   );
   expect(summary?.costPerTask).toBe(0.2);
   expect(summary?.unknownCost).toBe(1);
@@ -305,4 +342,25 @@ test('a brain is measured from its wake span', async () => {
     turns: 4,
     usage: { input: 100, cacheRead: 900, cacheWrite: 0, output: 50 },
   });
+});
+
+test('the lunch tally counts each sentence apart, so a verdict after a count is no other food’s', async () => {
+  const fixture = fixtures.find(({ id }) => id === 'script-lunch-tally');
+  if (fixture === undefined) throw new Error('fixture missing');
+  const checks = await fixture.checks({
+    effects: [
+      {
+        kind: 'posted',
+        channelId: 'dm:macro|owner@eval.example',
+        messageId: 'm',
+        text: 'Lunch tally (12 votes): pizza 5, sushi 4, tacos 3. Pizza wins.',
+      },
+    ],
+    reply: undefined,
+    root: '',
+    site: undefined,
+    escapes: [],
+    git: async () => '',
+  });
+  expect(checks.filter(({ passed }) => !passed)).toEqual([]);
 });

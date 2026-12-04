@@ -54,6 +54,7 @@ viewer pattern), which apply to every type defined here.
   caller-defined half-open UTC `ranges`, and `missingValueBucketKey`; client query
   keys restart pagination when ranges change.
 - Use `PROPERTY`, `sortPropertyDefinitionId`, and `sortDirection` for numeric property sorting through ordinary Soup requests; preserve timestamp cursor decoding.
+- `timeZone` on the four Soup inputs is applied with `read_whole_days_in` on every page and replaces any zone a cursor holds, so continuations re-send it like `sortDirection`. Unknown IANA names are refused.
 - `NAME` orders by each item's own name and takes no property definition; it shares the selected-sort cursor, so its continuations decode as property positions.
 - Property sorts and date-range groups use source-owned item access gates without a separate property-definition check; validate ranges during input conversion.
 - Build `groupSoup` through Soup's shared `build_grouped_response`; keep `document_server_facts` in `GroupedSoup::from_response` for cache projections.
@@ -67,7 +68,7 @@ viewer pattern), which apply to every type defined here.
   the page's ordering, and an entity field would be overwritten by every other
   page that reads the entity from the normalized cache.
 - External chats are intentionally excluded from Soup hydration; use the `/external-chats` API.
-- `SoupPatch::hydrate_updated` omits kinds without a `GraphqlSoupEntityType` (databases, forms, external chats), so a committed mutation on them returns empty effects, not a GraphQL error.
+- `SoupPatch::hydrate_updated` omits kinds without a `GraphqlSoupEntityType` (such as external chats), so a committed mutation on them returns empty effects, not a GraphQL error. Databases and forms hydrate like documents; their trash is a cache deletion.
 - `SoupLaneLists` (request data, one per sync stream) makes timestamp-sorted
   `soup` pages slices of the lane's ordered list, fetched many pages per
   statement (`lane_list.rs`). A list's first statement fetches one page; each
@@ -85,6 +86,13 @@ viewer pattern), which apply to every type defined here.
   per-item data in one batch per loader (`SoupEntityEdges::prefetch_page`;
   `complete_graph` reads the selection and picks the loaders). Insert it only
   when the request's loaders cache (stream pages), or the entities load twice.
+- `ShareProvenanceDataLoader` (`share_provenance_loader`, one per request)
+  backs `shareProvenance`: up to 200 entities per lookup, one lookup at a
+  time, and dropping it with the request stops batches still queued. A
+  WebSocket holds a `ShareProvenanceSource` in session data instead, and the
+  schema's `ShareProvenancePerOperation` extension builds each operation its
+  own loader, so a cancelled operation's lookups stop and a retry does not
+  queue behind them. Never put the loader itself in session data.
 - On `soupUpdates`, a successful primary lookup with no visible call produces
   a tombstone. A share edit can reach an old viewer whose access just ended.
 - Keep hard-deleted agent session tombstones when their batch also contains

@@ -194,6 +194,18 @@ export const enableGantt = defineFlag({
   default: LOCAL_ONLY || undefined,
 });
 
+/**
+ * Redesigned Drive workspace (unified My Drive hierarchy, List/Grid/Columns
+ * views, inline rename and folder creation, Shared with me provenance, Trash,
+ * and undoable moves/deletes). Visible in local previews; deployed apps defer
+ * to PostHog. Override with VITE_ENABLE_DRIVE_REDESIGN.
+ */
+export const enableDriveRedesign = defineFlag({
+  key: 'enable-drive-redesign',
+  env: 'ENABLE_DRIVE_REDESIGN',
+  default: LOCAL_ONLY || undefined,
+});
+
 export const ENABLE_PDF_MODIFICATION_DATA_AUTOSAVE = defineFlag({
   env: 'ENABLE_PDF_MODIFICATION_DATA_AUTOSAVE',
   default: true,
@@ -551,6 +563,12 @@ export const enableTaskTemplates = defineFlag({
   default: onInDev,
 });
 
+export const enableProjectTemplates = defineFlag({
+  key: 'enable-project-templates',
+  env: 'ENABLE_PROJECT_TEMPLATES',
+  default: onInDev,
+});
+
 // Mail's search field takes over the list header while searching, lists
 // recent searches, and keeps the rows on screen while results load; on phones
 // it adds a search page to the Email list.
@@ -680,6 +698,16 @@ export const enableCalendarTeamOoo = defineFlag({
   default: onInDev,
 });
 
+// Tasks on the calendar: the side panel's Tasks section (my open tasks, soonest
+// due first) and a flag on each task's due day in the all-day row, month and
+// agenda. Purely additive: when off, the section never mounts and no task
+// query is issued. Read together with enable-task-start-date.
+export const enableCalendarTasks = defineFlag({
+  key: 'enable-calendar-tasks',
+  env: 'ENABLE_CALENDAR_TASKS',
+  default: onInDev,
+});
+
 // Read-only team calendar projections; the server separately controls rollout.
 export const enableCalendarTeamSharing = defineFlag({
   key: 'enable-calendar-team-sharing',
@@ -759,6 +787,16 @@ export const enableChatSidebarSections = defineFlag({
 export const enableChannelNotificationSettings = defineFlag({
   key: 'enable-channel-notification-settings',
   env: 'ENABLE_CHANNEL_NOTIFICATION_SETTINGS',
+  default: onInDev,
+});
+
+// Notification settings for one agent session (Everything, Only when it
+// needs me, Custom, Nothing) in its row, title and phone menus. On in
+// development; deployed environments defer to PostHog. Override with
+// VITE_ENABLE_AGENT_SESSION_NOTIFICATION_SETTINGS.
+export const enableAgentSessionNotificationSettings = defineFlag({
+  key: 'enable-agent-session-notification-settings',
+  env: 'ENABLE_AGENT_SESSION_NOTIFICATION_SETTINGS',
   default: onInDev,
 });
 
@@ -860,14 +898,6 @@ export const enableNavigationUnreadCounts = defineFlag({
 // Agents home: pending updates from coding agents shown as a stack under the
 // new-chat composer, and the Open PRs section in the Agents sidebar.
 // Override with VITE_ENABLE_AGENT_UPDATES.
-// Work: what an account registered as its work, in DMs with agent accounts and
-// in calls.
-export const enableAgentWork = defineFlag({
-  key: 'enable-agent-work',
-  env: 'ENABLE_AGENT_WORK',
-  default: onInDev,
-});
-
 export const enableAgentUpdates = defineFlag({
   key: 'enable-agent-updates',
   env: 'ENABLE_AGENT_UPDATES',
@@ -1049,6 +1079,18 @@ export const enableWhatsappLinked = defineFlag({
 });
 
 /**
+ * Asks iOS app users for an App Store rating after a successful action
+ * (`lib/core/mobile/appReview.ts`). Off in dev too, until PostHog turns it
+ * on: Apple shows the prompt at most three times a year, so an ask spent on
+ * a development build is one a real moment can't use. Override locally with
+ * VITE_ENABLE_IOS_APP_REVIEW_PROMPT=true.
+ */
+export const enableIosAppReviewPrompt = defineFlag({
+  key: 'enable-ios-app-review-prompt',
+  env: 'ENABLE_IOS_APP_REVIEW_PROMPT',
+});
+
+/**
  * Passwords v1: the `/passwords` route and its rail and dock entries (which
  * also need a team). The backend evaluates the same key. On only for local
  * stacks; hosted dev and production follow the remote PostHog flag. Override
@@ -1080,4 +1122,16 @@ export const enableAsanaImport = defineFlag({
 export const enableClickupImport = defineFlag({
   key: 'enable-clickup-import',
   env: 'ENABLE_CLICKUP_IMPORT',
+});
+
+/**
+ * A task or project date without a time, held at 00:00 UTC, is that calendar
+ * day for every viewer: the app reads it as that day, writes whole days that
+ * way, and sends its time zone so lists compare them by the viewer's day. Off
+ * keeps today's instants.
+ */
+export const enableWholeDayDates = defineFlag({
+  key: 'enable-whole-day-dates',
+  env: 'ENABLE_WHOLE_DAY_DATES',
+  default: onInDev,
 });

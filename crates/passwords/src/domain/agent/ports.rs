@@ -1,5 +1,7 @@
 //! Capabilities the agent vault requires. Policy stays in the agent service.
-use super::{AgentAccessRow, AgentAction, DirectoryAgent, RunId, StoredRequestStatus, WakeId};
+use agent_wake::WakeId;
+
+use super::{AgentAccessRow, AgentAction, Attribution, DirectoryAgent, StoredRequestStatus};
 use crate::domain::models::{Error, ItemId, Permission, Record, TeamId, TotpKeyId};
 use chrono::{DateTime, Utc};
 use macro_user_id::user_id::MacroUserIdStr;
@@ -42,10 +44,8 @@ pub struct AgentAudit {
     pub actor: MacroUserIdStr<'static>,
     /// Agent the entry is about.
     pub agent: MacroUserIdStr<'static>,
-    /// Untrusted wake correlation of agent actions.
-    pub wake: Option<WakeId>,
-    /// Untrusted run correlation of a credential fetch made outside a wake.
-    pub run: Option<RunId>,
+    /// Untrusted correlation of an agent's own action; `None` for a reviewer's.
+    pub attribution: Option<Attribution>,
     /// Fixed action.
     pub action: AgentAction,
     /// Permission revision after the action, when it concerns access.
@@ -93,7 +93,7 @@ pub struct RequestLimits {
 #[derive(Clone, Copy, Debug)]
 pub struct FetchLimits {
     /// Fetches allowed within `window`.
-    pub max_fetches: i64,
+    pub max_fetches: u32,
     /// Rate window.
     pub window: chrono::Duration,
 }
@@ -311,6 +311,17 @@ pub trait AgentRepository: Send + Sync {
         after: Option<&MacroUserIdStr<'_>>,
         limit: u8,
     ) -> Result<Vec<(MacroUserIdStr<'static>, AgentAccessRow)>, Error>;
+    /// One agent's access across the team: live items holding its Agent grant
+    /// or its pending request, optionally only items created by `creator`,
+    /// with its access row when it has one, ordered by item id after `after`.
+    async fn agent_access(
+        &self,
+        team: TeamId,
+        agent: &MacroUserIdStr<'_>,
+        creator: Option<&MacroUserIdStr<'_>>,
+        after: Option<ItemId>,
+        limit: u8,
+    ) -> Result<Vec<(Record, Option<AgentAccessRow>)>, Error>;
     /// A bounded batch of due undelivered events, oldest due first.
     async fn undelivered(&self) -> Result<Vec<AccessEvent>, Error>;
     /// Mark an event delivered.

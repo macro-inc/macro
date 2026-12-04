@@ -88,9 +88,6 @@ pub mod task;
 /// The caller's coding sessions waiting for them or stalled.
 pub mod updates;
 
-/// Registering sessions as an account's work.
-pub mod work_registration;
-
 mod owned_purge;
 
 /// Session-correlated activity read surface.
@@ -687,6 +684,13 @@ pub struct AgentSessionResponse {
     /// sandboxed sessions, so existing payloads are byte-identical.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub external: Option<ExternalSessionResponse>,
+    /// The agent the session's runtime is running still holds a Macro
+    /// credential the session has since replaced: its Macro calls are
+    /// rejected until the runtime relaunches it, which it does before a
+    /// prompt that finds the agent idle. Omitted while false, so existing
+    /// payloads are unchanged.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub runtime_credential_stale: bool,
     /// When the session was created.
     pub created_at: DateTime<Utc>,
     /// When the session was last modified.
@@ -755,6 +759,7 @@ impl AgentSessionResponse {
             external: session.external.map(Into::into),
             status: session.status.into(),
             origin: session.origin,
+            runtime_credential_stale: session.runtime_credential_stale,
             created_at: session.created_at,
             modified_at: session.modified_at,
         }
@@ -2402,8 +2407,41 @@ fn principal_owner(
 /// this session too, and one that has not dials the gateway its own
 /// configuration names. The triggering mention reaches the session as its
 /// first prompt through the control endpoint.
-#[tracing::instrument(skip_all, err(Debug))]
+// No `err` on the span: a create the owner's AI allowance refuses is the 402
+// the caller is meant to get, not a fault, so `log_create_failure` keeps it
+// off error status and error logs.
+#[tracing::instrument(skip_all)]
 pub async fn create_agent_session_handler<
+    Opener: SessionOpener,
+    Bots: BotDirectory,
+    Requests: ExternalSessionRequester,
+    Controls: AgentSessionNotificationRecipient,
+    Auth: MacroAuthorizationService,
+>(
+    state: State<CreateSessionState<Opener, Bots, Requests, Controls, Auth>>,
+    caller: MacroAuthorizationExtractor<Auth, UserBotOrHarness>,
+    headers: axum::http::HeaderMap,
+    request: Json<CreateAgentSessionRequest>,
+) -> Result<(StatusCode, Json<CreateAgentSessionResponse>), CreateSessionApiError> {
+    create_agent_session(state, caller, headers, request)
+        .await
+        .inspect_err(log_create_failure)
+}
+
+/// Logs a failed create on its span. A refusal the caller is meant to get is
+/// INFO and leaves the span's status alone; anything else is an error, as
+/// `#[instrument(err(Debug))]` would record it.
+fn log_create_failure(error: &CreateSessionApiError) {
+    match error {
+        CreateSessionApiError::Domain(domain) if domain.is_expected_refusal() => {
+            tracing::info!(reason = %domain, "the agent session create was refused");
+        }
+        error => tracing::error!(error = ?error),
+    }
+}
+
+/// [`create_agent_session_handler`]'s work, in its span.
+async fn create_agent_session<
     Opener: SessionOpener,
     Bots: BotDirectory,
     Requests: ExternalSessionRequester,

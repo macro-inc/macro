@@ -911,7 +911,7 @@ STL-088	The read receipt label in the message header is emptied once the receipt
 STL-089	not shown as the row says (caret tooltip "Collapse Message Header" / "Expand Message Header"): its rendering is switched off or changed in src/features/email-message/components/email-message-top-bar.tsx
 STL-090	The "Show quoted text" toggle under a reply with a hidden quote and signature is not rendered, in email-message-body.tsx.
 STL-091	The "+N more" label on the collapsed participants list is emptied in email-participants.tsx.
-STL-092	not shown as the row says (toast "Download failed"): its rendering is switched off or changed in src/features/email-message/attachment-action-adapter.ts
+STL-092	A failed attachment download no longer raises its "Unable to download file" notice: the failure branch of createFileDownload.ts returns without it.
 STL-093	not shown as the row says (toast "Attachment unavailable"): its rendering is switched off or changed in src/features/email-message/attachment-action-adapter.ts
 STL-094	A failed .eml download in eml-download-adapter.ts no longer raises its "Failed to download email. Please try again." toast.
 STL-095	The invitation card's RSVP control never marks the saved response as selected, in calendar-invite-card.tsx.
@@ -1136,4 +1136,4 @@ STX-975	The activity row of a program step in CodeExecutionToolCall.tsx shows an
 STX-976	The review composer's disabled accessor in DraftComposer.tsx always returns false, so the fields of a sent review card stay editable.
 STX-977	The open of an email result in actions.ts returns without navigating, so once the save or send finishes the universal input closes and opens neither the draft nor the sent thread.
 STL-523	The shared-event card has no syncing notice at the add control while the first calendar list is still empty, in calendar-invitation.tsx.
-STL-524	The create-event composer shows an empty calendar picker and can submit without a destination while the first calendar list is still empty, in event-form-parts.tsx and event-form-state.ts.
+STL-524	The create-event composer shows an empty calendar picker and can submit without a destination while the first calendar list is still empty, in ComposerSubmit.tsx and create-calendar-composer.ts.

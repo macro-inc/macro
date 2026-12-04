@@ -10,6 +10,25 @@ export const owner = 'heartbeat';
 /** The streams the heartbeat logs to, read back with `clockReport`. */
 export const logs = { heartbeat: 'heartbeat', schedules: 'schedules' } as const;
 
+/**
+ * What the library commits by itself: only the paths it writes. Everything
+ * else in the repository (the agent's notes and shared memory, `AGENT.md`,
+ * its code and skills) is the agent's, committed only by the agent with
+ * git's `commit`.
+ */
+export const libraryPaths = {
+  /** The library's own: jobs, the job digests and wakes, each area's own memory and private records, and the brain migrations it staged or answered. */
+  owned: [
+    '.jobs/',
+    'state/jobs/',
+    'state/memory/',
+    'state/private/',
+    '.migrations/',
+  ],
+  /** Inside those, the agent's own: its notes and shared memory. */
+  agents: ['state/memory/shared/'],
+} as const;
+
 export const settings = {
   /** Where the agent's own repository is pulled from and pushed to, and the only branch that is. */
   remote: 'origin',
@@ -28,6 +47,8 @@ export const settings = {
 
 /** How long things may take, in milliseconds. */
 export const limits = {
+  /** How long a land's check may take to lay its checkout's patches. */
+  patches: 120_000,
   /** A commit waits this long for the git lock, then leaves its change for the next commit. */
   commitLockWait: 60_000,
   landLockWait: 30 * 60_000,
@@ -46,6 +67,7 @@ const conflictFile = 'conflict';
 const mergesFile = 'merges.md';
 const notesFile = 'notes.md';
 const watchesFile = 'watches.json';
+const checksFile = 'checks.json';
 
 /** Every file the heartbeat reads or writes, or names in a prompt. */
 export const paths = ({
@@ -63,6 +85,8 @@ export const paths = ({
   gitLock: join(state.run(owner), gitLockFile),
   /** When the heartbeat first saw each watch (a wait for a file), by schedule name. */
   watches: join(state.run(owner), watchesFile),
+  /** When each stuck check was decided, for its limits: the last two days. */
+  checks: join(state.run(owner), checksFile),
   /** Holds the remote SHA a pull conflicted on, once the owner was told. */
   conflict: join(state.run(owner), conflictFile),
   /** The merge log: one row per merged PR or landing. */

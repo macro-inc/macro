@@ -141,6 +141,78 @@ describe('subscription checkout conflicts', () => {
   });
 });
 
+describe('sign-out', () => {
+  test('sends a plain request, which refreshes nothing while signing out', async () => {
+    const fetch = vi
+      .spyOn(window, 'fetch')
+      .mockResolvedValueOnce(Response.json({}));
+    const result = await authServiceClient.logout();
+    expect(result.isOk()).toBe(true);
+    expect(fetchCheckout).not.toHaveBeenCalled();
+    expect(fetch).toHaveBeenCalledWith(
+      expect.stringMatching(/\/logout$/),
+      expect.objectContaining({ method: 'POST', credentials: 'include' })
+    );
+    fetch.mockRestore();
+  });
+
+  test.each([
+    ['a sign-out', () => authServiceClient.logout()],
+    [
+      'a sign-in as another account',
+      () => authServiceClient.sessionLogin({ session_code: 'other-account' }),
+    ],
+  ])(
+    'keeps no tokens from a refresh that %s overtook',
+    async (_name, overtake) => {
+      const expired = jwt(Math.floor(Date.now() / 1000) - 60);
+      const fresh = jwt(Math.floor(Date.now() / 1000) + 3600);
+      const other = jwt(Math.floor(Date.now() / 1000) + 7200);
+      const refreshAnswer = Promise.withResolvers<Response>();
+      const fetch = vi
+        .spyOn(window, 'fetch')
+        .mockImplementation(async (input) => {
+          const url = String(input);
+          if (url.includes('/oauth/passwordless/'))
+            return Response.json({
+              access_token: expired,
+              refresh_token: 'r1',
+            });
+          if (url.endsWith('/jwt/refresh')) return refreshAnswer.promise;
+          if (url.includes('/session/login/'))
+            return Response.json({ access_token: other, refresh_token: 'b1' });
+          return Response.json({});
+        });
+      await authServiceClient.passwordlessCallback({
+        code: '424242',
+        email: 'member@example.com',
+      });
+
+      const tokenRead = authServiceClient.macroApiToken();
+      await vi.waitFor(() =>
+        expect(fetch).toHaveBeenCalledWith(
+          expect.stringMatching(/\/jwt\/refresh$/),
+          expect.anything()
+        )
+      );
+      await overtake();
+      refreshAnswer.resolve(
+        Response.json({ access_token: fresh, refresh_token: 'r2' })
+      );
+      await tokenRead;
+
+      fetch.mockClear();
+      await authServiceClient.macroApiToken();
+      const [, init] = fetch.mock.calls[0] ?? [];
+      // Signed out: no token; signed in again: that account's, not the refresh's.
+      expect(new Headers(init?.headers).get('Authorization')).not.toBe(
+        `Bearer ${fresh}`
+      );
+      fetch.mockRestore();
+    }
+  );
+});
+
 describe('GitHub reconnect', () => {
   test('starts OAuth without deleting the current link', async () => {
     fetchCheckout.mockResolvedValueOnce(

@@ -146,6 +146,72 @@ pub struct DateRange {
     /// Exclusive UTC upper bound, omitted for an open end.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub end: Option<DateTime<Utc>>,
+    /// The viewer's time zone, set from the request rather than written in a
+    /// filter. A date without a time stored at 00:00 UTC is that calendar
+    /// day, so it matches as the day's midnight in this zone; every other
+    /// value, and every value when this is absent, matches by its instant.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(feature = "schema", schema(ignore), schemars(skip))]
+    pub whole_days_in: Option<WholeDayZone>,
+}
+
+/// Longest IANA zone name accepted; the longest in use is 32 characters.
+const MAX_ZONE_NAME_BYTES: usize = 64;
+
+/// An IANA time zone name, such as `America/Los_Angeles`, that whole days are
+/// read in.
+///
+/// Checked for shape only: this crate also builds into the browser cache,
+/// which carries no tz database. Readers resolve it against theirs.
+#[derive(Debug, Clone, PartialEq, Eq, Hash, Serialize)]
+#[serde(transparent)]
+pub struct WholeDayZone(String);
+
+/// A zone name with characters no IANA name has, or of no or too great length.
+#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
+#[error("not an IANA time zone name")]
+pub struct InvalidWholeDayZone;
+
+impl WholeDayZone {
+    /// Accept a name made only of the characters IANA names use.
+    pub fn new(name: impl Into<String>) -> Result<Self, InvalidWholeDayZone> {
+        let name = name.into();
+        let shaped = !name.is_empty()
+            && name.len() <= MAX_ZONE_NAME_BYTES
+            && name
+                .bytes()
+                .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'/' | b'_' | b'-' | b'+'));
+        if shaped {
+            Ok(Self(name))
+        } else {
+            Err(InvalidWholeDayZone)
+        }
+    }
+
+    /// The zone name.
+    pub fn as_str(&self) -> &str {
+        &self.0
+    }
+}
+
+impl<'de> Deserialize<'de> for WholeDayZone {
+    fn deserialize<D>(deserializer: D) -> Result<Self, D::Error>
+    where
+        D: serde::Deserializer<'de>,
+    {
+        Self::new(String::deserialize(deserializer)?).map_err(serde::de::Error::custom)
+    }
+}
+
+impl PropertiesLiteral {
+    /// Read a date range in `zone`, or by instant without one; other
+    /// literals are unchanged.
+    pub fn with_whole_days_in(mut self, zone: Option<&WholeDayZone>) -> Self {
+        if let PropertyMatchValue::DateRange(range) = &mut self.value {
+            range.whole_days_in = zone.cloned();
+        }
+        self
+    }
 }
 
 /// Describes how to match against a property value in the entity_properties table.
@@ -238,6 +304,7 @@ impl ExpandFrame<PropertiesLiteral> for Vec<PropertyFilter> {
                         value: PropertyMatchValue::DateRange(DateRange {
                             start: None,
                             end: None,
+                            whole_days_in: None,
                         }),
                     });
                     if has_date {

@@ -148,5 +148,14 @@ export function createMobileGridAxis(
         ? state.now.top + state.now.height / 2 - state.scrollTop
         : undefined,
     faded: () => state.scrollTop > state.openingScrollTop + 1,
+    /** An hour label the current time would overlap gives way to it. */
+    coveredByNow: (label: AxisLabel) => {
+      const now = state.now;
+      return (
+        !!now &&
+        label.top < now.top + now.height &&
+        now.top < label.top + label.height
+      );
+    },
   };
 }

@@ -38,6 +38,14 @@ impl<'a> GroupedSortRequest<'a> {
         }
     }
 
+    /// Read whole days in the viewer's `zone`, or by instant without one:
+    /// every DATE filter range, a property sort and date-range groups.
+    pub fn read_whole_days_in(mut self, zone: Option<chrono_tz::Tz>) -> Self {
+        self.cursor = DynamicSort::read_whole_days_in(self.cursor, zone);
+        self.grouping.field = self.grouping.field.with_whole_days_in(zone);
+        self
+    }
+
     /// Continue the deployed timestamp format with the caller's page size.
     pub fn continue_from(
         user_id: MacroUserIdStr<'a>,

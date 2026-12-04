@@ -1,4 +1,5 @@
 pub mod active_notification_ids;
+pub mod agent_session_settings;
 pub mod bulk_action;
 pub mod channel_settings;
 pub mod item_preferences;

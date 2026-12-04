@@ -64,10 +64,19 @@ export type AgentSessionQueueEvent = {
   entries: QueuedActionDto[];
 };
 
-/** A persisted session changed; consumers reload its current metadata. */
+/**
+ * A persisted session changed; consumers reload its current metadata.
+ * `logLive` says the log rows behind the change reach viewers through the
+ * live log subscription (a turn starting or ending), so a session that
+ * follows it need not refetch the log. Absent, the change may have written
+ * rows no live frame carried (recovery after a harness crash), and an open
+ * session refetches it. Mirrors `AgentSessionUpdatedEvent` in
+ * `crates/agent_session/src/outbound/connection_gateway_realtime.rs`.
+ */
 export const AGENT_SESSION_UPDATED_EVENT = 'agent_session_updated';
 export type AgentSessionUpdatedEvent = {
   agentSessionId: string;
+  logLive?: boolean;
   deleted?: boolean;
 };
 

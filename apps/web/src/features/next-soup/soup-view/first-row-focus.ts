@@ -42,6 +42,17 @@ export function createFirstRowFocus(options: {
     regrouped,
     /** Puts the focus back on the first row each time `regroups` regroup it. */
     regroupOn: (regroups: FirstRowRegroups) => {
+      // Once the focus leaves the row it was put on, the person has moved
+      // it: even back to that row, it is theirs, not placed.
+      createEffect(
+        on(
+          options.focusedId,
+          (focused) => {
+            if (focused !== placed) placed = undefined;
+          },
+          { defer: true }
+        )
+      );
       createEffect(
         on(
           regroups.featuredIds,
@@ -60,9 +71,18 @@ export function createFirstRowFocus(options: {
           (settled) => {
             if (!settled || !regroups.enabled()) return;
             const first = regroups.firstId();
-            if (first !== undefined && first !== options.focusedId()) {
-              regrouped();
+            const focused = options.focusedId();
+            if (first === undefined || first === focused) return;
+            // The new search's rows landed. Its first row takes the focus
+            // from the last search's first row, where the search change put it
+            // (Enter or ArrowDown from the field land there too), and from a
+            // row that left the list (which drops the focus), even with the
+            // keyboard in the list: only a row the person arrowed to keeps it.
+            if (focused === undefined || focused === placed) {
+              focusFirst();
+              return;
             }
+            regrouped();
           },
           { defer: true }
         )

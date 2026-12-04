@@ -25,12 +25,16 @@ vi.mock('@macro-inc/observability', () => ({
 
 const nativeStatus = vi.hoisted(() => ({
   listeners: new Set<(status: string) => void>(),
+  unsubscribes: 0,
 }));
 vi.mock('@core/mobile/native-network-status', () => ({
   subscribeNativeNetworkStatus: (listener: (status: string) => void) => {
     nativeStatus.listeners.add(listener);
     listener('online');
-    return () => nativeStatus.listeners.delete(listener);
+    return () => {
+      nativeStatus.unsubscribes += 1;
+      nativeStatus.listeners.delete(listener);
+    };
   },
 }));
 
@@ -98,6 +102,7 @@ import {
   shouldRetryGraphqlSoupWebSocket,
   subscribeToGraphqlNotificationPatches,
   waitToRetryGraphqlSoupWebSocket,
+  wakeGraphqlSoupWebSocketRetries,
 } from './graphql-soup-websocket';
 
 type SearchPage = { results: UnifiedSearchResponseItem[] };
@@ -221,6 +226,29 @@ describe('GraphQL Soup websocket retry policy', () => {
     expect(resolved).toHaveBeenCalledOnce();
     await waiting;
     expect(nativeStatus.listeners.size).toBe(0);
+  });
+
+  it('stops waiting when a login as another account wakes the waits', async () => {
+    vi.useFakeTimers();
+    setVisibility('hidden');
+    setNativeStatus('offline');
+    const resolved = vi.fn();
+    const waiting = (async () => {
+      await waitToRetryGraphqlSoupWebSocket(10);
+      resolved();
+    })();
+    await vi.advanceTimersByTimeAsync(1_000);
+    expect(resolved).not.toHaveBeenCalled();
+
+    const unsubscribes = nativeStatus.unsubscribes;
+    wakeGraphqlSoupWebSocketRetries();
+    await waiting;
+    expect(resolved).toHaveBeenCalledOnce();
+    expect(nativeStatus.listeners.size).toBe(0);
+    expect(nativeStatus.unsubscribes).toBe(unsubscribes + 1);
+    // A finished wait is not woken again: it would stop listening twice.
+    wakeGraphqlSoupWebSocketRetries();
+    expect(nativeStatus.unsubscribes).toBe(unsubscribes + 1);
   });
 
   it('does not treat the current native status as a reconnect opportunity', async () => {

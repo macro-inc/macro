@@ -388,14 +388,11 @@ export function HomeList(props: HomeListProps) {
       }
       return showing.size === 1 ? [...showing.values()][0] : undefined;
     },
-    focusEntityRow: (entityId) => {
-      const row = rows().find(
-        (row) => row.kind === 'entity' && row.entity.id === entityId
-      );
-      if (!row) return;
-      list.focus.set(row.id, { reason: 'programmatic', force: true });
-      listRoot()?.focus({ preventScroll: true });
-    },
+    rowIdOf: (entityId) =>
+      rows().find((row) => row.kind === 'entity' && row.entity.id === entityId)
+        ?.id,
+    list,
+    focusList: () => listRoot()?.focus({ preventScroll: true }),
   });
 
   const createActionNavigationHandler = ():
@@ -427,6 +424,7 @@ export function HomeList(props: HomeListProps) {
       row.kind === 'entity' && row.entity.id === entityId ? [row.id] : []
     );
 
+  const restoreListFocus = () => listRoot()?.focus();
   const actionState = toEntityActionListState({
     controller: list,
     getEntity: (row) => (row.kind === 'entity' ? row.entity : undefined),
@@ -456,6 +454,7 @@ export function HomeList(props: HomeListProps) {
       listRoot()?.focus();
     },
     openEntity: openRow.openEntity,
+    restoreFocus: restoreListFocus,
   });
 
   const listInteractions = useListInteractions({
@@ -463,6 +462,7 @@ export function HomeList(props: HomeListProps) {
     scopeId: panel.splitHotkeyScope,
     scrollHandle: virtualizer,
     enabled: panel.isPanelActive,
+    element: listRoot,
     navigation: {
       onNavigate: (event) => {
         cancelPreviewAfterNavigation();
@@ -519,7 +519,7 @@ export function HomeList(props: HomeListProps) {
     list: actionState,
     selectedEntities,
     focusedEntity,
-    restoreFocus: () => listRoot()?.focus(),
+    restoreFocus: restoreListFocus,
     viewContext: entityActionViewContext,
     splitHandle: panel.handle,
     createActionNavigationHandler,
@@ -905,6 +905,7 @@ export function HomeList(props: HomeListProps) {
           <EntitySelectionToolbar
             selected={selectedEntities()}
             onClear={listInteractions.selection.clear}
+            list={listRoot}
             analyticsSource="home_view_selection_toolbar"
           />
         </Show>

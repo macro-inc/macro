@@ -1,5 +1,5 @@
 import { resolve } from 'node:path';
-import { editedFile, type Guard, type ToolCall } from '../guard.ts';
+import { editedFile, type Guard, scriptTool, type ToolCall } from '../guard.ts';
 
 /**
  * Denies any tool call that would drive the agent's browser over DevTools
@@ -36,8 +36,8 @@ const inScripts: readonly RegExp[] = [
   /\bbrowser\s*\.\s*(attach|withTab|config\s*\.\s*endpoint)\b/,
   // A destructuring of them: `{ attach } = context.browser`, over lines too.
   /\{[^{};]*\b(attach|withTab)\b[^{};]*\}\s*=\s*\w+\s*\.\s*browser\b/,
-  // The CAPTCHA solver's page, which is its own while it holds the browser.
-  /\bcaptcha\s*\.\s*withPage\b/,
+  // The CAPTCHA solver's tabs, which are its own while it holds the browser.
+  /\bcaptcha\s*\.\s*(withTab|currentTab)\b/,
   /\bbrowserEndpoint\b/,
   /@macro-inc\/muppet\/utilities\/browser\b/,
 ];
@@ -50,9 +50,8 @@ const inScripts: readonly RegExp[] = [
  */
 const anywhere: readonly RegExp[] = [/\bMUPPET_BROWSER_CDP_URL\b/];
 
-const scriptTool = /RunCapabilityScript$/;
 /** Tools that run something: where naming the browser's address or variable means reaching it. */
-const runs = /^Bash$|RunCapabilityScript$/;
+const runs = new Set(['bash', scriptTool]);
 
 const escaped = (text: string): string =>
   text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
@@ -89,7 +88,7 @@ const textOf = (value: unknown): string => {
   if (Array.isArray(value)) return value.map(textOf).join('\n');
   if (typeof value !== 'object' || value === null) return '';
   return Object.entries(value)
-    .filter(([key]) => key !== 'old_string')
+    .filter(([key]) => key !== 'oldText')
     .map(([, each]) => textOf(each))
     .join('\n');
 };
@@ -102,8 +101,8 @@ export const drivesBrowserDirectly = (call: ToolCall): string | undefined => {
   const atPort = new RegExp(
     `(127\\.0\\.0\\.1|localhost|\\[::1\\]|0\\.0\\.0\\.0):${port}\\b`
   );
-  const code = scriptTool.test(tool) || ownCapability(call);
-  const running = code || runs.test(tool);
+  const code = tool === scriptTool || ownCapability(call);
+  const running = code || runs.has(tool);
   const writing = editedFile(call) !== undefined;
   if (!running && !writing) return undefined;
   const patterns = [
