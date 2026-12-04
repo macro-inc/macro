@@ -252,6 +252,18 @@ fn a_renewal_is_kept_only_for_the_lease_held_now() {
 }
 
 #[test]
+fn the_second_failed_check_in_a_row_makes_a_proxy_bad() {
+    assert_eq!(
+        judge_check(ProxyStatus::Healthy, 0, false, CheckWeight::Routine),
+        CheckOutcome::Failed { failures: 1 }
+    );
+    assert_eq!(
+        judge_check(ProxyStatus::Healthy, 1, false, CheckWeight::Routine),
+        CheckOutcome::Bad { failures: 2 }
+    );
+}
+
+#[test]
 fn a_proxy_goes_bad_after_its_strikes_or_one_conclusive_failure() {
     assert_eq!(
         judge_check(ProxyStatus::Healthy, 2, true, CheckWeight::Routine),

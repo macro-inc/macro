@@ -113,7 +113,13 @@ export function DecoratorRenderer(props: { editor: LexicalEditor }) {
   onCleanup(cleanup);
 
   const [editable, setEditable] = createSignal(props.editor.isEditable());
-  onCleanup(props.editor.registerEditableListener(setEditable));
+  // Lexical calls a listener's return value as its cleanup, and a setter
+  // returns the value it set.
+  onCleanup(
+    props.editor.registerEditableListener((isEditable) => {
+      setEditable(isEditable);
+    })
+  );
 
   const list = createMemo(() => {
     return Object.values(decoratorItems);

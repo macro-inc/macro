@@ -136,7 +136,7 @@ export function DriveRedesignMobileSidebar(props: { onNavigate?: () => void }) {
       return;
     }
     await inlineEdit.runCommit(async () => {
-      await host.renameEntityInline(
+      return host.renameEntityInline(
         {
           type: 'project',
           id: folder.id,
@@ -150,7 +150,7 @@ export function DriveRedesignMobileSidebar(props: { onNavigate?: () => void }) {
 
   const commitSidebarCreate = async (parentId: string | null, name: string) => {
     await inlineEdit.runCommit(async () => {
-      await host.createFolderInline(name, parentId);
+      return (await host.createFolderInline(name, parentId)) !== undefined;
     });
   };
 
@@ -288,7 +288,10 @@ export function DriveRedesignMobileSidebar(props: { onNavigate?: () => void }) {
                     disabled={inlineEdit.isPending()}
                     onCommit={(name) =>
                       inlineEdit.runCommit(async () => {
-                        await host.createFolderInline(name, null);
+                        return (
+                          (await host.createFolderInline(name, null)) !==
+                          undefined
+                        );
                       })
                     }
                     onCancel={inlineEdit.cancelCreateFolder}
