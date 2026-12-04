@@ -16,8 +16,9 @@ assignment with automatic commits and stores off.
 
 - Grouped consumers mark records handled (`mark_handled`); the client commits
   marks every second, on revocation and on drop. Never commit per record (it
-  queued requests behind a backlog until a consumer ran out of memory). Read
-  [README](README.md#marks) (drop, order, `take_revoked`) before writing one.
+  queued requests behind a backlog until a consumer ran out of memory). One
+  that finishes out of order marks a partition's next offset (`mark_position`).
+  Read [README](README.md#marks) (drop, order, `take_revoked`) before writing one.
 - Statistics observers must keep MSK IAM token refresh working, never block,
   and never log raw statistics. Callbacks run while polling, so health
   reporters must detect stale samples instead of repeating an old zero lag.
