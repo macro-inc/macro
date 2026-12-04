@@ -386,7 +386,11 @@ export function createPasswordSource(
             favorite: draft.favorite,
             // Sharing is set once at creation; later changes go through Share.
             ...(id ? {} : { private: draft.private }),
-            values: draft.values,
+            // The server refuses an expiry on anything but a card.
+            values:
+              draft.kind === 'card'
+                ? draft.values
+                : { ...draft.values, cardExpiry: null },
             expectedVersion: version ?? null,
             operationId,
           } satisfies PasswordWriteItem

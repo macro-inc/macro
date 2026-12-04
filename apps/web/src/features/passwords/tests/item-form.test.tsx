@@ -24,7 +24,7 @@ function mountForm(initial: PasswordDraft, isNew = true) {
   return draft;
 }
 
-it('types non-secret template fields in the clear and masks secret and added fields', () => {
+it("masks a card's security code and added fields", () => {
   mountForm({
     name: 'Card',
     kind: 'card',
@@ -36,15 +36,9 @@ it('types non-secret template fields in the clear and masks secret and added fie
       username: '',
       password: '',
       notes: '',
-      fields: [
-        { label: t('passwords.field_expires'), value: '' },
-        { label: t('passwords.field_securityCode'), value: '' },
-      ],
+      fields: [{ label: t('passwords.field_securityCode'), value: '' }],
     },
   });
-  const expires = screen.getByLabelText('Expires', { selector: 'input' });
-  fireEvent.input(expires, { target: { value: '12/30' } });
-  expect(expires?.getAttribute('type')).toBe('text');
   expect(
     screen
       .getByLabelText('Security code', { selector: 'input' })

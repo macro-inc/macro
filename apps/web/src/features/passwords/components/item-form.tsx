@@ -13,6 +13,7 @@ import {
   type PasswordDraft,
   type PasswordFolder,
 } from '../core/types';
+import { CardExpiryField } from './card-expiry-field';
 import { GeneratorMenu } from './generator-menu';
 
 function inputType(slot: PasswordSlot) {
@@ -112,54 +113,72 @@ export function ItemForm(props: {
       </Field>
       <For each={layout().slots}>
         {(entry) => (
-          <Field
-            label={t(`passwords.slot_${entry.label}`)}
-            for={id(entry.slot)}
-            error={
-              entry.slot === 'url' && props.validation === 'url'
-                ? t('passwords.invalidUrl')
-                : undefined
-            }
-          >
-            <Show
-              when={entry.slot !== 'notes'}
-              fallback={
-                <textarea
-                  id={id(entry.slot)}
-                  rows={entry.label === 'note' ? 8 : 3}
-                  class="min-h-20 w-full resize-y rounded-xl border border-edge-muted bg-transparent px-3 py-2 text-sm text-ink outline-none focus:border-accent"
-                  value={props.draft.values.notes}
-                  onInput={(event) =>
-                    setSlot('notes', event.currentTarget.value)
-                  }
-                />
+          <>
+            <Field
+              label={t(`passwords.slot_${entry.label}`)}
+              for={id(entry.slot)}
+              error={
+                entry.slot === 'url' && props.validation === 'url'
+                  ? t('passwords.invalidUrl')
+                  : undefined
               }
             >
-              <div class="flex items-center gap-1">
-                <Input
-                  id={id(entry.slot)}
-                  class="min-w-0 flex-1"
-                  type={inputType(entry.slot)}
-                  autocomplete={
-                    entry.slot === 'password' ? 'new-password' : 'off'
-                  }
-                  spellcheck={false}
-                  aria-invalid={
-                    entry.slot === 'url' && props.validation === 'url'
-                  }
-                  value={slotValue(entry.slot)}
-                  onInput={(event) =>
-                    setSlot(entry.slot, event.currentTarget.value)
+              <Show
+                when={entry.slot !== 'notes'}
+                fallback={
+                  <textarea
+                    id={id(entry.slot)}
+                    rows={entry.label === 'note' ? 8 : 3}
+                    class="min-h-20 w-full resize-y rounded-xl border border-edge-muted bg-transparent px-3 py-2 text-sm text-ink outline-none focus:border-accent"
+                    value={props.draft.values.notes}
+                    onInput={(event) =>
+                      setSlot('notes', event.currentTarget.value)
+                    }
+                  />
+                }
+              >
+                <div class="flex items-center gap-1">
+                  <Input
+                    id={id(entry.slot)}
+                    class="min-w-0 flex-1"
+                    type={inputType(entry.slot)}
+                    autocomplete={
+                      entry.slot === 'password' ? 'new-password' : 'off'
+                    }
+                    spellcheck={false}
+                    aria-invalid={
+                      entry.slot === 'url' && props.validation === 'url'
+                    }
+                    value={slotValue(entry.slot)}
+                    onInput={(event) =>
+                      setSlot(entry.slot, event.currentTarget.value)
+                    }
+                  />
+                  <Show when={entry.slot === 'password' && layout().generator}>
+                    <GeneratorMenu
+                      onUse={(password) => setSlot('password', password)}
+                    />
+                  </Show>
+                </div>
+              </Show>
+            </Field>
+            <Show
+              when={props.draft.kind === 'card' && entry.slot === 'password'}
+            >
+              <Field label={t('passwords.field_expires')} for={id('expires')}>
+                <CardExpiryField
+                  id={id('expires')}
+                  value={props.draft.values.cardExpiry ?? null}
+                  onChange={(cardExpiry) =>
+                    props.onChange({
+                      ...props.draft,
+                      values: { ...props.draft.values, cardExpiry },
+                    })
                   }
                 />
-                <Show when={entry.slot === 'password' && layout().generator}>
-                  <GeneratorMenu
-                    onUse={(password) => setSlot('password', password)}
-                  />
-                </Show>
-              </div>
+              </Field>
             </Show>
-          </Field>
+          </>
         )}
       </For>
       {/* Index, not For: each keystroke replaces the field object, and a

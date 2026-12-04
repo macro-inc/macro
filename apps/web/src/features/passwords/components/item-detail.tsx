@@ -12,7 +12,11 @@ import { Button, ConfirmDialog, Dropdown, Input } from '@ui';
 import { createSignal, For, type JSX, Show } from 'solid-js';
 import { match, P } from 'ts-pattern';
 import type { PasswordFailure } from '../context/passwords-context';
-import { KIND_LAYOUTS, type PasswordSlotLabel } from '../core/kinds';
+import {
+  formatCardExpiry,
+  KIND_LAYOUTS,
+  type PasswordSlotLabel,
+} from '../core/kinds';
 import type {
   PasswordActivity,
   PasswordCredentialUse,
@@ -421,6 +425,13 @@ export function ItemDetailBody(props: {
           </>
         )}
       </For>
+      <Show when={props.item.kind === 'card' && props.state.values?.cardExpiry}>
+        {(expiry) => (
+          <FieldRow label={t('passwords.field_expires')}>
+            {formatCardExpiry(expiry())}
+          </FieldRow>
+        )}
+      </Show>
       <For each={props.state.values?.fields ?? []}>
         {(field, index) => (
           <FieldRow

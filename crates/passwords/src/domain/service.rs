@@ -669,8 +669,11 @@ impl PasswordService {
         self.repository
             .save(&record, Some(record.metadata.version))
             .await?;
-        let values = self.provider.read(team, item, version).await?;
+        let mut values = self.provider.read(team, item, version).await?;
         self.recheck_disclosure(actor, team, item, None).await?;
+        if matches!(record.metadata.kind, ItemKind::Card) {
+            CardExpiry::adopt_legacy(&mut values);
+        }
 
         // A card saved before brands were recorded (or by a binary that
         // doesn't record them) gets its brand the first time its current

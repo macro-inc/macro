@@ -42,10 +42,13 @@ history entry, so going back restores them.
 New opens a menu to pick the kind first: Login, Card, Secure note, Identity,
 API credential, or Verification code. Each kind's form and detail label
 the shared username, password, website and notes values for that kind (Card:
-Cardholder and Card number; API credential: Endpoint, Key and Secret; Identity
-and Card start with labeled custom fields such as Expires or Email; those
-template fields type in the clear, while secret ones such as Security code and
-fields you add stay masked). A new item
+Cardholder and Card number, an Expires month and year picker, and a masked
+Security code field; API credential: Endpoint, Key and Secret; Identity starts
+with labeled custom fields such as Email that type in the clear, while fields
+you add stay masked). A card saved with a free-text Expires field shows it as
+the picked expiry once revealed (text that doesn't read as a month and year
+stays a masked custom field), and the list shows a card's network mark
+(Visa, Mastercard, ...) in place of its initial. A new item
 appears as a Draft row at the top of the list. New items belong to the team
 and are shared with it by default; the form's Shared with team / Private
 control leaves out the team grant (team admins and people it is shared with

@@ -362,7 +362,6 @@ test.describe('desktop keyboard', () => {
 
     await startNew(page, viewport, 'Card');
     await typeInto(page.getByLabel('Name', { exact: true }), 'Team card');
-    await typeInto(byLabel('Expires'), '12/2028');
     await typeInto(byLabel('Security code'), '4321');
     await expect(page.getByText('Unsaved items')).toHaveCount(0);
 
@@ -370,23 +369,19 @@ test.describe('desktop keyboard', () => {
     await typeInto(page.getByLabel('Field label').last(), 'Recovery email');
     await typeInto(byLabel('Recovery email'), 'backup@example.test');
 
-    const expiresLabel = page.getByLabel('Field label').first();
-    await expiresLabel.click();
+    const codeLabel = page.getByLabel('Field label').first();
+    await codeLabel.click();
     await page.keyboard.press('ControlOrMeta+a');
-    await expiresLabel.pressSequentially('Valid thru');
-    await expect(expiresLabel).toHaveValue('Valid thru');
-    await expect(expiresLabel).toBeFocused();
-    await expect(byLabel('Valid thru')).toHaveValue('12/2028');
-    await expect(byLabel('Valid thru')).toHaveAttribute('type', 'password');
+    await codeLabel.pressSequentially('CVV');
+    await expect(codeLabel).toHaveValue('CVV');
+    await expect(codeLabel).toBeFocused();
+    await expect(byLabel('CVV')).toHaveValue('4321');
+    await expect(byLabel('CVV')).toHaveAttribute('type', 'password');
 
     await page.getByRole('button', { name: 'Remove field' }).first().click();
-    await expect(page.getByLabel('Field label')).toHaveCount(2);
-    await expect(page.getByLabel('Field label').first()).toHaveValue(
-      'Security code'
-    );
-    await expect(byLabel('Security code')).toHaveValue('4321');
+    await expect(page.getByLabel('Field label')).toHaveCount(1);
     await expect(byLabel('Recovery email')).toHaveValue('backup@example.test');
-    await expect(byLabel('Valid thru')).toHaveCount(0);
+    await expect(byLabel('CVV')).toHaveCount(0);
     await press(page, viewport, 'Discard');
 
     await startNew(page, viewport, 'Identity');
@@ -553,6 +548,56 @@ for (const viewport of [VIEWPORTS[0], VIEWPORTS[1]])
       path: test.info().outputPath(`card-brands-${viewport.name}.png`),
     });
     expect(errors).toEqual([]);
+  });
+
+for (const viewport of [VIEWPORTS[0], VIEWPORTS[1]])
+  test.describe(`${viewport.name} card expiry`, () => {
+    test.use({
+      hasTouch: viewport.name !== 'desktop',
+      isMobile: viewport.name !== 'desktop',
+    });
+    test(`${viewport.name}: a card's expiry is a picked month and year`, async ({
+      page,
+    }) => {
+      await page.setViewportSize(viewport);
+      test.setTimeout(360_000);
+      const errors: string[] = [];
+      page.on('pageerror', (error) => errors.push(error.message));
+      await page.goto('/src/features/passwords/browser-test/vault.html', {
+        timeout: 240_000,
+      });
+
+      await startNew(page, viewport, 'Card');
+      await page.getByLabel('Name', { exact: true }).fill('Expiring card');
+      await page
+        .getByLabel('Card number', { exact: true })
+        .fill('4242424242424242');
+      for (const [picker, option] of [
+        ['Expiry month', '12'],
+        ['Expiry year', '2028'],
+      ] as const) {
+        const trigger = page
+          .getByRole('button', { name: new RegExp(`^${picker}`) })
+          .filter({ visible: true });
+        await trigger.click();
+        await page.getByRole('option', { name: option, exact: true }).click();
+        await expect(trigger).toContainText(option);
+      }
+      await page.screenshot({
+        path: test.info().outputPath(`card-expiry-form-${viewport.name}.png`),
+      });
+      await press(page, viewport, 'Save');
+      await expect(
+        page.getByRole('heading', { name: 'Expiring card' })
+      ).toBeVisible();
+
+      await press(page, viewport, 'Reveal Card number');
+      await expect(page.getByText('12/28', { exact: true })).toBeVisible();
+      await page.screenshot({
+        path: test.info().outputPath(`card-expiry-${viewport.name}.png`),
+      });
+      expect(errors).toEqual([]);
+    });
   });
 
 test('retained agent access remains removable after approval is removed', async ({

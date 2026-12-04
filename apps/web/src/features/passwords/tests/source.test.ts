@@ -418,6 +418,62 @@ it('chooses team or private sharing only when an item is created', async () => {
   expect('private' in updated).toBe(false);
 });
 
+it('sends a card expiry for a card and never for another kind', async () => {
+  mocks.fetch.mockImplementation(
+    async () =>
+      new Response(
+        JSON.stringify({
+          id: 'item',
+          teamId: 'team',
+          name: 'Card',
+          kind: 'card',
+          url: null,
+          folderId: null,
+          favorite: false,
+          version: 2,
+          hasTotp: false,
+          shared: false,
+          shareCount: 0,
+          sharedWithTeam: true,
+          canManage: true,
+          canEdit: true,
+          createdAt: '2026-01-01T00:00:00Z',
+          updatedAt: '2026-01-01T00:00:00Z',
+          lastUsedAt: null,
+        }),
+        { status: 200, headers: { 'Content-Type': 'application/json' } }
+      )
+  );
+  const values = {
+    username: '',
+    password: '4242424242424242',
+    notes: '',
+    fields: [],
+    cardExpiry: { year: 2030, month: 12 },
+  };
+  const source = createPasswordSource('team', CURRENT);
+  for (const kind of ['card', 'login'] as const)
+    await source.save(
+      'item',
+      1,
+      {
+        name: 'Card',
+        kind,
+        url: '',
+        folderId: null,
+        favorite: false,
+        private: false,
+        values,
+      },
+      '019a0000-0000-7000-8000-000000000032'
+    );
+  const [card, login] = mocks.fetch.mock.calls.map(
+    ([, init]) => JSON.parse(init.body).values.cardExpiry
+  );
+  expect(card).toEqual({ year: 2030, month: 12 });
+  expect(login).toBeNull();
+});
+
 function codeResponse(code: string) {
   return new Response(JSON.stringify({ code, period: 30 }), {
     status: 200,

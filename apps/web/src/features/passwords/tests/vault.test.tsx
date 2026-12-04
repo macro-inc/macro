@@ -132,7 +132,7 @@ it('keeps every draft while selecting away and starting other kinds, and discard
   const card = vault.createItem('card', null);
   expect(
     vault.draft(card)?.draft.values.fields.map((field) => field.label)
-  ).toEqual(['Expires', 'Security code']);
+  ).toEqual(['Security code']);
   vault.select(saved.value);
   vault.selectDraft(login);
 

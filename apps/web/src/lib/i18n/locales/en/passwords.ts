@@ -73,6 +73,8 @@ export default {
   slot_apiSecret: 'Secret',
   slot_account: 'Account',
   field_expires: 'Expires',
+  cardExpiryMonth: 'Expiry month',
+  cardExpiryYear: 'Expiry year',
   field_securityCode: 'Security code',
   field_email: 'Email',
   field_phone: 'Phone',

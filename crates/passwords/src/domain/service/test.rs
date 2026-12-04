@@ -1249,3 +1249,75 @@ async fn a_kind_change_hides_a_brand_and_changing_back_shows_it() {
         assert_eq!(patched.card_brand, expected);
     }
 }
+
+#[tokio::test]
+async fn revealing_a_card_reads_its_legacy_expiry_field_as_the_expiry() {
+    let repository = Arc::new(FakeRepository::new());
+    let provider = Arc::new(FakeProvider::new());
+    let service = PasswordService {
+        setup: Arc::new(crate::domain::service::test::fakes::NoSetup),
+        repository: repository.clone(),
+        provider: provider.clone(),
+        availability: Arc::new(FakeAvailability),
+    };
+    let owner = Actor {
+        user_id: MacroUserIdStr::parse_from_str("macro|owner@example.test")
+            .expect("valid fixture")
+            .into_owned(),
+    };
+    let team = TeamId(Uuid::from_u128(1));
+    repository
+        .memberships
+        .lock()
+        .expect("fixture lock")
+        .insert(owner.user_id.to_string(), vec![team]);
+    let mut items = vec![];
+    for kind in [ItemKind::Card, ItemKind::Identity] {
+        let created = service
+            .create(
+                &owner,
+                team,
+                WriteItem {
+                    private: true,
+                    operation_id: Uuid::now_v7(),
+                    name: "Saved before typed expiries".into(),
+                    kind,
+                    url: None,
+                    folder_id: None,
+                    favorite: false,
+                    expected_version: None,
+                    values: SecretValues {
+                        username: SecretString(String::new()),
+                        password: SecretString(String::new()),
+                        notes: SecretString(String::new()),
+                        fields: vec![SecretField {
+                            label: "Expires".into(),
+                            value: SecretString("12/30".into()),
+                        }],
+                        card_expiry: None,
+                    },
+                },
+            )
+            .await
+            .expect("create");
+        items.push(created.id);
+    }
+
+    let card = service
+        .reveal(&owner, team, items[0], None, false)
+        .await
+        .expect("reveal card");
+    assert!(card.values.fields.is_empty());
+    assert_eq!(
+        serde_json::to_value(&card.values).expect("json")["cardExpiry"],
+        serde_json::json!({"year": 2030, "month": 12})
+    );
+
+    // Another kind's "Expires" (a passport's, say) stays its own field.
+    let identity = service
+        .reveal(&owner, team, items[1], None, false)
+        .await
+        .expect("reveal identity");
+    assert_eq!(identity.values.fields.len(), 1);
+    assert!(identity.values.card_expiry.is_none());
+}
