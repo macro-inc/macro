@@ -133,11 +133,44 @@ fn flags_pick_the_fleet() {
 }
 
 #[test]
-fn loaded_image_marker_roundtrips() {
-    let loaded = LoadedImage {
-        store_path: "/nix/store/abc-macro-box-docker.tar.gz".into(),
-        image_id: "sha256:123".into(),
-    };
-    assert_eq!(LoadedImage::parse(&loaded.render()), Some(loaded));
-    assert_eq!(LoadedImage::parse(""), None);
+fn build_tags_name_the_store_hash() {
+    assert_eq!(
+        build_tag("macro-box", "/nix/store/abc123-stream-macro-box").unwrap(),
+        "macro-box:nix-abc123"
+    );
+    assert!(build_tag("macro-box", "/tmp/result").is_err());
+}
+
+#[test]
+fn only_other_builds_of_the_repository_are_older() {
+    let current = "macro-box:nix-abc";
+    assert!(is_older_build_tag(
+        "macro-box",
+        current,
+        "macro-box:nix-def"
+    ));
+    assert!(!is_older_build_tag("macro-box", current, current));
+    assert!(!is_older_build_tag(
+        "macro-box",
+        current,
+        "macro-box:latest"
+    ));
+    assert!(!is_older_build_tag(
+        "macro-box",
+        current,
+        "macro-box-agent:nix-def"
+    ));
+}
+
+#[test]
+fn built_store_paths_keep_installable_order() {
+    let stdout = "/nix/store/abc-macro-box.tar.gz\n/nix/store/def-macro-box-agent.tar.gz\n";
+    assert_eq!(
+        built_store_paths(stdout, 2).unwrap(),
+        vec![
+            "/nix/store/abc-macro-box.tar.gz".to_owned(),
+            "/nix/store/def-macro-box-agent.tar.gz".to_owned(),
+        ]
+    );
+    assert!(built_store_paths("/nix/store/abc-macro-box.tar.gz\n", 2).is_err());
 }

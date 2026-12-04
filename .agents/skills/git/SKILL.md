@@ -30,8 +30,11 @@ that came from logs, traces, or production data. `python3 tooling/pii/scan.py
 `<user>/<topic>` in kebab-case, for example `wolf/agent-rules`. One concern per
 branch. For dependent work, stack branches and open one PR per layer, each based on
 the branch below it.
+Keep non-native stacks current from bottom to tip with parent merges, preserving each parent base and stacked-on body. For native stacks, use `gh stack link`, verify linear history between branches before merging, and obtain approval before a cascading rebase or force-push; `gh stack rebase`, `sync`, and `push` rewrite history.
 
 Use the user's established branch prefix, not the OS username.
+
+Before pushing a stack, verify each branch with `git merge-tree --write-tree origin/main <branch>`, not only against its parent; regenerate conflicted SDK clients from merged specifications.
 
 ## Commits and PR titles
 
@@ -62,8 +65,9 @@ test fixtures. Describe the code change and nothing else.
   products. Name a third-party product only when the code integrates with it
   (`Slack integration`), never as the source of a request or report.
 - Never cite support channels, tickets, chat channels or threads, calls,
-  meetings, emails, or links into support tools or Macro workspace items
-  (task and agent-session links are fine). Don't say who asked or where it was reported.
+  meetings, emails, or links into support tools or Macro, of any kind (tasks
+  and agent sessions included: name a task by its reference, e.g. MACRO-7029,
+  or in plain words). Don't say who asked or where it was reported.
 - Never mention places tied to a person or customer (cities, offices, regions).
 - When the reason matters, say it in general terms: "Users with long read
   histories saw channels load slowly", not "<customer> reported in
@@ -107,15 +111,22 @@ GitHub Actions workflows are generated from Rust: edit
 
 Run the [`review`](../review/SKILL.md) skill on every PR pass, before the first
 push and again after changes that add or alter what it covers. It picks the
-reviews that apply to the diff; at least one always does. A diff that touches
-SQL, a query builder, a SQL function, or a migration always gets the database
+reviews that apply to the diff; at least one always does, and a diff can
+need several. A diff that touches SQL that runs in a service (its queries,
+query builders or SQL functions) or a migration always gets the database
 reviews (`query-review`, `migration-review`), and so does one that calls an
-existing query more often or over a wider scope. Fix every `block` finding
-before pushing; fix or justify the rest in the PR body.
+existing service query more often or over a wider scope. A diff that changes
+a query against the on-device cache engine (cache-turso SQL or the code that
+builds it, a web live query or keyed read, or a caller that widens one) gets
+[`cache-query-review`](../cache-query-review/SKILL.md); widening a
+cache-first read can also widen the service query for the rows the cache
+lacks, which needs both. Fix every `block` finding before pushing; fix or
+justify the rest in the PR body.
 
 `query-review` checks the plan that the
 [`query-writing`](../query-writing/SKILL.md) skill had you record for each
-query before committing it. A changed query without one is not ready to push.
+service query before committing it. A changed service query without one is
+not ready to push.
 
 Run the `audit` skill before handing off; it covers tests and area checks.
 
@@ -128,7 +139,8 @@ order, and drop any that would be empty:
 ## Why
 
 The problem or goal, with the evidence: the bug and how it shows up, numbers
-measured. Link GitHub issues or Macro tasks. Follow the Privacy section above.
+measured. Link GitHub issues; name Macro tasks by reference (MACRO-7029), never
+by URL. Follow the Privacy section above.
 
 ## How it works
 
@@ -149,6 +161,11 @@ migration statement, with the rows it touches at production size, the index
 or lock it relies on, and the measured plan from `query-writing`. Justify any
 finding left open.
 
+## Cache query review
+
+Whenever the change touches a query against the on-device cache: the
+`cache-query-review` skill's table, each query at N and 2N.
+
 ## Follow-ups
 
 - Work deliberately left out, with the reason.
@@ -168,6 +185,11 @@ ready. The `CI gate` passes only after a run requested with the `run-ci` label;
 the [`run-ci` skill](../run-ci/SKILL.md) says when to request one. A PR whose
 `CI gate` is failing, still running, or not run on the latest commit is not done:
 wait on it and fix failures before handing off.
+
+## Fix PRs
+
+A PR titled `fix(...)` adds its postmortem under `postmortems/` in the same
+PR; see the [`postmortem`](../postmortem/SKILL.md) skill.
 
 ## Updating a PR
 

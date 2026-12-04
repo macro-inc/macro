@@ -18,7 +18,8 @@ tools — hexagonal, heavily feature-gated.
 - `src/domain/scheduled_delivery.rs` (feature `ports`): the composed
   `ScheduledDeliveryService` delegates each delivery to the fenced workflow.
   Its `state`, `identity` and `deletion` modules (feature `mailbox`) own claim,
-  reconciliation and retained-deletion decisions; `outbound/scheduled_delivery_pg.rs`
+  reconciliation and retained-deletion decisions, and `parent` decides when a
+  reply waits for the message it answers; `outbound/scheduled_delivery_pg.rs`
   implements the transaction capabilities.
 - `src/domain/mailbox/calendar_disconnect.rs`, `mailbox/contacts/list.rs`, and
   `scheduled/drafts.rs` (feature `mailbox`): separate use cases for calendar
@@ -133,6 +134,21 @@ tools — hexagonal, heavily feature-gated.
 
 ## Gotchas
 
+- Sender filter upsert and delete commit their rule and recomputed
+  `email_threads.is_signal` together. The service publishes changed thread IDs
+  after commit in batches of 50, up to 250 IDs per write. Both replies report
+  overflow. Request `include_push_status=true` on DELETE for the JSON reply.
+  The sender filter update touches only `is_signal`, so an updated-time
+  watermark cannot replay omitted changes.
+- Gmail and Outlook decide new-email notifications separately: Gmail in
+  `inbox_sync/upsert_message/notifications.rs` (`filter_notifiable_message`),
+  Outlook in `mailbox/projection.rs` (`should_notify`). Both ask
+  `mailbox/new_mail.rs` (`notifies_as_new_mail`) whether a stored message is
+  new mail: still unread when they decide, and dated no more than 7 days
+  before Macro stored it. Read mail was read in another app first; older
+  mail was imported or moved into the mailbox, or reached the live path
+  during a first sync or an import round. Neither notifies. Change the rule
+  in `new_mail.rs`, never in one caller.
 - Personal data stays off spans and logs (`.agents/rules/observability.md`);
   here that also means a `MacroUserIdStr` parse error, which quotes the
   address. `draft_save_and_delete_spans_record_no_personal_data` reads the
@@ -159,7 +175,37 @@ tools — hexagonal, heavily feature-gated.
   `has_thread_literals` mirror, so a page's LIMIT never counts threads the
   lateral drops. Match the bare `subject` column so the planner keeps its
   statistics. `Attachment(kind)` reads the denormalized thread flags
-  `email_db_client` maintains.
+  `email_db_client` maintains, from partial indexes in page order: All Mail the
+  `idx_email_threads_*_attachment_view` ones and Inbox, which sorts by its own
+  timestamp, the `idx_email_threads_*_attachment_inbox_view` ones.
+- `Label(id)` matches a thread with a message carrying the label, by
+  `email_effective_message_labels`' rules, in an inbox the viewer owns or
+  manages; another inbox's label never matches, so a shared thread can't be
+  probed by id. Don't put a label predicate on the view: its pending side
+  computes a label per row, so it scans every pending change. Read provider
+  rows by label and pending changes by attribute (`MESSAGE_CARRIES_LABEL`,
+  `build_label_superset`), and the viewer's inboxes as `= ANY(ARRAY(...))`,
+  never an `IN` subquery, which the planner hashes the inbox's messages for.
+  An owned page of All Mail, Inbox, Sent, Drafts, Starred, Important or Other
+  (`walks_threads`) whose filter has one top-level OR-tree of labels and no
+  message term is read by `OwnedRead` too: the label rows are the superset
+  (`build_label_superset`). On the views other than All Mail the view's thread
+  restriction (`build_view_thread_filter`) leads the terms every stream
+  applies, so the inbox windows, the label rows and the window end keep it.
+  Spam, Trash and user-label views sort by their folder's date and stay on
+  the general builder. The label tree stays out of the inbox
+  windows' terms and is tested on each walked thread before the preview pick
+  (`walked_match`): inside the window it would stretch the window to that
+  many labeled threads, and after the pick it would pay a pick for every
+  walked thread. A label read probes the superset up to 20,000 rows and walks
+  at most 10,000 threads a request (`OwnedReadTuning::for_labels`); a page the
+  walk leaves short returns `continue_below`, which the service turns into
+  the page's cursor and Soup passes on when email is the page's only source.
+  A big label whose mail is all old therefore fills over several requests,
+  each about a second; the web reads on past those empty pages
+  (`advanceEmptyPages` in the email view). A thread-per-label table would
+  page any label in one read, but needs a migration and a backfill; it was
+  left out until the slow fill bothers people.
 - An owned All Mail page filtered to one positive OR-tree of addresses (Sales
   Email and a CRM record's emails under Me, a sender or recipient search, Soup
   hydration by id with an address template) is read in page order by `OwnedRead`
@@ -299,12 +345,28 @@ tools — hexagonal, heavily feature-gated.
   backfilled to the backfill, so no thread is classified twice at once. An inbox
   whose threads can't be read counts in `inboxes_failed` and the sweep goes on
   to the next, so one slow inbox can't stop the sweep for all. `stale_threads` reads one
-  inbox through its latest-inbound and latest-outbound indexes; keep its
-  `OFFSET 0` fence, or the per-thread calendar and contact checks run on every
-  thread in the window. It reads the owner's recent contacts once, from their
-  sent mail, and checks each thread's senders against that set: through
-  `email_message_recipients.contact_id` a list address, both the sender and a
-  recipient of all its mail, costs every thread the list's whole history.
+  inbox through its latest-inbound and latest-outbound indexes into a
+  materialized `stale` CTE; keep it materialized, or the per-thread calendar
+  and contact checks run on every thread in the window. The received mail of
+  those threads is read once (`inbound`) for both the calendar test and the
+  senders. Whether a sender is a
+  recent contact is decided once per distinct sender, never per thread: one
+  named on at most `ADDRESSED_PROBE_LIMIT` messages through those messages,
+  stopping at the first the owner sent lately; one named on more, a list
+  address being a recipient of all its mail, against the owner's recent
+  recipients, read only then, through `idx_email_messages_link_id_sent_date`
+  (link and date, sent and not a draft; keep the predicate the index's).
+  Reading the owner's sent mail on every page
+  costs thousands of cold pages in production, and probing a list per thread
+  costs its whole history. Unclassified threads stay in the window, so the
+  sweep reads each inbox in full only once a day (`FULL_READ_EVERY`, and in its
+  first sweep after a start, spread over the day by link id) and in between
+  passes `mail_since`, which reads only threads with mail in the last
+  `REREAD_MAIL` and signal threads. What a full read alone finds (a sender
+  newly a recent contact, a thread back in the inbox without new mail, mail
+  synced over a day late) waits for the next one. A full read that fails or
+  stops short records nothing, so the next sweep reads in full again, and only
+  a complete full read forgets the inbox's settled threads.
 - A Focus thread's days (`due_on` and the day of the meeting it is about) are read
   in one call when new mail is classified, only for a thread
   with `is_focus` or `awaiting_reply`, never for a thread the backfill's second pass
@@ -340,6 +402,10 @@ tools — hexagonal, heavily feature-gated.
   Synced Macro drafts in junk/trash must not advance All Mail timestamps.
   Filtered and unfiltered All Mail share the dynamic builder and its per-inbox
   ordered, limited scans; do not add a separate whole-mailbox sort.
+- A preview read with a CRM scope tag (`crm_scope`) matches only the scope's
+  records: `get_email_thread_previews_impl` ANDs the scope's any-direction tree
+  into the query (`item_filters::ast::email::require_crm_scope`) whatever tree
+  came with the tag. Keep that step ahead of every use of the tag.
 - A CRM record's Team view (team-scoped All Mail with one OR-tree of addresses)
   reads through `TeamRead` (`dynamic/query/team_scope.rs`): threads stream in
   page order from the record's address superset or from each contributing
@@ -352,9 +418,20 @@ tools — hexagonal, heavily feature-gated.
   set-based, and the contributing inboxes in `dynamic/resolve.rs` restate its
   mailbox conditions (`allowed_restates_the_privacy_function` and
   `contributing_inboxes_restate_the_privacy_function` compare them); change
-  them together. Selected mode also resolves the active policy's live targets
-  once per page, retaining bounded IDs for per-thread indexed probes. Its
-  positive-target probe runs before the record probe and
+  them together. `dynamic/query/hidden_veto.rs` restates the reader's part
+  of direct thread access (`crm_fut` in `entity_access`'s
+  `thread_access.rs`) for the optimized and the general Team read alike:
+  outside the reader's own inboxes, a participant of any message, drafts
+  included, who is a contact of a sync-off company, or a hidden contact or
+  one of a hidden company for a plain member, leaves the thread out; change
+  it with `crm_fut` (`test/crm_team_read/hidden.rs`). It resolves the vetoed
+  addresses once per page and tests each thread's participants against them by
+  hashed membership; per-thread CRM lookups cost several times the page, and
+  joining the addresses to every read inbox's contacts grows with hidden
+  contacts times inboxes. Selected mode also resolves the
+  active policy's live targets once per page, retaining bounded IDs for
+  per-thread indexed probes. Its positive-target probe runs before the
+  record probe and
   resolves live company domains once against each selected mailbox's
   contacts. All-mail-only reads skip selected-rule discovery.
   Keep selected-policy contact resolution within the requested mailboxes;
@@ -412,9 +489,25 @@ tools — hexagonal, heavily feature-gated.
   when it belongs to an inbox in the reader’s Drafts scope. Apply the same
   rule to full and parsed thread reads.
 
+- Labels people make are theirs: a thread opened through a share, a folder, a
+  channel or a CRM Team view shows its reader the made labels of an inbox
+  they own or manage, and none from anyone else's inbox. Every label read
+  (`labels_by_thread_ids`, `labels_by_message_ids`) takes the reader and
+  returns made labels only from the inboxes that person owns or manages, and
+  system labels, which are message state, to everyone; a bot, a signed-out
+  reader and an internal receipt get system labels alone. Give a new read of
+  labels the same condition; `test/label_readers.rs` runs every receipt and row
+  read over two shared threads.
+
 - Reconcile deferred message deletion before claiming scheduled work; unresolved sends retain their message, attachments, and delivery job.
-- `domain/scheduled_delivery/{state,identity,deletion}.rs` owns claim
-  classification, sent-identity adoption and retained-deletion sequencing.
+- `domain/scheduled_delivery/{state,identity,deletion,parent}.rs` owns claim
+  classification, sent-identity adoption, retained-deletion sequencing and the
+  bounded wait of a Gmail reply for its parent, in the same inbox, that is
+  still being sent. The ids Gmail answers a send with are written onto the
+  schedule row before the completion transaction, so reconciliation adopts
+  them without a provider search; a send whose answer was never recorded is
+  looked up for `RECONCILIATION_WINDOW_SECONDS` after its submission, then
+  stays unconfirmed.
   `outbound/scheduled_delivery_pg.rs` supplies caller-owned and independent
   transaction capabilities using the statement-sized queries in `email_db_client`;
   keep relational guards in SQL. Compose `ScheduledDeliveryService` once while
@@ -437,12 +530,21 @@ tools — hexagonal, heavily feature-gated.
   link, settlement, provider, and retry-queue ports. Provider admission remains
   inside the host's existing Gmail adapter.
 - Recompute thread metadata inside staged Gmail SPAM/TRASH writes so restored All Mail previews, ordering, and signal state do not wait for the provider worker.
+  A staged INBOX write that moves a thread into the inbox recomputes it too,
+  then sets `inbox_visible` itself: Gmail's sync clears
+  `latest_inbound_message_ts`, which every inbox list sorts by, when it drops
+  INBOX from mail archived or trashed elsewhere, and Gmail's echo of the write
+  changes no label to set it again.
 - Gmail Report spam and Not spam move the thread between the inbox and Spam
   (`set_gmail_thread_junk`): a SPAM write and an INBOX write, each its own
   thread label write, and the agent tool `UpdateThreadLabels` routes `SPAM`
   there too. Never send the SPAM label alone for them; only the REST and
   GraphQL label routes (`update_thread_labels_for_user`) write exactly the
-  label they are given.
+  label they are given. Trash and Restore (`set_gmail_thread_trash`) move a
+  thread the same way: Gmail takes INBOX off mail that gains TRASH, so Trash
+  takes INBOX off after TRASH goes on, keeping Macro's copy in step before
+  Gmail's sync arrives, and Restore writes INBOX for received mail before
+  TRASH comes off; TRASH alone would bring the thread back archived.
 - `domain/recent_inbox.rs` merges a user's newest messages read live from
   each of their own inboxes (50 by default, at most 100); an inbox whose read
   fails is skipped. Subjects are cut to 200 characters and snippets to the
@@ -469,7 +571,10 @@ tools — hexagonal, heavily feature-gated.
   stops sync from offering it again. `AttachmentReadService::document` stores the
   bytes again when a linked document is still awaiting its upload, and DSS signs a
   new upload for that reuse; DOCX is left out because it stays pending while it
-  converts.
+  converts. After either upload the email service asks DSS to mark the copy
+  ready at once (`POST /internal/documents/{id}/upload-ready`) instead of
+  leaving the open waiting for the upload finalizer; a refusal leaves it to the
+  finalizer.
 - Forwarded attachments register through `domain/draft_attachments.rs` and resolve
   bytes through `domain/attachment_access.rs`; scheduled delivery also rechecks
   source inbox access in `domain/forwarded_attachments.rs`, including legacy jobs.
@@ -477,8 +582,10 @@ tools — hexagonal, heavily feature-gated.
   message's stored labels, or a label's name, must ask for its reindex: the
   event of the change when it has one (`thread_labels_updated`,
   `thread_read`, …), else `EmailMacroEvent::thread_reindex_requested`, as a
-  re-sync that changed labels (`upsert_message`) and a diff of only
-  IMPORTANT, SENT, DRAFT or category labels do. A rename (`sync_labels`)
+  re-sync that changed labels without a thread gaining one (`upsert_message`)
+  and a diff of only IMPORTANT, SENT, DRAFT or category labels do. A re-sync
+  whose thread gained a label publishes `thread_labels_updated` instead, which
+  search reindexes the same way. A rename (`sync_labels`)
   queues its label's threads on the search event queue
   (`ThreadReindexQueue`), the bulk lane backfills use, so a big label can't
   delay new mail's events. It queues before it stores the name, and keeps the
@@ -513,6 +620,20 @@ tools — hexagonal, heavily feature-gated.
   queued goes back through `EmailRepo::revert_staged_label_change`, which
   restores the state an older write still on its way left (or the original),
   never a newer write's change.
+- A label event names the user labels its thread gained (`labels_gained` on
+  `message_received` and `thread_labels_updated`, the `email.labeled` routine
+  trigger's source): labels that no other non-draft message of the thread
+  carried before the write, read from `email_effective_message_labels` (so
+  pending Outlook categories count) in the write's transaction, under the
+  thread's label-write lock (Gmail sync, Macro writes) or the inbox row lock
+  (Outlook ingest and command confirm), with `email_db_client::labels::thread_gain`.
+  A new write path that adds labels must report its gains the same way, or
+  routines miss it. Drafts, spam and trash arrivals and historical imports
+  report none. `automated` marks a write made by an agent or a routine
+  (`agent_correlation::context::by_program`; the `UpdateThreadLabels` tool
+  runs under `as_program`), and routines skip those. Outlook carries the
+  gains, the routine id and the `traceparent` in the outbox payload to
+  `domain/mailbox/projection.rs`.
 - A reply target outside the caller's inboxes is admitted only through
   `SharedThreadReplyAccess` (edit access to its thread; wired in
   `document_storage_service` with `with_shared_thread_replies`). The reply
@@ -524,6 +645,33 @@ tools — hexagonal, heavily feature-gated.
 - Outlook links have no system label rows. Move a thread in or out of the inbox
   through `set_thread_inbox`, and read Outlook inbox, trash, and junk state from
   `email_message_mailbox_facts`, never from labels.
+- An Outlook draft is a conflict when its content was edited outside Macro, or
+  when its version moved with no baseline recorded for it (below)
+  (`DraftChange::between` in `domain/mailbox/drafts/models.rs`): a mailbox
+  stamps drafts on its own (an add-in, a label policy) and Macro's own archive
+  moves them, which move the version and keep the content fingerprint. Compare
+  Outlook's copy with Outlook's earlier copy, never with what Macro submitted,
+  because Outlook rewrites whitespace as it stores a body. `base_content`
+  is that earlier copy once a new revision clears the checkpoint, always the
+  content of `base_version`: `settle_draft` writes it from the draft read,
+  `ingest` from the sync read (`MailboxMessage::draft_content`, the same digests
+  of the same fields), and a resolution clears it. It records the version it
+  was read at and counts only while that equals `base_version`, so a writer
+  that moves one without the other (a process from before it, during a deploy
+  or after a rollback) leaves no baseline; Macro's own move
+  (`record_write_version`) keeps the content and moves both. Without one, a
+  moved version conflicts. The fingerprint leaves attachments out, so a step
+  that acts on a moved version checks the approved files itself (`attached`). A refused PATCH
+  (412) is written again at most `UPDATE_ATTEMPTS` times, after a read that
+  shows no edit.
+- Every stopped draft logs `email_send.draft_failed` with its link, message,
+  waiting send attempts, code and the names (never values) of the raw Graph
+  fields that changed (`base_content` keeps each field's digest for that), and a
+  moved version it goes on with logs `email_send.draft_version_moved`. A send
+  admitted onto a stopped draft logs `email_send.admitted_stopped`, since no
+  worker takes that send up. Each
+  claimed draft step is one `outlook.draft.step` span, the parent of its Graph
+  requests. Stop a draft through `MailboxDraftService::fail`.
 - Each `email_message_mailbox_facts` probe rebuilds a message's facts from its
   labels and pending state. In the dynamic preview query, give a view's facts
   condition to `view_mailbox_fact` so it shares the presence/trash probe in
@@ -565,8 +713,9 @@ tools — hexagonal, heavily feature-gated.
   next message turn reads it instead of waiting for its folder's claim. A row
   already queued for the message takes the newer revision: one row per
   message. Nothing is queued while a folder of the mailbox is in its import
-  round (its pages queue import work, and a live read of an unstored old
-  message would notify as new mail), or while the mailbox has
+  round (its pages queue import work, and a live read of an unstored
+  message would notify as new mail unless it is read or a week old), or
+  while the mailbox has
   `NOTIFIED_READS_AHEAD` live rows due. The checks read
   `email_sync_streams_link_import_rounds` and
   `email_message_reconciliation_live_queued`; keep their predicates and the
@@ -613,6 +762,16 @@ tools — hexagonal, heavily feature-gated.
   (link deletion) retries in the same delivery, each a bounded number of times
   inside its lease or visibility timeout. The purge's batches run in
   `email_db_client` without the timeout.
+- `maintain_lease` (`domain/mailbox.rs`) renews a unit's lease every 30 s
+  beside the unit, never instead of it: a renewal can wait on a row the
+  unit's open transaction holds (a message's ingest locks its queue row), and
+  a unit left unpolled while it waits never commits, so its transaction held
+  the mailbox's link row until the database's 5-minute
+  idle-in-transaction timeout. The unit wins when both are ready, a renewal
+  still running when the unit ends is awaited (never dropped mid-query), and
+  a renewal's lock timeout waits for the next tick; any other renewal error
+  cancels the unit. A message's `complete_message` runs after its renewals
+  stop, since it deletes the leased row.
 - The user writes in `email_pg_repo` that lock an inbox's link row (draft
   save and send admission, attachments, discard, resolution, transfer,
   scheduling, Undo send, mailbox actions, sender policy) open with
@@ -648,6 +807,22 @@ tools — hexagonal, heavily feature-gated.
   included. email-service
   gives them the Microsoft gate's `Import` and `Live` budgets, so an import
   cannot take the slot live mail and calendar need.
+- A message claim (`claim_message`) takes live rows first in arrival order,
+  then the longest-due import row of a mailbox whose import run started within
+  `NEW_IMPORT_FIRST_SECONDS` (its folder catalog's `import_started_at`, which
+  a resync and a re-import reset), then import rows in the order they came
+  due. Both import lines pass over a mailbox whose import reads already hold
+  `IMPORT_CONCURRENT_REQUESTS` leases: a page queues its rows together, so the
+  head of the line was one mailbox, every sync loop queued on that mailbox's
+  request gate, and all import reads ran at one mailbox's allowance. Without
+  the new-import line, a new inbox's first page waited behind every page
+  queued before it. `busy` and `new_imports` read the partial indexes
+  `email_message_reconciliation_import_leased` and
+  `email_sync_streams_running_imports`; keep their predicates the query's.
+  The line checks each candidate's link in a per-row subquery, which keeps
+  the claim index read in order even when statistics are stale; as a join,
+  stale statistics made it read every queued row. Reconcile spans record the
+  line in `outlook.claim` (`live`, `new_import`, `import`).
 - An import round's folder stream reads its next page only while its mailbox
   has fewer than 200 import rows due (`IMPORT_QUEUED_AHEAD`, checked by
   `pace_import` with a count capped there); otherwise it is put back for 10 s
@@ -655,26 +830,56 @@ tools — hexagonal, heavily feature-gated.
   after their own failures don't count, so they never hold the walk. The count
   reads the partial index `email_message_reconciliation_import_queued`; keep
   its predicate and the query's identical, or a mailbox with fewer due rows
-  than the cap reads the whole table. Message claims are first in, first out
-  across mailboxes, so a walk that ran ahead would put every other mailbox's
-  import, and any message that waited for room, behind its whole backlog.
+  than the cap reads the whole table. Import claims past a new import's window
+  are first in, first out across mailboxes, so a walk that ran ahead would put
+  every other mailbox's import, and any message that waited for room, behind
+  its whole backlog.
   Gmail's backfill lists its next page behind the threads it queued for the
   same reason. Live folder streams are never paced.
-  A mail folder claim takes an import round ahead of finished folders that
-  came due less than five minutes before it (`IMPORT_ROUND_HEAD_START_SECONDS`
-  in `claim_stream`, which picks the earlier of two one-row candidates). The
+  Every other mail folder claim of a sync loop takes the longest-due import
+  round first, or the longest-due folder when no round is due
+  (`StreamClaim::ImportFirst`); the other claims take the longest-due folder
+  of either kind (`LongestDue`), where rounds and polls compete by how long
+  they have been due. `domain/mailbox/claim.rs`'s `ClaimTurns` counts the
+  claims (a turn that claims a live pass counts none), and
+  `IMPORT_FIRST_EVERY` caps the rounds' head start. Polls of every finished
+  folder share the sync loops and run minutes late, and a round that waited
+  behind them read a page only every few minutes while its import sat empty;
+  the import-first claims keep an import reading once its mailbox has room,
+  whatever the line's length, and the cap keeps a large import from taking
+  every claim. The
   import round comes off the partial index
   `email_sync_streams_import_round_claim`; keep its predicate and the query's
-  identical, or each claim reads every due finished folder. Polls of every
-  finished folder share the sync loops and run minutes late, and a round that
-  waited behind them read a page only every few minutes while its import sat
-  empty. A round waiting for room reads nothing: paced, or its page refused
-  by the request gate while its mailbox's message reads hold the import
-  slots, which waits the 10 s pace too. `enumerate_once` then goes on to the
-  next due stream (up to `PACED_CLAIMS_PER_TURN`); otherwise a large import's
-  waiting rounds, due again within seconds, would take the polls' turns.
+  identical, or each claim reads every due finished folder. Enumerate spans
+  record the claim in `outlook.claim` (`import_first`, `longest_due`,
+  `live_pass`). A round waiting for room reads nothing: paced, or its page
+  refused by the request gate while its mailbox's message reads hold the
+  import slots, which waits the 10 s pace too. `enumerate_once` then goes on
+  to the next due stream of the same claim (up to `PACED_CLAIMS_PER_TURN`);
+  otherwise a large import's waiting rounds, due again within seconds, would
+  take the polls' turns. An import-first turn whose claims all wait goes on as
+  a longest-due turn with as many claims again: while every importing mailbox
+  has its import queued, an import-first turn that gave up read nothing, and
+  the polls got only half the turns.
+  The discovery that creates a folder's stream makes its first round due a
+  little early by role (`import_round_lead_seconds`: Inbox, then Sent, then
+  the rest): the rounds that read an import's first pages stay ahead of those
+  paced behind them, so without it Graph's alphabetical order would import
+  Archive and Deleted Items before the Inbox. The health snapshot's
+  `import_round_wait_seconds` is how long the mailbox's longest-due round has
+  waited for a claim.
   A message released after a failed read is due at once when a newer
   revision arrived during the lease.
+  A checkpoint schedules the stream's next poll by `schedule::POLL_INTERVALS`:
+  10 minutes while its mailbox has a working subscription, 2 otherwise
+  (`commit_page`). Working repeats the webhook's `notification_binding` test
+  (the mailbox's current generation, not expired) plus a Graph id and no
+  failed renewal (`email_mailbox_watch_work.failures = 0`); keep them alike.
+  The poll is then only a safety net: a change notification or a `missed`
+  lifecycle event makes the folders due at once. Enumerate spans record
+  `outlook.due_ms` (the claim's wait after the stream came due),
+  `outlook.import_round` and `outlook.poll_interval_seconds`, and the health
+  snapshot logs the line itself ("outlook folder line").
 - A folder's import round is a delta snapshot, so mail that arrives during it
   would wait for the whole round. While `LiveImportPass`
   (`domain/mailbox/live_pass.rs`, set by the host from PostHog) is on, an
@@ -694,12 +899,20 @@ tools — hexagonal, heavily feature-gated.
   never requeues the folder. Off, live passes are not claimed and rounds read
   as before. Health, progress, import completion and the folder counts read
   `kind = 'mail_folder'` only: keep live passes out of them.
-- "outlook import completed" fires from `settle_import` (`mailbox_pg.rs`)
-  under the link lock, once per import run: the folder-catalog stream's
-  `import_completed_at` is stamped when every folder is enumerated and no
-  import row is left. A resync must reset `import_started_at` and
-  `import_completed_at` and log "outlook import started", as
-  `outbound/mailbox_pg/lifecycle.rs` does.
+- "outlook import completed" fires once per import run, decided by
+  `settle_import` (`outbound/mailbox_pg/settle.rs`) under the link lock: the
+  folder-catalog stream's `import_completed_at` is stamped when every folder
+  is enumerated and no import row is left. A resync must reset
+  `import_started_at` and `import_completed_at` and log "outlook import
+  started", as `outbound/mailbox_pg/lifecycle.rs` does. Under the lock
+  `settle_import` only decides: the completion's message count and the
+  attachment recheck it calls for read the whole mailbox, a minute or more on
+  a large one, so `finish_settle` runs them after the commit. The recheck
+  (`outlook.import.attachment_recheck`) runs on one worker at a time under a
+  transaction-scoped advisory lock, checks again that it is still due, and
+  stays due when it fails, for the next settle. Never put work that grows
+  with the mailbox inside a link-locked transaction: every webhook and sync
+  write for the mailbox waits on it.
 - A message reconciliation that keeps failing is abandoned
   (`message_retry` in `domain/mailbox.rs`), one the database refuses
   (`Unstorable`) after 3 tries, 10 minutes apart, as a Graph permanent
@@ -724,6 +937,22 @@ tools — hexagonal, heavily feature-gated.
   does a transient provider failure (Graph 5xx or 408, a request Graph never
   answered) or a lock timeout once its backoff is at 30 minutes, so a provider
   outage or a busy mailbox never abandons a message.
+- `claim_projection` takes every event that is not an import's message (new
+  mail, removals, organization and link changes) before import messages, each
+  in the order they came due, so new mail's projection (its list refresh and
+  notification) never waits behind an import's backlog. Whether an event is an
+  import message is read from its payload (`is_import`) through the
+  expression index `email_projection_outbox_claim`; keep the claim's
+  expression and the index's identical. The link is checked per row, which
+  keeps the index read in order even when statistics are stale.
+- A projection pass claims all of a message's attachment uploads before it
+  downloads any, and one that stops at a failure releases the claims of the
+  attachments it never reached (`release_unprocessed` in email-service's
+  `outbound/mailbox_projection.rs`). Left claimed, every later try found them
+  pending as if another worker held them (`attachment_upload_pending`) and
+  waited out the three-minute claim: a download the request gate refused
+  while the mailbox imported delayed the message about three and a half
+  minutes.
 - A projection event that keeps failing is given up as a message read is:
   `MailboxProjectionService::project_leased` decides with `message_retry`
   (backoff included), and `finish_projection` gives an uncounted claim back to
@@ -755,8 +984,12 @@ tools — hexagonal, heavily feature-gated.
   which held each import's end for about 90 s. So every live enqueue clears
   `is_import` on a row it merges into (`ON CONFLICT ... is_import = false`, or
   `AND EXCLUDED.is_import` for folder pages); keep that in a new one.
-- Outlook sync claims (catalog, folder streams, messages, contacts) skip a
-  link with `needs_reauth`; clearing the flag resumes them.
+- Outlook sync claims (folder streams, messages, contacts) skip a link with
+  `needs_reauth`; clearing the flag resumes them. Discovery still claims it, as
+  the probe that asks for a token again, and waits an hour after a refusal
+  (`REAUTHORIZATION_PROBE_SECONDS`); the token that works clears the flag
+  (`credentials.rs`), so a refusal that clears at Microsoft resumes sync
+  without a reconnect.
 - A folder discovery that Graph answers 404 at the Inbox
   (`MailFolderCatalog::NoMailbox`: the account has no mailbox Graph serves)
   marks the link `mailbox_unavailable_at` (`defer_reason=no_mailbox`, the
@@ -800,6 +1033,14 @@ tools — hexagonal, heavily feature-gated.
   counts what the folder holds at the provider, imported or not, so an import
   is checked against it. Deleted Items' count also covers any entries Graph
   lists but answers 404 for, so its stored messages can stay below it.
+- Discovery commits the catalog under the link lock that every webhook and
+  sync write of the mailbox waits on, so `commit_catalog_lease` writes it in a
+  fixed number of statements whatever the folder count: the folders and their
+  streams from arrays, rewriting only folders that changed, and the folders it
+  did not list retired by key after comparing the stored ones with the
+  listing in Rust. A statement per folder held the lock for seconds on
+  mailboxes with thousands of folders. `catalog_generation` is only written
+  with a folder's other changes; nothing reads it.
 - `email_sync_streams.reader_revision` is the folder reader revision a mail
   folder stream's current delta round started at, and `round_started_at` when
   it started (the claim of its first page); `commit_page` writes both on the

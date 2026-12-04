@@ -8,7 +8,7 @@ use lazy_regex::regex;
 
 use super::model::{
     DataSourceSummary, DrainedRows, ImportScope, Inventory, InventoryProgress, NotionDataSource,
-    NotionId, NotionPage, NotionParent, NotionUser, RowsNext, SearchHit, SearchObject,
+    NotionId, NotionPage, NotionParent, NotionUser, PlanStage, RowsNext, SearchHit, SearchObject,
 };
 use super::ports::{NotionApi, NotionError};
 
@@ -32,7 +32,17 @@ const MARKDOWN_CONCURRENCY: usize = 4;
 /// as are data sources whose rows cannot be read. Rows are counted from the
 /// search results; a data source is queried only when search showed none
 /// of its rows.
-#[tracing::instrument(skip_all, err, fields(pages, data_sources, queried_data_sources))]
+#[tracing::instrument(
+    name = "notion.plan.inventory",
+    skip_all,
+    err,
+    fields(
+        stage = <&'static str>::from(PlanStage::Inventory),
+        pages,
+        data_sources,
+        queried_data_sources,
+    )
+)]
 pub async fn inventory<Api: NotionApi>(
     api: &Api,
     scope: &ImportScope,
@@ -46,6 +56,7 @@ pub async fn inventory<Api: NotionApi>(
 
     for object in [SearchObject::Page, SearchObject::DataSource] {
         let mut cursor = None;
+        let mut seen_cursors: HashSet<String> = HashSet::new();
         loop {
             let page = api.search(object, cursor).await?;
             for hit in page.results {
@@ -65,7 +76,7 @@ pub async fn inventory<Api: NotionApi>(
                 data_sources: data_sources.len(),
             });
             match page.next_cursor {
-                Some(next) => cursor = Some(next),
+                Some(next) => cursor = Some(followed(&mut seen_cursors, next)?),
                 None => break,
             }
         }
@@ -124,19 +135,34 @@ pub async fn inventory<Api: NotionApi>(
     })
 }
 
+/// `next` as the cursor to follow, unless the listing already gave it: a
+/// repeated cursor would page forever.
+fn followed(seen: &mut HashSet<String>, next: String) -> Result<String, NotionError> {
+    if seen.insert(next.clone()) {
+        Ok(next)
+    } else {
+        Err(NotionError::Decode("repeated cursor".to_string()))
+    }
+}
+
 /// Every row of a data source, oldest first, each once, and whether that is
 /// all of them: `complete` is `false` when Notion's result cap stopped the
-/// query short.
+/// query short, or when a page listed rows the client could not read.
 #[tracing::instrument(skip(api), err, fields(rows, complete))]
 pub async fn all_rows<Api: NotionApi>(
     api: &Api,
     data_source: &NotionId,
 ) -> Result<DrainedRows, NotionError> {
     let mut rows: Vec<NotionPage> = Vec::new();
+    let mut rows_read = 0;
     let mut seen: HashSet<NotionId> = HashSet::new();
     let mut cursor = None;
+    let mut seen_cursors: HashSet<String> = HashSet::new();
+    let mut unread = 0;
     let complete = loop {
         let page = api.query_data_source(data_source, cursor).await?;
+        rows_read += page.rows.len();
+        unread += page.unread;
         // A query that restarts past Notion's result cap repeats the rows
         // created in the same instant as the last one it returned.
         rows.extend(
@@ -145,15 +171,20 @@ pub async fn all_rows<Api: NotionApi>(
                 .filter(|row| seen.insert(row.id.clone())),
         );
         match page.next {
-            RowsNext::More { cursor: next } => cursor = Some(next),
-            RowsNext::End => break true,
+            RowsNext::More { cursor: next } => cursor = Some(followed(&mut seen_cursors, next)?),
+            // Rows Notion listed but the client could not read are missing.
+            RowsNext::End => break unread == 0,
             RowsNext::Truncated => break false,
         }
     };
     let span = tracing::Span::current();
     span.record("rows", rows.len());
     span.record("complete", complete);
-    Ok(DrainedRows { rows, complete })
+    Ok(DrainedRows {
+        rows,
+        complete,
+        rows_read,
+    })
 }
 
 /// Every workspace member the connection may list, bots excluded.
@@ -161,11 +192,12 @@ pub async fn all_rows<Api: NotionApi>(
 pub async fn all_users<Api: NotionApi>(api: &Api) -> Result<Vec<NotionUser>, NotionError> {
     let mut users = Vec::new();
     let mut cursor = None;
+    let mut seen_cursors: HashSet<String> = HashSet::new();
     loop {
         let page = api.users(cursor).await?;
         users.extend(page.results);
         match page.next_cursor {
-            Some(next) => cursor = Some(next),
+            Some(next) => cursor = Some(followed(&mut seen_cursors, next)?),
             None => break,
         }
     }

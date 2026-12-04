@@ -1,8 +1,8 @@
-import { formatDate, formatEmailDate } from '@core/util/date';
 import PhoneIcon from '@icon/system/fill/phone-fill.svg';
 import ArrowLeftIcon from '@icon/system/regular/arrow-left.svg';
 import ArrowRightIcon from '@icon/system/regular/arrow-right.svg';
 import ImageIcon from '@icon/system/regular/image.svg';
+import KeyIcon from '@icon/system/regular/key.svg';
 import PencilIcon from '@icon/system/regular/pencil-simple.svg';
 import UserPlusIcon from '@icon/system/regular/user-plus.svg';
 import { cn, Tooltip } from '@ui';
@@ -13,6 +13,7 @@ import {
   type SystemActivity,
   systemActivityDescription,
 } from '../core/system-activity';
+import { MessageTime } from './MessageTime';
 
 const ACTIVITY_ICONS = {
   renamed: PencilIcon,
@@ -21,6 +22,7 @@ const ACTIVITY_ICONS = {
   participant_removed: ArrowLeftIcon,
   call_ended: PhoneIcon,
   access_requested: UserPlusIcon,
+  agent_requested: KeyIcon,
   unknown: PencilIcon,
 } satisfies Record<SystemActivity['action']['kind'], typeof PencilIcon>;
 
@@ -117,13 +119,7 @@ export function SystemActivityLine(props: {
           </Show>
         </span>
       </Tooltip>
-      <time
-        class="shrink-0 text-xs text-ink-extra-muted"
-        dateTime={props.occurredAt}
-        title={formatEmailDate(props.occurredAt)}
-      >
-        {formatDate(props.occurredAt, { showTime: true })}
-      </time>
+      <MessageTime at={props.occurredAt} class="shrink-0" />
     </div>
   );
 }

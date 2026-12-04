@@ -9,7 +9,7 @@ test.beforeEach(async ({ page }) => {
   await page.goto(fixture, { waitUntil: 'domcontentloaded' });
 });
 
-test('follows a Notion import from scanning to done, then dismisses it', async ({
+test('follows a Notion import from scanning to done, then dismisses it without taking the keyboard', async ({
   page,
 }) => {
   const tray = page.getByRole('region', { name: 'Imports' });
@@ -36,12 +36,15 @@ test('follows a Notion import from scanning to done, then dismisses it', async (
     'notion-session'
   );
 
-  await page.getByRole('button', { name: 'Finish Notion' }).click();
+  const finish = page.getByRole('button', { name: 'Finish Notion' });
+  await finish.focus();
+  await finish.press('Enter');
   await expect(notion).toContainText('Imported');
   await notion
     .getByRole('button', { name: 'Dismiss the Notion import' })
     .click();
   await expect(tray).toHaveCount(0);
+  await expect(finish).toBeFocused();
 });
 
 test('shows a failed import beside a running one and collapses', async ({
@@ -52,8 +55,13 @@ test('shows a failed import beside a running one and collapses', async ({
   const tray = page.getByRole('region', { name: 'Imports' });
   await expect(tray.getByRole('listitem')).toHaveCount(2);
   await expect(tray.getByRole('listitem', { name: 'Jira' })).toContainText(
-    'Import failed'
+    'Failed: Jira access lost'
   );
+  await tray
+    .getByRole('listitem', { name: 'Jira' })
+    .getByRole('button', { name: 'Reconnect Jira' })
+    .click();
+  await expect(page.getByLabel('Opened session')).toHaveText('reconnect:jira');
 
   await tray.getByRole('button', { name: 'Hide imports' }).click();
   await expect(tray.getByRole('listitem')).toHaveCount(0);

@@ -1,9 +1,11 @@
 import { Telemetry } from '@macro-inc/observability';
+import { cn } from '@ui';
 import { createMemo, For, type ParentProps, Show } from 'solid-js';
 import { Message, type MessageActions, type MessageData } from '../Message';
 import { Thread } from '../Thread';
 import { buildThreadReplyListMeta } from '../Thread/reply-list-meta';
 import { ThreadReplyRail } from '../Thread/ThreadReplyRail';
+import { buildMessageLink } from '../Thread/utils/message-actions';
 import {
   getCollapsedRepliesCount,
   getThreadLatestReplyAt,
@@ -16,6 +18,11 @@ type RepliesProps = ParentProps<{
   onClickMessage?: (messageId: string, e: MouseEvent) => void;
   class?: string;
   showReplyButton?: boolean;
+  /**
+   * Always show Open in channel, Copy text and Copy link on each reply; Open
+   * calls this.
+   */
+  onOpenMessage?: (messageId: string, e: MouseEvent) => void;
 }>;
 
 export function Replies(props: RepliesProps) {
@@ -100,11 +107,16 @@ export function Replies(props: RepliesProps) {
                     class={props.class}
                   >
                     <Message.Layout
-                      class={
-                        meta()?.isGroupedWithPrevious
-                          ? undefined
-                          : 'pt-(--regular-message-padding-t)'
-                      }
+                      class={cn(
+                        !meta()?.isGroupedWithPrevious &&
+                          'pt-(--regular-message-padding-t)',
+                        // A grouped row has no header: keep its text clear of
+                        // the pinned actions, and keep it as tall as them so
+                        // the actions of two short rows never overlap.
+                        meta()?.isGroupedWithPrevious &&
+                          props.onOpenMessage &&
+                          'pr-28 min-h-10'
+                      )}
                     >
                       <Message.Slot placement="icon">
                         <Message.SenderIcon
@@ -116,13 +128,15 @@ export function Replies(props: RepliesProps) {
                           placement="header"
                           class="flex flex-col gap-0.5 min-w-0"
                         >
-                          <div class="flex items-baseline gap-1.5 min-w-0">
+                          <div
+                            class={cn(
+                              'flex items-baseline gap-1.5 min-w-0',
+                              props.onOpenMessage && 'pr-28'
+                            )}
+                          >
                             <Message.SenderName />
                             <Message.AgentBadge />
-                            <Message.Timestamp
-                              class="shrink-0"
-                              format="dateAndTime"
-                            />
+                            <Message.Timestamp class="shrink-0" />
                             <Message.EditedIndicator class="shrink-0" />
                           </div>
                           <Message.FromPill />
@@ -141,6 +155,18 @@ export function Replies(props: RepliesProps) {
                     </Message.Layout>
                     <Show when={replyActions()}>
                       <Message.ActionMenu />
+                    </Show>
+                    <Show when={props.onOpenMessage}>
+                      {(onOpen) => (
+                        <Message.PinnedActions
+                          link={buildMessageLink(
+                            ctx.channelId(),
+                            reply.id,
+                            ctx.messageId()
+                          )}
+                          onOpen={(e) => onOpen()(reply.id, e)}
+                        />
+                      )}
                     </Show>
                   </Message.Root>
                 </div>

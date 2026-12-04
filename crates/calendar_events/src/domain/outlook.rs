@@ -78,6 +78,18 @@ impl OutlookCalendar {
                 .as_deref()
                 .is_some_and(|owner| owner.eq_ignore_ascii_case(mailbox_address))
     }
+
+    /// Whether the mailbox subscribed to this calendar from the web (an
+    /// internet calendar), which shows as a subscription as Google's
+    /// calendars added by URL do. Graph lists one as read-only with no owner,
+    /// while it names the mailbox as owner of its own calendars, holidays and
+    /// Birthdays included, and the sharer as owner of a calendar someone
+    /// shared.
+    pub fn is_web_subscription(&self) -> bool {
+        self.calendar.access_role.as_deref() == Some("reader")
+            && !self.calendar.is_primary
+            && self.owner_address.is_none()
+    }
 }
 
 /// What a claim changed about the account's calendars, for their viewers: a
@@ -473,6 +485,7 @@ impl<
             unmapped_time_zone = tracing::field::Empty,
             calendars_changed = tracing::field::Empty,
             sync_error_cleared = tracing::field::Empty,
+            reply_issue_changed = tracing::field::Empty,
             error_kind = tracing::field::Empty,
         ),
         err(level = tracing::Level::DEBUG)
@@ -500,6 +513,7 @@ impl<
             .inspect_err(|error| record_failure(&span, error))?;
         let work = async {
             if let Some(target) = &lease.target {
+                let mut reply_issue_changed = false;
                 let progress = if let Some(id) = lease.pending_ids.first() {
                     span.record("step", "event");
                     span.record("provider_event_id", id.as_str());
@@ -562,7 +576,7 @@ impl<
                     }
                 } else if lease.page_loaded {
                     span.record("step", "finish");
-                    automatic_decline::run(
+                    reply_issue_changed = automatic_decline::run(
                         &self.repository,
                         &self.provider,
                         lease,
@@ -570,6 +584,9 @@ impl<
                         self.writes_enabled,
                     )
                     .await?;
+                    if reply_issue_changed {
+                        span.record("reply_issue_changed", true);
+                    }
                     OutlookCalendarProgress::Finish
                 } else {
                     span.record("step", "page");
@@ -626,7 +643,13 @@ impl<
                 if cleared {
                     span.record("sync_error_cleared", true);
                 }
-                Ok(cleared.then_some(OutlookCalendarsChange::SYNC_ERROR_BADGE))
+                // An automatic reply's issue is no coverage failure, so it
+                // leaves teammates' out-of-office rows alone.
+                let change = OutlookCalendarsChange {
+                    changed: true,
+                    team_ooo_changed: cleared,
+                };
+                Ok((cleared || reply_issue_changed).then_some(change))
             } else {
                 span.record("step", "discover");
                 let discovery = self.provider.calendars(&token, lease.binding).await?;

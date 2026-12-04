@@ -8,6 +8,7 @@ import {
 } from '@solidjs/testing-library';
 import userEvent from '@testing-library/user-event';
 import { createSignal, type JSX } from 'solid-js';
+import { createStore } from 'solid-js/store';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { RecipientSelector } from './RecipientSelector';
 
@@ -41,6 +42,9 @@ afterEach(() => {
   cleanup();
   vi.unstubAllGlobals();
 });
+
+const nextFrame = () =>
+  new Promise((resolve) => requestAnimationFrame(() => resolve(undefined)));
 
 function renderSelector() {
   const [selected, setSelected] = createSignal<WithCustomUserInput[]>([]);
@@ -117,9 +121,83 @@ describe('RecipientSelector typed addresses', () => {
   });
 });
 
+describe('RecipientSelector remove buttons', () => {
+  it('names the remove button on each recipient, reached by keyboard, and removes only that one with Enter or Space, back in the field', async () => {
+    const user = userEvent.setup();
+    const { input, emails } = renderSelector();
+    fireEvent.input(input, {
+      target: { value: 'ann@example.com, bob@example.com, cat@example.com,' },
+    });
+
+    input.focus();
+    await user.tab({ shift: true });
+    expect(document.activeElement).toBe(
+      screen.getByRole('button', { name: 'Remove cat@example.com' })
+    );
+    await user.keyboard('{Enter}');
+    expect(emails()).toEqual(['ann@example.com', 'bob@example.com']);
+    expect(document.activeElement).toBe(input);
+
+    screen.getByRole('button', { name: 'Remove ann@example.com' }).focus();
+    await user.keyboard(' ');
+    expect(emails()).toEqual(['bob@example.com']);
+    expect(document.activeElement).toBe(input);
+    // Let the field's scroll for the changed selection run before cleanup.
+    await nextFrame();
+  });
+
+  it('moves back to the previous remove button on Shift+Tab with suggestions open', async () => {
+    const people = ['ann', 'bob', 'cat', 'dan'].map((name) =>
+      recipientEntityMapper('user')({
+        id: `macro|${name}@example.com`,
+        email: `${name}@example.com`,
+        name,
+      })
+    );
+    const [selected, setSelected] = createSignal<WithCustomUserInput[]>(
+      people.slice(0, 3)
+    );
+    render(() => (
+      <RecipientSelector
+        options={() => people}
+        selectedOptions={selected()}
+        setSelectedOptions={setSelected}
+      />
+    ));
+    const user = userEvent.setup();
+    const names = () =>
+      selected().map((option) =>
+        option.kind === 'user' ? option.data.name : option.kind
+      );
+
+    screen.getByRole('button', { name: 'Remove cat' }).focus();
+    await user.keyboard('{Enter}');
+    expect(names()).toEqual(['ann', 'bob']);
+    // Back in the field, which lists suggestions again.
+    await screen.findByRole('listbox');
+
+    await user.tab({ shift: true });
+    expect(names()).toEqual(['ann', 'bob']);
+    expect(document.activeElement).toBe(
+      screen.getByRole('button', { name: 'Remove bob' })
+    );
+    await nextFrame();
+  });
+
+  it('keeps Backspace in an empty field removing the last recipient', async () => {
+    const user = userEvent.setup();
+    const { input, emails } = renderSelector();
+    fireEvent.input(input, {
+      target: { value: 'ann@example.com, bob@example.com,' },
+    });
+    await user.click(input);
+    await user.keyboard('{Backspace}');
+    expect(emails()).toEqual(['ann@example.com']);
+    await nextFrame();
+  });
+});
+
 describe('RecipientSelector scrolling', () => {
-  const nextFrame = () =>
-    new Promise((resolve) => requestAnimationFrame(() => resolve(undefined)));
   const recipient = (email: string): WithCustomUserInput => ({
     kind: 'custom',
     id: email,
@@ -158,6 +236,48 @@ describe('RecipientSelector scrolling', () => {
     setEmails(['a@example.com', 'b@example.com']);
     await nextFrame();
     expect(scrollIntoView).toHaveBeenCalledWith({ block: 'nearest' });
+  });
+});
+
+describe('RecipientSelector listed people', () => {
+  const sam = () => ({
+    kind: 'contact' as const,
+    id: 'contact-sam',
+    data: {
+      id: 'contact-sam',
+      email: 'sam@example.com',
+      name: 'Sam Lee',
+      type: 'extracted' as const,
+    },
+  });
+
+  it('commits the listed person whose address is typed', () => {
+    const [selected, setSelected] = createSignal<WithCustomUserInput[]>([]);
+    render(() => (
+      <RecipientSelector
+        options={() => [sam()]}
+        selectedOptions={selected()}
+        setSelectedOptions={setSelected}
+      />
+    ));
+    const input = screen.getByRole<HTMLInputElement>('combobox');
+    fireEvent.input(input, { target: { value: 'SAM@EXAMPLE.COM' } });
+    fireEvent.keyDown(input, { key: 'Enter' });
+    expect(selected().map((option) => option.id)).toEqual(['contact-sam']);
+  });
+
+  it('keeps a chip whose address changes in place', () => {
+    const [pool, setPool] = createStore({ choice: sam() });
+    render(() => (
+      <RecipientSelector
+        options={() => [pool.choice]}
+        selectedOptions={[pool.choice]}
+        setSelectedOptions={() => {}}
+      />
+    ));
+    expect(screen.queryByText('Sam Lee')).not.toBeNull();
+    setPool('choice', 'data', 'email', 'sam.new@example.com');
+    expect(screen.queryByText('Sam Lee')).not.toBeNull();
   });
 });
 

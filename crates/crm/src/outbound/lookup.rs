@@ -56,6 +56,57 @@ impl PgCrmParentReader {
         })
     }
 
+    async fn deal_owners(&self, company: Uuid) -> Result<Vec<String>, sqlx::Error> {
+        // Starts from the company's references in the partial
+        // `idx_ep_database_row_references_gin`, as the pipelines repository's
+        // `referencing_rows` does; only a primary cell of a live company
+        // pipeline of the company's team counts. A pipeline's Owner is its
+        // first person field named Owner, the rule the deal copy used.
+        sqlx::query_scalar!(
+            r#"WITH entry AS MATERIALIZED (
+                   SELECT r.id AS row_id, r.table_id, ep.property_definition_id
+                   FROM entity_properties ep
+                   JOIN database_rows r
+                     ON r.id = (CASE
+                         WHEN ep.entity_id ~ '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$'
+                         THEN ep.entity_id
+                     END)::uuid
+                   WHERE ep.entity_type = 'DATABASE_ROW'
+                     AND ep.values ->> 'type' = 'EntityReference'
+                     AND ep.values -> 'value' @> jsonb_build_array(jsonb_build_object('entity_id', $1::uuid::text))
+               )
+               SELECT DISTINCT owner_ref ->> 'entity_id' AS "owner!"
+               FROM entry
+               JOIN crm_pipeline_entities p ON p.table_id = entry.table_id
+               JOIN database_columns pc
+                 ON pc.id = p.primary_column_id
+                AND pc.property_definition_id = entry.property_definition_id
+               CROSS JOIN LATERAL (
+                   SELECT cell.values -> 'value' AS refs
+                   FROM database_columns c
+                   JOIN property_definitions d ON d.id = c.property_definition_id
+                   JOIN entity_properties cell
+                     ON cell.entity_type = 'DATABASE_ROW'
+                    AND cell.entity_id = entry.row_id::text
+                    AND cell.property_definition_id = d.id
+                   WHERE c.table_id = entry.table_id AND d.data_type = 'ENTITY'
+                     AND lower(coalesce(c.display_name, d.display_name)) = 'owner'
+                   ORDER BY c.position, c.id
+                   LIMIT 1
+               ) owner_cell
+               CROSS JOIN LATERAL jsonb_array_elements(
+                   CASE WHEN jsonb_typeof(owner_cell.refs) = 'array' THEN owner_cell.refs ELSE '[]' END
+               ) owner_ref
+               WHERE p.record_type = 'company' AND p.trashed_at IS NULL
+                 AND p.team_id = (SELECT c.team_id FROM crm_companies c WHERE c.id = $1)
+                 AND owner_ref ->> 'entity_type' = 'USER'
+                 AND coalesce(owner_ref ->> 'entity_id', '') <> ''"#,
+            company,
+        )
+        .fetch_all(&self.pool)
+        .await
+    }
+
     async fn contact(&self, id: Uuid) -> Result<Option<CrmParentFacts>, sqlx::Error> {
         sqlx::query!(
             r#"
@@ -95,5 +146,12 @@ impl CrmParentReader for PgCrmParentReader {
             };
             Ok(facts)
         })
+    }
+
+    fn company_deal_owners(
+        &self,
+        company_id: Uuid,
+    ) -> Pin<Box<dyn Future<Output = Result<Vec<String>, rootcause::Report>> + Send + '_>> {
+        Box::pin(async move { Ok(self.deal_owners(company_id).await?) })
     }
 }

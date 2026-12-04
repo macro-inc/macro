@@ -1,24 +1,31 @@
 import {
   Company,
+  CompanyRecordActions,
   type CompanySection,
   CompanyTabs,
-  CompanyVisibilityButton,
 } from '@app/features/crm/crm-company';
-import { CrmCopyLinkButton } from '@app/features/crm/crm-link';
-import { HeaderActionGroup } from '@components/app/HeaderActionGroup';
+import { useOpenMergedRecord } from '@app/features/crm/crm-merged-record';
+import {
+  type CrmRecordBlockProps,
+  createRecordSection,
+  followRecordCommentLink,
+  mergedRecordBlockContent,
+  recordLocationOpener,
+} from '@app/features/crm/crm-record-block';
 import { CollapsibleHeaderItem } from '@components/app/split-layout/components/CollapsibleItem';
 import { HeaderIsland } from '@components/app/split-layout/components/HeaderIsland';
 import {
   SplitHeaderLeft,
   SplitHeaderRight,
 } from '@components/app/split-layout/components/SplitHeader';
-import { useEntryState } from '@components/app/split-layout/entry-state';
 import { useSplitPanelOrThrow } from '@components/app/split-layout/layoutUtils';
 import { useBlockId } from '@core/block';
 import {
   createParamsState,
   ParamsProvider,
+  useResolvedParam,
 } from '@core/component/ParamsProvider';
+import { COMMENT_LINK_PARAM } from '@core/messages/comment-link';
 import { createMethodRegistration } from '@core/orchestrator';
 import { blockHandleSignal } from '@core/signal/load';
 import { crmAccessAllowed } from '@service-storage/crm-access-authority';
@@ -29,13 +36,14 @@ import { Show } from 'solid-js';
  * `companies` feature package. All block-specific glue lives here; the
  * `companies` package itself has zero block dependencies.
  */
-export function CompanyBlockAdapter() {
+export function CompanyBlockAdapter(props: CrmRecordBlockProps) {
   const companyId = useBlockId();
   const params = createParamsState();
-  const [section, setSection] = useEntryState<CompanySection>(
-    `crm.recordSection:company:${companyId}`,
-    { default: 'overview' }
-  );
+  const shownComment = useResolvedParam(params, COMMENT_LINK_PARAM);
+  const [section, setSection] = createRecordSection({
+    type: 'company',
+    id: companyId,
+  });
   const panel = useSplitPanelOrThrow();
   const chooseSection = (next: CompanySection) => {
     setSection(next);
@@ -43,8 +51,24 @@ export function CompanyBlockAdapter() {
     // entry, which is when entry state is otherwise captured.
     panel.handle.captureEntryState();
   };
+  const showMessage = followRecordCommentLink(
+    params,
+    props[COMMENT_LINK_PARAM],
+    () => chooseSection('overview')
+  );
+  const openMerged = useOpenMergedRecord(
+    (survivor) =>
+      panel.handle.replace({
+        next: mergedRecordBlockContent(survivor, {
+          section: section(),
+          commentId: shownComment(),
+        }),
+        mergeHistory: true,
+      }),
+    shownComment
+  );
   createMethodRegistration(blockHandleSignal.get, {
-    goToLocationFromParams: params.navigate,
+    goToLocationFromParams: recordLocationOpener(params, showMessage),
   });
   return (
     <>
@@ -73,16 +97,18 @@ export function CompanyBlockAdapter() {
           </CollapsibleHeaderItem>
         </SplitHeaderLeft>
         <SplitHeaderRight>
-          <HeaderIsland class="p-0">
-            <HeaderActionGroup label="Company actions">
-              <CrmCopyLinkButton grouped type="company" id={companyId} />
-              <CompanyVisibilityButton grouped companyId={companyId} />
-            </HeaderActionGroup>
+          <HeaderIsland class="flex items-center gap-2 p-0">
+            <CompanyRecordActions companyId={companyId} />
           </HeaderIsland>
         </SplitHeaderRight>
       </Show>
       <ParamsProvider state={params}>
-        <Company companyId={companyId} section={section()} />
+        <Company
+          companyId={companyId}
+          section={section()}
+          onShowEmails={() => setSection('emails')}
+          onMerged={(id) => openMerged({ type: 'company', id })}
+        />
       </ParamsProvider>
     </>
   );

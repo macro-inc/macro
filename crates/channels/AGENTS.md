@@ -11,6 +11,9 @@ DMs, and the shared message store other domains discuss things on.
 - `src/domain/message_delivery.rs`, `src/domain/broker_events.rs`: realtime
   fan-out of new messages to connection gateway.
 - `src/domain/dm.rs`, `src/domain/teammate_dms.rs`: direct-message channels.
+- `src/domain/dm.rs` `OneToOneDms` (Postgres in
+  `src/outbound/pg_channels_repo/one_to_one_dms.rs`): the DMs a user is in
+  with exactly one other active member (agent teammates' status line).
 - `src/domain/reference_sharing.rs`: sharing an external item (PDF, doc, CRM
   record) into a channel.
 - `src/domain/access_requests.rs`, `src/domain/service/access_requests.rs`:
@@ -66,10 +69,12 @@ DMs, and the shared message store other domains discuss things on.
 ## Gotchas
 
 - Deletion is authorized in `ChannelServiceImpl::delete_channel`: the channel
-  participant owner may delete it; a team owner/admin may delete only a `team`
-  channel whose `team_id` matches their membership. Membership in a channel or
-  the channel creator's team never grants deletion authority on its own. Both
-  REST deletion and permanent entity deletion call this policy.
+  participant owner may delete any channel; a team owner/admin may delete a
+  `team` channel whose `team_id` matches their membership, or a `private` or
+  `public` channel they actively participate in whose active owner belongs to
+  their team. Direct messages and direct agent conversations stay with the
+  channel owner. Both REST deletion and permanent entity deletion call this
+  policy.
   It reads the active members before the delete removes them, and
   `channel.deleted` carries them so `soup_realtime` can drop the channel from
   their open lists.
@@ -79,7 +84,12 @@ DMs, and the shared message store other domains discuss things on.
   fences. Keep that shape: a generic plan estimates every viewer at a few
   memberships, and the earlier CTE version then joined its matches back to the
   viewer's channels in a nested loop, seconds for a viewer in thousands of
-  channels. Its plan test runs custom and generic plans.
+  channels. Its plan test runs custom and generic plans. A term that can name
+  an address also probes the channel's active members by key
+  (`idx_comms_cp_active_by_channel_user`), only for such a term; the plan test
+  bounds those probes to one per channel and address term. Such a search runs
+  under a 5 s statement timeout, so one account in very many channels can't
+  hold a connection longer; a search of names alone runs as before.
 
 - `historical::find_dm` (get-or-create, the read-only
   `ChannelService::find_direct_message`, the Slack importer) intersects the two
@@ -128,7 +138,8 @@ DMs, and the shared message store other domains discuss things on.
   caller's own row, kept after they leave the channel.
 
 - Human DM messages to nonusers use immediate email, including mentions and replies; empty DM creation, bot messages, and silent/mentions-only policies do not trigger this path. Keep registered recipients on their normal notification routes.
-- A person's first top-level message with the default notification policy invites the channel's recipients who are not mentioned in it. In a DM or unnamed group chat (`ChannelMetadata::is_dm_or_group_chat`) that message creates the conversation, so those recipients with an account get the ordinary channel message notification instead, which counts as unread; only people without an account get the invite. Bot first messages and mentions-only posts never invite.
+- In an agent DM (`comms_channel_agents` kind `direct`), a user mention notifies only the DM's members: naming someone to the agent, or the agent naming them, tells the agent who is meant, not them (`ChannelSideEffectContext::is_agent_dm`, checked only for a DM that names somebody). Other channels, threads and documents notify everyone they name.
+- A person's first top-level message with the default notification policy is the first that the people the conversation was made with hear of it, in a named channel as in a DM or group chat (people added later got an invite when they were added): those with an account who are not mentioned in it get the ordinary channel message notification, which counts as unread (an invite never does); only people without an account get the invite, which emails them. Bot first messages and mentions-only posts never invite.
 - Channel access requests are separate from `crates/access_requests`: access is
   membership, and every participant reviews. Each attempt is its own row so a
   timeline entry keeps its outcome. Approval adds the member in the request's

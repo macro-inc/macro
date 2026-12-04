@@ -1,14 +1,18 @@
 import { ViewSidebar } from '@app/components/view-shell';
+import { t } from '@app/lib/i18n';
 import CaretDownIcon from '@icon/system/regular/caret-down.svg';
 import RssIcon from '@icon/system/regular/rss.svg';
 import WarningIcon from '@icon/system/regular/warning.svg';
-import { Checkbox, Tooltip } from '@ui';
-import { createSignal, For, Show } from 'solid-js';
+import { Key } from '@solid-primitives/keyed';
+import { Checkbox, cn, Tooltip } from '@ui';
+import { createSignal, Show } from 'solid-js';
 import type { CalendarSource } from '../types';
 import {
   type CalendarAccountGroup,
   groupCalendarSourcesByAccount,
 } from '../utils/calendar-source-groups';
+import { CalendarSwatch } from './CalendarSwatch';
+import { CalendarColorPicker } from './calendar-color-picker';
 
 interface SourceControlsProps {
   ref?: (element: HTMLUListElement) => void;
@@ -16,41 +20,48 @@ interface SourceControlsProps {
   isVisible: (sourceId: string) => boolean;
   onVisibilityChange: (sourceId: string, visible: boolean) => void;
   onGroupVisibilityChange: (sourceIds: string[], visible: boolean) => void;
+  isGroupOpen?: (key: string) => boolean;
+  onGroupOpenChange?: (key: string, open: boolean) => void;
+  /** Saves the person's own color for a calendar; `undefined` resets it. */
+  onColorChange: (sourceId: string, color: string | undefined) => void;
 }
 
 /**
- * Controls which calendar sources are visible, folded under a collapsible
- * header per connected account. The header checkbox shows or hides all of the
- * account's calendars at once.
+ * Controls which calendar sources are visible, grouped by connected account.
+ * Accounts start open; the header checkbox changes every calendar together.
+ * A calendar's swatch opens its color picker; the checkbox and the name
+ * beside it still show or hide it.
  */
 export function SourceControls(props: SourceControlsProps) {
   const groups = () => groupCalendarSourcesByAccount(props.sources);
-  // Accounts start folded; expanding one only reveals its calendars, which
-  // stay visible on the grid whether or not the group is expanded.
-  const [expandedKeys, setExpandedKeys] = createSignal<ReadonlySet<string>>(
-    new Set()
-  );
-  const toggleExpanded = (key: string) =>
-    setExpandedKeys((current) => {
-      const next = new Set(current);
-      if (next.has(key)) next.delete(key);
-      else next.add(key);
-      return next;
-    });
+  const [collapsedKeys, setCollapsedKeys] = createSignal<readonly string[]>([]);
+  const toggleExpanded = (key: string) => {
+    if (props.onGroupOpenChange) {
+      props.onGroupOpenChange(key, !(props.isGroupOpen?.(key) ?? true));
+      return;
+    }
+    setCollapsedKeys((current) =>
+      current.includes(key)
+        ? current.filter((collapsed) => collapsed !== key)
+        : [...current, key]
+    );
+  };
 
   return (
     <ul ref={props.ref} class="flex min-w-0 flex-col gap-(--sidebar-row-gap)">
-      <For each={groups()}>
+      <Key each={groups()} by={(group) => group.key}>
         {(group) => {
           const visibleCount = () =>
-            group.calendars.filter((calendar) => props.isVisible(calendar.id))
+            group().calendars.filter((calendar) => props.isVisible(calendar.id))
               .length;
-          const allVisible = () => visibleCount() === group.calendars.length;
+          const allVisible = () => visibleCount() === group().calendars.length;
+          const expanded = () =>
+            props.isGroupOpen?.(group().key) ??
+            !collapsedKeys().includes(group().key);
           const someVisible = () => visibleCount() > 0 && !allVisible();
-          const expanded = () => expandedKeys().has(group.key);
           const setGroupVisible = (visible: boolean) =>
             props.onGroupVisibilityChange(
-              group.calendars.map((calendar) => calendar.id),
+              group().calendars.map((calendar) => calendar.id),
               visible
             );
 
@@ -58,7 +69,7 @@ export function SourceControls(props: SourceControlsProps) {
             <li class="min-w-0">
               <div class="relative min-w-0">
                 <Checkbox
-                  size="sm"
+                  size="md"
                   checked={allVisible()}
                   indeterminate={someVisible()}
                   onChange={setGroupVisible}
@@ -66,14 +77,14 @@ export function SourceControls(props: SourceControlsProps) {
                 >
                   <Checkbox.Control />
                   <Checkbox.Label class="flex min-w-0 flex-1 items-center gap-2 font-medium">
-                    <CalendarAccountLabel group={group} />
+                    <CalendarAccountLabel group={group()} />
                   </Checkbox.Label>
                 </Checkbox>
                 <span class="absolute right-(--sidebar-action-inset) top-1/2 flex -translate-y-1/2">
                   <ViewSidebar.Control
-                    aria-label={`${expanded() ? 'Collapse' : 'Expand'} ${group.emailAddress}`}
+                    aria-label={`${expanded() ? 'Collapse' : 'Expand'} ${group().emailAddress}`}
                     aria-expanded={expanded()}
-                    onClick={() => toggleExpanded(group.key)}
+                    onClick={() => toggleExpanded(group().key)}
                   >
                     <CaretDownIcon
                       class="size-3 -rotate-90 transition-transform"
@@ -84,29 +95,43 @@ export function SourceControls(props: SourceControlsProps) {
               </div>
               <ViewSidebar.Branch open={expanded()}>
                 <div class="flex min-w-0 flex-col gap-(--sidebar-row-gap)">
-                  <For each={group.calendars}>
+                  <Key each={group().calendars} by={(calendar) => calendar.id}>
                     {(source) => (
                       <Checkbox
-                        size="sm"
-                        checked={props.isVisible(source.id)}
+                        size="md"
+                        checked={props.isVisible(source().id)}
                         onChange={(checked) =>
-                          props.onVisibilityChange(source.id, checked)
+                          props.onVisibilityChange(source().id, checked)
                         }
                         class="flex h-(--sidebar-row-height) w-full min-w-0 gap-3 rounded-lg px-(--sidebar-item-inset) text-sm text-ink-muted hover:bg-hover hover:text-ink touch:h-auto touch:min-h-11 touch:py-1"
                       >
                         <Checkbox.Control />
-                        <Checkbox.Label class="flex min-w-0 flex-1 items-center gap-2">
-                          <CalendarSourceLabel source={source} />
+                        <span class="-mx-1 flex shrink-0 touch:-mx-2">
+                          <CalendarColorPicker
+                            compact
+                            label={t('calendar.colorFor', {
+                              name: source().name,
+                              address: source().emailAddress ?? '',
+                            })}
+                            color={source().color}
+                            overridden={source().hasCustomColor === true}
+                            onChange={(color) =>
+                              props.onColorChange(source().id, color)
+                            }
+                          />
+                        </span>
+                        <Checkbox.Label class="-ml-1 flex min-w-0 flex-1 items-center gap-2">
+                          <CalendarSourceLabel source={source()} />
                         </Checkbox.Label>
                       </Checkbox>
                     )}
-                  </For>
+                  </Key>
                 </div>
               </ViewSidebar.Branch>
             </li>
           );
         }}
-      </For>
+      </Key>
     </ul>
   );
 }
@@ -119,33 +144,26 @@ export function CalendarAccountLabel(props: { group: CalendarAccountGroup }) {
 
   return (
     <>
-      <span
-        aria-hidden="true"
-        class="size-2.5 shrink-0 rounded-sm"
-        style={{ 'background-color': primary()?.color }}
-      />
+      <CalendarSwatch color={primary()?.color ?? 'var(--color-calendar)'} />
       <span class="min-w-0 flex-1 truncate">{props.group.emailAddress}</span>
     </>
   );
 }
 
 /**
- * A calendar's swatch and name, with its sync-failure and subscription marks.
+ * A calendar's name, with its sync-failure and subscription marks.
  * A pointer reads the sync error from the warning mark's tooltip; touch has
  * no hover, so there it is written out under the name, as a menu item's
  * disabled reason is.
  */
 export function CalendarSourceLabel(props: { source: CalendarSource }) {
   const syncFailure = () =>
-    props.source.syncError ? `Sync failed: ${props.source.syncError}` : '';
+    props.source.syncError
+      ? t('calendar.syncFailed', { error: props.source.syncError })
+      : '';
 
   return (
     <>
-      <span
-        aria-hidden="true"
-        class="size-2.5 shrink-0 rounded-sm"
-        style={{ 'background-color': props.source.color }}
-      />
       <span class="flex min-w-0 flex-1 flex-col">
         <span class="truncate">{props.source.name}</span>
         <Show when={syncFailure()}>
@@ -160,18 +178,25 @@ export function CalendarSourceLabel(props: { source: CalendarSource }) {
         </Tooltip>
       </Show>
       <Show when={props.source.isSubscription}>
-        <Tooltip
-          as="span"
-          label="Subscription calendar"
-          class="flex shrink-0 text-ink-muted"
-        >
-          <RssIcon
-            aria-hidden={false}
-            class="size-3"
-            aria-label="Subscription calendar"
-          />
-        </Tooltip>
+        <SubscriptionMark />
       </Show>
     </>
+  );
+}
+
+/** The mark of a calendar the account subscribes to, so it reads as read-only. */
+export function SubscriptionMark(props: { class?: string }) {
+  return (
+    <Tooltip
+      as="span"
+      label={t('calendar.subscriptionCalendar')}
+      class={cn('flex shrink-0 text-ink-muted', props.class)}
+    >
+      <RssIcon
+        aria-hidden={false}
+        class="size-3"
+        aria-label={t('calendar.subscriptionCalendar')}
+      />
+    </Tooltip>
   );
 }

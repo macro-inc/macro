@@ -2,30 +2,39 @@
 
 ## What it is
 
-Macro computers: hosted VMs a team buys, each running macrod so it shows up
-in Settings → Runtimes like a paired machine. This crate owns the computer
-lifecycle, capacity, purchase/billing orchestration and the fleet ports.
+Macro computers: hosted VMs a team gets, each running macrod so it shows up
+in Settings → Runtimes like a paired machine. Computers are free for teams
+on a paid plan: nothing here charges or bills. This crate owns the computer
+lifecycle, capacity, purchases and the fleet ports.
 
 ## How it works
 
 `domain::lifecycle::transition(state, event, context)` is pure; `ComputerRepo::apply`
 locks the row, runs it and stores state, outbox effects and timers in one
-transaction. Workers run the effects: billing in authentication_service, fleet
-effects and timers in agent_harness_service. The full system (rollout,
-configuration, billing, capacity, enrollment, setup tracing) is in
+transaction. Workers run the effects: agent take-backs in
+authentication_service, fleet effects and timers in agent_harness_service.
+The full system (rollout, configuration, capacity, enrollment, setup
+tracing) is in
 [docs/architecture/macro-computers.md](../../docs/architecture/macro-computers.md);
 read it before changing behaviour.
 
 ## Start here
 
-- `src/domain/lifecycle.rs` + `lifecycle/test.rs`: states, events, effects, invariants; `lifecycle/billing.rs` holds the billing and charging transitions.
-- `src/domain/service.rs`: the team-facing `ComputerService` (purchase, offers, purchase_offers, list, power, retry, cancel, release). `purchase_offers` is the buy dialog's listing: one `Billing::purchase_terms` call for every size (today's prorated charge, renewal date, card), never made on the purchase path.
+- `src/domain/lifecycle.rs` + `lifecycle/test.rs`: states, events, effects, invariants.
+- `src/domain/service.rs`: the team-facing `ComputerService` (purchase, offer_for, list, power, retry, release). A purchase checks `ports::PaidPlan` (a team on a trial or without a subscription is refused), reserves capacity and converts the reservation at once. `offer_for` gives the one computer on sale, its specs and whether it is sold out. `list` (and usage) leaves out released computers (`Phase::Destroying`, terminal), so a removed teammate's computer is gone for its team; the row stays.
 - `src/domain/enrollment.rs`: the first-boot contract with `macrod enroll`.
+- `src/domain/agent_redelivery.rs` + `src/domain/operator/agent_redelivery.rs`:
+  an operator handing a running agent teammate its environment again
+  (`AgentRedeliveries`, refused unless running, macrod connected, unheld and
+  past the agent's first start), through `Harnesses::redeliver_agent`; span
+  `computer.agent.redeliver`.
 - `src/domain/image.rs`: versioned images and the root/data disk split.
-- `src/domain/size.rs`: `SIZE_SPECS`, every tier's vCPUs, memory, root and
-  `/home` disks and units written out; tests pin them to the fleet's derivations.
+- `src/domain/spec.rs`: `COMPUTER_SPEC`, the one computer every purchase
+  buys, its vCPUs, memory, root and `/home` disks and units written out; tests
+  pin them to the fleet's derivations. Rows bought at the former Large and XL
+  sizes keep their saved resources.
 - `src/domain/operator.rs`: the control plane (fleet effects, timers, reconcile,
-  macrod presence); wired in `services/agent_harness_service/src/computers.rs`.
+  macrod presence, an operator's `retry`); wired in `services/agent_harness_service/src/computers.rs`.
 - `src/inbound/axum_router.rs`: `/team/computers*`, mounted by
   authentication_service.
 - `src/outbound/pg/agents.rs`: `ComputerAgents`, also alone as
@@ -37,7 +46,8 @@ read it before changing behaviour.
   the operator drives: a `FirecrackerFleet` per host row with an endpoint,
   or the local Docker home host).
 - `src/domain/operator/`: `hosts.rs` (home registration, per-host fleets,
-  reconcile) and `effects.rs` (the effect pass: each host's effects in lease
+  reconcile, and the guest image from the same fleet lookup for tracing)
+  and `effects.rs` (the effect pass: each host's effects in lease
   order, `max_concurrent_starts` at a time).
 - `src/domain/overcommit.rs` (+ `overcommit/`): pure per-host capacity,
   admission (allocation + fresh memory report + pending starts), relief
@@ -63,21 +73,80 @@ read it before changing behaviour.
   and applies `Event::Moved` in one transaction. While a cutover or rollback
   holds a computer, reconcile skips it and its fleet effects wait; an open
   move counts the computer on both hosts in the held-capacity CTEs.
+- `src/domain/image_upgrade.rs` + `src/domain/operator/image_upgrade.rs`: an
+  operator's image upgrade of named computers (stage on their hosts, then a
+  fresh system disk per idle computer, a batch at a time; rollback and pause
+  when macrod does not come back), advanced by the upgrade pass (dev only,
+  `agent_harness_service`). One unfinished upgrade at a time, leased by one
+  replica; computers under way are held like a move's. Recorded by the
+  `image-upgrade` binary (`src/bin/image_upgrade.rs`, feature
+  `image-upgrade-cli`), which the Firecracker image rollout workflow runs.
+- Goldens: staging an upgrade also stages on every admitting Firecracker
+  host (`operator/hosts.rs` `admitting_firecracker_hosts`) and has each
+  build the image's golden for every shape in
+  `image_upgrade::new_computer_shapes` and of its upgraded computers (`HostImages::golden`/`build_golden`;
+  the Docker fleet's are always ready); a host counts staged only once
+  they are ready, and a failed build fails the upgrade.
+  `src/domain/operator/goldens.rs` (`ensure_goldens`, the harness's goldens
+  pass) keeps the goldens of the images `with_golden_images` names ready on
+  those hosts, building any absent one (a failed one is logged, not
+  rebuilt).
+
+- `src/domain/runtime_update.rs` and `src/domain/operator/runtime_update.rs`:
+  the dev-only single-teammate runtime update, queued by the
+  `agent-runtime-update` CLI. The Postgres lease holds the computer against
+  moves and image upgrades while the host's fixed guest updater runs.
+  Repeated failed settlement probes past the deadline leave a recovery
+  hold that a successful image upgrade clears.
+  The controller (`outbound/configured_fleet/runtime_update.rs`) reads the
+  updater's stdout as it streams: each `macro-agent-runtime-phase=` line
+  opens or closes a `computer.runtime_update.<phase>` span under
+  `computer.runtime_update.guest`, and the drain and restart starts reach
+  the operator as `RuntimeUpdateProgress`, which stamps `fenced_at` and
+  `restarted_at` under the lease. `ComputerService::agent_online` stamps
+  `back_online_at` and emits `computer.runtime_update.back_online`
+  (`unavailable_ms`, `offline_ms`); see the
+  [rollout runbook](../../docs/runbooks/firecracker-computers-rollout.md).
+- `src/domain/runtime_release.rs`, port `ports/runtime_releases.rs`
+  (`RuntimeReleaseCatalog`: `list_versions`, `get`, `newest_in_major` by SemVer,
+  prereleases excluded) and
+  `outbound/runtime_release_catalog.rs` (S3): the read side of the teammate
+  runtime release catalog, `agent-runtime-bundles/releases/<version>.json`,
+  which the Teammate runtime release workflow writes. Malformed records are
+  skipped with a warning. Not wired into a service yet; bucket and region
+  are constructor arguments.
+- `src/domain/release_channel.rs`, port `ports/release_channels.rs`
+  (`ReleaseChannels`), adapter `outbound/pg/release_channels.rs`
+  (`PgReleaseChannels`), fake `domain/fakes/release_channels.rs`: teammate
+  runtime release channels, rows in each environment's `release_channel`
+  (none seeded; with none, nothing rolls), each computer's
+  `hosted_runtime.runtime_channel` (NULL: the default channel) and
+  `runtime_version` (NULL: the image's runtime). A channel's major is
+  fixed; its candidate becomes its target only through `promote_candidate`;
+  storage never checks a version against the release catalog, so callers
+  of `set_candidate` and `promote_candidate` do;
+  `mark_pause_notified` names the pause it paged about (`paused_at`);
+  `BatchPlan::batch_sizes` splits computers by cumulative percent. Written
+  by the `release-channel` binary (`src/bin/release_channel.rs`, feature
+  `release-channel-cli`; writes need `--yes`); no operator acts on
+  channels yet. See the
+  [rollout runbook](../../docs/runbooks/firecracker-computers-rollout.md).
 
 ## Scope
 
-- Owns: computer rows, hosts, outbox, timers, lifecycle, size catalog.
+- Owns: computer rows, hosts, outbox, timers, lifecycle, the computer spec.
 - Not here: harness rows and pairing → `crates/harnesses`; the subscription's
   seat logic → `crates/teams`; macrod enrollment → `crates/coding_agent_worker`.
-- Sizes are this crate's own; do not reuse `agent_harness`'s `SandboxSize`.
+- The computer spec is this crate's own; do not reuse `agent_harness`'s `SandboxSize`.
 
 ## Boundaries
 
 - Depends on: `firecracker_host_api`, `pinned_tls` (fleets),
+  `aws-sdk-s3` via `macro_aws_config` (the release catalog),
   `feature_flags` (rollout),
   `entity_access`, `macro_authorization`; with `outbound`, `harnesses` (its
   repository for Claude logins, never its tables).
-- Used by: authentication_service (routes, billing worker), agent_harness_service
+- Used by: authentication_service (routes, reservation confirm and agents workers), agent_harness_service
   (operator, harnessd), `coding_agent_worker` (enrollment).
 
 ## Checks
@@ -99,8 +168,12 @@ read it before changing behaviour.
 - A pool timeout is `ports::StorageUnavailable`
   (`ComputerError::is_storage_unavailable`): passes skip the tick and effects
   keep their attempts. Never count it as an effect failure.
-- A billing removal keeps one idempotency key across retries; see
-  `removal_key` and the subscription guard in `crates/teams/AGENTS.md`.
+- Rollout from billed computers: replicas of the billed code read rows this
+  code writes, so `outbound/pg/rollout.rs` writes every computer as comped
+  (`comp_reason = 'free'`, a `billing` and `billing_changed_at` in the state
+  JSON) and `due_timers` skips the timer kinds only billed code schedules.
+  New code ignores those fields. Remove the shim with the follow-up drop
+  migration once no billed replica runs.
 - `PageOperator` is the log event `computer needs an operator` (error level);
   alerts key on it.
 - `NotifySetup` tells the buyer how first setup ended through the
@@ -114,7 +187,7 @@ read it before changing behaviour.
   online report sends instead.
 - The operator leases fleet effects and timers only for the hosts it drives
   (`ports::HostScope::Only`: the local home host, or every host row with a
-  connection); billing passes `HostScope::Every`. Purchases land only on
+  connection); passes that act on every computer use `HostScope::Every`. Purchases land only on
   admitting hosts (`hosted_runtime_host.admitting`).
 - First start: until setup completes, and for an agent computer until its
   agent reports online (`ComputerState::awaiting_agent`, cleared by
@@ -131,33 +204,16 @@ read it before changing behaviour.
   failure cleared); see the recovery rules in the architecture doc.
   A give-up during the first start counts in `first_start_failures`, except
   `Failure::HostLost` (a host outage is not the computer's failure); the first
-  leaves the computer for a team retry
-  (no new charge), the second (`MAX_FIRST_START_FAILURES`) releases it
-  (`EndsAt{now}`, Destroy), queues `Effect::RefundPurchase` (billing worker:
-  a credit note on the purchase's invoice under `computer-refund:{id}`,
-  recorded as `ComputerState::refund`, then the item removed without
-  proration) and `Effect::UndoAgentInvite` (agents worker), and notifies
+  leaves the computer for a team retry, the second
+  (`MAX_FIRST_START_FAILURES`) releases it (Destroy), queues
+  `Effect::UndoAgentInvite` (agents worker), and notifies
   `SetupOutcome::Released`.
 - The agents worker (`ComputerService::run_agent_effects`, run by
   authentication_service with team_agents as `ports::AgentInvites`, only with
   `COMPUTERS_AGENT_EFFECTS=true`) retries
-  with `BILLING_BACKOFF` and gives up after `MAX_AGENT_ATTEMPTS` with the error
-  log `agent invite undo abandoned`; a refund that exhausts its attempts logs
-  `computer purchase refund abandoned`, and one that finds no paid purchase for
-  a billed computer logs `computer purchase refund found no paid purchase`.
-  Alerts key on all three
+  with `AGENT_UNDO_BACKOFF` and gives up after `MAX_AGENT_ATTEMPTS` with the error
+  log `agent invite undo abandoned`; an alert keys on it
   (`infra/stacks/monitoring/monitors/computers.ts`).
-- A charged purchase converts before it charges: the request holds the
-  computer's billing guard and runs the charge while the fleet creates the
-  guest (`Billing::Charging`, `Charger::Request`). Anything that acts on
-  billing while charging must handle `Charging`: billing requests are
-  `Rejected::PaymentPending`, releases queue `Effect::SettleCharge`, and
-  `TimerKind::ChargeUnsettled` (`CHARGE_TAKEOVER`) hands a charge the request
-  never answered to the billing worker (`Effect::Charge`, never abandoned).
-  A billing effect turned away by `BillingError::ChangeInFlight` (another
-  change to the subscription still settling, e.g. a release's item removal)
-  is deferred `CHANGE_IN_FLIGHT_RETRY` (`ComputerRepo::defer_effect`), not
-  backed off, and spends no attempt.
 - Each host's capacity comes from its own row (NOT NULL settings, measured
   defaults); registration only reports hardware (`HostRegistration`: vCPUs and
   memory), and recomputes the row's units from its settings.
@@ -171,7 +227,7 @@ read it before changing behaviour.
   crate's (`overcommit::ActivityTracker`: under 10 % of a vCPU between passes
   for `minimum_idle_seconds`, and no agent session with a turn running or
   queued); the zram squeeze's idle is the host agent's (guest CPU quiet for
-  30 minutes, `services/firecracker_host`). Neither reads the other's.
+  30 minutes, `services/firecracker_host_service`). Neither reads the other's.
 - Keep `#![deny(missing_docs)]` and document every public item tersely (CS-54).
 
 ## Related

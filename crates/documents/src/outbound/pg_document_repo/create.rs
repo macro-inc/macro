@@ -12,7 +12,9 @@ use crate::domain::models::{CreateDocumentRepoArgs, DocumentError, NewDocument};
 
 /// Inserts a record into the document table
 /// Returns the document id
-#[tracing::instrument(skip(transaction), err)]
+/// The owner and name are never recorded: a user owner's id is an email,
+/// and a name is content.
+#[tracing::instrument(skip(transaction, owner, document_name), err)]
 #[expect(
     clippy::too_many_arguments,
     reason = "a document row carries its id, owner, name, type, folder and both dates"
@@ -206,7 +208,8 @@ pub async fn set_share_permission(
 }
 
 /// Records the document's last access, and `history_user`'s history when set.
-#[tracing::instrument(skip(transaction), err)]
+/// The user is never recorded: their id is an email.
+#[tracing::instrument(skip(transaction, history_user), fields(has_history_user = history_user.is_some()), err)]
 pub async fn insert_history(
     transaction: &mut sqlx::Transaction<'_, sqlx::Postgres>,
     document_id: &uuid::Uuid,

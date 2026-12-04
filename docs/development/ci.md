@@ -14,10 +14,104 @@ If the label starts nothing and `CI gate` says `PR CI can't start`, the PR
 conflicts with `main` or was last pushed before `PR CI` existed: merge `main`
 in, push, and add the label again.
 
+`PR CI` runs the static, verification and code generation checks: lint,
+types, clippy, ast-grep rules, generated code, migrations and schemas. It
+runs none of the web app, workspace Rust, functional or browser suites;
+[Main tests](#main-tests) run them after the merge. Typecheck still runs a
+few small package tests beside their type checks (such as the SDK docs and
+the Lexical Service endpoints) and the CAPTCHA vision lab's `check:gate`.
+Run the tests your change affects before you ask for CI.
+
+`PR CI` builds no desktop installer either. Desktop tags build and launch
+the macOS, Linux and Windows apps; to try a branch's Windows installer first,
+run `gh workflow run desktop_windows.yml --ref <branch>` (unsigned, never
+published).
+
+`PR CI` builds no web bundle and no service binary: Typecheck catches what
+fails a web build, and every push to `main` builds the real bundle and
+binaries for the dev deploy. A limit only the bundle checks, such as the
+10 MB chunk size CloudFront still compresses, first fails that deploy, so add
+`web-preview` to a PR that grows the bundle. Two labels ask for more, and
+neither gates a merge or a store release:
+
+- `web-preview` builds the app and deploys it to
+  `<branch>-<id>-preview.macro.com`, and comments the link. While the label
+  stays on, each push redeploys (`web_preview.yml`). A fork's PR gets no
+  preview.
+- `pulumi-preview` previews the Pulumi stacks the PR changes against dev and
+  comments the diff, then removes the label (`pulumi_preview_pr.yml`). Every
+  push to `main` applies the same stacks to dev, so ask for one before merging
+  a stack change you want to see first. A fork's PR gets no preview; remove
+  the label by hand.
+
 The [`run-ci` skill](../../.agents/skills/run-ci/SKILL.md) has the commands,
 what each `CI gate` state means, re-runs, and fork PRs. The workflows are
 generated from Rust; see the
 [workflows rule](../../.agents/rules/infra/github-workflows.md).
+
+## Main tests
+
+`Main Tests` (`main_tests.yml`) runs the suites that used to run on every pull
+request: the web app's Vitest shards, functional and browser suites
+(`web-app-tests.yml`) and the workspace's nextest suite against Postgres and
+Redis (`cloud_storage_tests.yml`). It runs on pushes to `main` that change
+what they test, queued like the email suites below (one run at a time, never
+cancelled, only the newest push waiting), nightly at 03:00 UTC, and by hand
+(`gh workflow run main_tests.yml`). Only pushes and the nightly run post to
+Macro Alerts; a run by hand posts nothing, and one on `main` that passes
+counts as a pass.
+
+A push tests the changes since the newest commit `Main Tests` passed at that
+`main` still descends from (its first job, `Find the last pass`), not just
+the pushed commit: the path filters and the nextest package selection read
+that range, so the pushes it skipped or replaced, and the failing ones until
+a run passes, are covered. A range that changes a suite's workflow
+(`web-app-tests.yml` or `cloud_storage_tests.yml`) runs all of that suite;
+one that changes `main_tests.yml`, the workflow generator or a composite
+action runs every suite. The nightly run, a run by
+hand, a push with no pass to compare with, and a run that cannot read its
+own history run every suite.
+
+On `main` the suites use caches no pull request job writes, so a pull
+request cannot leave files there that `main`'s verdict reads: runner volumes
+and remote sccaches of their own (`main-tests` and `main-tests-web`),
+code-mode assets built on that volume, and a nextest package selector built
+from the tested tree. They skip the Nix seed and wasm package HTTP cache.
+Only a run of `main` itself uses them: the base job compares the ref
+case-sensitively, since an expression's `==` would also match a branch
+named `Main`. This keeps pull request builds out by name, not by
+permission: Namespace's cache token can write any remote cache in the
+workspace, and any job naming a volume's cache tag can update it. A hard
+boundary needs Namespace's restriction of cache updates to `main`.
+
+A run by hand on a branch (`gh workflow run main_tests.yml --ref <branch>`)
+tests everything on that branch and posts nothing; use it before merging a
+change you expect to break the suites, as you would run them locally. It
+uses the pull requests' caches (`sccache-ci`, `web-ci`), not `main`'s.
+
+### When main tests fail
+
+The last job, `Tell Macro Alerts`, is the email suites' alert job (below):
+it posts when the pushes or the nightly run turn red, and `✅ Resolved` when
+they pass again. The message names the commit, the commit `Main Tests` last
+passed at, the commits since with their pull requests and authors, the jobs
+that failed with their step, and the test cases the JUnit reports name
+(artifacts `main-tests-report-*`: the Vitest shards and each nextest run,
+including the Deno and OpenSearch ones). The functional and browser suites
+write no JUnit report, and a job that failed before its tests ran has none:
+the message then names only the job and step.
+
+1. Open the run and the failed job's log.
+2. Run the failing test locally: `bun run test <file>` in `apps/web`,
+   `bun run test:functional`, the browser suite's `just test-*-browser`
+   recipe, or `cargo nextest run -p <package> <test>`.
+3. Find the change among the commits the alert lists; its author fixes it
+   forward, or reverts it, with a pull request as usual. Never revert a
+   migration: fix forward.
+4. It passes on a re-run: it is flaky. Re-run the failed jobs to clear the
+   alert, and fix or delete the flaky test.
+
+`CI gate`, and so merging, does not wait for `Main Tests`.
 
 ## Email end-to-end suites
 
@@ -59,6 +153,14 @@ or pushes. Its last job, `Tell the connectors channel`, is the same job posting
 to the channel `CONNECTORS_E2E_ALERT_WEBHOOK_URL` names, so what follows holds
 for it too, with the nightly run in place of the sweep; its report names the
 failed scenarios, and the run's log has each one's error.
+
+The CAPTCHA vision lab's browser tests (`captcha_vision_lab.yml`) are not in
+`PR CI` either, because they stalled at random on the runners while Bun drove
+Chromium. They run nightly at 06:00 UTC, on pushes to `main` that change
+`packages/captcha-vision-lab`, and by hand
+(`gh workflow run captcha_vision_lab.yml --ref <branch>`), and post no alert: a
+failure is a red run. Their workflow's module says what they need to gate
+again.
 
 ### When an email end-to-end alert fires
 

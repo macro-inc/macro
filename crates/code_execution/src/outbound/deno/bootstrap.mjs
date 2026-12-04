@@ -23,6 +23,24 @@ function emit(frame) {
   let offset = 0;
   while (offset < bytes.length) offset += write(bytes.subarray(offset));
 }
+// A promise that rejects before anything awaits or catches it (one started
+// early and awaited after other work) makes Deno exit with no frame, and the
+// run reads only "Deno exited without a result". Report the rejection instead.
+globalThis.addEventListener("unhandledrejection", (event) => {
+  event.preventDefault();
+  // A reason whose string form throws (a null-prototype object) still reports.
+  let reason;
+  try {
+    reason = String(event.reason);
+  } catch {
+    reason = inspect(event.reason, {colors: false, depth: 4, customInspect: false});
+  }
+  emit({
+    type: "error",
+    message: `${reason}\nThis promise rejected before the program awaited or caught it, which ends the run. Calls already started, writes included, may have taken effect: check what they did before running anything again. Await or catch each promise where it starts, or collect them with Promise.allSettled.`,
+  });
+  exit(0);
+});
 function cut(text, bytes) {
   const encoded = encoder.encode(text);
   return encoded.length <= bytes ? text : decoder.decode(encoded.subarray(0, bytes));
@@ -240,6 +258,11 @@ try {
         return [name, handle(item.id)];
       }));
     }
+    // A routine's sub-routines arrive as their ids; code gets a `spawn` for
+    // each, which creates one through the SDK.
+    args.subRoutines = Object.fromEntries((Array.isArray(args.subRoutines) ? args.subRoutines : [])
+      .map((id) => [id, {spawn: (options) => macro.routines.spawn(id, options)}]));
+    args.inputs ??= {};
     value = await main(args);
   } else {
     const session = context.sessionId ? macro.agentSessions.byId(context.sessionId) : undefined;

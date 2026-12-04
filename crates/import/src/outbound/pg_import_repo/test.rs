@@ -2,7 +2,9 @@ use super::*;
 use crate::domain::models::{
     ImportTargetKey, ImportTargetKind, SlackConversationId, SlackWorkspaceId,
 };
-use crate::domain::ports::{CanonicalImportRepo, NotionPlanRepo, PlanRow};
+use crate::domain::ports::{
+    CanonicalImportRepo, NotionPlanRepo, NotionRunRepo, PlanRow, UnreviewableRun,
+};
 use macro_db_migrator::MACRO_DB_MIGRATIONS;
 use macro_user_id::cowlike::CowLike;
 
@@ -1103,6 +1105,11 @@ async fn a_review_ties_only_the_staged_plan_and_runs_move_only_from_the_given_st
     .await
     .unwrap();
 
+    assert!(
+        repo.start_run(&actor, ImportSource::Notion, &[])
+            .await
+            .unwrap()
+    );
     assert_eq!(
         repo.attach_review(
             &actor,
@@ -1117,11 +1124,6 @@ async fn a_review_ties_only_the_staged_plan_and_runs_move_only_from_the_given_st
     let tied = repo.get(&actor, staged[0].id).await.unwrap().unwrap();
     assert_eq!(tied.review_id, Some(review));
 
-    assert!(
-        repo.start_run(&actor, ImportSource::Notion, &[])
-            .await
-            .unwrap()
-    );
     assert!(
         !repo
             .transition_run(
@@ -1163,7 +1165,8 @@ async fn scan_counts_show_only_while_the_run_is_running_and_reset_on_restart(poo
                 ScanCounts {
                     pages: 1,
                     data_sources: 1
-                }
+                },
+                None
             )
             .await
             .unwrap()
@@ -1180,7 +1183,8 @@ async fn scan_counts_show_only_while_the_run_is_running_and_reset_on_restart(poo
             ScanCounts {
                 pages: 40,
                 data_sources: 12
-            }
+            },
+            None
         )
         .await
         .unwrap()
@@ -1211,7 +1215,8 @@ async fn scan_counts_show_only_while_the_run_is_running_and_reset_on_restart(poo
                 ScanCounts {
                     pages: 41,
                     data_sources: 12
-                }
+                },
+                None
             )
             .await
             .unwrap()
@@ -1221,4 +1226,929 @@ async fn scan_counts_show_only_while_the_run_is_running_and_reset_on_restart(poo
         .await
         .unwrap();
     assert_eq!(repo.list_runs(&actor).await.unwrap()[0].scanned, None);
+}
+
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+async fn a_review_is_refused_for_a_failed_or_missing_run_and_ties_nothing(pool: PgPool) {
+    let actor = ledger_actor(&pool, "refused-review").await;
+    let repo = PgImportRepo::new(pool.clone());
+    let session = Uuid::now_v7();
+    sqlx::query!(
+        r#"INSERT INTO agent_session (id, owner_id, bot_id, harness, model, workspace, for_warming) VALUES ($1, $2, '00000000-0000-0000-0000-00000000a2a2', 'macro-inmem', 'test-model', '/workspace', false)"#,
+        session,
+        actor.as_ref(),
+    )
+    .execute(&pool)
+    .await
+    .unwrap();
+    let session = agent_session::domain::model::AgentSessionId::new_from_uuid(session);
+
+    let missing = repo
+        .attach_review(&actor, ImportSource::Notion, Uuid::now_v7(), session)
+        .await;
+    assert!(
+        matches!(
+            missing,
+            Err(ImportError::RunNotReviewable(UnreviewableRun::Missing))
+        ),
+        "{missing:?}"
+    );
+
+    // An older plan's staged row, left from before planning failed.
+    let staged = repo
+        .replace_plan(
+            &actor,
+            ImportSource::Notion,
+            &[plan_row(
+                "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+                None,
+                "Engineering",
+            )],
+        )
+        .await
+        .unwrap();
+    assert!(
+        repo.start_run(&actor, ImportSource::Notion, &[])
+            .await
+            .unwrap()
+    );
+    let reason = "Notion object not found or not shared with the connection";
+    assert!(
+        repo.transition_run(
+            &actor,
+            ImportSource::Notion,
+            &[RunStatus::Running],
+            RunStatus::Failed,
+            Some(reason),
+        )
+        .await
+        .unwrap()
+    );
+
+    let review = Uuid::now_v7();
+    let failed = repo
+        .attach_review(&actor, ImportSource::Notion, review, session)
+        .await;
+    match failed {
+        Err(ImportError::RunNotReviewable(UnreviewableRun::Failed { error_kind })) => {
+            // A plain transition records no kind; the reason stays off it.
+            assert_eq!(error_kind, None);
+        }
+        other => panic!("expected a failed-run refusal, got {other:?}"),
+    }
+    let row = repo.get(&actor, staged[0].id).await.unwrap().unwrap();
+    assert_eq!(row.review_id, None, "a refused review ties no rows");
+    let runs = repo.list_runs(&actor).await.unwrap();
+    assert_eq!(runs[0].status, RunStatus::Failed);
+    assert_eq!(runs[0].review_id, None);
+}
+
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+async fn only_the_ready_plan_a_review_holds_can_start_writing(pool: PgPool) {
+    let actor = ledger_actor(&pool, "fenced-write").await;
+    let repo = PgImportRepo::new(pool.clone());
+    let session = Uuid::now_v7();
+    sqlx::query!(
+        r#"INSERT INTO agent_session (id, owner_id, bot_id, harness, model, workspace, for_warming) VALUES ($1, $2, '00000000-0000-0000-0000-00000000a2a2', 'macro-inmem', 'test-model', '/workspace', false)"#,
+        session,
+        actor.as_ref(),
+    )
+    .execute(&pool)
+    .await
+    .unwrap();
+    let (first, second) = (Uuid::now_v7(), Uuid::now_v7());
+    for review in [first, second] {
+        sqlx::query!(
+            r#"INSERT INTO agent_session_review (id, agent_session_id, record) VALUES ($1, $2, '{}'::jsonb)"#,
+            review,
+            session,
+        )
+        .execute(&pool)
+        .await
+        .unwrap();
+    }
+    let session = agent_session::domain::model::AgentSessionId::new_from_uuid(session);
+
+    // No run at all.
+    let missing = repo
+        .start_reviewed_write(&actor, ImportSource::Notion, first)
+        .await;
+    assert!(
+        matches!(
+            missing,
+            Err(ImportError::RunNotReviewable(UnreviewableRun::Missing))
+        ),
+        "{missing:?}"
+    );
+
+    // Presented while planning: it cannot be written until it is ready.
+    assert!(
+        repo.start_run(&actor, ImportSource::Notion, &[])
+            .await
+            .unwrap()
+    );
+    repo.replace_plan(
+        &actor,
+        ImportSource::Notion,
+        &[plan_row(
+            "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            None,
+            "Engineering",
+        )],
+    )
+    .await
+    .unwrap();
+    repo.attach_review(&actor, ImportSource::Notion, first, session)
+        .await
+        .unwrap();
+    let planning = repo
+        .start_reviewed_write(&actor, ImportSource::Notion, first)
+        .await;
+    assert!(
+        matches!(
+            planning,
+            Err(ImportError::RunNotReviewable(
+                UnreviewableRun::StillPlanning
+            ))
+        ),
+        "{planning:?}"
+    );
+
+    // Ready: a second review is refused, keeps the first review's hold, and
+    // cannot start the first review's write.
+    assert!(
+        repo.transition_run(
+            &actor,
+            ImportSource::Notion,
+            &[RunStatus::Running],
+            RunStatus::Ready,
+            None
+        )
+        .await
+        .unwrap()
+    );
+    let elsewhere = repo
+        .attach_review(&actor, ImportSource::Notion, second, session)
+        .await;
+    assert!(
+        matches!(
+            elsewhere,
+            Err(ImportError::RunNotReviewable(
+                UnreviewableRun::PresentedElsewhere
+            ))
+        ),
+        "{elsewhere:?}"
+    );
+    assert_eq!(
+        repo.list_runs(&actor).await.unwrap()[0].review_id,
+        Some(first)
+    );
+    let wrong_review = repo
+        .start_reviewed_write(&actor, ImportSource::Notion, second)
+        .await;
+    assert!(
+        matches!(
+            wrong_review,
+            Err(ImportError::RunNotReviewable(
+                UnreviewableRun::PresentedElsewhere
+            ))
+        ),
+        "{wrong_review:?}"
+    );
+
+    // The holding review starts the write, once.
+    repo.start_reviewed_write(&actor, ImportSource::Notion, first)
+        .await
+        .unwrap();
+    assert_eq!(
+        repo.list_runs(&actor).await.unwrap()[0].status,
+        RunStatus::Importing
+    );
+    let again = repo
+        .start_reviewed_write(&actor, ImportSource::Notion, first)
+        .await;
+    assert!(
+        matches!(
+            again,
+            Err(ImportError::RunNotReviewable(UnreviewableRun::Importing))
+        ),
+        "{again:?}"
+    );
+
+    // A replan that fails leaves the old review's card unable to write.
+    assert!(
+        repo.transition_run(
+            &actor,
+            ImportSource::Notion,
+            &[RunStatus::Importing],
+            RunStatus::Completed,
+            None
+        )
+        .await
+        .unwrap()
+    );
+    assert!(
+        repo.start_run(&actor, ImportSource::Notion, &[RunStatus::Completed])
+            .await
+            .unwrap()
+    );
+    assert!(
+        repo.transition_run(
+            &actor,
+            ImportSource::Notion,
+            &[RunStatus::Running],
+            RunStatus::Failed,
+            Some("Notion was unreachable"),
+        )
+        .await
+        .unwrap()
+    );
+    let failed = repo
+        .start_reviewed_write(&actor, ImportSource::Notion, first)
+        .await;
+    match failed {
+        Err(ImportError::RunNotReviewable(UnreviewableRun::Failed { error_kind })) => {
+            assert_eq!(error_kind, None);
+        }
+        other => panic!("expected a failed-run refusal, got {other:?}"),
+    }
+    assert_eq!(
+        repo.list_runs(&actor).await.unwrap()[0].status,
+        RunStatus::Failed
+    );
+}
+
+/// A write that failed may be retried by the review whose write was admitted,
+/// and only by it: the admission is recorded with the first write, never
+/// inferred, and a new plan forgets it.
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+async fn only_the_review_admitted_to_write_can_retry_its_failed_write(pool: PgPool) {
+    let actor = ledger_actor(&pool, "write-retry").await;
+    let repo = PgImportRepo::new(pool.clone());
+    let session = Uuid::now_v7();
+    sqlx::query!(
+        r#"INSERT INTO agent_session (id, owner_id, bot_id, harness, model, workspace, for_warming) VALUES ($1, $2, '00000000-0000-0000-0000-00000000a2a2', 'macro-inmem', 'test-model', '/workspace', false)"#,
+        session,
+        actor.as_ref(),
+    )
+    .execute(&pool)
+    .await
+    .unwrap();
+    let (first, second) = (Uuid::now_v7(), Uuid::now_v7());
+    for review in [first, second] {
+        sqlx::query!(
+            r#"INSERT INTO agent_session_review (id, agent_session_id, record) VALUES ($1, $2, '{}'::jsonb)"#,
+            review,
+            session,
+        )
+        .execute(&pool)
+        .await
+        .unwrap();
+    }
+    let session = agent_session::domain::model::AgentSessionId::new_from_uuid(session);
+    let to = |from: RunStatus, to: RunStatus| {
+        let repo = repo.clone();
+        let actor = actor.clone();
+        async move {
+            assert!(
+                repo.transition_run(&actor, ImportSource::Notion, &[from], to, None)
+                    .await
+                    .unwrap()
+            );
+        }
+    };
+    let start = |review: Uuid| {
+        let repo = repo.clone();
+        let actor = actor.clone();
+        async move {
+            repo.start_reviewed_write(&actor, ImportSource::Notion, review)
+                .await
+        }
+    };
+    let plan = || {
+        let repo = repo.clone();
+        let actor = actor.clone();
+        async move {
+            assert!(
+                repo.start_run(
+                    &actor,
+                    ImportSource::Notion,
+                    &[RunStatus::Failed, RunStatus::Completed]
+                )
+                .await
+                .unwrap()
+            );
+            repo.replace_plan(
+                &actor,
+                ImportSource::Notion,
+                &[plan_row(
+                    "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+                    None,
+                    "Engineering",
+                )],
+            )
+            .await
+            .unwrap();
+            repo.attach_review(&actor, ImportSource::Notion, first, session)
+                .await
+                .unwrap();
+        }
+    };
+
+    // A plan that failed before any write was admitted cannot be retried.
+    assert!(
+        repo.start_run(&actor, ImportSource::Notion, &[])
+            .await
+            .unwrap()
+    );
+    repo.replace_plan(
+        &actor,
+        ImportSource::Notion,
+        &[plan_row(
+            "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            None,
+            "Engineering",
+        )],
+    )
+    .await
+    .unwrap();
+    repo.attach_review(&actor, ImportSource::Notion, first, session)
+        .await
+        .unwrap();
+    to(RunStatus::Running, RunStatus::Failed).await;
+    let never_admitted = start(first).await;
+    assert!(
+        matches!(
+            never_admitted,
+            Err(ImportError::RunNotReviewable(
+                UnreviewableRun::Failed { .. }
+            ))
+        ),
+        "{never_admitted:?}"
+    );
+
+    // The first submit starts from Ready and records the admission.
+    plan().await;
+    to(RunStatus::Running, RunStatus::Ready).await;
+    assert_eq!(start(first).await.unwrap(), RunStatus::Ready);
+
+    // The write fails: the admitted review retries it, once; no other
+    // review can.
+    to(RunStatus::Importing, RunStatus::Failed).await;
+    let other = start(second).await;
+    assert!(
+        matches!(
+            other,
+            Err(ImportError::RunNotReviewable(
+                UnreviewableRun::Failed { .. }
+            ))
+        ),
+        "{other:?}"
+    );
+    // A writer that may still be alive (its lease not yet expired) blocks
+    // the retry; once it has lapsed, the retry starts from Failed with its
+    // adoption budget reset.
+    sqlx::query!(
+        "UPDATE import_run SET lease_owner = gen_random_uuid(), lease_expires_at = NOW() + interval '1 minute', adoptions = 3 WHERE user_id = $1",
+        actor.as_ref(),
+    )
+    .execute(&pool)
+    .await
+    .unwrap();
+    let live_writer = start(first).await;
+    assert!(
+        matches!(
+            live_writer,
+            Err(ImportError::RunNotReviewable(
+                UnreviewableRun::Failed { .. }
+            ))
+        ),
+        "{live_writer:?}"
+    );
+    sqlx::query!(
+        "UPDATE import_run SET lease_expires_at = NOW() - interval '1 second' WHERE user_id = $1",
+        actor.as_ref(),
+    )
+    .execute(&pool)
+    .await
+    .unwrap();
+    assert_eq!(start(first).await.unwrap(), RunStatus::Failed);
+    assert_eq!(
+        repo.list_runs(&actor).await.unwrap()[0].status,
+        RunStatus::Importing
+    );
+    let adoptions = sqlx::query_scalar!(
+        "SELECT adoptions FROM import_run WHERE user_id = $1",
+        actor.as_ref(),
+    )
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    assert_eq!(adoptions, 0);
+    let twice = start(first).await;
+    assert!(
+        matches!(
+            twice,
+            Err(ImportError::RunNotReviewable(UnreviewableRun::Importing))
+        ),
+        "{twice:?}"
+    );
+
+    // A finished write is never retried.
+    to(RunStatus::Importing, RunStatus::Completed).await;
+    let finished = start(first).await;
+    assert!(
+        matches!(
+            finished,
+            Err(ImportError::RunNotReviewable(UnreviewableRun::Completed))
+        ),
+        "{finished:?}"
+    );
+
+    // A new plan forgets the admission: its failure is not retryable.
+    plan().await;
+    to(RunStatus::Running, RunStatus::Failed).await;
+    let replanned = start(first).await;
+    assert!(
+        matches!(
+            replanned,
+            Err(ImportError::RunNotReviewable(
+                UnreviewableRun::Failed { .. }
+            ))
+        ),
+        "{replanned:?}"
+    );
+}
+
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+async fn a_plan_presented_while_ready_before_the_run_held_reviews_can_still_be_written(
+    pool: PgPool,
+) {
+    let actor = ledger_actor(&pool, "legacy-ready").await;
+    let repo = PgImportRepo::new(pool.clone());
+    let session = Uuid::now_v7();
+    sqlx::query!(
+        r#"INSERT INTO agent_session (id, owner_id, bot_id, harness, model, workspace, for_warming) VALUES ($1, $2, '00000000-0000-0000-0000-00000000a2a2', 'macro-inmem', 'test-model', '/workspace', false)"#,
+        session,
+        actor.as_ref(),
+    )
+    .execute(&pool)
+    .await
+    .unwrap();
+    let review = Uuid::now_v7();
+    sqlx::query!(
+        r#"INSERT INTO agent_session_review (id, agent_session_id, record) VALUES ($1, $2, '{}'::jsonb)"#,
+        review,
+        session,
+    )
+    .execute(&pool)
+    .await
+    .unwrap();
+    assert!(
+        repo.start_run(&actor, ImportSource::Notion, &[])
+            .await
+            .unwrap()
+    );
+    let staged = repo
+        .replace_plan(
+            &actor,
+            ImportSource::Notion,
+            &[plan_row(
+                "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+                None,
+                "Engineering",
+            )],
+        )
+        .await
+        .unwrap();
+    assert!(
+        repo.transition_run(
+            &actor,
+            ImportSource::Notion,
+            &[RunStatus::Running],
+            RunStatus::Ready,
+            None
+        )
+        .await
+        .unwrap()
+    );
+    // Tied the way older hosts did: the rows, not the run.
+    sqlx::query!(
+        "UPDATE import_entity SET review_id = $2 WHERE id = $1",
+        staged[0].id,
+        review,
+    )
+    .execute(&pool)
+    .await
+    .unwrap();
+
+    repo.start_reviewed_write(&actor, ImportSource::Notion, review)
+        .await
+        .unwrap();
+    assert_eq!(
+        repo.list_runs(&actor).await.unwrap()[0].status,
+        RunStatus::Importing
+    );
+}
+
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+async fn the_first_review_holds_a_plan_whatever_rows_an_older_review_left(pool: PgPool) {
+    let actor = ledger_actor(&pool, "review-hold").await;
+    let repo = PgImportRepo::new(pool.clone());
+    let session = Uuid::now_v7();
+    sqlx::query!(
+        r#"INSERT INTO agent_session (id, owner_id, bot_id, harness, model, workspace, for_warming) VALUES ($1, $2, '00000000-0000-0000-0000-00000000a2a2', 'macro-inmem', 'test-model', '/workspace', false)"#,
+        session,
+        actor.as_ref(),
+    )
+    .execute(&pool)
+    .await
+    .unwrap();
+    let (old, first, second) = (Uuid::now_v7(), Uuid::now_v7(), Uuid::now_v7());
+    for review in [old, first, second] {
+        sqlx::query!(
+            r#"INSERT INTO agent_session_review (id, agent_session_id, record) VALUES ($1, $2, '{}'::jsonb)"#,
+            review,
+            session,
+        )
+        .execute(&pool)
+        .await
+        .unwrap();
+    }
+    let session = agent_session::domain::model::AgentSessionId::new_from_uuid(session);
+    assert!(
+        repo.start_run(&actor, ImportSource::Notion, &[])
+            .await
+            .unwrap()
+    );
+    let staged = repo
+        .replace_plan(
+            &actor,
+            ImportSource::Notion,
+            &[plan_row(
+                "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+                None,
+                "Engineering",
+            )],
+        )
+        .await
+        .unwrap();
+    // A staged row an earlier review's write left behind.
+    sqlx::query!(
+        "UPDATE import_entity SET review_id = $2 WHERE id = $1",
+        staged[0].id,
+        old,
+    )
+    .execute(&pool)
+    .await
+    .unwrap();
+    assert!(
+        repo.transition_run(
+            &actor,
+            ImportSource::Notion,
+            &[RunStatus::Running],
+            RunStatus::Ready,
+            None
+        )
+        .await
+        .unwrap()
+    );
+
+    // The run holds no review yet, so the first one presenting it takes it.
+    repo.attach_review(&actor, ImportSource::Notion, first, session)
+        .await
+        .unwrap();
+    assert_eq!(
+        repo.list_runs(&actor).await.unwrap()[0].review_id,
+        Some(first)
+    );
+    // Re-presenting the same review is fine; another review is refused.
+    repo.attach_review(&actor, ImportSource::Notion, first, session)
+        .await
+        .unwrap();
+    let elsewhere = repo
+        .attach_review(&actor, ImportSource::Notion, second, session)
+        .await;
+    assert!(
+        matches!(
+            elsewhere,
+            Err(ImportError::RunNotReviewable(
+                UnreviewableRun::PresentedElsewhere
+            ))
+        ),
+        "{elsewhere:?}"
+    );
+
+    // Dismissing the first review lets go of the plan; the next one takes it.
+    repo.release_review(&actor, ImportSource::Notion, first)
+        .await
+        .unwrap();
+    assert_eq!(repo.list_runs(&actor).await.unwrap()[0].review_id, None);
+    repo.attach_review(&actor, ImportSource::Notion, second, session)
+        .await
+        .unwrap();
+    assert_eq!(
+        repo.list_runs(&actor).await.unwrap()[0].review_id,
+        Some(second)
+    );
+    repo.start_reviewed_write(&actor, ImportSource::Notion, second)
+        .await
+        .unwrap();
+}
+
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+async fn a_second_review_while_planning_is_refused(pool: PgPool) {
+    let actor = ledger_actor(&pool, "planning-hold").await;
+    let repo = PgImportRepo::new(pool.clone());
+    let session = Uuid::now_v7();
+    sqlx::query!(
+        r#"INSERT INTO agent_session (id, owner_id, bot_id, harness, model, workspace, for_warming) VALUES ($1, $2, '00000000-0000-0000-0000-00000000a2a2', 'macro-inmem', 'test-model', '/workspace', false)"#,
+        session,
+        actor.as_ref(),
+    )
+    .execute(&pool)
+    .await
+    .unwrap();
+    let (first, second) = (Uuid::now_v7(), Uuid::now_v7());
+    for review in [first, second] {
+        sqlx::query!(
+            r#"INSERT INTO agent_session_review (id, agent_session_id, record) VALUES ($1, $2, '{}'::jsonb)"#,
+            review,
+            session,
+        )
+        .execute(&pool)
+        .await
+        .unwrap();
+    }
+    let session = agent_session::domain::model::AgentSessionId::new_from_uuid(session);
+    assert!(
+        repo.start_run(&actor, ImportSource::Notion, &[])
+            .await
+            .unwrap()
+    );
+    repo.attach_review(&actor, ImportSource::Notion, first, session)
+        .await
+        .unwrap();
+
+    let second_review = repo
+        .attach_review(&actor, ImportSource::Notion, second, session)
+        .await;
+    assert!(
+        matches!(
+            second_review,
+            Err(ImportError::RunNotReviewable(
+                UnreviewableRun::PresentedElsewhere
+            ))
+        ),
+        "{second_review:?}"
+    );
+    assert_eq!(
+        repo.list_runs(&actor).await.unwrap()[0].review_id,
+        Some(first)
+    );
+}
+
+/// The discovery reapers leave every reviewed workspace import alone: its
+/// lease and heartbeat keep it alive, and resetting an aged row of a write in
+/// progress would drop its team claim and let a teammate copy it again.
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+async fn discovery_reapers_skip_reviewed_workspace_imports(pool: PgPool) {
+    for source in ImportSource::all() {
+        if source == ImportSource::Slack {
+            continue;
+        }
+        let actor = ledger_actor(&pool, &format!("reaper-{}", source.as_ref())).await;
+        let repo = PgImportRepo::new(pool.clone()).for_source(source);
+        assert!(repo.start_run(&actor, source, &[]).await.unwrap());
+        let row = PlanRow {
+            kind: source.default_kind(),
+            foreign_id: "aged".into(),
+            parent_foreign_id: None,
+            metadata: serde_json::json!({"title": "Aged", "plan": {}}),
+        };
+        let staged = repo.replace_plan(&actor, source, &[row]).await.unwrap();
+        repo.claim_importing(&actor, &[staged[0].id], &[], None)
+            .await
+            .unwrap();
+        sqlx::query!(
+            r#"
+            WITH run AS (
+                UPDATE import_run SET updated_at = NOW() - interval '1 hour'
+                WHERE user_id = $1
+            )
+            UPDATE import_entity SET updated_at = NOW() - interval '1 hour'
+            WHERE user_id = $1
+            "#,
+            actor.as_ref(),
+        )
+        .execute(&pool)
+        .await
+        .unwrap();
+
+        assert_eq!(
+            repo.fail_stale_importing(&actor, 180).await.unwrap(),
+            0,
+            "{source:?}"
+        );
+        assert_eq!(
+            repo.fail_stale_runs(&actor, 600).await.unwrap(),
+            0,
+            "{source:?}"
+        );
+        let row = repo.get(&actor, staged[0].id).await.unwrap().unwrap();
+        assert_eq!(row.status, ImportStatus::Importing, "{source:?}");
+        assert_eq!(
+            repo.list_runs(&actor).await.unwrap()[0].status,
+            RunStatus::Running,
+            "{source:?}"
+        );
+    }
+}
+
+/// During a rollout an older binary reads rows a newer one wrote for a
+/// source it does not know (as ClickUp rows are to a build before it). They
+/// are skipped, not a failure of the whole tray or of a by-id read.
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+async fn rows_of_a_source_this_build_does_not_know_are_skipped(pool: PgPool) {
+    let actor = ledger_actor(&pool, "future-source").await;
+    let repo = PgImportRepo::new(pool.clone());
+    assert!(
+        repo.start_run(&actor, ImportSource::Slack, &[])
+            .await
+            .unwrap()
+    );
+    // The newer binary's migration widened the checks; drop them to stand in.
+    sqlx::query!("ALTER TABLE import_run DROP CONSTRAINT import_run_source_check")
+        .execute(&pool)
+        .await
+        .unwrap();
+    sqlx::query!("ALTER TABLE import_entity DROP CONSTRAINT import_entity_source_check")
+        .execute(&pool)
+        .await
+        .unwrap();
+    sqlx::query!("ALTER TABLE import_entity DROP CONSTRAINT import_entity_kind_check")
+        .execute(&pool)
+        .await
+        .unwrap();
+    sqlx::query!(
+        "INSERT INTO import_run (user_id, source, status) VALUES ($1, 'future_tracker', 'running')",
+        actor.as_ref(),
+    )
+    .execute(&pool)
+    .await
+    .unwrap();
+    let row = Uuid::now_v7();
+    sqlx::query!(
+        "INSERT INTO import_entity (id, user_id, source, kind, foreign_id, status, initiator, metadata) \
+         VALUES ($1, $2, 'future_tracker', 'future_task', 'x:1', 'staged', 'chat', '{}'::jsonb)",
+        row,
+        actor.as_ref(),
+    )
+    .execute(&pool)
+    .await
+    .unwrap();
+
+    let runs = repo.list_runs(&actor).await.unwrap();
+
+    assert_eq!(
+        runs.iter().map(|run| run.source).collect::<Vec<_>>(),
+        [ImportSource::Slack]
+    );
+    assert!(repo.get(&actor, row).await.unwrap().is_none());
+}
+
+/// An account with Slack, ClickUp and a source this build does not know,
+/// all left active an hour ago: stale-row repair fails only the Slack run
+/// and restages only the Slack row. The ClickUp run belongs to its lease
+/// and adoption, and the unknown source to the binary that wrote it.
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+async fn stale_repair_touches_only_sources_this_build_manages(pool: PgPool) {
+    let actor = ledger_actor(&pool, "mixed-sources").await;
+    let repo = PgImportRepo::new(pool.clone());
+    for source in [ImportSource::Slack, ImportSource::Clickup] {
+        assert!(repo.start_run(&actor, source, &[]).await.unwrap());
+    }
+    // A newer binary's migration widened the checks; drop them to stand in.
+    sqlx::query!("ALTER TABLE import_run DROP CONSTRAINT import_run_source_check")
+        .execute(&pool)
+        .await
+        .unwrap();
+    sqlx::query!("ALTER TABLE import_entity DROP CONSTRAINT import_entity_source_check")
+        .execute(&pool)
+        .await
+        .unwrap();
+    sqlx::query!("ALTER TABLE import_entity DROP CONSTRAINT import_entity_kind_check")
+        .execute(&pool)
+        .await
+        .unwrap();
+    sqlx::query!(
+        "INSERT INTO import_run (user_id, source, status) VALUES ($1, 'future_tracker', 'running')",
+        actor.as_ref(),
+    )
+    .execute(&pool)
+    .await
+    .unwrap();
+    let (slack, clickup, future) = (Uuid::now_v7(), Uuid::now_v7(), Uuid::now_v7());
+    sqlx::query!(
+        r#"
+        INSERT INTO import_entity (id, user_id, source, kind, foreign_id, status, initiator, metadata) VALUES
+            ($1, $4, 'slack', 'channel', 'C0123ABCD', 'importing', 'chat', '{"name": "general"}'::jsonb),
+            ($2, $4, 'clickup', 'clickup_task', '9hx', 'importing', 'chat', '{"plan": {}}'::jsonb),
+            ($3, $4, 'future_tracker', 'future_task', 'x:1', 'importing', 'chat', '{}'::jsonb)
+        "#,
+        slack,
+        clickup,
+        future,
+        actor.as_ref(),
+    )
+    .execute(&pool)
+    .await
+    .unwrap();
+    sqlx::query!(
+        "UPDATE import_run SET updated_at = NOW() - interval '1 hour' WHERE user_id = $1",
+        actor.as_ref(),
+    )
+    .execute(&pool)
+    .await
+    .unwrap();
+    sqlx::query!(
+        "UPDATE import_entity SET updated_at = NOW() - interval '1 hour' WHERE user_id = $1",
+        actor.as_ref(),
+    )
+    .execute(&pool)
+    .await
+    .unwrap();
+
+    assert_eq!(repo.fail_stale_runs(&actor, 600).await.unwrap(), 1);
+    assert_eq!(repo.fail_stale_importing(&actor, 600).await.unwrap(), 1);
+
+    let runs = repo.list_runs(&actor).await.unwrap();
+    let status = |source| {
+        runs.iter()
+            .find(|run| run.source == source)
+            .map(|run| run.status)
+    };
+    assert_eq!(status(ImportSource::Slack), Some(RunStatus::Failed));
+    assert_eq!(status(ImportSource::Clickup), Some(RunStatus::Running));
+    assert_eq!(runs.len(), 2, "the unknown source's run is left out");
+    let statuses: Vec<(Uuid, String)> = sqlx::query!(
+        "SELECT id, status::text AS \"status!\" FROM import_entity WHERE user_id = $1 ORDER BY id",
+        actor.as_ref(),
+    )
+    .fetch_all(&pool)
+    .await
+    .unwrap()
+    .into_iter()
+    .map(|row| (row.id, row.status))
+    .collect();
+    assert_eq!(
+        statuses,
+        [
+            (slack, "staged".to_owned()),
+            (clickup, "importing".to_owned()),
+            (future, "importing".to_owned()),
+        ]
+    );
+    let future_run: String = sqlx::query_scalar!(
+        "SELECT status::text AS \"status!\" FROM import_run WHERE user_id = $1 AND source = 'future_tracker'",
+        actor.as_ref(),
+    )
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    assert_eq!(future_run, "running");
+}
+
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+async fn the_reviewed_lookup_traces_the_ledger_row_never_the_drive_file_id(pool: PgPool) {
+    const FILE: &str = "1DriveFileTraceProbeZq9";
+    let owner = ledger_actor(&pool, "drive-trace-lookup").await;
+    let row = Uuid::now_v7();
+    sqlx::query!(
+        r#"INSERT INTO import_entity (id, user_id, source, kind, foreign_id, status, initiator, metadata)
+           VALUES ($1, $2, 'google_drive', 'drive_document', $3, 'staged', 'chat', '{}'::jsonb)"#,
+        row,
+        owner.as_ref(),
+        FILE
+    )
+    .execute(&pool)
+    .await
+    .unwrap();
+    let repo = PgImportRepo::new(pool);
+
+    let (fields, _guard) = crate::span_capture::SpanFields::capture();
+    let found = repo
+        .get_own_by_foreign_id(&owner, ImportSource::GoogleDrive, FILE)
+        .await
+        .unwrap();
+    assert_eq!(found.map(|found| found.id), Some(row));
+    let recorded = fields.recorded();
+    assert!(
+        recorded.contains(&("import_id".to_string(), row.to_string())),
+        "{recorded:?}"
+    );
+    assert!(
+        recorded.iter().all(|(_, value)| !value.contains(FILE)),
+        "{recorded:?}"
+    );
 }

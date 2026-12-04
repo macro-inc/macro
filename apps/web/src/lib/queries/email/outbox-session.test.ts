@@ -7,6 +7,7 @@ const mocks = vi.hoisted(() => {
   let release = () => {};
   return {
     read: vi.fn(),
+    replay: vi.fn(async () => {}),
     dispatcher: vi.fn(() => ({ dispose() {} })),
     reloadApp: vi.fn(),
     flush: vi.fn(
@@ -45,6 +46,7 @@ vi.mock('./local-drafts', () => ({
   },
 }));
 vi.mock('./server-sends', () => ({ setServerSendSession: vi.fn() }));
+vi.mock('./undo-intents', () => ({ replayEmailUndos: mocks.replay }));
 vi.mock('./send-queue', () => ({
   readEmailSendIntents: mocks.read,
   watchEmailSends: () => () => {},
@@ -75,6 +77,12 @@ it('has the outbox ready for the first compose after sign-in', async () => {
   } finally {
     dispose();
   }
+});
+
+it('restores the threads of an Undo a closed tab left, for the account that signed in', async () => {
+  mocks.read.mockResolvedValue([]);
+  setEmailOutboxSession('owner');
+  await vi.waitFor(() => expect(mocks.replay).toHaveBeenCalledWith('owner'));
 });
 
 it('persists the signed-in identity before reloading a page whose draft session ended', async () => {

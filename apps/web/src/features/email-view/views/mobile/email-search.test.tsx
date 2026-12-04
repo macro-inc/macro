@@ -7,18 +7,29 @@ import {
   EmailMobileSearchSuggestions,
 } from './email-search';
 
-afterEach(cleanup);
+afterEach(() => {
+  cleanup();
+  vi.restoreAllMocks();
+  vi.unstubAllGlobals();
+});
 beforeEach(() => {
   localStorage.clear();
+  // jsdom calls the page unfocused during a blur; a browser does only while
+  // another window or app has the focus.
+  vi.spyOn(document, 'hasFocus').mockReturnValue(true);
   localStorage.setItem(
     'macro:email:recent-searches:v1:user-a',
     JSON.stringify(['budget', 'invoice'])
   );
 });
 
-function renderPage(initialSearch = '') {
+function renderPage(
+  initialSearch = '',
+  options: { hasResults?: boolean; restored?: boolean } = {}
+) {
   const [search, setSearch] = createSignal(initialSearch);
   const onCancel = vi.fn();
+  const onLeave = vi.fn();
   let input: HTMLInputElement | undefined;
 
   render(() => {
@@ -26,6 +37,9 @@ function renderPage(initialSearch = '') {
       userId: () => 'user-a',
       search,
       setSearch,
+      hasResults: () => options.hasResults ?? true,
+      openedThread: () => undefined,
+      isResult: () => true,
       scopeAvailable: () => true,
     });
     return (
@@ -38,6 +52,8 @@ function renderPage(initialSearch = '') {
           setSearch={setSearch}
           suggestions={suggestions}
           onCancel={onCancel}
+          onLeave={onLeave}
+          restored={options.restored}
         />
         <EmailMobileSearchSuggestions
           suggestions={suggestions}
@@ -47,8 +63,10 @@ function renderPage(initialSearch = '') {
     );
   });
 
-  const field = screen.getByRole('searchbox', { name: 'Search email' });
-  return { field, search, onCancel };
+  const field = screen.getByRole<HTMLInputElement>('searchbox', {
+    name: 'Search email',
+  });
+  return { field, search, onCancel, onLeave };
 }
 
 it('searches as you type and lists matching recent searches while focused', () => {
@@ -83,8 +101,8 @@ it('runs a picked recent search and drops the keyboard to show its results', () 
   expect(document.activeElement).not.toBe(field);
 });
 
-it('clears the field without leaving it, and Cancel or Escape leaves the page', () => {
-  const { field, search, onCancel } = renderPage('budget');
+it('clears the field without leaving it, Cancel ends the search and Escape leaves keeping it', () => {
+  const { field, search, onCancel, onLeave } = renderPage('budget');
   field.focus();
 
   const clear = screen.getByRole('button', { name: 'Clear search' });
@@ -99,26 +117,40 @@ it('clears the field without leaving it, and Cancel or Escape leaves the page', 
 
   // Android Back arrives as this Escape; it must be marked handled.
   expect(fireEvent.keyDown(field, { key: 'Escape' })).toBe(false);
-  expect(onCancel).toHaveBeenCalledTimes(2);
+  expect(onLeave).toHaveBeenCalledOnce();
+  expect(onCancel).toHaveBeenCalledOnce();
+});
+
+it('selects a search it opens on again, once, so typing replaces it', () => {
+  const { field } = renderPage('budget', { restored: true });
+
+  field.focus();
+  expect([field.selectionStart, field.selectionEnd]).toEqual([0, 6]);
+
+  field.setSelectionRange(6, 6);
+  field.blur();
+  field.focus();
+  expect([field.selectionStart, field.selectionEnd]).toEqual([6, 6]);
 });
 
 it('finishes a picked view as text in the field, marked as an operator, and keeps the keyboard up', () => {
   const { field, search } = renderPage();
+  // The operators drawn behind the field, not the rows under it.
+  const drawnInField = () =>
+    field.parentElement?.querySelector('[data-search-operator]');
   field.focus();
   fireEvent.input(field, { target: { value: 'invoice in:se' } });
-  expect(document.querySelector('[data-search-operator]')).toBeNull();
+  expect(drawnInField()).toBeNull();
 
-  fireEvent.click(screen.getByRole('option', { name: /^Sent/ }));
+  fireEvent.click(screen.getByRole('option', { name: 'in:sent' }));
   expect(search()).toBe('invoice in:sent ');
   expect(document.activeElement).toBe(field);
   expect((field as HTMLInputElement).value).toBe('invoice in:sent ');
-  expect(document.querySelector('[data-search-operator]')?.textContent).toBe(
-    'in:sent'
-  );
+  expect(drawnInField()?.textContent).toBe('in:sent');
 
   // Ordinary text: deleting into the operator unmarks it.
   fireEvent.input(field, { target: { value: 'invoice in:sen' } });
-  expect(document.querySelector('[data-search-operator]')).toBeNull();
+  expect(drawnInField()).toBeNull();
 });
 
 it('picks a listed view from a hardware keyboard and keeps the keyboard up', () => {
@@ -134,11 +166,36 @@ it('picks a listed view from a hardware keyboard and keeps the keyboard up', () 
   expect(document.activeElement).toBe(field);
 });
 
-it('remembers the search it is left with', () => {
+it('takes ArrowUp from the field to the last listed row, not to the field start', () => {
+  const { field, search } = renderPage();
+  field.focus();
+  fireEvent.input(field, { target: { value: 'invoice in:s' } });
+  expect(screen.queryByRole('option', { selected: true })).toBeNull();
+
+  // Shift+ArrowUp still selects the field's text.
+  expect(fireEvent.keyDown(field, { key: 'ArrowUp', shiftKey: true })).toBe(
+    true
+  );
+  expect(screen.queryByRole('option', { selected: true })).toBeNull();
+
+  // Signal, Sent, Shared: ArrowUp from the field lands on Shared.
+  expect(fireEvent.keyDown(field, { key: 'ArrowUp' })).toBe(false);
+  expect(screen.getByRole('option', { selected: true }).textContent).toBe(
+    'in:shared'
+  );
+  expect(fireEvent.keyDown(field, { key: 'ArrowUp' })).toBe(false);
+  fireEvent.keyDown(field, { key: 'Enter' });
+  expect(search()).toBe('invoice in:sent ');
+  expect(document.activeElement).toBe(field);
+});
+
+it('remembers the search it is left with', async () => {
   const { field } = renderPage();
   field.focus();
   fireEvent.input(field, { target: { value: 'quarterly report' } });
   field.blur();
+  // Leaving saves the search a microtask later.
+  await Promise.resolve();
   // The list leaves out the text already typed, so start from an empty field.
   fireEvent.input(field, { target: { value: '' } });
 
@@ -148,6 +205,49 @@ it('remembers the search it is left with', () => {
     'budget',
     'invoice',
   ]);
+});
+
+it('remembers the search on Search, before its results arrive', () => {
+  const { field } = renderPage('', { hasResults: false });
+  field.focus();
+  fireEvent.input(field, { target: { value: 'quarterly report' } });
+  fireEvent.keyDown(field, { key: 'Enter' });
+  expect(document.activeElement).not.toBe(field);
+  fireEvent.input(field, { target: { value: '' } });
+
+  field.focus();
+  expect(screen.getAllByRole('option').map((row) => row.textContent)).toEqual([
+    'quarterly report',
+    'budget',
+    'invoice',
+  ]);
+});
+
+it('opens Search tips from the empty field, where typed text gets its X', () => {
+  // jsdom has neither ResizeObserver nor scrolling; the sheet uses both.
+  vi.stubGlobal(
+    'ResizeObserver',
+    class {
+      observe() {}
+      unobserve() {}
+      disconnect() {}
+    }
+  );
+  vi.stubGlobal('scrollTo', vi.fn());
+  const { field } = renderPage();
+  field.focus();
+  expect(screen.queryByRole('button', { name: 'Clear search' })).toBeNull();
+
+  fireEvent.click(screen.getByRole('button', { name: 'Search tips' }));
+  expect(screen.getByText('has:attachment')).toBeTruthy();
+  expect(screen.getByText('With attachments')).toBeTruthy();
+  expect(
+    screen.getByRole('button', { name: 'All search operators' })
+  ).toBeTruthy();
+
+  fireEvent.input(field, { target: { value: 'budget' } });
+  expect(screen.queryByRole('button', { name: 'Search tips' })).toBeNull();
+  expect(screen.getByRole('button', { name: 'Clear search' })).toBeTruthy();
 });
 
 it('keeps the keyboard up for the Enter that commits a composition', () => {
@@ -162,17 +262,17 @@ it('keeps the keyboard up for the Enter that commits a composition', () => {
 });
 
 it('leaves the page on Escape after Search has dropped focus from the field', () => {
-  const { field, onCancel } = renderPage('budget');
+  const { field, onLeave } = renderPage('budget');
   field.focus();
   fireEvent.keyDown(field, { key: 'Enter' });
   expect(document.activeElement).not.toBe(field);
 
   expect(fireEvent.keyDown(document.body, { key: 'Escape' })).toBe(false);
-  expect(onCancel).toHaveBeenCalledOnce();
+  expect(onLeave).toHaveBeenCalledOnce();
 });
 
 it('leaves Escape to an open menu, another field and a composition', () => {
-  const { field, onCancel } = renderPage('budget');
+  const { field, onCancel, onLeave } = renderPage('budget');
   const menu = document.createElement('div');
   menu.tabIndex = -1;
   const other = document.createElement('textarea');
@@ -183,6 +283,7 @@ it('leaves Escape to an open menu, another field and a composition', () => {
   field.focus();
   fireEvent.keyDown(field, { key: 'Escape', isComposing: true });
 
+  expect(onLeave).not.toHaveBeenCalled();
   expect(onCancel).not.toHaveBeenCalled();
   menu.remove();
   other.remove();

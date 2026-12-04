@@ -11,7 +11,10 @@ means this is a Macro-managed team vault.
 - `src/domain/models.rs`: public DTOs, zeroizing sensitive values.
 - `src/domain/service.rs`: human membership, grants, administrator policy and retry recovery.
 - `src/domain/ports.rs`: provider, metadata, lock and per-user rollout ports.
-- `src/outbound/openbao.rs`: team JWT login, KV v2 CAS/history, TOTP.
+- `src/outbound/openbao.rs`: team JWT login, KV v2 CAS/history, TOTP;
+  `openbao/jwt.rs` signs every login JWT (one RS256 key and issuer).
+- `src/outbound/vault_setup/openbao.rs`: `OpenBaoVaultSetup`, the scoped
+  provisioner run inside DSS (Rust port of `infra/openbao`'s `provision_team`).
 - `src/outbound/postgres.rs`: metadata index, durable intents and transaction-scoped locks.
 - `src/outbound/postgres/update_record.sql`: guarded update that locks the row by
   primary key and updates it by ctid (a Tid Scan; no team-wide index scan under
@@ -23,6 +26,8 @@ means this is a Macro-managed team vault.
   (closed Login/API selectors, Agent grants, standing approval, requests, TOTP lifetime).
 - `src/inbound/agent_router.rs`: agent routes at `/passwords/agent/teams/{team}` and
   the human review routes; `src/outbound/postgres/agent.rs` their storage.
+- `src/domain/agent/credential.rs`, `src/domain/agent/service/credential.rs`: the
+  pinned credential use and the runtime's credential fetch.
 
 ## Scope
 
@@ -79,6 +84,36 @@ Do not add plaintext values to any metadata record, errors or tracing fields.
   the provider read; never reconcile or return passwords, notes or custom fields.
   Automatic username GETs hold no mutation lease; explicit username-copy POSTs do.
   Reveal/copy, history and codes use normal authenticated human item access.
+- `PasswordService::list_page` pages visible metadata for live views: by
+  lower-cased name, or with a search by the vault ranking (contains, then
+  resemblance, then closeness, then newest), with kind, folder subtree, favorites
+  and managed filters (`outbound/postgres/page.rs`). The opaque `ItemCursor`
+  carries the last row's sort key (rank and id), not just its id, so a page
+  resumes in place after that item changes; a cursor from another search is
+  `Invalid`. `vault_item` and pages return each item's `creator_id` and its
+  human `grants` (from the record already loaded; show them only when
+  `view.can_manage`).
+- `crates/graphql_passwords` is the GraphQL consumer of these metadata reads
+  for the web's normalized cache. It calls only this service: `list_page`,
+  `vault_item`, `vault_member` (admission alone: rollout, a human account,
+  membership), `folders`, the folder and sharing writes, and `move_item`,
+  which files an item under the item lease with edit access (as the REST
+  PATCH move does) and changes nothing else. It never names a value-bearing
+  type (`rust-passwords-graphql-no-secret-types`).
+- Every committed metadata change calls `VaultChangeSink::publish` with ids only
+  (`VaultChange`): item writes, deletes, shares, credential-use clears, TOTP,
+  disclosures (they move `lastUsedAt`), folders, imports and agent access. Publish
+  right after the step that commits (a save, `save_reconciled`, TOTP activation),
+  before any later step that can fail (audit, provider erase or read), so a change
+  that committed is never left unannounced. A staged intent is not visible
+  metadata and publishes nothing; whoever reconciles it publishes. Private
+  favorites publish nothing. Publishing never fails or waits for the change.
+- `create_folder` takes an optional client-minted UUIDv7 id; resending it returns
+  the folder already there. `delete_folder` returns the deleted subtree and the
+  items it unfiled.
+- `AgentVaultService::grant_target` / `grantable_items`: a reviewer (own rollout)
+  may grant an agent the directory admits to the team now (enabled, live computer)
+  the items they manage; any other agent is `NotFound`.
 - Derive `shareCount` from distinct grant `(kind,id)` pairs already loaded with each
   record. Count a team grant once; do not fetch grants per list row or expand members.
 - UUIDv7 `operationId` is stable across create/save retries. Pending metadata intents
@@ -101,10 +136,48 @@ Do not add plaintext values to any metadata record, errors or tracing fields.
   eviction. `passwords.openbao.authenticate` spans mark real logins only;
   operation spans carry `cache_hit` and `token_retry`. Lifecycle (namespace
   purge) logins are never cached.
-- Nothing here creates namespaces. A missing one at team login (and only there) is
-  `Error::NotProvisioned`: HTTP 409 `vault_not_provisioned` (agent routes too), import item code
-  `vault_not_provisioned`, authenticate span `outcome=not_provisioned`. Locally,
-  `just passwords_provision` creates them (see `infra/local/openbao/README.md`).
+- A missing namespace at team login (and only there) is `Error::NotProvisioned`,
+  authenticate span `outcome=not_provisioned`. `reconcile`, every write's first
+  provider call, hands it to `domain/service/vault_setup.rs` behind the
+  `VaultSetup` port; DSS is the provisioner's only caller.
+  - DSS composes `OpenBaoVaultSetup` whenever OpenBao is configured, and
+    `NoVaultSetup` otherwise: then it stays 409 `vault_not_provisioned` and
+    nothing is recorded.
+  - `OpenBaoVaultSetup` logs in per call at root `auth/macro-provisioner/login`
+    (role `provisioner`) with a JWT from the Passwords key and issuer, `sub` and
+    `aud` `macro-openbao-provisioner`, 60 s, no `team_id`. It is
+    `provision_team(overwrite=False)` step for step: redacting audit check, the
+    lifecycle role before the namespace, then mounts, KV config, `macro` auth,
+    JWT config (exactly DSS's own public key, `RS256`), policy and role; it
+    writes only what is missing, re-reads on 5xx and OpenBao's race messages
+    (`Cause::PathInUse`, `Cause::NamespaceBusy`), and a differing piece is
+    `Incompatible` with nothing written. A lifecycle role written by the
+    earlier per-team script (`user_claim=sub`, policy
+    `passwords-lifecycle-<team>`) counts as ready. Keep it in step with the Python and
+    with `render_provisioner_policy`, which pins every value it sends (numbers
+    as strings). Every other failure, including a denied login on a vault whose
+    provisioner mount isn't bootstrapped, is `Unavailable` for the resume
+    worker's backoff. `deadline` bounds the call; past it no namespace is
+    created. Span `passwords.vault.provision` (`outcome`, `piece`,
+    `created_count`, `created_pieces`); `passwords.vault.namespace_exists`.
+  - The team's first write records `password_vault_setup` = `setting_up` and asks
+    the provisioner for up to 8 s under the team lease, then the same save goes on.
+    A timeout answers 409 `vault_setting_up` after releasing the lease explicitly
+    (a dropped lease waits for its connection's queued rollback); later writes get
+    it at once and the DSS resume worker (`resume_vault_setup`, 5 s, row backoff)
+    finishes. `vault_setup_failed`: an incompatible existing piece. Never retried.
+  - Drift: a missing namespace for a `ready` row, or for a team with items,
+    intents or enrollments (`has_vault_values`; folders don't count), is
+    `vault_needs_recovery` and is never recreated. Closed teams are never set up.
+  - The row stores the requesting write's trace id (opaque); the resume span
+    records it as `requested_trace_id`, so a worker-finished setup is findable
+    from the write that asked for it.
+  - The row holds no item, body or credential. It counts in `has_team_data`, so
+    team deletion purges; purge skips erasure only for an unfinished setup whose
+    namespace the provisioner reports absent.
+  - `GET /passwords/teams/{team}/vault` reports readiness to members
+    (`not_started|setting_up|ready|failed{incompatible|needs_recovery}`) and
+    never starts a setup.
 
 Run the ignored Rust provider and import tests against a disposable local OpenBao with
 `PASSWORDS_TEST_OPENBAO_ADDRESS`, `PASSWORDS_TEST_OPENBAO_SIGNING_KEY` (private
@@ -145,17 +218,31 @@ metadata revision, so losing a lease cannot restore stale grants or TOTP pointer
 
 - Agents authenticate with their own user API key (`CredentialOrigin::UserApiKey`
   only) and an untrusted `X-Macro-Agent-Session-Id` UUIDv7 wake. Admission order:
-  both `enable-passwords-v1` and `enable-agent-vault` in the agent's own per-user
-  snapshot, never its owner's (off, missing or failed → `404`), then
-  `AgentDirectory` (`403 invalid_agent`), wake (`400 invalid_session_attribution`),
-  provider configuration presence (`503`), and only then catalog, policy, kind and
-  provider I/O. Authority is rechecked after provider reads (disclosure, codes and an
-  update's own read); writes are authorized when staged and are not retroactive. Body
+  `AgentDirectory` lookup (unknown caller → `404`, failed lookup → `503`), then
+  both `enable-agent-teammates` and `enable-passwords-v1` in the per-user snapshot of
+  the agent's responsible human, never the agent's own, because rollout targeting
+  never matches an agent account (off, missing or failed → `404`), then directory
+  admission: enabled, live computer, path team (`403 invalid_agent`), wake
+  (`400 invalid_session_attribution`), provider configuration presence (`503`),
+  and only then catalog, policy, kind and provider I/O. An unknown caller and a
+  disabled rollout share the `404`, so a non-agent learns nothing about rollout.
+  Authority is rechecked after provider reads (disclosure, codes and an update's
+  own read); writes are authorized when staged and are not retroactive. Body
   errors surface only after admission.
-- Composition wires `NoAgents`, which admits nobody, until the agent platform
-  supplies the authoritative directory adapter.
+- The directory is `team_agents` admission, composed in document_storage_service
+  (`outbound/agent_directory.rs`): an admitted agent teammate is enabled with a
+  live computer, on its own team, owned by its creator or, once the creator's
+  account is deleted, its team's owner (as the teammates rollout); a failed
+  read is `Unavailable` (`503`), never admission.
 - Human review routes require the reviewer's own snapshot of both keys; request
   event delivery, like the other vault jobs, evaluates no flags.
+- `GET /passwords/teams/{team}/agent-access-requests` lists, on items the
+  reviewer may manage (an admin's whole team, or the items a member created):
+  the pending queue by request id; with `itemId`, every agent's state on that
+  item by agent id; with `agentAccountId`, that one agent's pending requests
+  and current Agent grants on every managed item by item id (`agent_access`:
+  the grants GIN index plus the team's pending-queue index). Both parameters
+  together are `400`.
 - Use requires `G && (C || A)`: a current Agent grant, plus creator attribution or
   standing approval. Human, team and folder grants never count. A creator whose
   grant was revoked is `not_granted` even with a pending request.
@@ -176,6 +263,29 @@ metadata revision, so losing a lease cannot restore stale grants or TOTP pointer
   and item name frozen at commit, deferred with backoff on failure): reviewers get
   a `password_access_requested` inbox notification, the agent a private
   `passwords.access_request.resolved` hint on `macro.passwords`.
+- The credential fetch (`POST items/{item}/credential`) has the clipboard's authority,
+  `G && (C || A)`: an item the agent created needs no review, any other the existing
+  reviewed grant. **Decision (changeable):** no separate credential review.
+- An item's credential use (`{hosts, scheme}`: 1-5 lower-cased hostnames, exact or one
+  leading `*.`; `bearer` or `{header}`) lives in `password_item_entities.credential_use`,
+  never in metadata or grant JSON, whose parsers reject unknown fields in deployed
+  binaries. An agent pins it without review on create, update or its first fetch
+  (**decision, changeable**); after that agents cannot change it (`forbidden`). Agent
+  search hits and write results show it as `credentialUse`; humans see it on item views and clear it with
+  `DELETE items/{item}/credential-use` (edit access, audited as `update`, which deployed binaries can list).
+- The fetch needs `x-macro-credential-delivery: 1`; without it the route answers the
+  same `404 not_found` as the feature being off, before any admission. The runtime's
+  script relay always drops that header. Admission is the other agent routes' order
+  (directory lookup, rollout on the responsible human, directory admission), with
+  attribution in place of the wake: exactly one of the wake header
+  or `x-macro-agent-run-id` (a UUIDv7 the process mints at start, accepted up to 30
+  days old). Each fetch is one `agent_credential_fetch` audit row (item version, wake or
+  run; never a value) within `FETCH_LIMITS`, 120 an hour per agent and item, counted on
+  the activity primary key. Span `passwords.agent.credential`.
+- Any save of an existing item (its deletion fence included) and any revoke commit a
+  `password_agent_credential_events` row per agent concerned, delivered as a private
+  `passwords.credential.changed` hint (`teamId`, `itemId`) on `macro.passwords`.
+  Directory removal and flags off refuse the fetch with no hint.
 - **Rollout prerequisite:** released v1 binaries reject `kind: agent` grant JSON,
   even with the flags off. Before the first Agent grant is written, every binary
   that reads password records must include this change, and the rollback target
@@ -190,10 +300,10 @@ platform change that gives agents their own authority turns this section into
 those tags and a code-mode catalog entry.
 
 - **Prerequisites:** the agent's own user API key (code-mode credentials,
-  `MacroApiJwt` or `ScopedMacroApiJwt`, are refused); `enable-passwords-v1` and
-  `enable-agent-vault` on the agent's own account; an `AgentDirectory` that admits
-  it (composition wires `NoAgents`, so today nobody is); and a fresh UUIDv7 wake
-  per wake, never reused.
+  `MacroApiJwt` or `ScopedMacroApiJwt`, are refused); `enable-agent-teammates`
+  and `enable-passwords-v1` on its responsible human's account; admission as an agent
+  teammate (`team_agents`: its team, a human who answers for it, a live
+  computer); and a fresh UUIDv7 wake per wake, never reused.
 - **Vault first:** on a sign-in wall or a missing credential, `vault.search(query)`
   before asking a person. It lists team-shared items, items granted to the agent and
   items it created, metadata only. An item neither shared with the team nor granted to
@@ -222,6 +332,15 @@ those tags and a code-mode catalog entry.
   that is not positive when the code is entered, or the code is rejected, fetch a new
   one. Never cache a code or reuse it. Enrolling a seed (`setVerificationSeed`) needs
   `canSetTotp` (the creating agent with edit) on a Login item.
+- **Credentials:** to send a field in requests a script makes (never putting it in a
+  script, the environment or model context), the runtime fetches it with
+  `POST items/{item}/credential`, `{field, use?}` and `x-macro-credential-delivery: 1`,
+  getting `{value, version, use}`. Pin `use` when storing the item (`vault.create` or
+  an update) or on the first fetch; `credential_use_required` means neither did. Hold
+  the value in memory only, keyed by `version`, for at most 60 seconds (**decision,
+  changeable:** revocation takes effect within that bound), drop it at once on
+  `passwords.credential.changed` for the item (revokes send it too),
+  and inject it only into https requests to a `use` host per `scheme`, redirects off.
 - **Create:** `vault.create` stores a Login or API credential only, always with a team
   Edit grant and the agent's own grant; there is no private option. Reuse one
   `operationId` across retries; updates take `expectedVersion`.

@@ -13,7 +13,7 @@ metadata:
   namespace: observability
 spec:
   minReadySeconds: 10
-  replicas: 2
+  replicas: 3
   revisionHistoryLimit: 10
   selector:
     matchLabels:
@@ -27,7 +27,7 @@ spec:
   template:
     metadata:
       annotations:
-        checksum/config: e65db8750e500c37d513919b059b04353457aa94b2add4b204f372ce614d0d35
+        checksum/config: ee089f12743e1e05ba4b18ea9728f895244404dd911deb4f3e7eb60543f42597
       labels:
         app.kubernetes.io/component: querier
         app.kubernetes.io/instance: tempo
@@ -62,7 +62,7 @@ spec:
             - -config.file=/conf/tempo.yaml
           env:
             - name: GOMEMLIMIT
-              value: 870MiB
+              value: 3481MiB
             - name: GOGC
               value: "80"
           image: docker.io/grafana/tempo:2.10.7
@@ -89,10 +89,10 @@ spec:
             timeoutSeconds: 1
           resources:
             limits:
-              memory: 1Gi
+              memory: 4Gi
             requests:
               cpu: 50m
-              memory: 256Mi
+              memory: 1Gi
           securityContext:
             allowPrivilegeEscalation: false
             capabilities:

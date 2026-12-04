@@ -9,6 +9,7 @@ import type {
   RoutineKnobEntityType,
   RoutineModelId,
   RoutineStep,
+  RoutineSubRoutine,
   RoutineTask,
   RoutineTemplate as RoutineTemplateRecord,
   RoutineTrigger,
@@ -22,21 +23,38 @@ import type { MacroClient } from '../../utils/client';
 import { AgentSession } from '../agent-sessions/agent-session';
 import type { Agent } from '../agents/agent';
 import { Chat } from '../chats/chat';
+import type { Label } from '../email/label';
+import { Link } from '../email/link';
 import { MacroEntity } from '../entity';
 import type { EntityReference } from '../reference';
 import type { Task } from '../tasks/task';
 import { User } from '../users/user';
 
 /** An event selector references resources by typed handles. */
-export type RoutineEventFilter = Omit<EventFilter, 'ids' | 'condition'> & {
+export type RoutineEventFilter = Omit<
+  EventFilter,
+  'ids' | 'condition' | 'inboxes' | 'labels'
+> & {
   /**
    * The items these events are watched on, as references to handles the SDK
    * returned, such as `{ type: 'channel', entity: channel }`; never ids.
    * Omit to match all items.
    */
   entities?: EntityReference[];
+  /**
+   * Only for `email.labeled`, alone in its filter: the labels, from
+   * `macro.email.labels()`, one of which a thread must gain. Omit for any label.
+   */
+  labels?: Label[];
   /** Optional yes/no condition on the triggering content. */
   condition?: string;
+  /**
+   * For `email.message_received` or `email.labeled` alone: the inboxes whose
+   * mail starts the routine, from `macro.email.links()`. Omit to watch every
+   * inbox the owner reads, their own and those shared with them; prefer this
+   * to checking the inbox in a code step.
+   */
+  inboxes?: Link[];
 };
 
 /**
@@ -61,15 +79,65 @@ function singleTriggerBody(trigger: SingleRoutineTrigger): RoutineTrigger {
     .with({ type: 'once' }, (value) => value)
     .with({ type: 'events' }, (value) => ({
       type: 'events' as const,
-      filters: value.filters.map(({ entities, ...filter }) => ({
-        ...filter,
-        ids: entities?.map((entity) => entity.entity.id),
-      })),
+      filters: value.filters.map(
+        ({ entities, inboxes, labels, ...filter }) => ({
+          ...filter,
+          ids: entities?.map((entity) => entity.entity.id),
+          inboxes: inboxes?.map((inbox) => inbox.id),
+          labels: labels?.map((label) => label.id),
+        }),
+      ),
     }))
     .exhaustive();
 }
 
-function triggerBody(trigger: RoutineTriggerOptions): ActionTrigger {
+/** An event selector as read back: the inboxes it picked, as handles. */
+export type RoutineEventFilterDetail = Omit<EventFilter, 'inboxes'> & {
+  /** For `email.message_received` alone: the inboxes it watches. Absent: every one. */
+  inboxes?: Link[];
+};
+
+/** A single trigger as read back. */
+export type SingleRoutineTriggerDetail =
+  | Extract<RoutineTrigger, { type: 'cron' }>
+  | Extract<RoutineTrigger, { type: 'once' }>
+  | { type: 'events'; filters: RoutineEventFilterDetail[] };
+
+/** A routine's triggers as read back. */
+export type RoutineTriggerDetail =
+  | SingleRoutineTriggerDetail
+  | { type: 'multiple'; triggers: SingleRoutineTriggerDetail[] };
+
+function singleTriggerDetail(
+  client: MacroClient,
+  trigger: RoutineTrigger,
+): SingleRoutineTriggerDetail {
+  return match(trigger)
+    .with({ type: 'events' }, (value) => ({
+      type: 'events' as const,
+      filters: value.filters.map(({ inboxes, ...filter }) => ({
+        ...filter,
+        inboxes: inboxes?.map((id) => Link.byId(client, id)),
+      })),
+    }))
+    .otherwise((value) => value);
+}
+
+function triggerDetail(
+  client: MacroClient,
+  trigger: ActionTrigger,
+): RoutineTriggerDetail {
+  return trigger.type === 'multiple'
+    ? {
+        type: 'multiple',
+        triggers: trigger.triggers.map((single) =>
+          singleTriggerDetail(client, single),
+        ),
+      }
+    : singleTriggerDetail(client, trigger);
+}
+
+export function triggerBody(trigger: RoutineTriggerOptions): ActionTrigger {
   return match(trigger)
     .with({ type: 'multiple' }, (value) => ({
       type: 'multiple' as const,
@@ -139,6 +207,25 @@ export interface RoutineApp {
   name: string;
 }
 
+/**
+ * A sub-routine a routine defines: a routine its runs spawn, with its own
+ * name, look, trigger, steps and knobs, kept on the routine so its owner
+ * reads and edits it there, and its code type-checked with the routine's.
+ * `inputs` are the values each spawn passes (the thread, the person), read
+ * as `inputs.<name>`; a `value` makes one optional with that default. A
+ * code step of the routine spawns one with
+ * `subRoutines.<id>.spawn({ inputs, at, key })`.
+ */
+export type SubRoutineOptions = Omit<
+  RoutineSubRoutine,
+  'steps' | 'mcp_servers'
+> & {
+  /** Its steps, run in order, as a routine's. */
+  steps: readonly RoutineStepOptions[];
+  /** Apps its Ask AI step uses, as a routine's {@link RoutineCommonOptions.apps}. */
+  apps?: readonly RoutineApp[];
+};
+
 /** What every routine has, whatever it runs. */
 interface RoutineCommonOptions {
   /** Display name. */
@@ -196,6 +283,7 @@ export interface AgentRoutineOptions extends RoutineCommonOptions {
   agent?: Agent;
   steps?: never;
   dangerouslyOperateAsUser?: never;
+  subRoutines?: never;
 }
 
 /** A routine that runs code and Ask AI steps in order. */
@@ -210,6 +298,13 @@ export interface StepsRoutineOptions extends RoutineCommonOptions {
    * for the owner, and an update that omits it turns it off.
    */
   dangerouslyOperateAsUser?: boolean;
+  /**
+   * Routines its runs spawn, defined once here instead of written as
+   * `macro.routines.create` calls inside code: see {@link SubRoutineOptions}.
+   * An update that omits it is refused while the routine defines some; pass
+   * `[]` to remove them.
+   */
+  subRoutines?: readonly SubRoutineOptions[];
   prompt?: never;
   userPrompt?: never;
   model?: never;
@@ -275,8 +370,10 @@ export class Routine extends MacroEntity<ScheduledActionResponse> {
     );
   }
 
-  /** Configured triggers. */
-  readonly trigger = this.field('trigger');
+  /** Configured triggers; picked inboxes come back as `Link` handles. */
+  readonly trigger = this.mappedField('trigger', (trigger) =>
+    triggerDetail(this.client, trigger),
+  );
 
   /** Whether the routine is enabled. */
   readonly enabled = this.field('enabled');
@@ -313,8 +410,9 @@ export class Routine extends MacroEntity<ScheduledActionResponse> {
   );
 
   /**
-   * The run that created this sub-routine, by the id its history record
-   * has once that run ends. `undefined` for a top-level routine.
+   * The run that created this sub-routine, or that last spawned it from a
+   * definition under its key, by the id its history record has once that
+   * run ends. `undefined` for a top-level routine.
    */
   readonly createdByRun: () => Promise<RoutineRun | undefined> =
     this.mappedField('sub_routine', (link): RoutineRun | undefined =>
@@ -587,7 +685,10 @@ export class RoutineExecution {
     readonly routine: Routine,
     /** Execution snapshot. */
     readonly record: import('../../../generated/scheduled-action/types.gen').ExecutionRecordResponse,
-    /** The sub-routines this run created that still follow the routine. */
+    /**
+     * The sub-routines this run created, or last spawned from a definition
+     * under their key, that still follow the routine.
+     */
     readonly created: Routine[] = [],
   ) {}
 
@@ -625,6 +726,18 @@ function stepBody(step: RoutineStepOptions): RoutineStep {
     .exhaustive();
 }
 
+function subRoutineBody({
+  steps,
+  apps,
+  ...definition
+}: SubRoutineOptions): RoutineSubRoutine {
+  return {
+    ...definition,
+    steps: steps.map(stepBody),
+    mcp_servers: appsBody(apps),
+  };
+}
+
 /** The apps a routine requires, as its task stores them; absent when not given. */
 export function appsBody(
   apps: readonly RoutineApp[] | undefined,
@@ -640,6 +753,9 @@ function taskBody(options: RoutineOptions): RoutineTask {
       steps: program.steps.map(stepBody),
       dangerously_operate_as_user: program.dangerouslyOperateAsUser,
       mcp_servers: mcpServers,
+      ...(program.subRoutines
+        ? { sub_routines: program.subRoutines.map(subRoutineBody) }
+        : {}),
     }))
     .with(
       { prompt: P.string },

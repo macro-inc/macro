@@ -1,20 +1,31 @@
 use super::*;
+use crate::sql::Template;
 
+mod agent_session_list_cost;
 mod cold_writes;
 mod conjunction_cost;
 mod conjunction_semantics;
 mod contact_search;
 mod derived_sorts;
+mod durability;
 mod engine_writes;
 mod fact_lookup_cost;
 mod filter_scope_cost;
 mod filter_scope_semantics;
+mod id_list_semantics;
+mod mail_attachments;
+mod migration;
+// Its I/O, CPU and memory counters read Linux's `/proc`.
+#[cfg(target_os = "linux")]
+mod migration_cost;
 mod mutation_retry;
 mod optimistic_atomicity;
 mod page_retention;
 mod permission_retirement;
 mod predicate_cost;
 mod projection_writes;
+mod schema_salvage;
+mod schema_store;
 mod search_bucket_cost;
 mod search_options;
 mod search_prefilter;
@@ -22,6 +33,7 @@ mod search_projection;
 mod search_streaming;
 mod startup;
 mod wal_checkpoint;
+use cache_core::codec::cache_namespace_at;
 use cache_core::normalize::RecordUpdates;
 use pollster::block_on;
 use std::sync::atomic::{AtomicU8, AtomicU64, Ordering};
@@ -151,11 +163,15 @@ fn token(owner: &str, generation: u64) -> MutationClaimToken {
     }
 }
 
-fn raw_execute(storage: &TursoStorage, sql: &str, values: Vec<Value>) -> i64 {
+fn raw_execute<'s>(
+    storage: &TursoStorage,
+    sql: impl Into<Template<'s>>,
+    values: Vec<Value>,
+) -> i64 {
     driver::execute(&storage.connection(), sql, values).unwrap()
 }
 
-fn raw_scalar(storage: &TursoStorage, sql: &str) -> i64 {
+fn raw_scalar<'s>(storage: &TursoStorage, sql: impl Into<Template<'s>>) -> i64 {
     let rows = driver::query(&storage.connection(), sql, Vec::new()).unwrap();
     required_i64(&rows[0], 0).unwrap()
 }
@@ -1991,6 +2007,11 @@ struct FaultIo {
     fault: Arc<AtomicU8>,
     /// Reads from every file, so a test can tell a cached page from a read one.
     reads: Arc<AtomicU64>,
+    database_writes: Arc<AtomicU64>,
+    /// Write requests to every file.
+    writes: Arc<AtomicU64>,
+    /// Syncs of every file.
+    syncs: Arc<AtomicU64>,
 }
 
 impl FaultIo {
@@ -1999,7 +2020,18 @@ impl FaultIo {
             inner: MemoryIO::new(),
             fault: Arc::new(AtomicU8::new(IoFault::None as u8)),
             reads: Arc::new(AtomicU64::new(0)),
+            database_writes: Arc::new(AtomicU64::new(0)),
+            writes: Arc::new(AtomicU64::new(0)),
+            syncs: Arc::new(AtomicU64::new(0)),
         })
+    }
+
+    fn writes(&self) -> u64 {
+        self.writes.load(Ordering::SeqCst)
+    }
+
+    fn syncs(&self) -> u64 {
+        self.syncs.load(Ordering::SeqCst)
     }
 
     fn arm(&self, fault: IoFault) {
@@ -2024,6 +2056,11 @@ impl FaultIo {
     fn reads(&self) -> u64 {
         self.reads.load(Ordering::SeqCst)
     }
+
+    /// Writes to main database files rather than WALs.
+    fn database_writes(&self) -> u64 {
+        self.database_writes.load(Ordering::SeqCst)
+    }
 }
 
 impl Clock for FaultIo {
@@ -2047,6 +2084,9 @@ impl IO for FaultIo {
             fault: self.fault.clone(),
             database: !path.ends_with("-wal"),
             reads: self.reads.clone(),
+            database_writes: self.database_writes.clone(),
+            writes: self.writes.clone(),
+            syncs: self.syncs.clone(),
             inner: self.inner.open_file(path, flags, direct)?,
         }))
     }
@@ -2082,6 +2122,9 @@ struct FaultFile {
     /// The main database file rather than its WAL.
     database: bool,
     reads: Arc<AtomicU64>,
+    database_writes: Arc<AtomicU64>,
+    writes: Arc<AtomicU64>,
+    syncs: Arc<AtomicU64>,
     inner: Arc<dyn File>,
 }
 
@@ -2140,6 +2183,10 @@ impl File for FaultFile {
         if self.take(IoFault::StorageFull) {
             return Err(CompletionError::IOError(std::io::ErrorKind::StorageFull, "write").into());
         }
+        if self.database {
+            self.database_writes.fetch_add(1, Ordering::SeqCst);
+        }
+        self.writes.fetch_add(1, Ordering::SeqCst);
         self.inner.pwrite(pos, buffer, completion)
     }
 
@@ -2155,6 +2202,10 @@ impl File for FaultFile {
         if self.take(IoFault::StorageFull) {
             return Err(CompletionError::IOError(std::io::ErrorKind::StorageFull, "writev").into());
         }
+        if self.database {
+            self.database_writes.fetch_add(1, Ordering::SeqCst);
+        }
+        self.writes.fetch_add(1, Ordering::SeqCst);
         self.inner.pwritev(pos, buffers, completion)
     }
 
@@ -2169,6 +2220,7 @@ impl File for FaultFile {
         if self.take(IoFault::Sync) || (self.database && self.take(IoFault::DatabaseSync)) {
             return Err(CompletionError::IOError(std::io::ErrorKind::Other, "sync").into());
         }
+        self.syncs.fetch_add(1, Ordering::SeqCst);
         self.inner.sync(completion, sync_type)
     }
 
@@ -2200,11 +2252,13 @@ fn fault_storage(io: Arc<FaultIo>) -> TursoStorage {
     let database =
         Database::open(io_trait, &path, OpenOptions::new(Arc::new(SqliteDialect))).unwrap();
     let connection = Db::cached(database.connect().unwrap());
-    initialize(&connection, "fault-scope", true).unwrap();
+    initialize(&connection, "fault-scope", true, OlderStorage::Upgrade).unwrap();
     TursoStorage {
         health: AtomicU8::new(0),
         database,
         connection,
+        storage_upgraded_from: None,
+        attachment_facts: std::sync::Mutex::new(None),
         fault: Mutex::new(None),
     }
 }
@@ -2444,4 +2498,41 @@ fn raw_record_keys_include_unprojected_records_and_preserve_queued_writes() {
             "{details}"
         );
     });
+}
+
+/// Rewrites every record as cache format 3 stored it, untagged postcard
+/// bytes, and moves the file to `namespace`.
+fn mark_previous_format(storage: &TursoStorage, namespace: &str) {
+    // One transaction: a production-size cache has hundreds of thousands of
+    // records.
+    raw_execute(storage, "BEGIN", Vec::new());
+    let rows = driver::query(
+        &storage.connection(),
+        "SELECT __typename, id, value FROM records",
+        Vec::new(),
+    )
+    .unwrap();
+    for row in rows {
+        let typename = required_text(&row, 0).unwrap();
+        let id = required_text(&row, 1).unwrap();
+        let Value::Blob(bytes) = required_value(&row, 2).unwrap() else {
+            panic!("records.value must be a blob");
+        };
+        let legacy = match bytes.first() {
+            Some(0) => bytes[1..].to_vec(),
+            Some(1) => miniz_oxide::inflate::decompress_to_vec(&bytes[1..]).unwrap(),
+            other => panic!("unexpected record encoding {other:?} for {typename}:{id}"),
+        };
+        raw_execute(
+            storage,
+            "UPDATE records SET value = ?1 WHERE __typename = ?2 AND id = ?3",
+            vec![Value::from_blob(legacy), text(&typename), text(&id)],
+        );
+    }
+    raw_execute(
+        storage,
+        "UPDATE meta SET value = ?1 WHERE key = 'namespace'",
+        vec![text(namespace)],
+    );
+    raw_execute(storage, "COMMIT", Vec::new());
 }

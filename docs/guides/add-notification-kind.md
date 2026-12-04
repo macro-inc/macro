@@ -178,7 +178,7 @@ consumer matches on `notification_metadata.tag`.
    every field with a variant prefix (`channelMessageReactionMessageId: messageId`);
    union members share field names with different types, which GraphQL rejects
    unaliased. Rerun `bun gen-graphql`.
-2. `apps/web/src/lib/service-clients/service-storage/graphql-soup.ts`: an arm in
+2. `apps/web/src/lib/queries/notification/graphql/map-notification.ts`: an arm in
    `mapGraphqlNotificationMetadata` ending in `satisfies NotifEventMember<'<snake_name>'>`.
    Every GraphQL notification must go through `mapGraphqlNotification`; a past bug
    bypassed it.

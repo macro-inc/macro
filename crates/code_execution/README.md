@@ -48,7 +48,15 @@ can't infer need types.
   its code, the offending line and `at main.ts:<line>:<column>`. A member an
   SDK class or interface doesn't have (TS2339; a near miss is TS2551 with the
   checker's own suggestion) is followed by the members it has, inherited ones
-  included (`sdk_members`).
+  included (`sdk_members`). A string literal an SDK string union doesn't
+  take (TS2322, or TS2345 for an argument) is followed by the union's values
+  (`sdk_string_literals`), since the checker names only the alias. A name the
+  program never declares (TS2304) is followed by where it comes from. A
+  `CodeContext` field (`macro`, `execution`, …) gets the `main` signature that
+  takes it, since a program written as a script has none; a session field in
+  a run outside a session's code executions is said to be missing there. A
+  name the SDK root exports (`sdk_root_export`) gets its import: `import type`
+  for a type, `import` for a value or class.
 - The checker is busy (every slot and queue place taken) or fails: the run
   fails (`Limit` or `Internal`) and doesn't run unchecked.
 - A check inside the run counts against the run's deadline and is cancelled
@@ -135,7 +143,7 @@ fingerprint stays valid until it changes.
 | Regular / advisory progress events | 1024 each |
 | Calls of one SDK operation (`Limits::max_calls_per_operation`); the next call stops the run with an error naming it | 200 (routine steps: 1000) |
 | Unfinished at the deadline after 50+ calls of one operation | the run stops just before the deadline, naming it as a likely loop |
-| V8 old-space target per child | 128 MiB |
+| V8 old-space target per child | 128 MiB; over it V8 aborts the child (SIGTRAP) and the run fails with `Limit`, saying it ran out of memory |
 | CPU time per child (`Limits::max_cpu`, off by default) | kernel stops it (SIGXCPU) |
 | Scheduling (`Limits::background`, off by default) | niceness 10 |
 

@@ -79,4 +79,19 @@ describe('return to the channel call', () => {
       expect(state.getHandle).not.toHaveBeenCalled();
     }
   );
+
+  it.each([false, true])(
+    'opens a session-bound waiting room without expanding native media (native=%s)',
+    async (native) => {
+      state.native = native;
+      const callId = '01991b2a-f4e0-7000-a000-111111111111';
+      const goToLocationFromParams = vi.fn();
+      state.getHandle.mockResolvedValue({ goToLocationFromParams });
+      await openChannelCallTab('channel-id', { callId });
+      expect(goToLocationFromParams).toHaveBeenCalledWith({
+        open_call_tab: callId,
+      });
+      expect(state.overlay).toBe('minimized');
+    }
+  );
 });

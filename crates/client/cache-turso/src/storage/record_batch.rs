@@ -1,8 +1,12 @@
 //! Bounded indexed lookups, retaining the caller's order and duplicate keys.
 
 use super::*;
+use crate::sql::{Ordinals, Sql};
 
 const BATCH_SIZE: usize = 128;
+
+/// Reads a stored record value in one cache format.
+pub(super) type RecordDecoder = fn(&[u8]) -> Result<Record, cache_core::codec::CodecError>;
 
 /// Statement sizes a batch is padded up to, so a few statement texts serve
 /// every batch and stay in the connection's statement cache, and a batch
@@ -17,21 +21,38 @@ fn padded(count: usize) -> usize {
         .unwrap_or(BATCH_SIZE)
 }
 
-fn sql(count: usize) -> String {
-    let values = (0..count)
-        .map(|index| format!("({index}, ?, ?)"))
-        .collect::<Vec<_>>()
-        .join(", ");
-    format!(
+fn sql(count: usize) -> Sql {
+    let mut positions = Ordinals::new();
+    let values = Sql::join(
+        (0..count).map(|_| {
+            crate::sql!(
+                "({position}, ?, ?)",
+                position = Sql::numbered("", positions.take())
+            )
+        }),
+        ", ",
+    );
+    crate::sql!(
         "WITH requested(position, typename, id) AS (VALUES {values}) \
          SELECT q.position, r.value FROM requested AS q \
-         LEFT JOIN records AS r ON r.__typename = q.typename AND r.id = q.id"
+         LEFT JOIN records AS r ON r.__typename = q.typename AND r.id = q.id",
+        values
     )
 }
 
 pub(super) fn read(
     connection: &Db,
     keys: &[RecordKey],
+) -> Result<Vec<Option<Record>>, TursoStorageError> {
+    read_with(connection, keys, decode_record)
+}
+
+/// [`read`], with records stored as `decode` reads them: an older cache
+/// format's, while a migration carries some of them forward.
+pub(super) fn read_with(
+    connection: &Db,
+    keys: &[RecordKey],
+    decode: RecordDecoder,
 ) -> Result<Vec<Option<Record>>, TursoStorageError> {
     if let [key] = keys {
         let rows = driver::query(
@@ -43,7 +64,7 @@ pub(super) fn read(
             [] => Ok(vec![None]),
             [row] => match required_value(row, 0)? {
                 Value::Blob(bytes) => {
-                    Ok(vec![Some(decode_record(bytes).map_err(|_| {
+                    Ok(vec![Some(decode(bytes).map_err(|_| {
                         TursoStorageError::reset(PhysicalResetReason::Codec)
                     })?)])
                 }
@@ -88,7 +109,7 @@ pub(super) fn read(
             records[offset + position] = match required_value(&row, 1)? {
                 Value::Null => None,
                 Value::Blob(bytes) => Some(
-                    decode_record(bytes)
+                    decode(bytes)
                         .map_err(|_| TursoStorageError::reset(PhysicalResetReason::Codec))?,
                 ),
                 _ => return Err(invariant()),

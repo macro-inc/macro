@@ -1,10 +1,12 @@
 use super::CompaniesRepositoryImpl;
 use crate::domain::{
+    email_policy_api::EmailPolicyActor,
     email_privacy::{
         EmailBlockScope, EmailContributionConsent, EmailContributionMailbox, EmailPrivacyChange,
         EmailPrivacyRepository, EmailPrivacySettings, ExcludedEmailThread, ExcludedEmailThreads,
         mailbox_domains::{self, ConnectedMailboxDomain},
     },
+    email_rules::EmailPolicyAuditAction,
     model::CrmError,
 };
 use chrono::{DateTime, Utc};
@@ -93,6 +95,21 @@ impl CompaniesRepositoryImpl {
         .map_err(|e| CrmError::StorageLayerError(e.into()))?;
         for domain in domains {
             mailbox_domains::validate(&domain, EmailBlockScope::Team, &mailboxes)?;
+        }
+        Self::restore_mailbox_guard_timeouts(conn, previous).await
+    }
+
+    /// The same guard for domains about to be written as a team exclusion,
+    /// before any of their rows exist.
+    pub(super) async fn guard_team_domain_exclusions(
+        conn: &mut PgConnection,
+        team: Uuid,
+        domains: &[String],
+    ) -> Result<(), CrmError> {
+        let previous = Self::bound_mailbox_guard(conn).await?;
+        let mailboxes = Self::lock_mailbox_domains(conn, team, None, EmailBlockScope::Team).await?;
+        for domain in domains {
+            mailbox_domains::validate(domain, EmailBlockScope::Team, &mailboxes)?;
         }
         Self::restore_mailbox_guard_timeouts(conn, previous).await
     }
@@ -561,11 +578,35 @@ impl EmailPrivacyRepository for CompaniesRepositoryImpl {
         let consent = Self::read_email_consent(&mut tx, team, user).await?;
         // The company team predicate lets the partial disabled-company index
         // drive this reload, including after an individual thread toggle.
+        // The materialized CTE keeps it in charge: unfenced, fresh statistics
+        // read every team's sync-off companies through the all-teams index,
+        // and joining domains by team let stale statistics loop over the
+        // team's whole domain list for each of them.
         let team_domains = sqlx::query_scalar!(
-            r#"SELECT domain AS "domain!" FROM crm_blocked_domains WHERE team_id = $1
-               UNION SELECT lower(d.domain) FROM crm_domains d JOIN crm_companies c ON c.id = d.company_id
-               WHERE d.team_id = $1 AND c.team_id = $1 AND NOT c.email_sync ORDER BY 1"#, team
+            r#"WITH sync_off AS MATERIALIZED (
+                   SELECT id FROM crm_companies WHERE team_id = $1 AND NOT email_sync
+               )
+               SELECT domain AS "domain!" FROM crm_blocked_domains WHERE team_id = $1
+               UNION SELECT lower(d.domain) FROM sync_off JOIN crm_domains d ON d.company_id = sync_off.id
+               ORDER BY 1"#, team
         ).fetch_all(&mut *tx).await.map_err(|e| CrmError::StorageLayerError(e.into()))?;
+        // Removing a team domain is refused while its company is archived,
+        // whatever its sync state, and archiving turns sync off, so these
+        // domains are all on the list above. Keep `NOT email_sync` and
+        // `d.team_id` out: either lets the planner read past the team's
+        // archived companies.
+        let archived_team_domains = sqlx::query!(
+            r#"SELECT lower(d.domain) AS "domain!", c.id AS company_id FROM crm_companies c
+               JOIN crm_domains d ON d.company_id = c.id
+               WHERE c.team_id = $1 AND c.hidden"#,
+            team
+        )
+        .fetch_all(&mut *tx)
+        .await
+        .map_err(|e| CrmError::StorageLayerError(e.into()))?
+        .into_iter()
+        .map(|row| (row.domain, row.company_id))
+        .collect();
         let personal_domains = sqlx::query_scalar!(
             "SELECT domain FROM crm_personal_email_blocklist WHERE team_id = $1 AND user_id = $2 ORDER BY domain", team, user
         ).fetch_all(&mut *tx).await.map_err(|e| CrmError::StorageLayerError(e.into()))?;
@@ -585,6 +626,7 @@ impl EmailPrivacyRepository for CompaniesRepositoryImpl {
             personal_domains,
             team_domain_warnings,
             personal_domain_warnings,
+            archived_team_domains,
             can_remove_team_domains: false,
         })
     }
@@ -594,6 +636,7 @@ impl EmailPrivacyRepository for CompaniesRepositoryImpl {
         &self,
         team: Uuid,
         user: &str,
+        actor: &EmailPolicyActor,
         change: EmailPrivacyChange,
     ) -> Result<(), CrmError> {
         let mut tx = self
@@ -668,8 +711,36 @@ impl EmailPrivacyRepository for CompaniesRepositoryImpl {
             }
             EmailPrivacyChange::SetConsent { enabled: false, .. } => {
                 // Withdrawal is independent of the current connection state.
-                sqlx::query!("UPDATE crm_email_consent SET enabled = FALSE, updated_at = now() WHERE team_id = $1 AND user_id = $2", team, user)
-                    .execute(&mut *tx).await.map_err(|e| CrmError::StorageLayerError(e.into()))?;
+                let before = sqlx::query_scalar!(
+                    "SELECT policy_version FROM crm_email_consent WHERE team_id = $1 AND user_id = $2 FOR NO KEY UPDATE",
+                    team, user
+                ).fetch_optional(&mut *tx).await.map_err(|e| CrmError::StorageLayerError(e.into()))?;
+                let stopped = sqlx::query!(
+                    r#"UPDATE crm_email_consent SET enabled = FALSE, updated_at = now() WHERE team_id = $1 AND user_id = $2
+                       RETURNING link_id, consent_incarnation, policy_version, mode, active_rule_revision"#,
+                    team, user
+                ).fetch_optional(&mut *tx).await.map_err(|e| CrmError::StorageLayerError(e.into()))?;
+                // The history entry the policy API's withdrawal writes. The
+                // version moves only when sharing was on, so stopping again
+                // records nothing.
+                if let (Some(before), Some(stopped)) = (before, stopped)
+                    && stopped.policy_version != before
+                {
+                    let action = serde_json::to_value(EmailPolicyAuditAction::Withdrawn)
+                        .map_err(|e| CrmError::StorageLayerError(e.into()))?;
+                    let actor_kind = serde_json::to_value(actor.kind)
+                        .map_err(|e| CrmError::StorageLayerError(e.into()))?;
+                    sqlx::query!(
+                        r#"INSERT INTO crm_email_policy_audit
+                           (team_id, user_id, event_id, link_id, consent_incarnation, policy_version,
+                            action, actor_kind, agent_id, agent_session_id, previous_revision, next_revision, details)
+                           VALUES ($1, $2, $3, $4, $5, $6, $7::jsonb #>> '{}', $8::jsonb #>> '{}', $9, $10, $11, $11, $12)"#,
+                        team, user, Uuid::now_v7(), stopped.link_id, stopped.consent_incarnation,
+                        stopped.policy_version, action, actor_kind, actor.agent_id, actor.session_id,
+                        stopped.active_rule_revision,
+                        serde_json::json!({ "mode": stopped.mode, "enabled": false, "consent_wording_version": 1 }),
+                    ).execute(&mut *tx).await.map_err(|e| CrmError::StorageLayerError(e.into()))?;
+                }
                 // Do not wait for an outbox publisher holding its row lock
                 // through a network request. It and its consumer recheck consent.
                 backfill_user = false;

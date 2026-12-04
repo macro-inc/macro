@@ -37,6 +37,8 @@ export const crmRecordSearch = {
   defaults: { commentId: '', seek: '' },
 };
 
+export const crmRecordSearchCodec = createSearchParamsCodec(crmRecordSearch);
+
 export const crmPipelineParams = z.object({ pipelineId: z.string().min(1) });
 
 /** A company or contact opened inside Customers; no section is its Overview. */
@@ -77,12 +79,29 @@ export const crmRecordItemParams = crmRecordParams
     ...CRM_SECTION_ITEM_TYPES[params.section],
   }));
 
-/** Files and overview notes need document metadata, unlike typed sections. */
-export const crmRecordFileItemParams = crmRecordParams.extend({
-  ...crmItemParams.shape,
-  section: z.enum(['overview', 'files']).optional(),
-  itemType: z.literal('document'),
-});
+/** Whether the record section lists items of this type, so its URL needs only the id. */
+export function crmSectionListsItem(
+  section: CrmRecordParams['section'],
+  { itemType, itemSubType }: CrmItemParams
+) {
+  if (section !== 'tasks' && section !== 'emails' && section !== 'calls')
+    return false;
+  const listed: { itemType: string; itemSubType?: string } =
+    CRM_SECTION_ITEM_TYPES[section];
+  return (
+    listed.itemType === itemType &&
+    (!listed.itemSubType || listed.itemSubType === itemSubType)
+  );
+}
+
+/**
+ * Any other item opened from a record (Overview's notes and Recent emails,
+ * Files, or a reference in the details on a tab that doesn't list its type)
+ * names its type, and a document its metadata, under the tab it was opened from.
+ */
+export const crmRecordFileItemParams = crmRecordParams
+  .extend(crmItemParams.shape)
+  .refine((params) => !crmSectionListsItem(params.section, params));
 
 /** The canonical entity kind used by item claims, references, and fallback names. */
 export function crmItemBlockType({

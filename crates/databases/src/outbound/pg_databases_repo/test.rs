@@ -18,6 +18,8 @@ mod cell_triggers;
 #[cfg(feature = "gateway")]
 mod changes;
 #[cfg(feature = "gateway")]
+mod deadlock_retry;
+#[cfg(feature = "gateway")]
 mod derived_cells;
 #[cfg(feature = "gateway")]
 mod duplicate;
@@ -25,6 +27,8 @@ mod entity_split;
 mod folders;
 #[cfg(feature = "gateway")]
 mod journal;
+#[cfg(feature = "gateway")]
+mod references;
 #[cfg(feature = "gateway")]
 mod rename_column;
 #[cfg(feature = "gateway")]
@@ -206,6 +210,7 @@ async fn fixture(pool: &PgPool) -> (PgDatabasesRepo<PropertiesPgRepo>, Table, Uu
 
     let database = repo
         .create_database(
+            models_databases::DatabaseId::new(),
             &CreateDatabase {
                 name: "Summer Offsite".to_string(),
                 owner_id: user(),
@@ -213,6 +218,7 @@ async fn fixture(pool: &PgPool) -> (PgDatabasesRepo<PropertiesPgRepo>, Table, Uu
                 first_table: None,
             },
             FirstTable {
+                ids: None,
                 name: "Table 1".into(),
                 title_column: "Name",
             },
@@ -253,6 +259,7 @@ async fn a_new_database_starts_with_a_title_column_that_infers_its_type(pool: Pg
     let repo = PgDatabasesRepo::new(pool.clone(), PropertiesPgRepo::new(pool.clone()));
     let database = repo
         .create_database(
+            models_databases::DatabaseId::new(),
             &CreateDatabase {
                 name: "Hiring".to_string(),
                 owner_id: user(),
@@ -260,6 +267,7 @@ async fn a_new_database_starts_with_a_title_column_that_infers_its_type(pool: Pg
                 first_table: None,
             },
             FirstTable {
+                ids: None,
                 name: "Table 1".into(),
                 title_column: "Name",
             },

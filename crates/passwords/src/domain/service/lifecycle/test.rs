@@ -27,6 +27,8 @@ impl Fixture {
             .unwrap()
             .insert(actor.user_id.to_string(), vec![team]);
         let service = PasswordService {
+            setup: Arc::new(crate::domain::service::test::fakes::NoSetup),
+            changes: Arc::new(crate::domain::ports::NoVaultChanges),
             repository: repository.clone(),
             provider: provider.clone(),
             availability: Arc::new(FakeAvailability),
@@ -165,6 +167,8 @@ async fn empty_maintenance_needs_neither_flags_nor_provider_configuration() {
     use crate::outbound::availability::PasswordAvailability;
     let provider = Arc::new(FakeProvider::new());
     let service = PasswordService {
+        setup: Arc::new(crate::domain::service::test::fakes::NoSetup),
+        changes: Arc::new(crate::domain::ports::NoVaultChanges),
         repository: Arc::new(FakeRepository::new()),
         provider: provider.clone(),
         availability: Arc::new(PasswordAvailability {

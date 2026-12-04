@@ -3,20 +3,28 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 const mocks = vi.hoisted(() => ({
   deleteRecords: vi.fn(),
+  syncFence: vi.fn(async () => {}),
   query: vi.fn(),
   updateThreadLabel: vi.fn(),
   error: vi.fn(),
   enabled: true,
 }));
 vi.mock('@service-email/client', () => ({
-  emailClient: { updateThreadLabel: mocks.updateThreadLabel },
+  emailClient: {
+    updateThreadLabel: mocks.updateThreadLabel,
+  },
 }));
 vi.mock('@macro-inc/observability', () => ({
   Telemetry: { error: mocks.error },
 }));
 vi.mock('@service-storage/graphql-soup', () => ({
   getGraphqlCacheHost: () =>
-    mocks.enabled ? { deleteRecords: mocks.deleteRecords } : undefined,
+    mocks.enabled
+      ? {
+          deleteRecords: mocks.deleteRecords,
+          sync: { fence: mocks.syncFence },
+        }
+      : undefined,
   getGraphqlSoupClient: () => ({ query: mocks.query }),
 }));
 
@@ -67,6 +75,36 @@ describe('REST thread cache cleanup', () => {
     mocks.updateThreadLabel.mockResolvedValue(ok({}));
     await updateEmailThreadLabel(args);
     expect(mocks.deleteRecords).not.toHaveBeenCalled();
+  });
+
+  // A background sync page read before the edit must not write the thread's
+  // old state back over it, whether the cache applies it while the request is
+  // in flight or a run that began meanwhile reads it after.
+  it('fences the thread before a REST edit and again once it succeeded', async () => {
+    mocks.updateThreadLabel.mockImplementation(async () => {
+      expect(mocks.syncFence).toHaveBeenCalledTimes(1);
+      return ok({});
+    });
+    await updateEmailThreadLabel(args);
+    expect(mocks.syncFence.mock.calls).toEqual([
+      [['GraphqlSoupEmailThread:thread-1']],
+      [['GraphqlSoupEmailThread:thread-1']],
+    ]);
+  });
+
+  it('fences a failed REST edit only before it', async () => {
+    mocks.updateThreadLabel.mockResolvedValue(
+      err([{ code: 'SERVER_ERROR', message: 'failed' }])
+    );
+    await updateEmailThreadLabel(args);
+    expect(mocks.syncFence).toHaveBeenCalledTimes(1);
+  });
+
+  it('returns an edit without waiting for the cache to fence it', async () => {
+    const result = ok({});
+    mocks.updateThreadLabel.mockResolvedValue(result);
+    mocks.syncFence.mockReturnValue(new Promise(() => {}));
+    expect(await updateEmailThreadLabel(args)).toBe(result);
   });
 
   it('checks the server after REST discard instead of assuming the thread is empty', async () => {

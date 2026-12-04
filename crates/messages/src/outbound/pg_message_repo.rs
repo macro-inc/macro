@@ -424,7 +424,8 @@ impl PgMessageRepository {
             Some(
                 NewThreadAnchor::Markdown { .. }
                 | NewThreadAnchor::Spreadsheet { .. }
-                | NewThreadAnchor::Fig { .. },
+                | NewThreadAnchor::Fig { .. }
+                | NewThreadAnchor::Video { .. },
             )
             | None => {}
         }

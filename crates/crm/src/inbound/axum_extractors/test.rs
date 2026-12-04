@@ -97,6 +97,10 @@ struct EntityAccessCall {
 pub(crate) struct FakeEntityAccessService {
     result: PermissionResult,
     calls: Arc<Mutex<Vec<EntityAccessCall>>>,
+    /// A company merged away, and the company it was merged into.
+    merged: Option<(Uuid, Uuid)>,
+    /// A contact merged away, and the contact it was merged into.
+    merged_contact: Option<(Uuid, Uuid)>,
 }
 
 impl FakeEntityAccessService {
@@ -104,7 +108,19 @@ impl FakeEntityAccessService {
         Self {
             result: PermissionResult::Allowed(EntityPermission::AccessLevel { access_level }),
             calls: Arc::new(Mutex::new(Vec::new())),
+            merged: None,
+            merged_contact: None,
         }
+    }
+
+    pub(crate) fn with_merged_company(mut self, retired_id: Uuid, survivor_id: Uuid) -> Self {
+        self.merged = Some((retired_id, survivor_id));
+        self
+    }
+
+    fn with_merged_contact(mut self, retired_id: Uuid, survivor_id: Uuid) -> Self {
+        self.merged_contact = Some((retired_id, survivor_id));
+        self
     }
 
     fn calls(&self) -> Vec<EntityAccessCall> {
@@ -202,6 +218,20 @@ impl EntityAccessService for FakeEntityAccessService {
         }
     }
 
+    async fn merged_crm_company_ids(
+        &self,
+        _company_ids: &[Uuid],
+    ) -> Result<std::collections::HashMap<Uuid, Uuid>, AccessError> {
+        Ok(self.merged.into_iter().collect())
+    }
+
+    async fn merged_crm_contact_ids(
+        &self,
+        _contact_ids: &[Uuid],
+    ) -> Result<std::collections::HashMap<Uuid, Uuid>, AccessError> {
+        Ok(self.merged_contact.into_iter().collect())
+    }
+
     async fn get_users_by_entity(
         &self,
         _entity_id: &str,
@@ -271,6 +301,7 @@ impl crate::domain::email_privacy::EmailPrivacyService for FakeCrmService {
     async fn change_email_privacy(
         &self,
         _: &CrmTeamReceipt<MemberTeamRole>,
+        _: &crate::domain::email_policy_api::EmailPolicyActor,
         _: crate::domain::email_privacy::EmailPrivacyChange,
     ) -> Result<crate::domain::email_privacy::EmailPrivacySettings, CrmError> {
         panic!("unexpected change_email_privacy call")
@@ -361,20 +392,22 @@ impl CrmService for FakeCrmService {
         panic!("unexpected get_team_id_for_user call")
     }
 
-    async fn create_company(
+    async fn create_company_with_request_id(
         &self,
         _access: &CrmTeamReceipt<MemberTeamRole>,
         _name: &str,
         _domain: Option<&str>,
+        _id: Option<uuid::Uuid>,
     ) -> Result<CrmCompanyWithContacts, CrmError> {
         panic!("unexpected create_company call")
     }
 
-    async fn create_contact(
+    async fn create_contact_with_request_id(
         &self,
         _access: &CrmCompanyReceipt<ViewAccessLevel>,
         _name: &str,
         _email: Option<&str>,
+        _id: Option<uuid::Uuid>,
     ) -> Result<CrmContact, CrmError> {
         panic!("unexpected create_contact call")
     }
@@ -480,6 +513,14 @@ impl CrmService for FakeCrmService {
         panic!("unexpected set_contact_name call")
     }
 
+    async fn set_contact_linkedin(
+        &self,
+        _access: &CrmContactReceipt<ViewAccessLevel>,
+        _url: Option<&str>,
+    ) -> Result<CrmContact, CrmError> {
+        panic!("unexpected set_contact_linkedin call")
+    }
+
     async fn set_contact_hidden(
         &self,
         _access: &CrmContactReceipt<EditAccessLevel>,
@@ -503,6 +544,7 @@ impl CrmService for FakeCrmService {
         _user_id: &str,
         _company_ids: &[Uuid],
         _hidden: Option<bool>,
+        _search: Option<&str>,
         _sort: CrmCompanyListSort,
         _cursor: Option<CrmCompanySoupCursor>,
         _limit: i64,
@@ -589,11 +631,12 @@ impl CrmService for FakeCrmService {
         panic!("unexpected update_team_settings call")
     }
 
-    async fn create_team_contact(
+    async fn create_team_contact_with_request_id(
         &self,
         _access: &CrmTeamReceipt<MemberTeamRole>,
         _name: &str,
         _email: Option<&str>,
+        _id: Option<uuid::Uuid>,
     ) -> Result<CrmContact, CrmError> {
         panic!("unexpected create_team_contact call")
     }
@@ -754,6 +797,43 @@ async fn valid_company_and_contact_receipts_contain_the_entity_and_owning_team()
             },
         ]
     );
+}
+
+#[tokio::test]
+async fn the_receipt_for_a_merged_company_is_for_the_company_it_was_merged_into() {
+    let retired_id = Uuid::now_v7();
+    let access = FakeEntityAccessService::with_access_level(AccessLevel::Edit)
+        .with_merged_company(retired_id, uuid(COMPANY_ID));
+    let (router, access, _crm) = test_router(access);
+
+    let (status, body) = send(
+        &router,
+        bearer_request(&format!("/companies/{retired_id}"), VALID_TOKEN),
+    )
+    .await;
+
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(body["entity_id"], COMPANY_ID);
+    assert_eq!(access.calls()[0].entity_id, COMPANY_ID);
+}
+
+#[tokio::test]
+async fn the_receipt_for_a_merged_contact_is_for_the_contact_it_was_merged_into() {
+    let retired_id = Uuid::now_v7();
+    let access = FakeEntityAccessService::with_access_level(AccessLevel::Edit)
+        .with_merged_contact(retired_id, uuid(CONTACT_ID));
+    let (router, access, _crm) = test_router(access);
+
+    let (status, body) = send(
+        &router,
+        bearer_request(&format!("/contacts/{retired_id}"), VALID_TOKEN),
+    )
+    .await;
+
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(body["entity_id"], CONTACT_ID);
+    assert_eq!(body["entity_type"], EntityType::CrmContact.to_string());
+    assert_eq!(access.calls()[0].entity_id, CONTACT_ID);
 }
 
 #[tokio::test]

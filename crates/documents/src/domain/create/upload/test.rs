@@ -116,6 +116,27 @@ impl DocumentCreationService for RecordingService {
         })
     }
 
+    async fn existing_task(
+        &self,
+        _: &CreationPrincipal,
+        _: &str,
+    ) -> Result<Option<CreateDocumentResponseData>, DocumentError> {
+        panic!("unexpected existing_task call")
+    }
+
+    async fn task_content_exists(&self, _: &str) -> Result<bool, DocumentError> {
+        panic!("unexpected task_content_exists call")
+    }
+
+    async fn apply_task_properties_strict(
+        &self,
+        _: &CreationPrincipal,
+        _: &str,
+        _: &CreateTaskRequest,
+    ) -> Result<(), DocumentError> {
+        panic!("unexpected apply_task_properties_strict call")
+    }
+
     async fn initialize_canvas(&self, _document_id: &str) -> Result<(), DocumentError> {
         panic!("unexpected Canvas initialization")
     }
@@ -131,6 +152,18 @@ impl DocumentCreationService for RecordingService {
 
     async fn mark_document_uploaded(&self, _: &str) -> Result<(), DocumentError> {
         panic!("the storage event pipeline finalizes uploads")
+    }
+
+    async fn ready_imported_document(
+        &self,
+        document_id: &str,
+        _edited_at: chrono::DateTime<chrono::Utc>,
+    ) -> Result<(), DocumentError> {
+        self.set_document_content(
+            document_id,
+            DocumentContent::ready(crate::domain::content::DocumentContentLocation::SyncService),
+        )
+        .await
     }
 
     async fn set_document_content(&self, _: &str, _: DocumentContent) -> Result<(), DocumentError> {

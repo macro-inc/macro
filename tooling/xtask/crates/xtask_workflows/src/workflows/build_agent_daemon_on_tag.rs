@@ -185,7 +185,7 @@ fn workflow_dispatch() -> WorkflowDispatch {
 fn resolve_ref() -> Job {
     Job::default()
         .name("Resolve build ref")
-        .runs_on(runners::Runner::TinyNoCache.to_string())
+        .runs_on(runners::Runner::TinyNoCache.with_priority(runners::JobPriority::Production))
         .add_output(
             RESOLVE_REF.outputs.git_ref.name(),
             RESOLVE.outputs.git_ref.read(),
@@ -210,7 +210,7 @@ fn resolve_ref_step() -> Step<Run> {
 fn linux_job(target: &DaemonTarget) -> Job {
     Job::default()
         .name(format!("Build daemon ({})", target.slug))
-        .runs_on(runners::Runner::RustCi.to_string())
+        .runs_on(runners::Runner::RustCi.with_priority(runners::JobPriority::Production))
         .add_step(steps::checkout_ref(resolved_ref()))
         .add_step(steps::mount_cache_volume())
         .add_step(steps::setup_nix_with_cache())

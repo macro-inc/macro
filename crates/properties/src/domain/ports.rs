@@ -22,7 +22,8 @@ use models_properties::{DataType, EntityPropertyReference, EntityReference, Enti
 use uuid::Uuid;
 
 use super::model::{
-    EditReceipt, EntityPropertiesKey, EntityPropertyInfo, EntityPropertyMutationSnapshot,
+    CreatePropertyDefinitionOutcome, CreatePropertyOptionWithIdOutcome, EditReceipt,
+    EntityPropertiesKey, EntityPropertyInfo, EntityPropertyMutationSnapshot,
     EntityPropertyOptionSelection, EntityPropertyOptionUpdate, GetOrCreatePropertyOptionResult,
     GetOrCreateTagDefinitionResult, PropertyDefinitionOwner, PropertyOptionReplaceOutcome,
     PropertyOptionReplacePlan, TagPromotionOutcome, TagRemapOutcome, TaskAssignedNotification,
@@ -91,7 +92,7 @@ pub trait PropertiesRepo: Send + Sync + 'static {
         is_multi_select: bool,
         specific_entity_type: Option<EntityType>,
         options: Vec<PropertyOption>,
-    ) -> impl Future<Output = Result<PropertyDefinition, Self::Err>> + Send;
+    ) -> impl Future<Output = Result<CreatePropertyDefinitionOutcome, Self::Err>> + Send;
 
     /// Create a definition owned by a database, outside the shared user/team namespace.
     /// The calling database domain service owns authorization and column-type policy.
@@ -167,6 +168,17 @@ pub trait PropertiesRepo: Send + Sync + 'static {
         value: PropertyOptionValue,
         color: Option<String>,
     ) -> impl Future<Output = Result<PropertyOption, Self::Err>> + Send;
+
+    /// Create a property option under an id the caller minted. Writes nothing
+    /// when a row already has that id or the definition already has the value.
+    fn create_property_option_with_id(
+        &self,
+        option_id: Uuid,
+        property_definition_id: Uuid,
+        display_order: i32,
+        value: PropertyOptionValue,
+        color: Option<String>,
+    ) -> impl Future<Output = Result<CreatePropertyOptionWithIdOutcome, Self::Err>> + Send;
 
     /// Resolve by exact value, inserting if absent. Concurrent calls return the
     /// same option; an existing option's color and display order are preserved.
@@ -355,6 +367,15 @@ pub trait PropertiesRepo: Send + Sync + 'static {
         property_definition_id: Uuid,
     ) -> impl Future<Output = Result<Option<PropertyValue>, Self::Err>> + Send;
 
+    /// Get only set values for the requested definition IDs on one entity.
+    /// Empty IDs return an empty map.
+    fn get_entity_property_values(
+        &self,
+        entity_id: &str,
+        entity_type: EntityType,
+        property_ids: &[Uuid],
+    ) -> impl Future<Output = Result<HashMap<Uuid, PropertyValue>, Self::Err>> + Send;
+
     /// Get all properties attached to an entity, with definitions, values, and options.
     /// Tag properties are restricted to the viewer's own and their teams' definitions.
     /// Returns properties sorted by display name.
@@ -527,4 +548,42 @@ pub trait InitiativeAssigneeService: std::fmt::Debug + Send + Sync + 'static {
         access: &'a EditReceipt,
         user_ids: Vec<MacroUserIdStr<'static>>,
     ) -> Pin<Box<dyn Future<Output = Result<(), super::error::PropertiesErr>> + Send + 'a>>;
+}
+
+/// Whether a user's dates without a time are written and read as calendar
+/// days, held at 00:00 UTC of the day (`DateValue::is_stored_day`), the
+/// `enable-whole-day-dates` rollout. Hosts hold it as `Arc<dyn WholeDayDates>`,
+/// hence the boxed future.
+pub trait WholeDayDates: Send + Sync + 'static {
+    /// Whether `user` has the rollout. A failed check is off.
+    fn enabled_for<'a>(
+        &'a self,
+        user: &'a MacroUserIdStr<'_>,
+    ) -> Pin<Box<dyn Future<Output = bool> + Send + 'a>>;
+}
+
+/// Whole days as they were before the rollout, for everyone.
+#[derive(Debug, Clone, Copy, Default)]
+pub struct WholeDayDatesOff;
+
+impl WholeDayDates for WholeDayDatesOff {
+    fn enabled_for<'a>(
+        &'a self,
+        _user: &'a MacroUserIdStr<'_>,
+    ) -> Pin<Box<dyn Future<Output = bool> + Send + 'a>> {
+        Box::pin(std::future::ready(false))
+    }
+}
+
+/// Whole days as calendar days for everyone, as on a local stack.
+#[derive(Debug, Clone, Copy, Default)]
+pub struct WholeDayDatesOn;
+
+impl WholeDayDates for WholeDayDatesOn {
+    fn enabled_for<'a>(
+        &'a self,
+        _user: &'a MacroUserIdStr<'_>,
+    ) -> Pin<Box<dyn Future<Output = bool> + Send + 'a>> {
+        Box::pin(std::future::ready(true))
+    }
 }

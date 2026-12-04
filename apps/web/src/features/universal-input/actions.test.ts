@@ -51,7 +51,10 @@ vi.mock('@app/signal/splitLayout', () => ({
 }));
 vi.mock('@components/app/split-layout/layout', () => ({
   useSplitLayout: () => ({
-    openWithSplit: (content: unknown) => mocks.replace({ next: content }),
+    openWithSplit: (content: unknown) => {
+      mocks.replace({ next: content });
+      return { status: 'opened' };
+    },
   }),
 }));
 vi.mock('@app/lib/analytics/posthog', () => ({
@@ -62,7 +65,9 @@ vi.mock('@core/constant/featureFlags', async (importOriginal) => ({
 }));
 vi.mock('@property/tags', () => ({ useLocalDocTags: vi.fn() }));
 vi.mock('@queries/properties/definitions', () => ({}));
-vi.mock('@queries/properties/tags', () => ({}));
+vi.mock('@queries/properties/tags', () => ({
+  useTagsQuery: () => ({ isSuccess: false }),
+}));
 vi.mock('@queries/properties/entity', () => ({
   fetchEntityProperties: vi.fn(),
 }));
@@ -112,8 +117,16 @@ vi.mock('@core/context/quickAccess', () => ({
   useQuickAccess: () => ({
     useList: () => ({
       items: () => [
-        { id: 'team-channel', data: { name: 'engineering' } },
-        { id: 'julia-dm', data: { name: 'Julia direct message' } },
+        {
+          id: 'team-channel',
+          bucket: 'channel',
+          data: { name: 'engineering' },
+        },
+        {
+          id: 'julia-dm',
+          bucket: 'dm',
+          data: { name: 'Julia direct message' },
+        },
       ],
     }),
   }),
@@ -328,6 +341,7 @@ describe('destination adapters', () => {
       input('search', { query: 'quarterly budget' })
     );
     expect(mocks.replace).not.toHaveBeenCalled();
+    expect(result.takesKeyboard).toBe(true);
     result.open?.();
     expect(mocks.replace).toHaveBeenCalledWith({
       next: expect.objectContaining({
@@ -350,12 +364,7 @@ describe('destination adapters', () => {
     expect(mocks.replace).toHaveBeenCalledWith({
       next: expect.objectContaining({
         params: expect.objectContaining({
-          initialFilters: expect.objectContaining({
-            include: expect.objectContaining({
-              emailLinkId: ['inbox'],
-              emailImportance: false,
-            }),
-          }),
+          initialQuery: 'type:email inbox:me@example.com in:noise budget',
         }),
       }),
     });
@@ -371,7 +380,28 @@ describe('destination adapters', () => {
       )
     ).rejects.toThrow();
   });
-  it('opens global search with resolved sender and DM filters rather than dropping them', async () => {
+  it('opens global search on a channel by its name', async () => {
+    const searchFilters = JSON.stringify({
+      type: 'channels',
+      channels: { in: ['team-channel'], from: [] },
+    });
+    const result = await execute(
+      input('search', { query: 'budget', searchFilters })
+    );
+    result.open?.();
+    expect(mocks.replace).toHaveBeenCalledWith({
+      next: expect.objectContaining({
+        id: 'search',
+        params: expect.objectContaining({
+          initialQuery: 'type:channel in:#engineering budget',
+          initialBindings: [
+            { token: 'in:#engineering', channelIds: ['team-channel'] },
+          ],
+        }),
+      }),
+    });
+  });
+  it('opens global search on a DM by its name, bound to its id', async () => {
     const searchFilters = JSON.stringify({
       type: 'channels',
       channels: { in: ['julia-dm'], from: ['John'] },
@@ -384,30 +414,37 @@ describe('destination adapters', () => {
       next: expect.objectContaining({
         id: 'search',
         params: expect.objectContaining({
-          initialQuery: 'budget',
-          initialFilters: expect.objectContaining({
-            include: expect.objectContaining({
-              channelSenderId: ['macro|john@example.com'],
-              channelId: ['julia-dm'],
-            }),
-          }),
+          initialQuery:
+            'type:channel in:#"Julia direct message" from:john@example.com budget',
+          initialBindings: [
+            {
+              token: 'in:#"Julia direct message"',
+              channelIds: ['julia-dm'],
+            },
+          ],
         }),
       }),
     });
   });
-  it('requires keywords for sender-only message search instead of falling back to unfiltered channels', async () => {
-    await expect(
-      execute(
-        input('search', {
-          query: '',
-          searchFilters: JSON.stringify({
-            type: 'channels',
-            channels: { in: [], from: ['John'] },
-          }),
-        })
-      )
-    ).rejects.toThrow('Add search text to search by sender or speaker');
-    expect(mocks.replace).not.toHaveBeenCalled();
+  it('opens a sender-only message search, which the service lists with no word', async () => {
+    const result = await execute(
+      input('search', {
+        query: '',
+        searchFilters: JSON.stringify({
+          type: 'channels',
+          channels: { in: [], from: ['John'] },
+        }),
+      })
+    );
+    result.open?.();
+    expect(mocks.replace).toHaveBeenCalledWith({
+      next: expect.objectContaining({
+        id: 'search',
+        params: expect.objectContaining({
+          initialQuery: 'type:channel from:john@example.com',
+        }),
+      }),
+    });
   });
   it('saves the visible event description through the existing calendar API', async () => {
     await execute(input('calendar', { body: 'Discuss the launch plan' }));

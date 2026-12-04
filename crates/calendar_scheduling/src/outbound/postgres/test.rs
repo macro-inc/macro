@@ -75,6 +75,7 @@ fn booking(profile: Uuid, start: DateTime<Utc>) -> BookingRecord {
         operation: None,
         busy_start: start,
         busy_end: start + Duration::minutes(30),
+        language: None,
         booking: Booking {
             id: Uuid::new_v4(),
             event_type_id: event.id,

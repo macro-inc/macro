@@ -4,26 +4,55 @@ import {
   SwipableRowProvider,
 } from '@app/components/app/mobile/SwipableRow';
 import { t } from '@app/lib/i18n';
+import CheckIcon from '@icon/system/regular/check.svg';
 import PencilIcon from '@icon/system/regular/pencil-line.svg';
 import TrashIcon from '@icon/system/regular/trash.svg';
 import type { TimeEntryFieldsFragment } from '@service-storage/graphql/generated/graphql';
 import { createSignal, type JSX, Match, Show, Switch } from 'solid-js';
 import { EntryForm } from '../../components/entry-form';
 import { QuickLengths } from '../../components/log-time-input';
+import { PlannedList } from '../../components/planned-list';
 import { TimePill } from '../../components/time-pill';
 import { TimerControl } from '../../components/timer-control';
 import { useTimeTracking } from '../../context/time-tracking-context';
 import { localDay } from '../../core/entry-days';
+import { hasStarted } from '../../core/planned-days';
+import { createTaskPlanning } from '../../primitives/create-task-planning';
 import { createTaskTime } from '../../primitives/create-task-time';
 import { EntriesSection } from '../shared/entries-section';
+import { PlannedActions } from '../shared/planned-actions';
 import { reportWrite } from '../shared/report-write';
 import type { TaskTimeViewProps } from '../shared/task-time-props';
 import { createTimerActions } from '../shared/timer-actions';
+import { PlanTimePage } from './plan-time-page';
 
 type Mode =
   | { kind: 'list' }
   | { kind: 'new' }
+  | { kind: 'plan' }
   | { kind: 'edit'; entry: TimeEntryFieldsFragment };
+
+/**
+ * One's own entry, which a tap anywhere on opens for editing. The button lies
+ * over the row rather than around it, so the note's Show more stays a button
+ * of its own.
+ */
+function EditableEntry(props: {
+  onEdit: () => void;
+  children: JSX.Element;
+}): JSX.Element {
+  return (
+    <div class="relative w-full">
+      {props.children}
+      <button
+        type="button"
+        class="absolute inset-0"
+        aria-label={t('timeTracking.editEntry')}
+        onClick={() => props.onEdit()}
+      />
+    </div>
+  );
+}
 
 /**
  * The Time pill and its bottom sheet, on touch devices. Given `open`, the
@@ -58,9 +87,22 @@ export function TaskTimeSheet(
   const timingThis = () => timer.timer()?.taskId === props.taskId;
   const own = (id: string) =>
     time.entries().find((entry) => entry.id === id && entry.canEdit);
+  const planning = createTaskPlanning(() =>
+    props.planning ? props.taskId : undefined
+  );
+  const planned = () => (props.planning ? planning.sessions() : []);
+  const plannedSession = (id: string) =>
+    planned().find((session) => session.id === id);
+  const [plannedRows, setPlannedRows] = createSignal<HTMLElement>();
   const editing = () => {
     const current = mode();
     return current.kind === 'edit' ? current.entry : undefined;
+  };
+  // Close as the title menu's timer row does: a tap outside an open sheet
+  // only closes it, so the toast that follows would need a second tap.
+  const thenClose = (action: () => void) => () => {
+    action();
+    setOpen(false);
   };
 
   return (
@@ -68,6 +110,7 @@ export function TaskTimeSheet(
       <Show when={!controlled()}>
         <TimePill
           minutes={props.minutes}
+          next={props.planning ? planning.next() : undefined}
           aria-expanded={open()}
           class="min-h-9"
           onClick={() => {
@@ -112,6 +155,17 @@ export function TaskTimeSheet(
                     />
                   )}
                 </Match>
+                <Match when={mode().kind === 'plan'}>
+                  <PlanTimePage
+                    onBack={() => setMode({ kind: 'list' })}
+                    onPlan={(span) =>
+                      reportWrite(
+                        planning.plan(span),
+                        t('timeTracking.planFailed')
+                      )
+                    }
+                  />
+                </Match>
                 <Match when={mode().kind === 'new'}>
                   <EntryForm
                     initial={{ date: today() }}
@@ -132,14 +186,20 @@ export function TaskTimeSheet(
                       variant="block"
                       running={timingThis()}
                       seconds={timer.seconds()}
-                      disabled={timer.busy() || timer.offline()}
+                      disabled={
+                        timer.busy() ||
+                        timer.offline() ||
+                        (!timingThis() && timer.pending())
+                      }
                       disabledReason={
                         timer.offline()
                           ? t('timeTracking.timerOffline')
                           : undefined
                       }
-                      onStart={() => timerActions.start(props.taskId)}
-                      onStop={timerActions.stop}
+                      onStart={thenClose(() =>
+                        timerActions.start(props.taskId)
+                      )}
+                      onStop={thenClose(timerActions.stop)}
                     />
                     <QuickLengths
                       chips
@@ -166,6 +226,86 @@ export function TaskTimeSheet(
                         {t('timeTracking.customEntryHint')}
                       </span>
                     </button>
+                    <Show when={props.planning}>
+                      <button
+                        type="button"
+                        onClick={() => setMode({ kind: 'plan' })}
+                        class="flex min-h-[44px] w-full items-center rounded-md px-2 text-left text-sm text-ink"
+                      >
+                        {t('timeTracking.planTimeRow')}
+                      </button>
+                    </Show>
+                  </Show>
+                  <Show when={planned().length > 0}>
+                    <SwipableRowProvider
+                      container={plannedRows}
+                      canSwipeLeft={(id) => plannedSession(id) !== undefined}
+                      canSwipeRight={(id) => {
+                        const session = plannedSession(id);
+                        return (
+                          !!session &&
+                          props.canEdit &&
+                          hasStarted(session, new Date())
+                        );
+                      }}
+                      onSwipeLeft={(id) => {
+                        const session = plannedSession(id);
+                        if (session) {
+                          reportWrite(
+                            planning.remove(session),
+                            t('timeTracking.removePlannedFailed')
+                          );
+                        }
+                      }}
+                      onSwipeRight={(id) => {
+                        const session = plannedSession(id);
+                        if (session) {
+                          reportWrite(
+                            planning.log(session),
+                            t('timeTracking.logPlannedFailed')
+                          );
+                        }
+                      }}
+                    >
+                      <div ref={setPlannedRows} class="overflow-hidden">
+                        <PlannedList
+                          sessions={planned()}
+                          today={today()}
+                          viewerId={capabilities.viewerId() ?? ''}
+                          person={props.person}
+                          actions={(session) => (
+                            <PlannedActions
+                              session={session}
+                              planning={planning}
+                              canEdit={props.canEdit}
+                            />
+                          )}
+                          row={(session, content) => (
+                            <SwipableRow
+                              id={session.id}
+                              class="group/planned"
+                              rowBgClass="bg-transparent group-data-swipe-interacting/planned:bg-menu"
+                              swipeLeftColor="bg-failure"
+                              swipeLeftRevealedComponent={
+                                <TrashIcon
+                                  class="size-6 text-surface opacity-0 group-data-swipe-interacting/planned:opacity-100"
+                                  aria-label={t('timeTracking.removePlanned')}
+                                />
+                              }
+                              swipeRightColor="bg-accent"
+                              swipeRightRevealedComponent={
+                                <CheckIcon
+                                  class="size-6 text-surface opacity-0 group-data-swipe-interacting/planned:opacity-100"
+                                  aria-label={t('timeTracking.logPlanned')}
+                                />
+                              }
+                            >
+                              {content}
+                            </SwipableRow>
+                          )}
+                        />
+                      </div>
+                    </SwipableRowProvider>
                   </Show>
                   <SwipableRowProvider
                     container={list}
@@ -192,31 +332,33 @@ export function TaskTimeSheet(
                         person={props.person}
                         row={(entry, content) => (
                           <Show when={entry.canEdit} fallback={content}>
+                            {/* At rest the row lets the sheet's glass through, as
+                                others' rows do; only a swipe fills it, over the
+                                actions it then reveals. */}
                             <SwipableRow
                               id={entry.id}
+                              class="group/entry"
+                              rowBgClass="bg-transparent group-data-swipe-interacting/entry:bg-menu"
                               swipeLeftColor="bg-failure"
                               swipeLeftRevealedComponent={
                                 <TrashIcon
-                                  class="size-6 text-surface"
+                                  class="size-6 text-surface opacity-0 group-data-swipe-interacting/entry:opacity-100"
                                   aria-label={t('timeTracking.deleteEntry')}
                                 />
                               }
                               swipeRightColor="bg-accent"
                               swipeRightRevealedComponent={
                                 <PencilIcon
-                                  class="size-6 text-surface"
+                                  class="size-6 text-surface opacity-0 group-data-swipe-interacting/entry:opacity-100"
                                   aria-label={t('timeTracking.editEntry')}
                                 />
                               }
                             >
-                              <button
-                                type="button"
-                                class="w-full text-left"
-                                aria-description={t('timeTracking.editEntry')}
-                                onClick={() => setMode({ kind: 'edit', entry })}
+                              <EditableEntry
+                                onEdit={() => setMode({ kind: 'edit', entry })}
                               >
                                 {content}
-                              </button>
+                              </EditableEntry>
                             </SwipableRow>
                           </Show>
                         )}
