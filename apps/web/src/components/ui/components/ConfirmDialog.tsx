@@ -25,10 +25,19 @@ export type ConfirmDialogDisplayProps = {
   confirmLabel?: JSX.Element;
   cancelLabel?: JSX.Element;
   tone?: 'default' | 'danger' | 'success';
+  /**
+   * `false` for a choice the person must make: Escape, the backdrop, a drag
+   * and the close button leave it open, and only its two buttons answer it.
+   */
+  dismissible?: boolean;
+  /** What the cancel button does; without it, it closes like Escape. */
+  onCancel?: () => void;
   /** Dialog presentation only; the mobile drawer ignores it. */
   position?: DialogProps['position'];
   /** Dialog presentation only; the mobile drawer ignores it. */
   class?: string;
+  /** Dialog presentation only; the mobile drawer already focuses itself. */
+  onOpenAutoFocus?: DialogProps['onOpenAutoFocus'];
   /** Lets the owning surface restore focus after a programmatic confirmation. */
   onCloseAutoFocus?: DialogProps['onCloseAutoFocus'];
 };
@@ -52,7 +61,11 @@ export function ConfirmDialog(props: ConfirmDialogProps) {
       fallback={
         <Dialog
           open={props.open}
-          onOpenChange={(open) => !props.pending && props.onOpenChange(open)}
+          onOpenChange={(open) => {
+            if (props.pending || props.dismissible === false) return;
+            props.onOpenChange(open);
+          }}
+          onOpenAutoFocus={props.onOpenAutoFocus}
           onCloseAutoFocus={props.onCloseAutoFocus}
           position={props.position ?? 'center'}
           class={cn('w-110', props.class)}
@@ -72,7 +85,9 @@ export function ConfirmDialog(props: ConfirmDialogProps) {
                 type="button"
                 variant="ghost"
                 disabled={props.pending}
-                onClick={() => props.onOpenChange(false)}
+                onClick={() =>
+                  props.onCancel ? props.onCancel() : props.onOpenChange(false)
+                }
               >
                 {props.cancelLabel ?? 'Cancel'}
               </Button>

@@ -105,6 +105,7 @@ use github::domain::service::{
     PullRequestIndexService,
 };
 use github::inbound::pull_request_index_router::PullRequestIndexRouterState;
+use github::outbound::code_review_stack::GithubCodeReviewStackClient;
 use github::outbound::connection_gateway_realtime::ConnectionGatewayGithubRealtime;
 use github::outbound::github_sync_client::GithubSyncClientImpl;
 use github::outbound::pg_github_sync_repo::PgGithubSyncRepo;
@@ -801,10 +802,22 @@ async fn run_server() -> anyhow::Result<()> {
     };
 
     let github_pull_request_state = GithubPullRequestRouterState::new(
-        Arc::new(GithubPullRequestServiceImpl::new(
-            ForeignEntityServiceImpl::new(PgForeignEntityRepo::new(db.clone())),
-            PgGithubPullRequestRepo::new(db.clone()),
-        )),
+        Arc::new(
+            GithubPullRequestServiceImpl::new(
+                ForeignEntityServiceImpl::new(PgForeignEntityRepo::new(db.clone())),
+                PgGithubPullRequestRepo::new(db.clone()),
+            )
+            .with_stack_provider(GithubCodeReviewStackClient::new(
+                InstallationTokenService::new(
+                    InstallationTokenConfig {
+                        client_id: config.github_sync_app_client_id.to_string(),
+                        private_key_pem: config.github_sync_app_pem_secret_key.as_ref().to_string(),
+                    },
+                    PgGithubSyncRepo::new(db.clone()),
+                    GithubSyncClientImpl::default(),
+                ),
+            )),
+        ),
         entity_access_service.clone(),
         authorization_state.clone(),
     );
@@ -1003,19 +1016,38 @@ async fn run_server() -> anyhow::Result<()> {
         .with_voice_repo(PgVoiceRepo::new(db.clone()))
         .with_event_broker(macro_event_broker.clone());
 
-    let passwords_provider: Arc<dyn passwords::domain::ports::SecretProvider> = match (
+    // The provisioner signs with the Passwords key and issuer too. Until a
+    // vault's `macro-provisioner` mount is bootstrapped, its logins are denied
+    // and setups stay `setting_up` for the resume worker to retry.
+    let (passwords_provider, passwords_setup): (
+        Arc<dyn passwords::domain::ports::SecretProvider>,
+        Arc<dyn passwords::domain::ports::VaultSetup>,
+    ) = match (
         config.openbao_address.value(),
         config.passwords_jwt_issuer.value(),
         config.passwords_jwt_signing_key.value(),
     ) {
-        (None, None, None) => Arc::new(passwords::outbound::openbao::UnavailableProvider),
-        (Some(address), Some(issuer), Some(signing_key)) => Arc::new(
-            passwords::outbound::openbao::OpenBaoProvider::new(
-                address.to_owned(),
-                issuer.to_owned(),
-                signing_key,
-            )
-            .map_err(|_| anyhow::anyhow!("invalid Passwords OpenBao configuration"))?,
+        (None, None, None) => (
+            Arc::new(passwords::outbound::openbao::UnavailableProvider),
+            Arc::new(passwords::outbound::vault_setup::NoVaultSetup),
+        ),
+        (Some(address), Some(issuer), Some(signing_key)) => (
+            Arc::new(
+                passwords::outbound::openbao::OpenBaoProvider::new(
+                    address.to_owned(),
+                    issuer.to_owned(),
+                    signing_key,
+                )
+                .map_err(|_| anyhow::anyhow!("invalid Passwords OpenBao configuration"))?,
+            ),
+            Arc::new(
+                passwords::outbound::vault_setup::OpenBaoVaultSetup::new(
+                    address.to_owned(),
+                    issuer.to_owned(),
+                    signing_key,
+                )
+                .map_err(|_| anyhow::anyhow!("invalid Passwords OpenBao configuration"))?,
+            ),
         ),
         _ => anyhow::bail!(
             "Passwords requires OPENBAO_ADDRESS, PASSWORDS_JWT_ISSUER and PASSWORDS_JWT_SIGNING_KEY together"
@@ -1097,6 +1129,7 @@ async fn run_server() -> anyhow::Result<()> {
             repository: passwords_repository.clone(),
             provider: passwords_provider,
             availability: passwords_availability,
+            setup: passwords_setup,
         }),
         authorization: authorization_state.clone(),
     };
@@ -1127,6 +1160,10 @@ async fn run_server() -> anyhow::Result<()> {
     consumer_tracker.spawn(crate::passwords_cleanup::run(
         passwords_state.service.clone(),
         passwords_agent_state.service.clone(),
+        consumer_cancellation_token.clone(),
+    ));
+    consumer_tracker.spawn(crate::passwords_cleanup::resume_vault_setup(
+        passwords_state.service.clone(),
         consumer_cancellation_token.clone(),
     ));
     consumer_tracker.spawn(crate::released_attachments::run(
@@ -1735,6 +1772,15 @@ async fn run_server() -> anyhow::Result<()> {
             messages::outbound::entity_access_audience::EntityAccessMessageReferences(
                 (*entity_access_service).clone(),
             ),
+        )
+        .with_media_sizes(
+            messages::outbound::static_media_sizes::StaticFileMediaSizes::new(
+                static_file_service_client::StaticFileServiceClient::with_timeout(
+                    config.internal_api_key.to_string(),
+                    StaticFileServiceUrl::new()?.to_string(),
+                    std::time::Duration::from_secs(10),
+                ),
+            ),
         ),
     );
     let message_commands: Arc<dyn messages::domain::api::MessageCommands> = message_service.clone();
@@ -2152,6 +2198,16 @@ async fn run_server() -> anyhow::Result<()> {
             db.clone(),
             entity_access_service.clone(),
         )))
+        .with_notices(Arc::new(crm::outbound::record_merge::SharingNotices(
+            notification_ingress_service.clone(),
+        ))),
+    );
+
+    // Tells a member when an admin stops their mailbox sharing.
+    let removal_service = Arc::new(
+        crm::domain::mailbox_removal::service::MailboxRemovalService::new(
+            crm::outbound::companies_repo::CompaniesRepositoryImpl::new(db.clone()),
+        )
         .with_notices(Arc::new(crm::outbound::record_merge::SharingNotices(
             notification_ingress_service.clone(),
         ))),
@@ -2792,22 +2848,6 @@ async fn run_server() -> anyhow::Result<()> {
     let feed_viewers: Arc<dyn attention_feed::inbound::viewers::FeedViewerResolver> = Arc::new(
         attention_feed::inbound::viewers::EntityAccessFeedViewers(entity_access_service.clone()),
     );
-    // Reads the primary: a client refetches right after the change it heard about.
-    let graphql_registered_work_context = complete_graph::RegisteredWorkGraphqlContext::new(
-        agent_session::domain::work_registration::WorkRegistrationService::new(
-            agent_session::outbound::postgres::PgAgentSessionRepo::new(
-                db.clone(),
-                owned_entity_registrar.clone(),
-            ),
-            Arc::new(
-                agent_session::domain::audience::EntityAccessSessionView::new(
-                    entity_access_service.as_ref().clone(),
-                ),
-            ),
-            agent_session::domain::work_registration::NoWorkRegistrationSignal,
-        ),
-        soup_realtime_service.clone(),
-    );
     let graphql_work_feed_context = complete_graph::WorkFeedGraphqlContext::new(
         work_feed::domain::service::WorkFeedServiceImpl::new(
             attention_feed::outbound::soup::SoupCandidateSource::new(
@@ -2878,7 +2918,6 @@ async fn run_server() -> anyhow::Result<()> {
         sync_sessions,
         dictation_state,
         graphql_work_feed_context,
-        graphql_registered_work_context,
         graphql_notification_inbox_context,
         contacts_ingress: contacts_ingress.clone(),
         soup_router_state: SoupRouterState::from_arc(
@@ -2982,6 +3021,7 @@ async fn run_server() -> anyhow::Result<()> {
             entity_access_service.clone(),
         )
         .with_merge_service(merge_service.clone(), entity_access_service.clone())
+        .with_removal_service(removal_service.clone(), entity_access_service.clone())
         .with_pipeline_service(pipeline_service.clone(), entity_access_service.clone()),
         graphql_initiative_context: graphql_initiative::InitiativeGraphqlContext::new(
             initiative_service.clone(),
@@ -3003,6 +3043,8 @@ async fn run_server() -> anyhow::Result<()> {
         graphql_contacts_context,
         graphql_calendar_context,
         graphql_calendar_mutation_context,
+        initiative_service: initiative_service.clone(),
+        project_template_applications: Arc::new(project_templates::outbound::application::PgProjectApplications::new(db.clone())),
         initiative_state: InitiativeRouterState::new(
             initiative_service,
             entity_access_service.clone(),
@@ -3194,6 +3236,11 @@ async fn run_server() -> anyhow::Result<()> {
         },
         merge_state: crm::inbound::record_merge::MergeRouterState {
             merges: merge_service,
+            entity_access: entity_access_service.clone(),
+            authorization: authorization_state.clone(),
+        },
+        removal_state: crm::inbound::mailbox_removal::RemovalRouterState {
+            removals: removal_service,
             entity_access: entity_access_service.clone(),
             authorization: authorization_state.clone(),
         },

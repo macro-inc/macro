@@ -552,8 +552,9 @@ pub struct ChannelMessageSendMetadata {
     /// The message id
     #[serde(alias = "message_id")]
     pub message_id: String,
-    /// Whether the message includes attachments.
-    #[serde(skip)]
+    /// Whether the message includes attachments. Stored with the notification
+    /// so a message that is only an attachment still has a preview.
+    #[serde(default)]
     pub has_attachments: bool,
     #[serde(flatten)]
     pub common: CommonChannelMetadata,
@@ -617,8 +618,9 @@ pub struct ChannelMentionMetadata {
     /// The message content
     #[serde(alias = "message_content")]
     pub message_content: String,
-    /// Whether the message includes attachments.
-    #[serde(skip)]
+    /// Whether the message includes attachments. Stored with the notification
+    /// so a message that is only an attachment still has a preview.
+    #[serde(default)]
     pub has_attachments: bool,
     /// the id of the thread
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -653,8 +655,9 @@ pub struct ChannelReplyMetadata {
     /// The message content
     #[serde(alias = "message_content")]
     pub message_content: String,
-    /// Whether the message includes attachments.
-    #[serde(skip)]
+    /// Whether the message includes attachments. Stored with the notification
+    /// so a message that is only an attachment still has a preview.
+    #[serde(default)]
     pub has_attachments: bool,
     /// The user who sent the root message of the thread
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -759,12 +762,13 @@ pub enum CrmEmailSharingChangeReason {
     CompaniesMerged,
     /// People (contacts) their rules named were merged into another.
     ContactsMerged,
+    /// A team admin stopped their mailbox sharing, to remove what it added.
+    StoppedByAdmin,
 }
 
-/// Metadata for a notice that the recipient's CRM email sharing rules
-/// changed because of a teammate's action. It names no company, count or
-/// person: the recipient may not be able to see them, and their rules show
-/// what changed.
+/// Metadata for a notice that the recipient's CRM email sharing changed
+/// because of a teammate's action. It names no company or person: the
+/// recipient may not be able to see them, and their rules show what changed.
 #[derive(Serialize, Deserialize, Debug, Clone, ToSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct CrmEmailSharingChangedMetadata {
@@ -772,6 +776,35 @@ pub struct CrmEmailSharingChangedMetadata {
     pub team_id: Uuid,
     /// Why they changed.
     pub reason: CrmEmailSharingChangeReason,
+    /// Companies the admin's removal moved to the Trash, when it stopped
+    /// the sharing to remove what only the recipient's mailbox added.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub trashed_companies: Option<u32>,
+    /// People the admin's removal moved to the Trash, as `trashed_companies`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub trashed_contacts: Option<u32>,
+}
+
+impl CrmEmailSharingChangedMetadata {
+    /// "2 companies and 5 people", or `None` when nothing went to the Trash.
+    fn trashed_records(&self) -> Option<String> {
+        let companies = self.trashed_companies.unwrap_or(0);
+        let contacts = self.trashed_contacts.unwrap_or(0);
+        let companies = match companies {
+            0 => None,
+            1 => Some("1 company".to_string()),
+            n => Some(format!("{n} companies")),
+        };
+        let contacts = match contacts {
+            0 => None,
+            1 => Some("1 person".to_string()),
+            n => Some(format!("{n} people")),
+        };
+        match (companies, contacts) {
+            (Some(companies), Some(contacts)) => Some(format!("{companies} and {contacts}")),
+            (one, other) => one.or(other),
+        }
+    }
 }
 
 impl notification::domain::models::Notification for CrmEmailSharingChangedMetadata {
@@ -792,13 +825,18 @@ impl NotificationTitle for CrmEmailSharingChangedMetadata {
     ) -> Result<String, rootcause::Report> {
         Ok(match self.reason {
             CrmEmailSharingChangeReason::CompaniesMerged => {
-                "Companies your sharing rules named were merged, so your rules were updated. Review them in CRM settings."
+                "Companies your sharing rules named were merged, so your rules were updated. Review them in CRM settings.".to_string()
             }
             CrmEmailSharingChangeReason::ContactsMerged => {
-                "People your sharing rules named were merged, so your rules were updated. Review them in CRM settings."
+                "People your sharing rules named were merged, so your rules were updated. Review them in CRM settings.".to_string()
             }
-        }
-        .to_string())
+            CrmEmailSharingChangeReason::StoppedByAdmin => match self.trashed_records() {
+                Some(records) => format!(
+                    "A team admin stopped sharing your email with CRM and moved the {records} only your mailbox added to the Trash, where admins can restore them. You can share it again in CRM settings."
+                ),
+                None => "A team admin stopped sharing your email with CRM. You can share it again in CRM settings.".to_string(),
+            },
+        })
     }
 }
 
@@ -1083,24 +1121,36 @@ pub struct TaskAssignedMetadata {
     pub sender_profile_picture_url: Option<String>,
 }
 
-/// Helper to parse XML message content to plain text, returning None on failure.
+/// The preview of a message that has attachments and no text.
+const ATTACHMENT_ONLY_PREVIEW: &str = "Sent an attachment";
+
+/// Helper to parse XML message content to plain text. Markup the formatter
+/// drops, such as a reply's quoted target, leaves blank lines behind, so the
+/// text is trimmed.
 fn parse_message_plain_text(content: &str) -> Result<String, Report> {
     let parsed = ParsedXmlText::parse(content)?;
-    Ok(PlainTextFormatter::format_xml_text(parsed).0)
+    Ok(PlainTextFormatter::format_xml_text(parsed)
+        .0
+        .trim()
+        .to_string())
 }
 
+/// A channel message as written, without the quotes of the messages it
+/// replies to; `None` when nothing else is left.
+pub fn channel_message_without_reply_quotes(content: &str) -> Option<String> {
+    let text = mention_utils::parse::without_leading_reply_targets(content).trim();
+    (!text.is_empty()).then(|| text.to_string())
+}
+
+/// A channel message's preview: its text, or [`ATTACHMENT_ONLY_PREVIEW`] when
+/// the message is only an attachment.
 fn parse_message_plain_text_or_attachment(
     content: &str,
     has_attachments: bool,
 ) -> Result<String, Report> {
-    let mut text = parse_message_plain_text(content)?;
-    let attached_items = "[attached items]";
-    if has_attachments && text.trim().is_empty() {
-        return Ok(attached_items.to_string());
-    }
-    if has_attachments {
-        text.push('\n');
-        text.push_str(attached_items);
+    let text = parse_message_plain_text(content)?;
+    if text.is_empty() && has_attachments {
+        return Ok(ATTACHMENT_ONLY_PREVIEW.to_string());
     }
     Ok(text)
 }

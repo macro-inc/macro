@@ -69,14 +69,19 @@ contents for everyone who can open it, inherits the folder's sharing like a
 document, and stays in the file tabs. Verify moving one into a nested folder
 shared with another user, that user opening it from the folder, and moving it
 back to root, by **Remove from folder** or a drop on the sidebar's **Drive**
-row. Each move toasts success once: databases and forms have no Soup record, so
-the move's result carries no cache patch for them. Deleting a folder trashes the
+row. Each move toasts success once. Drive lists databases and forms from the same
+Soup page as files (`databaseFilter` and `formFilter`); a move re-reads that
+page once it settles, so the row changes folder after the write's round trip.
+Other views' database and form lists are refiled at once and re-read. Deleting a folder trashes the
 documents and chats inside it but returns its databases and forms (and those in
 its subfolders) to the root, without the sharing the folder passed down; they show
 no folder chip, even after a reload, and restoring the folder does not file them
 again. Databases have no view history and do not appear in **Recent** or
-**Email attachments**. Creation time orders them when the selected sort has no
-corresponding database timestamp.
+**Email attachments**; they sort by the page's timestamp like files, and last
+under **Last viewed**. Search matches the tab's or folder's databases and
+forms by name, the first 500 A to Z, since search indexes neither. **Shared with me** labels a
+row shared through a channel (`#name`), a team, or a DM; a direct share has no
+label.
 
 An email attachment's Drive copy goes to the Trash within about a minute once
 its email is gone (the message deleted at the provider, a draft sent or
@@ -118,8 +123,8 @@ controls lists Folders and each ancestor; choosing one opens it. A docked sideba
 the date-sorted folder list beside the tree. By default the sidebar contains `New file or folder`, `My Files`, `Recent`,
 `Shared with me`, collapsible Favorites, a collapsible Databases section
 listing every database the viewer owns or has been shared, by name (past ten,
-it scrolls within its own height; hidden when there are none or databases are
-disabled), and a searchable folder hierarchy.
+it scrolls within its own height; hidden when there are none), and a
+searchable folder hierarchy.
 Drag the Favorites, Databases, or Folders heading before or after the unnamed
 My Files/Recent/Shared group to change their shared local order. The unnamed group
 has no grip or keyboard move control. Reload to verify persistence independently
@@ -303,7 +308,7 @@ comes from one Soup query over its own entities, so a folder sorted by Name
 lists files, chats, and subfolders without filed email threads; the date sorts
 still show them.
 Recent uses the viewer's own interaction order and does not offer a sort override.
-The New menu and drag/drop uploads target the selected folder. **New → Folder**
+The New menu and drag/drop uploads target the selected folder. Each New choice is one line: the title beside a muted description, in a wider menu that truncates the description only when the window is narrow. **New → Folder**
 and the launcher’s **Folder** action open the folder composer. Enter **Folder name**,
 choose **Add tags**, and stage files or nested folders in the large drop area
 (or use **Add files** / **Add folder**). Staged items can be removed before
@@ -344,7 +349,13 @@ files opened from inside it. Browser
 Back and Forward restore the exact path saved with each entry, and renamed files
 update in mounted ancestor breadcrumbs without rewriting history. Cmd/Ctrl-clicking a
 row toggles selection; Shift-clicking a checkbox selects a range, and Shift+Enter
-opens the focused row in a new split. Cmd/Ctrl-clicking a row's folder link or
+opens the focused row in a new split.
+Enter and Shift+Enter open the focused row unless a button or link outside the
+file rows has focus (the list controller's `element` option): Enter on a tab, a folder, **Filter**,
+**Sort**, **New**, **Search Drive**, a tutorial (the row above the files
+included) or **Try again** does what a click does, while a row's checkbox a click
+left focused still leaves Enter to the list. Moving with the arrows or j/k brings
+the keyboard into the list, so Enter then opens the file the highlight landed on. Cmd/Ctrl-clicking a row's folder link or
 search hit opens a new tab. Short filtered pages load more results automatically;
 a failed page shows a retry action instead of silently stopping. On touch, tabs
 switch from the sidebar sheet; on narrow desktop layouts the header keeps a plain
@@ -436,13 +447,23 @@ the Drive file detail on desktop, and in the document block on touch, where a
 also offers **Download**, which saves the file rebuilt from its stored parts
 (Drive's own DOCX download, so it works in the native apps). While the panel is
 open it keeps checking the location for two minutes and shows the preview once
-it is ready, without a reload.
+it is ready, or the failed panel below once its content fails, without a
+reload.
+
+A file whose content is `failed` (`content.failure` names why:
+`password_protected`, `damaged` or `not_word_document`) shows **Can’t preview
+this file** in the same places, with one line for the reason and, for a Word
+document, **Download** only: no retry would show it, so the location wait stops
+at the first failed answer. A `failed` answer without a `failure` is treated as
+`pending`. On touch both panels sit under the phone header, with the file's
+name and its menu (Share, Rename, Move, Delete).
 
 Verification: dev's conversions finish in seconds, so make a copy look pending
 with a `navigate_page` init script that wraps `fetch` and sets
 `content.state = 'pending'` on `/documents/<id>/location_v3` responses whose
-`metadata.fileType` is `docx`. @macro.com accounts open `.docx` in the Word
-editor; open the PDF preview directly at `/app/mail/<thread>/~/pdf/<docId>`
+`metadata.fileType` is `docx`; for the failed panel set `content.state =
+'failed'` and `content.failure` too. @macro.com accounts open `.docx` in the
+Word editor; open the PDF preview directly at `/app/mail/<thread>/~/pdf/<docId>`
 (desktop) or `/app/pdf/<docId>` (390px with touch).
 
 ## Uploading folders
@@ -490,3 +511,56 @@ end toast, and the uploaded tree in Drive. To check resuming, reload during
 **Processing**, open a second tab of the same account, and keep a tab of that
 account open while another sends a folder. Delete the uploaded folders
 afterwards.
+
+## Redesigned Drive workspace (`enable-drive-redesign`)
+
+When the `enable-drive-redesign` feature flag is active (defaults on in local
+development, off in deployed environments), Drive mounts a rebuilt desktop and
+touch workspace via `drive-redesign-entry.tsx` (FE-70) while leaving the
+existing workspace intact when the flag is off.
+
+- **Unified browsing**: **My Drive** defaults to **Browse** mode (top-level
+  owned folders alongside unfiled files, with **Folders first** ordering) and
+  offers a one-click **All files** flat view. **Shared with me** surfaces
+  shared folders alongside shared files, and the sidebar splits **My folders**
+  from **Shared folders** with drag-and-drop spring-loaded auto-expand and
+  hover `+` subfolder creation.
+- **View modes & navigation**: Desktop switches between **List** (with inline
+  folder disclosure up to 3 levels deep and **Recent** time buckets), two-band
+  **Grid** (**Folders** + **Files** cards), and Finder-style **Miller Columns**
+  with a right-hand file preview column. Drop-target breadcrumbs collapse deep
+  trails with an overflow menu and keep **Search** and **Filters** available
+  inside folders, with a **Search all of Drive** escape hatch (it widens the
+  search to **All files**, every owner's files) and dismissible active filter
+  chips.
+- **Filter & Ask AI row**: a second row under the header holds **Ask AI**
+  (opens an agent chat about the open folder, the Drive tab, or the selected
+  items), then the **Type**, **People**, **Modified**, **Source** and, when
+  tags exist, **Tags** filters. On **Shared with me** it adds an **All** /
+  **Shared directly** / **Team & Channels** switcher. Soup filters the listed
+  documents, databases and forms on the server; folders and text-search
+  results are sorted into a source once their provenance arrives. The list
+  groups rows under **Shared directly** and **Team & Channels** with a badge
+  naming how each item reached the viewer.
+- **Inline editing, Trash, & Undo**: There is no Quick Look or inspector
+  pane; open an item to preview it. `Cmd/Ctrl+Shift+N` creates folders
+  inline, `F2` renames inline (selecting only the filename stem before the
+  extension). A rename or new folder that fails to save keeps its field open
+  with the typed name: Enter retries, Escape cancels. One that fails after
+  Drive moved to another tab or folder, or after its field went away, closes. **Move**, **Rename**, and
+  **Move to Trash** record entries in an undo stack (`Cmd/Ctrl+Z` or toast
+  **Undo**). **Starred** (`/app/drive/starred`) lists favorited items. **Trash**
+  (`/app/drive/trash`) supports one-click **Restore**, **Delete forever**, and
+  **Empty Trash**, plus a sidebar Trash drop target. It lists trashed documents,
+  folders and chats; a trashed database or form comes back only through the
+  move's **Undo** for now.
+- **Touch / mobile**: Phone and tablet devices get a dedicated floating header
+  with location title, expandable folder-scoped search, List/Grid toggle,
+  universal Sort & Filter drawer (available inside folders), scrollable touch
+  breadcrumbs, 44px+ rows/cards, and bottom item action sheets with inline
+  rename.
+
+Verification: run the backend-free Playwright regression suite with
+`bunx playwright test --config src/features/drive-view/browser-test/playwright.config.ts`
+from `apps/web`, and verify live persistence on a seeded local stack with
+`enable-drive-redesign` on and off.

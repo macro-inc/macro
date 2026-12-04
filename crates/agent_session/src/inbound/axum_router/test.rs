@@ -246,6 +246,7 @@ impl SessionOpener for RecordingOpener {
             acp_session_id: None,
             external: None,
             status: SessionStatus::NoMessages,
+            runtime_credential_stale: false,
             created_at: Utc::now(),
             modified_at: Utc::now(),
             source: crate::domain::model::SessionSource::User,
@@ -287,6 +288,7 @@ impl SessionOpener for RecordingOpener {
             acp_session_id: None,
             external: None,
             status: SessionStatus::NoMessages,
+            runtime_credential_stale: false,
             created_at: Utc::now(),
             modified_at: Utc::now(),
             source: crate::domain::model::SessionSource::User,
@@ -523,6 +525,7 @@ impl ExternalSessionRequester for RecordingRequester {
             acp_session_id: None,
             external: None,
             status: SessionStatus::NoMessages,
+            runtime_credential_stale: false,
             created_at: Utc::now(),
             modified_at: Utc::now(),
             source: crate::domain::model::SessionSource::User,
@@ -1759,6 +1762,7 @@ async fn an_external_open_carries_its_instructions() {
 }
 
 mod coding_preferences;
+mod log_credentials;
 mod owned_purge;
 mod read;
 mod task;

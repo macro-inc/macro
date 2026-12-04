@@ -1,0 +1,97 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n            SELECT message_id, thread_id, direction, from_address, to_addresses,\n                cc_addresses, subject, preview, NULL::text AS text_body, at, injection_risk,\n                send_state, send_at\n            FROM agent_mailbox_messages\n            WHERE user_id = $1\n              AND ($2::timestamptz IS NULL OR (at, message_id) < ($2, $3))\n            ORDER BY at DESC, message_id DESC\n            LIMIT $4\n            ",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "message_id",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 1,
+        "name": "thread_id",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 2,
+        "name": "direction",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 3,
+        "name": "from_address",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 4,
+        "name": "to_addresses",
+        "type_info": "TextArray"
+      },
+      {
+        "ordinal": 5,
+        "name": "cc_addresses",
+        "type_info": "TextArray"
+      },
+      {
+        "ordinal": 6,
+        "name": "subject",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 7,
+        "name": "preview",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 8,
+        "name": "text_body",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 9,
+        "name": "at",
+        "type_info": "Timestamptz"
+      },
+      {
+        "ordinal": 10,
+        "name": "injection_risk",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 11,
+        "name": "send_state",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 12,
+        "name": "send_at",
+        "type_info": "Timestamptz"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Text",
+        "Timestamptz",
+        "Text",
+        "Int8"
+      ]
+    },
+    "nullable": [
+      false,
+      true,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      null,
+      false,
+      false,
+      true,
+      true
+    ]
+  },
+  "hash": "f9904d4abb68eb54e138bfeaf2a21323e95f0c9088ac6f390c931a388c0a950a"
+}

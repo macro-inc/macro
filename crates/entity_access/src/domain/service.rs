@@ -10,9 +10,9 @@ use std::{
 use crate::domain::{
     models::{
         AccessError, AccessLevel, AgentSessionParent, BotAccessScope, BotId, CallChannelInfo,
-        ChannelRoleResult, CheckFailure, CrmEntityAccess, Entity, EntityAccessAuth,
-        EntityAccessReceipt, EntityAudience, EntityPermission, EntityType, RequiredPermission,
-        TeamRole, UserTeamInfo, ViewAccessLevel,
+        ChannelRoleResult, CheckFailure, CrmEntityAccess, CrmPermissionWithTeam, Entity,
+        EntityAccessAuth, EntityAccessReceipt, EntityAudience, EntityPermission, EntityType,
+        ImportAccess, RequiredPermission, TeamRole, UserTeamInfo, ViewAccessLevel,
     },
     ports::{
         AccessRepository, AccessibleDatabases, AccessibleForms, AccessiblePipelines,
@@ -169,8 +169,9 @@ where
     }
 
     /// What a lookup for the whole batch settles for each of `entities`: every
-    /// document, and the email threads the user owns. `None` leaves the entity
-    /// to its own lookup, as does a batch lookup that fails.
+    /// document, the email threads the user owns, and the databases and forms
+    /// a grant reaches. `None` leaves the entity to its own lookup, as does a
+    /// batch lookup that fails.
     async fn batch_settled_permissions(
         &self,
         user_id: &MacroUserId<Lowercase<'_>>,
@@ -187,9 +188,19 @@ where
             .filter_map(|entity| Uuid::parse_str(&entity.entity_id).ok())
             .collect::<Vec<_>>();
 
+        let uuids_of = |entity_type: EntityType| {
+            entities
+                .iter()
+                .filter(|entity| entity.entity_type == entity_type)
+                .filter_map(|entity| Uuid::parse_str(&entity.entity_id).ok())
+                .collect::<Vec<_>>()
+        };
+        let database_ids = uuids_of(EntityType::Database);
+        let form_ids = uuids_of(EntityType::Form);
+
         // A batch read that fails settles nothing: each of its entities takes
         // its own lookup instead.
-        let (document_levels, owned_threads) = futures::join!(
+        let (document_levels, owned_threads, database_levels, form_levels) = futures::join!(
             async {
                 if document_ids.is_empty() {
                     return None;
@@ -214,7 +225,39 @@ where
                     .ok()
                     .map(|owned| owned.into_iter().collect::<HashSet<_>>())
             },
+            async {
+                if database_ids.is_empty() {
+                    return None;
+                }
+                self.repo
+                    .get_databases_access(&database_ids, user_id)
+                    .await
+                    .inspect_err(|error| {
+                        tracing::warn!(?error, "bulk database access check failed");
+                    })
+                    .ok()
+            },
+            async {
+                if form_ids.is_empty() {
+                    return None;
+                }
+                self.repo
+                    .get_forms_access(&form_ids, user_id)
+                    .await
+                    .inspect_err(|error| {
+                        tracing::warn!(?error, "bulk form access check failed");
+                    })
+                    .ok()
+            },
         );
+        // A database or form the batch found no grant on may still answer to
+        // its own lookup (a public form), so only a grant settles one.
+        let granted = |levels: &Option<HashMap<Uuid, AccessLevel>>, id: &str| {
+            let level = *levels.as_ref()?.get(&Uuid::parse_str(id).ok()?)?;
+            Some(Ok(EntityPermission::AccessLevel {
+                access_level: level,
+            }))
+        };
 
         entities
             .iter()
@@ -236,6 +279,8 @@ where
                             access_level: AccessLevel::Owner,
                         }))
                 }
+                EntityType::Database => granted(&database_levels, &entity.entity_id),
+                EntityType::Form => granted(&form_levels, &entity.entity_id),
                 _ => None,
             })
             .collect()
@@ -991,6 +1036,75 @@ where
         ))
     }
 
+    #[tracing::instrument(err(level = Level::DEBUG), skip(self, user_id))]
+    async fn generate_import_pipeline_receipt<T: RequiredPermission>(
+        &self,
+        user_id: &MacroUserId<Lowercase<'_>>,
+        pipeline_id: Uuid,
+    ) -> Result<ImportAccess<Result<EntityAccessReceipt<T>, AccessError>>, AccessError> {
+        let found = self
+            .repo
+            .get_import_pipeline_access(pipeline_id, user_id)
+            .await?;
+        Ok(ImportAccess {
+            membership: found.membership,
+            access: found
+                .access
+                .ok_or(AccessError::Unauthorized)
+                .and_then(|access_level| {
+                    EntityAccessReceipt::try_new_authenticated_user(
+                        MacroUserIdStr(user_id.clone().into_owned()),
+                        Entity {
+                            entity_id: pipeline_id.to_string(),
+                            entity_type: EntityType::CrmPipeline,
+                        },
+                        EntityPermission::AccessLevel { access_level },
+                    )
+                }),
+        })
+    }
+
+    #[tracing::instrument(err(level = Level::DEBUG), skip(self, user_id))]
+    async fn get_import_crm_entity_permission_with_team(
+        &self,
+        user_id: &MacroUserId<Lowercase<'_>>,
+        entity_id: Uuid,
+        entity_type: EntityType,
+    ) -> Result<ImportAccess<Result<CrmPermissionWithTeam, AccessError>>, AccessError> {
+        let found = match entity_type {
+            EntityType::CrmCompany => {
+                self.repo
+                    .get_import_crm_company_access(entity_id, user_id)
+                    .await?
+            }
+            EntityType::CrmContact => {
+                self.repo
+                    .get_import_crm_contact_access(entity_id, user_id)
+                    .await?
+            }
+            _ => {
+                return Err(AccessError::BadRequest(
+                    "get_import_crm_entity_permission_with_team supports only CRM records",
+                ));
+            }
+        };
+        Ok(ImportAccess {
+            membership: found.membership,
+            access: found
+                .access
+                .map(|access| {
+                    (
+                        EntityPermission::AccessLevel {
+                            access_level: access.access_level,
+                        },
+                        access.team_id,
+                        access.team_role,
+                    )
+                })
+                .ok_or(AccessError::Unauthorized),
+        })
+    }
+
     #[tracing::instrument(err(level = Level::DEBUG), skip_all)]
     async fn merged_crm_company_ids(
         &self,
@@ -1335,5 +1449,32 @@ impl<R: AccessRepository> EntityAudienceLookup for EntityAccessServiceImpl<R> {
             .into_iter()
             .flat_map(|audience| audience.users)
             .collect())
+    }
+}
+
+impl<R: AccessRepository> crate::domain::ports::EntityShareProvenanceLookup
+    for EntityAccessServiceImpl<R>
+{
+    #[tracing::instrument(
+        err(level = Level::DEBUG),
+        skip(self, user_id, entities),
+        fields(entity_count = entities.len())
+    )]
+    async fn get_entities_share_provenance(
+        &self,
+        user_id: &MacroUserId<Lowercase<'_>>,
+        entities: &[(Uuid, EntityType)],
+    ) -> Result<Vec<crate::domain::models::EntityShareProvenance>, AccessError> {
+        if entities.len() > crate::domain::models::MAX_SHARE_PROVENANCE_ENTITIES {
+            return Err(AccessError::BadRequest(
+                "share provenance request exceeds maximum batch size",
+            ));
+        }
+        if entities.is_empty() {
+            return Ok(Vec::new());
+        }
+        self.repo
+            .get_entities_share_provenance(user_id, entities)
+            .await
     }
 }

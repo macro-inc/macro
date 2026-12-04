@@ -134,7 +134,9 @@ where
                     "the mail provider refused Macro's key"
                 )));
             }
-            Err(ProviderError::Rejected | ProviderError::AddressTaken) => {
+            Err(
+                ProviderError::Rejected | ProviderError::AddressTaken | ProviderError::MailboxLimit,
+            ) => {
                 return Err(AgentMailboxError::Rejected);
             }
         };

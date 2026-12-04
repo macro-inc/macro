@@ -1,14 +1,10 @@
-import {
-  CallWorkPrompt,
-  CallWorkTab,
-  createCallWork,
-} from '@app/features/agent-work/views/call-work';
 import { t } from '@app/lib/i18n';
 import { beginInteraction } from '@app/observability/flow';
 import { FloatRegion } from '@components/app/mobile/float-regions/FloatRegion';
 import { DEFAULT_SIDE_PANEL_WIDTH } from '@components/app/side-panel/sizing';
 import { Resize } from '@core/component/Resize';
 import type { ResizeZoneCtx } from '@core/component/Resize/types';
+import { toast } from '@core/component/Toast/Toast';
 import { UserIcon } from '@core/component/UserIcon';
 import { useAuthor, useUserId } from '@core/context/user';
 import { useHotkeyDOMScope } from '@core/hotkey/hotkeys';
@@ -27,7 +23,6 @@ import { createElementSize } from '@solid-primitives/resize-observer';
 import { Avatar, Button, cn, Dropdown } from '@ui';
 import {
   createEffect,
-  createMemo,
   createSignal,
   createUniqueId,
   For,
@@ -46,6 +41,8 @@ import { CallMoreMenu } from './components/CallMoreMenu';
 import { CallReactionLayer } from './components/CallReactionLayer';
 import { CallReactionMenu } from './components/CallReactionMenu';
 import { CallWaveform } from './components/CallWaveform';
+import { RecordingChangeDialog } from './components/RecordingChangeDialog';
+import { RecordingIndicator } from './components/RecordingIndicator';
 import { callStageGridStyle } from './core/call-layout';
 import { createControlsVisibility } from './create-controls-visibility';
 import type { CallPanelState } from './discussion/CallDiscussionContent';
@@ -55,6 +52,7 @@ import { createCallFullscreen } from './primitives/call-fullscreen';
 import { createCallHotkeys } from './primitives/call-hotkeys';
 import { createCallPanel } from './primitives/create-call-panel';
 import { createCallReactions } from './primitives/create-call-reactions';
+import { createRecordingChangeConfirm } from './primitives/create-call-recording';
 import { createCallStage } from './primitives/create-call-stage';
 import { useActiveCallTeamShare } from './use-toggle-share-with-team';
 import {
@@ -92,6 +90,16 @@ export function CallOverlay(props: {
   };
 }) {
   const callCtx = useCallContext();
+  const stopRecording = createRecordingChangeConfirm({
+    allowed: callCtx.recording.canStop,
+    change: callCtx.recording.stop,
+    onFailed: () => toast.failure(t('calls.stopRecordingFailed')),
+  });
+  const resumeRecording = createRecordingChangeConfirm({
+    allowed: callCtx.recording.canResume,
+    change: callCtx.recording.resume,
+    onFailed: () => toast.failure(t('calls.resumeRecordingFailed')),
+  });
   const [callRoot, setCallRoot] = createSignal<HTMLDivElement>();
   const fullscreen =
     useCallFullscreenOptional()?.fullscreen ?? createCallFullscreen(callRoot);
@@ -191,12 +199,7 @@ export function CallOverlay(props: {
       >
         <ChatIcon class="size-5 mobile:size-6" />
       </Show>
-      <Show
-        when={
-          callWork.showButtonDot() ||
-          (!panelOpen() && props.discussion?.hasUpdates())
-        }
-      >
+      <Show when={!panelOpen() && props.discussion?.hasUpdates()}>
         <span
           aria-hidden="true"
           class="absolute top-[15%] right-[15%] size-1.5 translate-x-1/2 -translate-y-1/2 rounded-full bg-accent"
@@ -208,32 +211,7 @@ export function CallOverlay(props: {
   const participants = () =>
     Array.from(callCtx.remoteParticipants().values()).filter((p) => !p.isAgent);
 
-  const callWork = createCallWork({
-    accountIds: () =>
-      participants().map((participant) => tryMacroId(participant.identity)),
-    selectedTab,
-    panelOpen,
-    canChat,
-  });
-  const work = callWork.work;
-  const hasWork = callWork.hasWork;
-  const activeTab = callWork.activeTab;
-  const workArrivals = callWork.arrivals;
-  const workTab = createMemo(() => {
-    if (!hasWork()) return undefined;
-
-    return (
-      <CallWorkTab
-        accounts={work.accountsWithWork()}
-        itemsFor={(id) => work.byAccount().get(id) ?? []}
-        isSpeaking={isAccountSpeaking}
-      />
-    );
-  });
-  const openWork = () => {
-    workArrivals.dismiss();
-    panel.open(false, 'work');
-  };
+  const activeTab = () => (canChat() ? selectedTab() : 'participants');
 
   const isLocalSpeaking = () => callCtx.isLocalSpeaking();
 
@@ -262,13 +240,6 @@ export function CallOverlay(props: {
       return !!pub?.track && pub.isSubscribed && !pub.isMuted;
     });
   };
-
-  function isAccountSpeaking(accountId: string) {
-    const participant = participants().find(
-      (candidate) => tryMacroId(candidate.identity) === accountId
-    );
-    return participant ? callCtx.isParticipantSpeaking(participant) : false;
-  }
 
   const {
     activePin,
@@ -488,6 +459,20 @@ export function CallOverlay(props: {
           ref={setOverlayMount}
           class="relative min-h-0 flex-1 overflow-hidden"
         >
+          {/* Say a recorded call is recorded for as long as it lasts. */}
+          <RecordingIndicator
+            status={callCtx.recording.status()}
+            onStop={
+              callCtx.recording.canStop() ? stopRecording.request : undefined
+            }
+            onResume={
+              callCtx.recording.canResume()
+                ? resumeRecording.request
+                : undefined
+            }
+            resuming={resumeRecording.pending()}
+            class="absolute top-2 left-2 z-30"
+          />
           <Resize.Zone
             direction="horizontal"
             gutter={12}
@@ -708,14 +693,6 @@ export function CallOverlay(props: {
                         </For>
                       </div>
 
-                      <Show when={callWork.showPrompt()}>
-                        <CallWorkPrompt
-                          accounts={work.accountsWithWork()}
-                          onView={openWork}
-                          onDismiss={workArrivals.dismiss}
-                        />
-                      </Show>
-
                       {/* Auto alone uses a floating self view; other layouts own a tile. */}
                       <div
                         hidden={false}
@@ -832,6 +809,17 @@ export function CallOverlay(props: {
                               />
                             </Dropdown.Group>
                             <Dropdown.Group>
+                              <CallMoreMenu.StopRecording
+                                canStop={callCtx.recording.canStop()}
+                                onSelect={stopRecording.request}
+                              />
+                              <CallMoreMenu.ResumeRecording
+                                canResume={
+                                  callCtx.recording.canResume() &&
+                                  !resumeRecording.pending()
+                                }
+                                onSelect={resumeRecording.request}
+                              />
                               <CallMoreMenu.Shortcuts />
                             </Dropdown.Group>
                           </CallMoreMenu.Root>
@@ -885,8 +873,6 @@ export function CallOverlay(props: {
                   accessMode={props.accessMode}
                 />
               }
-              work={workTab()}
-              workDot={callWork.showTabDot()}
               sidebarMount={widePanel() ? sidebarMount() : undefined}
               overlayMount={overlayMount()}
               returnFocus={panelButton}
@@ -908,6 +894,24 @@ export function CallOverlay(props: {
             </CallChatPanel>
           </Show>
         </div>
+        <RecordingChangeDialog
+          change="stop"
+          open={stopRecording.open()}
+          pending={stopRecording.pending()}
+          onOpenChange={stopRecording.setOpen}
+          onConfirm={() =>
+            fireAndForget(stopRecording.confirm(), 'call-stop-recording')
+          }
+        />
+        <RecordingChangeDialog
+          change="resume"
+          open={resumeRecording.open()}
+          pending={resumeRecording.pending()}
+          onOpenChange={resumeRecording.setOpen}
+          onConfirm={() =>
+            fireAndForget(resumeRecording.confirm(), 'call-resume-recording')
+          }
+        />
       </div>
     </CallFullscreenPortal>
   );

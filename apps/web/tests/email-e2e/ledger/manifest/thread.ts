@@ -1261,7 +1261,7 @@ export const thread = {
       trigger:
         'create an event from a thread before the first writable calendar is discovered',
       source: [
-        'src/features/calendar/components/composer/event-form-parts.tsx',
+        'src/features/calendar/components/composer/actions/ComposerSubmit.tsx',
       ],
       viewports: ['desktop'],
       providers: ['gmail'],

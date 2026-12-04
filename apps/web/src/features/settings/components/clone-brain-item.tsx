@@ -4,7 +4,7 @@ import { fireAndForget } from '@core/util/fireAndForget';
 import CheckIcon from '@icon/system/regular/check.svg';
 import GitForkIcon from '@icon/system/regular/git-fork.svg';
 import { Dropdown } from '@ui';
-import { Show } from 'solid-js';
+import { For, Show } from 'solid-js';
 import {
   type CloneBrainAgent,
   createCloneBrain,
@@ -16,6 +16,27 @@ function CloneBrainIcon(props: { copied: boolean; class: string }) {
     <Show when={props.copied} fallback={<GitForkIcon class={props.class} />}>
       <CheckIcon class={props.class} />
     </Show>
+  );
+}
+
+/**
+ * The item's label, as wide as its widest state's: the others sit hidden in
+ * the same grid cell, so the menu keeps its width when the label changes.
+ */
+function CloneBrainLabel(props: { label: string; labels: readonly string[] }) {
+  return (
+    <span class="grid">
+      <span aria-live="polite" class="[grid-area:1/1]">
+        {props.label}
+      </span>
+      <For each={props.labels}>
+        {(label) => (
+          <span aria-hidden="true" class="invisible [grid-area:1/1]">
+            {label}
+          </span>
+        )}
+      </For>
+    </span>
   );
 }
 
@@ -43,7 +64,7 @@ export function CloneBrainDropdownItem(props: { agent: CloneBrainAgent }) {
       data-clone-brain={item.state().kind}
     >
       <CloneBrainIcon copied={item.copied()} class="size-4" />
-      <span aria-live="polite">{item.label()}</span>
+      <CloneBrainLabel label={item.label()} labels={item.labels()} />
     </Dropdown.Item>
   );
 }
@@ -53,7 +74,7 @@ export function CloneBrainMenuItem(props: { agent: CloneBrainAgent }) {
   const item = useCloneBrainItem(() => props.agent);
   return (
     <MenuItem
-      text={item.label()}
+      text={<CloneBrainLabel label={item.label()} labels={item.labels()} />}
       icon={<CloneBrainIcon copied={item.copied()} class="size-4 shrink-0" />}
       closeOnSelect={false}
       disabled={item.busy()}
@@ -72,7 +93,7 @@ export function CloneBrainDrawerItem(props: { agent: CloneBrainAgent }) {
       data-clone-brain={item.state().kind}
     >
       <CloneBrainIcon copied={item.copied()} class="size-4 shrink-0" />
-      <span aria-live="polite">{item.label()}</span>
+      <CloneBrainLabel label={item.label()} labels={item.labels()} />
     </MobileDrawer.Item>
   );
 }

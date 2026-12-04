@@ -23,8 +23,12 @@ network/resource-only Pulumi stacks; they do not host extra agent processes.
   Granola sync, onboarding, agent app pins and the connector tools.
   `cognition/api.rs` mounts the `/connectors` routes (with the internal-only
   `DELETE /internal/connectors/user/{id}`, which authentication_service calls
-  to revoke a removed agent teammate's connections) and the public
-  callbacks (MCP OAuth, Connect consent, Pipedream webhook). Nothing here
+  to revoke a removed agent teammate's connections), their
+  `/teammates/{account}/connectors` twin for a teammate's owner
+  (`cognition/teammate_owners.rs`), and the public callbacks (MCP OAuth,
+  Connect consent, Pipedream webhook). `code_mode/teammate_apps.rs` serves a
+  teammate's own `/teammates/me/connected-apps…` through `agent_egress`'s
+  `AccountMcpExchange`. Nothing here
   reads the `macro-connect` flag or picks a source.
 - `src/api.rs`: the full agent-session HTTP API (durable metadata/log reads
   plus live in-memory transport operations), composed from each domain
@@ -60,9 +64,7 @@ network/resource-only Pulumi stacks; they do not host extra agent processes.
 - `src/trigger.rs`: turns channel/webhook triggers into sessions.
 - `src/pull_request_archive.rs`: consumes `macro.github_pull_requests` (group
   `agent-harness-pull-request-archive`) and auto-archives sessions whose
-  linked pull requests finished (`agent_session::domain::auto_archive`), and
-  ends their work registrations first
-  (`agent_session::domain::work_registration`).
+  linked pull requests finished (`agent_session::domain::auto_archive`).
 - `src/internal_mcp.rs`: the internal MCP server exposed to running sessions.
   Each call runs in an `internal_mcp.call_tool` span parented from the
   request's `_meta` trace context, which the in-process agent sends
@@ -77,8 +79,9 @@ network/resource-only Pulumi stacks; they do not host extra agent processes.
   the `macro_internal` MCP server in `session/new`/`load`/`resume`:
   `ANTHROPIC_BASE_URL` is its URL with `/mcp/internal` replaced by
   `/anthropic`, and `ANTHROPIC_AUTH_TOKEN` is the session egress token from
-  its `Authorization: Bearer` header (re-minted on every attach, so restart
-  the runtime with the latest one). Only sessions whose bot runs on a live Macro
+  its `Authorization: Bearer` header (re-minted on every attach unless the
+  runtime presents the token its running agent holds, as native Herdr
+  sessions do; otherwise restart the runtime with the latest one). Only sessions whose bot runs on a live Macro
   computer harness (`harnesses.computer_id`) are served; anything else, a
   failed lookup included, is a 403 with nothing forwarded. The
   `enable-macro-computers` rollout is not checked: it limits selling
@@ -96,19 +99,24 @@ network/resource-only Pulumi stacks; they do not host extra agent processes.
   is never forwarded upstream.
   `/brain/anthropic/*` serves agent teammates' brains the same way, but
   authenticates the agent's own Macro API key (`anthropic_gateway/brain.rs`)
-  and counts usage against the agent account, with no session entity. It
+  and admits and bills its calls as its creator's regular AI usage
+  (`BrainCaller::payer`: `team_agents.created_by`, or the team owner when the
+  creator's account is gone), kept per agent in `ai_usage.agent_user_id`
+  (`UsageContext::with_agent_user`), with no session entity. The speech and
+  Fireworks gateways and `crates/brain_gateway` bill the same way. It
   serves only agents with `enable-agent-teammates` on for their creator
   (`BrainRollout` over `agent_credentials::rollout`; PostHog never targets an
   agent's own account; a deleted creator falls back to the team owner; no
   provider, no one to follow or a failed load refuses with
   403). Agent git and agent MCP keys share the same check.
-  While a person drives the agent's computer, `HeldBrains` (around the one
-  `BrainAuthenticator` every `/brain/*` route shares) holds each request until
-  the hand-back, woken by `computer_screen`'s lease notifications, for at most
-  5 minutes (at once on shutdown), then answers 503 `overloaded_error` with
-  `Retry-After: 10`. The agent is also frozen while a person drives (see
-  `guest_files.rs` below), so the hold matters only to an agent that
-  restarted mid-drive. Take-over and hand-back notices (the driver by name,
+  A take-over pauses only the agent's computer use (see `guest_files.rs`
+  below): `/brain/anthropic` and speech keep answering, so replies and calls
+  go on. While a person drives, `HeldBrains` (around the authenticator of the
+  routes that drive the computer: `/brain/captcha/*` and
+  `/brain/fireworks/*`) holds each of those requests until the hand-back,
+  woken by `computer_screen`'s lease notifications, for at most 5 minutes (at
+  once on shutdown), then answers 503 `overloaded_error` with
+  `Retry-After: 10`. Take-over and hand-back notices (the driver by name,
   never their id) go only to the agent's main loop: a
   `/brain/anthropic/v1/messages` request marked `x-macro-agent-loop: main`
   (the starter agent's `behavior/agent/claude.ts` sets it through
@@ -141,9 +149,21 @@ network/resource-only Pulumi stacks; they do not host extra agent processes.
   Nova-3 English STT on mono PCM16 16 kHz, Aura-2 TTS as PCM16 24 kHz with a
   catalog voice; a second `session.create`, an unknown field or a changed
   voice closes the socket. Forwarded PCM seconds and synthesized characters
-  are recorded once, when the socket closes, against the agent
+  are recorded once, when the socket closes, as the agent's creator's usage
   (`livekit-inference-deepgram-*` pricing rows). Upstream error details stay
   in logs. Span: `speech_gateway.session`; never record transcripts or text.
+- `src/proxy_gateway.rs`: `POST /brain/proxy/usage` on the egress listener,
+  the telemetry of the bytes an agent teammate's browser moves through its
+  proxy pool. The computer's forwarder reports `{sessionId, totalBytes}` (a
+  running total per forwarder run, both directions) every minute with the
+  brain key (same `BrainAccess` auth as the other `/brain` routes). The
+  route records span attributes (`proxy.session_id`, `proxy.reported_bytes`,
+  agent and team) and adds the growth since the session's last report to the
+  `ahs.proxy.bytes` counter. Never priced, billed or written to `ai_usage`:
+  the pool is flat-rate (static IPs, unmetered). The last total per session
+  is kept in memory, so a restart or another replica can count a session's
+  bytes again; the exact figure is the largest `proxy.reported_bytes` per
+  session on the spans. Span: `proxy_gateway.usage`.
 - `src/solver_runs.rs` + `src/solver_runs/pg.rs`: the budget of an agent
   teammate's CAPTCHA run, in Postgres (`agent_captcha_runs`,
   `agent_captcha_solves`) so it holds across replicas and deploys. A run
@@ -169,8 +189,9 @@ network/resource-only Pulumi stacks; they do not host extra agent processes.
   (`crates/teammate_billing`) and their work log (`crates/teammate_work_log`).
   The Anthropic gateway stamps each `/brain/anthropic` message on the wake its
   `x-macro-agent-session-id` names (`wakes.rs` `named_wake`, at its start and
-  its answer's end, the end on `brain_tasks`); a message naming none is on no
-  wake, and a header naming no wake is a 400. The runtime calls `POST
+  its answer's end, the end on `brain_tasks`), and the OpenAI and Gemini
+  gateways stamp every call the same way (`brain_gateways.rs` `LedgerWakes`);
+  a call naming none is on no wake, and a header naming no wake is a 400. The runtime calls `POST
   /brain/teammate/wakes/{id}/finish` and `/brain/teammate/work-log` with its
   key (`work_log.rs`; a row's `detail` must be its kind's), and polls `GET
   /brain/teammate/work-log/revert-requests` (pages, `nextCursor`). People on
@@ -180,6 +201,19 @@ network/resource-only Pulumi stacks; they do not host extra agent processes.
   their owners (`teams.rs`: `team_agents`, entity access), never raw SQL
   here. One worker on `computer_tasks` (`take_overs.rs`), every minute, logs
   take-overs of agents' computers from the screen audit.
+  Credit pauses (`credits.rs`): when admission refuses a teammate's payer
+  (its creator) for credits, every brain route (`BrainAccess`, and the
+  Anthropic gateway's message admission) answers 403 coded
+  `out_of_ai_credits` (message's leading token and `x-macro-refusal`
+  header) and opens the teammate's pause; a sweep on `computer_tasks`, every
+  minute on each replica that runs the computer operator (none without it),
+  asks who pays now (`PgAgentCreators::seat_of`), reads each payer's
+  standing once (`ai_billing::composition::pg_standing_reader`) and, once
+  they can spend again, closes the pause and wakes the computer through
+  `agent_waker` (`WakeCause::UsageRestored`), retrying a failed wake with
+  backoff. The runtime reads them from `POST
+  /brain/teammate/usage-restored` `{"after": <id>|null}` →
+  `{"events":[{id, restoredAt, reason, remaining: {minor, currency}|null}]}`.
 - `src/captcha_gateway.rs` + `src/captcha_gateway/`: `POST /brain/captcha/runs`
   and `POST /brain/captcha/solve` on the egress listener, for agent
   teammates' `captcha` MCP. Same brain key, `enable-agent-teammates` check and
@@ -194,27 +228,43 @@ network/resource-only Pulumi stacks; they do not host extra agent processes.
   than 3 minutes died with its process and replays `vendorError`), the
   per-agent caps counted from the solve rows (1 concurrent, 20 an hour, 100 a
   day: `budgetExceeded`) and polling (every 1 s, 120 s in all, so at most
-  119 polls, under CapSolver's 120 results per task; a rate limit or outage
-  while polling is waited out). The solve runs on its own task, so a caller
+  119 polls, under CapSolver's 120 results per task; only a rate limit or an
+  unreachable CapSolver (`SolverError::Unreachable`) is waited out: any other
+  error CapSolver answers, an unknown code included, ends the task at once). The solve runs on its own task, so a caller
   that hangs up neither cancels it nor skips its usage. `capsolver.rs`
   is the only adapter (`CapsolverApiUrl`, `OVERRIDE_CAPSOLVER_API_URL` for
   `crates/capsolver_emulator`); a `keyBlocked` answer stops tasks from this
-  process for five minutes. `CAPSOLVER_API_KEY` and `FIREWORK_API_KEY` are
+  process for five minutes. An Enterprise reCAPTCHA (v2 or v3) goes through the
+  agent's own residential exit when its browser leases a proxy from the pool
+  (`BrowserProxyService::exit_of`, read-only, behind the `AgentExits` port,
+  `agent_exits.rs`): the `ReCaptchaV[23]EnterpriseTask` type with CapSolver's
+  `proxy*` fields from that lease's sign-in and the `userAgent` the teammate
+  sends. When CapSolver refuses that task or can't solve it (`unsolvable`, or
+  `unavailable`, `invalidTask`, `unsupported`), it is sent once more
+  proxyless within the same 120 s (`captcha.proxy=proxyless_after_exit`). An
+  agent browsing directly solves proxyless, and the span says
+  `captcha.proxy=none`, `captcha.score_risk=proxyless`. The pool's
+  credentials are never answered, logged or recorded; an unreadable pool is
+  a 503. `CAPSOLVER_API_KEY` and `FIREWORK_API_KEY` are
   required and non-blank (`Config::validate_captcha_keys`, run at startup and
   by `doppler_config`): solving is never off, and there is no
   `notConfigured` answer. The no-Doppler local stack runs
   `capsolver_emulator` in CapSolver's place. Only `solved` costs anything: a
   tracking observation with CapSolver's `taskId` as `provider_request_id` and
   `UnsupportedDimensions` usage, which never bills, and, only with
-  `SolveLimits::charge_users` on, one `ProviderCredits` against the agent at
-  `capsolver-<task>` pricing on the legacy `UsageRecorder` (which settles it).
+  `SolveLimits::charge_users` on, one `ProviderCredits` at `capsolver-<task>`
+  pricing, billed to the agent's creator and kept per agent, on the legacy
+  `UsageRecorder` (which settles it).
   It is off: CapSolver's terms forbid reselling without written approval, so
-  Macro absorbs the cost until then. Span `captcha_gateway.solve` /
-  `captcha_gateway.start_run` / `captcha_gateway.end_run` (with
+  Macro absorbs the cost until then. Span `captcha_gateway.solve` (`captcha.kind_requested`; once a task is
+  sent, `captcha.kind` and `captcha.proxy` of the last task sent,
+  `captcha.score_risk`, `captcha.polls` and `captcha.task_id`, each recorded
+  once) / `captcha_gateway.start_run` / `captcha_gateway.end_run` (with
   `captcha.observed_outcome` and `captcha.observed_evidence`), with a child
   span per vendor call, `capsolver.create_task` / `capsolver.get_task_result`
   (`captcha.task_id`, `capsolver.status`, `capsolver.error_id`,
-  `capsolver.error_code`, `http.response.status_code`); never record the
+  `capsolver.error_code`: the code as sent when it is `ERROR_` and up to 48
+  capitals or underscores, else `other`; `http.response.status_code`); never record the
   token, key, site key, page path or query, or vendor error text. No
   traceparent goes to CapSolver.
   `POST /brain/captcha/recognize` (`recognitions.rs`) serves the agent's
@@ -249,6 +299,18 @@ network/resource-only Pulumi stacks; they do not host extra agent processes.
   at most 64, the agent left out), and pushes a changed line to all of them
   in one `batch_send_unique` as `team_agent_activity`. Span
   `brain_status.report`: ids, counts and outcomes, never the line.
+- `src/teammate_tasks.rs` + `src/teammate_tasks/`: keeps agent teammates'
+  Tasks panes live. A Kafka consumer (group `agent-teammate-tasks`, from the
+  latest offset) of `macro.properties` (a task's property set, changed or
+  removed; creating a task sets its Assignees and Status, so creation counts)
+  and `macro.documents` (any rename, a task's soft delete) turns each into a
+  `team_agents` `TaskChange`; `pg.rs` reads the task's Assignees row and
+  the change's named users against `team_agents` in one query, and
+  `TasksChangedPushes` sends `team_agent_tasks_changed` to the agent's DM
+  viewers through the same `HarnessActivityAudience` as the status line,
+  coalesced per agent to one push a second. A failed lookup or push is
+  logged and the offset committed. Spans `team_agent.tasks_changed` (counts)
+  and `team_agent.tasks_changed.push`.
 - `src/fireworks_gateway.rs` + `src/fireworks_gateway/`:
   `POST /brain/fireworks/v1/chat/completions` (any other path is a 404), the
   OpenAI-compatible passthrough the CAPTCHA run's Kimi K3 calls, on
@@ -259,7 +321,7 @@ network/resource-only Pulumi stacks; they do not host extra agent processes.
   (`reasoning_effort: none`, whatever the caller sends: with reasoning on,
   Fireworks took 7-38 s to the first byte against ~1 s), and a stream gets
   `stream_options.include_usage`.
-  Usage (cached prompt tokens as `cache_read`) is billed against the agent at
+  Usage (cached prompt tokens as `cache_read`) is billed to the agent's creator at
   `kimi-k3` pricing on the legacy recorder, draining a stream whose caller
   hung up (the shared `anthropic_gateway::pump`), and observed in the
   tracking journal under the run with Fireworks' response id as
@@ -274,8 +336,8 @@ network/resource-only Pulumi stacks; they do not host extra agent processes.
   `:streamGenerateContent` (Gemini 4 Hydrogen on
   `GOOGLE_GENERATIVE_AI_API_KEY`, required; Gemini 4 Neon only where
   `gemini_4_api_key` is set) for agent teammates' brains. Agents go through the same
-  `BrainAccess` (key, `enable-agent-teammates`, admission, `HeldBrains`) as
-  every `/brain/*` route, and a request marked `x-macro-agent-loop: main`
+  key, `enable-agent-teammates` and admission check as `/brain/anthropic`
+  (not held while a person drives: only its computer use pauses), and a request marked `x-macro-agent-loop: main`
   that offers tools takes the agent's screen notices (framed by
   `anthropic_gateway/screen_notices.rs`) as one more user message. Policy,
   metering and the error shapes live in the crate (its `AGENTS.md`).
@@ -300,10 +362,46 @@ network/resource-only Pulumi stacks; they do not host extra agent processes.
   The Deepgram catalog (Aura-2 only) is cached for a day, and each voice's
   fixed-line WAV sample per process, billed to the admin's team when it is
   synthesized.
+- `src/browser_proxies.rs`: the residential
+  proxy pool agent teammates' browsers lease from
+  (`team_agents::domain::browser_proxies`, see `crates/team_agents`).
+  `/team_agents` serves `team_agents::inbound::browser_network_router`: the
+  computer's `GET /team_agents/me/browser_network`, `POST .../renew` and
+  `POST .../failed` with the computer's browser network key
+  (`x-macro-browser-network-key`, never the agent's own; the computer calls
+  them under `OVERRIDE_AGENT_HARNESS_SERVICE_URL`, so
+  `/agent-harness/team_agents/...` through the gateway), and
+  `GET /team_agents/{agent_user_id}/browser_network/events` for the team's
+  owner and admins. Each proxy's sign-in is KMS ciphertext under
+  `AGENT_BROWSER_PROXY_KMS_KEY_ID` (required; the key lives in
+  `infra/stacks/authentication-service`, whose key policy allows only the
+  `agent-browser-proxy` encryption context). Computers are read through a
+  `ComputerService` that sells none (`NoComputerSales`): the pool only asks
+  which computer is an agent's and whether it sleeps. Every replica runs the
+  pool's `round` every 60 s on its own `TaskTracker`, drained for up to 60 s
+  at shutdown: lapse expired proxies, end unrenewed leases, check the
+  proxies it claims through Macro's gateway, serve the waiting line, gauge
+  the pool; each step runs even when an earlier one failed (logged with its
+  step), and the pool's lock keeps replicas' changes one at a time.
+  Operators import proxies, read pool counts, and serve the waiting line
+  with `teammates_admin proxies`, which calls this service's internal
+  routes (`POST /internal/browser-proxies/import`, `GET .../status`,
+  `POST .../drain`, internal key only,
+  `team_agents::inbound::browser_proxies_router`), so sign-ins are
+  encrypted with this service's KMS grant; answers are counts only and the
+  list is never logged. See `tooling/teammates_admin/AGENTS.md` for the
+  commands.
+- The operator's goldens pass (every 60 s, every environment,
+  `computer.goldens.ensure`) builds, on every admitting Firecracker host, the
+  goldens of `COMPUTERS_IMAGE` and `COMPUTERS_AGENT_IMAGE` it lacks
+  (`hosted_runtimes` `operator::goldens`), so creates rarely wait on one; a
+  failed golden is logged, not rebuilt.
 - `src/computers/moves.rs`: `POST /internal/computers/{id}/move` `{"toHost"}`
   and `GET /internal/computers/{id}/moves` (internal API key only): start and
   watch moving a computer to another host; the operator's move pass (every
   5 s) does the work.
+  `POST /internal/computers/{id}/retry` (same file, same key) retries a
+  computer that gave up as the operator (`Event::OperatorRetry`).
 - The operator's image upgrade pass (every 10 s, development only:
   `image_upgrades_allowed` in `src/computers.rs`) advances the one unfinished
   image upgrade (`hosted_runtimes::domain::image_upgrade`), which the
@@ -377,7 +475,9 @@ network/resource-only Pulumi stacks; they do not host extra agent processes.
   the status pass skips it. The
   `ClaudeStatus` pass (every 60 s) refreshes every awake computer under the
   same lock (a sign-in nobody finished ends there once it is ten minutes old), and `sign_in_ahead.rs` refreshes on connect and then starts a
-  sign-in when setup is unfinished or the credential expired. Spans:
+  sign-in when setup is unfinished or the credential expired, never on an
+  agent teammate's computer (which runs on Macro's model access; `claude.rs`
+  refuses it too). Spans:
   `computer.harnessd.command`/`.refresh`/`.refresh_all`.
 - `src/computers/screen.rs` + `src/computers/screen/`: agent screens over
   VNC (domain in `crates/computer_screen`). `POST
@@ -462,31 +562,31 @@ network/resource-only Pulumi stacks; they do not host extra agent processes.
   Screens count as in use for hibernation (`in_use.rs`); relief reads that
   before it suspends, with no lock against a screen opening meanwhile, so a
   screen opened in that window sees the computer go off and wakes it when
-  opened again. `guest_files.rs`
-  freezes the agent for a drive before a take-over counts (`freeze <drive>`
-  through `socat` to the guest's root-owned `/run/macro-agent-pause/sock`,
-  `nix/macro-box/files/macro-agent-pause`; `frozen`/`idle` let it start,
-  anything else refuses it with `agentNotPausable`), sends `keep <drive>` on
-  each lease renewal (the guest thaws the agent itself 3 minutes after the
-  last; a keep answering `thawed`, `superseded` or `failed` is reported to
-  `ScreenService::refreeze`, which freezes again only while that drive is
-  live, and otherwise ends it with `agentNotPausable` to the driver;
-  `computers/screen/refreezes.rs` runs each computer's refreezes one at a
-  time in their own task, keeping the latest request that comes meanwhile
-  for right after), and
-  `thaw <drive>` after (the guest never freezes a thawed drive again; a few
-  tries off the request path, then `ScreenService::reap`; `superseded` means
-  a newer drive froze it). A computer that isn't running is never exec'd
-  into. An agent computer whose image has no helper fails a freeze and has
-  nothing to keep or thaw (`idle`). A take-over whose access check fails answers
-  `takeOverUnavailable` and keeps the socket. It
-  keeps `/home/macro/agent/state/screen-driver` (`human` while someone
-  drives; only each computer's latest change, written a few computers at a
-  time by one worker, never on a request path) and `state/harness-id`
+  opened again. Before a take-over counts, `guest_files.rs` tells the agent
+  (`TELL_SCRIPT`): `state/screen-drive.json` (drive id, the driver's display
+  name, when; on hand-back also when and the note) then `state/screen-driver`
+  (`human:<driveId>:<takenAtMs>`). The agent is never frozen: its runtime
+  (`packages/teammate/behavior/capabilities/screen`) refuses its own computer
+  use while a person drives, gets the take-over and hand-back as events, and
+  keeps running. Before the records, `TELL_SCRIPT` creates
+  `/run/macro-agent-screen/driver` (the hand-back removes it; an agent's
+  computer where it can't refuses the take-over): the guest's
+  display gate (`nix/macro-box/files/macro-agent-xgate.py`), which every X
+  client of the agent goes through, drops their input while it exists, so
+  not even a Bash `xdotool` reaches the display. That gate is the
+  enforcement; nothing freezes the agent. A tell
+  that fails or takes over 15 s refuses the take-over with
+  `agentNotPausable`; a guest without the agent's state directory (not an
+  agent's computer) has nothing to tell. A take-over whose access check fails
+  answers `takeOverUnavailable` and keeps the socket. The hand-back's files
+  are written off the request path: only each computer's latest change, a
+  few computers at a time by one worker, and never over a newer take-over's
+  files, the gate's driver file among them (`RELEASE_SCRIPT` checks the
+  advisory still names its drive). It also keeps `state/harness-id`
   (written from `sign_in_ahead.rs`). Each replica runs `ScreenService::reap`
-  every minute (lapsed leases, owed thaws).
-  Spans: `computer.screen.ticket`/`.session`/`.wake`/`.tunnel`/`.driver_file`/
-  `.freeze`/`.thaw`, and `ScreenService::reap`'s per round.
+  every minute (lapsed leases nobody read).
+  Spans: `computer.screen.ticket`/`.session`/`.wake`/`.tunnel`/`.tell`/
+  `.driver_file`, and `ScreenService::reap`'s per round.
 - `src/computers/claude_expiry.rs`: the notices of the operator's
   `ClaudeSignIns` pass (every 60 s), whose sign-ins come from
   `hosted_runtimes::outbound::pg_sign_ins::PgClaudeSignIns` (active Claude
@@ -761,6 +861,11 @@ every two seconds. It routes delivery and acknowledgments through each
 session's serialized worker. Internal producers use
 `POST /agent-sessions/internal/notifications`; only internal credentials may
 produce events, independently of public session control.
+
+The composition root sets the harness's fan-out slot store (`PgFanoutSlots`,
+`MAX_LIVE_FANOUT`) and runs `wake_waiting_sessions` every five seconds, which
+wakes the sessions in agent teammates' chains that wait for a slot
+(`crates/agent_harness/AGENTS.md`).
 
 ## Canvas media
 

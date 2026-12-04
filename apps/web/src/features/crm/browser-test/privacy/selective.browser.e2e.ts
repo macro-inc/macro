@@ -327,7 +327,7 @@ test('gate off retains selected rules, history and single-action withdrawal', as
     .locator('xpath=ancestor::section');
   await expect(
     contribution.getByText(
-      'Stopping withdraws your email from CRM. Companies and contacts stay.',
+      'Stopping withdraws your email from CRM. You can then remove the companies and people only your mailbox added.',
       { exact: true }
     )
   ).toBeVisible();

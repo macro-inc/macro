@@ -5,6 +5,7 @@
  */
 import type { Woke } from '@macro-inc/muppet/core/agent';
 import type { Schedules } from '@macro-inc/muppet/utilities/schedules';
+import { isoText } from '@macro-inc/muppet/utilities/time';
 import { z } from 'zod';
 import { readJson, writeJson } from '../../context/disk.ts';
 import { githubToken } from '../../context/identity.ts';
@@ -12,6 +13,9 @@ import { output } from '../../context/shell.ts';
 import type { People } from '../../contracts.ts';
 import type { Chat } from '../chat/macro.ts';
 import type { JobStore } from '../jobs/store.ts';
+import { recordTests, testsFile, workLogRow } from '../jobs/tests.ts';
+import { workLogPorts } from '../work-log/context.ts';
+import { writeWorkLog } from '../work-log/wire.ts';
 import {
   type RepositoryState,
   repositoryHeading,
@@ -30,7 +34,7 @@ import {
 } from './land.ts';
 import { stuckRequest, tickRequest } from './prompt.ts';
 import { prune, type Rule } from './prune.ts';
-import { gitCommand, githubRepo, type Repository } from './repository.ts';
+import { githubRepo, type Repository } from './repository.ts';
 import { watchedFile } from './schedules.ts';
 import { type Misplaced, misplaced } from './state.ts';
 import {
@@ -88,23 +92,10 @@ export const repositoryOf = (context: RepositoryNeeds): Repository => {
   const { config, heartbeat, disk, clock, log, chat } = context;
   // Commits are the agent's own whether or not it has a GitHub account: its
   // name and email come from its settings. The remote authenticates through
-  // the credential helper its supervisor set up, never a token here.
-  // TypeScript 7.1.0-beta drops the contextual type of a destructured
-  // parameter with a default (fixed in 7.1 nightlies); annotate until 7.1 ships.
-  const git: Repository['git'] = async (
-    args,
-    { cwd, env }: Parameters<Repository['git']>[1] = {}
-  ) =>
-    context.shell.run(gitCommand(settings.git, cwd ?? config.root, args), {
-      env: {
-        ...(await context.environment()),
-        ...env,
-        GIT_AUTHOR_NAME: config.identity.name,
-        GIT_AUTHOR_EMAIL: config.identity.email,
-        GIT_COMMITTER_NAME: config.identity.name,
-        GIT_COMMITTER_EMAIL: config.identity.email,
-      },
-    });
+  // the credential helper its launcher set up, pinned on git's command line
+  // with the rest of what git trusts, and only in the agent's own process
+  // (`heartbeat.git`, `agentGit`).
+  const git = heartbeat.git;
   return {
     git,
     remote: settings.remote,
@@ -228,7 +219,7 @@ export const landDepsOf = async (
   context: Needs,
   repository: Repository
 ): Promise<LandDeps> => {
-  const { heartbeat, disk, log, shell } = context;
+  const { heartbeat, disk, log, shell, clock } = context;
   const run = asAgent(context);
   const tokened = await hasGithub(context);
   const url =
@@ -256,6 +247,17 @@ export const landDepsOf = async (
         line: `land: the check failed on ${sha.slice(0, 12)}`,
         output: text.trim().slice(-2000),
       }),
+    now: () => isoText(clock.now()),
+    tested: async (line) => {
+      await recordTests(
+        disk,
+        testsFile(context.state.jobs, context.join, line.at),
+        line
+      );
+      await log.event('tests', line);
+      // A failed write is logged in the work-log stream; the land goes on.
+      await writeWorkLog(workLogPorts(context), workLogRow(line), undefined);
+    },
   });
   return {
     github:

@@ -155,7 +155,9 @@ pub fn convert_set_property_value_to_property_value(value: &SetPropertyValue) ->
     match value {
         // Single primitive values
         SetPropertyValue::Boolean { value } => PropertyValue::Bool(*value),
-        SetPropertyValue::Date { value, has_time } => PropertyValue::Date(if *has_time {
+        SetPropertyValue::Date {
+            value, has_time, ..
+        } => PropertyValue::Date(if *has_time {
             DateValue::with_time(*value)
         } else {
             DateValue::new(*value)

@@ -7,6 +7,7 @@ mod coding_preferences;
 mod command_workers;
 mod external_mcp;
 mod external_replies;
+mod fanout;
 mod followers;
 mod idle_release;
 mod notifications;
@@ -15,6 +16,7 @@ mod permission_refresh;
 mod presentation;
 mod quota;
 mod runtime_access;
+mod runtime_credential;
 mod user_cleanup;
 mod warm;
 
@@ -420,6 +422,14 @@ impl agent_session::domain::ports::SessionTurnObserver for SignallingTurnObserve
 
     fn runtime_closed(&self, id: AgentSessionId) {
         agent_session::domain::ports::SessionTurnObserver::runtime_closed(&self.harness, id);
+    }
+
+    fn runtime_credential(&self, id: AgentSessionId, stale: bool) {
+        agent_session::domain::ports::SessionTurnObserver::runtime_credential(
+            &self.harness,
+            id,
+            stale,
+        );
     }
 }
 

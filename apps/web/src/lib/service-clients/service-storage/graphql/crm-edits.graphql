@@ -21,3 +21,25 @@ mutation CommitCrmMerge($input: CommitCrmMergeInput!) {
     result { ...EntityMutationResultFields }
   }
 }
+
+mutation RemoveCrmMailboxRecords($input: RemoveCrmMailboxRecordsInput!) {
+  removeCrmMailboxRecords(input: $input) {
+    removalId
+    stoppedSharing
+    companyIds
+    contactIds
+    result { ...EntityMutationResultFields }
+  }
+}
+
+mutation RestoreCrmTrashRecords($input: RestoreCrmTrashRecordsInput!) {
+  restoreCrmTrashRecords(input: $input) {
+    restoredCompanyIds
+    restoredContactIds
+    skippedCompanies
+    skippedContacts
+    remainingCompanies
+    remainingContacts
+    result { ...EntityMutationResultFields }
+  }
+}

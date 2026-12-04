@@ -295,12 +295,15 @@ impl RepoRepository for FakeRepos {
     }
 }
 
+/// `main`'s files by agent and path, with the message that committed them.
+type MainFiles = HashMap<(String, String), (Vec<u8>, String)>;
+
 #[derive(Clone, Default)]
 struct FakeStore {
     repos: Arc<Mutex<HashSet<String>>>,
     size_bytes: u64,
     /// `main`'s files by agent and path, with the message that committed them.
-    files: Arc<Mutex<HashMap<(String, String), (Vec<u8>, String)>>>,
+    files: Arc<Mutex<MainFiles>>,
 }
 
 impl RepoStore for FakeStore {
@@ -893,6 +896,139 @@ async fn voices_are_read_and_committed_only_for_the_repos_team() {
     ));
 }
 
+#[tokio::test]
+async fn an_admins_rename_and_job_change_keep_what_else_the_files_hold() {
+    let store = FakeStore::default();
+    let service = AgentGitServiceImpl::new(
+        AgentGitAdapters {
+            repos: FakeRepos::default(),
+            store: store.clone(),
+            admins: FakeAdmins::default(),
+            limiter: FakeLimiter {
+                remaining: Arc::new(Mutex::new(30)),
+            },
+            backend: EchoBackend::default(),
+            creators: invited_by_admin(),
+            flags: Some(Rollout(true)),
+        },
+        RepoLimits {
+            max_repo_size_bytes: 500,
+            git: GitProcessLimits::default(),
+        },
+        WORKSPACE_TEMPLATE,
+    );
+    let agent = MacroUserIdStr::try_from(AGENT.to_owned()).unwrap();
+    let rename = ProfileChange {
+        name: Some("Ada Lovelace".to_owned()),
+        job_description: None,
+    };
+
+    assert!(matches!(
+        service.set_profile(&agent, TEAM, &rename).await,
+        Err(AgentGitError::NotFound)
+    ));
+    service
+        .create_repo(agent.clone(), TEAM, &seed())
+        .await
+        .unwrap();
+    assert!(matches!(
+        service
+            .set_profile(&agent, Uuid::from_u128(2), &rename)
+            .await,
+        Err(AgentGitError::TeamMismatch)
+    ));
+
+    // What the agent itself wrote stays: its time zone, and the style it
+    // gave itself.
+    let file = |path: &str| (AGENT.to_owned(), path.to_owned());
+    store.files.lock().unwrap().insert(
+        file("agent.json"),
+        (
+            br#"{"name":"Ada","timeZone":"Europe/London"}"#.to_vec(),
+            "agent".to_owned(),
+        ),
+    );
+    store.files.lock().unwrap().insert(
+        file("config/persona.json"),
+        (
+            br#"{"jobDescription":"Bookkeeping","personality":"Dry","style":"Brief"}"#.to_vec(),
+            "agent".to_owned(),
+        ),
+    );
+    service
+        .set_profile(
+            &agent,
+            TEAM,
+            &ProfileChange {
+                name: Some("Ada Lovelace".to_owned()),
+                job_description: Some("Runs payroll".to_owned()),
+            },
+        )
+        .await
+        .unwrap();
+
+    let files = store.files.lock().unwrap().clone();
+    let (settings, settings_message) = &files[&file("agent.json")];
+    assert_eq!(
+        serde_json::from_slice::<serde_json::Value>(settings).unwrap(),
+        serde_json::json!({"name": "Ada Lovelace", "timeZone": "Europe/London"})
+    );
+    assert_eq!(settings_message, "Rename the agent");
+    let (persona, persona_message) = &files[&file("config/persona.json")];
+    assert_eq!(
+        serde_json::from_slice::<serde_json::Value>(persona).unwrap(),
+        serde_json::json!({"jobDescription": "Runs payroll", "personality": "Dry", "style": "Brief"})
+    );
+    assert_eq!(persona_message, "Change the agent's job description");
+}
+
+#[tokio::test]
+async fn a_job_for_an_agent_invited_by_name_only_writes_a_readable_persona() {
+    let store = FakeStore::default();
+    let service = AgentGitServiceImpl::new(
+        AgentGitAdapters {
+            repos: FakeRepos::default(),
+            store: store.clone(),
+            admins: FakeAdmins::default(),
+            limiter: FakeLimiter {
+                remaining: Arc::new(Mutex::new(30)),
+            },
+            backend: EchoBackend::default(),
+            creators: invited_by_admin(),
+            flags: Some(Rollout(true)),
+        },
+        RepoLimits {
+            max_repo_size_bytes: 500,
+            git: GitProcessLimits::default(),
+        },
+        WORKSPACE_TEMPLATE,
+    );
+    let agent = MacroUserIdStr::try_from(AGENT.to_owned()).unwrap();
+    service
+        .create_repo(agent.clone(), TEAM, &seed())
+        .await
+        .unwrap();
+
+    service
+        .set_profile(
+            &agent,
+            TEAM,
+            &ProfileChange {
+                name: None,
+                job_description: Some("Runs payroll".to_owned()),
+            },
+        )
+        .await
+        .unwrap();
+
+    let files = store.files.lock().unwrap().clone();
+    let (persona, _) = &files[&(AGENT.to_owned(), "config/persona.json".to_owned())];
+    assert_eq!(
+        serde_json::from_slice::<serde_json::Value>(persona).unwrap(),
+        serde_json::json!({"jobDescription": "Runs payroll", "personality": ""})
+    );
+}
+
 #[test]
 fn an_invite_voice_replaces_the_template_default() {
     let mut chosen = seed();
@@ -944,11 +1080,8 @@ fn the_settings_name_the_agent_and_its_owner() {
     assert_eq!(settings["name"], "Sam");
     assert_eq!(settings["email"], "sam@agents.example.com");
     assert_eq!(settings["timeZone"], "UTC");
-    assert!(
-        settings["model"]
-            .as_str()
-            .is_some_and(|model| !model.is_empty())
-    );
+    assert!(settings.get("model").is_none());
+    assert!(settings.get("thinking").is_none());
     assert!(!files.iter().any(|file| file.path == "agent.example.json"));
 }
 
