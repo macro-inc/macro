@@ -685,6 +685,14 @@ function CalendarPageHost(props: {
   const landed = () => setLandings((count) => count + 1);
   onCleanup(onCalendarEventCreated(landed));
   onCleanup(onCalendarOccurrenceMoved(landed));
+  // An absent event proves nothing until its occurrences and source metadata
+  // are ready to render. An answer that only finishes a sync keeps the same
+  // events, so the check follows this too.
+  const rangeIsCurrent = () =>
+    props.data.occurrencesQuery.isSuccess &&
+    !props.data.occurrencesQuery.isPlaceholderData &&
+    !props.data.isLoading() &&
+    !props.data.isSyncing();
   createEffect(
     on(
       () =>
@@ -692,19 +700,15 @@ function CalendarPageHost(props: {
           isActive(),
           calendarView.selectedEvent()?.id,
           props.eventsById(),
+          rangeIsCurrent(),
           landings(),
         ] as const,
-      ([active, selectedEventId, eventsById]) => {
+      ([active, selectedEventId, eventsById, current]) => {
         if (!active || !selectedEventId) return;
 
-        // An absent event proves nothing until its occurrences and source
-        // metadata are ready to render.
         calendarView.refreshSelectedEventFromPage(
           eventsById,
-          props.data.occurrencesQuery.isSuccess &&
-            !props.data.occurrencesQuery.isPlaceholderData &&
-            !props.data.isLoading() &&
-            !props.data.isSyncing(),
+          current,
           (id) => props.grid.eventElements.get(id),
           props.grid.dateInfo()
         );
