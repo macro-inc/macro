@@ -7640,6 +7640,7 @@ version = "0.1.0"
 dependencies = [
  "anyhow",
  "aws-sdk-lambda",
+ "aws-sdk-s3",
  "aws-sdk-sqs",
  "aws_lambda_events",
  "bots",
@@ -7659,6 +7660,7 @@ dependencies = [
  "macro_uuid",
  "model",
  "model_owner",
+ "opentelemetry",
  "redis",
  "s3_client",
  "s3_key",
@@ -7668,6 +7670,7 @@ dependencies = [
  "sqs_client",
  "tokio",
  "tracing",
+ "tracing-opentelemetry",
  "urlencoding",
  "workspace-hack",
  "zip",

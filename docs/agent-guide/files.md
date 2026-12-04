@@ -497,12 +497,21 @@ does, since there is no open viewer to bake markup and comments in: a `.docx`
 previewed as a PDF rebuilt from its stored parts, any other file as stored.
 
 The unzip step (`docx_unzip_handler`) reads a `.docx` upload by its first
-bytes. An encrypted compound file is marked failed as `password_protected`,
-and a zip or compound file that can't be opened as `damaged`; neither is
-converted. Any other upload without Word parts (a legacy `.doc`, a zip without
-a Word main part, or a PDF, RTF, HTML or text file renamed `.docx`) converts
-as before, since the conversion opens files by their content, and stays
-`pending` until its PDF lands. Every upload without parts is kept at
+bytes. An encrypted compound file, or a legacy Word file (`.doc`, a compound
+file with a `WordDocument` stream) whose File Information Block is marked
+encrypted, is marked failed as `password_protected`, and a zip or compound
+file that can't be opened as `damaged`; neither is converted. Any other
+legacy Word file goes through the `.doc` upgrade's conversion (Doc to Docx),
+written beside the upload at `{bom}.upgraded[.{trace_id}].docx`: its
+object-created event brings it back to the unzip step, which continues as for
+any `.docx` upload when it is a Word document, so it opens in the Word editor
+and downloads as a `.docx`, and marks it `damaged` otherwise (never another
+upgrade). It stays `pending` meanwhile, and stays so if the conversion itself
+fails: nothing marks a failed conversion yet. Any other upload without Word parts (a legacy `.xls` or `.ppt`,
+a zip without a Word main part, or a PDF, RTF, HTML or text file renamed
+`.docx`) converts as before, since the conversion opens files by their
+content, and stays `pending` until its PDF lands. Every upload without parts,
+legacy Word files included, is kept at
 `{owner}/{document_id}/original.docx` in document storage (the upload bucket
 expires objects after a day), and **Download** (`/documents/{id}/export`)
 serves that copy whenever the document has no parts. Nothing writes
