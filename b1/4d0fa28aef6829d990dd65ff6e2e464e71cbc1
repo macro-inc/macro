@@ -1,0 +1,19 @@
+postmortems/2026/2026-12-03-pr13565-align-presented-cards-with-the-reply-text.md
+  s_b0c18ea66cf622::t_a7e0780c4dc5fd 1-61
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "b14d0fa28aef6829d990dd65ff6e2e464e71cbc1",
+  "prompts": {},
+  "sessions": {
+    "s_b0c18ea66cf622": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "783f870a-4392-440b-98ca-a2c54e38dfed",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    }
+  }
+}
