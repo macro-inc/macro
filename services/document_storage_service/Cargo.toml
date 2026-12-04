@@ -158,6 +158,7 @@ foreign_entity = { path = "../../crates/foreign_entity", features = [
   "inbound",
 ] }
 frecency = { path = "../../crates/frecency", features = ["postgres"] }
+home_widgets = { path = "../../crates/home_widgets", features = ["inbound", "outbound"] }
 futures = { workspace = true }
 github = { path = "../../crates/github", default-features = false, features = [
   "axum",

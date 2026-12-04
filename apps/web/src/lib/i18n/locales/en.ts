@@ -28,6 +28,7 @@ import emailViews from './en/email-views';
 import entityActions from './en/entity-actions';
 import entityIcons from './en/entity-icons';
 import githubConnect from './en/github-connect';
+import homeWidgets from './en/home-widgets';
 import importJobs from './en/import-jobs';
 import markdownEditor from './en/markdown-editor';
 import messageActions from './en/message-actions';
@@ -75,6 +76,7 @@ export default {
   accountManager,
   agentSetup,
   githubConnect,
+  homeWidgets,
   agentWork,
   artifactAccess,
   artifacts,

@@ -10,10 +10,6 @@ import type { ArtifactCredentialResponse } from './generated/schemas/artifactCre
 import type { ArtifactGalleryEntryResponse } from './generated/schemas/artifactGalleryEntryResponse';
 import type { ArtifactGalleryListing } from './generated/schemas/artifactGalleryListing';
 import type { ArtifactGalleryResponse } from './generated/schemas/artifactGalleryResponse';
-import type { ArtifactHomeWidgetOrderRequest } from './generated/schemas/artifactHomeWidgetOrderRequest';
-import type { ArtifactHomeWidgetResponse } from './generated/schemas/artifactHomeWidgetResponse';
-import type { ArtifactHomeWidgetSettings } from './generated/schemas/artifactHomeWidgetSettings';
-import type { ArtifactHomeWidgetsResponse } from './generated/schemas/artifactHomeWidgetsResponse';
 import type { ArtifactRailPinResponse } from './generated/schemas/artifactRailPinResponse';
 import type { ArtifactRailPinsResponse } from './generated/schemas/artifactRailPinsResponse';
 import type { ArtifactReportDecision } from './generated/schemas/artifactReportDecision';
@@ -71,12 +67,6 @@ export type ArtifactCredential = ArtifactCredentialResponse;
 
 /** An artifact on the person's sidebar rail. */
 export type ArtifactRailPin = ArtifactRailPinResponse;
-
-/** An artifact on the person's Home, with what it shows. */
-export type ArtifactHomeWidget = ArtifactHomeWidgetResponse;
-
-/** What a Home widget shows: its scene, props and last measured height. */
-export type { ArtifactHomeWidgetSettings };
 
 /** One artifact in the team gallery. */
 export type ArtifactGalleryEntry = ArtifactGalleryEntryResponse;
@@ -181,46 +171,6 @@ export function createArtifactsClient(fetch: typeof dssFetch) {
     async unpin(documentId: string) {
       return await fetch(`${base(documentId)}/pin`, {
         method: 'DELETE',
-      });
-    },
-    /** The artifacts on the person's Home that they can still open, in order. */
-    async homeWidgets() {
-      return await fetch<ArtifactHomeWidgetsResponse>(
-        '/artifacts/home-widgets'
-      );
-    },
-    /** Add an artifact last on the person's Home; 409 when Home is full. */
-    async addHomeWidget(
-      documentId: string,
-      settings: ArtifactHomeWidgetSettings
-    ) {
-      return await fetch(`${base(documentId)}/home-widget`, {
-        method: 'PUT',
-        body: JSON.stringify(settings),
-      });
-    },
-    /** Replace a widget's settings; 404 when it is not on the person's Home. */
-    async updateHomeWidget(
-      documentId: string,
-      settings: ArtifactHomeWidgetSettings
-    ) {
-      return await fetch(`${base(documentId)}/home-widget`, {
-        method: 'PATCH',
-        body: JSON.stringify(settings),
-      });
-    },
-    /** Remove an artifact from the person's Home. */
-    async removeHomeWidget(documentId: string) {
-      return await fetch(`${base(documentId)}/home-widget`, {
-        method: 'DELETE',
-      });
-    },
-    /** Put the person's Home widgets in this order. */
-    async reorderHomeWidgets(documentIds: string[]) {
-      const request: ArtifactHomeWidgetOrderRequest = { documentIds };
-      return await fetch('/artifacts/home-widgets/order', {
-        method: 'PUT',
-        body: JSON.stringify(request),
       });
     },
     /** Remix the artifact into a new one the caller owns. */

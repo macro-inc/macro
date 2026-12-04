@@ -1,16 +1,17 @@
 /**
- * One Home widget's live page, as both Home views show it: the frame through
+ * An artifact's live page as a Home widget, as both Home views show it: the frame through
  * `ArtifactSurface host="embed"`, fitted to its content up to the view's
  * cap, the slot reserved at the height measured last time while it loads,
  * and that height saved again when it changes. The scene and props are the
  * widget's, held to what the current version declares, as for an embed.
  */
 
+import { saveHomeWidgetHeight } from '@app/features/home-widgets/queries/home-widgets';
 import { useFlow } from '@app/observability/flow';
 import { debounce } from '@core/util/debounce';
 import { fireAndForget } from '@core/util/fireAndForget';
 import { queryReadyGate } from '@queries/gate';
-import type { ArtifactHomeWidget } from '@service-storage/artifacts';
+import type { HomeWidget } from '@service-storage/home-widgets';
 import { createEffect, createSignal, on, Show } from 'solid-js';
 import {
   type ArtifactLoadState,
@@ -25,16 +26,15 @@ import {
   shouldSaveHeight,
   widgetHeight,
   widgetProps,
-} from '../../core/home-widgets';
+} from '../../core/home-widget-page';
 import type { ArtifactViewFetcher } from '../../primitives/create-artifact-frame';
 import { fetchArtifactView, useArtifact } from '../../queries/artifact';
-import { saveHomeWidgetHeight } from '../../queries/home-widgets';
 
 /** How long a page's height must hold before it is saved. */
 const SAVE_HEIGHT_DELAY_MS = 1500;
 
 export function HomeWidgetPage(props: {
-  widget: ArtifactHomeWidget;
+  widget: HomeWidget;
   /** The tallest it shows; taller content scrolls inside the page. */
   maxHeight: number;
   /** `false` on touch: the page shows live but takes no input. */
@@ -42,7 +42,7 @@ export function HomeWidgetPage(props: {
   onLoadState: (state: ArtifactLoadState) => void;
 }) {
   const flow = useFlow();
-  const artifact = useArtifact(() => props.widget.documentId);
+  const artifact = useArtifact(() => props.widget.itemId);
   const [measured, setMeasured] = createSignal<number>();
   const current = () =>
     queryReadyGate(artifact) ? artifact.data.current : undefined;
@@ -84,7 +84,7 @@ export function HomeWidgetPage(props: {
       <Show when={current()}>
         {(version) => (
           <ArtifactSurface
-            documentId={props.widget.documentId}
+            documentId={props.widget.itemId}
             host="embed"
             scene={sceneForPage(
               version().scenes,

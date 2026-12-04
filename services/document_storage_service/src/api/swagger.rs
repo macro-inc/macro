@@ -1439,6 +1439,7 @@ impl utoipa::Modify for FormsApiAddon {
         openapi.merge(artifacts::inbound::refresh_router::RefreshApiDoc::openapi());
         openapi.merge(artifacts::inbound::gallery_router::GalleryApiDoc::openapi());
         openapi.merge(artifacts::inbound::preview_router::PreviewApiDoc::openapi());
+        openapi.merge(home_widgets::inbound::axum_router::HomeWidgetsApiDoc::openapi());
         openapi.merge(database_webhooks::inbound::axum_router::DatabaseWebhooksApi::openapi());
     }
 }

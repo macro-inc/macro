@@ -5,6 +5,7 @@
  */
 
 import { openAgentsPage } from '@app/features/agents-view/primitives/open-page';
+import { useHomeWidgetsAvailable } from '@app/features/home-widgets/views/shared/home-widgets-available';
 import { useFeatureFlag } from '@app/lib/analytics/posthog';
 import { t } from '@app/lib/i18n';
 import { TraceFlow, usePending } from '@app/observability/flow';
@@ -38,8 +39,7 @@ import {
 } from './queries/gallery';
 import { ArtifactGalleryView } from './views/artifact-gallery';
 import { MobileArtifactGalleryView } from './views/mobile/artifact-gallery';
-import { useAddToHome } from './views/shared/add-to-home';
-import { useHomeWidgetsAvailable } from './views/shared/home-widgets-available';
+import { useAddArtifactToHome } from './views/shared/add-to-home';
 
 const TABS: readonly ArtifactsTab[] = ['all', 'yours', 'shared', 'team'];
 
@@ -53,7 +53,7 @@ function GalleryPage() {
   const gallery = useArtifactGallery(hasTeam);
   const remix = useRemixArtifact();
   const homeWidgetsAvailable = useHomeWidgetsAvailable();
-  const addToHome = useAddToHome();
+  const addToHome = useAddArtifactToHome();
   const [search, setSearch] = createSignal('');
   const [chosenTab, setTab] = createSignal<ArtifactsTab>('all');
   // Someone who leaves their team keeps the page, on All.

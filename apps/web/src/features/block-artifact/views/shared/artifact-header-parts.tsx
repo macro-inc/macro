@@ -1,3 +1,8 @@
+import {
+  useHomeWidgets,
+  useRemoveHomeWidget,
+} from '@app/features/home-widgets/queries/home-widgets';
+import { useHomeWidgetsAvailable } from '@app/features/home-widgets/views/shared/home-widgets-available';
 import { formatLocale, t } from '@app/lib/i18n';
 import type { BlockTool } from '@components/app/block-tool';
 import type { FileOperation } from '@components/app/split-layout/components/SplitFileMenu';
@@ -18,13 +23,8 @@ import type { ArtifactSelection } from '../../primitives/create-artifact-selecti
 import { useArtifactShare } from '../../primitives/use-artifact-share';
 import { useArtifact, useArtifactVersions } from '../../queries/artifact';
 import { useRemixArtifact } from '../../queries/gallery';
-import {
-  useHomeWidgets,
-  useRemoveHomeWidget,
-} from '../../queries/home-widgets';
 import { useArtifactPins, useToggleArtifactPin } from '../../queries/pins';
-import { useAddToHome } from './add-to-home';
-import { useHomeWidgetsAvailable } from './home-widgets-available';
+import { useAddArtifactToHome } from './add-to-home';
 
 export type ArtifactHeaderProps = { selection: ArtifactSelection };
 
@@ -65,11 +65,11 @@ export function useArtifactHeaderTools(props: ArtifactHeaderProps) {
     pins.isSuccess && pins.data.some((pin) => pin.documentId === blockId);
   const homeWidgetsAvailable = useHomeWidgetsAvailable();
   const homeWidgets = useHomeWidgets(homeWidgetsAvailable);
-  const addToHome = useAddToHome();
+  const addToHome = useAddArtifactToHome();
   const removeFromHome = useRemoveHomeWidget();
   const onHome = () =>
     homeWidgets.isSuccess &&
-    homeWidgets.data.some((widget) => widget.documentId === blockId);
+    homeWidgets.data.some((widget) => widget.itemId === blockId);
 
   const openShare = useArtifactShare(blockId);
 
@@ -153,7 +153,7 @@ export function useArtifactHeaderTools(props: ArtifactHeaderProps) {
       rows.push({
         group: 'file',
         get label() {
-          return onHome() ? t('artifacts.homeRemove') : t('artifacts.homeAdd');
+          return onHome() ? t('homeWidgets.remove') : t('homeWidgets.add');
         },
         icon: House,
         action: () => {

@@ -5,9 +5,9 @@ import {
 } from '@app/features/block-artifact/core/embed-height';
 import type { ArtifactViewFetcher } from '@app/features/block-artifact/primitives/create-artifact-frame';
 import { fetchArtifactView } from '@app/features/block-artifact/queries/artifact';
-import { useHomeWidgets } from '@app/features/block-artifact/queries/home-widgets';
-import { useAddToHome } from '@app/features/block-artifact/views/shared/add-to-home';
-import { useHomeWidgetsAvailable } from '@app/features/block-artifact/views/shared/home-widgets-available';
+import { useAddArtifactToHome } from '@app/features/block-artifact/views/shared/add-to-home';
+import { useHomeWidgets } from '@app/features/home-widgets/queries/home-widgets';
+import { useHomeWidgetsAvailable } from '@app/features/home-widgets/views/shared/home-widgets-available';
 import { t } from '@app/lib/i18n';
 import { beginInteraction, TraceFlow, useFlow } from '@app/observability/flow';
 import { useSplitLayout } from '@components/app/split-layout/layout';
@@ -100,11 +100,11 @@ export function ArtifactCard(props: { id: string }) {
   // The person adds it to their Home themselves; the agent never does.
   const homeWidgetsAvailable = useHomeWidgetsAvailable();
   const homeWidgets = useHomeWidgets(homeWidgetsAvailable);
-  const addToHome = useAddToHome();
+  const addToHome = useAddArtifactToHome();
   const canAddToHome = () =>
     homeWidgetsAvailable() &&
     homeWidgets.isSuccess &&
-    !homeWidgets.data.some((widget) => widget.documentId === props.id);
+    !homeWidgets.data.some((widget) => widget.itemId === props.id);
 
   const remember = () =>
     memory?.set(props.id, {
@@ -161,8 +161,8 @@ export function ArtifactCard(props: { id: string }) {
             variant="ghost"
             size="icon-sm"
             class="shrink-0 text-ink-muted"
-            aria-label={t('artifacts.homeAdd')}
-            tooltip={{ content: t('artifacts.homeAdd') }}
+            aria-label={t('homeWidgets.add')}
+            tooltip={{ content: t('homeWidgets.add') }}
             disabled={addToHome.pending()}
             onClick={() => addToHome.add(props.id, { source: 'chat' })}
           >

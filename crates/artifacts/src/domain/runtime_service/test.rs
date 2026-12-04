@@ -13,11 +13,11 @@ use super::ArtifactRuntimeService;
 use crate::domain::error::ArtifactError;
 use crate::domain::runtime_api::ArtifactRuntimeApi;
 use crate::domain::runtime_models::{
-    Admission, CREDENTIAL_LIFETIME, CredentialScope, HomeWidget, IssuedCredential,
-    MAX_HOME_WIDGETS, MAX_RAIL_PINS, RailPin, ViewerConsent, ViewerLevel, WidgetSettings,
+    Admission, CREDENTIAL_LIFETIME, CredentialScope, IssuedCredential, MAX_RAIL_PINS, RailPin,
+    ViewerConsent, ViewerLevel,
 };
 use crate::domain::runtime_ports::{
-    ArtifactAccess, CredentialIssuer, CredentialLimiter, HomeWidgets, RailPins, ViewerConsents,
+    ArtifactAccess, CredentialIssuer, CredentialLimiter, RailPins, ViewerConsents,
 };
 
 const ARTIFACT: &str = "5b2c8f4e-1f3a-4d6b-9a0e-7c1d2e3f4a5b";
@@ -162,86 +162,6 @@ impl RailPins for Pins {
     }
 }
 
-#[derive(Default)]
-struct Widgets(Mutex<Vec<HomeWidget>>);
-
-impl HomeWidgets for Widgets {
-    async fn list(
-        &self,
-        _user: &MacroUserIdStr<'static>,
-    ) -> Result<Vec<HomeWidget>, ArtifactError> {
-        Ok(self.0.lock().unwrap().clone())
-    }
-
-    async fn add(
-        &self,
-        _user: &MacroUserIdStr<'static>,
-        document_id: &str,
-        settings: &WidgetSettings,
-        now: DateTime<Utc>,
-    ) -> Result<(), ArtifactError> {
-        let mut widgets = self.0.lock().unwrap();
-        if !widgets
-            .iter()
-            .any(|widget| widget.document_id == document_id)
-        {
-            widgets.push(HomeWidget {
-                document_id: document_id.to_owned(),
-                name: document_id.to_owned(),
-                owner_id: "macro|ava@example.com".to_owned(),
-                settings: settings.clone(),
-                added_at: now,
-            });
-        }
-        Ok(())
-    }
-
-    async fn update(
-        &self,
-        _user: &MacroUserIdStr<'static>,
-        document_id: &str,
-        settings: &WidgetSettings,
-    ) -> Result<bool, ArtifactError> {
-        let mut widgets = self.0.lock().unwrap();
-        let widget = widgets
-            .iter_mut()
-            .find(|widget| widget.document_id == document_id);
-        Ok(match widget {
-            Some(widget) => {
-                widget.settings = settings.clone();
-                true
-            }
-            None => false,
-        })
-    }
-
-    async fn remove(
-        &self,
-        _user: &MacroUserIdStr<'static>,
-        document_id: &str,
-    ) -> Result<(), ArtifactError> {
-        self.0
-            .lock()
-            .unwrap()
-            .retain(|widget| widget.document_id != document_id);
-        Ok(())
-    }
-
-    async fn reorder(
-        &self,
-        _user: &MacroUserIdStr<'static>,
-        document_ids: &[String],
-    ) -> Result<(), ArtifactError> {
-        self.0.lock().unwrap().sort_by_key(|widget| {
-            document_ids
-                .iter()
-                .position(|id| id == &widget.document_id)
-                .unwrap_or(document_ids.len())
-        });
-        Ok(())
-    }
-}
-
 /// Opens everything but the ids it names, grants its level on every
 /// document (`None`: only a link opens it), and says whether the viewer is in
 /// the owner's organization.
@@ -283,7 +203,7 @@ impl ArtifactAccess for Access {
     }
 }
 
-type Service = ArtifactRuntimeService<Issuer, Limiter, Consents, Pins, Widgets, Access>;
+type Service = ArtifactRuntimeService<Issuer, Limiter, Consents, Pins, Access>;
 
 fn service() -> Service {
     service_with(Limiter(Admission::Admitted), Access::default())
@@ -295,7 +215,6 @@ fn service_with(limiter: Limiter, access: Access) -> Service {
         limiter,
         Consents::default(),
         Pins::default(),
-        Widgets::default(),
         access,
     )
 }
@@ -504,183 +423,4 @@ async fn a_link_never_raises_the_level_a_grant_gives() {
         .unwrap();
     assert_eq!(credential.level, ViewerLevel::View);
     assert_eq!(credential.scope, CredentialScope::View);
-}
-
-fn widget_receipt(document_id: &str) -> EntityAccessReceipt<ViewAccessLevel> {
-    EntityAccessReceipt::try_new(
-        EntityAccessAuth::Authenticated(ava()),
-        Entity {
-            entity_id: document_id.to_owned(),
-            entity_type: EntityType::Document,
-        },
-        EntityPermission::AccessLevel {
-            access_level: AccessLevel::View,
-        },
-    )
-    .unwrap()
-}
-
-fn settings(scene: Option<&str>, props: serde_json::Value, height: Option<u32>) -> WidgetSettings {
-    let serde_json::Value::Object(props) = props else {
-        panic!("props are an object");
-    };
-    WidgetSettings::new(scene.map(str::to_owned), props, height).unwrap()
-}
-
-#[tokio::test]
-async fn home_holds_at_most_six_widgets_of_artifacts_the_person_can_open() {
-    // The first one is no longer open to them: it stays stored, hidden, and
-    // leaves room for another.
-    let hidden = "0190f5a0-0000-7000-8000-000000000100".to_owned();
-    let service = service_with(
-        Limiter(Admission::Admitted),
-        Access(
-            HashSet::from([hidden.clone()]),
-            Some(AccessLevel::View),
-            true,
-        ),
-    );
-    service
-        .add_home_widget(&widget_receipt(&hidden), WidgetSettings::default(), now())
-        .await
-        .unwrap();
-    let ids = (0..MAX_HOME_WIDGETS)
-        .map(|index| format!("0190f5a0-0000-7000-8000-{index:012}"))
-        .collect::<Vec<_>>();
-    for id in &ids {
-        service
-            .add_home_widget(&widget_receipt(id), WidgetSettings::default(), now())
-            .await
-            .unwrap();
-    }
-
-    let shown = service.home_widgets(&ava()).await.unwrap();
-    assert_eq!(
-        shown
-            .iter()
-            .map(|widget| widget.document_id.clone())
-            .collect::<Vec<_>>(),
-        ids
-    );
-    assert!(matches!(
-        service
-            .add_home_widget(
-                &widget_receipt("0190f5a0-0000-7000-8000-000000000200"),
-                WidgetSettings::default(),
-                now(),
-            )
-            .await,
-        Err(ArtifactError::TooManyHomeWidgets(MAX_HOME_WIDGETS))
-    ));
-
-    // Adding one already there keeps it as it is, even on a full Home.
-    service
-        .add_home_widget(
-            &widget_receipt(&ids[0]),
-            settings(Some("week"), serde_json::json!({}), None),
-            now(),
-        )
-        .await
-        .unwrap();
-    let first = service.home_widgets(&ava()).await.unwrap().remove(0);
-    assert_eq!(first.settings, WidgetSettings::default());
-    assert_eq!(
-        service.widgets.0.lock().unwrap().len(),
-        MAX_HOME_WIDGETS + 1
-    );
-}
-
-#[tokio::test]
-async fn only_a_signed_in_person_adds_a_widget() {
-    let service = service();
-    let bot = receipt_with(EntityAccessAuth::Unauthenticated, AccessLevel::View);
-    assert!(
-        service
-            .add_home_widget(&bot, WidgetSettings::default(), now())
-            .await
-            .is_err()
-    );
-    assert!(service.widgets.0.lock().unwrap().is_empty());
-}
-
-#[tokio::test]
-async fn a_late_settings_save_never_brings_back_a_removed_widget() {
-    let service = service();
-    service
-        .add_home_widget(
-            &receipt(AccessLevel::View),
-            WidgetSettings::default(),
-            now(),
-        )
-        .await
-        .unwrap();
-    let saved = settings(
-        Some("week"),
-        serde_json::json!({"project": "p1", "days": 7}),
-        Some(240),
-    );
-    service
-        .update_home_widget(&ava(), ARTIFACT, saved.clone())
-        .await
-        .unwrap();
-    assert_eq!(
-        service.home_widgets(&ava()).await.unwrap()[0].settings,
-        saved
-    );
-
-    service.remove_home_widget(&ava(), ARTIFACT).await.unwrap();
-    assert!(matches!(
-        service.update_home_widget(&ava(), ARTIFACT, saved).await,
-        Err(ArtifactError::NotFound)
-    ));
-    assert!(service.home_widgets(&ava()).await.unwrap().is_empty());
-}
-
-#[tokio::test]
-async fn an_order_names_each_widget_once() {
-    let service = service();
-    let twice = vec![ARTIFACT.to_owned(), ARTIFACT.to_owned()];
-    assert!(matches!(
-        service.reorder_home_widgets(&ava(), twice).await,
-        Err(ArtifactError::InvalidRequest(_))
-    ));
-}
-
-#[test]
-fn widget_settings_hold_a_scene_id_flat_props_and_a_bounded_height() {
-    let props = |value: serde_json::Value| {
-        let serde_json::Value::Object(props) = value else {
-            panic!("props are an object");
-        };
-        props
-    };
-    assert!(
-        WidgetSettings::new(
-            Some("Week View".to_owned()),
-            props(serde_json::json!({})),
-            None
-        )
-        .is_err()
-    );
-    assert!(WidgetSettings::new(None, props(serde_json::json!({"items": [1]})), None).is_err());
-    assert!(WidgetSettings::new(None, props(serde_json::json!({"gone": null})), None).is_err());
-    assert!(WidgetSettings::new(None, props(serde_json::json!({"bad name": 1})), None).is_err());
-    assert!(
-        WidgetSettings::new(
-            None,
-            props(serde_json::json!({"note": "x".repeat(2001)})),
-            None
-        )
-        .is_err()
-    );
-    assert!(WidgetSettings::new(None, props(serde_json::json!({})), Some(0)).is_err());
-    assert!(WidgetSettings::new(None, props(serde_json::json!({})), Some(4097)).is_err());
-    assert!(
-        WidgetSettings::new(
-            Some("week".to_owned()),
-            props(serde_json::json!({"project": "p1", "days": 7, "compact": true})),
-            Some(480),
-        )
-        .is_ok()
-    );
 }

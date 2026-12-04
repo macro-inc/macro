@@ -35,6 +35,8 @@ threads, pins, recents, notifications, folders, activity.
   reads and runs the owner's routines through the scheduled-action service
   (`ScheduledActionServiceUrl`) as an internal caller acting for the owner.
   See `docs/architecture/artifacts.md` and `crates/artifacts/AGENTS.md`.
+- Home widgets (`crates/home_widgets`) mount at `/home-widgets`, over
+  `PgHomeWidgets` and entity access; see `docs/architecture/home-widgets.md`.
 - `src/api.rs`: route module list — `documents`, `items`, `entity`,
   `folders_query`, `graphql_soup`, `threads`, `annotations`, `history`,
   `pins`, `recents`, `notification`, `instructions`, `internal`.
