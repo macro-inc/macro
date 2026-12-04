@@ -346,7 +346,8 @@ test('call chimes reach the chosen speaker, which goes quiet and pauses with aud
   await expect
     .poll(() => page.evaluate(() => window.routedPeak()))
     .toBeGreaterThan(0.05);
-  // Once the chime ends the speaker carries silence, not the chime's tail.
+  // Once the chime ends the speaker carries silence. Chromium never looped the
+  // tail as Safari did; this guards the wiring through the persistent node.
   await expect
     .poll(() => page.evaluate(() => window.routedPeak()))
     .toBeLessThan(0.0005);

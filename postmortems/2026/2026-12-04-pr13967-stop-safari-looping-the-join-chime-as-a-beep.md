@@ -30,7 +30,7 @@ With a speaker chosen and `HTMLMediaElement.setSinkId` available (Safari 18.4+, 
 
 ## Fix
 
-`sound-player.ts` connects one gain node to the stream for the player's lifetime and schedules cues on it, so the stream never loses its input; it also pauses the speaker element before suspending the context, since a suspended context starves the element the same way. The next unlock starts the element again, as before.
+`sound-player.ts` connects one gain node to the stream for the player's lifetime and schedules cues on it, so the stream never loses its input; it also pauses the speaker element before suspending the context and when Safari interrupts it (a phone call, Siri), since a context that stops rendering starves the element the same way. The next unlock starts the element again, as before.
 
 ## How it was found
 
@@ -38,7 +38,7 @@ A guest's screen recording of an affected call: its audio is an exact 60.0 ms re
 
 ## Prevention
 
-`sound-player.test.ts` checks the speaker stream keeps one connected input after cues end and that the element pauses on suspend and restarts for the next cue. The notification-sounds browser suite checks in Chromium that a chime reaches the chosen speaker and that its stream is silent once the chime ends. Neither runs Safari.
+`sound-player.test.ts` checks the speaker stream keeps one connected input after cues end and that the element pauses on suspend or an OS interruption and restarts for the next cue. The notification-sounds browser suite checks in Chromium that a chime reaches the chosen speaker and that its stream is silent once the chime ends. Neither runs Safari.
 
 ## Prior art
 

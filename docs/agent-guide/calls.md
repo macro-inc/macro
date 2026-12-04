@@ -128,7 +128,8 @@ state clears, and the player holds no audio context until a call unlocks it. A
 browser that cannot resume audio promptly drops the cue rather than replaying
 it on a later click. Cues for a chosen speaker reach its stream through one gain
 node that stays connected, and the speaker element pauses while audio is
-suspended: Safari loops the last few milliseconds a stream received when its last
+suspended or interrupted by the OS (the next cue or tap restarts it, so a cue on
+a hidden page can be dropped while it restarts): Safari loops the last few milliseconds a stream received when its last
 input disconnects or stops rendering, which replayed the join chime's tail as a
 constant beep for the rest of the call.
 

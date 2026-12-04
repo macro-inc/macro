@@ -50,7 +50,17 @@ export function createSoundPlayer(outputDeviceId?: () => string | null) {
     if (disposed) return undefined;
     if (context) return context;
     if (typeof AudioContext === 'undefined') return undefined;
-    context = new AudioContext();
+    const created = new AudioContext();
+    // Safari interrupts the context when the OS takes the audio device (a
+    // phone call, Siri), which starves the routed element and loops its last
+    // audio as a suspend would. Our own suspends already paused it; the next
+    // unlock resumes the context and restarts the element.
+    created.addEventListener('statechange', () => {
+      if (suspending > 0) return;
+      if (created.state === 'running' || created.state === 'closed') return;
+      output?.pause();
+    });
+    context = created;
     return context;
   }
 

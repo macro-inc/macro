@@ -31,12 +31,13 @@ function inputsOf(target: object) {
   return nodes.filter((node) => node.outputs.has(target)).length;
 }
 
-class FakeAudioContext {
+class FakeAudioContext extends EventTarget {
   state = 'suspended';
   destination = {};
   currentTime = 0;
 
   constructor() {
+    super();
     contexts.push(this);
   }
 
@@ -246,6 +247,25 @@ it('pauses the chosen speaker while suspended and restarts it for the next cue',
 
   await player.play('call-join', 1);
 
+  expect(context?.state).toBe('running');
+  expect(play).toHaveBeenCalledTimes(2);
+  expect(oscillators.length).toBeGreaterThan(0);
+});
+
+it('pauses the chosen speaker while the OS interrupts audio, then resumes for the next cue', async () => {
+  const player = createSoundPlayer(() => 'speaker-1');
+  player.setKeepRunning(true);
+  await player.play('call-join', 1);
+  endTones();
+  const [context] = contexts;
+  expect(pause).not.toHaveBeenCalled();
+
+  // Safari reports a phone call or Siri taking the device as "interrupted".
+  if (context) context.state = 'interrupted';
+  context?.dispatchEvent(new Event('statechange'));
+  expect(pause).toHaveBeenCalledTimes(1);
+
+  await player.play('call-join', 1);
   expect(context?.state).toBe('running');
   expect(play).toHaveBeenCalledTimes(2);
   expect(oscillators.length).toBeGreaterThan(0);
