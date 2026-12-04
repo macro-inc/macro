@@ -112,7 +112,6 @@ const methods: Record<string, Partial<Record<SdkVerb, string>>> = {
     cancelled: 'stopSuggestionRun',
   },
   unfurl: { read: 'getUnfurl getUnfurlBulk' },
-  'static-files': { uploaded: 'putPresignedUrl' },
   auth: {
     read: 'macroApiToken getReferralCode getTeam getUserInfo postProfilePictures',
     listed:
