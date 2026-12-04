@@ -406,7 +406,15 @@ async fn teammate_feed_shows_teammates_crm_records_the_viewer_can_open(pool: PgP
     merge_crm_company(&pool, merged_away, company).await;
     let other_teams_company = insert_crm_company(&pool, other_team, false).await;
     // A grant never opens a CRM record: CRM's own team access decides.
-    grant(&pool, "crm_company", other_teams_company, "user", VIEWER, "view").await;
+    grant(
+        &pool,
+        "crm_company",
+        other_teams_company,
+        "user",
+        VIEWER,
+        "view",
+    )
+    .await;
 
     let repo = PgActivityRepo::new(pool.clone());
     repo.insert_activities(&[
@@ -451,7 +459,10 @@ async fn teammate_feed_shows_teammates_crm_records_the_viewer_can_open(pool: PgP
         "a teammate without CRM access sees no CRM record"
     );
     let outsider = repo.teammate_feed(OUTSIDER, None, nz(50)).await.unwrap();
-    assert!(outsider.records.is_empty(), "another team sees none of them");
+    assert!(
+        outsider.records.is_empty(),
+        "another team sees none of them"
+    );
 }
 
 #[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
