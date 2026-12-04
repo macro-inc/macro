@@ -95,7 +95,9 @@ as does pressing the bell on the app rail again; a calendar event shows Back in
 the Calendar's header. Wide, with the list hidden, the preview's top bar offers
 **Show navigation**.
 Previewing marks the row seen, including
-notifications the row hides, and drops its unread dot. With a preview open, `j`/`k` move it along the
+notifications the row hides, and drops its unread dot. A row with no preview of
+its own (a CRM email sharing notice, a vault request, a runtime's access
+notice) opens in place instead, and is marked seen as it opens. With a preview open, `j`/`k` move it along the
 list and through unfolded notifications; `l` or the right arrow unfolds the focused
 stack and the left arrow folds it from anywhere inside it. Opening a notification
 marks its whole row seen. Each unfolded notification has its own **Mark done** on hover, or `e` while it is focused, or a left swipe on touch: it completes that notification and the ones about the same message, the stack counts one less, and the stack's last one completes the row; a preview of it, and the list's focus, move to the stack's next notification (to the row when one is left). Undo works as for a row. Choosing what's
