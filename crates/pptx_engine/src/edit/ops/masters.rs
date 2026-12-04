@@ -5,6 +5,7 @@ use serde::{Deserialize, Serialize};
 /// What a placeholder inserted on a slide layout holds (PowerPoint's Slide
 /// Master ▸ Insert Placeholder menu).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "typescript", derive(specta::Type))]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 #[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
 #[serde(rename_all = "camelCase")]

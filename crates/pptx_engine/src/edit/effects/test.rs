@@ -72,8 +72,11 @@ fn every_shadow_preset_writes_and_reads_back_by_name() {
     for preset in SHADOW_PRESETS {
         apply(&mut pres, effects_op(&[2], json!({"shadow": preset.name})));
         let shadow = outline(&mut pres, 2).effects.unwrap().shadow.unwrap();
-        assert_eq!(shadow.preset, Some(preset.name));
-        assert_eq!(shadow.kind, if preset.inner { "inner" } else { "outer" });
+        assert_eq!(shadow.preset.as_ref().map(|n| n.name()), Some(preset.name));
+        assert_eq!(
+            shadow.kind.name(),
+            if preset.inner { "inner" } else { "outer" }
+        );
         assert_eq!(shadow.color, "#000000");
         assert!((shadow.transparency - (1.0 - preset.alpha as f32)).abs() < 1e-3);
         assert!((shadow.blur_pt - preset.blur as f32).abs() < 1e-3);
@@ -84,7 +87,10 @@ fn every_shadow_preset_writes_and_reads_back_by_name() {
     }
     let mut reopened = assert_reopens(&mut pres);
     let shadow = outline(&mut reopened, 2).effects.unwrap().shadow.unwrap();
-    assert_eq!(shadow.preset, Some("perspectiveLowerRight"));
+    assert_eq!(
+        shadow.preset.as_ref().map(|n| n.name()),
+        Some("perspectiveLowerRight")
+    );
 }
 
 #[test]
@@ -146,7 +152,7 @@ fn options_change_the_current_shadow() {
         ),
     );
     let shadow = outline(&mut pres, 2).effects.unwrap().shadow.unwrap();
-    assert_eq!((shadow.kind, shadow.blur_pt), ("inner", 3.0));
+    assert_eq!((shadow.kind.name(), shadow.blur_pt), ("inner", 3.0));
     assert_eq!(shadow.color, "#000000");
     // Options without a current shadow start from outerBottomRight.
     let mut fresh = open(&shape(2, "", ""));
@@ -155,7 +161,10 @@ fn options_change_the_current_shadow() {
         effects_op(&[2], json!({"shadow": {"transparency": 0.6}})),
     );
     let shadow = outline(&mut fresh, 2).effects.unwrap().shadow.unwrap();
-    assert_eq!(shadow.preset, Some("outerBottomRight"));
+    assert_eq!(
+        shadow.preset.as_ref().map(|n| n.name()),
+        Some("outerBottomRight")
+    );
 }
 
 #[test]
@@ -188,7 +197,10 @@ fn glow_soft_edge_and_reflection_are_written_in_schema_order() {
     assert_eq!((glow.size_pt, glow.transparency), (8.0, 0.6));
     assert_eq!(fx.soft_edge.unwrap().size_pt, 2.5);
     let reflection = fx.reflection.unwrap();
-    assert_eq!(reflection.preset, Some("half4pt"));
+    assert_eq!(
+        reflection.preset.as_ref().map(|n| n.name()),
+        Some("half4pt")
+    );
     assert_eq!(
         (
             reflection.size_pct,
@@ -307,7 +319,10 @@ fn several_shapes_change_together_and_undo_restores_them() {
     assert_eq!(result.changed_slides, vec![SLIDE]);
     for id in [2, 3] {
         let shadow = outline(ed.presentation_mut(), id).effects.unwrap().shadow;
-        assert_eq!(shadow.unwrap().preset, Some("outerCenter"));
+        assert_eq!(
+            shadow.unwrap().preset.as_ref().map(|n| n.name()),
+            Some("outerCenter")
+        );
     }
     ed.undo().unwrap();
     assert!(outline(ed.presentation_mut(), 2).effects.is_none());
@@ -375,7 +390,10 @@ fn text_shadow_and_glow_go_on_runs() {
     assert!(rpr.contains("<a:effectLst><a:glow"), "{rpr}");
     let layout = pres.text_layout(0, 2, None, fonts()).unwrap().unwrap();
     let fx = layout.styles[0].runs[0].effects.clone().unwrap();
-    assert_eq!(fx.shadow.unwrap().preset, Some("outerBottomRight"));
+    assert_eq!(
+        fx.shadow.unwrap().preset.as_ref().map(|n| n.name()),
+        Some("outerBottomRight")
+    );
     assert_eq!(fx.glow.unwrap().color, "#FFC000");
     // Removing both leaves the run without a list.
     let op = EditOp::FormatText {

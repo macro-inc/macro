@@ -72,6 +72,7 @@ pub mod container {
 
 /// One entry written (`value`) or deleted (`None`).
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "typescript", derive(specta::Type))]
 #[serde(rename_all = "camelCase")]
 pub struct EntryChange {
     /// The map.
@@ -85,6 +86,11 @@ pub struct EntryChange {
 
 /// A collaborative presentation's maps: container → key → value.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(
+    feature = "typescript",
+    derive(specta::Type),
+    serde(rename = "CollabEntries")
+)]
 #[serde(transparent)]
 pub struct Entries(pub BTreeMap<String, BTreeMap<String, String>>);
 

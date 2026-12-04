@@ -13,6 +13,7 @@ use serde::Serialize;
 /// A shape's outline as paths in shape-local points, with where they land
 /// on the slide.
 #[derive(Clone, Debug, PartialEq, Serialize)]
+#[cfg_attr(feature = "typescript", derive(specta::Type))]
 #[serde(rename_all = "camelCase")]
 pub struct ShapeGeometryInfo {
     /// Shape id.

@@ -58,8 +58,17 @@ pub use equations::{EquationLayout, EquationOutline};
 
 mod equations;
 
+pub use names::{
+    CellAnchor, ChartGrouping, ChartKind, LegendPosition, MediaKind, ParagraphAlign,
+    PictureRecolor, ReflectionPreset, ShadowKind, ShadowPreset, TableStyleCategory,
+    TextDirectionName,
+};
+
+mod names;
+
 /// What kind of object a shape is.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
+#[cfg_attr(feature = "typescript", derive(specta::Type))]
 #[serde(rename_all = "camelCase")]
 pub enum ShapeKindName {
     /// A shape with editable text (text box or placeholder).
@@ -86,6 +95,7 @@ pub enum ShapeKindName {
 
 /// One paragraph of a shape's text.
 #[derive(Clone, Debug, PartialEq, Serialize)]
+#[cfg_attr(feature = "typescript", derive(specta::Type))]
 #[serde(rename_all = "camelCase")]
 pub struct ParagraphOutline {
     /// Text (`\u{b}` marks line breaks, U+FFFC an equation).
@@ -99,6 +109,7 @@ pub struct ParagraphOutline {
 
 /// A table's cell text and grid.
 #[derive(Clone, Debug, PartialEq, Serialize)]
+#[cfg_attr(feature = "typescript", derive(specta::Type))]
 #[serde(rename_all = "camelCase")]
 pub struct TableOutline {
     /// Cell text by row (merged-over cells are empty).
@@ -120,6 +131,7 @@ pub struct TableOutline {
 
 /// One grid cell of a table.
 #[derive(Clone, Debug, PartialEq, Serialize)]
+#[cfg_attr(feature = "typescript", derive(specta::Type))]
 #[serde(rename_all = "camelCase")]
 pub struct CellOutline {
     /// Rows the cell spans (1 unless merged).
@@ -132,17 +144,18 @@ pub struct CellOutline {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub fill: Option<String>,
     /// Vertical text alignment: `top`, `middle`, or `bottom`.
-    pub anchor: &'static str,
+    pub anchor: CellAnchor,
     /// Margins `[left, top, right, bottom]` (points).
     pub margins: [f32; 4],
     /// Text direction as `formatBody` takes it (`vert`, `vert270`,
     /// `wordArtVert`...), when not horizontal.
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub text_direction: Option<&'static str>,
+    pub text_direction: Option<TextDirectionName>,
 }
 
 /// A table's style and the parts it emphasizes.
 #[derive(Clone, Debug, PartialEq, Serialize)]
+#[cfg_attr(feature = "typescript", derive(specta::Type))]
 #[serde(rename_all = "camelCase")]
 pub struct TableStyleOutline {
     /// Style id (a GUID).
@@ -165,6 +178,7 @@ pub struct TableStyleOutline {
 
 /// A table style tables in the deck can use.
 #[derive(Clone, Debug, PartialEq, Serialize)]
+#[cfg_attr(feature = "typescript", derive(specta::Type))]
 #[serde(rename_all = "camelCase")]
 pub struct TableStyleInfo {
     /// Style id (a GUID).
@@ -172,25 +186,26 @@ pub struct TableStyleInfo {
     /// Display name.
     pub name: String,
     /// Gallery group: `custom` (defined by the deck), `light`, `medium`, or `dark`.
-    pub category: &'static str,
+    pub category: TableStyleCategory,
 }
 
 /// A chart's type, labels, and cached data.
 #[derive(Clone, Debug, PartialEq, Serialize)]
+#[cfg_attr(feature = "typescript", derive(specta::Type))]
 #[serde(rename_all = "camelCase")]
 pub struct ChartOutline {
     /// `bar` (horizontal), `column`, `line`, `pie`, `doughnut`, `area`, `scatter`,
     /// `radar`, `bubble`, `stock`, `surface`, `other` (the first plot's type).
-    pub kind: String,
+    pub kind: ChartKind,
     /// `clustered`, `stacked`, `percentStacked`, or `standard` (lines/areas), when the plot has one.
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub grouping: Option<String>,
+    pub grouping: Option<ChartGrouping>,
     /// Title text when a title is shown (auto titles: the single series' name).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub title: Option<String>,
     /// Legend position `right`, `left`, `top`, `bottom`, `topRight`, or None when there is no legend.
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub legend: Option<String>,
+    pub legend: Option<LegendPosition>,
     /// Whether any series shows value data labels.
     pub data_labels: bool,
     /// Category labels (from the first series that has categories).
@@ -206,6 +221,7 @@ pub struct ChartOutline {
 
 /// One series of a chart.
 #[derive(Clone, Debug, PartialEq, Serialize)]
+#[cfg_attr(feature = "typescript", derive(specta::Type))]
 #[serde(rename_all = "camelCase")]
 pub struct ChartSeriesOutline {
     /// Series name.
@@ -219,6 +235,7 @@ pub struct ChartSeriesOutline {
 
 /// A shape on a slide.
 #[derive(Clone, Debug, PartialEq, Serialize)]
+#[cfg_attr(feature = "typescript", derive(specta::Type))]
 #[serde(rename_all = "camelCase")]
 pub struct ShapeOutline {
     /// Shape id (unique within the slide).
@@ -276,7 +293,7 @@ pub struct ShapeOutline {
     /// `wordArtVert`, `eaVert`, `mongolianVert`, `wordArtVertRtl`), when the
     /// text is not horizontal.
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub text_direction: Option<&'static str>,
+    pub text_direction: Option<TextDirectionName>,
     /// Text paragraphs.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub paragraphs: Vec<ParagraphOutline>,
@@ -304,6 +321,7 @@ pub struct ShapeOutline {
 
 /// A slide (or, read by its id, a slide master or layout: Slide Master view).
 #[derive(Clone, Debug, PartialEq, Serialize)]
+#[cfg_attr(feature = "typescript", derive(specta::Type))]
 #[serde(rename_all = "camelCase")]
 pub struct SlideOutline {
     /// Stable slide id (a master's or layout's id for those).
@@ -347,6 +365,7 @@ pub struct SlideOutline {
 /// What a slide shows of PowerPoint's Header & Footer elements: the slide
 /// number, date, and footer placeholders it carries.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+#[cfg_attr(feature = "typescript", derive(specta::Type))]
 #[serde(rename_all = "camelCase")]
 pub struct HeaderFooterOutline {
     /// Shows the slide number.
@@ -368,6 +387,7 @@ pub struct HeaderFooterOutline {
 
 /// A slide transition.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+#[cfg_attr(feature = "typescript", derive(specta::Type))]
 #[serde(rename_all = "camelCase")]
 pub struct TransitionOutline {
     /// Effect: `none` (advance settings only), `cut`, `fade`, `push`, `wipe`,
@@ -389,6 +409,7 @@ pub struct TransitionOutline {
 
 /// The whole deck.
 #[derive(Clone, Debug, PartialEq, Serialize)]
+#[cfg_attr(feature = "typescript", derive(specta::Type))]
 #[serde(rename_all = "camelCase")]
 pub struct DeckOutline {
     /// Slide width (points).
@@ -422,6 +443,7 @@ pub struct DeckOutline {
 
 /// A named run of consecutive slides (PowerPoint's slide sections).
 #[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+#[cfg_attr(feature = "typescript", derive(specta::Type))]
 #[serde(rename_all = "camelCase")]
 pub struct SectionOutline {
     /// Section id (a GUID such as `{8D2E61C4-0B1F-4E6A-9C3B-2A1D5F7E9B10}`).
@@ -434,6 +456,7 @@ pub struct SectionOutline {
 
 /// A theme's heading and body Latin typefaces.
 #[derive(Clone, Debug, PartialEq, Serialize)]
+#[cfg_attr(feature = "typescript", derive(specta::Type))]
 #[serde(rename_all = "camelCase")]
 pub struct ThemeFonts {
     /// Headings (`+mj-lt`).
@@ -444,6 +467,7 @@ pub struct ThemeFonts {
 
 /// The resolved formatting of a stretch of text (for toolbar state).
 #[derive(Clone, Debug, PartialEq, Serialize)]
+#[cfg_attr(feature = "typescript", derive(specta::Type))]
 #[serde(rename_all = "camelCase")]
 pub struct RunStyle {
     /// First character (paragraph offset).
@@ -486,10 +510,11 @@ pub struct RunStyle {
 
 /// The resolved formatting of a paragraph.
 #[derive(Clone, Debug, PartialEq, Serialize)]
+#[cfg_attr(feature = "typescript", derive(specta::Type))]
 #[serde(rename_all = "camelCase")]
 pub struct ParagraphStyle {
     /// `left`, `center`, `right`, `justify`, or `distributed`.
-    pub align: &'static str,
+    pub align: ParagraphAlign,
     /// Outline level.
     pub level: u8,
     /// Whether the paragraph has a bullet or number.
@@ -502,6 +527,7 @@ pub struct ParagraphStyle {
 
 /// A laid-out text body, for carets, selections, and hit testing.
 #[derive(Clone, Debug, PartialEq, Serialize)]
+#[cfg_attr(feature = "typescript", derive(specta::Type))]
 #[serde(rename_all = "camelCase")]
 pub struct TextLayoutInfo {
     /// Layout space → slide space (`[a, b, c, d, e, f]`, points).
@@ -753,7 +779,7 @@ fn shape_outline(s: &Shape, groups: &[GroupSpace], media: &Media) -> ShapeOutlin
             .as_ref()
             .map(|t| t.body.vert)
             .filter(|v| v.is_vertical())
-            .map(|v| v.as_str()),
+            .map(|v| TextDirectionName::from_name(v.as_str())),
         paragraphs: tx_body.map(|b| paragraphs_of(doc, b)).unwrap_or_default(),
         table,
         chart,
@@ -916,12 +942,12 @@ impl Presentation {
             .map(|(id, name)| TableStyleInfo {
                 name: if name.is_empty() { id.clone() } else { name },
                 id,
-                category: "custom",
+                category: TableStyleCategory::Custom,
             });
         let builtin = builtin_styles().into_iter().map(|b| TableStyleInfo {
             id: b.id.to_owned(),
             name: b.name,
-            category: b.category,
+            category: TableStyleCategory::from_name(b.category),
         });
         Ok(custom.chain(builtin).collect())
     }
@@ -1131,7 +1157,7 @@ fn cell_outlines(t: &Table) -> Vec<Vec<CellOutline>> {
         col_span: 1,
         merged: false,
         fill: None,
-        anchor: "top",
+        anchor: CellAnchor::Top,
         margins: [7.2, 3.6, 7.2, 3.6],
         text_direction: None,
     };
@@ -1155,9 +1181,12 @@ fn cell_outlines(t: &Table) -> Vec<Vec<CellOutline>> {
             col_span: cols,
             merged,
             fill: hex(&cell.fill),
-            anchor: anchor_name(cell.anchor),
+            anchor: CellAnchor::from_name(anchor_name(cell.anchor)),
             margins: cell.margins,
-            text_direction: cell.vert.is_vertical().then(|| cell.vert.as_str()),
+            text_direction: cell
+                .vert
+                .is_vertical()
+                .then(|| TextDirectionName::from_name(cell.vert.as_str())),
         };
     }
     out
@@ -1249,11 +1278,11 @@ fn paragraph_style(doc: &XmlDoc, slides: &[SlideEntry], p: &Paragraph) -> Paragr
         .collect();
     ParagraphStyle {
         align: match p.props.align {
-            Align::Left => "left",
-            Align::Center => "center",
-            Align::Right => "right",
-            Align::Justify => "justify",
-            Align::Distributed => "distributed",
+            Align::Left => ParagraphAlign::Left,
+            Align::Center => ParagraphAlign::Center,
+            Align::Right => ParagraphAlign::Right,
+            Align::Justify => ParagraphAlign::Justify,
+            Align::Distributed => ParagraphAlign::Distributed,
         },
         level: doc
             .child(p.node, Ns::A, "pPr")

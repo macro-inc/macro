@@ -75,6 +75,7 @@ pub struct Decoration {
 
 /// A caret stop: the x position before character `index` of the paragraph.
 #[derive(Clone, Copy, Debug, PartialEq, Serialize)]
+#[cfg_attr(feature = "typescript", derive(specta::Type))]
 pub struct CaretStop {
     /// Character index in the paragraph text.
     pub index: usize,
@@ -84,6 +85,7 @@ pub struct CaretStop {
 
 /// One laid-out line.
 #[derive(Clone, Debug, PartialEq, Serialize)]
+#[cfg_attr(feature = "typescript", derive(specta::Type))]
 pub struct LineBox {
     /// Paragraph index.
     pub paragraph: usize,

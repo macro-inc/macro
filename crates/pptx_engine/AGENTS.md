@@ -37,6 +37,13 @@ and to WebAssembly for the browser presentation editor.
   `src/edit/test.rs` → corpus round-trip check.
 - Add a render feature: `src/model/` (data) → `src/render/` (scene/paint) →
   `src/render/test.rs` + the corpus baseline (`tests/corpus/README.md`).
+- Change a type the browser reads or sends (outlines, ops, results): every
+  serde wire type also derives `specta::Type` under `typescript`; then run
+  `just gen-pptx-engine-types` in `apps/web`. Never edit
+  `apps/web/src/lib/core/pptx-engine/generated/types.ts` by hand.
+- A closed set of names an outline reports is an enum in
+  `src/inspect/names.rs` with an `Unrecognized(String)` variant, never a
+  `String` or a parse that drops an unknown name.
 
 ## Checks
 
