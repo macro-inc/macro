@@ -41,7 +41,8 @@ can reach (add a `static byId` or exclude it).
 
 From this directory, after `bun install --frozen-lockfile` at the root and in
 `packages/sdk`: `bun run type-check`, `bun run test`. A new or changed SDK
-method signature or hint tag changes the snapshots: review the diff, then
+method signature or hint tag changes both tool snapshots and explicit grouped
+membership expectations: regenerate the catalog, review the diff, then run
 `bunx vitest run -u`.
 
 ## Gotchas
