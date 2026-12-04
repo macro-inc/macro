@@ -427,6 +427,7 @@ export const SoupView = (props: SoupViewProps) => {
     },
   });
 
+  const [suggestionsHost, setSuggestionsHost] = createSignal<HTMLElement>();
   const content = () => (
     <div
       class="relative size-full flex flex-col @container"
@@ -533,6 +534,7 @@ export const SoupView = (props: SoupViewProps) => {
                     <Layer depth={2}>
                       <div class="grow ml-2 min-w-0 [contain:inline-size]">
                         <SoupSearchbar
+                          suggestionsHost={suggestionsHost}
                           variant="secondary"
                           placeholder="Search, @mention contacts"
                           initialValue={props.initialSearchText}
@@ -581,6 +583,10 @@ export const SoupView = (props: SoupViewProps) => {
         <p role="status" class="px-4 py-1 text-xs text-ink-muted">
           Showing cached mail. Only synchronized messages are available.
         </p>
+      </Show>
+      {/* Search's suggestion rows are listed here, above the results. */}
+      <Show when={isComponentListView('search') && !isTouchDevice()}>
+        <div ref={setSuggestionsHost} class="shrink-0" />
       </Show>
       <div class="relative grow min-h-1 flex max-sm:flex-col flex-row size-full">
         <Suspense>
