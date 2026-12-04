@@ -121,7 +121,9 @@ with another shape (or none) is a new specification and the view resets.
   (`src/engine/sync/page_write.rs`), not `hydrate_query`: records, projections
   and lane state in one `SyncStorage::write_sync_page` transaction, without
   field changes, viewer fields, dependency fan-out or new hot-tier entries. It
-  falls back to the general write for pending optimistic layers; keep its
+  falls back to the general write for pending optimistic layers and for a
+  page holding a channel entry (`is_channel_entry`), whose sequence only the
+  general write's admission compares with what is held; keep its
   merge semantics in step with `write_network` / `persist_updates`
   (`soup_filter_cache_adapter`'s `a_synced_page_writes_what_hydrating_it_writes`
   compares them).

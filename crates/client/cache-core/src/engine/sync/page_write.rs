@@ -2,6 +2,7 @@
 
 use super::{PageContent, SyncApplied, SyncHooks, SyncPageWrite, SyncStateError, SyncWriteError};
 use crate::calendar::CalendarRangeStorage;
+use crate::channel_timeline::is_channel_entry;
 use crate::engine::{
     Engine, EngineError, HydrationWriteResult, NetworkWrite, WriteResult, live_query,
 };
@@ -125,7 +126,11 @@ where
             row: stored.encode()?,
             members,
         };
-        let result = if self.sync_page_needs_general_write().await? {
+        // Channel entries take the general write, whose admission compares
+        // their sequences with what is held; the fast path would merge an
+        // older read over a newer one.
+        let carries_channel = updates.keys().any(is_channel_entry);
+        let result = if carries_channel || self.sync_page_needs_general_write().await? {
             let input = NetworkWrite {
                 query: &query,
                 operation_name: Some(&declaration.operation_name),
@@ -188,7 +193,8 @@ where
     /// search buckets: the response projection, field changes, viewer
     /// fields, dependency fan-out, and new hot-tier entries (a background
     /// fill would evict the records open screens use; entries already hot are
-    /// refreshed). `sync_page_needs_general_write` said no layers compose.
+    /// refreshed). `sync_page_needs_general_write` said no layers compose and
+    /// the page carries no channel entry.
     async fn sync_write_page(
         &mut self,
         identity: &str,
