@@ -69,8 +69,10 @@ test('Present stays full screen while the show resizes, steps, and advances', as
   // Full screen resizes the window; the slide re-renders at the new size.
   await page.setViewportSize({ width: 1920, height: 1080 });
   await expect
-    .poll(async () => (await canvas.boundingBox())?.height)
+    .poll(async () => (await canvas.boundingBox({ timeout: 1000 }))?.height)
     .toBeCloseTo(1080, -1);
+  expect(await detached()).toBe(false);
+  expect(await fullScreen(page)).toBe('pptx-slideshow');
   await expect(canvas).toHaveAttribute('data-step', '0');
   // ArrowRight plays the build, a click moves on.
   await page.keyboard.press('ArrowRight');
