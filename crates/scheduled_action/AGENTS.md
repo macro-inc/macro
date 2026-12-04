@@ -37,6 +37,11 @@ before treating a gap as unintentional.
 - Stops reach every instance through Postgres `NOTIFY`; one sent while a
   listener reconnects is lost.
 - `template_id` is a plain pointer, not a foreign key.
+- A routine made from a template records the template version it took
+  (`template_version`): activation stores the version the activator's page was
+  built from (`?version=`), and accepting an update stores the accepted one.
+  Template update notifications don't check recipients' sharing flag, so an
+  owner outside the rollout gets one whose page offers nothing.
 - Dispatchers log a refused run's kind and app count only: app names are the
   owner's configuration.
 
