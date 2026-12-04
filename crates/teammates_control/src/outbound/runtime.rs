@@ -10,7 +10,8 @@ use hosted_runtimes::domain::service::Clock;
 
 use crate::domain::{AdminError, RuntimeArea};
 
-impl<Channels, Catalog, Time, Updates> RuntimeArea for RuntimeAdmin<Channels, Catalog, Time, Updates>
+impl<Channels, Catalog, Time, Updates> RuntimeArea
+    for RuntimeAdmin<Channels, Catalog, Time, Updates>
 where
     Channels: ReleaseChannels + 'static,
     Catalog: RuntimeReleaseCatalog + 'static,

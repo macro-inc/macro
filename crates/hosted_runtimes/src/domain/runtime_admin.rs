@@ -37,7 +37,11 @@ pub const DEFAULT_CHANNEL: &str = "default";
 
 /// Which runtime the environment's computers should run.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(tag = "kind", rename_all = "camelCase", rename_all_fields = "camelCase")]
+#[serde(
+    tag = "kind",
+    rename_all = "camelCase",
+    rename_all_fields = "camelCase"
+)]
 #[cfg_attr(feature = "schema", derive(utoipa::ToSchema))]
 pub enum RuntimeChoice {
     /// The newest release of the runtime's major, now and as each newer one
@@ -152,7 +156,11 @@ impl RuntimeCommand {
 
 /// What a [`RuntimeCommand`] did. Never carries a bundle's URL.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(tag = "outcome", rename_all = "camelCase", rename_all_fields = "camelCase")]
+#[serde(
+    tag = "outcome",
+    rename_all = "camelCase",
+    rename_all_fields = "camelCase"
+)]
 #[cfg_attr(feature = "schema", derive(utoipa::ToSchema))]
 pub enum RuntimeOutcome {
     /// The desired runtime as it now is (`Desired`, `SetDesired`); `None`
@@ -413,8 +421,7 @@ where
                 .update_settings(&channel.name, &channel.settings, &settings, now)
                 .await?
         };
-        let channel = if channel.target.as_ref() == Some(&version) && channel.candidate.is_none()
-        {
+        let channel = if channel.target.as_ref() == Some(&version) && channel.candidate.is_none() {
             channel
         } else {
             match self
@@ -425,7 +432,11 @@ where
                 Ok(channel) => channel,
                 Err(ReleaseChannelError::Changed(_)) => {
                     return Err(RuntimeAdminError::Changed {
-                        current: self.channels.get(&channel.name).await?.and_then(|now| now.target),
+                        current: self
+                            .channels
+                            .get(&channel.name)
+                            .await?
+                            .and_then(|now| now.target),
                     });
                 }
                 Err(error) => return Err(error.into()),

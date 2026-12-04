@@ -4,8 +4,14 @@ use serde::{Deserialize, Serialize};
 
 /// Why an [`AdminCommand`](crate::domain::AdminCommand) was not done.
 /// Messages name ids, versions and counts, never what a request carried.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, thiserror::Error, strum::IntoStaticStr)]
-#[serde(tag = "error", rename_all = "camelCase", rename_all_fields = "camelCase")]
+#[derive(
+    Debug, Clone, PartialEq, Eq, Serialize, Deserialize, thiserror::Error, strum::IntoStaticStr,
+)]
+#[serde(
+    tag = "error",
+    rename_all = "camelCase",
+    rename_all_fields = "camelCase"
+)]
 #[strum(serialize_all = "camelCase")]
 #[cfg_attr(feature = "inbound", derive(utoipa::ToSchema))]
 pub enum AdminError {

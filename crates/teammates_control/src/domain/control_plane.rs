@@ -20,11 +20,12 @@ impl<Runtime: RuntimeArea> ControlPlane<Runtime> {
     /// what it acts on and how it ended.
     pub async fn run(&self, command: AdminCommand) -> Result<AdminOutcome, AdminError> {
         let area: &'static str = command.area().into();
+        let target = command.target();
         let span = tracing::info_span!(
             "teammates.admin",
             area,
             command = command.command(),
-            target = command.target(),
+            target = target.as_deref(),
             outcome = tracing::field::Empty,
         );
         let ran = async {

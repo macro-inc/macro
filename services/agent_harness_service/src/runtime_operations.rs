@@ -10,13 +10,13 @@ use std::sync::Arc;
 
 use axum::Router;
 use hosted_runtimes::domain::channel_admin::ChannelAdmin;
+use hosted_runtimes::domain::runtime_admin::RuntimeAdmin;
 use hosted_runtimes::domain::service::SystemClock;
 use hosted_runtimes::inbound::operator_router::{
     ReleaseChannelsRouterState, RuntimeUpdatesRouterState, release_channels_router,
     runtime_updates_router,
 };
 use hosted_runtimes::outbound::pg::PgReleaseChannels;
-use hosted_runtimes::domain::runtime_admin::RuntimeAdmin;
 use hosted_runtimes::outbound::runtime_release_catalog::S3RuntimeReleaseCatalog;
 use macro_authorization::{MacroAuthorizationService, MacroAuthorizationState};
 use sqlx::PgPool;

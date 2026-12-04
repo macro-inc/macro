@@ -10,9 +10,7 @@ use hosted_runtimes::domain::ids::ComputerId;
 use hosted_runtimes::domain::runtime_admin::{
     RuntimeChoice, RuntimeCommand, RuntimeCommandKind, RuntimeOutcome,
 };
-use macro_authorization::{
-    InternalIdentityClaims, MacroAuthorizationError, UserContextFromJwt, ValidatedCredential,
-};
+use macro_authorization::{InternalIdentityClaims, MacroAuthorizationError, ValidatedCredential};
 use model_user::UserContext;
 use rootcause::Report;
 use semver::Version;
@@ -302,8 +300,7 @@ async fn an_area_error_keeps_its_kind_and_status() {
     assert_eq!(
         serde_json::from_value::<AdminError>(body).unwrap(),
         AdminError::Conflict {
-            message: "the desired runtime changed since it was read: it is now 3.0.148"
-                .to_owned(),
+            message: "the desired runtime changed since it was read: it is now 3.0.148".to_owned(),
         }
     );
 }
@@ -313,7 +310,12 @@ fn the_openapi_description_names_the_command_outcome_and_error() {
     use utoipa::OpenApi;
 
     let description = AdminApi::openapi().to_json().unwrap();
-    for name in ["AdminCommand", "AdminOutcome", "AdminError", "/internal/admin"] {
+    for name in [
+        "AdminCommand",
+        "AdminOutcome",
+        "AdminError",
+        "/internal/admin",
+    ] {
         assert!(description.contains(name), "{name}");
     }
 }

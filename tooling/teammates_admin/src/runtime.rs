@@ -137,7 +137,11 @@ pub async fn run(command: RuntimeCommandLine) -> Result<(), rootcause::Report> {
                     .map_or_else(|| "unset".to_owned(), ToString::to_string);
                 confirm::typed(&format!("Move every computer from {from} to {to}"), &to)?;
             }
-            print_desired(desired(&harness, set_desired(choice, expected)).await?.as_ref());
+            print_desired(
+                desired(&harness, set_desired(choice, expected))
+                    .await?
+                    .as_ref(),
+            );
         }
         RuntimeCommandLine::Update {
             computer,
@@ -243,7 +247,10 @@ fn print_desired(desired: Option<&DesiredRuntime>) {
     } else {
         String::new()
     };
-    println!("desired runtime {version}{follows} (since {})", desired.updated_at);
+    println!(
+        "desired runtime {version}{follows} (since {})",
+        desired.updated_at
+    );
     if let Some(rolling) = &desired.rolling {
         println!("  rolling {rolling}");
     }
