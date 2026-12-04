@@ -297,7 +297,7 @@ pub enum PeopleAnswer {
     },
 }
 
-/// `GET /teammates/{agent}/people/{key}`.
+/// `GET /teammates/{agent}/people/{person_key}`.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "inbound", derive(utoipa::ToSchema))]
 #[serde(tag = "state", rename_all = "camelCase")]

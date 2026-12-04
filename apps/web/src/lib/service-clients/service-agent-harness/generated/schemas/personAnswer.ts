@@ -9,7 +9,7 @@ import type { PersonAnswerOneOfFour } from './personAnswerOneOfFour';
 import type { PersonAnswerOneOfSix } from './personAnswerOneOfSix';
 
 /**
- * `GET /teammates/{agent}/people/{key}`.
+ * `GET /teammates/{agent}/people/{person_key}`.
  */
 export type PersonAnswer =
   | PersonAnswerOneOf

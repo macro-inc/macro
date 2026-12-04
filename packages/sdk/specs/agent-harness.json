@@ -4737,7 +4737,7 @@
         }
       }
     },
-    "/teammates/{agent_user_id}/people/{key}": {
+    "/teammates/{agent_user_id}/people/{person_key}": {
       "get": {
         "tags": ["teammates"],
         "summary": "One person an agent teammate knows: its feeling over time, the notable\nthings they did (a private one without its note), and its shared words\nabout them; `person` is `null` when it has no record of them. Same\naccess as the list.",
@@ -4753,7 +4753,7 @@
             }
           },
           {
-            "name": "key",
+            "name": "person_key",
             "in": "path",
             "description": "The person's key, from the list.",
             "required": true,
@@ -8854,7 +8854,7 @@
             }
           }
         ],
-        "description": "`GET /teammates/{agent}/people/{key}`."
+        "description": "`GET /teammates/{agent}/people/{person_key}`."
       },
       "PersonCard": {
         "type": "object",

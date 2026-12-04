@@ -203,7 +203,7 @@ network/resource-only Pulumi stacks; they do not host extra agent processes.
   take-overs of agents' computers from the screen audit.
   `people.rs` serves the People pane where the computer operator runs,
   beside the screen routes: `GET /teammates/{agent}/people` and
-  `.../people/{key}` (`team_agents::inbound::people_router`, owner only,
+  `.../people/{person_key}` (`team_agents::inbound::people_router`, owner only,
   404 for anyone else and any program; see `crates/team_agents`). Its
   `PeopleReader` runs the agent image's fixed `macro-agent-people` (through
   `env`, as `macro`, over `GuestExec`) on an awake computer only, one JSON

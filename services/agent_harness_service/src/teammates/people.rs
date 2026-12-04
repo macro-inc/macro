@@ -57,7 +57,7 @@ const NO_PEOPLE_VIEW: i32 = 3;
 /// `env`'s exit when the image has no program.
 const NO_PROGRAM: i32 = 127;
 
-/// `GET /teammates/{agent_user_id}/people` and `.../people/{key}`.
+/// `GET /teammates/{agent_user_id}/people` and `.../people/{person_key}`.
 pub(crate) fn router<S, Auth>(
     people: Arc<S>,
     authorization_state: MacroAuthorizationState<Auth>,

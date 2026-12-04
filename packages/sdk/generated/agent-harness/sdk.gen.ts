@@ -938,7 +938,7 @@ export class Sdk extends HeyApiClient {
      * access as the list.
      */
     public getTeammatePerson<ThrowOnError extends boolean = false>(options: Options<GetTeammatePersonData, ThrowOnError>): RequestResult<GetTeammatePersonResponses, GetTeammatePersonErrors, ThrowOnError> {
-        return (options.client ?? this.client).get<GetTeammatePersonResponses, GetTeammatePersonErrors, ThrowOnError>({ url: '/teammates/{agent_user_id}/people/{key}', ...options });
+        return (options.client ?? this.client).get<GetTeammatePersonResponses, GetTeammatePersonErrors, ThrowOnError>({ url: '/teammates/{agent_user_id}/people/{person_key}', ...options });
     }
 
     /**

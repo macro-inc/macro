@@ -2750,7 +2750,7 @@ export type PermissionAnswer = {
 };
 
 /**
- * `GET /teammates/{agent}/people/{key}`.
+ * `GET /teammates/{agent}/people/{person_key}`.
  */
 export type PersonAnswer = (PersonCard & {
     state: 'ready';
@@ -5940,10 +5940,10 @@ export type GetTeammatePersonData = {
         /**
          * The person's key, from the list.
          */
-        key: string;
+        person_key: string;
     };
     query?: never;
-    url: '/teammates/{agent_user_id}/people/{key}';
+    url: '/teammates/{agent_user_id}/people/{person_key}';
 };
 
 export type GetTeammatePersonErrors = {

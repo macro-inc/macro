@@ -5455,16 +5455,19 @@ export type getTeammatePersonResponse =
   | getTeammatePersonResponseSuccess
   | getTeammatePersonResponseError;
 
-export const getGetTeammatePersonUrl = (agentUserId: string, key: string) => {
-  return `/teammates/${agentUserId}/people/${key}`;
+export const getGetTeammatePersonUrl = (
+  agentUserId: string,
+  personKey: string
+) => {
+  return `/teammates/${agentUserId}/people/${personKey}`;
 };
 
 export const getTeammatePerson = async (
   agentUserId: string,
-  key: string,
+  personKey: string,
   options?: RequestInit
 ): Promise<getTeammatePersonResponse> => {
-  const res = await fetch(getGetTeammatePersonUrl(agentUserId, key), {
+  const res = await fetch(getGetTeammatePersonUrl(agentUserId, personKey), {
     ...options,
     method: 'GET',
   });

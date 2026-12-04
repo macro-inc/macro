@@ -1,4 +1,4 @@
-//! `GET /teammates/{agent_user_id}/people` and `.../people/{key}`: who an
+//! `GET /teammates/{agent_user_id}/people` and `.../people/{person_key}`: who an
 //! agent teammate knows, for its owner, read from its computer
 //! ([`crate::domain::people`]). agent_harness_service mounts it, since only
 //! it reaches computers.
@@ -70,7 +70,7 @@ where
             get(list_teammate_people::<S, Auth>),
         )
         .route(
-            "/teammates/{agent_user_id}/people/{key}",
+            "/teammates/{agent_user_id}/people/{person_key}",
             get(get_teammate_person::<S, Auth>),
         )
         .with_state(state)
@@ -91,7 +91,7 @@ pub struct TeammatePersonPath {
     /// The agent teammate's Macro user id.
     pub agent_user_id: String,
     /// The person's key, from the list.
-    pub key: String,
+    pub person_key: String,
 }
 
 /// What a read did, for its span.
@@ -275,7 +275,7 @@ where
     get,
     tag = "teammates",
     operation_id = "get_teammate_person",
-    path = "/teammates/{agent_user_id}/people/{key}",
+    path = "/teammates/{agent_user_id}/people/{person_key}",
     params(TeammatePersonPath),
     responses(
         (status = 200, body = PersonAnswer),
@@ -300,7 +300,7 @@ where
         let Ok(agent) = MacroUserIdStr::parse_from_str(&path.agent_user_id) else {
             return refusal(&span, StatusCode::NOT_FOUND, "not_found");
         };
-        let Ok(key) = PersonKey::parse(&path.key) else {
+        let Ok(key) = PersonKey::parse(&path.person_key) else {
             return refusal(&span, StatusCode::BAD_REQUEST, "invalid_input");
         };
         let viewer = viewer(&caller.authorization.user, &headers);

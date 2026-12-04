@@ -256,11 +256,12 @@ stopped, waking) answers `asleep` and is never woken; none, purchasing,
 setting up or released → `unavailable`/`noComputer`; unhealthy or failed →
 `agentStopped`; the reader's failures → `asleep` (off by then), `outdated`
 (old image or runtime) or `unreachable`. `inbound::people_router` serves
-`GET /teammates/{agent_user_id}/people` and `.../people/{key}` (a 16-hex
+`GET /teammates/{agent_user_id}/people` and `.../people/{person_key}` (a 16-hex
 `PersonKey`, never an email), `no-store`, in span
 `teammate.people.read_request` (telemetry id, `op`, `outcome`, counts and
 `answer.bytes`; never names, notes, keys or user ids) with child
-`teammate.people.owner_check`.
+`teammate.people.owner_check`. `macro_tower_layers` keeps `{agent_user_id}`
+and `{person_key}` out of the request span's `url.path`.
 
 `domain::admission::AgentAdmission::admit(agent, team)` answers whether an
 account is an agent the vault may admit, from current facts each call: its
