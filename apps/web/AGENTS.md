@@ -1442,7 +1442,8 @@ Its `row-menu.browser.e2e.ts` right-clicks a row, an unfolded notification
 and a condensed row and checks Home's choices in Home's order, that an
 unfolded notification's Mark Done and Copy Link act on it alone, that Escape
 gives the list the keyboard on that row, and that a phone's long press opens
-them in the action drawer without the split and tab choices.
+them in the action drawer without the split and tab choices, whose buttons
+stay mounted while the row updates under it.
 
 Its `stacks.browser.e2e.ts` runs the same view with a pointer: an open stack's
 row keeps its toggle in place as Hide (beside the Hide under its last
