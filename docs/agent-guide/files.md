@@ -463,6 +463,13 @@ that failed to load. A touch view that shows the file beside its list (Drive
 on a tablet) puts the file's icon and name in its header there, without the
 menu its access decides.
 
+A PDF whose bytes pdf.js can't read (a damaged file, or another format named
+`.pdf`), or whose viewer throws, shows **This PDF couldn’t be displayed.** with
+**Try again**: in the Drive file view, and in the PDF block (the standalone
+`/app/pdf/<id>` view a phone opens), where the block's load answers
+`UNREADABLE` instead of throwing to the app's error page. On touch the panel
+sits under the phone header.
+
 The unzip step (`docx_unzip_handler`) reads a `.docx` upload by its first
 bytes. An encrypted compound file is marked failed as `password_protected`,
 and a zip or compound file that can't be opened as `damaged`; neither is
