@@ -892,7 +892,13 @@ the composer) checks the same for its date picker, start time list, time zone
 list and guest picker: the click closes the picker and leaves the draft's
 title, dates and times alone. It also draws a new event in German and
 Japanese: the grid's block names it in the interface language, while the
-composer, not translated yet, names it in English like its fields.
+composer, not translated yet, names it in English like its fields. It walks
+the composer by keyboard too: Tab, Shift+Tab and Escape leave the real
+description editor for the fields beside it (an Escape the mention search
+takes stays), a folded summary opened by Enter or a click focuses the first
+field it reveals, and `?popover` opens a new event in the real popover split,
+with the composer's chunk held until the test calls `loadComposer`, which must
+start on the title.
 
 An agent's event draft (the real `CalendarDraftComposer` over the calendar and
 inbox queries, with its preview) has a backend-free desktop/phone regression:
