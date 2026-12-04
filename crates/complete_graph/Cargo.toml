@@ -24,6 +24,9 @@ email = { path = "../email", default-features = false, features = [
 entity_access = { path = "../entity_access", default-features = false, features = [
   "inbound",
 ] }
+entity_access_management = { path = "../entity_access_management", default-features = false, features = [
+  "ports",
+] }
 entity_mutation = { path = "../entity_mutation" }
 favorites = { path = "../favorites", default-features = false, features = ["ports"] }
 graphql_activity = { path = "../graphql_activity" }

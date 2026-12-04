@@ -767,7 +767,7 @@ static PROJECT_DETAIL_CLAUSE: &str = r#"
             NULL as "branched_from_version_id",
             NULL as "document_family_id",
             NULL as "file_type",
-            NULL::jsonb as "appearance",
+            i.appearance as "appearance",
             p."createdAt"::timestamptz as "created_at",
             p."updatedAt"::timestamptz as "updated_at",
             p."parentId" as "project_id",
@@ -785,9 +785,13 @@ static PROJECT_DETAIL_CLAUSE: &str = r#"
             p."deletedAt"::timestamptz as "deleted_at",
             NULL::jsonb as "calendar_event",
             NULL::jsonb as "database_row",
-            NULL::jsonb as "drive_fields"
+            CASE
+                WHEN p.initiative_id IS NOT NULL THEN jsonb_build_object('initiativeId', p.initiative_id)
+                ELSE NULL
+            END as "drive_fields"
         FROM TopItems t
         INNER JOIN "Project" p ON p.id = t.id
+        LEFT JOIN initiative i ON i.id = p.initiative_id
         LEFT JOIN "UserHistory" uh
             ON uh."itemId" = p.id
             AND uh."itemType" = 'project'
@@ -950,7 +954,7 @@ static GROUPED_PROJECT_DETAIL_CLAUSE: &str = r#"
             NULL::bigint as "branched_from_version_id",
             NULL::bigint as "document_family_id",
             NULL::text as "file_type",
-            NULL::jsonb as "appearance",
+            i.appearance as "appearance",
             p."createdAt"::timestamptz as "created_at",
             p."updatedAt"::timestamptz as "updated_at",
             p."parentId" as "project_id",
@@ -968,13 +972,17 @@ static GROUPED_PROJECT_DETAIL_CLAUSE: &str = r#"
             p."deletedAt"::timestamptz as "deleted_at",
             NULL::jsonb as "calendar_event",
             NULL::jsonb as "database_row",
-            NULL::jsonb as "drive_fields",
+            CASE
+                WHEN p.initiative_id IS NOT NULL THEN jsonb_build_object('initiativeId', p.initiative_id)
+                ELSE NULL
+            END as "drive_fields",
             gi.group_key as "group_key",
             gi.group_order as "group_order",
             gi.group_total_count as "group_total_count",
             gi.row_in_group as "row_in_group"
         FROM GroupedItems gi
         INNER JOIN "Project" p ON p.id = gi.id
+        LEFT JOIN initiative i ON i.id = p.initiative_id
         LEFT JOIN "UserHistory" uh
             ON uh."itemId" = p.id
             AND uh."itemType" = 'project'
@@ -3392,6 +3400,7 @@ struct ChatRow {
 
 #[derive(Debug, FromRow)]
 struct ProjectRow {
+    appearance: Option<sqlx::types::Json<model_entity::EntityAppearance>>,
     id: String,
     user_id: String,
     name: String,
@@ -3400,6 +3409,14 @@ struct ProjectRow {
     updated_at: DateTime<Utc>,
     viewed_at: Option<DateTime<Utc>>,
     deleted_at: Option<DateTime<Utc>>,
+    drive_fields: Option<sqlx::types::Json<ProjectDriveFields>>,
+}
+
+/// Folder facts carried by `drive_fields` when a folder backs a user-facing Project.
+#[derive(Debug, serde::Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct ProjectDriveFields {
+    initiative_id: Uuid,
 }
 
 #[derive(Debug, FromRow)]
@@ -3408,9 +3425,18 @@ struct InitiativeRow {
     id: String,
     user_id: String,
     name: String,
+    project_id: Option<String>,
     created_at: DateTime<Utc>,
     updated_at: DateTime<Utc>,
     viewed_at: Option<DateTime<Utc>>,
+    drive_fields: Option<sqlx::types::Json<InitiativeDriveFields>>,
+}
+
+/// Initiative folder facts carried by `drive_fields`.
+#[derive(Debug, serde::Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct InitiativeDriveFields {
+    folder_id: String,
 }
 
 #[derive(Debug, FromRow)]
@@ -3621,6 +3647,7 @@ impl SoupRow {
                 extra: (),
             }),
             SoupRow::Project(ProjectRow {
+                appearance,
                 id,
                 user_id,
                 name,
@@ -3629,6 +3656,7 @@ impl SoupRow {
                 updated_at,
                 viewed_at,
                 deleted_at,
+                drive_fields,
             }) => SoupItem::Project(SoupProject {
                 id: Uuid::parse_str(&id).map_err(type_err)?,
                 name,
@@ -3638,6 +3666,8 @@ impl SoupRow {
                     .map(Uuid::from_str)
                     .transpose()
                     .map_err(type_err)?,
+                initiative_id: drive_fields.map(|fields| fields.0.initiative_id),
+                appearance: appearance.map(|value| value.0),
                 created_at,
                 updated_at,
                 viewed_at,
@@ -3649,6 +3679,8 @@ impl SoupRow {
                 id: row.id.parse().map_err(type_err)?,
                 name: row.name,
                 owner_id: Owner::from_principal_str(&row.user_id).map_err(type_err)?,
+                folder_id: parse_folder_id(row.drive_fields.map(|fields| fields.0.folder_id))?,
+                parent_folder_id: parse_folder_id(row.project_id)?,
                 created_at: row.created_at,
                 updated_at: row.updated_at,
                 viewed_at: row.viewed_at,

@@ -25,6 +25,9 @@ fn unattributable_mutations_are_ignored_but_purges_are_applied() {
         attribution: None,
         occurred_at: time(),
         lost_access: Vec::new(),
+        folder_id: None,
+        parent_folder_id: None,
+        previous_parent_folder_id: None,
     };
     assert_eq!(
         InitiativeTopicEvent::Created(change).ingest(uuid::Uuid::from_u128(9)),
@@ -32,7 +35,9 @@ fn unattributable_mutations_are_ignored_but_purges_are_applied() {
     );
     assert_eq!(
         InitiativeTopicEvent::Purged {
-            initiative_id: id(1)
+            initiative_id: id(1),
+            folder_id: None,
+            parent_folder_id: None,
         }
         .ingest(uuid::Uuid::from_u128(9)),
         Ingest::Purge(vec![(activity::EntityType::Initiative, id(1).to_string())])
@@ -46,6 +51,9 @@ fn attributed_lifecycle_changes_record_one_stable_row() {
         attribution: actor(),
         occurred_at: time(),
         lost_access: Vec::new(),
+        folder_id: None,
+        parent_folder_id: None,
+        previous_parent_folder_id: None,
     };
     let event_id = uuid::Uuid::from_u128(9);
     for (event, action) in [
@@ -71,6 +79,9 @@ fn appearance_events_do_not_ingest_history() {
             attribution: actor(),
             occurred_at: time(),
             lost_access: Vec::new(),
+            folder_id: None,
+            parent_folder_id: None,
+            previous_parent_folder_id: None,
         },
         appearance: activity::AppearanceChange {
             from: None,

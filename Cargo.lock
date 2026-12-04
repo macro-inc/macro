@@ -5278,6 +5278,7 @@ dependencies = [
  "databases_sql",
  "email",
  "entity_access",
+ "entity_access_management",
  "entity_mutation",
  "favorites",
  "filter_ast",

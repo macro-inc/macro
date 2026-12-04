@@ -30,6 +30,7 @@ pub(crate) trait InitiativeApi: Send + Sync {
         user: MacroUserIdStr<'static>,
         id: Uuid,
     ) -> ApiFuture<'_, ()>;
+    fn ensure_folder(&self, user: MacroUserIdStr<'static>, id: Uuid) -> ApiFuture<'_, Uuid>;
     fn tasks(
         &self,
         user: MacroUserIdStr<'static>,
@@ -121,6 +122,16 @@ impl<S: InitiativeService, A: InitiativeAuthorizer> InitiativeApi for Initiative
                 .authorize::<ViewAccessLevel>(&user, &id.to_string(), EntityType::Initiative)
                 .await?;
             self.service.ensure_description_surface(receipt).await
+        })
+    }
+
+    fn ensure_folder(&self, user: MacroUserIdStr<'static>, id: Uuid) -> ApiFuture<'_, Uuid> {
+        Box::pin(async move {
+            let receipt = self
+                .access
+                .authorize::<ViewAccessLevel>(&user, &id.to_string(), EntityType::Initiative)
+                .await?;
+            self.service.ensure_folder(receipt).await
         })
     }
 

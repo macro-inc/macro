@@ -5315,12 +5315,15 @@ export const CreateInitiative = z.object({
   description: z.union([z.string(), z.null()]).optional(),
   memberIds: z.union([z.array(z.string()), z.null()]).optional(),
   shareWithTeam: z.union([z.boolean(), z.null()]).optional(),
+  parentFolderId: z.union([z.string().uuid(), z.null()]).optional(),
 });
 
 export const ProjectDetails = z.object({
   initiativeId: z.string().uuid(),
   name: z.string(),
   ownerId: z.string(),
+  folderId: z.union([z.string().uuid(), z.null()]).optional(),
+  parentFolderId: z.union([z.string().uuid(), z.null()]).optional(),
   memberIds: z.array(z.string()),
   taskIds: z.array(z.string()),
   taskCount: z.number().int().gte(0),
@@ -21242,6 +21245,8 @@ export const ProjectReadResult = z.object({
     initiativeId: z.string().uuid(),
     name: z.string(),
     ownerId: z.string(),
+    folderId: z.union([z.string().uuid(), z.null()]).optional(),
+    parentFolderId: z.union([z.string().uuid(), z.null()]).optional(),
     memberIds: z.array(z.string()),
     taskIds: z.array(z.string()),
     taskCount: z.number().int().gte(0),
@@ -23414,6 +23419,8 @@ export const UpdateInitiative = z.object({
   initiativeId: z.string().uuid(),
   name: z.union([z.string(), z.null()]).optional(),
   memberIds: z.union([z.array(z.string()), z.null()]).optional(),
+  parentFolderId: z.union([z.string().uuid(), z.null()]).optional(),
+  moveToRoot: z.union([z.boolean(), z.null()]).optional(),
 });
 
 export const UpdateInitiativeSharing = z.object({

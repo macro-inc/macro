@@ -37,6 +37,9 @@ async fn publish_returns_once_the_broker_has_the_event() {
             attribution: None,
             occurred_at: Utc::now(),
             lost_access: Vec::new(),
+            folder_id: None,
+            parent_folder_id: None,
+            previous_parent_folder_id: None,
         }),
     );
 

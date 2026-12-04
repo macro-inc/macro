@@ -22,6 +22,14 @@ pub struct SoupProject<T = ()> {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub parent_id: Option<Uuid>,
 
+    /// Linked initiative (user-facing Project) id when this folder backs a Project.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub initiative_id: Option<Uuid>,
+
+    /// Entity-owned icon and color overrides (populated from the linked initiative for backing folders).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub appearance: Option<model_entity::EntityAppearance>,
+
     /// The time the project was created
     pub created_at: chrono::DateTime<Utc>,
 
