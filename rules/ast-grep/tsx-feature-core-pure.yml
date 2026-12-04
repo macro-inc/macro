@@ -15,6 +15,7 @@ note: |-
   The shared @core/util/base64 codec, cron helpers, and dateSearch/parseTime parser are pure utilities and may be reused.
   Block-agent names its rendering layers `ui/` and `component/`.
 files:
+  - apps/web/src/features/agent-creator/core/**
   - apps/web/src/features/time-tracking/core/**
   - apps/web/src/features/task-templates/core/**
   - apps/web/src/features/entity-appearance/core/**
@@ -30,7 +31,6 @@ files:
   - apps/web/src/features/agent-activity/core/**
   - apps/web/src/features/agent-dms/core/**
   - apps/web/src/features/agent-conversations/core/**
-  - apps/web/src/features/local-runtime/core/**
   - apps/web/src/features/agent-interactions/core/**
   - apps/web/src/features/billing-lab/core/**
   - apps/web/src/features/calendar-team/core/**

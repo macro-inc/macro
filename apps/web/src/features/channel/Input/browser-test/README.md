@@ -78,3 +78,25 @@ Each scenario uses its own draft persistence key. The real configured editor,
 MarkdownShell, mention hook and menu run together; this catches dropped window
 transforms that isolated source tests cannot. Channel/CRM scope and agent rollout
 behavior also have unit coverage.
+
+The software-keyboard mention regression (`people-ranking.browser.e2e.ts`)
+types `Hi @al` the way Android keyboards commit keys, as text with no keydown
+naming the symbol, picks a person and types on. The `@` search used to open
+with the caret left before it: the browser fixes `beforeinput`'s target range
+before the search opens, and Lexical put the `@` and the caret at that range,
+so the name went into the text and stayed beside the chosen mention.
+`registerInlineMenuTrigger` now takes that `beforeinput` itself, for every
+inline menu symbol.
+
+The same file replays what Android keyboards do after a person is picked. A
+keyboard that composes words is still composing the search term when the
+mention replaces it, and composes the next word right after the chip (the
+events an Android emulator recorded); the composition used to outlive the
+search and drop the next word's first letter. The keyboard reads chip labels
+as text, so the test also checks each chip in an editable composer is flanked
+by images, which the browser reads to the keyboard as word breaks: with the
+caret touching `@Alina`, keyboards recomposed the label with the next word and
+typed the name again (`@AlinaAlinaok`). A last case puts the caret inside a
+chip's label, as Gboard's space bar does, and deletes the label's last letter
+with a `beforeinput` the way AOSP keyboards do: typing must land beside the
+chip, and the deletion must remove the whole chip.

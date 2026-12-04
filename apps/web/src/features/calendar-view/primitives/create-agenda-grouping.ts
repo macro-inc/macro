@@ -1,11 +1,16 @@
+import type { CalendarTaskDayItem } from '@app/features/calendar/core/calendar-task';
 import type { AgendaDayGroup } from '@app/features/calendar/primitives/agenda-window';
 import type { CalendarEvent } from '@app/features/calendar/types';
+import type { CalendarTaskItem } from '@app/features/calendar/utils/calendar-task-entity';
 import { addDays, startOfDay } from 'date-fns';
 import { type Accessor, createMemo } from 'solid-js';
 import { createStore } from 'solid-js/store';
 
+/** An Agenda day lists its events and the tasks due on it. */
+export type AgendaItem = CalendarEvent | CalendarTaskDayItem<CalendarTaskItem>;
+
 export interface AgendaWindowGroups {
-  groups: AgendaDayGroup<CalendarEvent>[];
+  groups: AgendaDayGroup<AgendaItem>[];
   complete: boolean;
 }
 type WindowSource = Accessor<AgendaWindowGroups>;
@@ -15,10 +20,10 @@ function mergeAgendaWindowGroups(
   windows: { index: number; value: AgendaWindowGroups }[],
   today = new Date()
 ) {
-  const output: { index: number; groups: AgendaDayGroup<CalendarEvent>[] }[] =
+  const output: { index: number; groups: AgendaDayGroup<AgendaItem>[] }[] =
     windows.map((window) => ({ index: window.index, groups: [] }));
   let previous:
-    | { group: AgendaDayGroup<CalendarEvent>; complete: boolean }
+    | { group: AgendaDayGroup<AgendaItem>; complete: boolean }
     | undefined;
   const todayTime = startOfDay(today).getTime();
   windows.forEach((window, index) => {

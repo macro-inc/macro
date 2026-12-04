@@ -4,12 +4,14 @@
  * document_storage_service
  * OpenAPI spec version: 0.1.0
  */
+import type { PasswordItemMetadataAllOfCredentialUse } from './passwordItemMetadataAllOfCredentialUse';
 
 export type PasswordItemMetadataAllOf = {
   /** Whether this caller may edit item fields or verification-code enrollment now. */
   canEdit: boolean;
   /** Whether this caller may change grants or delete the team item now. */
   canManage: boolean;
+  credentialUse?: PasswordItemMetadataAllOfCredentialUse;
   /** Whether the team has an explicit grant, independent of direct recipients. */
   sharedWithTeam: boolean;
 };

@@ -1,6 +1,66 @@
 {
   "components": {
     "schemas": {
+      "AclPolicy": {
+        "properties": {
+          "policy": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "policy"
+        ],
+        "type": "object"
+      },
+      "AclPolicyRequest": {
+        "properties": {
+          "policy": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "policy"
+        ],
+        "type": "object"
+      },
+      "AclPolicyResponse": {
+        "properties": {
+          "data": {
+            "$ref": "#/components/schemas/AclPolicy"
+          }
+        },
+        "required": [
+          "data"
+        ],
+        "type": "object"
+      },
+      "AuditDevice": {
+        "properties": {
+          "options": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "nullable": true,
+            "type": "object"
+          }
+        },
+        "required": [],
+        "type": "object"
+      },
+      "AuditDevicesResponse": {
+        "properties": {
+          "data": {
+            "additionalProperties": {
+              "$ref": "#/components/schemas/AuditDevice"
+            },
+            "type": "object"
+          }
+        },
+        "required": [
+          "data"
+        ],
+        "type": "object"
+      },
       "CasOptions": {
         "properties": {
           "cas": {
@@ -30,6 +90,40 @@
         ],
         "type": "object"
       },
+      "EmptyRequest": {
+        "additionalProperties": false,
+        "properties": {},
+        "type": "object"
+      },
+      "EnableAuthRequest": {
+        "properties": {
+          "type": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "type"
+        ],
+        "type": "object"
+      },
+      "EnableMountRequest": {
+        "properties": {
+          "options": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "type": "object"
+          },
+          "type": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "type",
+          "options"
+        ],
+        "type": "object"
+      },
       "ErrorResponse": {
         "properties": {
           "errors": {
@@ -41,6 +135,303 @@
           }
         },
         "required": [],
+        "type": "object"
+      },
+      "JwtConfig": {
+        "properties": {
+          "bound_issuer": {
+            "nullable": true,
+            "type": "string"
+          },
+          "jwks_url": {
+            "nullable": true,
+            "type": "string"
+          },
+          "jwt_supported_algs": {
+            "items": {
+              "type": "string"
+            },
+            "nullable": true,
+            "type": "array"
+          },
+          "jwt_validation_pubkeys": {
+            "items": {
+              "type": "string"
+            },
+            "nullable": true,
+            "type": "array"
+          },
+          "oidc_discovery_url": {
+            "nullable": true,
+            "type": "string"
+          },
+          "provider_config": {
+            "additionalProperties": {},
+            "nullable": true,
+            "type": "object"
+          }
+        },
+        "required": [],
+        "type": "object"
+      },
+      "JwtConfigRequest": {
+        "properties": {
+          "bound_issuer": {
+            "type": "string"
+          },
+          "jwt_supported_algs": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "jwt_validation_pubkeys": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "jwt_validation_pubkeys",
+          "bound_issuer",
+          "jwt_supported_algs"
+        ],
+        "type": "object"
+      },
+      "JwtConfigResponse": {
+        "properties": {
+          "data": {
+            "$ref": "#/components/schemas/JwtConfig"
+          }
+        },
+        "required": [
+          "data"
+        ],
+        "type": "object"
+      },
+      "JwtRole": {
+        "properties": {
+          "bound_audiences": {
+            "items": {
+              "type": "string"
+            },
+            "nullable": true,
+            "type": "array"
+          },
+          "bound_claims": {
+            "additionalProperties": {},
+            "nullable": true,
+            "type": "object"
+          },
+          "bound_subject": {
+            "nullable": true,
+            "type": "string"
+          },
+          "claim_mappings": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "nullable": true,
+            "type": "object"
+          },
+          "clock_skew_leeway": {
+            "format": "int64",
+            "nullable": true,
+            "type": "integer"
+          },
+          "expiration_leeway": {
+            "format": "int64",
+            "nullable": true,
+            "type": "integer"
+          },
+          "not_before_leeway": {
+            "format": "int64",
+            "nullable": true,
+            "type": "integer"
+          },
+          "role_type": {
+            "nullable": true,
+            "type": "string"
+          },
+          "token_bound_cidrs": {
+            "items": {
+              "type": "string"
+            },
+            "nullable": true,
+            "type": "array"
+          },
+          "token_explicit_max_ttl": {
+            "format": "int64",
+            "nullable": true,
+            "type": "integer"
+          },
+          "token_max_ttl": {
+            "format": "int64",
+            "nullable": true,
+            "type": "integer"
+          },
+          "token_no_default_policy": {
+            "nullable": true,
+            "type": "boolean"
+          },
+          "token_num_uses": {
+            "format": "int64",
+            "nullable": true,
+            "type": "integer"
+          },
+          "token_period": {
+            "format": "int64",
+            "nullable": true,
+            "type": "integer"
+          },
+          "token_policies": {
+            "items": {
+              "type": "string"
+            },
+            "nullable": true,
+            "type": "array"
+          },
+          "token_ttl": {
+            "format": "int64",
+            "nullable": true,
+            "type": "integer"
+          },
+          "user_claim": {
+            "nullable": true,
+            "type": "string"
+          }
+        },
+        "required": [],
+        "type": "object"
+      },
+      "JwtRoleRequest": {
+        "properties": {
+          "bound_audiences": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "bound_claims": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "type": "object"
+          },
+          "bound_subject": {
+            "type": "string"
+          },
+          "claim_mappings": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "type": "object"
+          },
+          "clock_skew_leeway": {
+            "type": "string"
+          },
+          "expiration_leeway": {
+            "type": "string"
+          },
+          "not_before_leeway": {
+            "type": "string"
+          },
+          "role_type": {
+            "type": "string"
+          },
+          "token_explicit_max_ttl": {
+            "type": "string"
+          },
+          "token_max_ttl": {
+            "type": "string"
+          },
+          "token_no_default_policy": {
+            "type": "boolean"
+          },
+          "token_policies": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "token_ttl": {
+            "type": "string"
+          },
+          "user_claim": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "role_type",
+          "user_claim",
+          "bound_subject",
+          "bound_audiences",
+          "bound_claims",
+          "claim_mappings",
+          "clock_skew_leeway",
+          "expiration_leeway",
+          "not_before_leeway",
+          "token_policies",
+          "token_no_default_policy",
+          "token_ttl",
+          "token_max_ttl",
+          "token_explicit_max_ttl"
+        ],
+        "type": "object"
+      },
+      "JwtRoleResponse": {
+        "properties": {
+          "data": {
+            "$ref": "#/components/schemas/JwtRole"
+          }
+        },
+        "required": [
+          "data"
+        ],
+        "type": "object"
+      },
+      "KvConfig": {
+        "properties": {
+          "cas_required": {
+            "type": "boolean"
+          },
+          "max_versions": {
+            "format": "uint64",
+            "minimum": 0,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "max_versions",
+          "cas_required"
+        ],
+        "type": "object"
+      },
+      "KvConfigRequest": {
+        "properties": {
+          "cas_required": {
+            "type": "boolean"
+          },
+          "max_versions": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "max_versions",
+          "cas_required"
+        ],
+        "type": "object"
+      },
+      "KvConfigResponse": {
+        "properties": {
+          "data": {
+            "$ref": "#/components/schemas/KvConfig"
+          }
+        },
+        "required": [
+          "data"
+        ],
         "type": "object"
       },
       "KvMetadata": {
@@ -194,6 +585,38 @@
         },
         "required": [
           "auth"
+        ],
+        "type": "object"
+      },
+      "MountInfo": {
+        "properties": {
+          "options": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "nullable": true,
+            "type": "object"
+          },
+          "type": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "type"
+        ],
+        "type": "object"
+      },
+      "MountsResponse": {
+        "properties": {
+          "data": {
+            "additionalProperties": {
+              "$ref": "#/components/schemas/MountInfo"
+            },
+            "type": "object"
+          }
+        },
+        "required": [
+          "data"
         ],
         "type": "object"
       },
@@ -382,6 +805,355 @@
         ]
       }
     },
+    "/v1/auth/macro-lifecycle/role/{name}": {
+      "get": {
+        "operationId": "read_lifecycle_role",
+        "parameters": [
+          {
+            "description": "Name of the role.",
+            "in": "path",
+            "name": "name",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "X-Vault-Token",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "x-macro-audit-id",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/JwtRoleResponse"
+                }
+              }
+            },
+            "description": "OpenBao response"
+          },
+          "4XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "OpenBao response"
+          },
+          "5XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "OpenBao response"
+          }
+        },
+        "summary": "Read an existing role.",
+        "tags": [
+          "auth"
+        ]
+      },
+      "post": {
+        "description": "A role is required to authenticate with this backend. The role binds\n\t\tJWT token information with token policies and settings.\n\t\tThe bindings, token polices and token settings can all be configured\n\t\tusing this endpoint",
+        "operationId": "write_lifecycle_role",
+        "parameters": [
+          {
+            "description": "Name of the role.",
+            "in": "path",
+            "name": "name",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "X-Vault-Token",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "x-macro-audit-id",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/JwtRoleRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Write accepted"
+          },
+          "204": {
+            "description": "Operation accepted"
+          },
+          "4XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "OpenBao response"
+          },
+          "5XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "OpenBao response"
+          }
+        },
+        "summary": "Register an role with the backend.",
+        "tags": [
+          "auth"
+        ]
+      }
+    },
+    "/v1/auth/macro-provisioner/login": {
+      "post": {
+        "operationId": "login_provisioner",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "X-Vault-Token",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "x-macro-audit-id",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/LoginRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LoginResponse"
+                }
+              }
+            },
+            "description": "OpenBao response"
+          },
+          "4XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "OpenBao response"
+          },
+          "5XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "OpenBao response"
+          }
+        },
+        "summary": "Authenticates to OpenBao using a JWT (or OIDC) token.",
+        "tags": [
+          "auth"
+        ]
+      }
+    },
+    "/v1/auth/macro/config": {
+      "get": {
+        "operationId": "read_jwt_config",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "X-Vault-Token",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "x-macro-audit-id",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "X-Vault-Namespace",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/JwtConfigResponse"
+                }
+              }
+            },
+            "description": "OpenBao response"
+          },
+          "4XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "OpenBao response"
+          },
+          "5XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "OpenBao response"
+          }
+        },
+        "summary": "Read the current JWT authentication backend configuration.",
+        "tags": [
+          "auth"
+        ]
+      },
+      "post": {
+        "description": "The JWT authentication backend validates JWTs (or OIDC) using the configured\ncredentials. If using OIDC Discovery, the URL must be provided, along\nwith (optionally) the CA cert to use for the connection. If performing JWT\nvalidation locally, a set of public keys must be provided.",
+        "operationId": "write_jwt_config",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "X-Vault-Token",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "x-macro-audit-id",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "X-Vault-Namespace",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/JwtConfigRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Write accepted"
+          },
+          "204": {
+            "description": "Operation accepted"
+          },
+          "4XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "OpenBao response"
+          },
+          "5XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "OpenBao response"
+          }
+        },
+        "summary": "Configure the JWT authentication backend.",
+        "tags": [
+          "auth"
+        ]
+      }
+    },
     "/v1/auth/macro/login": {
       "post": {
         "operationId": "login_team",
@@ -456,6 +1228,301 @@
         "summary": "Authenticates to OpenBao using a JWT (or OIDC) token.",
         "tags": [
           "auth"
+        ]
+      }
+    },
+    "/v1/auth/macro/role/{name}": {
+      "get": {
+        "operationId": "read_team_role",
+        "parameters": [
+          {
+            "description": "Name of the role.",
+            "in": "path",
+            "name": "name",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "X-Vault-Token",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "x-macro-audit-id",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "X-Vault-Namespace",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/JwtRoleResponse"
+                }
+              }
+            },
+            "description": "OpenBao response"
+          },
+          "4XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "OpenBao response"
+          },
+          "5XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "OpenBao response"
+          }
+        },
+        "summary": "Read an existing role.",
+        "tags": [
+          "auth"
+        ]
+      },
+      "post": {
+        "description": "A role is required to authenticate with this backend. The role binds\n\t\tJWT token information with token policies and settings.\n\t\tThe bindings, token polices and token settings can all be configured\n\t\tusing this endpoint",
+        "operationId": "write_team_role",
+        "parameters": [
+          {
+            "description": "Name of the role.",
+            "in": "path",
+            "name": "name",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "X-Vault-Token",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "x-macro-audit-id",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "X-Vault-Namespace",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/JwtRoleRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Write accepted"
+          },
+          "204": {
+            "description": "Operation accepted"
+          },
+          "4XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "OpenBao response"
+          },
+          "5XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "OpenBao response"
+          }
+        },
+        "summary": "Register an role with the backend.",
+        "tags": [
+          "auth"
+        ]
+      }
+    },
+    "/v1/passwords/config": {
+      "get": {
+        "operationId": "read_kv_config",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "X-Vault-Token",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "x-macro-audit-id",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "X-Vault-Namespace",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/KvConfigResponse"
+                }
+              }
+            },
+            "description": "OpenBao response"
+          },
+          "4XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "OpenBao response"
+          },
+          "5XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "OpenBao response"
+          }
+        },
+        "summary": "Read the backend level settings.",
+        "tags": [
+          "secrets"
+        ]
+      },
+      "post": {
+        "operationId": "write_kv_config",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "X-Vault-Token",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "x-macro-audit-id",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "X-Vault-Namespace",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/KvConfigRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Write accepted"
+          },
+          "204": {
+            "description": "Operation accepted"
+          },
+          "4XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "OpenBao response"
+          },
+          "5XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "OpenBao response"
+          }
+        },
+        "summary": "Configure backend level settings that are applied to every key in the key-value store.",
+        "tags": [
+          "secrets"
         ]
       }
     },
@@ -780,6 +1847,362 @@
         ]
       }
     },
+    "/v1/sys/audit": {
+      "get": {
+        "operationId": "list_audit_devices",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "X-Vault-Token",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "x-macro-audit-id",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuditDevicesResponse"
+                }
+              }
+            },
+            "description": "OpenBao response"
+          },
+          "4XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "OpenBao response"
+          },
+          "5XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "OpenBao response"
+          }
+        },
+        "summary": "List the enabled audit devices.",
+        "tags": [
+          "system"
+        ]
+      }
+    },
+    "/v1/sys/auth": {
+      "get": {
+        "operationId": "list_auth_methods",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "X-Vault-Token",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "x-macro-audit-id",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "X-Vault-Namespace",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MountsResponse"
+                }
+              }
+            },
+            "description": "OpenBao response"
+          },
+          "4XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "OpenBao response"
+          },
+          "5XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "OpenBao response"
+          }
+        },
+        "tags": [
+          "system"
+        ]
+      }
+    },
+    "/v1/sys/auth/{path}": {
+      "post": {
+        "description": "After enabling, the auth method can be accessed and configured via the auth path specified as part of the URL. This auth path will be nested under the auth prefix.\n\nFor example, enable the \"foo\" auth method will make it accessible at /auth/foo.",
+        "operationId": "enable_auth_method",
+        "parameters": [
+          {
+            "description": "The path to mount to. Cannot be delimited. Example: \"user\"",
+            "in": "path",
+            "name": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "X-Vault-Token",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "x-macro-audit-id",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "X-Vault-Namespace",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/EnableAuthRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Write accepted"
+          },
+          "204": {
+            "description": "Operation accepted"
+          },
+          "4XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "OpenBao response"
+          },
+          "5XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "OpenBao response"
+          }
+        },
+        "summary": "Enables a new auth method.",
+        "tags": [
+          "system"
+        ]
+      }
+    },
+    "/v1/sys/mounts": {
+      "get": {
+        "operationId": "list_mounts",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "X-Vault-Token",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "x-macro-audit-id",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "X-Vault-Namespace",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MountsResponse"
+                }
+              }
+            },
+            "description": "OpenBao response"
+          },
+          "4XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "OpenBao response"
+          },
+          "5XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "OpenBao response"
+          }
+        },
+        "tags": [
+          "system"
+        ]
+      }
+    },
+    "/v1/sys/mounts/{path}": {
+      "post": {
+        "operationId": "enable_mount",
+        "parameters": [
+          {
+            "description": "The path to mount to. Example: \"aws/east\"",
+            "in": "path",
+            "name": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "X-Vault-Token",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "x-macro-audit-id",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "X-Vault-Namespace",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/EnableMountRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Write accepted"
+          },
+          "204": {
+            "description": "Operation accepted"
+          },
+          "4XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "OpenBao response"
+          },
+          "5XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "OpenBao response"
+          }
+        },
+        "summary": "Enable a new secrets engine at the given path.",
+        "tags": [
+          "system"
+        ]
+      }
+    },
     "/v1/sys/namespaces/{path}": {
       "delete": {
         "operationId": "delete_namespace",
@@ -905,6 +2328,234 @@
           }
         },
         "summary": "Retrieve a namespace.",
+        "tags": [
+          "system"
+        ]
+      },
+      "post": {
+        "operationId": "create_namespace",
+        "parameters": [
+          {
+            "description": "Path of the namespace.",
+            "in": "path",
+            "name": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "X-Vault-Token",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "x-macro-audit-id",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/EmptyRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Write accepted"
+          },
+          "204": {
+            "description": "Operation accepted"
+          },
+          "4XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "OpenBao response"
+          },
+          "5XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "OpenBao response"
+          }
+        },
+        "summary": "Create or update a namespace.",
+        "tags": [
+          "system"
+        ]
+      }
+    },
+    "/v1/sys/policies/acl/{name}": {
+      "get": {
+        "operationId": "read_policy",
+        "parameters": [
+          {
+            "description": "The name of the policy. Example: \"ops\"",
+            "in": "path",
+            "name": "name",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "X-Vault-Token",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "x-macro-audit-id",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "X-Vault-Namespace",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AclPolicyResponse"
+                }
+              }
+            },
+            "description": "OpenBao response"
+          },
+          "4XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "OpenBao response"
+          },
+          "5XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "OpenBao response"
+          }
+        },
+        "summary": "Retrieve information about the named ACL policy.",
+        "tags": [
+          "system"
+        ]
+      },
+      "post": {
+        "operationId": "write_policy",
+        "parameters": [
+          {
+            "description": "The name of the policy. Example: \"ops\"",
+            "in": "path",
+            "name": "name",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "X-Vault-Token",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "x-macro-audit-id",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "X-Vault-Namespace",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AclPolicyRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Write accepted"
+          },
+          "204": {
+            "description": "Operation accepted"
+          },
+          "4XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "OpenBao response"
+          },
+          "5XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "OpenBao response"
+          }
+        },
+        "summary": "Add a new or update an existing ACL policy.",
         "tags": [
           "system"
         ]

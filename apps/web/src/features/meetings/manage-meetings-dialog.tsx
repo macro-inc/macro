@@ -32,13 +32,9 @@ export function ManageMeetingsDialog(props: { onClose: () => void }) {
       : [];
 
   const copy = async (meeting: ManagedMeeting) => {
-    if (await writeClipboardData({ 'text/plain': meeting.url })) {
-      toast.success('Call link copied');
-    } else {
-      toast.failure(
-        'Could not copy link. Select the link and copy it manually.'
-      );
-    }
+    if (await writeClipboardData({ 'text/plain': meeting.url })) return true;
+    toast.failure('Could not copy link. Select the link and copy it manually.');
+    return false;
   };
 
   const revoke = async (id: string) => {
@@ -95,7 +91,7 @@ export function ManageMeetingsDialog(props: { onClose: () => void }) {
                   meetings={list()}
                   confirmId={confirmId()}
                   revokingId={cancel.isPending ? cancel.variables : undefined}
-                  onCopy={(meeting) => fireAndForget(copy(meeting), 'meetings')}
+                  onCopy={copy}
                   onJoin={(meeting) => {
                     props.onClose();
                     navigate(getMeetingPath(meeting.shareToken));

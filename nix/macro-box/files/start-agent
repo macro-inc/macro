@@ -41,7 +41,8 @@ if [[ ! "$repo_url" =~ ^https?://[^/@]+/ ]]; then
 fi
 finish settings
 
-export GIT_TERMINAL_PROMPT=0
+# No git here reads the home's config: a script can write it.
+export GIT_TERMINAL_PROMPT=0 GIT_CONFIG_GLOBAL=/dev/null
 helper_command="!$helper $helper_credentials"
 if [[ ! -e "$workspace" ]]; then
   begin
@@ -56,19 +57,59 @@ if [[ ! -e "$workspace" ]]; then
   finish clone
 fi
 
-# Follow a re-enrollment's repo URL. Store only the helper and the credential
+# The workspace's git config is this script's alone, rewritten every boot
+# from what git needs: a capability script runs sandboxed but could once
+# write it, and git outside the sandbox (here and in the runtime) would run
+# a program it names (a credential helper, fsmonitor, a filter or merge
+# driver, an include) where the credentials are readable. The sandbox keeps
+# it read-only after (`hiding` in the teammate package). It follows a
+# re-enrollment's repo URL, and stores only the helper and the credential
 # file's path, never the token. The empty entry resets inherited helpers.
 begin
-git -C "$workspace" remote set-url origin "$repo_url"
-git -C "$workspace" config --local --replace-all credential.helper ''
-git -C "$workspace" config --local --add credential.helper "$helper_command"
-git -C "$workspace" config --local credential.useHttpPath true
-git -C "$workspace" config --local user.name "$name"
-git -C "$workspace" config --local user.email "${user_id#macro|}"
+git_dir=$workspace/.git
+if [[ ! -d $git_dir || -L $git_dir ]]; then
+  echo "the workspace's .git is not a directory" >&2
+  exit 78
+fi
+# A checkout's own .git has no commondir; one would point git at another config.
+rm -f "$git_dir/commondir"
+config=$git_dir/config
+fresh=$(mktemp "$config.XXXXXX")
+# keep <key> <pattern>: the old config's value, if it matches.
+keep() {
+  local value
+  value=$(git config --file "$config" --get "$1" 2>/dev/null) || return 0
+  if [[ $value =~ $2 ]]; then git config --file "$fresh" "$1" "$value"; fi
+}
+keep core.repositoryformatversion '^[01]$'
+keep extensions.objectformat '^(sha1|sha256)$'
+keep extensions.refstorage '^(files|reftable)$'
+keep core.filemode '^(true|false)$'
+fresh_config() { git config --file "$fresh" "$@"; }
+fresh_config core.bare false
+fresh_config core.logallrefupdates true
+fresh_config remote.origin.url "$repo_url"
+fresh_config remote.origin.fetch '+refs/heads/*:refs/remotes/origin/*'
+fresh_config --add credential.helper ''
+fresh_config --add credential.helper "$helper_command"
+fresh_config credential.useHttpPath true
+fresh_config user.name "$name"
+fresh_config user.email "${user_id#macro|}"
+# A branch keeps its upstream only in the shape a clone writes: its own name on origin.
+while read -r key value; do
+  branch=${key#branch.}
+  branch=${branch%.merge}
+  if [[ $branch =~ ^[A-Za-z0-9._/-]+$ && $value == "refs/heads/$branch" &&
+    $(git config --file "$config" --get "branch.$branch.remote" 2>/dev/null) == origin ]]; then
+    fresh_config "branch.$branch.remote" origin
+    fresh_config "branch.$branch.merge" "$value"
+  fi
+done < <(git config --file "$config" --get-regexp '^branch\..+\.merge$' 2>/dev/null || true)
+mv -f "$fresh" "$config"
 finish configure
 
 # The workspace's git, never running a hook: hooks are files the agent writes.
-wgit() { git -C "$workspace" -c core.hooksPath=/dev/null -c commit.gpgsign=false "$@"; }
+wgit() { git -C "$workspace" -c core.hooksPath=/dev/null -c core.fsmonitor=false -c commit.gpgsign=false "$@"; }
 
 # Boot rollback: `agent-stopped` counts boots that failed before the runtime
 # wrote last-good for them. After max_failed_boots, go back to last-good's
@@ -241,14 +282,18 @@ cd "$workspace"
 echo "starting the runtime at $head" >&2
 MACRO_LAUNCH_TIMINGS="$launch_timings,exec:$(now)"
 export MACRO_AGENT_RUNTIME_REVISION=$head
+# What the runtime's git pins on its command line (its `gitCommand`): the
+# only remote URL and credential helper it trusts, these, not the checkout's.
+export AGENT_GIT_REMOTE_URL=$repo_url AGENT_GIT_CREDENTIAL_HELPER=$helper_command
 export MACRO_LAUNCH_TIMINGS
-# Bun's transpiled output of the runtime's code, built with the image: the
-# first start loads it instead of transpiling. Read-only, so a file it
-# lacks is transpiled on every start; a bundle without one keeps Bun's
-# default cache in the agent's home.
-if [[ -d $runtime/transpiler-cache ]]; then
-  export BUN_RUNTIME_TRANSPILER_CACHE_PATH=$runtime/transpiler-cache
+# Bun's transpiled output of the runtime's code, built with the runtime:
+# the first start loads it instead of transpiling. Read-only, so a file it
+# lacks is transpiled on every start. Every runtime ships one.
+if [[ ! -d $runtime/transpiler-cache ]]; then
+  echo "the runtime at $runtime has no transpiler-cache" >&2
+  exit 78
 fi
+export BUN_RUNTIME_TRANSPILER_CACHE_PATH=$runtime/transpiler-cache
 preload="$runtime/node_modules/@macro-inc/muppet/host/maintenance.ts"
 if [[ -n ${runtime_bundles:-} && -f $preload ]]; then
   exec bun --preload "$preload" "$workspace/cli.ts" run

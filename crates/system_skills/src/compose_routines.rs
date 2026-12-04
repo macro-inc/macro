@@ -3,9 +3,10 @@
 //! It comes after the routines guide, which already says what a routine is,
 //! the events a trigger starts on and how a schedule names weekdays. This
 //! module adds how a session finds the items a request names, writes and
-//! checks the routine, saves it and answers, then how its steps use items
-//! and message the owner, then `routine_program::CODE_STEPS`. The skill
-//! ([`PROMPT`]) says that for code, then briefly for the routine tools;
+//! checks the routine, saves it and answers, then how its steps use items,
+//! ping people about them and message the owner, then
+//! `routine_program::CODE_STEPS`. The skill ([`PROMPT`]) says that for code,
+//! then briefly for the routine tools;
 //! [`CODE`] leaves out the routine-tools part, for code mode, and [`DIRECT`]
 //! is the routine-tools part alone, for hosts without code, without the
 //! code-step contract `CreateRoutine`'s description carries.
@@ -38,8 +39,9 @@ static STEPS_INSTRUCTIONS: &str = include_str!("compose_routines/steps.md");
 static STEPS: StaticPrompt<'static> = StaticPrompt::borrowed(
     "Steps and the items they use",
     STEPS_INSTRUCTIONS,
-    "Code steps unless the work needs AI with tools, the owner told by an Ask AI step, and items \
-     named in knobs and by name and id elsewhere.",
+    "Code steps unless the work needs AI with tools, pings about an item sent by a code step, \
+     anything else the owner is told by an Ask AI step, and items in entity knobs and by name and \
+     id elsewhere.",
 );
 
 static CODE_STEPS: StaticPrompt<'static> = StaticPrompt::borrowed(
@@ -76,7 +78,7 @@ static DIRECT_SESSION: StaticPrompt<'static> =
     StaticPrompt::borrowed(TITLE, DIRECT_INSTRUCTIONS, DIRECT_INTENT);
 
 /// The skill as hosts that save routines with the routine tools carry it
-/// after the routines guide: its without-code part, then how steps use items
-/// and tell the owner, short of the code-step contract `CreateRoutine`'s
-/// description carries.
+/// after the routines guide: its without-code part, then how steps use items,
+/// ping people and tell the owner, short of the code-step contract
+/// `CreateRoutine`'s description carries.
 pub static DIRECT: ComposedPrompt = DIRECT_SESSION.compose(&STEPS);

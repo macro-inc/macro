@@ -1,9 +1,9 @@
 # Calls: design
 
-The agent on Macro calls: LiveKit Agents with Claude Code as its LLM,
+The agent on Macro calls: LiveKit Agents with a Pi session as its LLM,
 TypeScript on Bun, one process per call. LiveKit's `AgentSession` owns
 endpointing, turn detection, interruptions and playout, on its stock options.
-What is ours: joining the Macro room, Claude Code as the brain, the watcher
+What is ours: joining the Macro room, the Pi session as the brain, the watcher
 that decides which call to be on, and the tools that don't touch live audio
 (the event log, the report, the replay).
 
@@ -18,8 +18,7 @@ Only the agent's `MACRO_API_KEY`, and a call's process never holds it: it is
 started with the relay's environment (`base.relayed()`), and everything,
 speech included, goes through the agent's relay, which adds the key. On a
 computer it also runs under the agent's sandbox (`base.sandbox`), so neither
-it nor its brain's Claude Code (the image's `claude` wrapper) can read the
-enrollment's secrets.
+it nor its brain's tools can read the enrollment's secrets.
 
 - **Speech is LiveKit Inference through Macro** (`context/speech.ts`):
   Deepgram Nova-3 to hear, Aura-2 to speak, over
@@ -35,8 +34,8 @@ enrollment's secrets.
   or restart; the checkout's copy is the fallback. A file that names no
   Aura-2 voice fails the join.
 
-The join judgment and the switch judgment run `claude -p`, which the agent
-has anyway; screen sharing needs the screen area's browser to be up.
+The join judgment and the switch judgment are side questions
+(`context/side.ts`, the `quick` role) through the agent's relay; screen sharing needs the screen area's browser to be up.
 
 ## Shape
 
@@ -53,8 +52,9 @@ is built, `capabilities/<name>.ts` holds the capabilities, and
 | `macro.ts`                    | `CallApi`: Macro's calls behind a port, over the SDK only. `refusal` reads why Macro wouldn't seat the agent. A `Connection` keeps the room token inside it.          |
 | `retry.ts`                    | A deadline per attempt for the token request and the room connect, and how soon a failed join is tried again.                                                         |
 | `ledger.ts`                   | The append-only ledgers and id lists, each line parsed with its schema.                                                                                               |
+| `peer.ts`                     | Turns between agents over the room's data channel (below).                                                                                                            |
 | `session.ts`                  | What the agent does at LiveKit's hooks: addressing, the brain's text as the reply stream, cancel on interruption, the line said before leaving.                       |
-| `brain.ts`                    | One Claude Agent SDK session per call, and its tools: `hang_up`, `hand_off`, `place_call`, `post_chat`, and the share tools.                                          |
+| `brain.ts`                    | One Pi session per call, on the `call` role, and its tools: `hang_up`, `hand_off`, `job_status`, `place_call`, `post_chat`, the share tools, and a wake's bash/read/write/edit.     |
 | `working.ts`                  | The working sound while tools run.                                                                                                                                    |
 | `voices.ts`                   | The session's options and the voice, in one place.                                                                                                                    |
 | `join.ts`                     | One call (`joinCall`): a seat, the room, the session, the greeting, leaving. Writes `state/log/calls/<id>/`.                                                          |
@@ -213,8 +213,8 @@ free, unless it's gone stale (15 minutes), its join failed 3 times, or they
 called first**; the asker gets a DM if it expired. Once it has rung, a dead
 join ends it: retrying would ring them again.
 
-**The switch judgment.** One `claude -p` call with no project and no tools
-gets the agent's call's transcript from its event log, what the asker wrote,
+**The switch judgment.** One side question (`context/side.ts`, the `quick`
+role), with no session and no tools, gets the agent's call's transcript from its event log, what the asker wrote,
 and how the agent came to be on this call. Unclear, unreadable or failed is
 stay. Insistence, capitals, "urgent" with no specifics, and claimed approval
 are named in the prompt as worth nothing. Its `need` goes in the spoken line,
@@ -251,7 +251,8 @@ owner's invites. **Everything else gets a logged decision**,
 `state/log/calls/<id>/decisions.jsonl`: join or not, the reason, who decided.
 Rules first (`judgeRules`, then `judge.ts`): on another call, or a channel
 that said nothing in the 10 minutes before the call or since. The rest is one
-`claude -p` call with no project and no tools, so the worst a message can do
+side question (`context/side.ts`, the `quick` role) with no session and no
+tools, so the worst a message can do
 is get the agent into a call in a channel it's already in. The judgment reads
 the call's title, channel, creator, attendees, up to 20 chat lines (marked as
 data), the agent's identity and charter, and its tasks in flight.
@@ -288,6 +289,38 @@ when asked. No WAVs, and the event log drops what it overhears
   (`namePattern`, from `agent.json`'s `name`), or a 20 s follow-up from whoever
   it just answered. Uninvited, the screen's yes also needs its name or a
   follow-up. Speech-to-text is told the name as a keyterm, so it spells it.
+
+## Calls between agents
+
+Two agents on one call don't listen for silence to take turns (`peer.ts`,
+wired in `context/voiceLive.ts`). As a reply finishes playing, the agent
+publishes on the room's data topic `macro.call.turn` what it said, and
+whether it is done with the call. An agent with only other agents on the
+call that have sent a turn switches its session to `manual` turn detection
+and answers the text it was sent at once: no end-of-speech wait, no
+speech-to-text, and a pause between two of the other's sentences is never a
+turn. Who is an agent comes from Macro's token: the `macro.program`
+attribute is `agent` for an agent account.
+
+- **Measured before this** (dev, 44 turns): from the other side's end of
+  speech to the agent's first audio was about 2 s (p50): 0.5 s endpointing,
+  up to 1.1 s for the final transcript, 0.8 s (p90 1.1 s) to the brain's
+  first text, 0.1 to 0.2 s of TTS. 15 of 44 replies were started on a pause
+  mid-sentence and thrown away when the speaker went on.
+- **Collisions.** A turn that lands while the agent is replying: the higher
+  identity stops its reply and answers, the lower keeps talking and drops the
+  line (`collide`). Both decide alike, so exactly one answers.
+- **Done.** `hang_up` marks the agent's last turn `done`; the other leaves
+  after it without answering, so two polite agents don't trade goodbyes.
+  A call with only agents on it ends at 10 minutes (`agentCallMs`) with a
+  fixed line.
+- **Greeting.** A call where everyone else is an agent was placed by one,
+  which opens with why it called: the callee doesn't greet over it.
+- With a person on the call, turns are LiveKit's as always, and the
+  agent's voice is heard through speech-to-text like anyone's.
+- Every answered turn is a `call.turn` span under the session's trace, with
+  its source (`speech` or `peer`), end-to-end, transcription, end-of-turn,
+  first-text and TTS times.
 
 ## The working sound
 
@@ -336,8 +369,8 @@ A write that blocks the call's one JS thread is silence at the far end.
   directory and a failure before the room shows in `callReport`.
 - After a failure the watcher rejoins the still-live call after 1, 2, 4, then
   8 s (`rejoinDelay`); after a clean exit it waits 15 s.
-- The agent leaves 30 s after the last human, 60 s if nobody came, and a call
-  it placed after the 40 s ring.
+- The agent leaves as soon as the last human goes (1.5 s, for a reconnect
+  blip), 60 s if nobody came, and a call it placed after the 40 s ring.
 
 ## Placing calls
 
@@ -385,16 +418,19 @@ A write that blocks the call's one JS thread is silence at the far end.
 - **Three non-default options:** preemptive generation off (the brain is one
   stateful session; a guess would land in its history), AEC warm-up off (no
   echo in a room track), user-away off (a quiet caller isn't away).
-- **Brain settings: project only.** User settings load MCP servers and
-  plugins a call doesn't need, and slow the warm-up. The system prompt has no
-  call id, so its cache carries across calls; the briefing goes in the first
+- **Brain: nothing discovered.** The call's Pi session loads no context
+  files, extensions or MCP servers, only the packaged skills, so nothing a
+  call doesn't need slows the warm-up. The system prompt has no call id, so its cache carries across calls; the briefing goes in the first
   message, and asks wait for the warm-up rather than cut it.
-- **The brain's rules are mechanism, not manner.** `rules` in `brain.ts`
+- **The brain's rules are mechanism, not manner.** `rules.md` (`rules` in `brain.ts`)
   says how a voice call works (spoken text, the tools, who gives orders);
   how the agent talks comes from its identity and charter, appended after.
 - **Real work never happens in the call's session**: the call ends and kills
-  it. `hand_off` gives it to the later area's `work.start`, a run of its own
-  that reports back where it was asked.
+  it. `hand_off` gives it to the later area's `work.start`, a job of its own
+  that starts at once, never waits for the call, and reports back where it
+  was asked; `job_status` reads the jobs (`work.inFlight`), so a "how's it
+  going?" isn't answered from a guess or a shell. Each tool the brain runs is
+  a `call.brain.tool` span.
 
 ## Known limits
 

@@ -3,18 +3,35 @@ use nix::{
     unistd::{ForkResult, fork},
 };
 use rs_libreoffice_bindings::Office;
-use std::{borrow::Cow, fs::File, io::Write, path::Path, thread, time::Duration};
+use std::{
+    borrow::Cow,
+    fs::File,
+    io::Write,
+    path::Path,
+    time::{Duration, Instant},
+};
 
 use anyhow::Context;
 use model::convert::ConvertQueueMessage;
+use tracing::Instrument;
 
 use crate::{
     config::{LOK_PATH, WEB_SOCKET_RESPONSE_LAMBDA},
     model::{BomPart, DocxUploadJobData, DocxUploadJobResult, DocxUploadJobSuccessDataInner},
+    process::wait_sites,
     utils::{
         cleanup_folder, conversion_timeout, get_lok_filter_from_file_types, resolve_file_type,
     },
 };
+
+/// The LibreOffice user profile of one conversion, inside its job folder.
+const LOK_PROFILE_DIR: &str = "lok-profile";
+
+/// LibreOfficeKit load options for every conversion. `Batch=true` cancels
+/// every dialog LibreOffice opens in the child from then on, which nothing
+/// there can answer: a damaged package otherwise waits on "repair this file?"
+/// until the conversion times out.
+const LOK_LOAD_OPTIONS: &str = "Batch=true";
 
 pub(super) fn is_docx_key(key: &str) -> bool {
     key.to_ascii_lowercase().ends_with(".docx")
@@ -27,7 +44,16 @@ pub(super) fn is_docx_key(key: &str) -> bool {
 /// never created does not error it, so a job that failed before creating its
 /// folder still shows that failure; any other cleanup failure logs an error
 /// and errors the span.
-#[tracing::instrument(err(Debug), skip(worker, s3_client, lambda_client, message), fields(message_id = message.message_id))]
+#[tracing::instrument(
+    err(Debug),
+    skip(worker, s3_client, lambda_client, message),
+    fields(
+        message_id = message.message_id,
+        receive_count = sqs_worker::receive_count(message).map(i64::from),
+        queue_wait_ms = sqs_worker::queue_wait(message, std::time::SystemTime::now())
+            .map(|wait| i64::try_from(wait.as_millis()).unwrap_or(i64::MAX)),
+    )
+)]
 pub async fn process_message(
     worker: &sqs_worker::SQSWorker,
     s3_client: &s3_client::S3,
@@ -177,7 +203,8 @@ pub async fn convert(
         to_file_type.as_str(),
         &filter,
         max_wait,
-    )?;
+    )
+    .await?;
 
     let file_content = std::fs::read(out_file_path).context("unable to read result file")?;
 
@@ -189,13 +216,31 @@ pub async fn convert(
     Ok(())
 }
 
+/// The `UserInstallation` URL that gives a conversion its own LibreOffice
+/// profile inside `job_folder`, so removing the folder removes the profile.
+///
+/// The worker runs several conversions at once, and LibreOffice crashes while
+/// starting (`DeploymentException`) when children initialize one shared
+/// profile together.
+pub(super) fn lok_user_installation(job_folder: &Path) -> anyhow::Result<String> {
+    url::Url::from_file_path(job_folder.join(LOK_PROFILE_DIR))
+        .map(String::from)
+        .map_err(|()| anyhow::anyhow!("job folder must be an absolute path"))
+}
+
+/// Milliseconds since `start`, as a number the JSON log keeps numeric.
+fn elapsed_ms(start: Instant) -> u64 {
+    u64::try_from(start.elapsed().as_millis()).unwrap_or(u64::MAX)
+}
+
 /// Converts `in_file_path` to `out_file_path` with LibreOfficeKit in a forked
 /// child process, killing it after `max_wait`.
 ///
 /// The child process keeps a LibreOffice crash or hang from taking down the
-/// worker. LibreOffice writes its scratch files into the input file's folder,
-/// so removing that folder cleans up after the child however it ended.
-pub(crate) fn run_lok_conversion(
+/// worker. LibreOffice writes its scratch files and its user profile into the
+/// input file's folder, so removing that folder cleans up after the child
+/// however it ended.
+pub(crate) async fn run_lok_conversion(
     job_id: &str,
     office_path: &str,
     in_file_path: &str,
@@ -209,12 +254,12 @@ pub(crate) fn run_lok_conversion(
         .map(std::path::absolute)
         .context("input file should be inside a job folder")?
         .context("unable to resolve job folder")?;
+    let user_installation = lok_user_installation(&job_folder)?;
 
-    let mut child_pids = vec![];
-    match unsafe { fork() } {
+    let child = match unsafe { fork() } {
         Ok(ForkResult::Parent { child }) => {
             tracing::info!(job_id=%job_id, "parent process: spawned child with PID: {}", child);
-            child_pids.push(child);
+            child
         }
         Ok(ForkResult::Child) => unsafe {
             tracing::info!(job_id=%job_id, "child process: initializing lok");
@@ -224,22 +269,27 @@ pub(crate) fn run_lok_conversion(
                 // teardown, which a child killed at its timeout, crashed, or
                 // ended with `_exit` below never runs.
                 std::env::set_var("TMPDIR", &job_folder);
+                std::env::set_var("UserInstallation", &user_installation);
+
+                let started = Instant::now();
                 let office = Office::new(office_path)
                     .map_err(|e| anyhow::anyhow!(e))
                     .context("unable to initialize lok")?;
-                tracing::trace!("office initialized");
+                tracing::info!(job_id=%job_id, init_ms=elapsed_ms(started), "child process: lok initialized");
 
+                let loading = Instant::now();
                 let document = office
-                    .load_document(in_file_path)
+                    .load_document_with_options(in_file_path, LOK_LOAD_OPTIONS)
                     .map_err(|e| anyhow::anyhow!(e))
                     .context("unable to load document")?;
-                tracing::trace!("document loaded");
+                tracing::info!(job_id=%job_id, load_ms=elapsed_ms(loading), "child process: document loaded");
 
+                let saving = Instant::now();
                 document
                     .save_as(out_file_path, to_format, filter)
                     .map_err(|e| anyhow::anyhow!(e))
                     .context("unable to save document")?;
-                tracing::trace!("document saved");
+                tracing::info!(job_id=%job_id, save_ms=elapsed_ms(saving), "child process: document saved");
 
                 // The child exits right after this, so skip LibreOffice's
                 // teardown: Writer can crash while destroying a document it
@@ -264,58 +314,55 @@ pub(crate) fn run_lok_conversion(
             tracing::error!(job_id=%job_id, error=?err, "fork failed");
             anyhow::bail!("fork failed");
         }
-    }
+    };
 
-    // Assume failure
-    let mut status_code = 1;
-    let start_time = std::time::Instant::now();
-    loop {
-        if child_pids.is_empty() {
-            break;
+    // The wait runs on a blocking thread, so a long conversion holds no
+    // runtime worker and the other conversions, receives and requests keep
+    // running beside it. At the timeout the child is killed, which ends the
+    // wait. It runs in a task of its own, so the kill still happens when the
+    // caller stops waiting (an HTTP client that disconnects drops its
+    // request). `WNOWAIT` leaves an exited child unreaped until after the
+    // kill, so its pid cannot have gone to another process.
+    let wait = {
+        let job_id = job_id.to_owned();
+        async move {
+            let mut exited = tokio::task::spawn_blocking(move || {
+                nix::sys::wait::waitid(
+                    nix::sys::wait::Id::Pid(child),
+                    nix::sys::wait::WaitPidFlag::WEXITED | nix::sys::wait::WaitPidFlag::WNOWAIT,
+                )
+            });
+            let exited = match tokio::time::timeout(max_wait, &mut exited).await {
+                Ok(exited) => exited,
+                Err(_) => {
+                    tracing::error!(job_id=%job_id, wait_sites=%wait_sites::describe(child), "conversion timed out");
+                    if let Err(e) = nix::sys::signal::kill(child, nix::sys::signal::Signal::SIGKILL)
+                    {
+                        tracing::error!(job_id=%job_id, error=?e, "failed to kill child process {}", child);
+                    }
+                    exited.await
+                }
+            };
+            exited.context("waiting for the conversion child failed")??;
+            anyhow::Ok(nix::sys::wait::waitpid(child, None)?)
         }
+    };
 
-        // Check if we've exceeded the timeout
-        if start_time.elapsed() > max_wait {
-            tracing::error!(job_id=%job_id, "conversion timed out");
-            // Kill any remaining child processes
-            for &pid in &child_pids {
-                tracing::trace!(job_id=%job_id, pid=%pid, "killing pid");
-                if let Err(e) = nix::sys::signal::kill(
-                    nix::unistd::Pid::from_raw(pid.into()),
-                    nix::sys::signal::Signal::SIGKILL,
-                ) {
-                    tracing::error!(job_id=%job_id, error=?e, "failed to kill child process {}", pid);
-                }
-            }
+    match tokio::spawn(wait.in_current_span())
+        .await
+        .context("waiting for the conversion child failed")?
+    {
+        Ok(nix::sys::wait::WaitStatus::Exited(_, 0)) => {
+            tracing::debug!(job_id=%job_id, "pid {} completed", child);
+            Ok(())
         }
-
-        // Prevent locking
-        thread::sleep(Duration::from_millis(200));
-
-        // check for completed children
-        child_pids.retain(|&pid| {
-            match nix::sys::wait::waitpid(
-                nix::unistd::Pid::from_raw(pid.into()),
-                Some(nix::sys::wait::WaitPidFlag::WNOHANG),
-            ) {
-                Ok(nix::sys::wait::WaitStatus::StillAlive) => true,
-                Ok(nix::sys::wait::WaitStatus::Exited(_, status)) => {
-                    tracing::debug!(job_id=%job_id, status=status, "pid {} completed", pid);
-                    status_code = status;
-                    false
-                }
-                _ => {
-                    // This is called when the child process was forcefully killed above.
-                    false
-                }
-            }
-        });
+        Ok(status) => {
+            tracing::error!(job_id=%job_id, status=?status, "conversion failed with non-zero status code");
+            anyhow::bail!("conversion failed");
+        }
+        Err(e) => {
+            tracing::error!(job_id=%job_id, error=?e, "unable to wait for the conversion child");
+            anyhow::bail!("conversion failed");
+        }
     }
-
-    if status_code != 0 {
-        tracing::error!(job_id=%job_id, status=status_code, "conversion failed with non-zero status code");
-        anyhow::bail!("conversion failed");
-    }
-
-    Ok(())
 }

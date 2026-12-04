@@ -18,7 +18,6 @@ import type {
   SuggestionItemParts,
   SuggestionsSource,
 } from '../context/suggestions-source';
-import { layoutDay } from '../core/day';
 import type { Generation } from '../core/generation';
 import { FOR_YOU_LISTS, type ForYouList } from '../core/lists';
 import type { Suggestion, SuggestionFeed, Topic } from '../core/suggestion';
@@ -37,7 +36,6 @@ import {
   runningSuggestion,
 } from '../tests/fixtures';
 import { ForYouView } from '../views/for-you-view';
-import { HomePrioritiesView } from '../views/home-priorities-view';
 
 const PARAMS = new URLSearchParams(location.search);
 const IS_LIGHT = PARAMS.get('theme') === 'light';
@@ -471,7 +469,7 @@ function Fixture() {
               routines={routines}
               parts={PARTS}
               refresh={refresh}
-              focusedId={PARAMS.get('suggestion') ?? undefined}
+              focusedId={params().get('suggestion') ?? undefined}
               onRetry={source.retry}
             />
           </div>
@@ -510,86 +508,7 @@ function Fixture() {
   );
 }
 
-const NOON = new Date('2026-11-09T12:00:00');
-const at = (time: string) => new Date(`2026-11-09T${time}:00`).toISOString();
-const EVENTS = [
-  { id: 'sync', title: 'Morning sync', start: at('08:00'), end: at('08:30') },
-  {
-    id: 'review',
-    title: 'Design review',
-    start: at('11:30'),
-    end: at('12:30'),
-  },
-  {
-    id: 'plan',
-    title: 'Project planning',
-    start: at('14:00'),
-    end: at('15:00'),
-  },
-  {
-    id: 'walk',
-    title: 'Prototype walkthrough',
-    start: at('14:30'),
-    end: at('15:30'),
-  },
-];
-
-// `?day=evening`: a day seen at 18:15, with an event just before now and one
-// that starts too close to 20:00 for a chip's full width.
-const EVENING = new Date('2026-11-09T18:15:00');
-const EVENING_EVENTS = [
-  {
-    id: 'walkthrough',
-    title: 'Routines walkthrough',
-    start: at('10:00'),
-    end: at('13:00'),
-  },
-  { id: 'standup', title: 'Standup', start: at('10:15'), end: at('10:45') },
-  { id: 'crm', title: 'CRM sync', start: at('10:30'), end: at('11:00') },
-  { id: 'one-on-one', title: '1:1', start: at('13:30'), end: at('14:00') },
-  { id: 'deploy', title: 'Prod deploy', start: at('18:00'), end: at('18:30') },
-  {
-    id: 'release',
-    title: 'Release check',
-    start: at('19:30'),
-    end: at('20:00'),
-  },
-];
-
-function homeToday() {
-  if (PARAMS.get('calendar') === 'none') return undefined;
-  if (PARAMS.get('day') === 'evening') {
-    return { date: EVENING, strip: layoutDay(EVENING_EVENTS, EVENING) };
-  }
-  return { date: NOON, strip: layoutDay(EVENTS, NOON) };
-}
-
-/** Home's section over fixed events and the same suggestions. */
-function HomeFixture() {
-  const [opened, setOpened] = createSignal('');
-
-  return (
-    <main class="h-dvh overflow-y-auto bg-panel p-8 font-sans text-ink">
-      <div class="mx-auto max-w-180">
-        <HomePrioritiesView
-          today={homeToday()}
-          priorities={served(ALL).suggestions.slice(0, 5)}
-          onOpenEvent={(event) => setOpened(`event ${event.id}`)}
-          onOpenSuggestion={(suggestion) =>
-            setOpened(`suggestion ${suggestion.id}`)
-          }
-          onOpenAll={() => setOpened('all')}
-        />
-        <output aria-label="Opened">{opened()}</output>
-      </div>
-    </main>
-  );
-}
-
 const ROOT = document.getElementById('root');
 if (ROOT) {
-  render(
-    () => (PARAMS.get('view') === 'home' ? <HomeFixture /> : <Fixture />),
-    ROOT
-  );
+  render(() => <Fixture />, ROOT);
 }

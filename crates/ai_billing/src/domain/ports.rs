@@ -4,10 +4,10 @@
 use super::financial::FundingPeriod;
 use super::ledger::SettlementPolicy;
 use super::models::{
-    AllowanceDecision, AllowanceStore, AutoReloadThresholds, BillingPeriod, BillingSettings,
-    CreditPurchase, CreditReloadKind, CreditReloadStatus, Entitlement, OpenPeriodStart,
-    OverageChargeStatus, PeriodAllowance, PeriodLedger, Result, SeatAllowance, SeatGeneration,
-    SeatUsage, SubscriptionScope, UsageSnapshot, UserPlan,
+    AllowanceDecision, AllowancePosition, AllowanceStore, AutoReloadThresholds, BillingPeriod,
+    BillingSettings, CreditPurchase, CreditReloadKind, CreditReloadStatus, DailyUsageCost,
+    Entitlement, OpenPeriodStart, OverageChargeStatus, PeriodAllowance, PeriodLedger, Result,
+    SeatAllowance, SeatGeneration, SeatUsage, SubscriptionScope, UsageSnapshot, UserPlan,
 };
 use super::policy::UsageAllocation;
 use ai_usage::domain::financial::{
@@ -103,6 +103,21 @@ pub trait UsageReader: Send + Sync + 'static {
         users: &[MacroUserIdStr<'static>],
         period: BillingPeriod,
     ) -> impl Future<Output = Result<Vec<SeatUsage>>> + Send;
+}
+
+/// An agent teammate's AI usage cost per day, for showing what it spends
+/// rather than for charging it.
+pub trait DailyUsageCostReader: Send + Sync + 'static {
+    /// Each UTC day in `period` with usage, oldest first, priced with
+    /// [`UsageReader`]'s cost expression: every call the agent made (billed
+    /// to its creator with `agent_user_id`, or, from before that column,
+    /// recorded as its own), and separately the `count_usage = TRUE` rows
+    /// [`UsageReader`] charges.
+    fn daily_usage_cost_cents(
+        &self,
+        agent: &MacroUserIdStr<'_>,
+        period: BillingPeriod,
+    ) -> impl Future<Output = Result<Vec<DailyUsageCost>>> + Send;
 }
 
 /// A charge reserved in the ledger that still has to be collected.
@@ -680,6 +695,13 @@ pub trait BillingService: Send + Sync + 'static {
         &self,
         user: &MacroUserIdStr<'_>,
     ) -> impl Future<Output = Result<AllowanceDecision>> + Send;
+
+    /// What [`Self::check_allowance`] decides on, read the same way: for a
+    /// host that must notice when a refused user can spend again.
+    fn allowance_position(
+        &self,
+        user: &MacroUserIdStr<'_>,
+    ) -> impl Future<Output = Result<AllowancePosition>> + Send;
 
     /// The user's current-period position.
     fn snapshot(

@@ -4,8 +4,6 @@
  * email_service
  * OpenAPI spec version: 0.1.0
  */
-
-import type { AgentMailboxErrorBodyRetryAt } from './agentMailboxErrorBodyRetryAt';
 import type { AgentMailboxErrorCode } from './agentMailboxErrorCode';
 
 /**
@@ -16,6 +14,4 @@ export interface AgentMailboxErrorBody {
   code: AgentMailboxErrorCode;
   /** What happened, for the agent or person reading it. */
   message: string;
-  /** For `send_limit`: when a send fits again. */
-  retryAt?: AgentMailboxErrorBodyRetryAt;
 }

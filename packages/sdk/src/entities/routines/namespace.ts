@@ -53,12 +53,13 @@ export interface CreatedEntity {
 /**
  * Scheduled and event-triggered routines.
  *
- * @routing Use when the agent should do something later, on a schedule or whenever an event occurs: reminders, recurring reports, checking back on something; not a task with a due date or a meeting.
+ * @routing Use when the agent should do something later, on a schedule or whenever an event occurs: reminders, pings at a later time, recurring reports, checking back on something; not a task with a due date or a meeting.
  *
  * @agent
  * ## Routines
  *
  * - "Remind me", "every Monday", "tomorrow at 9" and "whenever something happens" ask for a routine: work that runs later, as the user, after this conversation ends. A meeting with other people is a calendar event, not a routine.
+ * - "Ping me" or "remind me" about an item (a document, task, channel, email thread…) at a later time is a routine with a `once` trigger (a `cron` one when it repeats) and one code step that calls `macro.notifications.send({ body, link })` with the item, held in an `entity` knob, as `link`: a notification on the item, not an Ask AI step that messages them. A ping wanted now is no routine: call `macro.notifications.send` directly.
  * - A routine's run never sees this conversation. Write its instructions to stand alone: what to do, the items involved by id or link, absolute dates, and where to report the result.
  * - Before creating one, look for a routine of the user's that already does this, and update it instead of adding a second.
  * - When a routine's runs start other routines (a follow-up per thread it handles, a check tomorrow on what it did today), define each kind once in the routine's `subRoutines` (name, trigger, `inputs` that change per spawn, steps and knobs) and spawn it from a code step with `subRoutines.<id>.spawn({ inputs, at, key })`. Never write the child's steps into a `macro.routines.create` call inside code: its owner can't read or edit them there, and nothing checks them. The one exception: when saving or checking a routine that doesn't define sub-routines yet reports that they aren't enabled for its owner, create the child inline that way instead.

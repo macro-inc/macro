@@ -24,9 +24,9 @@ pub use notion_report::{
     NotionViewChangeKind,
 };
 pub use notion_run::{
-    AdoptedRun, NOTION_OUTAGE_PREFIX, NotionJob, ReviewedRun, RunReview, TEAMMATE_STOPPED,
-    TaskImportNotice, TaskImportNoticeCount, TaskImportNoticeReason, TeamClaim, WrittenKind,
-    WrittenObject,
+    AdoptedRun, CANCEL_BUSY, CancelledRun, NOTION_OUTAGE_PREFIX, NotionJob, ReviewedRun, RunReview,
+    TEAMMATE_IMPORTED, TEAMMATE_STOPPED, TaskImportNotice, TaskImportNoticeCount,
+    TaskImportNoticeReason, TeamClaim, WrittenKind, WrittenObject,
 };
 
 pub use notion_sharing::{
@@ -66,6 +66,8 @@ pub enum ImportSource {
     Slack,
     /// HubSpot CRM companies, contacts, deals and deal pipelines.
     Hubspot,
+    /// Attio CRM companies, people and deals, read through Attio's REST API.
+    Attio,
     /// Asana tasks and projects.
     Asana,
     /// ClickUp tasks, and the Workspaces, Spaces, Folders and Lists they sit
@@ -82,19 +84,21 @@ impl ImportSource {
             Self::Notion => "Notion",
             Self::Slack => "Slack",
             Self::Hubspot => "HubSpot",
+            Self::Attio => "Attio",
             Self::Asana => "Asana",
             Self::Clickup => "ClickUp",
         }
     }
 
     /// All import sources.
-    pub fn all() -> [ImportSource; 7] {
+    pub fn all() -> [ImportSource; 8] {
         [
             ImportSource::Linear,
             ImportSource::Jira,
             ImportSource::Notion,
             ImportSource::Slack,
             ImportSource::Hubspot,
+            ImportSource::Attio,
             ImportSource::Asana,
             ImportSource::Clickup,
         ]
@@ -110,6 +114,8 @@ impl ImportSource {
             | ImportSource::Notion
             | ImportSource::Slack
             | ImportSource::Hubspot => None,
+            // Off until proved against a real Attio workspace.
+            ImportSource::Attio => Some("enable-attio-import"),
             ImportSource::Asana => Some("enable-asana-import"),
             ImportSource::Clickup => Some("enable-clickup-import"),
         }
@@ -124,6 +130,7 @@ impl ImportSource {
             | ImportSource::Jira
             | ImportSource::Notion
             | ImportSource::Hubspot
+            | ImportSource::Attio
             | ImportSource::Asana
             | ImportSource::Clickup => true,
             ImportSource::Slack => false,
@@ -140,6 +147,7 @@ impl ImportSource {
             ImportSource::Notion => "notion",
             ImportSource::Slack => "slack",
             ImportSource::Hubspot => "hubspot",
+            ImportSource::Attio => "attio",
             ImportSource::Asana => "asana",
             ImportSource::Clickup => "clickup",
         })
@@ -154,6 +162,7 @@ impl ImportSource {
             ImportSource::Notion => ImportKind::Page,
             ImportSource::Slack => ImportKind::Channel,
             ImportSource::Hubspot => ImportKind::HubspotCompany,
+            ImportSource::Attio => ImportKind::AttioCompany,
             ImportSource::Asana => ImportKind::AsanaTask,
             ImportSource::Clickup => ImportKind::ClickupTask,
         }
@@ -171,7 +180,7 @@ impl ImportSource {
             ImportSource::Slack => "channel",
             // Companies are the bulk of a CRM import; each written row records
             // its own kind's entity type.
-            ImportSource::Hubspot => "crm_company",
+            ImportSource::Hubspot | ImportSource::Attio => "crm_company",
         }
     }
 
@@ -188,6 +197,7 @@ impl ImportSource {
             ImportSource::Linear
             | ImportSource::Jira
             | ImportSource::Hubspot
+            | ImportSource::Attio
             | ImportSource::Asana
             | ImportSource::Clickup => raw.to_string(),
             // Page ids survive renames; URLs don't. Accept either and store
@@ -259,6 +269,14 @@ pub enum ImportKind {
     HubspotContact,
     /// A HubSpot deal.
     HubspotDeal,
+    /// Attio's deal stages, as one pipeline.
+    AttioPipeline,
+    /// An Attio company.
+    AttioCompany,
+    /// An Attio person.
+    AttioPerson,
+    /// An Attio deal.
+    AttioDeal,
     /// An Asana task or subtask.
     AsanaTask,
     /// An Asana project, team or workspace.
@@ -291,6 +309,10 @@ impl ImportKind {
             | ImportKind::HubspotCompany
             | ImportKind::HubspotContact
             | ImportKind::HubspotDeal => ImportSource::Hubspot,
+            ImportKind::AttioPipeline
+            | ImportKind::AttioCompany
+            | ImportKind::AttioPerson
+            | ImportKind::AttioDeal => ImportSource::Attio,
             ImportKind::AsanaTask | ImportKind::AsanaProject => ImportSource::Asana,
             ImportKind::ClickupWorkspace
             | ImportKind::ClickupSpace
@@ -917,10 +939,10 @@ pub fn validate_metadata(
         ImportSource::Slack => {
             serde_json::to_value(serde_json::from_value::<SlackChannelMeta>(metadata)?.capped())
         }
-        // Only the reviewed workspace importer stages HubSpot rows; nothing
+        // Only the reviewed workspace importers stage CRM rows; nothing
         // stages them through the generic ledger tools.
-        ImportSource::Hubspot => Err(serde::de::Error::custom(
-            "HubSpot rows are staged only by the HubSpot importer",
+        ImportSource::Hubspot | ImportSource::Attio => Err(serde::de::Error::custom(
+            "CRM rows are staged only by their reviewed importer",
         )),
         // Only the reviewed workspace importer stages ClickUp rows.
         ImportSource::Clickup => Err(serde::de::Error::custom(
@@ -937,6 +959,7 @@ pub fn metadata_label(source: ImportSource, metadata: &serde_json::Value) -> Str
         | ImportSource::Jira
         | ImportSource::Notion
         | ImportSource::Hubspot
+        | ImportSource::Attio
         | ImportSource::Asana
         | ImportSource::Clickup => "title",
         ImportSource::Slack => "name",
@@ -1107,9 +1130,9 @@ pub struct NotionReportItem {
     pub reason: Option<String>,
 }
 
-/// Something a CRM import cannot carry into Macro CRM, counted on the review
-/// card and in the final report. The serialized names are stored on ledger
-/// rows: never rename one.
+/// Something a CRM import (HubSpot or Attio) cannot carry into Macro CRM,
+/// counted on the review card and in the final report. The serialized names
+/// are stored on ledger rows: never rename one.
 #[derive(
     Debug,
     Clone,
@@ -1155,6 +1178,10 @@ pub enum CrmLoss {
     /// A contact whose company was left out of the import; it is created
     /// without one.
     ContactWithoutCompany,
+    /// People linked to a deal; a Macro pipeline entry tracks its company only.
+    DealPeople,
+    /// A deal in a stage the source archived; it is imported without a stage.
+    ArchivedStage,
 }
 
 /// How many records lost one thing.
@@ -1169,7 +1196,7 @@ pub struct CrmLossCount {
     pub count: u32,
 }
 
-/// What a CRM plan holds, for the review card.
+/// What a CRM plan (HubSpot or Attio) holds, for the review card.
 #[derive(
     Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema, specta::Type, ToSchema,
 )]
@@ -1179,7 +1206,7 @@ pub struct CrmReport {
     pub pipelines: u32,
     /// Companies.
     pub companies: u32,
-    /// Contacts.
+    /// Contacts (Attio's people).
     pub contacts: u32,
     /// Deals, each becoming an entry in its pipeline.
     pub deals: u32,
@@ -1198,8 +1225,8 @@ pub struct CrmReport {
     pub linked: u32,
     /// What cannot be carried over, by kind.
     pub losses: Vec<CrmLossCount>,
-    /// Properties the source defined itself, as `object.name`; their values
-    /// stay in the source.
+    /// Properties (HubSpot) or attributes (Attio) the source workspace
+    /// defined itself, as `object.name`; their values stay in the source.
     pub custom_properties: Vec<String>,
 }
 
@@ -1312,4 +1339,7 @@ pub struct NotionImportReport {
     /// A HubSpot plan's counts, owners and losses.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub hubspot: Option<CrmReport>,
+    /// An Attio plan's counts, owners and losses.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub attio: Option<CrmReport>,
 }

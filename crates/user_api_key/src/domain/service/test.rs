@@ -145,6 +145,25 @@ impl UserApiKeysRepo for FakeUserApiKeysRepo {
         self.insert_key(user_id, id, name, hash).await
     }
 
+    async fn insert_key_unless_named(
+        &self,
+        user_id: &MacroUserIdStr<'_>,
+        id: UserApiKeyId,
+        name: &str,
+        hash: &[u8; 32],
+    ) -> Result<Option<UserApiKeyInfo>, Self::Err> {
+        let held = self
+            .keys
+            .lock()
+            .expect("keys lock poisoned")
+            .get(user_id.as_ref())
+            .is_some_and(|keys| keys.iter().any(|stored| stored.name == name));
+        if held {
+            return Ok(None);
+        }
+        self.insert_key(user_id, id, name, hash).await.map(Some)
+    }
+
     async fn delete_key(
         &self,
         user_id: &MacroUserIdStr<'_>,

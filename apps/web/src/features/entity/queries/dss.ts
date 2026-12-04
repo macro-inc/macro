@@ -33,6 +33,7 @@ import {
   invalidateSoupQueriesReferencing,
   removeSearchEntities,
 } from '@queries/soup/cache';
+import { refreshCatalogSoupLists } from '@queries/soup/graphql/catalog-refresh';
 import { soupEntityKey } from '@queries/soup/graphql/entity-input';
 import {
   createGraphqlSoupDeletion,
@@ -77,7 +78,9 @@ function invalidateDeletedDssItems(
   if (entities.some((e) => e.type === 'project')) {
     queryClient.invalidateQueries({ queryKey: databasesKeys.list.queryKey });
     queryClient.invalidateQueries({ queryKey: formsKeys.list.queryKey });
-  }
+    refreshCatalogSoupLists('folder-delete');
+  } else if (entities.some((e) => e.type === 'database' || e.type === 'form'))
+    refreshCatalogSoupLists('delete');
   const channelIds = entities.flatMap((e) =>
     e.type === 'channel' ? [e.id] : []
   );
@@ -594,8 +597,10 @@ async function moveDssEntities(
 }
 
 /**
- * Databases and forms reach Drive through their own lists, not Soup: refile
- * them there at once, answering how to put them back.
+ * Databases and forms have no Soup mutation keys: their moves skip the Soup
+ * queue and its optimistic refile. Refile them in their own lists at once,
+ * answering how to put them back; Drive's Soup lists read the move again
+ * once it settles.
  */
 function refileListedEntities(
   entities: readonly EntityData[],
@@ -646,6 +651,8 @@ function refileListedEntities(
 
 /** Re-read the database and form lists after their entities moved. */
 function invalidateListedEntities(entities: readonly EntityData[]) {
+  if (entities.some((e) => e.type === 'database' || e.type === 'form'))
+    refreshCatalogSoupLists('move');
   if (entities.some((e) => e.type === 'database'))
     fireAndForget(
       queryClient.invalidateQueries({ queryKey: databasesKeys.list.queryKey }),
@@ -779,10 +786,15 @@ export function createMoveToProjectDssEntityMutation() {
 }
 
 export function createBulkRemoveFromProjectDssEntityMutation() {
-  return useDssFolderMove(({ entities }: { entities: EntityData[] }) => ({
-    entities,
-    projectId: null,
-  }));
+  return useDssFolderMove(
+    ({
+      entities,
+      parentSpan,
+    }: {
+      entities: EntityData[];
+      parentSpan?: TraceContext;
+    }) => ({ entities, projectId: null, parentSpan })
+  );
 }
 
 export function createBulkMoveToProjectDssEntityMutation() {

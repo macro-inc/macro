@@ -1,13 +1,14 @@
 import { expect, test } from 'bun:test';
 import type { Woke } from '@macro-inc/muppet/core/agent';
 import { memoryStore, scheduler } from '@macro-inc/muppet/utilities/schedules';
+import type { TaskPriority } from '@macro-inc/sdk';
 import { invoke } from '../../../../test/invoke.ts';
-import type { TraceSpan } from '../../../agent/claude.ts';
+import type { TraceSpan } from '../../../agent/trace.ts';
 import { fixedClock, join, memoryDisk } from '../../../context/test/fakes.ts';
 import {
   changesSince,
   checkQuiet,
-  migrateLegacy,
+  pool,
   recover,
   rescue,
   resumeOn,
@@ -22,6 +23,9 @@ import { claim, type Digest, maxAttempts } from '../../jobs/digest.ts';
 import { quietPrefix } from '../../jobs/names.ts';
 import { jobStore } from '../../jobs/store.ts';
 import type { JobTasks, Synced } from '../../jobs/tasks.ts';
+import { requestKey } from '../../steer/context.ts';
+import { notes } from '../../steer/notes.ts';
+import { runningWakes } from '../../steer/running.ts';
 import { laterContext } from '../context.ts';
 import {
   finishTask,
@@ -71,6 +75,15 @@ const spans = () => {
   };
 };
 
+/** Runs what is due, and waits until every run it started, and every run those started, has ended. */
+const runAll = async (
+  context: Parameters<typeof runNext>[0]
+): Promise<void> => {
+  await runNext(context);
+  while (context.pool.running.size > 0 || context.pool.picking)
+    await new Promise((resolve) => setTimeout(resolve, 1));
+};
+
 /** A lock that is always free: these tests run in one process. */
 const freeLock = async () => ({ release: () => {} });
 
@@ -79,6 +92,10 @@ const area = (
   options: {
     readonly failPosts?: boolean;
     readonly wake?: (request: string) => Promise<Woke>;
+    /** The pool's size: 1 unless said. */
+    readonly pool?: number;
+    /** Why no job may start, if something holds them. */
+    readonly held?: string;
   } = {}
 ) => {
   const clock = fixedClock(start);
@@ -87,7 +104,7 @@ const area = (
   const jobs = jobStore({
     disk,
     join,
-    directory: 'state/jobs',
+    directory: '.jobs',
     locks: 'run/jobs',
     lock: freeLock,
   });
@@ -111,9 +128,15 @@ const area = (
   };
   const traced = spans();
   let ids = 0;
+  let noteIds = 0;
   /** What was done to Macro tasks, in order. */
   const taskCalls: string[] = [];
   let taskIds = 0;
+  /** Each task's priority as Macro has it: set by the job, or by its owner in a test. */
+  const taskPriorities = new Map<string, TaskPriority>();
+  /** The teammate's timer starts and stops, and the task it runs on now. */
+  const timerCalls: string[] = [];
+  const timer: { on?: string } = {};
   const tasks: JobTasks = {
     create: async (name) => {
       taskCalls.push(`create ${name}`);
@@ -121,8 +144,25 @@ const area = (
     },
     setStatus: async (taskId, status) =>
       void taskCalls.push(`${taskId} ${status}`),
+    setPriority: async (taskId, priority) => {
+      taskCalls.push(`${taskId} priority ${priority}`);
+      taskPriorities.set(taskId, priority);
+    },
+    priority: async (taskId) => taskPriorities.get(taskId),
     comment: async (taskId, text) =>
       void taskCalls.push(`${taskId} comment ${text}`),
+    // One timer, as Macro keeps one per person: starting stops the last.
+    startTimer: async (taskId) => {
+      timerCalls.push(`start ${taskId}`);
+      timer.on = taskId;
+    },
+    stopTimer: async (taskId) => {
+      if (timer.on === undefined) return 'none';
+      if (taskId !== undefined && timer.on !== taskId) return 'other';
+      timerCalls.push(`stop ${timer.on}`);
+      timer.on = undefined;
+      return 'stopped';
+    },
   };
   const work = later({
     jobs,
@@ -148,11 +188,16 @@ const area = (
     asked,
     boot: { bootId: 'boot-2' },
     agentBoot: async () => 'boot-2',
-    slot: { busy: false },
+    pool: pool(options.pool ?? 1),
+    holds: async () => options.held,
     seen: new Map<string, string>(),
+    status: { signal: () => undefined, jobEnded: () => undefined },
     tasks,
     taskCalls,
+    taskPriorities,
+    timerCalls,
     synced: new Map<string, Synced>(),
+    timing: new Map<string, string>(),
     join,
     state: { run: (owner: string) => `run/${owner}` },
     log: {
@@ -169,6 +214,23 @@ const area = (
         : options.wake(text);
     },
     trace: traced.trace,
+    steer: {
+      running: runningWakes({
+        disk,
+        join,
+        directory: 'run/steer/running',
+        requestKey,
+      }),
+      notes: notes({
+        disk,
+        join,
+        directory: 'run/steer/notes',
+        orphaned: 'run/steer/orphaned',
+        clock,
+        id: () => `n${++noteIds}`,
+      }),
+    },
+    restores: { count: 0 },
   };
 };
 
@@ -383,7 +445,7 @@ test('one job runs at a time, oldest first, and each run joins its hand-over tra
   await context.work.start({ task: 'first', label: 'a' });
   context.clock.advance(1_000);
   await context.work.start({ task: 'second', label: 'b' });
-  const running = runNext(context);
+  const running = runAll(context);
   // A second kick while the first job runs does nothing.
   await runNext(context);
   for (let round = 0; round < 50 && order.length === 0; round += 1)
@@ -403,6 +465,41 @@ test('one job runs at a time, oldest first, and each run joins its hand-over tra
   expect(runs[1]?.attributes['agent.job.queue_depth']).toBe(1);
 });
 
+test("a job's wake is known by its request while it runs, so a message for the job reaches it; one it finished without reading is answered", async () => {
+  const seen: unknown[] = [];
+  const context = area({
+    wake: async (text) => {
+      seen.push((await context.steer.running.expected(text))?.taskId);
+      // A message in the first job's thread arrives while it runs, and is never read.
+      if (seen.length === 1)
+        await context.steer.notes.add('j1', {
+          kind: 'message',
+          text: 'Ada: "use the work email"',
+        });
+      return { kind: 'done', reply: 'ok' };
+    },
+  });
+  await context.work.start({
+    task: 'sign up for Slack',
+    label: 'sign up',
+    channelId: 'c1',
+    root: 'm1',
+    ack: 'On it.',
+  });
+  await runAll(context);
+  // Each run found its own job: the first, then the one answering for it.
+  expect(seen).toEqual(['j1', 'j2']);
+  // Its wake is over: nothing is filed under its request any more.
+  expect(context.woken).toHaveLength(2);
+  expect(await context.steer.running.expected(context.woken[0] ?? '')).toBe(
+    undefined
+  );
+  // The unread message became a job of its own, answering in the thread.
+  const answer = await digestOf(context, 'j2');
+  expect(answer.label).toBe('answer messages for "sign up"');
+  expect(answer.asker).toEqual({ channelId: 'c1', root: 'm1' });
+});
+
 test('a run that ends without its final word has one said for it', async () => {
   const context = area();
   await context.work.start({
@@ -411,7 +508,7 @@ test('a run that ends without its final word has one said for it', async () => {
     channelId: 'dm1',
     ack: 'On it.',
   });
-  await runNext(context);
+  await runAll(context);
   const digest = await digestOf(context, 'j1');
   expect(digest.status).toBe('failed');
   expect(digest.run?.outcome).toBe('failed');
@@ -444,7 +541,7 @@ test('a run that ends on an open blocker waits for an answer, says nothing over 
     ack: 'On it.',
   });
   await context.work.start({ task: 'second', label: 'b' });
-  await runNext(context);
+  await runAll(context);
   const blocked = await digestOf(context, 'j1');
   expect(blocked.status).toBe('blocked');
   expect(blocked.run?.fallback).toBeUndefined();
@@ -482,7 +579,7 @@ test("a person's reply in the blocker's thread resumes the job, which picks up w
     channelId: 'dm1',
     ack: 'On it.',
   });
-  await runNext(context);
+  await runAll(context);
   const blockerId = (await digestOf(context, 'j1')).blocker?.messageId;
   expect(blockerId).toBe('p2');
   const resumedJob = await resumeOn(context, {
@@ -499,7 +596,7 @@ test("a person's reply in the blocker's thread resumes the job, which picks up w
     },
   });
   expect(resumedJob?.status).toBe('queued');
-  await runNext(context);
+  await runAll(context);
   expect(context.woken[1]).toContain(
     'Your blocker was answered: read message m9 in channel dm1'
   );
@@ -510,6 +607,53 @@ test("a person's reply in the blocker's thread resumes the job, which picks up w
     context.spans.recorded.find(({ name }) => name === 'agent.job.resume')
       ?.attributes['agent.job.resume.match']
   ).toBe('thread');
+});
+
+test('a message about something else resumes a blocked job, whose blocker said again word for word is not posted twice', async () => {
+  const context = area({
+    wake: async () => {
+      await reportProgress(context, {
+        taskId: 'j1',
+        kind: 'blocker',
+        text: 'Google wants a phone number to finish my account.',
+      });
+      return { kind: 'done', reply: 'ok' };
+    },
+  });
+  await context.work.start({
+    task: 't',
+    label: 'google',
+    channelId: 'dm1',
+    ack: 'On it.',
+  });
+  await runAll(context);
+  // A new ask at the top of the DM: the only job blocked there resumes.
+  context.clock.advance(60_000);
+  const resumedJob = await resumeOn(context, {
+    channelId: 'dm1',
+    entry: {
+      id: 'm9',
+      root: null,
+      thread: null,
+      dm: true,
+      from: 'Ada',
+      sender_id: 'u1',
+      at: '2026-01-05T11:00:00Z',
+      text: 'Sign up for Notion.',
+    },
+  });
+  expect(resumedJob?.status).toBe('queued');
+  context.clock.advance(1_000);
+  await runAll(context);
+  expect(context.woken[1]).toContain('report it again word for word');
+  expect(context.posted.map(({ text }) => text)).toEqual([
+    'On it.',
+    'Google wants a phone number to finish my account.',
+  ]);
+  const waiting = await digestOf(context, 'j1');
+  expect(waiting.status).toBe('blocked');
+  expect(waiting.blocker?.messageId).toBe('p2');
+  expect(waiting.run?.fallback).toBeUndefined();
 });
 
 test('with two jobs blocked in one conversation, the reply run resumes the one it names', async () => {
@@ -536,7 +680,7 @@ test('with two jobs blocked in one conversation, the reply run resumes the one i
     channelId: 'dm1',
     ack: 'On it.',
   });
-  await runNext(context);
+  await runAll(context);
   const message = {
     channelId: 'dm1',
     entry: {
@@ -584,7 +728,7 @@ test('a final word that did not get through is tried again as it was written', a
     channelId: 'dm1',
     ack: 'On it.',
   });
-  await runNext(flakyContext);
+  await runAll(flakyContext);
   const digest = await digestOf(context, 'j1');
   expect(digest.reports.at(-1)?.delivery).toEqual({ status: 'failed' });
   expect(digest.run?.fallback).toEqual({ status: 'posted', messageId: 'p1' });
@@ -627,7 +771,7 @@ test('after a restart, a cut-off run goes back to its place in line, and one tha
   expect(b.status).toBe('failed');
   expect(b.run?.fallback).toEqual({ status: 'posted', messageId: 'p3' });
   expect(context.posted.at(-1)?.text).toContain('I was restarted');
-  await runNext(context);
+  await runAll(context);
   expect(context.woken[0]).toContain('The last run was cut off by a restart.');
 });
 
@@ -647,7 +791,7 @@ test('a quiet run is told once it has shown nothing for ten minutes, then checke
     channelId: 'dm1',
     ack: 'On it.',
   });
-  await runNext(context);
+  await runAll(context);
   expect(checks).toEqual([`${quietPrefix}j1`]);
   expect(context.posted[1]?.text).toContain(`Still on "long"`);
   // Over: the check goes.
@@ -673,7 +817,16 @@ test('the acknowledgement leaves a receipt under the wake that handed the job ov
       join,
       trace: (_name, run) =>
         run({ set: () => undefined, traceparent: () => undefined }),
-      state: { run: (owner: string) => `run/${owner}`, jobs: 'state/jobs' },
+      state: {
+        run: (owner: string) => `run/${owner}`,
+        jobs: 'state/jobs',
+        jobFiles: '.jobs',
+      },
+      config: {
+        jobPool: 3,
+        budget: { perRunUsd: 5, perDayUsd: 50 },
+        timeZone: 'UTC',
+      },
       macro: async () => {
         throw new Error('no Macro in this test');
       },
@@ -701,56 +854,14 @@ test('what a wake is shown says where each job stands, in line', async () => {
     ack: 'On it.',
   });
   await context.work.start({ task: 't', label: 'b' });
-  await context.disk.write('state/jobs/broken.json', '{');
+  await context.disk.write('.jobs/broken.md', '---\nid: [\n---\n');
   expect(await context.work.inFlight()).toBe(
     [
       '- j1 "a" (for channel dm1): queued, 1st in line; no update yet',
       '- j2 "b" (nobody waiting): queued, 2nd in line; no update yet',
-      '- unreadable job files, not run: broken',
+      "- job file .jobs/broken.md can't be read, so it isn't run: the header isn't YAML: YAML Parse error: Unexpected token. Fix the file so it is a job again.",
     ].join('\n')
   );
-});
-
-test('jobs from before digests move into digests once, in their place, and their schedules go', async () => {
-  const context = area();
-  await context.schedules.set('later-old1', {
-    at: start,
-    why: 'old one',
-    data: { wake: 'do the old thing', traceparent: context.spans.traceparent },
-  });
-  await context.schedules.set('quiet-later-old1', { at: start });
-  await context.schedules.set('later-done', {
-    at: start,
-    data: { wake: 'finished already' },
-  });
-  await context.schedules.set('standup', { every: '1d' });
-  await context.disk.write(
-    'run/later/tasks/later-old1/task.json',
-    JSON.stringify({
-      id: 'later-old1',
-      label: 'old one',
-      channelId: 'dm1',
-      queuedAt: '2026-01-05T09:00:00Z',
-    })
-  );
-  await context.disk.write(
-    'run/later/tasks/later-done/run.json',
-    JSON.stringify({ status: 'finished' })
-  );
-  expect(await migrateLegacy(context)).toBe(1);
-  const moved = await digestOf(context, 'later-old1');
-  expect(moved.status).toBe('queued');
-  expect(moved.request).toBe('do the old thing');
-  expect(moved.asker).toEqual({ channelId: 'dm1' });
-  expect(moved.queuedAt).toBe('2026-01-05T09:00:00Z');
-  expect((await context.schedules.list()).map(({ name }) => name)).toEqual([
-    'standup',
-  ]);
-  expect(
-    await context.disk.exists('run/later/tasks/later-old1/task.json')
-  ).toBe(false);
-  // Once: nothing is left to move.
-  expect(await migrateLegacy(context)).toBe(0);
 });
 
 test('what changed among the digests becomes commits to ask for', async () => {
@@ -832,7 +943,7 @@ test('a run whose start or end throws still frees the slot for the next job', as
     ack: 'On it.',
   });
   await context.work.start({ task: 'second', label: 'b' });
-  await runNext(broken);
+  await runAll(broken);
   expect((await digestOf(context, 'j1')).status).toBe('failed');
   expect((await digestOf(context, 'j2')).status).toBe('failed');
   expect(context.logged).toContainEqual({
@@ -850,7 +961,7 @@ test('a run of this boot left running (its end went wrong) is settled before the
       ? undefined
       : claim(digest, 'boot-2', context.clock.now())
   );
-  await runNext(context);
+  await runAll(context);
   expect((await digestOf(context, 'j1')).status).toBe('failed');
   expect(context.woken).toHaveLength(1);
   expect(context.woken[0]).toContain('next');
@@ -873,7 +984,7 @@ test('after a restart, a run that had given its final word is done, not run agai
   await recover(context, { bootId: 'boot-2' });
   const digest = await digestOf(context, 'j1');
   expect(digest.status).toBe('done');
-  await runNext(context);
+  await runAll(context);
   expect(context.woken).toEqual([]);
   // Only the ack and the final word: nothing said over it.
   expect(context.posted.map(({ text }) => text)).toEqual(['On it.', 'Done.']);
@@ -927,16 +1038,41 @@ test("a job someone asked for is a Macro task of the teammate's own, which follo
   expect((await digestOf(context, 'j1')).macroTaskId).toBe('t1');
   expect((await digestOf(context, 'j2')).macroTaskId).toBeUndefined();
   await syncTasks(context, (await context.jobs.list()).digests);
-  await runNext(context);
+  await runAll(context);
   await syncTasks(context, (await context.jobs.list()).digests);
   // Brought level once per change: nothing more to do.
   await syncTasks(context, (await context.jobs.list()).digests);
   expect(context.taskCalls).toEqual([
     'create sign up',
     't1 in_progress',
+    't1 priority medium',
     't1 completed',
     't1 comment Signed up.',
   ]);
+});
+
+test('a queued job takes the priority its owner gave its task in Macro, and gives its own to the task', async () => {
+  const context = area();
+  await context.work.start({
+    task: 't',
+    label: 'a',
+    channelId: 'dm1',
+    ack: 'On it.',
+    priority: 'high',
+  });
+  await syncTasks(context, (await context.jobs.list()).digests);
+  expect(context.taskCalls).toContain('t1 priority high');
+  // The owner makes it urgent in Macro: the next sync adopts it.
+  context.taskPriorities.set('t1', 'urgent');
+  await syncTasks(context, (await context.jobs.list()).digests);
+  expect((await digestOf(context, 'j1')).priority).toBe('urgent');
+  // And Medium in Macro is a normal job.
+  context.taskPriorities.set('t1', 'medium');
+  await syncTasks(context, (await context.jobs.list()).digests);
+  expect((await digestOf(context, 'j1')).priority).toBe('normal');
+  expect(context.taskCalls.filter((call) => call.includes('priority'))).toEqual(
+    ['t1 priority high']
+  );
 });
 
 test('a task write that fails is tried again next time; at boot, ended jobs are left alone', async () => {
@@ -973,21 +1109,35 @@ test('a task write that fails is tried again next time; at boot, ended jobs are 
   });
   failing = false;
   await syncTasks(flaky, (await context.jobs.list()).digests);
-  expect(context.taskCalls).toEqual(['create a', 't1 in_progress']);
+  expect(context.taskCalls).toEqual([
+    'create a',
+    't1 in_progress',
+    't1 priority medium',
+  ]);
   const synced = new Map<string, Synced>();
   const done = { ...(await digestOf(context, 'j1')), status: 'done' as const };
   seedSynced(synced, [done]);
-  expect(synced.get('j1')).toEqual({ status: 'completed', commented: true });
+  expect(synced.get('j1')).toEqual({
+    status: 'completed',
+    priority: 'medium',
+    commented: true,
+  });
 });
 
 test('a job file whose digest names another job is unreadable, never run', async () => {
   const context = area();
   await context.work.start({ task: 't', label: 'a' });
-  const text = context.disk.files.get('state/jobs/j1.json') ?? '';
-  await context.disk.write('state/jobs/j9.json', text);
+  const text = context.disk.files.get('.jobs/j1.md') ?? '';
+  await context.disk.write('.jobs/j9.md', text);
   const { digests, invalid } = await context.jobs.list();
   expect(digests.map(({ id }) => id)).toEqual(['j1']);
-  expect(invalid).toEqual(['j9']);
+  expect(invalid).toEqual([
+    { id: 'j9', error: 'its header names job j1, not j9' },
+  ]);
+  // Never overwritten: a change to it says why it can't.
+  expect(context.jobs.change('j9', (digest) => digest)).rejects.toThrow(
+    "its file can't be read"
+  );
 });
 
 test('after a restart, a run that had given a final "failed" is failed, not run again', async () => {
@@ -1010,7 +1160,7 @@ test('after a restart, a run that had given a final "failed" is failed, not run 
   });
   await recover(context, { bootId: 'boot-2' });
   expect((await digestOf(context, 'j1')).status).toBe('failed');
-  await runNext(context);
+  await runAll(context);
   expect(context.woken).toEqual([]);
 });
 
@@ -1066,20 +1216,6 @@ test('an answer to an older blocker never resumes a job now waiting on a newer o
   expect((await digestOf(context, 'j1')).answers).toEqual([]);
 });
 
-test('an old job whose place in line cannot be read still moves, queued now', async () => {
-  const context = area();
-  await context.schedules.set('later-old2', {
-    at: start,
-    data: { wake: 'do it' },
-  });
-  await context.disk.write(
-    'run/later/tasks/later-old2/task.json',
-    JSON.stringify({ id: 'later-old2', label: 'old', queuedAt: 'unknown' })
-  );
-  expect(await migrateLegacy(context)).toBe(1);
-  expect((await digestOf(context, 'later-old2')).queuedAt).toBe(start);
-});
-
 test('a boot whose start-up work failed tries again until it has all worked', async () => {
   const context = area();
   await context.work.start({ task: 't', label: 'a' });
@@ -1107,4 +1243,185 @@ test('a boot whose start-up work failed tries again until it has all worked', as
   await startUp(flaky);
   expect(flaky.startup.pending).toBeUndefined();
   expect((await digestOf(context, 'j1')).run?.outcome).toBe('lost');
+});
+
+test('three at once: urgent first, one computer job at a time, the rest alongside', async () => {
+  const gates = new Map<string, () => void>();
+  const started: string[] = [];
+  const context = area({
+    pool: 3,
+    wake: async (text) => {
+      const task = /task-(\w+)/.exec(text)?.[1] ?? '?';
+      started.push(task);
+      await new Promise<void>((resolve) => gates.set(task, resolve));
+      return { kind: 'done', reply: 'ok' };
+    },
+  });
+  const hand = async (
+    task: string,
+    extra: { priority?: 'urgent'; computer?: boolean } = {}
+  ) => {
+    await context.work.start({ task: `task-${task}`, label: task, ...extra });
+    context.clock.advance(1_000);
+  };
+  await hand('a');
+  await hand('b');
+  await hand('c1', { computer: true });
+  await hand('c2', { computer: true });
+  await hand('d');
+  await hand('u', { priority: 'urgent' });
+  const until = async (count: number) => {
+    for (let round = 0; round < 200 && started.length < count; round += 1)
+      await new Promise((resolve) => setTimeout(resolve, 1));
+  };
+  const waiting = async (label: string) =>
+    (await context.jobs.list()).digests.find((digest) => digest.label === label)
+      ?.waiting;
+
+  await runNext(context);
+  await until(3);
+  // The urgent job jumps the line; the pool is full.
+  expect(started).toEqual(['u', 'a', 'b']);
+  expect(await waiting('c1')).toBe('pool_full');
+
+  gates.get('a')?.();
+  await until(4);
+  expect(started.at(-1)).toBe('c1');
+  gates.get('b')?.();
+  await until(5);
+  // c2 waits for the computer; d runs alongside c1.
+  expect(started.at(-1)).toBe('d');
+  expect(await waiting('c2')).toBe('computer_busy');
+  expect(await context.work.inFlight()).toContain('waiting for the computer');
+
+  gates.get('c1')?.();
+  await until(6);
+  expect(started.at(-1)).toBe('c2');
+  for (const task of ['u', 'd', 'c2']) gates.get(task)?.();
+  while (context.pool.running.size > 0 || context.pool.picking)
+    await new Promise((resolve) => setTimeout(resolve, 1));
+  expect(
+    (await context.jobs.list()).digests.every(
+      ({ status }) => status === 'failed'
+    )
+  ).toBe(true);
+});
+
+test('the spending cap starts no new job, and says so on it', async () => {
+  const context = area({ pool: 3, held: 'daily cap' });
+  await context.work.start({ task: 't', label: 'a' });
+  await runAll(context);
+  expect(context.woken).toEqual([]);
+  const [digest] = (await context.jobs.list()).digests;
+  expect(digest?.waiting).toBe('held');
+  expect(await context.work.inFlight()).toContain('held: no new task starts');
+});
+
+/** A wake `budgeted` ended out of AI credits (`creditsRefused`). */
+const outOfCredits: Woke = {
+  kind: 'failed',
+  error:
+    'out of AI credits: provider_error: 403 {"error":{"message":"out_of_ai_credits: Add credits."}}',
+};
+
+test('a run that ends out of AI credits pauses its job in place, says nothing, and frees the slot', async () => {
+  const order: string[] = [];
+  const context = area({
+    wake: async (text) => {
+      const which = text.includes('first') ? 'first' : 'second';
+      order.push(which);
+      return which === 'first' ? outOfCredits : { kind: 'done', reply: 'ok' };
+    },
+  });
+  await context.work.start({
+    task: 'first',
+    label: 'a',
+    channelId: 'dm1',
+    ack: 'On it.',
+  });
+  context.clock.advance(1_000);
+  await context.work.start({ task: 'second', label: 'b' });
+  await runAll(context);
+  const first = await digestOf(context, 'j1');
+  expect(first.status).toBe('paused');
+  expect(first.attempts).toBe(0);
+  expect(first.run?.outcome).toBe('paused');
+  expect(first.run?.fallback).toBeUndefined();
+  expect(first.pausedAt).toBeDefined();
+  expect(first.queuedAt).toBe(start);
+  // Nothing said for it: the owner and whoever asked are told elsewhere.
+  expect(context.posted.map(({ text }) => text)).toEqual(['On it.']);
+  // The next job ran; the paused one isn't picked again.
+  expect(order).toEqual(['first', 'second']);
+  expect(context.pool.running.size).toBe(0);
+});
+
+test('credits back while a run is being refused: the job goes straight back in line, not paused', async () => {
+  let runs = 0;
+  const context = area({
+    wake: async () => {
+      runs += 1;
+      if (runs > 1) return { kind: 'done', reply: 'ok' };
+      // `usage.restored` is handled between the refusal and the hold.
+      context.restores.count += 1;
+      return outOfCredits;
+    },
+  });
+  await context.work.start({ task: 't', label: 'tidy up', channelId: 'dm1' });
+  await runAll(context);
+  // Requeued, so the runner picked it again and it ran.
+  expect(runs).toBe(2);
+  expect((await digestOf(context, 'j1')).status).not.toBe('paused');
+});
+
+test('the daily cap’s refusal still ends the run as before', async () => {
+  const context = area({
+    wake: async () => ({
+      kind: 'failed',
+      error:
+        "budget (already told): I've spent $50.00 today, which reaches my daily cap.",
+    }),
+  });
+  await context.work.start({ task: 't', label: 'tidy up', channelId: 'dm1' });
+  await runAll(context);
+  expect((await digestOf(context, 'j1')).status).toBe('failed');
+});
+
+test("a run is timed on its job's Macro task, as a person's timer, from start to end however it ends", async () => {
+  const context = area({
+    wake: async (text) =>
+      text.includes('credits') ? outOfCredits : { kind: 'done', reply: 'ok' },
+  });
+  await context.work.start({
+    task: 'Sign up.',
+    label: 'sign up',
+    channelId: 'dm1',
+    ack: 'On it.',
+  });
+  // Nobody asked: no task, so no timer.
+  await context.work.start({ task: 'tidy', label: 'tidy' });
+  await context.work.start({
+    task: 'out of credits',
+    label: 'pay',
+    channelId: 'dm1',
+    ack: 'On it.',
+  });
+  await runAll(context);
+  expect(context.timerCalls).toEqual([
+    'start t1',
+    'stop t1',
+    // Paused for credits: its time so far is logged too.
+    'start t2',
+    'stop t2',
+  ]);
+  expect(context.timing.size).toBe(0);
+});
+
+test('a timer a cut-off run left running is stopped when the agent boots', async () => {
+  const context = area({});
+  await context.tasks.startTimer('t9');
+  const booting = { ...context, startup: { pending: { bootId: 'boot-2' } } };
+  await startUp(booting);
+  expect(context.timerCalls).toEqual(['start t9', 'stop t9']);
+  expect(context.logged).toContainEqual({ timer_dangling: 'stopped' });
 });

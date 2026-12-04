@@ -72,12 +72,12 @@ describe('passLaneRows', () => {
 
     expect(rows.map((row) => row.id)).toEqual([
       'channels',
-      'tasks',
       'task-projects',
-      'email-recent',
       'email-shared',
-      'documents-recent',
+      'email-recent',
       'calendar-near-*',
+      'documents-recent',
+      'tasks',
       'tasks-ids',
       'task-projects-ids',
       'channels-ids',

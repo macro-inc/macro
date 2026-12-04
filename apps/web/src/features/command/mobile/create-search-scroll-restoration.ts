@@ -60,6 +60,9 @@ export function createSearchScrollRestoration<T>(options: {
     if (!pending()) return;
     lastPage = undefined;
     setPending(undefined);
+    // Pages stay put until the person scrolls, so loading doesn't move the
+    // restored rows; a list restored empty has no rows to move and reads on.
+    if (untrack(options.items).length === 0) setPaginationAllowed(true);
     if (outcome === 'fetch_failed' || outcome === 'source_failed')
       span?.error('Search restoration source failed');
     span?.setAttr('restore.outcome', outcome);
