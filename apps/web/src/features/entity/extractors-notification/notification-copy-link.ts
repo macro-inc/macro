@@ -45,6 +45,16 @@ export async function copyNotificationLink(
   return url ? copyText(url) : false;
 }
 
+/** Whether a notification points somewhere `copyNotificationLink` can copy. */
+export function hasNotificationLink(notification: UnifiedNotification) {
+  const { tag } = notification.notification_metadata;
+  return (
+    tag === 'calendar_event_reminder' ||
+    tag === 'calendar_event_join_request' ||
+    notificationUrl(notification) !== undefined
+  );
+}
+
 function notificationUrl(
   notification: UnifiedNotification
 ): string | undefined {
