@@ -323,7 +323,7 @@ def yaml_list(items: list[str]) -> str:
     return "".join(f"\n  - {json.dumps(item)}" for item in items)
 
 
-def render(node: dict, exceptions: scan.Exceptions, stats: Stats) -> tuple[str, str]:
+def render(node: dict, exceptions: scan.Exceptions, stats: Stats, with_body: bool = True) -> tuple[str, str]:
     title = node["title"].strip()
     scope, summary = parse_title(title)
     merged = node["mergedAt"][:10]
@@ -332,7 +332,8 @@ def render(node: dict, exceptions: scan.Exceptions, stats: Stats) -> tuple[str, 
     safe_title, _ = scrub(title, exceptions)
     if unsafe(safe_title, exceptions):
         safe_title = f"fix: pull request {node['number']}"
-    sections = map_sections(node.get("body") or "", node["url"], exceptions, stats, node["number"])
+    body = (node.get("body") or "") if with_body else ""
+    sections = map_sections(body, node["url"], exceptions, stats, node["number"])
     tests = [p for p in paths if is_test_path(p)]
     prevention = sections.get("prevention")
     if not prevention and tests:
@@ -431,6 +432,10 @@ def main(argv: list[str] | None = None) -> int:
     details = fetch_details(todo, args.cache)
     for number in todo:
         relative, text = render(details[number], exceptions, stats)
+        if unsafe(text, exceptions):
+            # Last resort: keep the frontmatter, drop the whole body.
+            relative, text = render(details[number], exceptions, stats, with_body=False)
+            stats.dropped_bodies += 1
         stats.written += 1
         if args.dry_run:
             continue
