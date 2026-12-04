@@ -1198,10 +1198,10 @@ type CreateCallbacks = MutationCallbacks<
 
 /**
  * Creates an event on the selected calendar, defaulting to the requester's
- * primary calendar when no `calendarId` is given. With calendar reads on the
- * cache, the event shows at once under a client id the server echo replaces;
- * over REST the entity id is only known once the provider echo lands, so the
- * viewport refetches on settle.
+ * primary calendar when no `calendarId` is given. The event shows at once
+ * under a client id: on the cache, the server echo replaces it; over REST,
+ * where it shows only when the caller gives its `calendar`, the viewport
+ * refetches the provider's copy on settle.
  */
 export function useCreateCalendarEventMutation(callbacks?: CreateCallbacks) {
   return useMutation(() => ({
