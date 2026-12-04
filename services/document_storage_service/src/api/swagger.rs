@@ -149,7 +149,7 @@ use time_tracking_inbound::axum_router::planned::{
     LogPlannedSessionRequest, PlanTimeRequest, UpdatePlannedSessionRequest,
 };
 use time_tracking_inbound::report_router::TimeScopeName;
-use utoipa::OpenApi;
+use utoipa::{Modify, OpenApi};
 use {
     account_manager_core::models::AccountManagerDecision,
     account_manager_core::models::AccountManagerGrant,
@@ -307,12 +307,59 @@ use {
 
 use email_policy::EmailPolicySchemas;
 
+/// Keeps each operation's tag as the published clients know it. utoipa tags a
+/// path with its handler's module path, and moving handlers into layer crates
+/// renamed those paths (`call_inbound::...` was `call::inbound::...`); the SDK and
+/// the generated clients group operations by tag, so the tag text is contract.
+struct StableTags;
+
+/// Layer-crate module prefixes and the module prefixes they had before the
+/// split.
+const STABLE_TAG_PREFIXES: &[(&str, &str)] = &[
+    ("call_inbound::", "call::inbound::"),
+    ("crm_inbound::", "crm::inbound::"),
+    ("folder_inbound::", "projects_hex::inbound::"),
+    ("github_inbound::", "github::inbound::"),
+    ("messages_inbound::", "messages::inbound::"),
+    ("soup_inbound::", "soup::inbound::"),
+    ("whatsapp_linked_inbound::", "whatsapp_linked::inbound::"),
+];
+
+impl Modify for StableTags {
+    fn modify(&self, openapi: &mut utoipa::openapi::OpenApi) {
+        for item in openapi.paths.paths.values_mut() {
+            for operation in [
+                &mut item.get,
+                &mut item.put,
+                &mut item.post,
+                &mut item.delete,
+                &mut item.options,
+                &mut item.head,
+                &mut item.patch,
+                &mut item.trace,
+            ]
+            .into_iter()
+            .flatten()
+            {
+                for tag in operation.tags.iter_mut().flatten() {
+                    if let Some((layer, before)) = STABLE_TAG_PREFIXES
+                        .iter()
+                        .find(|(layer, _)| tag.starts_with(layer))
+                    {
+                        *tag = format!("{before}{}", &tag[layer.len()..]);
+                    }
+                }
+            }
+        }
+    }
+}
+
 #[derive(OpenApi)]
 #[openapi(
     info(
         terms_of_service = "https://macro.com/terms",
     ),
-    modifiers(&FormsApiAddon, &EmailPolicySchemas),
+    modifiers(&FormsApiAddon, &EmailPolicySchemas, &StableTags),
     paths(
         passwords_inbound::router::teams,
         passwords_inbound::router::list,

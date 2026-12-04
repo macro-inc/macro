@@ -129,9 +129,49 @@ impl Modify for SecurityAddon {
     }
 }
 
+/// Keeps each operation's tag as the published clients know it. utoipa tags a
+/// path with its handler's module path, and moving handlers into layer crates
+/// renamed those paths (`universal_input_inbound::...` was `universal_input::inbound::...`); the SDK and
+/// the generated clients group operations by tag, so the tag text is contract.
+struct StableTags;
+
+/// Layer-crate module prefixes and the module prefixes they had before the
+/// split.
+const STABLE_TAG_PREFIXES: &[(&str, &str)] =
+    &[("universal_input_inbound::", "universal_input::inbound::")];
+
+impl Modify for StableTags {
+    fn modify(&self, openapi: &mut utoipa::openapi::OpenApi) {
+        for item in openapi.paths.paths.values_mut() {
+            for operation in [
+                &mut item.get,
+                &mut item.put,
+                &mut item.post,
+                &mut item.delete,
+                &mut item.options,
+                &mut item.head,
+                &mut item.patch,
+                &mut item.trace,
+            ]
+            .into_iter()
+            .flatten()
+            {
+                for tag in operation.tags.iter_mut().flatten() {
+                    if let Some((layer, before)) = STABLE_TAG_PREFIXES
+                        .iter()
+                        .find(|(layer, _)| tag.starts_with(layer))
+                    {
+                        *tag = format!("{before}{}", &tag[layer.len()..]);
+                    }
+                }
+            }
+        }
+    }
+}
+
 #[derive(OpenApi)]
 #[openapi(
-    modifiers(&SecurityAddon),
+    modifiers(&SecurityAddon, &StableTags),
     info(terms_of_service = "https://macro.com/terms"),
     paths(
         crate::voice_gateway::catalog,

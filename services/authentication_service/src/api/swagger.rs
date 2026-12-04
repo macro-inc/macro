@@ -6,7 +6,7 @@ use teams_inbound::axum_router::get_user_invites::TeamInvitesResponse as UserTea
 use teams_inbound::axum_router::toggle_auto_join_domain::ToggleAutoJoinDomainResponse;
 use teams_inbound::axum_router::toggle_non_admin_invites::ToggleNonAdminInvitesResponse;
 use user_quota::UserQuota;
-use utoipa::OpenApi;
+use utoipa::{Modify, OpenApi};
 use {
     github_core::models::EnrichGithubPullRequestsProxyRequest,
     github_core::models::EnrichGithubPullRequestsResponse,
@@ -103,8 +103,51 @@ use shared_types::user::{
     UserLanguage, UserName, UserNames, UserProfilePicture,
 };
 
+/// Keeps each operation's tag as the published clients know it. utoipa tags a
+/// path with its handler's module path, and moving handlers into layer crates
+/// renamed those paths (`hosted_runtimes_inbound::...` was `hosted_runtimes::inbound::...`); the SDK and
+/// the generated clients group operations by tag, so the tag text is contract.
+struct StableTags;
+
+/// Layer-crate module prefixes and the module prefixes they had before the
+/// split.
+const STABLE_TAG_PREFIXES: &[(&str, &str)] = &[
+    ("hosted_runtimes_inbound::", "hosted_runtimes::inbound::"),
+    ("teams_inbound::", "teams::inbound::"),
+];
+
+impl Modify for StableTags {
+    fn modify(&self, openapi: &mut utoipa::openapi::OpenApi) {
+        for item in openapi.paths.paths.values_mut() {
+            for operation in [
+                &mut item.get,
+                &mut item.put,
+                &mut item.post,
+                &mut item.delete,
+                &mut item.options,
+                &mut item.head,
+                &mut item.patch,
+                &mut item.trace,
+            ]
+            .into_iter()
+            .flatten()
+            {
+                for tag in operation.tags.iter_mut().flatten() {
+                    if let Some((layer, before)) = STABLE_TAG_PREFIXES
+                        .iter()
+                        .find(|(layer, _)| tag.starts_with(layer))
+                    {
+                        *tag = format!("{before}{}", &tag[layer.len()..]);
+                    }
+                }
+            }
+        }
+    }
+}
+
 #[derive(OpenApi)]
 #[openapi(
+        modifiers(&StableTags),
         info(
                 terms_of_service = "https://macro.com/terms",
         ),
