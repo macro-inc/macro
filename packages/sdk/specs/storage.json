@@ -58315,6 +58315,10 @@
         "description": "Metadata for [`AgentMailTopicEvent::Received`].",
         "required": ["messageId", "receivedAt", "injectionRisk"],
         "properties": {
+          "expectedFromDomain": {
+            "type": ["string", "null"],
+            "description": "The domain the agent said it expects mail from (its sign-up's code,\nsay), when only that let this automated mail wake it; absent\notherwise."
+          },
           "injectionRisk": {
             "$ref": "#/components/schemas/InjectionRisk",
             "description": "The provider's prompt-injection verdict."
