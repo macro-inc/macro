@@ -7,6 +7,7 @@
 import type { HomeWidgetSettingsHeight } from './homeWidgetSettingsHeight';
 import type { HomeWidgetSettingsProps } from './homeWidgetSettingsProps';
 import type { HomeWidgetSettingsScene } from './homeWidgetSettingsScene';
+import type { HomeWidgetSettingsSize } from './homeWidgetSettingsSize';
 
 /**
  * How a widget shows its item.
@@ -24,4 +25,5 @@ declares, of their type; other items ignore them. */
   /** An artifact's scene id; `null` or absent is the main page. Other items
 ignore it. */
   scene?: HomeWidgetSettingsScene;
+  size?: HomeWidgetSettingsSize;
 }

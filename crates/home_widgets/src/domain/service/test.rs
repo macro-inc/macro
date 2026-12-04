@@ -11,6 +11,7 @@ use models_permissions::share_permission::access_level::{AccessLevel, ViewAccess
 use uuid::Uuid;
 
 use super::*;
+use crate::domain::models::WidgetSize;
 
 const NOTE: &str = "0190f5a0-0000-7000-8000-000000000011";
 const DATABASE: &str = "0190f5a0-0000-7000-8000-000000000012";
@@ -383,5 +384,21 @@ fn widget_settings_hold_a_scene_id_flat_props_and_a_bounded_height() {
             Some(480),
         )
         .is_ok()
+    );
+}
+
+#[test]
+fn a_widget_spans_whole_cells_within_the_grid() {
+    assert!(WidgetSize::new(0, 4).is_err());
+    assert!(WidgetSize::new(5, 4).is_err());
+    assert!(WidgetSize::new(2, 1).is_err());
+    assert!(WidgetSize::new(2, 13).is_err());
+    let size = WidgetSize::new(4, 12).unwrap();
+    assert_eq!((size.columns(), size.rows()), (4, 12));
+    assert_eq!(
+        WidgetSettings::default()
+            .with_size(Some(WidgetSize::new(1, 2).unwrap()))
+            .size(),
+        Some(WidgetSize::new(1, 2).unwrap())
     );
 }

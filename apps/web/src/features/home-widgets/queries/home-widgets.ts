@@ -15,6 +15,7 @@ import type {
   HomeWidget,
   HomeWidgetItemType,
   HomeWidgetSettings,
+  HomeWidgetSize,
 } from '@service-storage/home-widgets';
 import { queryOptions, useMutation, useQuery } from '@tanstack/solid-query';
 import type { Accessor } from 'solid-js';
@@ -137,24 +138,75 @@ export function useReorderHomeWidgets() {
   );
 }
 
+/** A widget's settings as Home last knew them, so one save keeps another's. */
+function currentSettings(widget: HomeWidget): HomeWidgetSettings {
+  const stored = queryClient
+    .getQueryData<HomeWidget[]>(KEY)
+    ?.find((candidate) => candidate.itemId === widget.itemId);
+  return (stored ?? widget).settings;
+}
+
+function patchSettings(itemId: string, patch: Partial<HomeWidgetSettings>) {
+  queryClient.setQueryData<HomeWidget[]>(KEY, (widgets) =>
+    widgets?.map((stored) =>
+      stored.itemId === itemId
+        ? { ...stored, settings: { ...stored.settings, ...patch } }
+        : stored
+    )
+  );
+}
+
 /**
  * Save the height a widget measured, so Home reserves its slot next time.
  * Quiet: a widget removed meanwhile answers 404, which is fine, since the
  * server never adds one back for a late save.
  */
 export async function saveHomeWidgetHeight(widget: HomeWidget, height: number) {
-  const settings: HomeWidgetSettings = { ...widget.settings, height };
+  const settings: HomeWidgetSettings = { ...currentSettings(widget), height };
   const saved = await storageServiceClient.homeWidgets.update(
     widget.itemId,
     settings
   );
   if (saved.isErr()) return;
+  patchSettings(widget.itemId, { height });
+}
 
-  queryClient.setQueryData<HomeWidget[]>(KEY, (widgets) =>
-    widgets?.map((stored) =>
-      stored.itemId === widget.itemId
-        ? { ...stored, settings: { ...stored.settings, height } }
-        : stored
-    )
+/** What resizing a widget sends: `null` fits it to its content again. */
+export type ResizeHomeWidgetArgs = {
+  widget: HomeWidget;
+  size: HomeWidgetSize | null;
+  /** The resize interaction's trace. */
+  parent?: TraceContext;
+};
+
+/** Resize a widget on the grid; Home shows the new size at once. */
+export function useResizeHomeWidget() {
+  return useMutation(
+    () => ({
+      mutationFn: (args: ResizeHomeWidgetArgs) =>
+        (args.parent ?? Telemetry.captureContext()).run(() =>
+          throwOnErr(() =>
+            storageServiceClient.homeWidgets.update(args.widget.itemId, {
+              ...currentSettings(args.widget),
+              size: args.size,
+            })
+          )
+        ),
+      onMutate: async (args: ResizeHomeWidgetArgs) => {
+        const context = await snapshotWidgets();
+        patchSettings(args.widget.itemId, { size: args.size });
+        return context;
+      },
+      onError: (
+        _error: unknown,
+        _args: ResizeHomeWidgetArgs,
+        context?: Snapshot
+      ) => {
+        restoreWidgets(context);
+        toast.failure(t('homeWidgets.resizeFailed'));
+      },
+      onSettled: () => queryClient.invalidateQueries({ queryKey: KEY }),
+    }),
+    () => queryClient
   );
 }

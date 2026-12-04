@@ -4,7 +4,8 @@
 
 Home widgets: the items a person shows live on their own Home, a document of
 any kind (an artifact among them) or a database, in their order, with how each
-shows (an artifact's scene and props, and the widget's last measured height).
+shows (an artifact's scene and props, the widget's last measured height, and
+the grid cells desktop Home gives it).
 Hosted by `services/document_storage_service` under `/home-widgets`; the web
 feature is `apps/web/src/features/home-widgets`.
 
@@ -14,7 +15,9 @@ feature is `apps/web/src/features/home-widgets`.
   `domain/api.rs`): list what the person can still open, add (at most
   `MAX_HOME_WIDGETS` shown), update settings, remove, reorder.
 - `src/domain/models.rs`: `WidgetItem` (which item), `WidgetSettings` (its
-  shape checks reuse the artifact manifest's scene and prop rules).
+  shape checks reuse the artifact manifest's scene and prop rules),
+  `WidgetSize` (grid cells, bounded like `home_widgets_grid_size` and the
+  web's `core/widget-grid.ts`; change all three together).
 - `src/outbound/pg_home_widgets.rs`: `home_widgets`;
   `src/outbound/entity_widget_access.rs`: which items the person can open,
   through `entity_access`.

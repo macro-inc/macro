@@ -1,0 +1,23 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n            INSERT INTO home_widgets\n                (user_id, document_id, database_id, position, scene, props, height,\n                 grid_columns, grid_rows, added_at)\n            SELECT $1, $2, $3,\n                   COALESCE(\n                       (SELECT max(position) + 1 FROM home_widgets WHERE user_id = $1),\n                       0\n                   ),\n                   $4, $5, $6, $7, $8, $9\n            -- The rows a person keeps, shown or not, stay within what the\n            -- list reads, so every widget can be found to remove.\n            WHERE (SELECT count(*) FROM home_widgets WHERE user_id = $1) < $10\n            ON CONFLICT (user_id, item_id) DO NOTHING\n            ",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Text",
+        "Text",
+        "Uuid",
+        "Text",
+        "Jsonb",
+        "Int4",
+        "Int2",
+        "Int2",
+        "Timestamptz",
+        "Int8"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "d72dbd51533635ad0a611f8ec830f859a9b00c143b6d97604b491e5f5fa722bc"
+}

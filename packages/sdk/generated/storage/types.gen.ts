@@ -14469,6 +14469,21 @@ export type HomeWidgetSettings = {
      * ignore it.
      */
     scene?: string | null;
+    size?: null | HomeWidgetSize;
+};
+
+/**
+ * The cells a widget spans on desktop Home's grid.
+ */
+export type HomeWidgetSize = {
+    /**
+     * Columns, 1 to 4.
+     */
+    columns: number;
+    /**
+     * Rows, 2 to 12.
+     */
+    rows: number;
 };
 
 /**

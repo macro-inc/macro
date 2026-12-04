@@ -2048,6 +2048,8 @@ export * from './homeWidgetSettings';
 export * from './homeWidgetSettingsHeight';
 export * from './homeWidgetSettingsProps';
 export * from './homeWidgetSettingsScene';
+export * from './homeWidgetSettingsSize';
+export * from './homeWidgetSize';
 export * from './homeWidgetsResponse';
 export * from './importCompaniesCsvRequest';
 export * from './importCompaniesCsvRequestCsv';
