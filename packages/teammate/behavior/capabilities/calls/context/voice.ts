@@ -99,6 +99,8 @@ const programsDirectory = 'bin';
 const agentFile = 'agent';
 /** The people area's capability that reads a finished call. */
 const appraiseCapability = 'appraiseCall';
+/** This area's capability that keeps a finished call's transcript and summary. */
+const recordCapability = 'recordCall';
 /** `bin/agent` reads its input from stdin only when told to. */
 const stdinArgument = '-';
 
@@ -248,6 +250,13 @@ export const voicePorts = (base: Base, needs: VoiceNeeds): Voice => {
       // Its own process, detached, so it outlives the join. The events go in on stdin.
       appraise: (call) => {
         shell.start([agentProgram, appraiseCapability, stdinArgument], {
+          cwd: config.root,
+          stdin: JSON.stringify(call),
+          detached: true,
+        });
+      },
+      record: (call) => {
+        shell.start([agentProgram, recordCapability, stdinArgument], {
           cwd: config.root,
           stdin: JSON.stringify(call),
           detached: true,

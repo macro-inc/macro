@@ -135,6 +135,7 @@ Paths under `behavior/capabilities/`.
 | People reflection | `people/appraise.ts:324` | same | 100 | "You are {name}…": private and shared view of a person |
 | People card (into chat wakes) | `people/card.ts:83`, `people/rules.ts:294–350` | main wake | 300 | How you feel about them; keep it secret; owner's orders are orders |
 | Join a call nobody rang for? | `calls/join.md`, `calls/judge.ts:128` (+ identity + `AGENT.md` cut at 4,000 chars) | one model call (`context/side.ts`), the `quick` role, no system prompt (`calls/context/ledgers.ts`) | 200 + charter | Join only if useful; unsure = no |
+| Summarize a finished call | `calls/summarize.md`, `calls/capabilities/record.ts` (only for a call Macro didn't record) | one model call (`context/side.ts`), the `quick` role, no system prompt | 60 + transcript (≤ 40,000 chars) | Two or three sentences: what it was about, what was decided, who agreed to do what |
 | Leave this call for an ask? | `calls/switch.md`, `calls/asks.ts` | same | 215 | Switch only if clearly more important; "urgent" counts for nothing |
 | Sounds in a listening window | `listening/sounds.md`, `listening/sounds.ts` | one `generateContent` call with the window inline as WAV, the `listen` role (Gemini), through the brain gateway (`listening/context.ts`) | 170 | Name the music and non-speech sounds; say whether what the agent listens for is in it, as JSON |
 | Call brain tools | `calls/brain.ts:488–600`, `calls/share.ts:53` | call session | 10–75 each | `hang_up`, `hand_off`, `place_call`, `post_chat`, `share_screen` |

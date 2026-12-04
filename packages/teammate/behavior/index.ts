@@ -112,7 +112,7 @@ import { dailyFile, rollupRules } from './capabilities/telemetry/rollup.ts';
 import { toolsContext } from './capabilities/tools/context.ts';
 import { toolsCapabilities } from './capabilities/tools/index.ts';
 import { workLogContext } from './capabilities/work-log/context.ts';
-import { workLogCapabilities } from './capabilities/work-log/index.ts';
+import { logWork, workLogCapabilities } from './capabilities/work-log/index.ts';
 import type { Answer } from './context/harness.ts';
 import type { Base } from './context/index.ts';
 import { unclaimed } from './context/own.ts';
@@ -259,7 +259,9 @@ export const assistant = (
     side,
   });
   const people = peopleContext(base, chat.decorations, side);
+  const workLog = workLogContext(base, later.decorations.jobs);
   const calls = callsContext(base, {
+    workNote: (row) => logWork({ workLog: workLog.decorations.workLog }, row),
     chat: chat.decorations.chat,
     work: later.decorations.work,
     people: people.decorations.people,
@@ -287,7 +289,6 @@ export const assistant = (
   const mcp = mcpContext(base);
   // Answers to brain migrations are committed under the same git lock.
   const migrations = migrationsContext(base, repository);
-  const workLog = workLogContext(base, later.decorations.jobs);
   // A skill's steps go through the areas above: the browser, the vault,
   // the mailbox, and the human-check solver.
   const self = selfContext(base);
@@ -381,6 +382,7 @@ export const assistant = (
     .decorate({
       agent,
       wakes,
+      callNotes: calls.decorations.calls.notesFor,
       paused: {
         ...replies,
         chat: chat.decorations.chat,

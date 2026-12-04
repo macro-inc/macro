@@ -225,6 +225,8 @@ export type JoinPorts = {
   readonly screen?: CallScreen;
   /** Hands a finished call to the people area, in a process that outlives this one. */
   readonly appraise: (call: Appraisal) => void;
+  /** Keeps the finished call (`recordCall`) for the agent's other runs, in a process that outlives this one. */
+  readonly record: (call: Appraisal) => void;
   readonly clock: Clock;
   /** Monotonic milliseconds. */
   readonly monotonic: () => number;
@@ -394,7 +396,16 @@ export const joinCall = async (
   // that is only what was said to the agent.
   const said: CallEvent[] = [];
   const logged: Emit = (type, data) => {
-    if (saidEvents.includes(type)) said.push({ t: log.now(), type, ...data });
+    if (saidEvents.includes(type))
+      said.push({
+        t: log.now(),
+        type,
+        ...data,
+        // The speaker by name, for the transcript: never an id.
+        ...(type === 'turn.heard'
+          ? { name: names.get(String(data?.who)) ?? 'Someone' }
+          : {}),
+      });
     log.emit(type, data);
   };
   const emit = uninvited ? onlyWhatsForAgent(logged) : logged;
@@ -438,6 +449,7 @@ export const joinCall = async (
   const appraise = async () => {
     const channelId = kind === 'channel' ? id : undefined;
     ports.appraise({ callId, channelId, events: said });
+    ports.record({ callId, channelId, events: said });
   };
 
   const finish = async (why: string): Promise<void> => {

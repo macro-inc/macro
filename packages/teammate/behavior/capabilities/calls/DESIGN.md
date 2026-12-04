@@ -88,6 +88,7 @@ imported function in a script; `bin/agent describe <name>` has its docs.
 | `postCallChat`                                 | `{ text, callId? }`: post in a call's chat sidebar.                                                     |
 | `callsNow`, `callDecisions`, `alwaysJoinCalls` | What the watcher sees right now, what it decided and why, and the channels whose calls it always joins. |
 | `callPreferences`                              | `{ greetOnJoin? }`: how the agent behaves on calls, in `config/calls.json` (below).                     |
+| `recordCall`, `readCallTranscript`            | A finished call kept for the agent's other runs (below); `{ callId }` reads its page back.               |
 | `callReport`                                   | `{ call, all? }`: a call's timeline, read from its event log.                                           |
 | `replayCall`                                   | `{ call, events? }`: a recording through the real session with a stub brain.                            |
 
@@ -104,6 +105,8 @@ imported function in a script; `bin/agent describe <name>` has its docs.
 | `state/memory/calls/channels.json`  | Channels whose calls it always joins.                                                              |
 | `state/memory/calls/hungup.json`    | Calls it was told to leave, or left uninvited.                                                     |
 | `state/memory/calls/no-call.json`   | People who said not to be called.                                                                  |
+| `state/memory/calls/transcripts/<id>.md` | A finished call: who was on it, a summary, the transcript by name.                            |
+| `state/memory/calls/notes.jsonl`    | Every finished call's summary, with its conversation.                                              |
 
 ## Macro's calls
 
@@ -397,6 +400,21 @@ the read runs beside the briefing and never holds up the call. While the call
 runs, the join reads the conversation every 5 s (`chatPollMs`), and each new
 message reaches the brain's next turn as a context line marked "(in the
 chat)" (`Addressing.noted`). So "I just sent you X" works.
+
+## After a call
+
+The call's process starts `recordCall` as it leaves, detached like
+`appraiseCall`, with what was said (each heard line under the speaker's
+display name, which the join adds). 90 s later it reads Macro's record of
+the call: when the call was recorded, Macro's transcript (AssemblyAI) and AI
+summary are the page; otherwise what the agent heard and said on it, which
+its own call already transcribed, and a `quick` side question summarizes it
+(`summarize.md`). It writes `transcripts/<id>.md` (40,000 characters at most,
+the start cut first), a line in `notes.jsonl` with the conversation, and a
+work-log row linking the call. The next reply in that DM or channel within a
+day is shown up to three of those summaries, under "Calls in this
+conversation" (`replyPrompt`), and `readCallTranscript` reads the rest. No
+raw id goes in a page or a note, only the call's own id.
 
 ## Placing calls
 

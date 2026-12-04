@@ -20,10 +20,11 @@ import { cliPath, running, signal, startJoin } from './context/processes.ts';
 import { connectRoom, publishScreen } from './context/rooms.ts';
 import { shareContext } from './context/share.ts';
 import { voicePorts } from './context/voice.ts';
-import { idList } from './ledger.ts';
+import { idList, ledger } from './ledger.ts';
 import { sdkCalls } from './macro.ts';
 import { askerLine, openingLine, pendingPlaced } from './place.ts';
 import { preferencesFile } from './preferences.ts';
+import { CallNote, noteLine, notesFor } from './record.ts';
 import { liveJoins, pollMs, pulse, type Watcher, watchState } from './watch.ts';
 
 /** What calls need from the rest of the agent: a way to post in Macro, somewhere to hand work, and what it knows of people. */
@@ -34,11 +35,19 @@ export type CallsNeeds = {
   readonly side: Side;
   /** What a call's brain, a Pi session, is opened on. */
   readonly sessions: CallSessions;
+  /** Writes a row in the work log: what a finished call was. */
+  readonly workNote: (row: {
+    readonly summary: string;
+    readonly entities: readonly {
+      readonly entityType: 'call';
+      readonly entityId: string;
+    }[];
+  }) => Promise<unknown>;
 };
 
 export const callsContext = (
   base: Base,
-  { chat, work, people, side, sessions }: CallsNeeds
+  { chat, work, people, side, sessions, workNote }: CallsNeeds
 ) => {
   const { disk, clock, shell, config, join } = base;
   const paths = callsPaths(base);
@@ -56,6 +65,16 @@ export const callsContext = (
     read: () => disk.read(preferencesPath),
     write: (text: string) => disk.write(preferencesPath, text),
   };
+  /** Every finished call's summary, for the next reply in its conversation. */
+  const notes = ledger<
+    CallNote,
+    Omit<CallNote, 'at'> & { readonly at?: Temporal.Instant }
+  >({
+    file: paths.notes,
+    schema: CallNote,
+    disk,
+    clock,
+  });
   /** Channels whose calls the agent always joins. */
   const allowed = idList({ file: paths.channels, disk });
   const beat = pulse(clock);
@@ -133,7 +152,19 @@ export const callsContext = (
     sessions,
   });
   return behavior<Base>().decorate({
-    calls: { api, paths, watcher, allowed, preferences },
+    calls: {
+      api,
+      paths,
+      watcher,
+      allowed,
+      preferences,
+      notes,
+      workNote,
+      side,
+      /** The summaries of this conversation's calls in the last day, for its next reply. */
+      notesFor: async (channelId: string): Promise<readonly string[]> =>
+        notesFor(await notes.read(), channelId, clock.now()).map(noteLine),
+    },
     ledgers,
     share,
     voice,
