@@ -31,12 +31,22 @@ const NOTIFICATION_LABELS = [
   'blocked',
 ] as const;
 
+/** Every message the checks below read from the turn-off confirmation. */
+const TURN_OFF_LABELS = [
+  'turnOffTitle',
+  'turnOffDescription',
+  'turnOffConfirm',
+  'turnOffFailed',
+] as const;
+
 const fill = (message: string, values: Record<string, string>) =>
   message.replace(/\{\{(\w+)\}\}/g, (_, name: string) => values[name] ?? '');
 
 for (const { locale, messages } of LANGUAGES) {
   const zone = { ...en.calendarPrompt, ...messages.calendarPrompt };
   const inbox = { ...en.notificationsInbox, ...messages.notificationsInbox };
+  const calendar = { ...en.calendar, ...messages.calendar };
+  const cancel = messages.common.cancel ?? en.common.cancel;
 
   test.describe(`the calendar's prompts in ${locale}`, () => {
     test.use({
@@ -52,6 +62,9 @@ for (const { locale, messages } of LANGUAGES) {
         expect(messages.calendarPrompt, key).toHaveProperty(key);
       for (const key of NOTIFICATION_LABELS)
         expect(messages.notificationsInbox, key).toHaveProperty(key);
+      for (const key of TURN_OFF_LABELS)
+        expect(messages.calendar, key).toHaveProperty(key);
+      expect(messages.common, 'cancel').toHaveProperty('cancel');
     });
 
     // Class web-cal-interface-language: when this fails, the time-zone
@@ -115,6 +128,66 @@ for (const { locale, messages } of LANGUAGES) {
       await expect(
         page.getByText(en.notificationsInbox.blocked, { exact: true })
       ).toHaveCount(0);
+    });
+
+    // Class web-cal-interface-language: when this fails, turning a calendar
+    // off from the calendar asks, or fails, in English.
+    test('turning a calendar off asks and fails in the interface language', async ({
+      page,
+    }) => {
+      await page.route(
+        (url) => url.origin !== ORIGIN,
+        (route) => route.abort()
+      );
+      await page.goto(`${ORIGIN}/prompts.html?prompt=turn-off`);
+      const dialog = page.getByRole('dialog', {
+        name: calendar.turnOffTitle,
+        exact: true,
+      });
+      await expect(dialog).toBeVisible();
+      await expect(dialog).toContainText(
+        fill(calendar.turnOffDescription, { email: 'viewer@example.com' })
+      );
+      await expect(
+        dialog.getByRole('button', { name: cancel, exact: true })
+      ).toBeVisible();
+      for (const english of [en.calendar.turnOffConfirm, en.common.cancel])
+        await expect(
+          dialog.getByRole('button', { name: english, exact: true })
+        ).toHaveCount(0);
+      await dialog
+        .getByRole('button', { name: calendar.turnOffConfirm, exact: true })
+        .click();
+      await expect(
+        page.getByText(calendar.turnOffFailed, { exact: true })
+      ).toBeVisible();
+    });
+
+    // Settings isn't translated yet, so its turn-off confirmation stays English.
+    test('turning a calendar off from Settings asks and fails in English', async ({
+      page,
+    }) => {
+      await page.route(
+        (url) => url.origin !== ORIGIN,
+        (route) => route.abort()
+      );
+      await page.goto(`${ORIGIN}/prompts.html?prompt=turn-off&english`);
+      const dialog = page.getByRole('dialog', {
+        name: en.calendar.turnOffTitle,
+        exact: true,
+      });
+      await expect(dialog).toContainText(
+        fill(en.calendar.turnOffDescription, { email: 'viewer@example.com' })
+      );
+      await expect(
+        dialog.getByRole('button', { name: en.common.cancel, exact: true })
+      ).toBeVisible();
+      await dialog
+        .getByRole('button', { name: en.calendar.turnOffConfirm, exact: true })
+        .click();
+      await expect(
+        page.getByText(en.calendar.turnOffFailed, { exact: true })
+      ).toBeVisible();
     });
   });
 }
