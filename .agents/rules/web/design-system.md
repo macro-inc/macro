@@ -106,8 +106,9 @@ construction. Browse them at `/app/component/ui` (Foundations → Controls).
   fill on a child that reaches the overlay's edge: it covers the dark-mode bevel
   (`menu-surface`'s inset edges). On a `Surface` or
   `Panel`, pass `hideBorder` and keep `rounded-xl bg-surface` (core utilities
-  outrank `@utility` classes). Enforced for Kobalte `.Content` and
-  `bg-menu-glass` by ast-grep `tsx-overlay-canonical-surface`, CI error; the
+  outrank `@utility` classes). Enforced for Kobalte `.Content` (its `class` and
+  `classList`) and `bg-menu-glass` by ast-grep `tsx-overlay-canonical-surface`,
+  CI error; the
   reply composer, mobile drawer, call controls, and fullscreen media viewers
   are the documented exceptions.
 - Reuse the same styled items and padded groups for dropdown and context menus; vary only their root, trigger, and content composition.

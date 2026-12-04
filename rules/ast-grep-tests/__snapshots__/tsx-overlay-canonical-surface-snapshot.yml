@@ -1,0 +1,78 @@
+id: tsx-overlay-canonical-surface
+snapshots:
+  ? |
+    const a = <DropdownMenu.Content classList={{ 'bg-menu': true }} />;
+  : labels:
+    - source: bg-menu
+      style: primary
+      start: 46
+      end: 53
+    - source: DropdownMenu.Content
+      style: secondary
+      start: 11
+      end: 31
+    - source: '<DropdownMenu.Content classList={{ ''bg-menu'': true }} />'
+      style: secondary
+      start: 10
+      end: 66
+    - source: classList
+      style: secondary
+      start: 32
+      end: 41
+    - source: 'classList={{ ''bg-menu'': true }}'
+      style: secondary
+      start: 32
+      end: 63
+  ? |
+    const a = <Popover.Content class="menu-surface shadow-lg" />;
+  : labels:
+    - source: menu-surface shadow-lg
+      style: primary
+      start: 34
+      end: 56
+    - source: Popover.Content
+      style: secondary
+      start: 11
+      end: 26
+    - source: <Popover.Content class="menu-surface shadow-lg" />
+      style: secondary
+      start: 10
+      end: 60
+    - source: class
+      style: secondary
+      start: 27
+      end: 32
+    - source: class="menu-surface shadow-lg"
+      style: secondary
+      start: 27
+      end: 57
+  ? |
+    const a = <Popover.Content class="menu-surface" classList={{ 'rounded-3xl shadow-lg': !docked() }} />;
+  : labels:
+    - source: rounded-3xl shadow-lg
+      style: primary
+      start: 62
+      end: 83
+    - source: Popover.Content
+      style: secondary
+      start: 11
+      end: 26
+    - source: '<Popover.Content class="menu-surface" classList={{ ''rounded-3xl shadow-lg'': !docked() }} />'
+      style: secondary
+      start: 10
+      end: 101
+    - source: classList
+      style: secondary
+      start: 48
+      end: 57
+    - source: 'classList={{ ''rounded-3xl shadow-lg'': !docked() }}'
+      style: secondary
+      start: 48
+      end: 98
+  ? |
+    const a = <div class="bg-menu-glass" />;
+  : labels:
+    - source: bg-menu-glass
+      style: primary
+      start: 22
+      end: 35

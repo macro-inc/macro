@@ -1,0 +1,19 @@
+id: tsx-overlay-canonical-surface
+valid:
+  - |
+    const a = <Popover.Content class="menu-surface rounded-3xl" />;
+  - |
+    const a = <Popover.Content class="menu-surface" classList={{ 'rounded-3xl': open(), 'shadow-none': docked() }} />;
+  - |
+    const a = <Tooltip.Content class="bg-surface shadow-lg" />;
+  - |
+    const a = <div class="bg-menu shadow-lg" classList={{ 'shadow-xl': open() }} />;
+invalid:
+  - |
+    const a = <Popover.Content class="menu-surface shadow-lg" />;
+  - |
+    const a = <Popover.Content class="menu-surface" classList={{ 'rounded-3xl shadow-lg': !docked() }} />;
+  - |
+    const a = <DropdownMenu.Content classList={{ 'bg-menu': true }} />;
+  - |
+    const a = <div class="bg-menu-glass" />;

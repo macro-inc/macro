@@ -29,7 +29,7 @@ rule:
             stopBy: end
             has:
               kind: property_identifier
-              regex: ^class$
+              regex: ^(class|classList)$
             inside:
               any:
                 - kind: jsx_opening_element
