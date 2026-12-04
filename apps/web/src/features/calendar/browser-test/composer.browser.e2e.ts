@@ -576,6 +576,32 @@ test.describe('a new event started before the first calendar arrives', () => {
   });
 });
 
+for (const locale of ['de-DE', 'ja-JP']) {
+  test.describe(`a new event's composer in ${locale}`, () => {
+    test.use({ locale });
+
+    // Class web-cal-interface-language: when this fails, the composer, which
+    // isn't translated yet, shows a label in the interface language among its
+    // English ones, because it reads a message that a translated surface
+    // (Agenda, the grid) shares.
+    test('speaks one language', async ({ page }) => {
+      await answerCalendar(page, { events: [] });
+      await openFixture(page, '/composer.html?grid');
+      await expect(
+        page.locator('.fc-timegrid-col[data-date="2030-01-05"]')
+      ).toBeVisible();
+      const slot = await emptyTime(page);
+      await page.mouse.click(slot.x, slot.y);
+      const composer = page.getByRole('region', { name: 'Event composer' });
+      await expect(composer.getByLabel('Title', { exact: true })).toBeVisible();
+      await composer.getByRole('button', { name: /:30/ }).click();
+      await expect(
+        composer.getByRole('switch', { name: 'All day' })
+      ).toBeVisible();
+    });
+  });
+}
+
 test.describe("a new event's Task tab", () => {
   /** A new event on empty grid time; `?plan` gives its popover the Task tab. */
   async function newEvent(page: Page, query: string) {

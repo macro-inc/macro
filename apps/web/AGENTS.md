@@ -912,7 +912,9 @@ Dragging out a new event names it in the interface language
 (`new-event-preview.browser.e2e.ts`), and the sidebar's team time-off list
 speaks it too (`team-ooo.browser.e2e.ts`): its dates, its empty and failed
 states, and the controls that show the rest of a long list and hide it again,
-by mouse and keyboard, in the same suite.
+by mouse and keyboard, in the same suite. The composer, not translated yet,
+keeps its All day toggle in English beside its other labels
+(`composer.browser.e2e.ts`).
 
 A booking link's details step has a backend-free browser regression over the
 scheduling fixture (`/src/features/scheduling/browser-test/index.html`): a

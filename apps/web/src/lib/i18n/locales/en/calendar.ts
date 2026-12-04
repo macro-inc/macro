@@ -194,6 +194,11 @@ export default {
   planTask: 'Plan',
   composerCalendar: 'Calendar',
   chooseCalendar: 'Choose calendar',
+  // The composer's own "All day", apart from allDay, which Agenda and search
+  // show translated: the composer isn't translated yet, and a surface speaks
+  // one language, so this stays English until its other messages are
+  // translated with it.
+  composerAllDay: 'All day',
   composerRepeats: 'Repeats',
   customRepeat: 'Custom repeat',
   done: 'Done',

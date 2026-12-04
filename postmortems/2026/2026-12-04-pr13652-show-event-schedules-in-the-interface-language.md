@@ -7,13 +7,17 @@ crates:
   - "web"
 paths:
   - "apps/web/AGENTS.md"
+  - "apps/web/src/features/calendar/browser-test/composer.browser.e2e.ts"
   - "apps/web/src/features/calendar/browser-test/hour-gutter.browser.e2e.ts"
   - "apps/web/src/features/calendar/calendar.css"
   - "apps/web/src/features/calendar/components/EventDetails.tsx"
+  - "apps/web/src/features/calendar/components/composer/desktop/DesktopDateGroup.tsx"
+  - "apps/web/src/features/calendar/components/composer/when/DesktopWhen.tsx"
   - "apps/web/src/features/calendar/components/EventReplacementDialog.tsx"
   - "apps/web/src/features/calendar/utils/event-forward-summary.ts"
   - "apps/web/src/features/calendar/utils/event-schedule.test.ts"
   - "apps/web/src/features/calendar/utils/event-schedule.ts"
+  - "apps/web/src/features/calendar/views/composer/mobile/PhoneWhen.tsx"
   - "apps/web/src/lib/i18n/locales/da.ts"
   - "apps/web/src/lib/i18n/locales/de.ts"
   - "apps/web/src/lib/i18n/locales/en/calendar.ts"
@@ -82,6 +86,12 @@ from 40px to 56px in German and to 60px in French, Italian and Finnish. The
 hidden label now takes no width (`calendar.css`), so the hour labels alone
 size the gutter.
 
+The event composer's All day toggle read `calendar.allDay` as well, and the
+composer isn't translated yet, so it would have read "Ganztägig" among its
+English fields. The toggle reads its own untranslated
+`calendar.composerAllDay`, to be translated with the rest of the composer's
+messages.
+
 ## How it was found
 
 A dev check of another calendar fix in a non-English interface language,
@@ -92,6 +102,11 @@ where the event schedule line read in English.
 `event-schedule.test.ts` formats every shape of the line (timed, overnight,
 zero-length, one all-day day, several) in German and Japanese and fails on
 the code before this fix; it also pins English and the English variant.
+`composer.browser.e2e.ts` opens a new event's composer in German and
+Japanese and checks its All day toggle is in the same language as its other
+labels. Before translating a message, list every surface that renders it
+(`rg "'<namespace>.<key>'" src`): a message shared with a surface that isn't
+translated yet needs that surface's own key.
 `hour-gutter.browser.e2e.ts` checks in English, German and French that the
 hour gutter is as wide as its hour labels, and fails without the CSS change.
 The schedule line predates interface languages, and its translated callers
