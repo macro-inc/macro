@@ -679,7 +679,7 @@ STC-035	not shown as the row says (toast: Failed to send email — Draft not sav
 STC-036	not shown as the row says (toast: Failed to send email — Attachment not uploaded): its rendering is switched off or changed in src/features/email-compose/primitives/email-composer.ts
 STC-037	not shown as the row says (toast: Failed to send email (no subtext)): its rendering is switched off or changed in src/features/email-compose/primitives/email-composer.ts
 STC-038	not shown as the row says (toast: Loading email sender addresses...): its rendering is switched off or changed in src/features/email-compose/primitives/reply-composer.ts
-STC-039	not shown as the row says (toast: Email failed to send. No recipients provided): its rendering is switched off or changed in src/features/email-compose/primitives/reply-composer.ts
+STC-039	recipientError in reply-composer.ts never reports a missing recipient, so a forward sent to no one shows nothing under To ("Please select at least one recipient" is gone).
 STC-040	the text of "Loading email accounts..." is changed in src/features/email-compose/primitives/reply-composer.ts
 STC-041	the text of "Could not load email accounts" is changed in src/features/email-compose/primitives/reply-composer.ts
 STC-042	the text of "No email account connected" is changed in src/features/email-compose/primitives/reply-composer.ts
@@ -961,13 +961,13 @@ STL-600	not shown as the row says (toast "Failed to block sender" / "Failed to u
 STL-601	not shown as the row says (toast "Failed to mark sender as <label>" / "Failed to undo"): its rendering is switched off or changed in src/lib/queries/email/thread.ts
 STL-602	The row menu's sender moves in createSoupEntityActions.ts ignore the row's Signal/Noise bucket, so both "Sender → Signal" and "Sender → Noise" are offered whatever tab the row is in.
 STL-603	The row menu's "Open in new split" item in createSoupEntityActions.ts is never disabled, even when the layout has no room for another split.
-STL-604	The row menu's copy items (CopyMenuItem in ContextMenu.tsx) never pass the copied state to CopyFeedback, so after Copy Link the item's icon does not turn to a check. Copy ID renders through the same CopyMenuItem.
+STL-604	copyFromMenu in announce-copied.ts returns without announcing, so after the row menu's Copy Link closes the menu nothing says "Copied". Copy ID goes through the same copyFromMenu.
 STL-606	The command menu's entity-action mode in CommandMenu.tsx shows the general search placeholder instead of "Search actions...".
 STL-607	Restore and Not spam stay enabled while a restore is pending (src/features/email-view/components/EmailList.tsx)
 STL-608	The thread header's reminder bell in useEmailThreadTools.tsx is shown on a thread the viewer does not own.
 STL-611	not shown as the row says (thread closes back to the list): its rendering is switched off or changed in src/features/email-view/components/EmailDetailView.tsx
 STL-614	not shown as the row says ("Previous item" / "Next item" disabled at the ends of the list): its rendering is switched off or changed in src/components/app/split-layout/components/SplitHeader.tsx
-STL-615	not shown as the row says (toast "Link copied to clipboard." / "Could not copy link"): its rendering is switched off or changed in src/lib/core/util/useCopyLink.ts
+STL-615	Two breaks, one run each: CopyButton.tsx runs the Copy Share Link handler without its copied state, so the button's icon never turns to a check; and useCopyLink.ts skips its failure toast, so a refused clipboard shows no "Could not copy link".
 STL-616	not shown as the row says (toast "Failed to move to Trash"): its rendering is switched off or changed in src/features/block-email/component/useEmailThreadTools.tsx
 STL-617	Removing the title-menu Delete navigation leaves the trashed thread's messages open. Desktop Mail and the phone's Mail and Search cases each return to the list that opened the thread. Search restores its query and results.
 STL-618	The thread title menu's "Delete" entry in useEmailThreadTools.tsx is offered on a thread the viewer does not own.
