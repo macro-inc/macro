@@ -1,7 +1,8 @@
 # block-canvas — drawing, rich text, media and document cards
 
 Canvas Next is the default editor for saved canvases, drive details, and embeds.
-No rollout flag or local override is required.
+The canvas needs no rollout flag or local override; decks (the Slides view,
+**New deck** and deck imports) are behind `enable-slides`, described below.
 
 Both the Drive detail and block hosts use `queries/document.ts` to authorize and
 select shared content before fetching a legacy file seed. Native canvases never
