@@ -1,11 +1,15 @@
-import type { GanttDate } from '@app/components/gantt/gantt-date';
+import type { GanttCreation } from '@app/components/gantt/create-gantt-creation';
 import {
   type GanttTimedEnd,
   toGanttInstant,
 } from '@app/components/gantt/gantt-time';
 import type { TaskEntityWithProperties } from '@entity';
 import { SYSTEM_PROPERTY_IDS } from '@property/identifiers';
-import type { DateField } from '@property/utils/start-due';
+import {
+  type DateField,
+  type RescheduledEnd,
+  rescheduledStartDue,
+} from '@property/utils/start-due';
 import { storedDateInstant } from '@property/utils/whole-day';
 
 function dateValue(task: TaskEntityWithProperties, definitionId: string) {
@@ -37,15 +41,50 @@ export function taskGanttDates(
     : undefined;
   const end = storedDate(task, SYSTEM_PROPERTY_IDS.DUE_DATE);
   return {
-    start: start ?? earlier(task.createdAt, end),
+    start: start ?? (dueBeforeCreation(task) ? end : task.createdAt),
     end,
   };
 }
 
-function earlier(created: GanttDate, due: GanttDate): GanttDate {
-  const createdAt = toGanttInstant(created);
-  const dueAt = toGanttInstant(due);
-  return createdAt && dueAt && dueAt < createdAt ? due : created;
+function dueBeforeCreation(task: TaskEntityWithProperties): boolean {
+  const created = toGanttInstant(task.createdAt);
+  const due = toGanttInstant(storedDate(task, SYSTEM_PROPERTY_IDS.DUE_DATE));
+  return !!created && !!due && due < created;
+}
+
+/**
+ * The saves a timeline drag of the task makes (`rescheduledStartDue`), with
+ * start dates on. A bar drawn from its due date also saves the start it
+ * showed when only its end moved; without it, the start would follow the new
+ * due date.
+ */
+export function taskGanttRescheduledEnds(
+  task: TaskEntityWithProperties,
+  range: GanttCreation
+): RescheduledEnd[] {
+  const dates = taskGanttDates(task, true);
+  if (dates.start == null) return [];
+  const ends = rescheduledStartDue(
+    {
+      start: new Date(dates.start),
+      due: dates.end ? new Date(dates.end) : null,
+      wholeDay: taskGanttWholeDay(task),
+    },
+    range
+  );
+  const startsAtDue =
+    storedDate(task, SYSTEM_PROPERTY_IDS.START_DATE) == null &&
+    dueBeforeCreation(task);
+  if (
+    !startsAtDue ||
+    !ends.length ||
+    ends.some(({ field }) => field === 'start')
+  )
+    return ends;
+  return [
+    { field: 'start', value: range.start, hasTime: !range.allDay },
+    ...ends,
+  ];
 }
 
 function hasTime(task: TaskEntityWithProperties, definitionId: string) {

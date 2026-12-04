@@ -3,11 +3,13 @@ import {
   ganttBarGeometry,
   toGanttDay,
 } from '@app/components/gantt/gantt-date';
+import { ganttTimedBarGeometry } from '@app/components/gantt/gantt-time';
 import type { TaskEntityWithProperties } from '@entity';
 import { SYSTEM_PROPERTY_IDS } from '@property/identifiers';
 import { describe, expect, it } from 'vitest';
 import {
   taskGanttDates,
+  taskGanttRescheduledEnds,
   taskGanttTimed,
   taskGanttWholeDay,
   taskGanttWholeDayEnd,
@@ -73,6 +75,12 @@ describe('taskGanttDates', () => {
           end: toGanttDay(due.value),
           width: 40,
         });
+        if (due.has_time) {
+          const at = new Date(due.value);
+          expect(
+            ganttTimedBarGeometry({ start: at, end: at }, range, 40)
+          ).toMatchObject({ kind: 'scheduled', width: 6 });
+        }
       }
     }
   });
@@ -124,5 +132,66 @@ describe('taskGanttTimed and taskGanttWholeDay', () => {
     });
     expect(taskGanttTimed(wholeDays)).toBe(false);
     expect(taskGanttWholeDay(wholeDays)).toBeUndefined();
+  });
+});
+
+describe('taskGanttRescheduledEnds', () => {
+  const day = (date: number) => new Date(2026, 9, date);
+
+  it('keeps the start a bar drawn from its due date showed when only its end moves', () => {
+    const dueEarly = task({ due: { value: day(21).toISOString() } });
+    expect(
+      taskGanttRescheduledEnds(dueEarly, {
+        start: day(21),
+        end: day(24),
+        allDay: true,
+      })
+    ).toEqual([
+      { field: 'start', value: day(21), hasTime: false },
+      { field: 'due', value: day(24), hasTime: false },
+    ]);
+    expect(
+      taskGanttRescheduledEnds(dueEarly, {
+        start: day(23),
+        end: day(23),
+        allDay: true,
+      })
+    ).toEqual([
+      { field: 'due', value: day(23), hasTime: false },
+      { field: 'start', value: day(23), hasTime: false },
+    ]);
+    expect(
+      taskGanttRescheduledEnds(dueEarly, {
+        start: day(21),
+        end: day(21),
+        allDay: true,
+      })
+    ).toEqual([]);
+  });
+
+  it('keeps the start of a timed due date drawn at its time', () => {
+    const at = new Date(2026, 9, 21, 15);
+    const later = new Date(2026, 9, 21, 17);
+    expect(
+      taskGanttRescheduledEnds(
+        task({ due: { value: at.toISOString(), has_time: true } }),
+        { start: at, end: later, allDay: false }
+      )
+    ).toEqual([
+      { field: 'start', value: at, hasTime: true },
+      { field: 'due', value: later, hasTime: true },
+    ]);
+  });
+
+  it('saves only the due date of a bar drawn from the created date', () => {
+    const created = new Date(CREATED);
+    expect(
+      taskGanttRescheduledEnds(
+        task({ due: { value: new Date(2026, 10, 20).toISOString() } }),
+        { start: created, end: new Date(2026, 10, 24), allDay: true }
+      )
+    ).toEqual([
+      { field: 'due', value: new Date(2026, 10, 24), hasTime: false },
+    ]);
   });
 });
