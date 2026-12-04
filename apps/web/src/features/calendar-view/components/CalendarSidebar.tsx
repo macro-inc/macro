@@ -647,7 +647,7 @@ function DesktopCalendarSidebar() {
         </ViewSidebar.Nav>
         <ViewSidebar.Section
           id="month"
-          label={t('viewMenus.monthCalendar')}
+          label={t('calendar.monthCalendar')}
           headerless
         >
           <CalendarMiniCalendar />
