@@ -8,8 +8,8 @@ crates:
   - "web"
 paths:
   - "apps/web/src/features/scheduling/browser-test/booking.browser.e2e.ts"
+  - "apps/web/src/features/scheduling/browser-test/fixture.tsx"
   - "apps/web/src/features/scheduling/views/booking-workspace-view.tsx"
-  - "apps/web/src/features/scheduling/views/settings-view.test.tsx"
   - "docs/agent-guide/calendar.md"
 severity: user-facing
 source: written
@@ -29,7 +29,7 @@ The prompt replaced each tab's content in `owner-settings-section.tsx`, but the 
 
 ## Fix
 
-The workspace view hides the header search, the phone search bars and the search hotkey on Booking links and Availability while `awaitingCalendar()` holds. Bookings keeps its search.
+The workspace view hides the header search, the phone search bars and the search hotkey on Booking links and Availability while `awaitingCalendar()` holds, and stops applying a search typed earlier (for a team, or before the calendars loaded) to the prompt's list, which would otherwise replace the prompt with no field left to clear it. Bookings keeps its search.
 
 ## How it was found
 
@@ -37,7 +37,7 @@ Verifying the connect-calendar prompt on dev and on a local stack, by keyboard: 
 
 ## Prevention
 
-`settings-view.test.tsx` asserts no search control and no hotkey focus on both tabs while the prompt shows, and that Bookings keeps its search. `booking.browser.e2e.ts` checks both tabs on desktop and on a touch phone. Both fail without the fix.
+`booking.browser.e2e.ts` checks both tabs on desktop and on a touch phone, and walks a search typed for a team back to the personal prompt, with the search shortcut finding no search there and focusing Bookings' search. They fail without the fix.
 
 ## Prior art
 

@@ -702,7 +702,7 @@ export function BookingWorkspaceView(props: {
                   <OwnerSettingsSection
                     kind="links"
                     owner={current}
-                    search={query()}
+                    search={promptReplacesList() ? '' : query()}
                   />
                 </Show>
                 <Show when={search.tab === 'availability'}>

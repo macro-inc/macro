@@ -804,6 +804,41 @@ for (const viewport of [
   });
 }
 
+test('a search typed for a team neither hides the personal prompt nor gets the search shortcut', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1280, height: 820 });
+  await page.goto(`${fixture}?calendar=none`);
+  const prompt = page.getByRole('heading', { name: 'Connect your calendar' });
+  await expect(prompt).toBeVisible();
+  const shortcut = page.getByRole('button', { name: 'Search shortcut' });
+  const status = page.getByRole('status');
+  await shortcut.click();
+  await expect(status).toHaveText('Search shortcut found no search');
+
+  const owners = page.getByRole('navigation', {
+    name: 'Booking calendar owner',
+  });
+  await owners.getByRole('button', { name: 'Design team' }).click();
+  await shortcut.click();
+  await expect(status).toHaveText('Search shortcut focused the search');
+  await page.keyboard.type('zzz');
+  await expect(page.getByText('No matching event types')).toBeVisible();
+
+  await owners.getByRole('button', { name: 'Personal' }).click();
+  await expect(prompt).toBeVisible();
+  await expect(page.getByText('No matching event types')).toHaveCount(0);
+  await shortcut.click();
+  await expect(status).toHaveText('Search shortcut found no search');
+
+  await page
+    .getByRole('navigation', { name: 'Booking tabs' })
+    .getByRole('button', { name: 'Bookings' })
+    .click();
+  await shortcut.click();
+  await expect(page.getByLabel('Search bookings')).toBeFocused();
+});
+
 test.describe('a German browser', () => {
   test.use({ locale: 'de-DE' });
 
