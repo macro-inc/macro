@@ -348,7 +348,9 @@ long, a draft title without the editor's Markdown escapes, and a failed
 extraction leaving **Search for** with the typed words and searching them; the
 fixture's `extract-fail` stands in for the failure), and a draft closed with
 Escape coming back selected, an edited **Search for** included, until a result
-uses it, are in the same suite's `command-drafts.browser.e2e.ts`.
+uses it (a replacing edit, paste or input method composition starting it over),
+are in the same suite's `command-drafts.browser.e2e.ts`; its input method test
+sets a Firefox user agent so Lexical composes the way Firefox and Safari do.
 Command K's list (the top hit selected only when its name holds the typed
 words, `#name` finding channels, reopening on All, typing going on in the
 field after a category is clicked, the selected one too, arrow keys on a
