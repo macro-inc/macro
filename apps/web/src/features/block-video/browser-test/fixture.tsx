@@ -4,7 +4,8 @@
  * or message service. `?readonly` is a viewer who may not comment, `?seed`
  * starts with a few comments from someone else, and `?width=` sets the
  * width of the pane. The bar above the review stands in for the app's
- * header, where the review puts its Comments toggle.
+ * header, where the review puts its Comments toggle; `?pane` floats it and a
+ * bottom bar over the review, reserving their heights as a touch pane does.
  */
 
 import '@app/index.css';
@@ -25,6 +26,7 @@ import { staticChannelDirectory } from '@queries/channel/directory';
 import { queryClient } from '@queries/client';
 import { Router } from '@solidjs/router';
 import { QueryClientProvider } from '@tanstack/solid-query';
+import { cn } from '@ui';
 import { createSignal, type ParentProps, Show } from 'solid-js';
 import { Portal, render } from 'solid-js/web';
 import { VideoReview } from '../video-review';
@@ -32,6 +34,7 @@ import { createMemoryComments, FIXTURE_ME } from './memory-comments';
 import sampleUrl from './sample.webm?url';
 
 const params = new URLSearchParams(location.search);
+const touchPane = params.has('pane');
 document.documentElement.dataset.touchDevice = String(isTouchDevice());
 applyTheme(params.get('theme') === 'light' ? 'Macro Light' : 'Macro Dark');
 initializeLexical();
@@ -96,10 +99,27 @@ function Fixture() {
                     directory={staticChannelDirectory(() => [])}
                   >
                     <QuickAccessProvider>
-                      <main class="flex h-dvh flex-col bg-page text-ink">
+                      <main
+                        class={cn(
+                          'flex h-dvh flex-col bg-page text-ink',
+                          touchPane && 'relative'
+                        )}
+                        style={
+                          touchPane
+                            ? {
+                                '--mobile-content-inset-top': '53px',
+                                '--mobile-content-inset-bottom': '116px',
+                              }
+                            : undefined
+                        }
+                      >
                         <header
                           ref={setHeader}
-                          class="flex h-10 shrink-0 items-center justify-end gap-2 px-3"
+                          class={cn(
+                            'flex h-10 shrink-0 items-center justify-end gap-2 px-3',
+                            touchPane &&
+                              'absolute inset-x-0 top-0 z-10 h-[53px] bg-page/80'
+                          )}
                           data-testid="fixture-header"
                         />
                         <div
@@ -115,6 +135,12 @@ function Fixture() {
                             headerActions={HeaderActions}
                           />
                         </div>
+                        <Show when={touchPane}>
+                          <nav
+                            class="absolute inset-x-0 bottom-0 z-10 h-[116px] bg-page/80"
+                            data-testid="fixture-bottom-bar"
+                          />
+                        </Show>
                       </main>
                     </QuickAccessProvider>
                   </ChannelDirectoryProvider>
