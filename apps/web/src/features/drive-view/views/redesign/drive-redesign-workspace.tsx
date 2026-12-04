@@ -8,6 +8,7 @@ import { useDriveView } from '../../context/drive-context';
 import { useDriveRedesign } from '../../context/drive-redesign-context';
 import { driveLocationBreadcrumbs } from '../../core/breadcrumbs';
 import { useDriveDetailNavigation } from '../../drive-detail-navigation';
+import { DriveCreateContextMenu } from '../../drive-redesign-create-menu';
 import { DriveBreadcrumbs } from '../drive-breadcrumbs';
 import { DriveLoading } from '../drive-workspace';
 import { DriveRedesignGrid } from './drive-redesign-grid';
@@ -89,24 +90,31 @@ export function DriveRedesignWorkspace(props: { tour?: JSX.Element }) {
                             onMove={host.moveEntitiesWithUndo}
                           >
                             <DriveFileDropzone onDrop={actions.dropFiles}>
-                              <Switch>
-                                <Match when={isTrash()}>
-                                  <DriveRedesignTrash />
-                                </Match>
-                                <Match when={isStarred()}>
-                                  <DriveRedesignStarred />
-                                </Match>
-                                <Match when={preferences.viewMode() === 'grid'}>
-                                  <DriveRedesignGrid
-                                    onStartInlineFolder={startInlineFolder}
-                                  />
-                                </Match>
-                                <Match when={true}>
-                                  <DriveRedesignList
-                                    onStartInlineFolder={startInlineFolder}
-                                  />
-                                </Match>
-                              </Switch>
+                              <DriveCreateContextMenu
+                                disabled={isTrash() || isStarred()}
+                                onStartInlineFolder={startInlineFolder}
+                              >
+                                <Switch>
+                                  <Match when={isTrash()}>
+                                    <DriveRedesignTrash />
+                                  </Match>
+                                  <Match when={isStarred()}>
+                                    <DriveRedesignStarred />
+                                  </Match>
+                                  <Match
+                                    when={preferences.viewMode() === 'grid'}
+                                  >
+                                    <DriveRedesignGrid
+                                      onStartInlineFolder={startInlineFolder}
+                                    />
+                                  </Match>
+                                  <Match when={true}>
+                                    <DriveRedesignList
+                                      onStartInlineFolder={startInlineFolder}
+                                    />
+                                  </Match>
+                                </Switch>
+                              </DriveCreateContextMenu>
                             </DriveFileDropzone>
                           </FolderDropZone>
                         </Suspense>
