@@ -11,7 +11,11 @@ Unfolding before going back restores the side-by-side reading pane.
 On desktop, a thread's Back arrow and Escape step back to whatever the split
 showed before it (Search, Home, a document), as the split's Back does; a thread
 reached from Mail, or with nothing before it, opens the Mail list
-(`threadBackStepsThroughHistory`).
+(`threadBackStepsThroughHistory`). Trash, Mark unread and a send queued offline
+leave the same way, on desktop and phone. Only a thread reached from Mail walks
+Mail's list: <kbd>j</kbd>/<kbd>k</kbd>, the up and down controls, the next
+thread after Done or a reminder, and the row an undone Trash returns to. One
+opened from Search has none of these, as a task opened from Search has none.
 
 ## Thread motion
 

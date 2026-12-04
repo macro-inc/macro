@@ -14,6 +14,19 @@ import { EmailDetailView } from './EmailDetailView';
 type KeyboardHandlers = Parameters<
   NonNullable<EmailThreadHost['registerKeyboard']>
 >[0];
+type DetailProps = {
+  host: EmailThreadHost;
+  listNavigation?: object;
+  onClose: () => void;
+  onTrashed: () => void;
+  onEmailReminderSaved: () => Promise<void>;
+  frame: (thread: () => JSX.Element) => JSX.Element;
+};
+type PhoneList = {
+  onMarkedUnread?: () => void;
+  onDeleted?: () => void;
+  listNavigation?: object;
+};
 
 const state = vi.hoisted(() => ({
   splitScope: '',
@@ -22,6 +35,15 @@ const state = vi.hoisted(() => ({
   goBack: vi.fn(),
   loadFailed: false,
   cancel: vi.fn(() => false),
+  returnToRow: vi.fn(),
+  afterReminderSaved: vi.fn(),
+  detail: undefined as DetailProps | undefined,
+  onTrashUndone: undefined as
+    | ((emails: { id: string }[], undone: Promise<void>) => void)
+    | undefined,
+  stepKeysEnabled: undefined as (() => boolean) | undefined,
+  touch: false,
+  phoneList: undefined as PhoneList | undefined,
 }));
 
 vi.mock('../email-view-context', () => ({
@@ -72,18 +94,29 @@ vi.mock('@app/features/email-thread/queries/thread-source', () => ({
 }));
 vi.mock('@app/observability/flow', () => ({ usePending: () => {} }));
 vi.mock('@app/features/next-soup/actions', () => ({
-  useBlockEntityCommands: () => {},
+  useBlockEntityCommands: (options: {
+    onTrashUndone: typeof state.onTrashUndone;
+  }) => {
+    state.onTrashUndone = options.onTrashUndone;
+  },
 }));
 vi.mock('../use-email-detail-list-navigation', () => ({
-  useEmailDetailListNavigation: () => ({}),
+  useEmailDetailListNavigation: () => ({
+    returnToRow: state.returnToRow,
+    afterReminderSaved: state.afterReminderSaved,
+  }),
 }));
 vi.mock('@app/components/entity-detail/use-list-navigation-hotkeys', () => ({
-  useListNavigationHotkeys: () => {},
+  useListNavigationHotkeys: (options: { enabled: () => boolean }) => {
+    state.stepKeysEnabled = options.enabled;
+  },
 }));
 vi.mock('@block-email/util/emailHotkeys', () => ({
   registerEmailHotkeys: () => {},
 }));
-vi.mock('@core/mobile/isTouchDevice', () => ({ isTouchDevice: () => false }));
+vi.mock('@core/mobile/isTouchDevice', () => ({
+  isTouchDevice: () => state.touch,
+}));
 vi.mock(
   import('@core/mobile/native-network-status'),
   async (importOriginal) => ({
@@ -93,23 +126,25 @@ vi.mock(
 );
 vi.mock('@notifications', () => ({ EmailReadMarker: () => null }));
 vi.mock('../views/mobile/email-detail', () => ({
-  MobileEmailDetail: () => null,
+  MobileEmailDetail: (props: { list: PhoneList }) => {
+    state.phoneList = props.list;
+    return null;
+  },
 }));
 // The thread content registers its keys once it renders, as
 // thread-navigation does.
 vi.mock('../views/email-detail', () => ({
-  EmailDetail: (props: {
-    host: EmailThreadHost;
-    frame: (thread: () => JSX.Element) => JSX.Element;
-  }) =>
-    props.frame(() => {
+  EmailDetail: (props: DetailProps) => {
+    state.detail = props;
+    return props.frame(() => {
       onMount(() =>
         props.host.registerKeyboard?.({
           cancel: state.cancel,
         } as unknown as KeyboardHandlers)
       );
       return <p>Thread content</p>;
-    }),
+    });
+  },
 }));
 
 beforeEach(() => {
@@ -117,6 +152,13 @@ beforeEach(() => {
   state.previous = null;
   state.goBack.mockReset();
   state.cancel.mockReset().mockReturnValue(false);
+  state.returnToRow.mockReset();
+  state.afterReminderSaved.mockReset();
+  state.detail = undefined;
+  state.onTrashUndone = undefined;
+  state.stepKeysEnabled = undefined;
+  state.touch = false;
+  state.phoneList = undefined;
 });
 afterEach(() => {
   cleanup();
@@ -177,5 +219,55 @@ it('goes back to Search on Escape when the thread was opened from it', () => {
   press('Escape');
 
   expect(state.goBack).toHaveBeenCalledOnce();
+  expect(state.closeThread).not.toHaveBeenCalled();
+});
+
+it('leaves a thread opened from Search back to Search every way out', () => {
+  state.previous = { type: 'component', id: 'search' };
+  renderThread(false);
+  const detail = state.detail!;
+  detail.onTrashed();
+  detail.onClose();
+  detail.host.returnToList?.();
+  expect(state.goBack).toHaveBeenCalledTimes(3);
+  expect(state.closeThread).not.toHaveBeenCalled();
+});
+
+it("keeps a thread opened from Search out of Mail's list", async () => {
+  state.previous = { type: 'component', id: 'search' };
+  renderThread(false);
+  const detail = state.detail!;
+  expect(detail.listNavigation).toBeUndefined();
+  expect(detail.host.listNavigation).toBeUndefined();
+  expect(state.stepKeysEnabled?.()).toBe(false);
+  await detail.onEmailReminderSaved();
+  expect(state.afterReminderSaved).not.toHaveBeenCalled();
+  state.onTrashUndone?.([{ id: 'thread-1' }], Promise.resolve());
+  expect(state.returnToRow).not.toHaveBeenCalled();
+});
+
+it("walks Mail's list from a thread reached from Mail", async () => {
+  state.previous = { type: 'component', id: 'mail' };
+  renderThread(false);
+  const detail = state.detail!;
+  expect(detail.listNavigation).toBeDefined();
+  expect(detail.host.listNavigation).toBe(detail.listNavigation);
+  detail.onTrashed();
+  expect(state.closeThread).toHaveBeenCalledOnce();
+  await detail.onEmailReminderSaved();
+  expect(state.afterReminderSaved).toHaveBeenCalledOnce();
+  state.onTrashUndone?.([{ id: 'thread-1' }], Promise.resolve());
+  expect(state.returnToRow).toHaveBeenCalledOnce();
+});
+
+it('leaves a thread opened from Search back to Search on a phone', () => {
+  state.touch = true;
+  state.previous = { type: 'component', id: 'search' };
+  renderThread(false);
+  const list = state.phoneList!;
+  expect(list.listNavigation).toBeUndefined();
+  list.onDeleted?.();
+  list.onMarkedUnread?.();
+  expect(state.goBack).toHaveBeenCalledTimes(2);
   expect(state.closeThread).not.toHaveBeenCalled();
 });

@@ -99,14 +99,29 @@ export function EmailDetailView(props: {
       done: !thread.inbox_visible,
     });
   });
+  const back = () => {
+    if (threadBackStepsThroughHistory(panel.handle.previousContent())) {
+      panel.handle.goBack();
+      return;
+    }
+    closeThread();
+  };
+  // Only a thread reached from Mail is part of Mail's list: its step keys and
+  // controls, the step after Done or a reminder, and the row an undone Trash
+  // returns to. One opened from anywhere else stays out of that list, as a
+  // task opened from Search does, and every way out of it steps back.
+  const reachedFromMail = createMemo(
+    () => !threadBackStepsThroughHistory(panel.handle.previousContent())
+  );
   // The Trash closes the thread. Beside the list, the list takes back the
   // keyboard the thread had, as it does on Escape.
   const closeTrashed = () => {
-    closeThread();
+    back();
     if (!isTouchDevice()) pane?.focusList();
   };
-  const returnToRow = (restoredId: string, undone: Promise<void>) =>
-    listNavigation.returnToRow(restoredId, undone);
+  const returnToRow = (restoredId: string, undone: Promise<void>) => {
+    if (reachedFromMail()) listNavigation.returnToRow(restoredId, undone);
+  };
   useBlockEntityCommands({
     id: props.thread.id,
     scopeId: keyScope,
@@ -115,9 +130,7 @@ export function EmailDetailView(props: {
     onTrashUndone: ([email], undone) => {
       if (email) returnToRow(email.id, undone);
     },
-    onEmailReminderSaved: async () => {
-      await listNavigation.afterReminderSaved?.();
-    },
+    onEmailReminderSaved: () => afterReminderSaved(),
     extraFavoriteHotkey: { hotkey: 's', hotkeyToken: TOKENS.email.star },
     extraMuteHotkey: { hotkey: 'shift+m', hotkeyToken: TOKENS.email.mute },
   });
@@ -134,14 +147,9 @@ export function EmailDetailView(props: {
     focusContainer();
   });
   const listNavigation = useEmailDetailListNavigation(threadId);
+  const mailListNavigation = () =>
+    reachedFromMail() ? listNavigation : undefined;
   const hotkeyScope = () => keyScope;
-  const back = () => {
-    if (threadBackStepsThroughHistory(panel.handle.previousContent())) {
-      panel.handle.goBack();
-      return;
-    }
-    closeThread();
-  };
   // The rendered thread's own Escape step, while it is on screen.
   let cancelThread: (() => boolean) | undefined;
   // Registered here rather than with the thread's keys so Escape still goes
@@ -161,8 +169,10 @@ export function EmailDetailView(props: {
     hide: true,
   });
   const host: EmailThreadHost = {
-    returnToList: closeThread,
-    listNavigation,
+    returnToList: back,
+    get listNavigation() {
+      return mailListNavigation();
+    },
     focusContainer,
     targetMessageId: () => props.targetMessageId,
     targetRequest: () => props.targetRequest,
@@ -185,7 +195,9 @@ export function EmailDetailView(props: {
   useListNavigationHotkeys({
     scopeId: keyScope,
     enabled: () =>
-      panel.isPanelActive() && selectedThread()?.id === props.thread.id,
+      reachedFromMail() &&
+      panel.isPanelActive() &&
+      selectedThread()?.id === props.thread.id,
     navigation: listNavigation,
     arrowKeys: true,
   });
@@ -197,7 +209,7 @@ export function EmailDetailView(props: {
   };
 
   const afterReminderSaved = async () => {
-    await listNavigation.afterReminderSaved?.();
+    await mailListNavigation()?.afterReminderSaved?.();
   };
   const threadFrame = (thread: () => JSX.Element) => (
     <div ref={container} class="relative min-h-0 min-w-0 flex-1" tabIndex={-1}>
@@ -223,11 +235,11 @@ export function EmailDetailView(props: {
             threadId={threadId}
             source={source}
             host={host}
-            listNavigation={listNavigation}
+            listNavigation={mailListNavigation()}
             inReadingPane={!!pane}
             hotkeyScope={keyScope}
             onBack={back}
-            onClose={closeThread}
+            onClose={back}
             onTrashed={closeTrashed}
             onTrashUndone={returnToRow}
             onEmailReminderSaved={afterReminderSaved}
@@ -241,9 +253,11 @@ export function EmailDetailView(props: {
           source={source}
           host={host}
           list={{
-            onMarkedUnread: closeThread,
-            onDeleted: closeThread,
-            listNavigation,
+            onMarkedUnread: back,
+            onDeleted: back,
+            get listNavigation() {
+              return mailListNavigation();
+            },
             onEmailReminderSaved: afterReminderSaved,
           }}
           frame={threadFrame}
