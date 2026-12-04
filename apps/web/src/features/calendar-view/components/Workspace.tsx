@@ -5,7 +5,6 @@ import {
   useCalendarPager,
 } from '@app/features/calendar/components/CalendarPagerContext';
 import { useCalendarView } from '@app/features/calendar/components/CalendarViewContext';
-import { RangeUnavailableBanner } from '@app/features/calendar/components/RangeUnavailableBanner';
 import { useCalendarComposerHost } from '@app/features/calendar/context/calendar-composer-host-context';
 import { CALENDAR_GRID_FULL_HEADER_WIDTH } from '@app/features/calendar/primitives/create-calendar-composer-pinning';
 import { ViewTour } from '@app/features/tours/ViewTour';
@@ -51,11 +50,11 @@ import { CalendarComposerDock } from '../views/composer/CalendarComposerDock';
 import { CalendarComposerHost } from '../views/composer/CalendarComposerHost';
 import { MobileCalendarGridAxis } from '../views/mobile/calendar-grid-axis';
 import { SelectedCalendarEvent } from '../views/SelectedCalendarEvent';
+import { CalendarGridBanners } from './CalendarGridBanners';
 import { CalendarSidebar } from './CalendarSidebar';
 import { Header } from './Header';
 import { Page } from './Page';
-import { SetupBanner, SetupStatus } from './SetupStatus';
-import { SyncStatus } from './SyncStatus';
+import { SetupStatus } from './SetupStatus';
 
 /** One period's grid, starting beside what the active page shows by then. */
 function CalendarPeriodPage(props: {
@@ -143,12 +142,10 @@ function CalendarPages() {
   return (
     <div class="flex min-w-0 min-h-0 flex-1 flex-col">
       <CalendarPagePreloads />
-      <SyncStatus syncing={calendarPager.activeData()?.isSyncing() ?? false} />
-      <RangeUnavailableBanner
-        class={isMobile() ? 'order-last' : undefined}
-        fullWidth={isMobile()}
+      <CalendarGridBanners
+        syncing={calendarPager.activeData()?.isSyncing() ?? false}
+        data={calendarPager.activeData()}
       />
-      <SetupBanner data={calendarPager.activeData()} fullWidth={isMobile()} />
       <div
         ref={setViewport}
         class="relative flex min-w-0 min-h-0 flex-1 overflow-hidden"

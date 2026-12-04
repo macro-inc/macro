@@ -4,6 +4,7 @@ import { useCalendarNavigation } from '@app/features/calendar/context/calendar-n
 import { useCalendarOccurrenceData } from '@app/features/calendar/hooks/use-calendar-occurrence-data';
 import { isMobile } from '@core/mobile/isMobile';
 import { createCalendarOccurrenceQueryRange } from '@queries/calendar/occurrences';
+import type { ComponentProps } from 'solid-js';
 import { SetupStatus } from '../../components/SetupStatus';
 
 /** Reuses the anchor window's cache entry for the existing account-setup states. */
@@ -21,10 +22,20 @@ export function AgendaSetup() {
     sourcesReady: view.sourcesReady,
     isSourceVisible: view.isSourceVisible,
   });
+  return <AgendaBanners data={data} />;
+}
+
+/**
+ * Agenda's banners, before its list on every device as the grid's are, and
+ * its setup notices.
+ */
+export function AgendaBanners(props: {
+  data: ComponentProps<typeof SetupStatus>['data'];
+}) {
   return (
     <>
-      <RangeUnavailableBanner />
-      <SetupStatus data={data} includeBanner fullWidth={isMobile()} />
+      <RangeUnavailableBanner class="order-first" fullWidth={isMobile()} />
+      <SetupStatus data={props.data} includeBanner fullWidth={isMobile()} />
     </>
   );
 }
