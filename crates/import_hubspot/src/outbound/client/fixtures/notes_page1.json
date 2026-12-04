@@ -1,0 +1,6 @@
+{"results": [
+  {"id": "9101", "properties": {"hs_timestamp": "2026-02-01T10:00:00.000Z", "hs_createdate": "2026-02-01T10:00:05.000Z", "hubspot_owner_id": "102", "hs_note_body": "<p>Wants <strong>annual</strong> billing.</p>"},
+   "associations": {
+     "contacts": {"results": [{"id": "7001", "type": "note_to_contact"}], "paging": {"next": {"after": "MQ==", "link": "x"}}},
+     "deals": {"results": [{"id": "8001", "type": "note_to_deal"}]}}}
+]}

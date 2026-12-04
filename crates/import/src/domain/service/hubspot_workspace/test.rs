@@ -90,6 +90,14 @@ impl CrmImportWriter for Rules {
     ) -> anyhow::Result<CrmCreated> {
         unimplemented!()
     }
+    async fn create_note(
+        &self,
+        _: &MacroUserIdStr<'static>,
+        _: &crate::domain::ports::NewCrmNote,
+        _: CrmCreateRequest,
+    ) -> anyhow::Result<CrmCreated> {
+        unimplemented!()
+    }
     async fn requested(
         &self,
         _: &MacroUserIdStr<'static>,
@@ -763,5 +771,148 @@ fn the_shared_crm_planner_plans_hubspot_byte_for_byte_as_before() {
     assert_eq!(
         serde_json::to_string_pretty(&out).unwrap(),
         serde_json::to_string_pretty(&before).unwrap()
+    );
+}
+
+fn note(record: &str, body: Option<&str>) -> import_hubspot::domain::Activity {
+    import_hubspot::domain::Activity {
+        id: id(record),
+        detail: import_hubspot::domain::ActivityDetail::Note,
+        body: body.map(|html| import_hubspot::domain::ActivityBody::Html(html.into())),
+        occurred: None,
+        logged: Some("2026-01-02T03:04:05Z".into()),
+        owner: Some(id("1")),
+        attachments: 0,
+        contacts: vec![],
+        companies: vec![id("10")],
+        deals: vec![id("30"), id("404")],
+    }
+}
+
+fn activity_rows(activities: Vec<import_hubspot::domain::Activity>) -> Vec<PlanRow> {
+    let mut portal = inventory();
+    portal
+        .warnings
+        .push("HubSpot did not allow reading emails, so they stay in HubSpot.".into());
+    crate::domain::service::crm_workspace::plan::rows(
+        &plan::inventory(&portal, Some(&activities)),
+        CrmKinds::HUBSPOT,
+        &team(),
+        &Rules::default(),
+    )
+    .unwrap()
+}
+
+#[test]
+fn a_logged_activity_is_planned_as_a_note_after_the_records() {
+    let rows = activity_rows(vec![note(
+        "50",
+        Some("<ul><li>Budget approved</li><li>Legal next</li></ul>"),
+    )]);
+
+    assert_eq!(
+        rows.iter()
+            .map(|row| (row.kind, row.foreign_id.as_str()))
+            .collect::<Vec<_>>(),
+        [
+            (ImportKind::HubspotPipeline, "7:pipeline:default"),
+            (ImportKind::HubspotCompany, "7:company:10"),
+            (ImportKind::HubspotDeal, "7:deal:30"),
+            (ImportKind::HubspotNote, "7:note:50"),
+        ]
+    );
+    let planned = meta(&rows[3]);
+    assert_eq!(planned.plan.decision, Some(NotionDecision::Copy));
+    assert_eq!(planned.losses, []);
+    let CrmObject::Activity(activity) = planned.object else {
+        panic!("{:?}", planned.object);
+    };
+    // Named by how its body starts; each block of the HTML is a paragraph.
+    assert_eq!(planned.title, "HubSpot note: Budget approved");
+    assert_eq!(
+        activity.body.as_deref(),
+        Some("* Budget approved\n\n* Legal next")
+    );
+    // Dated when it was logged, for want of when it happened; written by
+    // the owner HubSpot names.
+    assert_eq!(
+        activity.occurred,
+        Some("2026-01-02T03:04:05Z".parse().unwrap())
+    );
+    assert_eq!(activity.author.as_deref(), Some("Member@Example.com"));
+    assert_eq!(activity.companies[0].key, "7:company:10");
+    assert_eq!(activity.companies[0].title, "globex.example");
+    // A deal is kept by name and page; one the portal no longer lists by id.
+    assert_eq!(
+        activity
+            .deals
+            .iter()
+            .map(|deal| (deal.title.as_str(), deal.url.as_deref()))
+            .collect::<Vec<_>>(),
+        [
+            (
+                "Deal 30",
+                Some("https://app-eu1.hubspot.com/contacts/7/record/0-3/30")
+            ),
+            ("Deal 404", None),
+        ]
+    );
+    // The plan says what it reads now, and what the read could not.
+    let first = meta(&rows[0]);
+    assert!(
+        first
+            .warnings
+            .contains(&"HubSpot did not allow reading emails, so they stay in HubSpot.".to_owned()),
+        "{:?}",
+        first.warnings
+    );
+    assert!(
+        first
+            .warnings
+            .iter()
+            .any(|warning| warning.contains("Logged emails, notes and meetings become CRM notes")),
+        "{:?}",
+        first.warnings
+    );
+}
+
+#[test]
+fn a_plain_text_body_reads_the_same_as_markdown() {
+    // Every line survives as its own paragraph, and nothing in it becomes a
+    // heading, list, quote, link, emphasis or table.
+    assert_eq!(
+        super::plan::plain_text(
+            "Hi,\nline two\n\n# not a heading\n- not a list\n1. step\n> quote\n*stars* _unders_ [x](y) <tag> `tick` | a |\n  café 日本語\n"
+        ),
+        "Hi,\n\nline two\n\n\\# not a heading\n\n\\- not a list\n\n1\\. step\n\n\\> quote\n\n\\*stars\\* \\_unders\\_ \\[x\\]\\(y\\) \\<tag\\> \\`tick\\` \\| a \\|\n\ncafé 日本語"
+    );
+}
+
+#[test]
+fn a_note_named_from_its_body_reads_as_plain_text() {
+    let rows = activity_rows(vec![note(
+        "60",
+        Some(r#"<p>See <a href="https://example.com/p">the pricing page</a> (today)</p>"#),
+    )]);
+
+    assert_eq!(
+        meta(&rows[3]).title,
+        "HubSpot note: See the pricing page (today)"
+    );
+}
+
+#[test]
+fn a_link_after_an_exclamation_mark_stays_a_link() {
+    let rows = activity_rows(vec![note(
+        "61",
+        Some(r#"<p>Click here!<a href="https://example.com/p">now</a></p>"#),
+    )]);
+
+    let CrmObject::Activity(activity) = meta(&rows[3]).object else {
+        panic!("not an activity");
+    };
+    assert_eq!(
+        activity.body.as_deref(),
+        Some("Click here! [now](https://example.com/p)")
     );
 }

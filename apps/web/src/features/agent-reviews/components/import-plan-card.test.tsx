@@ -74,6 +74,7 @@ function renderCard(progress: ImportProgress) {
         companies: 0,
         contacts: 0,
         deals: 0,
+        notes: 0,
         documents: 0,
         databases: 0,
         rows: 0,

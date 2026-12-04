@@ -148,5 +148,12 @@ CRM's `ImportRequest`, CRM's `Imported`/`Requested` to the port's
 `CrmMatch` and recorded-record resolution (`CrmRecordImports::resolve`) to
 `CrmResolved`, each with a typed team change; CRM contention becomes
 `CrmContended`. Every host that builds the import service registers it
-with the `import_hubspot` and `import_attio` readers.
+with the `import_hubspot` and `import_attio` readers. Its `create_note`
+keeps a logged HubSpot activity as a CRM note (`src/crm_notes.rs`): after the
+same team check as the other creates, a markdown document with the request's
+id, dated when the activity happened and created with link sharing off,
+shared with the team, then its Companies and Contacts properties set through
+the properties service. A document that exists already keeps its content and
+is shared and filed again (an emptied list clears the property); a sharing or
+property failure fails the note so the next attempt finishes it.
 

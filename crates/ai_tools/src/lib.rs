@@ -13,6 +13,7 @@ mod build_context;
 pub mod connectors_config;
 pub mod crm_csv_files;
 mod crm_import;
+mod crm_notes;
 mod deferred;
 mod display_results;
 pub mod email_attachments;

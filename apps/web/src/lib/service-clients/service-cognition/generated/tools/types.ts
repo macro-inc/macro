@@ -3765,6 +3765,9 @@ export type ImportKind =
   | 'hubspot_company'
   | 'hubspot_contact'
   | 'hubspot_deal'
+  | 'hubspot_email'
+  | 'hubspot_note'
+  | 'hubspot_meeting'
   | 'attio_pipeline'
   | 'attio_company'
   | 'attio_person'
@@ -3837,7 +3840,11 @@ export type CrmLoss =
   | 'merged_contact'
   | 'contact_without_company'
   | 'deal_people'
-  | 'archived_stage';
+  | 'archived_stage'
+  | 'activity_without_body'
+  | 'activity_attachments'
+  | 'activity_unresolved_links'
+  | 'activity_body_shortened';
 /**
  * A kind of action or inactivity the user should see: `permission` to run a tool, an
  * `elicitation` question or form, a `tool_approval` held for the owner, or `stalled` with no
@@ -11746,6 +11753,10 @@ export interface CrmReport {
    */
   deals: number;
   /**
+   * Logged emails, notes and meetings, each becoming a CRM note.
+   */
+  activities?: number;
+  /**
    * Source owners named by the planned records.
    */
   owners: number;
@@ -11813,7 +11824,7 @@ export interface ImportFromClickup {
   sharing?: NotionSharing | null;
 }
 /**
- * Import a connected HubSpot portal into the team's Macro CRM: deal pipelines become Sales pipelines with their stages, companies and contacts become CRM records, and deals become pipeline entries with stage, outcome, amount, close date and owner. Plan reads every company, contact and deal through the user's connected HubSpot account; nothing is written to HubSpot. Records belong to the team, so there is no sharing question. Present the plan immediately with PresentReview kind import, drafts [{source: hubspot}], even while it is running. Do not poll status or recreate records with other tools. Nothing is written until approval. Once the plan is ready, ask Should I kick it off? If the user says yes, approve it with DecideReview (a submit decision) using the review id. While it is still being planned, do not ask or approve: the user approves it on the card once it is ready. Status reports progress; cancel stops this import and keeps records already written.
+ * Import a connected HubSpot portal into the team's Macro CRM: deal pipelines become Sales pipelines with their stages, companies and contacts become CRM records, and deals become pipeline entries with stage, outcome, amount, close date and owner. Where logged activities are enabled, each logged email, note and meeting also becomes one CRM note, written after the records and filed under its contacts and companies; planning again later adds only what is not in Macro yet, so it is safe to repeat. Plan reads every company, contact and deal through the user's connected HubSpot account; nothing is written to HubSpot. Records belong to the team, so there is no sharing question. Present the plan immediately with PresentReview kind import, drafts [{source: hubspot}], even while it is running. Do not poll status or recreate records with other tools. Nothing is written until approval. Once the plan is ready, ask Should I kick it off? If the user says yes, approve it with DecideReview (a submit decision) using the review id. While it is still being planned, do not ask or approve: the user approves it on the card once it is ready. Status reports progress; cancel stops this import and keeps records already written.
  */
 export interface ImportFromHubspot {
   action: NotionImportAction;

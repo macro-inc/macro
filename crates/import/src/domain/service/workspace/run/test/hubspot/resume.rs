@@ -147,7 +147,10 @@ async fn an_object_cut_short_by_shutdown_is_left_for_the_next_worker(pool: PgPoo
     *crm.stop_on_create.lock().unwrap() = Some(("Acme".into(), shutdown.clone()));
     let tracker = TaskTracker::new();
     let service = service(&pool, Writer::default(), shutdown, tracker.clone())
-        .with_hubspot(Arc::new(Reader(portal("hubspot-handover@example.com"))))
+        .with_hubspot(Arc::new(Reader(
+            portal("hubspot-handover@example.com"),
+            Vec::new(),
+        )))
         .with_crm_writer(crm.clone());
     service
         .prepare_workspace_import(&owner, ImportSource::Hubspot, None, Duration::from_secs(60))

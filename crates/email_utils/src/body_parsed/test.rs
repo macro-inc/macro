@@ -237,3 +237,19 @@ fn a_long_line_stays_whole() {
 
     assert_eq!(text, Some(format!("{token}\n{}", paragraph.trim_end())));
 }
+
+#[test]
+fn linked_plaintext_keeps_a_links_address_beside_its_text() {
+    assert_eq!(
+        html_to_linked_plaintext(
+            r#"<p>See <a href="https://example.com/a?x=1&amp;y=(2) 3">the terms</a> or <a href="mailto:a@example.com">write</a>.</p><p><a href="javascript:alert(1)">no</a> <a>bare</a></p>"#
+        )
+        .as_deref(),
+        Some(
+            "See [the terms](https://example.com/a?x=1&y=%282%29%203) or [write](mailto:a@example.com).\n[no] bare"
+        )
+    );
+    // Everything else reads as html_to_plaintext does.
+    let html = "<h1>Title</h1><ul><li>one</li></ul><div>Thanks <strong>Alice</strong></div>";
+    assert_eq!(html_to_linked_plaintext(html), html_to_plaintext(html));
+}

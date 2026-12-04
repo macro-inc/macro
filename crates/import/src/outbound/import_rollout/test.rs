@@ -61,3 +61,30 @@ async fn clickup_waits_on_its_flag() {
             .await
     );
 }
+
+/// HubSpot's logged activities wait on their own flag, though HubSpot's
+/// records wait on none.
+#[tokio::test]
+async fn hubspot_activities_wait_on_their_flag() {
+    assert!(!ImportsOff.hubspot_activities(&user()).await);
+
+    let mut failing = FakeFeatureFlags::default();
+    failing.set(user(), Err("PostHog is down".to_owned()));
+    assert!(!FlaggedImports(failing).hubspot_activities(&user()).await);
+
+    let mut missing = FakeFeatureFlags::default();
+    missing.set(user(), Ok(FlagSnapshot::default()));
+    let flagged = FlaggedImports(missing);
+    assert!(!flagged.hubspot_activities(&user()).await);
+    assert!(flagged.enabled_for(&user(), ImportSource::Hubspot).await);
+
+    let mut on = FakeFeatureFlags::default();
+    on.set(
+        user(),
+        Ok(FlagSnapshot::new([(
+            "enable-hubspot-activity-import".to_owned(),
+            FlagValue::Boolean(true),
+        )])),
+    );
+    assert!(FlaggedImports(on).hubspot_activities(&user()).await);
+}

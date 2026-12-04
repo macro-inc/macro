@@ -3,8 +3,8 @@
 ## What it is
 
 Belongs to AI chat and Settings: the import pipeline tracking external items
-(Linear, Jira, Asana and ClickUp issues, Notion pages, HubSpot CRM records,
-Slack channels) as they're discovered,
+(Linear, Jira, Asana and ClickUp issues, Notion pages, HubSpot CRM records
+and logged activities, Slack channels) as they're discovered,
 accepted, and copied into Macro entities. Host-agnostic — chat tools,
 Settings → Slack discovery, and the Slack archive import drive the same
 primitives, distinguished only by the `initiator` recorded on each row.
@@ -740,3 +740,38 @@ yet imported. Finding no copy there while the user is no longer in that
 team is `CrmTeamChanged`, not a missing pipeline.
 `ImportedTarget` stays without CRM kinds, so `claim_team_object` never
 renews a teammate's CRM copy.
+
+### HubSpot logged activities
+
+Behind `enable-hubspot-activity-import` (`ImportRollout::hubspot_activities`,
+off by default) a HubSpot plan also reads logged emails, notes and meetings,
+in the same read as the records (`HubspotConnections::inventory_with_activities`).
+Keep the flag off until no build from before the `hubspot_email`,
+`hubspot_note` and `hubspot_meeting` ledger kinds is the rollback baseline:
+such a build cannot read a HubSpot user's rows once one exists.
+
+- Each activity is one row keyed `{portal}:{email|note|meeting}:{id}`, written
+  after pipelines, companies, contacts and deals (`crm_workspace/activity.rs`).
+- It becomes one CRM note (`CrmImportWriter::create_note`): a markdown
+  document shared with the team, never by link, named
+  `HubSpot <type>: <subject or first line>`, dated when the activity happened,
+  with its Companies and Contacts properties set. Deals are named in the body
+  with their HubSpot pages, since a note is filed under companies and
+  contacts only.
+- Bodies are made markdown-safe when planned: HTML through
+  `email_utils::body_parsed::html_to_linked_plaintext`, plain text escaped
+  line by line.
+- A row keeps the body and internal notes until written and after; the
+  ledger's readers (`state`, `list_entities`) get rows without them
+  (`without_note_text`), so the note's own sharing decides who reads them.
+- Retries: the document id is `UUIDv5(team, "hubspot:{portal}:{type}:{id}")`.
+  A write that saved the note but did not record it finds the document again
+  and marks the row imported; its content is not rewritten. A note deleted in
+  Macro is not made again.
+- An activity filed under a record whose write failed, or that a teammate
+  still holds, fails (`NotReady`) and is retried by the next plan. One the
+  owner left out is written without that link and names it.
+- Losses counted on the row: `ActivityWithoutBody`, `ActivityAttachments`,
+  `ActivityUnresolvedLinks` (a record outside the plan) and
+  `ActivityBodyShortened` (past 65,536 characters). Calls and tasks are not
+  read.

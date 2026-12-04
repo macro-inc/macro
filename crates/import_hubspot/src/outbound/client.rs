@@ -14,11 +14,12 @@ use serde::de::DeserializeOwned;
 use tracing::Instrument;
 
 use crate::domain::{
-    Company, CompanyLink, Contact, CustomProperties, Deal, DealPipeline, HubspotConnections,
-    HubspotError, Inventory, ObjectType, Owner, PipelineKey, Portal, ReadProgress, RecordId, Scope,
-    Stage,
+    Activity, ActivityType, Company, CompanyLink, Contact, CustomProperties, Deal, DealPipeline,
+    HubspotConnections, HubspotError, Inventory, ObjectType, Owner, PipelineKey, Portal,
+    ReadProgress, RecordId, Scope, Stage,
 };
 
+mod activities;
 mod wire;
 use wire::*;
 
@@ -73,6 +74,18 @@ pub enum HubspotRead {
         /// The record.
         id: RecordId,
     },
+    /// One type's logged activities, with contacts, companies and deals inline.
+    Activities(ActivityType),
+    /// The rest of one activity's associations to one object type, past the
+    /// inline page.
+    ActivityLinks {
+        /// The activity's type.
+        from: ActivityType,
+        /// The activity.
+        id: RecordId,
+        /// Contacts, companies or deals.
+        to: ObjectType,
+    },
 }
 
 impl HubspotRead {
@@ -94,6 +107,9 @@ impl HubspotRead {
                 ObjectType::Contact => Scope::Contacts,
                 ObjectType::Deal => Scope::Deals,
             },
+            // Named for the error mapping only: a refused activity read
+            // leaves its type out with a warning that quotes no scope.
+            Self::Activities(_) | Self::ActivityLinks { .. } => Scope::Contacts,
         }
     }
 
@@ -128,6 +144,21 @@ impl HubspotRead {
                     "/crm/v4/objects/{}/{}/associations/companies",
                     from.plural(),
                     id.as_str()
+                ));
+                query.push(("limit", ASSOCIATION_PAGE));
+            }
+            Self::Activities(activity) => {
+                url.set_path(&format!("/crm/v3/objects/{}", activity.plural()));
+                query.push(("limit", PAGE));
+                query.push(("properties", activities::properties(*activity)));
+                query.push(("associations", "contacts,companies,deals"));
+            }
+            Self::ActivityLinks { from, id, to } => {
+                url.set_path(&format!(
+                    "/crm/v4/objects/{}/{}/associations/{}",
+                    from.plural(),
+                    id.as_str(),
+                    to.plural()
                 ));
                 query.push(("limit", ASSOCIATION_PAGE));
             }
@@ -198,26 +229,39 @@ impl<S: ApiConnectionsService> HubspotConnections for HubspotApi<S> {
         }
     }
 
-    #[tracing::instrument(
-        name = "import.hubspot.read",
-        skip_all,
-        fields(companies, contacts, deals, owners, pipelines, warnings),
-        err
-    )]
     async fn inventory(
         &self,
         user: &MacroUserIdStr<'static>,
         progress: &(dyn Fn(ReadProgress) + Send + Sync),
     ) -> Result<Inventory, HubspotError> {
-        let session = self
-            .0
-            .open(user)
-            .await
-            .map_err(|error| map_error(HubspotRead::AccountDetails, error))?;
-        let client = Client {
-            session,
-            warnings: Mutex::default(),
-        };
+        Ok(self.read(user, false, progress).await?.0)
+    }
+
+    async fn inventory_with_activities(
+        &self,
+        user: &MacroUserIdStr<'static>,
+        progress: &(dyn Fn(ReadProgress) + Send + Sync),
+    ) -> Result<(Inventory, Vec<Activity>), HubspotError> {
+        self.read(user, true, progress).await
+    }
+}
+
+impl<S: ApiConnectionsService> HubspotApi<S> {
+    /// The portal's inventory and, when asked, its logged activities, read
+    /// through one connection so both come from the same portal.
+    #[tracing::instrument(
+        name = "import.hubspot.read",
+        skip_all,
+        fields(companies, contacts, deals, owners, pipelines, activities, warnings),
+        err
+    )]
+    async fn read(
+        &self,
+        user: &MacroUserIdStr<'static>,
+        with_activities: bool,
+        progress: &(dyn Fn(ReadProgress) + Send + Sync),
+    ) -> Result<(Inventory, Vec<Activity>), HubspotError> {
+        let client = self.client(user).await?;
         let account: WireAccount = client
             .get(&HubspotRead::AccountDetails, None)
             .instrument(tracing::info_span!("import.hubspot.read.account"))
@@ -272,6 +316,20 @@ impl<S: ApiConnectionsService> HubspotConnections for HubspotApi<S> {
             .instrument(tracing::info_span!("import.hubspot.read.properties"))
             .await?;
 
+        // Activities are read after the records they are filed under.
+        let activities = if with_activities {
+            client
+                .activities(&|read| {
+                    progress(ReadProgress {
+                        activities: read.activities,
+                        ..counts
+                    })
+                })
+                .await?
+        } else {
+            Vec::new()
+        };
+
         let warnings = client
             .warnings
             .into_inner()
@@ -282,8 +340,9 @@ impl<S: ApiConnectionsService> HubspotConnections for HubspotApi<S> {
         span.record("deals", deals.len());
         span.record("owners", owners.len());
         span.record("pipelines", pipelines.len());
+        span.record("activities", activities.len());
         span.record("warnings", warnings.len());
-        Ok(Inventory {
+        let inventory = Inventory {
             portal,
             owners,
             pipelines,
@@ -292,6 +351,20 @@ impl<S: ApiConnectionsService> HubspotConnections for HubspotApi<S> {
             deals,
             custom_properties,
             warnings,
+        };
+        Ok((inventory, activities))
+    }
+
+    /// A client over the user's HubSpot connection, with no warnings yet.
+    async fn client(&self, user: &MacroUserIdStr<'static>) -> Result<Client<S>, HubspotError> {
+        let session = self
+            .0
+            .open(user)
+            .await
+            .map_err(|error| map_error(HubspotRead::AccountDetails, error))?;
+        Ok(Client {
+            session,
+            warnings: Mutex::default(),
         })
     }
 }
@@ -316,7 +389,8 @@ impl Record {
 /// A non-empty, trimmed value.
 fn text(value: Option<String>) -> Option<String> {
     value
-        .map(|value| value.trim().to_owned())
+        // Postgres cannot store NUL in text or JSON, and no field means one.
+        .map(|value| value.replace('\0', "").trim().to_owned())
         .filter(|value| !value.is_empty())
 }
 
@@ -512,31 +586,38 @@ impl<S: ApiConnectionsService> Client<S> {
                 from: object,
                 id: record.id.clone(),
             };
-            let mut after: Option<String> = None;
-            let mut seen = HashSet::new();
-            loop {
-                let page: Page<WireLink> = self.get(&read, after.as_deref()).await?;
-                for link in page.results {
-                    let primary = link.association_types.iter().any(|kind| {
-                        kind.category == "HUBSPOT_DEFINED"
-                            && Some(kind.type_id) == primary_type_id(object)
-                    });
-                    if let Ok(company) = RecordId::try_from(link.to_object_id) {
-                        add_link(links, company, primary);
-                    }
+            for link in self.links(&read).await? {
+                let primary = link.association_types.iter().any(|kind| {
+                    kind.category == "HUBSPOT_DEFINED"
+                        && Some(kind.type_id) == primary_type_id(object)
+                });
+                if let Ok(company) = RecordId::try_from(link.to_object_id) {
+                    add_link(links, company, primary);
                 }
-                let Some(next) = page.paging.and_then(|p| p.next) else {
-                    break;
-                };
-                if next.after.is_empty() || !seen.insert(next.after.clone()) {
-                    return Err(HubspotError::Decode(
-                        "HubSpot paging cursor repeated".into(),
-                    ));
-                }
-                after = Some(next.after);
             }
         }
         Ok(records)
+    }
+
+    /// Every page of one record's v4 associations, refusing a cursor that
+    /// repeats.
+    async fn links(&self, read: &HubspotRead) -> Result<Vec<WireLink>, HubspotError> {
+        let mut links = Vec::new();
+        let mut after: Option<String> = None;
+        let mut seen = HashSet::new();
+        loop {
+            let page: Page<WireLink> = self.get(read, after.as_deref()).await?;
+            links.extend(page.results);
+            let Some(next) = page.paging.and_then(|p| p.next) else {
+                return Ok(links);
+            };
+            if next.after.is_empty() || !seen.insert(next.after.clone()) {
+                return Err(HubspotError::Decode(
+                    "HubSpot paging cursor repeated".into(),
+                ));
+            }
+            after = Some(next.after);
+        }
     }
 
     fn deal(&self, mut record: Record, companies: Vec<CompanyLink>) -> Deal {

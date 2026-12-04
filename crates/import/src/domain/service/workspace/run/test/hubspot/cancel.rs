@@ -56,9 +56,10 @@ async fn presented(
     )
     .with_notion_connections(Arc::new(Connected))
     .with_job_shutdown(CancellationToken::new(), tracker.clone())
-    .with_hubspot(Arc::new(Reader(portal(
-        owner.as_ref().trim_start_matches("macro|"),
-    ))))
+    .with_hubspot(Arc::new(Reader(
+        portal(owner.as_ref().trim_start_matches("macro|")),
+        Vec::new(),
+    )))
     .with_crm_writer(crm.clone());
     let planned = service
         .prepare_workspace_import(owner, ImportSource::Hubspot, None, Duration::from_secs(60))

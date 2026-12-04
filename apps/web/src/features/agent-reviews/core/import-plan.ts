@@ -32,7 +32,9 @@ export type ImportPlanEntry = {
     | 'pipeline'
     | 'company'
     | 'contact'
-    | 'deal';
+    | 'deal'
+    /** A logged email, note or meeting, written as a CRM note. */
+    | 'note';
   title: string;
   /** `null` while planning has not decided it yet. */
   decision: ImportPlanDecision | null;
@@ -499,6 +501,8 @@ export type ImportVolume = {
   companies: number;
   contacts: number;
   deals: number;
+  /** Logged emails, notes and meetings, each written as a CRM note. */
+  notes: number;
   documents: number;
   databases: number;
   rows: number;
@@ -517,6 +521,7 @@ export function importVolume(
     companies: 0,
     contacts: 0,
     deals: 0,
+    notes: 0,
     documents: 0,
     databases: 0,
     rows: 0,
@@ -542,6 +547,8 @@ export function importVolume(
           volume.contacts += 1;
         } else if (entry.kind === 'deal') {
           volume.deals += 1;
+        } else if (entry.kind === 'note') {
+          volume.notes += 1;
         } else {
           volume.documents += 1;
         }
@@ -587,6 +594,9 @@ export function planTotals(
         }
       : null,
     volume.deals > 0 ? { label: 'Deals', value: `${volume.deals}` } : null,
+    volume.notes > 0
+      ? { label: 'Logged activities', value: `${volume.notes}` }
+      : null,
     volume.tasks > 0 && volume.taskLists === 0
       ? { label: 'Tasks', value: `${volume.tasks}` }
       : null,
@@ -638,6 +648,16 @@ function crmLossLabel(loss: CrmLoss, source: ImportDraft['source']): string {
       // A pipeline entry tracks a deal's company, not its people.
       .with('deal_people', () => 'People linked to deals')
       .with('archived_stage', () => 'Deals in archived stages')
+      .with('activity_without_body', () => 'Activities without a body')
+      .with(
+        'activity_attachments',
+        () => 'Activities with attachments left behind'
+      )
+      .with(
+        'activity_unresolved_links',
+        () => 'Activities missing a contact or company link'
+      )
+      .with('activity_body_shortened', () => 'Activities with a shortened body')
       .exhaustive()
   );
 }
@@ -718,6 +738,9 @@ export function volumeLabel(
         : plural(volume.contacts, 'contact', 'contacts')
       : '',
     volume.deals > 0 ? plural(volume.deals, 'deal', 'deals') : '',
+    volume.notes > 0
+      ? plural(volume.notes, 'logged activity', 'logged activities')
+      : '',
   ].filter(Boolean);
   return parts.length > 0 ? parts.join(', ') : 'nothing';
 }

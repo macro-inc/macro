@@ -151,6 +151,7 @@ pub(in crate::domain::service) fn inventory(inventory: &Inventory) -> CrmInvento
         .collect();
     CrmInventory {
         pipelines,
+        activities: Vec::new(),
         companies: inventory
             .companies
             .iter()

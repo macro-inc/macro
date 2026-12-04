@@ -5084,7 +5084,11 @@
           "merged_contact",
           "contact_without_company",
           "deal_people",
-          "archived_stage"
+          "archived_stage",
+          "activity_without_body",
+          "activity_attachments",
+          "activity_unresolved_links",
+          "activity_body_shortened"
         ]
       },
       "CrmLossCount": {
@@ -5119,6 +5123,12 @@
           "customProperties"
         ],
         "properties": {
+          "activities": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Logged emails, notes and meetings, each becoming a CRM note.",
+            "minimum": 0
+          },
           "alreadyImported": {
             "type": "integer",
             "format": "int32",
@@ -6383,6 +6393,9 @@
           "hubspot_company",
           "hubspot_contact",
           "hubspot_deal",
+          "hubspot_email",
+          "hubspot_note",
+          "hubspot_meeting",
           "attio_pipeline",
           "attio_company",
           "attio_person",
