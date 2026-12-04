@@ -65,8 +65,15 @@ import {
   parseStorageGeneration,
   validateCacheSearchArgs,
   validateRecordSelectionKeys,
+  withLiveRowShape,
 } from '../protocol';
+import type {
+  SyncLaneState,
+  SyncRunOutcome,
+  SyncStartArgs,
+} from '../sync-protocol';
 import { emitNativeSchemaInit, type NativeSchemaInit } from '../telemetry-otel';
+import { CacheWriteSupersededError, isNativeWriteSuperseded } from './errors';
 import type {
   AffectedOperationsListener,
   CacheChangeListener,
@@ -86,7 +93,8 @@ import type {
 const OPS_AFFECTED_EVENT = 'graphql-cache://ops-affected';
 /** Keep in sync with `CACHE_CHANGED_EVENT` in the native plugin. */
 const CACHE_CHANGED_EVENT = 'graphql-cache://cache-changed';
-// Published by the JS host after hydration, including on older native binaries.
+// Published by the JS host after hydration, including on older native binaries,
+// and by graphql_cache_plugin (`CACHE_HYDRATED_EVENT`) for streamed sync pages.
 const CACHE_HYDRATED_EVENT = 'graphql-cache://cache-hydrated';
 /** Keep in sync with `MUTATION_SETTLED_EVENT` in graphql_cache_plugin. */
 const MUTATION_SETTLED_EVENT = 'graphql-cache://mutation-settled';
@@ -144,6 +152,14 @@ export interface TauriHostOptions {
 const DEFAULT_REQUEST_TIMEOUT_MS = 10_000;
 const ENTITY_FILTER_COMMAND = 'graphql_cache_entity_filter';
 const ENTITY_FILTER_RESUME_COMMAND = 'graphql_cache_entity_filter_resume';
+// The same read for pages that name a row shape; absent on older binaries.
+const ENTITY_FILTER_ROWS_COMMAND = 'graphql_cache_entity_filter_rows';
+/** The request for a binary without row shapes: the same view, selected records. */
+function withoutRow(args: EntityFilterCacheArgs): EntityFilterCacheArgs {
+  if (args.liveQuery?.row === undefined) return args;
+  const { row: _row, ...liveQuery } = args.liveQuery;
+  return { ...args, liveQuery };
+}
 // Match the engine view bound. Retention is only a request-size optimization.
 export const LIVE_QUERY_CAPACITY = 256;
 const WATCH_COMMAND = 'graphql_cache_watch';
@@ -154,6 +170,10 @@ const CHANNEL_TIMELINE_COMMIT_COMMAND = 'graphql_cache_channel_timeline_commit';
 const CHANNEL_TIMELINE_EVICT_COMMAND = 'graphql_cache_channel_timeline_evict';
 const CHANNEL_TIMELINE_STATS_COMMAND = 'graphql_cache_channel_timeline_stats';
 const INSPECT_MUTATIONS_COMMAND = 'graphql_cache_inspect_mutations';
+const SYNC_START_COMMAND = 'graphql_cache_sync_start';
+const SYNC_STOP_COMMAND = 'graphql_cache_sync_stop';
+const SYNC_FENCE_COMMAND = 'graphql_cache_sync_fence';
+const SYNC_LANES_COMMAND = 'graphql_cache_sync_lanes';
 
 const INIT_COMMAND = 'graphql_cache_init_with_schema';
 const ABANDON_COMMAND = 'graphql_cache_abandon';
@@ -172,6 +192,7 @@ const TIMED_COMMANDS: ReadonlySet<string> = new Set([
   'graphql_cache_read_records_by_keys',
   'graphql_cache_search',
   ENTITY_FILTER_COMMAND,
+  ENTITY_FILTER_ROWS_COMMAND,
   ENTITY_FILTER_RESUME_COMMAND,
   CALENDAR_RANGE_COMMAND,
   CHANNEL_TIMELINE_COMMAND,
@@ -264,8 +285,13 @@ export function createTauriCacheHost(options: TauriHostOptions): CacheHost {
   // no longer receive these OTA bundles. OTA updates cannot add Rust commands.
   // Keep this per host so a new native binary is probed again after restarting.
   let entityFilterUnavailable = false;
+  // Binaries before live-view row shapes send selected records instead.
+  let entityFilterRowsUnavailable = false;
   // Binaries before incremental watches still serve full reads.
   let watchUnavailable = false;
+  // An older native build has no sync fence; after its first refusal no edit
+  // calls it again.
+  let syncFenceUnavailable = false;
   let peopleUnavailable = false;
   let peopleSqlUnavailable = false;
   let contactSyncUnavailable = false;
@@ -279,6 +305,60 @@ export function createTauriCacheHost(options: TauriHostOptions): CacheHost {
   let channelTimelineUnavailable = false;
   const isMissingCommand = (error: unknown, command: string): boolean =>
     error instanceof Error && error.message === `Command ${command} not found`;
+
+  // One live-view or plain entity-filter read through `command`, resuming a
+  // registered view when the binary still holds it.
+  const readEntityFilter = async (
+    args: EntityFilterCacheArgs,
+    command: 'graphql_cache_entity_filter' | 'graphql_cache_entity_filter_rows'
+  ): Promise<EntityFilterCacheResult> => {
+    const live = args.liveQuery;
+    if (live?.release) liveQueries.delete(live.id);
+    let registration:
+      | { descriptor: string; registrationId?: string }
+      | undefined;
+    if (live && !live.release) {
+      const descriptor = JSON.stringify({
+        ...args,
+        liveQuery: { ...live, since: undefined },
+      });
+      registration = liveQueries.get(live.id);
+      if (registration?.descriptor !== descriptor)
+        registration = { descriptor };
+      liveQueries.delete(live.id);
+      liveQueries.set(live.id, registration);
+      if (liveQueries.size > LIVE_QUERY_CAPACITY) {
+        const oldest = liveQueries.keys().next().value;
+        if (oldest !== undefined) liveQueries.delete(oldest);
+      }
+      if (registration.registrationId) {
+        const registered = registration;
+        const registrationId = registered.registrationId;
+        const update = await request<LiveQueryUpdate | null>(
+          ENTITY_FILTER_RESUME_COMMAND,
+          {
+            id: live.id,
+            registrationId,
+            since: live.since,
+          }
+        );
+        if (update !== null) return withLiveRowShape(update, live.row);
+      }
+    }
+    const result = await request<EntityFilterCacheResult>(command, {
+      request: args,
+    });
+    // A source change, release, reset or disposal may have happened in flight.
+    if (
+      live &&
+      registration &&
+      liveQueries.get(live.id) === registration &&
+      result.kind === 'live-query'
+    ) {
+      registration.registrationId = result.registrationId;
+    }
+    return withLiveRowShape(result, live?.row);
+  };
 
   // Revisions are monotonic for the native engine's lifetime. This also gates
   // repeated no-op hydrations on older binaries without revisionAdvanced.
@@ -321,9 +401,12 @@ export function createTauriCacheHost(options: TauriHostOptions): CacheHost {
         generation: args.generation ?? UNKNOWN_CACHE_GENERATION,
       };
     if (command !== 'graphql_cache_read') pendingReads.clear();
-    const span = Telemetry.span('graphql_cache.ipc.request', {
-      sampling: 'perf',
-    });
+    // A sync run lasts as long as its stream (minutes): its own stream span
+    // times it, so its call stays out of the perf class's latency numbers.
+    const span = Telemetry.span(
+      'graphql_cache.ipc.request',
+      command === SYNC_START_COMMAND ? {} : { sampling: 'perf' }
+    );
     span.setAttr('graphql_cache.ipc.command', command);
     const traceparent = span.traceparent();
     const wireArgs = traceparent ? { ...args, traceparent } : args;
@@ -350,10 +433,13 @@ export function createTauriCacheHost(options: TauriHostOptions): CacheHost {
       span.setAttr('graphql_cache.ipc.outcome', 'ok');
       return value;
     } catch (error) {
+      const superseded = isNativeWriteSuperseded(error);
       span.setAttr(
         'graphql_cache.ipc.outcome',
-        deadline.timedOut ? 'timeout' : 'error'
+        deadline.timedOut ? 'timeout' : superseded ? 'superseded' : 'error'
       );
+      // Refused before writing anything; the caller fetches the query again.
+      if (superseded) throw new CacheWriteSupersededError();
       // A marked read skips reading natively unless it had already started;
       // a native read span, where the command has one, records the skip;
       // this one records only the mark. Older binaries lack the command,
@@ -675,6 +761,28 @@ export function createTauriCacheHost(options: TauriHostOptions): CacheHost {
 
   const opId = (opKey: number) => `${clientId}:${opKey}`;
 
+  // Sync starts waiting for the native cache, and starts sent and not yet
+  // settled (`sync.start`, `sync.stop`).
+  const unsentSyncStarts = new Set<AbortController>();
+  const sentSyncStarts = new Set<object>();
+
+  /** Stops the native sync run, if any; resolves once it has stopped, which
+   * can take one page write. */
+  async function stopNativeSync(): Promise<void> {
+    try {
+      await ready;
+    } catch {
+      // No native cache, so no run to stop.
+      return;
+    }
+    try {
+      await request<void>(SYNC_STOP_COMMAND, {});
+    } catch (error) {
+      // An older native build never started a run.
+      if (!isMissingCommand(error, SYNC_STOP_COMMAND)) throw error;
+    }
+  }
+
   return {
     clientId,
     isReady: () => opened && !disposed,
@@ -710,6 +818,9 @@ export function createTauriCacheHost(options: TauriHostOptions): CacheHost {
       },
     },
     liveQueries: true,
+    get liveQueryRows() {
+      return !entityFilterRowsUnavailable;
+    },
     people: createPeopleCache({
       async snapshot(args, traceparent) {
         await ready;
@@ -909,69 +1020,28 @@ export function createTauriCacheHost(options: TauriHostOptions): CacheHost {
     },
 
     async entityFilter(
-      args: EntityFilterCacheArgs
+      requested: EntityFilterCacheArgs
     ): Promise<EntityFilterCacheResult> {
       await ready;
       if (entityFilterUnavailable) return { kind: 'unsupported' };
+      const shaped = requested.liveQuery?.row !== undefined;
+      if (shaped && !entityFilterRowsUnavailable) {
+        try {
+          return await readEntityFilter(requested, ENTITY_FILTER_ROWS_COMMAND);
+        } catch (error) {
+          if (!isMissingCommand(error, ENTITY_FILTER_ROWS_COMMAND)) throw error;
+          // Read selected records from here on: `liveQueryRows` turns false,
+          // so the page shapes this reply and the ones after it.
+          entityFilterRowsUnavailable = true;
+        }
+      }
+      const args = withoutRow(requested);
       try {
-        const live = args.liveQuery;
-        if (live?.release) liveQueries.delete(live.id);
-        let registration:
-          | { descriptor: string; registrationId?: string }
-          | undefined;
-        if (live && !live.release) {
-          const descriptor = JSON.stringify({
-            ...args,
-            liveQuery: { ...live, since: undefined },
-          });
-          registration = liveQueries.get(live.id);
-          if (registration?.descriptor !== descriptor)
-            registration = { descriptor };
-          liveQueries.delete(live.id);
-          liveQueries.set(live.id, registration);
-          if (liveQueries.size > LIVE_QUERY_CAPACITY) {
-            const oldest = liveQueries.keys().next().value;
-            if (oldest !== undefined) liveQueries.delete(oldest);
-          }
-          if (registration.registrationId) {
-            const registered = registration;
-            const registrationId = registered.registrationId;
-            const update = await request<LiveQueryUpdate | null>(
-              ENTITY_FILTER_RESUME_COMMAND,
-              {
-                id: live.id,
-                registrationId,
-                since: live.since,
-              }
-            );
-            if (update !== null) return update;
-          }
-        }
-        const result = await request<EntityFilterCacheResult>(
-          ENTITY_FILTER_COMMAND,
-          {
-            request: args,
-          }
-        );
-        // A source change, release, reset or disposal may have happened in flight.
-        if (
-          live &&
-          registration &&
-          liveQueries.get(live.id) === registration &&
-          result.kind === 'live-query'
-        ) {
-          registration.registrationId = result.registrationId;
-        }
-        return result;
+        return await readEntityFilter(args, ENTITY_FILTER_COMMAND);
       } catch (error) {
         // Match Tauri's exact unknown-command response, not storage, validation,
         // ACL or timeout failures. Preserve the pre-OTA behavior on old binaries.
-        if (
-          !(error instanceof Error) ||
-          error.message !== `Command ${ENTITY_FILTER_COMMAND} not found`
-        ) {
-          throw error;
-        }
+        if (!isMissingCommand(error, ENTITY_FILTER_COMMAND)) throw error;
         entityFilterUnavailable = true;
         return { kind: 'unsupported' };
       }
@@ -1101,6 +1171,8 @@ export function createTauriCacheHost(options: TauriHostOptions): CacheHost {
           generation: args.generation,
           identity: args.identity,
           ...channelCommitOf(args),
+          // An older binary drops the key and keeps today's order.
+          background: args.background,
         })
       );
     },
@@ -1341,6 +1413,85 @@ export function createTauriCacheHost(options: TauriHostOptions): CacheHost {
       return parseCacheRevision(
         await request<string>('graphql_cache_clear', {})
       );
+    },
+
+    // The native plugin opens the stream and writes every page itself; this
+    // webview only starts the run and reads its outcome. Pages arrive as
+    // ordinary cache-change and hydration events.
+    sync: {
+      platform: 'native',
+      async start(args: SyncStartArgs): Promise<SyncRunOutcome> {
+        // A stop issued while this start waits for the native cache keeps it
+        // from being sent: both would be sent at once, and a stop that
+        // reached the plugin first would leave the run without an owner.
+        const unsent = new AbortController();
+        unsentSyncStarts.add(unsent);
+        const sent = {};
+        try {
+          await ready;
+          unsentSyncStarts.delete(unsent);
+          if (unsent.signal.aborted)
+            return { ok: false, failure: { kind: 'aborted' } };
+          sentSyncStarts.add(sent);
+          // A run lasts as long as its stream, so it has no IPC timeout.
+          return await request<SyncRunOutcome>(SYNC_START_COMMAND, { args });
+        } catch (error) {
+          // An older native build has no sync; the app keeps its paged backfill.
+          if (isMissingCommand(error, SYNC_START_COMMAND)) {
+            return { ok: false, failure: { kind: 'unsupported' } };
+          }
+          // No initialized cache, or the IPC call failed. A native run that did
+          // start would keep writing with nobody to read its outcome: stop it.
+          // Its saved state resumes the next start.
+          fireAndForget(stopNativeSync(), 'graphql-cache-sync-stop');
+          return { ok: false, failure: { kind: 'aborted' } };
+        } finally {
+          unsentSyncStarts.delete(unsent);
+          sentSyncStarts.delete(sent);
+        }
+      },
+
+      async stop(): Promise<void> {
+        for (const unsent of unsentSyncStarts) unsent.abort();
+        unsentSyncStarts.clear();
+        const sentBefore = [...sentSyncStarts];
+        await stopNativeSync();
+        // A start sent just before this stop can reach the plugin after it,
+        // when the stop found no run. While such a start is unsettled, stop
+        // once more: its run, registered by now, stops right after it began.
+        // A run the first stop ended leaves nothing for the second to find.
+        if (sentBefore.some((start) => sentSyncStarts.has(start)))
+          await stopNativeSync();
+      },
+
+      async fence(keys: string[]): Promise<void> {
+        if (syncFenceUnavailable) return;
+        try {
+          await ready;
+          await request<void>(SYNC_FENCE_COMMAND, { keys });
+        } catch (error) {
+          // An older build without the command runs no streamed sync, and a
+          // cache that cannot answer holds no run: either way no run can write
+          // the records back.
+          if (isMissingCommand(error, SYNC_FENCE_COMMAND))
+            syncFenceUnavailable = true;
+        }
+      },
+
+      // Invoked without `request`'s IPC span: the debug view polls it every
+      // second, and nothing else reads it.
+      async lanes(): Promise<SyncLaneState[] | undefined> {
+        await ready;
+        try {
+          return await invoke<SyncLaneState[]>(SYNC_LANES_COMMAND);
+        } catch (rejection) {
+          // Tauri rejects with the command's error string, as `request` sees.
+          const error = cacheAuthorityError(rejection);
+          // A native build older than the read cannot report lane state.
+          if (isMissingCommand(error, SYNC_LANES_COMMAND)) return undefined;
+          throw error;
+        }
+      },
     },
 
     onOpsAffected(cb: AffectedOperationsListener): () => void {

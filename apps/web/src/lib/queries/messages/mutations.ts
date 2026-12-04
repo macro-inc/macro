@@ -1,6 +1,7 @@
 import { useAnalytics } from '@app/lib/analytics/analytics-context';
 import type { OptimisticPostMessageAttachment } from '@channel/Input/message-payload';
 import { toast } from '@core/component/Toast/Toast';
+import { noteAppReviewMoment } from '@core/mobile/appReview';
 import type { DateValue } from '@core/util/date';
 import { fireAndForget } from '@core/util/fireAndForget';
 import { markMessageSent } from '@core/util/message-send-motion';
@@ -10,13 +11,7 @@ import {
   messageReferencesCrmRecord,
   refreshCrmAssociatedSoupQueries,
 } from '@queries/soup/crm-association';
-import {
-  bumpSoupEntityTouchedAt,
-  invalidateSoupEntity,
-  optimisticUpdateSoupItemUpdatedAt,
-  refetchSoupEntity,
-  type SoupTransaction,
-} from '@queries/soup/normalized-cache';
+import { bumpSoupEntityTouchedAt } from '@queries/soup/normalized-cache';
 import { withCallbacks } from '@queries/utils';
 import type { MessageAttachment } from '@service-storage/generated/schemas/messageAttachment';
 import type { NewAttachment } from '@service-storage/generated/schemas/newAttachment';
@@ -423,7 +418,6 @@ type SendMessageParams = {
 
 type SendMessageContext = {
   insert: InsertMessageContext | undefined;
-  updatedAt: SoupTransaction | undefined;
 };
 
 /**
@@ -477,16 +471,8 @@ export function useSendMessageMutation(): MessageWrite<
             ...vars.message,
           });
           vars.onOptimisticInsert?.();
-          const updatedAt =
-            vars.parent.type === 'channel'
-              ? optimisticUpdateSoupItemUpdatedAt(
-                  vars.parent.id,
-                  'channel',
-                  new Date().toISOString()
-                )
-              : undefined;
 
-          return { insert, updatedAt };
+          return { insert };
         },
         onSuccess(data, variables, context) {
           const threadId = data.thread_id ?? undefined;
@@ -514,19 +500,9 @@ export function useSendMessageMutation(): MessageWrite<
 
           // Sending is a `messaged` activity server-side; stamp the touch now
           // so the Recent order moves the channel up without waiting on the
-          // activity consumer, which the refetch below can outrun.
+          // activity consumer.
           if (variables.parent.type === 'channel')
             bumpSoupEntityTouchedAt(variables.parent.id);
-
-          // The sender does not receive the notification that normally refreshes
-          // this soup entity. Refresh root messages here so the channel moves to
-          // its updated position in soup lists.
-          if (threadId === undefined && variables.parent.type === 'channel') {
-            refetchSoupEntity(variables.parent.id, 'channel').catch((error) =>
-              Telemetry.error(error, { surface: 'messages' })
-            );
-            invalidateSoupEntity(variables.parent.id);
-          }
 
           // CRM record lists include messages that mention or attach the record.
           if (messageReferencesCrmRecord(variables.message))
@@ -539,6 +515,8 @@ export function useSendMessageMutation(): MessageWrite<
               isThreadReply: threadId !== undefined,
             });
           applyMessage(data, 'posted');
+          if (variables.parent.type === 'channel')
+            noteAppReviewMoment('channel_message_sent');
         },
         onError(error, vars, context) {
           console.error('failed to send message', error);
@@ -546,7 +524,6 @@ export function useSendMessageMutation(): MessageWrite<
           if (context?.insert) {
             rollbackInsertChannelMessage(vars.parent, context.insert);
           }
-          context?.updatedAt?.rollback();
         },
         onSettled: (data, _error, variables) => {
           softInvalidateTargetCaches(

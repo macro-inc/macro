@@ -5,8 +5,10 @@ import {
   $convertMentionToCard,
   $createDocumentCardNode,
   $createDocumentMentionNode,
+  $createInlineSearchNode,
   $isDocumentCardNode,
   $isDocumentMentionNode,
+  $isInlineSearchNode,
   SupportedNodeTypes,
 } from '@macro-inc/lexical-core';
 import {
@@ -17,7 +19,9 @@ import {
   createEditor,
   type LexicalEditor,
 } from 'lexical';
+import { createSignal } from 'solid-js';
 import { describe, expect, it, vi } from 'vitest';
+import type { MenuOperations } from '../../shared/inlineMenu';
 import {
   $readItemMentions,
   INSERT_DOCUMENT_MENTION_COMMAND,
@@ -301,4 +305,70 @@ it('reads a form card back as the reference inserting it reported', () => {
   expect(editor.read(() => $readItemMentions()).map((m) => m.itemId)).toEqual([
     'db-1',
   ]);
+});
+
+describe('mentionsPlugin with keepsAsText', () => {
+  function searchField() {
+    const editor = createEditor({
+      nodes: SupportedNodeTypes,
+      onError: (error) => {
+        throw error;
+      },
+    });
+    editor.setRootElement(document.createElement('div'));
+    const [searchTerm, setSearchTerm] = createSignal('');
+    const [isOpen, setIsOpen] = createSignal(false);
+    const menu: MenuOperations = {
+      openMenu: () => setIsOpen(true),
+      closeMenu: () => setIsOpen(false),
+      searchTerm,
+      setSearchTerm,
+      isOpen,
+      setIsOpen,
+    };
+    mentionsPlugin({
+      menu,
+      disableMentionTracking: true,
+      keepsAsText: (term) => term.includes('.'),
+    })(editor);
+    discrete(editor, () => {
+      const search = $createInlineSearchNode('@');
+      $getRoot().append($createParagraphNode().append(search));
+      search.select();
+    });
+    return { editor, menu };
+  }
+
+  const typeIntoSearch = (editor: LexicalEditor, text: string) =>
+    discrete(editor, () => {
+      const search = $getRoot()
+        .getAllTextNodes()
+        .find((node) => $isInlineSearchNode(node));
+      search?.setTextContent(text);
+      search?.selectEnd();
+    });
+
+  const inlineSearches = (editor: LexicalEditor) =>
+    editor.read(() =>
+      $getRoot()
+        .getAllTextNodes()
+        .filter((node) => $isInlineSearchNode(node))
+    ).length;
+
+  it('leaves a term that names no one as text and closes the menu', () => {
+    const { editor, menu } = searchField();
+    expect(menu.isOpen()).toBe(true);
+    typeIntoSearch(editor, '@example.com');
+    expect(inlineSearches(editor)).toBe(0);
+    expect(editor.read(() => $getRoot().getTextContent())).toBe('@example.com');
+    expect(menu.isOpen()).toBe(false);
+  });
+
+  it('keeps searching people for a name', () => {
+    const { editor, menu } = searchField();
+    typeIntoSearch(editor, '@ana');
+    expect(inlineSearches(editor)).toBe(1);
+    expect(menu.isOpen()).toBe(true);
+    expect(menu.searchTerm()).toBe('ana');
+  });
 });

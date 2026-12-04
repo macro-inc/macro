@@ -34,6 +34,7 @@ import { createAppSplitRouterMiddleware } from './app-middleware';
 import {
   resolveContentLocation,
   splitContentFromLocation,
+  splitLocationFromContent,
   upgradeLegacyPath,
 } from './legacy-route';
 import { createMacroMentionLinkResolver } from './mention-links';
@@ -146,6 +147,20 @@ describe('legacy link mentions', () => {
     });
   });
 
+  it.each(['task', 'md'])(
+    'keeps the comment a %s comment link names',
+    (type) => {
+      const documentId = '01a15f1b-5b91-7aa3-885d-7d31fcc5a777';
+      expect(
+        resolveMention(appUrl(`/${type}/${documentId}?comment_id=comment-1`))
+      ).toEqual({
+        id: documentId,
+        block: type,
+        params: { comment_id: 'comment-1' },
+      });
+    }
+  );
+
   it('keeps the table and view of a database link opened in the app', () => {
     const databaseId = '01a1d6aa-3b54-72fc-8a19-2f097c4ba71e';
     expect(
@@ -156,6 +171,19 @@ describe('legacy link mentions', () => {
       id: databaseId,
       block: 'database',
       params: { tableId: 'table-1', viewId: 'view-1' },
+    });
+  });
+
+  it('keeps the row of a database row link opened in the app', () => {
+    const databaseId = '01a1d6aa-3b54-72fc-8a19-2f097c4ba71e';
+    expect(
+      resolveMention(
+        appUrl(`/database/${databaseId}?tableId=table-1&rowId=row-1`)
+      )
+    ).toEqual({
+      id: databaseId,
+      block: 'database',
+      params: { tableId: 'table-1', rowId: 'row-1' },
     });
   });
 
@@ -261,6 +289,18 @@ describe('opening an app URL', () => {
     }
   );
   it.each([
+    '/app/task/task-1?comment_id=comment-1',
+    '/app/md/document-1?comment_id=comment-1',
+    '/app/md/document-1?node_id=node-1',
+  ])('keeps the place a document link names on touch: %s', async (url) => {
+    vi.useFakeTimers();
+    const { solid, router } = openApp(url, true);
+    await router.settled();
+    vi.runAllTimers();
+
+    expect(solid.landed()).toBe(url);
+  });
+  it.each([
     '/drive/md/document',
     '/drive/recent/pdf/document',
     '/drive/folder/folder/md/document',
@@ -324,6 +364,18 @@ describe('opening an app URL', () => {
     });
   });
 
+  it('opens a database row link at the row it names', async () => {
+    const { router } = openApp(
+      '/app/database/database-1?tableId=table-1&rowId=row-1'
+    );
+    await router.settled();
+
+    const entry = router.entry(router.panes()[0]!);
+    expect(entry?.location.search).toEqual({
+      'database-detail': { tableId: ['table-1'], rowId: ['row-1'] },
+    });
+  });
+
   it.each(['/app/calendar/week', '/app/home/calendar/day'])(
     'keeps %s',
     async (url) => {
@@ -335,6 +387,22 @@ describe('opening an app URL', () => {
       expect(solid.landed()).toBe(url);
     }
   );
+});
+
+describe('an agent direct message beside the Agents sidebar', () => {
+  it('round trips between its workspace content and its own route', () => {
+    const content = {
+      type: 'component' as const,
+      id: 'agents-session~agent-dms~channel-1',
+    };
+    const location = splitLocationFromContent(routes, content);
+
+    expect(location.route.matches.at(-1)).toMatchObject({
+      id: 'agent-dms',
+      params: { id: 'channel-1' },
+    });
+    expect(splitContentFromLocation(location)).toEqual(content);
+  });
 });
 
 describe('resolveContentLocation', () => {

@@ -72,6 +72,8 @@ struct CapturingEmailMutationService {
     attachment_load_fails: bool,
     thread_load_fails: bool,
     thread_load_missing: bool,
+    reject_folder_thread: Option<Uuid>,
+    write_gate: Option<Arc<WriteGate>>,
     attachments: Vec<MessageAttachment>,
     attachments_draft: Vec<AttachmentDraft>,
     attachments_forwarded: Vec<AttachmentForwarded>,
@@ -79,7 +81,42 @@ struct CapturingEmailMutationService {
     reject_archive: bool,
 }
 
+/// Holds a thread write or draft delete open until the test releases it.
+#[derive(Default)]
+struct WriteGate {
+    started: Mutex<Option<tokio::sync::oneshot::Sender<()>>>,
+    release: tokio::sync::Notify,
+    finished: Mutex<Option<tokio::sync::oneshot::Sender<()>>>,
+}
+
+impl WriteGate {
+    /// Reports the write started and waits for the release. The returned
+    /// sender reports it finished, once it has recorded itself.
+    async fn hold(&self) -> Option<tokio::sync::oneshot::Sender<()>> {
+        let finished = self.finished.lock().unwrap().take();
+        if let Some(started) = self.started.lock().unwrap().take() {
+            let _ = started.send(());
+        }
+        self.release.notified().await;
+        finished
+    }
+}
+
 const TEST_THREAD_ID: Uuid = Uuid::from_u128(0x7ead);
+
+impl CapturingEmailMutationService {
+    /// Records a thread write, once the test's gate releases it if one is set.
+    async fn record(&self, call: CapturedMutation) {
+        let finished = match &self.write_gate {
+            Some(gate) => gate.hold().await,
+            None => None,
+        };
+        self.calls.lock().unwrap().push(call);
+        if let Some(finished) = finished {
+            let _ = finished.send(());
+        }
+    }
+}
 
 impl EmailMutationService for CapturingEmailMutationService {
     async fn resolve_email_message_operation(
@@ -95,11 +132,15 @@ impl EmailMutationService for CapturingEmailMutationService {
         thread_id: Uuid,
         action: email::domain::models::mailbox_action::MailboxAction,
     ) -> Result<(), EmailErr> {
-        self.calls.lock().unwrap().push(CapturedMutation::State {
+        self.record(CapturedMutation::State {
             user_id: user_id.to_string(),
             thread_id,
             action,
-        });
+        })
+        .await;
+        if self.reject_folder_thread == Some(thread_id) {
+            return Err(EmailErr::Unauthorized);
+        }
         Ok(())
     }
     async fn send_email_message(
@@ -124,11 +165,12 @@ impl EmailMutationService for CapturingEmailMutationService {
         thread_id: Uuid,
         archived: bool,
     ) -> Result<(), EmailErr> {
-        self.calls.lock().unwrap().push(CapturedMutation::Archive {
+        self.record(CapturedMutation::Archive {
             user_id: user_id.to_string(),
             thread_id,
             archived,
-        });
+        })
+        .await;
         if self.reject_archive {
             return Err(EmailErr::ThreadNotFound);
         }
@@ -141,14 +183,12 @@ impl EmailMutationService for CapturingEmailMutationService {
         thread_ids: Vec<Uuid>,
         archived: bool,
     ) -> Result<SetThreadsArchivedResult, EmailErr> {
-        self.calls
-            .lock()
-            .unwrap()
-            .push(CapturedMutation::ArchiveMany {
-                user_id: user_id.to_string(),
-                thread_ids: thread_ids.clone(),
-                archived,
-            });
+        self.record(CapturedMutation::ArchiveMany {
+            user_id: user_id.to_string(),
+            thread_ids: thread_ids.clone(),
+            archived,
+        })
+        .await;
         let (failed_thread_ids, updated_thread_ids) = thread_ids
             .into_iter()
             .partition(|thread_id| self.reject_archive && *thread_id == TEST_THREAD_ID);
@@ -163,10 +203,11 @@ impl EmailMutationService for CapturingEmailMutationService {
         user_id: MacroUserIdStr<'static>,
         thread_id: Uuid,
     ) -> Result<(), EmailErr> {
-        self.calls.lock().unwrap().push(CapturedMutation::Seen {
+        self.record(CapturedMutation::Seen {
             user_id: user_id.to_string(),
             thread_id,
-        });
+        })
+        .await;
         Ok(())
     }
 
@@ -175,10 +216,11 @@ impl EmailMutationService for CapturingEmailMutationService {
         user_id: MacroUserIdStr<'static>,
         thread_id: Uuid,
     ) -> Result<(), EmailErr> {
-        self.calls.lock().unwrap().push(CapturedMutation::Unread {
+        self.record(CapturedMutation::Unread {
             user_id: user_id.to_string(),
             thread_id,
-        });
+        })
+        .await;
         if self.reject_unread {
             return Err(EmailErr::ThreadNotFound);
         }
@@ -192,12 +234,13 @@ impl EmailMutationService for CapturingEmailMutationService {
         label_id: Uuid,
         value: bool,
     ) -> Result<UpdateThreadLabelsResult, EmailErr> {
-        self.calls.lock().unwrap().push(CapturedMutation::Label {
+        self.record(CapturedMutation::Label {
             user_id: user_id.to_string(),
             thread_id,
             label_id,
             value,
-        });
+        })
+        .await;
         Ok(UpdateThreadLabelsResult {
             successful_ids: Vec::new(),
             failed_ids: Vec::new(),
@@ -294,6 +337,10 @@ impl EmailMutationService for CapturingEmailMutationService {
         {
             return Err(EmailErr::MessageAlreadySent(draft_id));
         }
+        let finished = match &self.write_gate {
+            Some(gate) => gate.hold().await,
+            None => None,
+        };
         self.calls
             .lock()
             .unwrap()
@@ -301,6 +348,9 @@ impl EmailMutationService for CapturingEmailMutationService {
                 user_id: user_id.to_string(),
                 draft_id,
             });
+        if let Some(finished) = finished {
+            let _ = finished.send(());
+        }
         if self
             .delete_reports_missing
             .load(std::sync::atomic::Ordering::SeqCst)
@@ -385,6 +435,240 @@ fn scheduled_draft_conflict_is_a_deterministic_invalid_save() {
 struct TestEmailThread {
     id: ID,
     is_read: bool,
+}
+
+#[tokio::test]
+async fn folder_write_acknowledges_a_commit_when_the_mail_row_cannot_load() {
+    let rejected_thread_id = Uuid::from_u128(0xdead);
+    let service = Arc::new(CapturingEmailMutationService {
+        thread_load_fails: true,
+        reject_folder_thread: Some(rejected_thread_id),
+        ..Default::default()
+    });
+
+    let response = schema(service.clone())
+        .execute(format!(
+            r#"mutation {{
+                setEmailThreadFolderStates(input: {{
+                    threadIds: ["{TEST_THREAD_ID}", "{rejected_thread_id}"],
+                    field: TRASHED,
+                    value: true
+                }}) {{ threadId error effect {{ id }} }}
+            }}"#
+        ))
+        .await;
+
+    assert_eq!(service.calls.lock().unwrap().len(), 2);
+    assert_eq!(response.errors.len(), 1, "{response:?}");
+    assert_eq!(
+        response.errors[0].path,
+        [
+            async_graphql::PathSegment::Field("setEmailThreadFolderStates".into()),
+            async_graphql::PathSegment::Index(0),
+            async_graphql::PathSegment::Field("effect".into()),
+        ]
+    );
+    assert_eq!(
+        response.data.into_json().unwrap(),
+        serde_json::json!({
+            "setEmailThreadFolderStates": [
+                { "threadId": TEST_THREAD_ID.to_string(), "error": null, "effect": null },
+                { "threadId": rejected_thread_id.to_string(),
+                  "error": "not authorized to update email thread", "effect": null },
+            ]
+        })
+    );
+}
+
+/// Runs `query` until its write starts, drops the request the way a closed tab
+/// does, then releases the write and waits for it to finish.
+async fn drop_request_mid_write(query: String) -> Arc<CapturingEmailMutationService> {
+    let (started_tx, started_rx) = tokio::sync::oneshot::channel();
+    let (finished_tx, finished_rx) = tokio::sync::oneshot::channel();
+    let gate = Arc::new(WriteGate {
+        started: Mutex::new(Some(started_tx)),
+        finished: Mutex::new(Some(finished_tx)),
+        ..Default::default()
+    });
+    let service = Arc::new(CapturingEmailMutationService {
+        write_gate: Some(Arc::clone(&gate)),
+        ..Default::default()
+    });
+    let schema = schema(service.clone());
+    let sent = query.clone();
+    let mut request = tokio::spawn(async move { schema.execute(sent).await });
+
+    tokio::select! {
+        started = started_rx => started.expect("the write should start"),
+        response = &mut request => panic!("{query} returned before its write started: {response:?}"),
+    }
+    request.abort();
+    assert!(
+        request
+            .await
+            .expect_err("the request should be cancelled")
+            .is_cancelled()
+    );
+    gate.release.notify_one();
+    assert_eq!(
+        finished_rx.await,
+        Ok(()),
+        "the write should finish: {query}"
+    );
+    service
+}
+
+/// A closed tab drops the request: the Trash it started must still reach the
+/// inbox instead of stopping partway.
+#[tokio::test]
+async fn folder_write_finishes_after_its_request_is_dropped() {
+    let service = drop_request_mid_write(format!(
+        r#"mutation {{
+            setEmailThreadFolderStates(input: {{
+                threadIds: ["{TEST_THREAD_ID}"], field: TRASHED, value: true
+            }}) {{ threadId error }}
+        }}"#
+    ))
+    .await;
+
+    assert_eq!(
+        *service.calls.lock().unwrap(),
+        [CapturedMutation::State {
+            user_id: "macro|viewer@example.com".to_string(),
+            thread_id: TEST_THREAD_ID,
+            action: email::domain::models::mailbox_action::MailboxAction::Trashed(true),
+        }]
+    );
+}
+
+/// A closed tab drops the request: the draft delete it started must still
+/// commit instead of being cancelled, which would leave the draft in place.
+#[tokio::test]
+async fn draft_delete_finishes_after_its_request_is_dropped() {
+    let draft_id = Uuid::now_v7();
+    let service = drop_request_mid_write(format!(
+        r#"mutation {{ deleteEmailDraft(input: {{ draftId: "{draft_id}" }}) {{ draftId deleted }} }}"#
+    ))
+    .await;
+
+    assert_eq!(
+        *service.calls.lock().unwrap(),
+        [CapturedMutation::DeleteDraft {
+            user_id: "macro|viewer@example.com".to_string(),
+            draft_id,
+        }]
+    );
+}
+
+/// A closed tab drops the request: each thread write it started must still
+/// commit and reach the provider instead of stopping partway.
+#[tokio::test]
+async fn thread_writes_finish_after_their_request_is_dropped() {
+    use email::domain::models::mailbox_action::MailboxAction;
+    let thread_id = TEST_THREAD_ID;
+    let label_id = Uuid::now_v7();
+    let cases = [
+        (
+            format!(
+                r#"setEmailThreadArchived(input: {{ threadId: "{thread_id}", archived: true }}) {{ id }}"#
+            ),
+            CapturedMutation::Archive {
+                user_id: "macro|viewer@example.com".to_string(),
+                thread_id,
+                archived: true,
+            },
+        ),
+        (
+            format!(
+                r#"setEmailThreadsArchived(input: {{ threadIds: ["{thread_id}"], archived: true }}) {{ failedThreadIds }}"#
+            ),
+            CapturedMutation::ArchiveMany {
+                user_id: "macro|viewer@example.com".to_string(),
+                thread_ids: vec![thread_id],
+                archived: true,
+            },
+        ),
+        (
+            format!(r#"markEmailThreadSeen(input: {{ threadId: "{thread_id}" }}) {{ id }}"#),
+            CapturedMutation::Seen {
+                user_id: "macro|viewer@example.com".to_string(),
+                thread_id,
+            },
+        ),
+        (
+            format!(r#"markEmailThreadUnread(input: {{ threadId: "{thread_id}" }}) {{ id }}"#),
+            CapturedMutation::Unread {
+                user_id: "macro|viewer@example.com".to_string(),
+                thread_id,
+            },
+        ),
+        (
+            format!(
+                r#"setEmailThreadState(input: {{ threadId: "{thread_id}", field: READ, value: true }}) {{ id }}"#
+            ),
+            CapturedMutation::State {
+                user_id: "macro|viewer@example.com".to_string(),
+                thread_id,
+                action: MailboxAction::Read(true),
+            },
+        ),
+        (
+            format!(
+                r#"setEmailThreadState(input: {{ threadId: "{thread_id}", field: STARRED, value: true }}) {{ id }}"#
+            ),
+            CapturedMutation::State {
+                user_id: "macro|viewer@example.com".to_string(),
+                thread_id,
+                action: MailboxAction::Flagged(true),
+            },
+        ),
+        (
+            format!(
+                r#"setEmailThreadState(input: {{ threadId: "{thread_id}", field: TRASHED, value: true }}) {{ id }}"#
+            ),
+            CapturedMutation::State {
+                user_id: "macro|viewer@example.com".to_string(),
+                thread_id,
+                action: MailboxAction::Trashed(true),
+            },
+        ),
+        (
+            format!(
+                r#"updateEmailThreadLabel(input: {{ threadId: "{thread_id}", labelId: "{label_id}", value: true }}) {{ id }}"#
+            ),
+            CapturedMutation::Label {
+                user_id: "macro|viewer@example.com".to_string(),
+                thread_id,
+                label_id,
+                value: true,
+            },
+        ),
+    ];
+    for (mutation, expected) in cases {
+        let service = drop_request_mid_write(format!("mutation {{ {mutation} }}")).await;
+        assert_eq!(*service.calls.lock().unwrap(), [expected], "{mutation}");
+    }
+}
+
+#[tokio::test]
+async fn folder_write_rejects_oversized_batches_before_any_provider_call() {
+    let service = Arc::new(CapturingEmailMutationService::default());
+    let ids = vec![format!(r#""{TEST_THREAD_ID}""#); 33].join(", ");
+    let response = schema(service.clone())
+        .execute(format!(
+            r#"mutation {{
+                setEmailThreadFolderStates(input: {{
+                    threadIds: [{ids}], field: TRASHED, value: true
+                }}) {{ threadId }}
+            }}"#
+        ))
+        .await;
+
+    assert!(service.calls.lock().unwrap().is_empty());
+    assert_eq!(
+        response.errors[0].message,
+        "expected between 1 and 32 email threads"
+    );
 }
 
 impl EmailThreadMutationOutput for TestEmailThreadOutput {

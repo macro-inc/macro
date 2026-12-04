@@ -154,7 +154,7 @@ function setup(filters: GraphqlEntityFilterAst = {}) {
     });
     const query = createGroupedSoupLiveQuery(
       input,
-      () => ({ enabled: true, onInitialResult: () => {} }),
+      () => ({ enabled: true }),
       () => new Date('2026-10-10T12:00:00Z')
     );
     return { query, setInput, dispose };
@@ -225,7 +225,7 @@ const ids = (data: GroupSoupQuery | undefined) =>
   }));
 
 describe('grouped Soup live ownership', () => {
-  it('retains CRM membership dependencies on group continuations', async () => {
+  it('retains CRM and PR dependencies on group continuations', async () => {
     const state = setup({
       crmCompanyFilter: {
         literal: { id: '00000000-0000-0000-0000-000000000000' },
@@ -235,12 +235,14 @@ describe('grouped Soup live ownership', () => {
     const initial = await state.execution(0);
     expect(initial.context.externalCacheWriteTypes).toEqual([
       'GraphqlSoupCrmContact',
+      'GraphqlSoupForeignEntity',
     ]);
     initial.publish(page([], 'next'));
     const more = state.query.paging.fetchNextPage('todo');
     const continuation = await state.execution(1);
     expect(continuation.context.externalCacheWriteTypes).toEqual([
       'GraphqlSoupCrmContact',
+      'GraphqlSoupForeignEntity',
     ]);
     continuation.publish(page([], null));
     await more;

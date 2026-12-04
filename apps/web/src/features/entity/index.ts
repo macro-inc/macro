@@ -16,6 +16,7 @@ export {
   ListEntityNoopMetadataProvider,
 } from './composed/list-entity/list-entity-metadata-provider';
 export { KnownFoldersProvider } from './context/known-folders';
+export { RootLocationProvider } from './context/root-location';
 export {
   EntitySelectionToolbar,
   type EntitySelectionToolbarProps,
@@ -57,11 +58,6 @@ export {
   buildEntityData,
 } from './utils/buildEntityData';
 export {
-  type CrmCompanyEntityWithProperties,
-  getCompanyOwnerId,
-  getCompanyStageOptionId,
-} from './utils/company-properties';
-export {
   createEntityDraggable,
   EntityDragSelectionContext,
 } from './utils/draggable';
@@ -74,7 +70,6 @@ export {
 } from './utils/notification';
 export { useIsShared } from './utils/shared';
 export {
-  COMPANY_STAGE_OPTIONS,
   getPropertyOptionLabel,
   getTaskAssigneeIds,
   getTaskDueDate,

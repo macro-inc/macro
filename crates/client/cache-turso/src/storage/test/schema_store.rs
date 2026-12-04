@@ -120,7 +120,7 @@ async fn populate(storage: TursoStorage) -> TursoStorage {
     storage
 }
 
-fn count(storage: &TursoStorage, sql: &str) -> i64 {
+fn count<'s>(storage: &TursoStorage, sql: impl Into<Template<'s>>) -> i64 {
     raw_scalar(storage, sql)
 }
 
@@ -195,6 +195,62 @@ fn an_empty_cache_takes_the_schema_and_reopens_without_sorting() {
         assert_eq!(adoption.schema.hash(), schema(OLD).hash());
     }
     assert_eq!(count(&storage, "SELECT count(*) FROM cache_schema"), 1);
+}
+
+#[test]
+fn derived_rows_under_no_stored_schema_are_sorted_like_records() {
+    block_on(async {
+        // A projection is written without its record, and a span with no
+        // events stores only its coverage, so a cache that stores no schema
+        // can hold derived rows and nothing else.
+        let mut storage = TursoStorage::open_in_memory("schema-documents").unwrap();
+        storage
+            .put_batch_with_projections(
+                Vec::new(),
+                vec![ProjectionMutation::Replace(authoritative_projection(
+                    "Thing:0", "owner",
+                ))],
+            )
+            .await
+            .unwrap();
+        let documents = "SELECT count(*) FROM index_documents WHERE record_key = 'Thing:0'";
+        assert_eq!(count(&storage, documents), 1);
+
+        let adoption = storage
+            .adopt_schema(
+                &schema(RETYPED),
+                &ProjectionInputs::none(),
+                Unrecorded::Known(schema(OLD)),
+            )
+            .unwrap();
+        assert_eq!(adoption.change, types(&["Thing"], false));
+        assert_eq!(count(&storage, documents), 0);
+
+        let storage = TursoStorage::open_in_memory("schema-coverage").unwrap();
+        raw_execute(
+            &storage,
+            "INSERT INTO calendar_coverage (kind, start, end) VALUES (0, 0, 10)",
+            Vec::new(),
+        );
+        let retyped = CALENDARS.replace("name: String", "name: Int");
+        let adoption = storage
+            .adopt_schema(
+                &schema(&retyped),
+                &ProjectionInputs::none(),
+                Unrecorded::Known(schema(CALENDARS)),
+            )
+            .unwrap();
+        assert!(
+            matches!(
+                &adoption.change,
+                Some(Tier::Types { changed, .. })
+                    if changed.contains(cache_core::calendar::CALENDAR_TYPENAME)
+            ),
+            "{:?}",
+            adoption.change
+        );
+        assert_eq!(calendar_rows(&storage), 0);
+    });
 }
 
 #[test]
@@ -2061,5 +2117,49 @@ fn dropped_channel_messages_take_their_rows_coverage_removals_and_watermark() {
     let adoption = adopt(&storage, &roots, &ProjectionInputs::none());
     assert_eq!(adoption.change, Some(Tier::Reset(ResetReason::Roots)));
     assert_eq!(channel_rows(&storage), 0);
+    storage.try_close().unwrap();
+}
+
+/// Stores a completed streamed-sync lane and one member it delivered.
+fn sync_lane(storage: &TursoStorage) {
+    for sql in [
+        "INSERT INTO sync_lanes (id, state) VALUES ('things', '{\"complete\":true}')",
+        "INSERT INTO sync_members (lane, record_key) VALUES ('things', 'Thing:1')",
+    ] {
+        raw_execute(storage, sql, Vec::new());
+    }
+}
+
+fn sync_rows(storage: &TursoStorage) -> i64 {
+    count(storage, "SELECT count(*) FROM sync_lanes")
+        + count(storage, "SELECT count(*) FROM sync_members")
+}
+
+#[test]
+fn dropping_any_type_empties_the_streamed_sync_lanes() {
+    // A lane that outlived the records it delivered would only catch up, and
+    // the dropped records would never be fetched again.
+    let storage = TursoStorage::open_in_memory("scope").unwrap();
+    assert_eq!(adopt(&storage, OLD, &ProjectionInputs::none()).change, None);
+    sync_lane(&storage);
+
+    let compatible = ADDED.to_owned();
+    let adoption = adopt(&storage, &compatible, &ProjectionInputs::none());
+    assert_eq!(adoption.change, Some(Tier::Compatible));
+    assert_eq!(sync_rows(&storage), 2);
+
+    let retyped = compatible.replace("value: String extra", "value: Int extra");
+    let adoption = adopt(&storage, &retyped, &ProjectionInputs::none());
+    assert_eq!(adoption.change, types(&["Thing"], false));
+    assert_eq!(sync_rows(&storage), 0);
+
+    sync_lane(&storage);
+    let roots = retyped.replace(
+        "type Query {",
+        "schema { query: Root mutation: Mutation } type Root {",
+    );
+    let adoption = adopt(&storage, &roots, &ProjectionInputs::none());
+    assert_eq!(adoption.change, Some(Tier::Reset(ResetReason::Roots)));
+    assert_eq!(sync_rows(&storage), 0);
     storage.try_close().unwrap();
 }

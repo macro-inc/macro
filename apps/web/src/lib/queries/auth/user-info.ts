@@ -21,6 +21,7 @@ import { queryOptions, useQuery } from '@tanstack/solid-query';
 import { resetTeamCalendarSession } from '../calendar/team-cache';
 import { queryClient, queryPersistence } from '../client';
 import { resetGraphqlSoupDoneSession } from '../soup/graphql/done-session';
+import { resetSoupFeedInserts } from '../soup/graphql/feed-inserts';
 import {
   queryAccountSessionPending,
   resetQueryAccountSession,
@@ -106,6 +107,7 @@ export function invalidateAllAfterLogin() {
       // Login may replace a session without visiting logout (including native auth).
       // Invalidate old display-intent handles before refetching the new identity.
       resetGraphqlSoupDoneSession();
+      resetSoupFeedInserts();
       resetGraphqlPresenceRequests();
       resetTeamCalendarSession();
       endComposerSession();

@@ -55,6 +55,10 @@ const STEPS: &[StorageUpgradeStep] = &[
         from: 13,
         apply: &upgrade_13_to_14,
     },
+    StorageUpgradeStep {
+        from: 14,
+        apply: &upgrade_14_to_15,
+    },
 ];
 
 const _: () = assert!(
@@ -110,7 +114,7 @@ pub(super) fn run_steps(
     let mut committed = 0_u32;
     for step in steps.iter().filter(|step| step.from >= stored) {
         let target = step.from + 1;
-        driver::write_transaction(connection, || {
+        driver::write_transaction(connection, driver::Durability::Cache, || {
             (step.apply)(connection)?;
             driver::execute(
                 connection,
@@ -187,9 +191,24 @@ fn upgrade_12_to_13(connection: &Db) -> Result<(), TursoStorageError> {
     Ok(())
 }
 
-/// Storage 14 adds the channel timeline's rows, fetched stretches and sync
+/// Storage 14 adds the streamed sync's lane state and lane membership, empty:
+/// a file's records stay, and the sync's first run fills both.
+pub(super) const UPGRADE_13_TO_14: [&str; 3] = [
+    "CREATE TABLE sync_lanes (id TEXT PRIMARY KEY, state TEXT NOT NULL)",
+    "CREATE TABLE sync_members (lane TEXT NOT NULL, record_key TEXT NOT NULL, PRIMARY KEY (lane, record_key))",
+    "CREATE INDEX sync_members_record_key_idx ON sync_members(record_key)",
+];
+
+fn upgrade_13_to_14(connection: &Db) -> Result<(), TursoStorageError> {
+    for sql in UPGRADE_13_TO_14 {
+        driver::execute(connection, sql, Vec::new())?;
+    }
+    Ok(())
+}
+
+/// Storage 15 adds the channel timeline's rows, fetched stretches and sync
 /// state, all empty: no build before it stored any.
-pub(super) const UPGRADE_13_TO_14: [&str; 7] = [
+pub(super) const UPGRADE_14_TO_15: [&str; 7] = [
     "CREATE TABLE channel_timeline (record_key TEXT PRIMARY KEY, channel_id TEXT NOT NULL, scope TEXT NOT NULL, sort_key TEXT NOT NULL, hidden INTEGER NOT NULL, seq INTEGER NOT NULL)",
     "CREATE INDEX channel_timeline_scan_idx ON channel_timeline(scope, hidden, sort_key, record_key)",
     "CREATE INDEX channel_timeline_channel_idx ON channel_timeline(channel_id, record_key)",
@@ -199,8 +218,8 @@ pub(super) const UPGRADE_13_TO_14: [&str; 7] = [
     "CREATE TABLE channel_sync (channel_id TEXT PRIMARY KEY, seq INTEGER, touched_at_ms INTEGER NOT NULL)",
 ];
 
-fn upgrade_13_to_14(connection: &Db) -> Result<(), TursoStorageError> {
-    for sql in UPGRADE_13_TO_14 {
+fn upgrade_14_to_15(connection: &Db) -> Result<(), TursoStorageError> {
+    for sql in UPGRADE_14_TO_15 {
         driver::execute(connection, sql, Vec::new())?;
     }
     Ok(())
@@ -240,10 +259,14 @@ pub mod test_hooks {
         ];
     }
 
-    /// Drops everything the 13 to 14 step and the open after it add.
-    fn drop_storage_14(connection: &Db) -> Result<(), TursoStorageError> {
+    /// Drops everything the 14 to 15 step and the open after it add.
+    fn drop_storage_15(connection: &Db) -> Result<(), TursoStorageError> {
         for table in channel_timeline::TABLES {
-            driver::execute(connection, &format!("DROP TABLE {table}"), Vec::new())?;
+            driver::execute(
+                connection,
+                &crate::sql!("DROP TABLE {table}", table),
+                Vec::new(),
+            )?;
         }
         driver::execute(
             connection,
@@ -253,42 +276,52 @@ pub mod test_hooks {
         .map(drop)
     }
 
-    /// Rewrites a database of this build as the last storage 13 build left
-    /// it: the inverse of the 13 to 14 step.
-    pub fn rewrite_as_storage_13(storage: &mut TursoStorage) -> Result<(), TursoStorageError> {
+    /// Rewrites a database of this build as the last storage 14 build left
+    /// it: the inverse of the 14 to 15 step.
+    pub fn rewrite_as_storage_14(storage: &mut TursoStorage) -> Result<(), TursoStorageError> {
         storage.require_healthy()?;
         let connection = storage.connection();
-        storage.latch_result(driver::write_transaction(&connection, || {
-            drop_storage_14(&connection)?;
-            driver::execute(
-                &connection,
-                "UPDATE meta SET value = '13' WHERE key = 'storage_schema_version'",
-                Vec::new(),
-            )
-            .map(drop)
-        }))
+        storage.latch_result(driver::write_transaction(
+            &connection,
+            driver::Durability::Cache,
+            || {
+                drop_storage_15(&connection)?;
+                driver::execute(
+                    &connection,
+                    "UPDATE meta SET value = '14' WHERE key = 'storage_schema_version'",
+                    Vec::new(),
+                )
+                .map(drop)
+            },
+        ))
     }
 
     /// Rewrites a database of this build as the last storage 12 build left
-    /// it: the inverse of the 12 to 14 steps.
+    /// it: the inverse of the 12 to 15 steps.
     pub fn rewrite_as_storage_12(storage: &mut TursoStorage) -> Result<(), TursoStorageError> {
         storage.require_healthy()?;
         let connection = storage.connection();
-        storage.latch_result(driver::write_transaction(&connection, || {
-            drop_storage_14(&connection)?;
-            for sql in [
-                "DROP TABLE cache_schema",
-                "UPDATE meta SET value = '12' WHERE key = 'storage_schema_version'",
-            ] {
-                driver::execute(&connection, sql, Vec::new())?;
-            }
-            Ok(())
-        }))
+        storage.latch_result(driver::write_transaction(
+            &connection,
+            driver::Durability::Cache,
+            || {
+                drop_storage_15(&connection)?;
+                for sql in [
+                    "DROP TABLE sync_members",
+                    "DROP TABLE sync_lanes",
+                    "DROP TABLE cache_schema",
+                    "UPDATE meta SET value = '12' WHERE key = 'storage_schema_version'",
+                ] {
+                    driver::execute(&connection, sql, Vec::new())?;
+                }
+                Ok(())
+            },
+        ))
     }
 
     /// Rewrites a database of this build as the last storage 11 build left
     /// it, so a test can open it as a file an older build left behind: the
-    /// inverse of the 11 to 14 steps, plus every part of
+    /// inverse of the 11 to 15 steps, plus every part of
     /// [`Storage11DerivedState`], so opening the rewrite rebuilds all three, as
     /// opening a real storage 11 file does. Page compaction then finds pages
     /// already in the newer shape, so the rewrite costs a lower bound of a real
@@ -296,9 +329,11 @@ pub mod test_hooks {
     pub fn rewrite_as_storage_11(storage: &mut TursoStorage) -> Result<(), TursoStorageError> {
         storage.require_healthy()?;
         let connection = storage.connection();
-        storage.latch_result(driver::write_transaction(&connection, || {
-            drop_storage_14(&connection)?;
+        storage.latch_result(driver::write_transaction(&connection, driver::Durability::Cache, || {
+            drop_storage_15(&connection)?;
             for sql in [
+                "DROP TABLE sync_members",
+                "DROP TABLE sync_lanes",
                 "DROP TABLE cache_schema",
                 "DROP INDEX records_contacts_cover_idx",
                 "DROP INDEX search_documents_browse_idx",
@@ -314,6 +349,28 @@ pub mod test_hooks {
         }))
     }
 
+    /// Rewrites a database of this build as the last storage 13 build left
+    /// it: the inverse of the 13 to 15 steps.
+    pub fn rewrite_as_storage_13(storage: &mut TursoStorage) -> Result<(), TursoStorageError> {
+        storage.require_healthy()?;
+        let connection = storage.connection();
+        storage.latch_result(driver::write_transaction(
+            &connection,
+            driver::Durability::Cache,
+            || {
+                drop_storage_15(&connection)?;
+                for sql in [
+                    "DROP TABLE sync_members",
+                    "DROP TABLE sync_lanes",
+                    "UPDATE meta SET value = '13' WHERE key = 'storage_schema_version'",
+                ] {
+                    driver::execute(&connection, sql, Vec::new())?;
+                }
+                Ok(())
+            },
+        ))
+    }
+
     /// Rewinds one part of the derived state to what a storage 11 build left,
     /// keeping the storage version, so an open measures that part's rebuild
     /// alone.
@@ -323,9 +380,11 @@ pub mod test_hooks {
     ) -> Result<(), TursoStorageError> {
         storage.require_healthy()?;
         let connection = storage.connection();
-        storage.latch_result(driver::write_transaction(&connection, || {
-            rewind(&connection, part)
-        }))
+        storage.latch_result(driver::write_transaction(
+            &connection,
+            driver::Durability::Cache,
+            || rewind(&connection, part),
+        ))
     }
 
     fn rewind(connection: &Db, part: Storage11DerivedState) -> Result<(), TursoStorageError> {
@@ -358,19 +417,51 @@ pub mod test_hooks {
         }
     }
 
+    /// Leaves the Mail attachment facts as a build without them leaves a cache
+    /// it wrote: no document has them, and the derived-sort rule list has no
+    /// entry for them, so the next open of this build has every batch to
+    /// write. The storage itself goes on as it was opened. Only other crates'
+    /// tests call it.
+    #[cfg(feature = "migration-test-hooks")]
+    pub fn forget_attachment_facts(storage: &mut TursoStorage) -> Result<(), TursoStorageError> {
+        storage.require_healthy()?;
+        let connection = storage.connection();
+        storage.latch_result(driver::write_transaction(
+            &connection,
+            driver::Durability::Cache,
+            || {
+                for table in ["exact_facts", "optimistic_exact_facts"] {
+                    driver::execute(
+                        &connection,
+                        &crate::sql!("DELETE FROM {table} WHERE attribute = ?1", table),
+                        vec![text(item_filter_index::mail::ATTACHMENT_ATTRIBUTE)],
+                    )?;
+                }
+                super::super::derived_sorts::save_attachment_position(
+                    &connection,
+                    Some(super::super::mail_attachments::Position::Queue),
+                )
+            },
+        ))
+    }
+
     /// Adds a table no storage version has, so the next open of this
     /// database must reset it.
     pub fn add_unknown_table(storage: &mut TursoStorage) -> Result<(), TursoStorageError> {
         storage.require_healthy()?;
         let connection = storage.connection();
-        storage.latch_result(driver::write_transaction(&connection, || {
-            driver::execute(
-                &connection,
-                "CREATE TABLE unknown_to_every_version (value INTEGER)",
-                Vec::new(),
-            )?;
-            Ok(())
-        }))
+        storage.latch_result(driver::write_transaction(
+            &connection,
+            driver::Durability::Cache,
+            || {
+                driver::execute(
+                    &connection,
+                    "CREATE TABLE unknown_to_every_version (value INTEGER)",
+                    Vec::new(),
+                )?;
+                Ok(())
+            },
+        ))
     }
 
     thread_local! {

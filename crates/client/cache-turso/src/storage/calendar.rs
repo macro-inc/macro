@@ -141,7 +141,7 @@ pub(super) fn ensure_projection_version(connection: &Db) -> Result<(), TursoStor
     {
         return Ok(());
     }
-    driver::write_transaction(connection, || {
+    driver::write_transaction(connection, driver::Durability::Cache, || {
         driver::execute(connection, "DELETE FROM calendar_ranges", Vec::new())?;
         let mut upsert = driver::prepare(connection, RANGE_UPSERT)?;
         for_each_record(connection, OCCURRENCE_TYPENAME, |key, record| {
@@ -321,7 +321,11 @@ fn query_coverage(
     Ok(coverage)
 }
 
-fn record_keys(connection: &Db, sql: &str, value: &str) -> Result<Vec<String>, TursoStorageError> {
+fn record_keys(
+    connection: &Db,
+    sql: &'static str,
+    value: &str,
+) -> Result<Vec<String>, TursoStorageError> {
     driver::query(connection, sql, vec![text(value)])?
         .iter()
         .map(|row| required_text(row, 0))
@@ -490,6 +494,19 @@ impl CalendarRangeStorage for TursoStorage {
         self.latch_result(result)
     }
 
+    async fn load_calendar_coverage(&self) -> Result<Vec<CalendarSpan>, Self::Error> {
+        self.require_healthy()?;
+        let connection = self.connection();
+        let result = driver::read_transaction(&connection, || {
+            let spans = driver::query(&connection, COVERAGE_ALL, Vec::new())?
+                .iter()
+                .map(|row| parse_span(row))
+                .collect::<Result<Vec<_>, _>>()?;
+            Ok(merge_spans(spans))
+        });
+        self.latch_result(result)
+    }
+
     async fn calendar_commit(
         &mut self,
         commit: &CalendarCommit,
@@ -500,7 +517,9 @@ impl CalendarRangeStorage for TursoStorage {
                 .validate()
                 .map_err(|_| TursoStorageError::InvalidInput)?;
             let connection = self.connection();
-            driver::write_transaction(&connection, || apply_commit(&connection, commit))
+            driver::write_transaction(&connection, driver::Durability::Cache, || {
+                apply_commit(&connection, commit)
+            })
         })();
         self.latch_result(result)
     }

@@ -602,7 +602,7 @@ function AppPositionDemo() {
           class={
             isMobile()
               ? 'fixed left-1/2 -translate-x-1/2 w-full max-w-lg px-(--mobile-chrome-gutter) pointer-events-none z-toast-region flex flex-col gap-5'
-              : 'fixed bottom-5 right-5 m-0 w-95 max-w-[calc(100vw-32px)] pointer-events-none z-toast-region flex flex-col items-stretch gap-4'
+              : 'fixed bottom-5 touch:bottom-[max(1.25rem,calc(var(--mobile-content-inset-bottom,0px)+12px))] right-5 m-0 w-95 max-w-[calc(100vw-32px)] pointer-events-none z-toast-region flex flex-col items-stretch gap-4'
           }
           style={
             isMobile()
@@ -665,7 +665,7 @@ export default defineDoc({
       id: 'app-position',
       title: 'App position',
       description:
-        'Desktop toasts appear at the bottom-right; mobile toasts sit above the dock and swipe away in either direction without a close icon. Multi-row mobile cards use 92vw clamped between 320px and 480px, capped by the available width. Single-row notices stay content-sized, with 24px between the title and inline actions even when the action group wraps. These previews have their own queue, separate from real app notifications. Switching examples or leaving the page clears them.',
+        'Desktop toasts appear at the bottom-right, on tablets above the dock and any floating bottom bar; mobile toasts sit above the dock and swipe away in either direction without a close icon. Multi-row mobile cards use 92vw clamped between 320px and 480px, capped by the available width. Single-row notices stay content-sized, with 24px between the title and inline actions even when the action group wraps. These previews have their own queue, separate from real app notifications. Switching examples or leaving the page clears them.',
       render: AppPositionDemo,
       fill: true,
     },

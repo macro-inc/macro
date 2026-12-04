@@ -1,18 +1,18 @@
 import {
-  compileToAst,
   defineQueryFilters,
-  queryStateFrom,
+  soupInputFromQuery,
 } from '@app/features/next-soup/filters/filter-store';
 import type { CacheHost } from '@graphql-cache/index';
 import { MAX_EVICTED_CHANNELS } from '@graphql-cache/index';
 import { type Span, Telemetry } from '@macro-inc/observability';
-import { ChannelListSoupDocument } from '@service-storage/graphql/generated/graphql';
+import {
+  ChannelListSoupDocument,
+  type SoupInput,
+} from '@service-storage/graphql/generated/graphql';
 import { getGraphqlSoupClient } from '@service-storage/graphql-soup';
 import * as Cause from 'effect/Cause';
 import * as Effect from 'effect/Effect';
 import * as Fiber from 'effect/Fiber';
-import { makeGraphqlSoupInput } from '../../soup/graphql/ast';
-import type { SoupAstItemsQueryArgs } from '../../soup/items';
 import {
   type ChannelPageHost,
   type ChannelTouches,
@@ -47,23 +47,17 @@ const MAX_EVICTION_PASSES = 200;
 
 const JOINED = { channelIsParticipant: [true] };
 
-const UNREAD_CHANNELS: SoupAstItemsQueryArgs = {
-  params: { limit: PREWARM_UNREAD_CHANNELS, sort_method: 'updated_at' },
-  body: compileToAst(
-    queryStateFrom(
-      defineQueryFilters({ include: { ...JOINED, channelSeen: false } })
-    )
-  ),
-};
+const UNREAD_CHANNELS: SoupInput = soupInputFromQuery(
+  defineQueryFilters({ include: { ...JOINED, channelSeen: false } }),
+  { limit: PREWARM_UNREAD_CHANNELS, sort: { method: 'UPDATED_AT' } }
+);
 
-const RECENT_CHANNELS: SoupAstItemsQueryArgs = {
-  params: { limit: PREWARM_RECENT_CHANNELS, sort_method: 'viewed_at' },
-  body: compileToAst(queryStateFrom(defineQueryFilters({ include: JOINED }))),
-};
+const RECENT_CHANNELS: SoupInput = soupInputFromQuery(
+  defineQueryFilters({ include: JOINED }),
+  { limit: PREWARM_RECENT_CHANNELS, sort: { method: 'VIEWED_AT' } }
+);
 
-export type FetchChannelListIds = (
-  list: SoupAstItemsQueryArgs
-) => Promise<string[]>;
+export type FetchChannelListIds = (list: SoupInput) => Promise<string[]>;
 
 /**
  * One page of a channel list, filtered, ordered and cut off by the server.
@@ -74,7 +68,7 @@ const fetchChannelListIds: FetchChannelListIds = async (list) => {
   const result = await getGraphqlSoupClient()
     .query(
       ChannelListSoupDocument,
-      { input: makeGraphqlSoupInput(list) },
+      { input: list },
       { requestPolicy: 'network-only' }
     )
     .toPromise();

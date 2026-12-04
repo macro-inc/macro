@@ -5,6 +5,7 @@ import {
   getMessageTimelineQueryKey,
   type MessageTimelineData,
 } from '@queries/messages/timeline';
+import { timelineEntryKey } from '@queries/messages/timeline-entries';
 import { type Accessor, batch, createSignal, untrack } from 'solid-js';
 import { match } from 'ts-pattern';
 import {
@@ -32,6 +33,8 @@ type CreateTargetMessageControllerOptions = {
   channelId: Accessor<string>;
   initialTargetMessageId?: string | undefined;
   initialTargetMessageReplyId?: string | undefined;
+  /** A history restore's message to load around, without highlighting it. */
+  restoreAroundMessageId?: string | undefined;
   messageKeys: Accessor<string[]>;
   /** The list publishes its handle after initial layout and positioning. */
   isReady: Accessor<boolean>;
@@ -54,6 +57,7 @@ export function createTargetMessageController(
     initial: initialState({
       messageId: options.initialTargetMessageId,
       replyId: options.initialTargetMessageReplyId,
+      restoreAround: options.restoreAroundMessageId,
     }),
     def: targetMessageDef,
 
@@ -156,6 +160,8 @@ export function createTargetMessageController(
       )
         markNotificationTargetVisible(options.channelId(), replyId);
     },
+    /** The list has positioned a history restore; promote its window. */
+    completeRestore: () => machine.dispatch({ t: 'restore-positioned' }),
     clearActiveTarget: (messageId: string) =>
       machine.dispatch({ t: 'release', messageId }),
     reset: () =>
@@ -219,4 +225,29 @@ export function clearStaleRestoredChannelData(channelId: string) {
   if (hasStalePageParams || hasStalePageCursor) {
     queryClient.removeQueries({ queryKey: defaultKey });
   }
+}
+
+/**
+ * Pick the window a channel opens on when it has no target. A history
+ * restore whose row the cached default window still holds keeps that window,
+ * even one promoted from an earlier load-around. Otherwise stale load-around
+ * data is cleared so the query fetches from the bottom, and a restore is
+ * loaded around its row instead. Returns the message to load around, if any.
+ */
+export function prepareUntargetedChannelWindow(
+  channelId: string,
+  restoreAnchorId: string | undefined
+): string | undefined {
+  if (restoreAnchorId) {
+    const cached = queryClient.getQueryData<MessageTimelineData>(
+      getMessageTimelineQueryKey({ type: 'channel', id: channelId }, null)
+    );
+    const holdsAnchor = cached?.pages.some((page) =>
+      page.entries.some((entry) => timelineEntryKey(entry) === restoreAnchorId)
+    );
+    if (holdsAnchor) return undefined;
+  }
+
+  clearStaleRestoredChannelData(channelId);
+  return restoreAnchorId;
 }

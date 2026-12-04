@@ -9,6 +9,7 @@ export const TOKENS = {
     sort: 'soup.sort',
     filter: 'soup.filter',
     dismiss: 'soup.dismiss',
+    clearSearch: 'soup.clearSearch',
   },
 
   // unified list
@@ -51,14 +52,12 @@ export const TOKENS = {
       favorite: 'entity.action.favorite',
       mute: 'entity.action.mute',
       createReminder: 'entity.action.createReminder',
+      planTime: 'entity.action.planTime',
       properties: 'entity.action.properties',
       tags: 'entity.action.tags',
       priority: 'entity.action.priority',
       status: 'entity.action.status',
       assignee: 'entity.action.assignee',
-      stage: 'entity.action.stage',
-      owner: 'entity.action.owner',
-      revenue: 'entity.action.revenue',
     },
   },
 

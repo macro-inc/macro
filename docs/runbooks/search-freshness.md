@@ -9,7 +9,7 @@ The target: 99% of live changes searchable within 60 s per entity type, and
 99.9% within 5 minutes, over 7 days. A change that never reaches search counts
 as a miss. Most of these monitors watch the indexer's backlog and losses. The
 probe monitors measure search end to end: the
-[freshness probe](../../services/search_freshness_probe/AGENTS.md) writes a
+[freshness probe](../../services/search_freshness_probe_service/AGENTS.md) writes a
 random word into an entity of its own user through the public API once a
 minute per entity type, then searches for it the way a client does.
 
@@ -139,6 +139,27 @@ backlog and dropped-events monitors catch those. `failure` says why:
   not exist. The `process_event` spans with `failed_items` above 0 carry the
   entity id and the error; the same documents fail on every replay until the
   code or the mapping is fixed.
+
+## Refused stale writes
+
+OpenSearch refused email index writes or deletes because the document
+already held a later writer's version. Every email write carries the time its
+writer's thread lease was granted, with `external_gte` versioning, so an older
+writer can never undo a newer one or bring back a deleted message. Nothing is
+lost: the later write stands. Each writer leases its thread before reading it
+and holds the lease until its last write, so refusals should stay near zero.
+A burst means writers lost their leases (a dropped database connection or a
+primary failover) or ran past their 2-minute deadline (OpenSearch slow to
+answer). The fence then rests on the emails index remembering each delete's
+version for 15 minutes (`index.gc_deletes`); check that setting is still 15m
+on the live index (`GET emails/_settings/index.gc_deletes`).
+
+- `writer` says which work was refused: `live`, `bulk`, `property` or
+  `delete`. The `search.email.reconcile_threads` and
+  `search.email.reconcile_message` spans with `refused_stale` above 0 carry
+  the thread and message ids.
+- Look at the `search.email.lease` spans' `lock_ms` and the lease-wait graph:
+  long waits mean writers queue behind slow ones and reach their deadline.
 
 ## Offset reset
 
@@ -271,11 +292,19 @@ and take `x-internal-auth-key`.
 | `macro.agent_session_lifecycle` | `POST /internal/backfill/agent-sessions` | `agent_session_ids` |
 | `macro.projects` | `POST /internal/backfill/projects` | `updated_after`, `updated_before` |
 | `macro.calendar` | `POST /internal/backfill/calendar-events` | `updated_after`, `updated_before` |
-| `macro.properties` | `POST /internal/backfill/properties` | `entity_type` |
+| `macro.properties` | `POST /internal/backfill/properties` | `entity_type` (required), `updated_after`, `updated_before` (only with `updated_after`) |
 
 - The time filters read the source's last-update time, so a window catches
   rows changed in it. A route without one rereads everything in scope;
   narrow it with ids from the source database.
+- A property edit does not change its entity's own update time, so after an
+  outage also run the properties backfill for the window, once for each
+  entity type search indexes properties of (`document`, `task`, `thread`,
+  `chat`, `project`, `call_record`, `calendar_event`), one type at a time,
+  watching the read replica's IO and lag. The window is made for an outage
+  under about a day old: each day of age adds a tenth or so of
+  `entity_properties` to what it reads (see the service README). A cleared
+  property deletes its row, so no window finds it.
 - Deletions are not in the source any more, so only an agent-session backfill
   by id finds them (see [Offset reset](#offset-reset)).
 - Poll `GET /internal/backfill/{job_id}` until the job finishes, then search for

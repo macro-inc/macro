@@ -25,8 +25,7 @@ const mocks = vi.hoisted(() => ({
     get: vi.fn(),
   },
   track: vi.fn(),
-  rollback: vi.fn(),
-  refetchSoup: vi.fn(async () => {}),
+  bumpTouchedAt: vi.fn(),
 }));
 vi.mock('../../client', () => ({
   get queryClient() {
@@ -50,10 +49,7 @@ vi.mock('../local/channel-sync', () => ({
 }));
 vi.mock('@queries/soup/normalized-cache', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@queries/soup/normalized-cache')>()),
-  optimisticUpdateSoupItemUpdatedAt: () => ({ rollback: mocks.rollback }),
-  refetchSoupEntity: mocks.refetchSoup,
-  bumpSoupEntityTouchedAt: () => {},
-  invalidateSoupEntity: () => {},
+  bumpSoupEntityTouchedAt: mocks.bumpTouchedAt,
 }));
 vi.mock('@queries/soup/crm-association', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@queries/soup/crm-association')>()),
@@ -222,7 +218,7 @@ describe('a write the device takes', () => {
       'channel_message_sent',
       expect.objectContaining({ isThreadReply: false })
     );
-    expect(mocks.refetchSoup).toHaveBeenCalledWith(CHANNEL.id, 'channel');
+    expect(mocks.bumpTouchedAt).toHaveBeenCalledWith(CHANNEL.id);
   });
 
   it('tells the composer as the message shows, before the server has it', () => {
@@ -243,7 +239,7 @@ describe('a write the device takes', () => {
     await expect(writes.send.mutateAsync(sendTo(CHANNEL))).rejects.toBe(
       refused
     );
-    expect(mocks.rollback).toHaveBeenCalledTimes(1);
+    expect(mocks.bumpTouchedAt).not.toHaveBeenCalled();
     expect(toast.failure).toHaveBeenCalledExactlyOnceWith(
       'Failed to send message'
     );

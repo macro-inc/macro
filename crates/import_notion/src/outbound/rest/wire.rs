@@ -13,24 +13,80 @@ use serde::de::DeserializeOwned;
 
 use crate::domain::model::{
     NotionDataSource, NotionFile, NotionId, NotionOption, NotionPage, NotionParent,
-    NotionPropertyKind, NotionPropertySchema, NotionUser, NotionValue,
+    NotionPropertyKind, NotionPropertySchema, NotionUser, NotionValue, ReferenceKind,
 };
+use crate::domain::ports::NotionError;
+
+/// The most people or related pages Notion puts inline in a property; a
+/// property holding this many may have more, with or without `has_more`.
+const INLINE_REFERENCES: usize = 25;
 
 /// A paginated list; items stay raw so one odd item can be skipped.
+/// `object: "list"`, `results` and `has_more` are required: anything else is
+/// not an empty last page.
 #[derive(Deserialize)]
 pub(super) struct WireList {
-    #[serde(default)]
+    #[expect(dead_code, reason = "read only to require Notion's list discriminator")]
+    object: WireListObject,
+    /// What the list holds, which names its endpoint's list.
+    #[serde(rename = "type")]
+    kind: String,
     pub results: Vec<serde_json::Value>,
+    /// Required, though null on the last page: a list without it is not
+    /// Notion's.
+    #[serde(deserialize_with = "present")]
     pub next_cursor: Option<String>,
-    #[serde(default)]
     pub has_more: bool,
     pub request_status: Option<WireRequestStatus>,
 }
 
+/// A field that must be present, though it may be null.
+fn present<'de, Deserializer, Value>(
+    deserializer: Deserializer,
+) -> Result<Option<Value>, Deserializer::Error>
+where
+    Deserializer: serde::Deserializer<'de>,
+    Value: Deserialize<'de>,
+{
+    Option::deserialize(deserializer)
+}
+
+/// The only `object` a list may have.
+#[derive(Deserialize)]
+#[serde(rename_all = "snake_case")]
+enum WireListObject {
+    List,
+}
+
 impl WireList {
-    /// The cursor of the next page, when Notion says there is one.
-    pub fn next(&self) -> Option<String> {
-        self.next_cursor.clone().filter(|_| self.has_more)
+    /// The cursor of the next page, when Notion says there is one. A page
+    /// that says there is more without a cursor cannot be followed, and one
+    /// that says it is the last yet names a cursor contradicts itself:
+    /// neither is the end.
+    pub fn next(&self, endpoint: &str) -> Result<Option<String>, NotionError> {
+        let expected = match endpoint {
+            "users" => "user",
+            "page_property" => "property_item",
+            _ => "page_or_data_source",
+        };
+        if self.kind != expected {
+            return Err(NotionError::Decode(format!(
+                "{endpoint}: a list of another type"
+            )));
+        }
+        match (self.has_more, &self.next_cursor) {
+            (false, None) => Ok(None),
+            (true, Some(cursor)) if cursor.trim().is_empty() => Err(NotionError::Decode(format!(
+                "{endpoint}: a blank next_cursor"
+            ))),
+            (true, Some(cursor)) => Ok(Some(cursor.clone())),
+            (true, None) => Err(NotionError::Decode(format!(
+                "{endpoint}: has_more without next_cursor"
+            ))),
+            (false, Some(_)) => Err(NotionError::Decode(format!(
+                "{endpoint}: next_cursor on the last page"
+            ))),
+        }
     }
 
     /// Whether Notion stopped short of the full result (its 10,000 row cap).
@@ -69,7 +125,8 @@ pub(super) struct WirePage {
     in_trash: bool,
     #[serde(default)]
     archived: bool,
-    #[serde(default)]
+    /// Required: a page without its properties is a partial object, not
+    /// one whose properties are all empty.
     pub properties: BTreeMap<String, WireProperty>,
 }
 
@@ -164,11 +221,23 @@ pub(super) enum WireValue {
 
 impl WireValue {
     /// Whether Notion truncated this value's references (at 25).
+    /// What the property references, when it holds references.
+    pub fn reference_kind(&self) -> Option<ReferenceKind> {
+        match self {
+            Self::People { .. } => Some(ReferenceKind::People),
+            Self::Relation { .. } => Some(ReferenceKind::Relation),
+            _ => None,
+        }
+    }
+
     pub fn truncated(&self) -> bool {
-        matches!(
-            self,
-            Self::People { has_more: true, .. } | Self::Relation { has_more: true, .. }
-        )
+        match self {
+            Self::People { people, has_more } => *has_more || people.len() >= INLINE_REFERENCES,
+            Self::Relation { relation, has_more } => {
+                *has_more || relation.len() >= INLINE_REFERENCES
+            }
+            _ => false,
+        }
     }
 }
 
@@ -280,11 +349,12 @@ pub(super) enum WirePropertyItem {
 }
 
 impl WirePropertyItem {
-    pub fn reference(self) -> Option<NotionId> {
-        match self {
-            Self::Relation { relation } => Some(relation.id),
-            Self::People { people } => Some(people.id),
-            Self::Other => None,
+    /// The id the item references, when it is of `kind`.
+    pub fn reference(self, kind: ReferenceKind) -> Option<NotionId> {
+        match (self, kind) {
+            (Self::Relation { relation }, ReferenceKind::Relation) => Some(relation.id),
+            (Self::People { people }, ReferenceKind::People) => Some(people.id),
+            _ => None,
         }
     }
 }
@@ -390,8 +460,20 @@ struct WirePerson {
 /// Notion's error body.
 #[derive(Deserialize)]
 pub(super) struct WireError {
+    /// `"error"` on every error Notion itself answers.
+    pub object: Option<String>,
     pub code: Option<String>,
     pub message: Option<String>,
+    pub additional_data: Option<WireErrorData>,
+}
+
+/// What Notion adds to a rate limit: which limit, and the wait repeated
+/// from `Retry-After` for clients that cannot read headers.
+#[derive(Deserialize)]
+pub(super) struct WireErrorData {
+    pub rate_limit_reason: Option<String>,
+    /// Whole seconds, as a string.
+    pub retry_after: Option<String>,
 }
 
 impl From<WireParent> for NotionParent {

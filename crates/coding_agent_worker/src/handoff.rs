@@ -146,11 +146,7 @@ impl HandedOffAgent {
             rustix::io::fcntl_setfd(fd.as_fd(), FdFlags::empty())?;
         }
         let state = serde_json::to_vec(&self.state()).map_err(std::io::Error::other)?;
-        let file = state_file(&state)?;
-        let fd = OwnedFd::from(file);
-        rustix::io::fcntl_setfd(fd.as_fd(), FdFlags::empty())?;
-        let number = fd.as_raw_fd().to_string();
-        Ok((fd, number))
+        inherited_file(&state)
     }
 }
 
@@ -312,13 +308,23 @@ fn adopt(
     ))
 }
 
+/// Keep an unlinked state file open across exec and name its descriptor.
+pub(crate) fn inherited_file(state: &[u8]) -> std::io::Result<(OwnedFd, String)> {
+    let fd = OwnedFd::from(state_file(state)?);
+    rustix::io::fcntl_setfd(fd.as_fd(), FdFlags::empty())?;
+    let number = fd.as_raw_fd().to_string();
+    Ok((fd, number))
+}
+
 /// The state in an unlinked file: nothing is left on disk whatever happens.
 fn state_file(state: &[u8]) -> std::io::Result<std::fs::File> {
     let path = std::env::temp_dir().join(format!(".macrod-handoff-{}", uuid::Uuid::new_v4()));
+    use std::os::unix::fs::OpenOptionsExt as _;
     let mut file = std::fs::OpenOptions::new()
         .read(true)
         .write(true)
         .create_new(true)
+        .mode(0o600)
         .open(&path)?;
     let _ = std::fs::remove_file(&path);
     file.write_all(state)?;

@@ -135,6 +135,10 @@ export function useWorkFeedHomeDataSource(
 
   const hasMore = () =>
     enabled() && feed.query.hasNextPage && !feed.query.error;
+  // A loaded page, even an empty one, is what Home last showed: a failed
+  // refresh (offline, say) keeps it and warns instead of replacing it.
+  const shown = () =>
+    entities().items.length > 0 || feed.query.data !== undefined;
 
   return {
     items,
@@ -148,11 +152,11 @@ export function useWorkFeedHomeDataSource(
     isLoadingMore: () => enabled() && feed.query.isFetchingNextPage,
     hasMore,
     error: () =>
-      enabled() && entities().items.length === 0 && !hasMore()
+      enabled() && !shown() && !hasMore()
         ? (feed.query.error ?? undefined)
         : undefined,
     warning: () =>
-      enabled() && feed.query.error && entities().items.length > 0
+      enabled() && feed.query.error && shown()
         ? 'Home could not be refreshed.'
         : undefined,
     loadMore: async () => {

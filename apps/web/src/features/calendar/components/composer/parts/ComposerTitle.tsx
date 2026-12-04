@@ -21,13 +21,13 @@ export function ComposerTitle(
       <TextField.TextArea
         ref={props.inputRef}
         variant="title"
-        class="rounded-md focus-visible:ring-[1.5px] focus-visible:ring-accent"
+        class="rounded-md"
         rows={1}
         autoResize
         submitOnEnter={props.submitOnEnter ?? true}
         autofocus={props.autofocus ?? !model.isEdit()}
         aria-label={t('calendar.composerTitle')}
-        placeholder={t('calendar.newEvent')}
+        placeholder={t('calendar.composerNewEvent')}
       />
     </TextField>
   );

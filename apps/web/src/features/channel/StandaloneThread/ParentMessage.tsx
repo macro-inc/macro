@@ -1,12 +1,19 @@
+import { cn } from '@ui';
 import { Show } from 'solid-js';
 import { Message, type MessageActions } from '../Message';
 import { Thread } from '../Thread';
+import { buildMessageLink } from '../Thread/utils/message-actions';
 import { useStandaloneThread } from './context';
 
 type ParentMessageProps = {
   actions?: MessageActions;
   onClickMessage?: (messageId: string, e: MouseEvent) => void;
   class?: string;
+  /**
+   * Always show Open in channel, Copy text and Copy link on the message;
+   * Open calls this.
+   */
+  onOpenMessage?: (messageId: string, e: MouseEvent) => void;
 };
 
 export function ParentMessage(props: ParentMessageProps) {
@@ -35,10 +42,15 @@ export function ParentMessage(props: ParentMessageProps) {
                 placement="header"
                 class="flex flex-col gap-0.5 min-w-0"
               >
-                <div class="flex items-baseline gap-1.5 min-w-0">
+                <div
+                  class={cn(
+                    'flex items-baseline gap-1.5 min-w-0',
+                    props.onOpenMessage && 'pr-28'
+                  )}
+                >
                   <Message.SenderName />
                   <Message.AgentBadge />
-                  <Message.Timestamp class="shrink-0" format="dateAndTime" />
+                  <Message.Timestamp class="shrink-0" />
                   <Message.EditedIndicator class="shrink-0" />
                   <Message.UnsentIndicator class="shrink-0" />
                 </div>
@@ -54,6 +66,14 @@ export function ParentMessage(props: ParentMessageProps) {
             </Message.Layout>
             <Show when={props.actions}>
               <Message.ActionMenu />
+            </Show>
+            <Show when={props.onOpenMessage}>
+              {(onOpen) => (
+                <Message.PinnedActions
+                  link={buildMessageLink(ctx.channelId(), parentMsg().id)}
+                  onOpen={(e) => onOpen()(parentMsg().id, e)}
+                />
+              )}
             </Show>
           </Message.Root>
         </div>

@@ -33,8 +33,8 @@ pub struct TopicReason {
     pub source: Target,
 }
 
-/// One thing in the person's work that several suggestions may belong to,
-/// such as a customer, an event or a hire, as generation sessions named it.
+/// An area of the person's work that generation sessions sort suggestions
+/// into, such as security or hiring, named the same every night.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, ToSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct Topic {

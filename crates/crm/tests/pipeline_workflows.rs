@@ -4,9 +4,11 @@
 
 use crm::domain::{
     auth::CrmTeamReceipt,
-    model::CrmError,
+    model::{CrmError, TeamStage},
     pipeline_workflows::*,
-    pipelines::{PipelineError, PipelineRecordType, PipelineServiceImpl, PipelineSharing},
+    pipelines::{
+        PipelineError, PipelineRecordType, PipelineService, PipelineServiceImpl, PipelineSharing,
+    },
     service::CrmServiceImpl,
     stages::*,
 };
@@ -20,7 +22,7 @@ use databases::outbound::{
 };
 use databases::wiring::{PgDatabasesService, build_service};
 use entity_access::{
-    domain::{models::*, service::EntityAccessServiceImpl},
+    domain::{models::*, ports::EntityAccessService, service::EntityAccessServiceImpl},
     outbound::PgAccessRepository,
 };
 use macro_db_migrator::MACRO_DB_MIGRATIONS;
@@ -46,45 +48,25 @@ type Workflows = PipelineWorkflowServiceImpl<Pipelines, Crm, Access>;
 
 /// The team's stage template: new pipelines copy it.
 struct Stages;
-impl StageDefinitionStore for Stages {
-    async fn get_team_stage_set(
+impl DefaultStageStore for Stages {
+    async fn default_stages(
         &self,
         _: &CrmTeamReceipt<MemberTeamRole>,
-    ) -> Result<Option<TeamStageSet>, CrmError> {
-        Ok(Some(TeamStageSet {
-            definition_id: Uuid::nil(),
-            stages: ["Prospect", "Demo", "Won"]
-                .into_iter()
-                .enumerate()
-                .map(|(order, label)| TeamStage {
-                    id: Uuid::nil(),
-                    label: label.into(),
-                    display_order: order as i32,
-                })
-                .collect(),
-        }))
-    }
-    async fn create_team_stage_set(
-        &self,
-        _: &CrmTeamReceipt<MemberTeamRole>,
-        _: &[String],
-    ) -> Result<TeamStageSet, CrmError> {
-        unreachable!("workflows never edit the template")
-    }
-    async fn replace_stages(
-        &self,
-        _: &CrmTeamReceipt<MemberTeamRole>,
-        _: Uuid,
-        _: StageReplacePlan,
-    ) -> Result<TeamStageSet, CrmError> {
-        unreachable!("workflows never edit the template")
-    }
-    async fn delete_team_stage_set(
-        &self,
-        _: &CrmTeamReceipt<MemberTeamRole>,
-        _: Uuid,
-    ) -> Result<(), CrmError> {
-        unreachable!("workflows never edit the template")
+    ) -> Result<Option<Vec<TeamStage>>, CrmError> {
+        Ok(Some(vec![
+            TeamStage {
+                id: Uuid::nil(),
+                label: "Prospect".into(),
+            },
+            TeamStage {
+                id: Uuid::nil(),
+                label: "Demo".into(),
+            },
+            TeamStage {
+                id: Uuid::nil(),
+                label: "Won".into(),
+            },
+        ]))
     }
 }
 
@@ -1109,3 +1091,21 @@ async fn a_tracked_pipeline_still_requires_a_record(pool: PgPool) {
 #[cfg(feature = "inbound")]
 #[path = "pipeline_workflows/http.rs"]
 mod http;
+
+#[path = "pipeline_workflows/member_access.rs"]
+mod member_access;
+
+#[path = "pipeline_workflows/imports.rs"]
+mod imports;
+
+#[path = "pipeline_workflows/record_imports.rs"]
+mod record_imports;
+
+#[path = "pipeline_workflows/record_resolves.rs"]
+mod record_resolves;
+
+#[path = "pipeline_workflows/record_import_team.rs"]
+mod record_import_team;
+
+#[path = "pipeline_workflows/import_membership.rs"]
+mod import_membership;

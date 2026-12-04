@@ -27,6 +27,7 @@
 //! ([`dropped_identity`]).
 
 use super::*;
+use crate::sql::{Sql, UnreportedSql};
 use cache_core::calendar::{CALENDAR_TYPENAME, EVENT_TYPENAME, OCCURRENCE_TYPENAME};
 use cache_core::channel_timeline::{ACTIVITY_TYPENAME, MESSAGE_TYPENAME};
 use cache_core::identity::{self, IdentityMap};
@@ -141,8 +142,8 @@ const TABLE_SQL: &str = "SELECT sql FROM sqlite_schema WHERE tbl_name = ?1 AND s
 /// [`DERIVED_STORES`], and the fields its rows read to
 /// `cache_core::schema_change::ProjectionInputs`' derived inputs.
 pub(super) struct DerivedStore {
-    /// The record types its rows derive from.
-    typenames: &'static [&'static str],
+    /// The record types its rows derive from; `None` for every type.
+    typenames: Option<&'static [&'static str]>,
     /// Its tables, those that name a table before it.
     pub(super) tables: &'static [&'static str],
     /// Empties its tables and drops its sync state.
@@ -151,17 +152,24 @@ pub(super) struct DerivedStore {
 
 /// Every [`DerivedStore`]. The calendar's range rows, coverage and sync
 /// state describe its three types together, and the channel timeline's its
-/// two.
-pub(super) const DERIVED_STORES: [DerivedStore; 2] = [
+/// two. The streamed sync's lane state and members say which records any
+/// lane delivered and how far, so dropping the records of any type drops
+/// them, and the next run fetches every lane whole.
+pub(super) const DERIVED_STORES: [DerivedStore; 3] = [
     DerivedStore {
-        typenames: &[OCCURRENCE_TYPENAME, EVENT_TYPENAME, CALENDAR_TYPENAME],
+        typenames: Some(&[OCCURRENCE_TYPENAME, EVENT_TYPENAME, CALENDAR_TYPENAME]),
         tables: &calendar::TABLES,
         clear: calendar::clear,
     },
     DerivedStore {
-        typenames: &[MESSAGE_TYPENAME, ACTIVITY_TYPENAME],
+        typenames: Some(&[MESSAGE_TYPENAME, ACTIVITY_TYPENAME]),
         tables: &channel_timeline::TABLES,
         clear: channel_timeline::clear,
+    },
+    DerivedStore {
+        typenames: None,
+        tables: &sync::TABLES,
+        clear: sync::clear,
     },
 ];
 
@@ -285,7 +293,9 @@ pub(super) fn adopt(
             return Ok(SchemaAdoption::unchanged(stored));
         }
     }
-    let sorted = driver::write_transaction(connection, || {
+    // A tier can retire or rewrite the optimistic layers of queued mutations,
+    // which a crash must not take back to their old data.
+    let sorted = driver::write_transaction(connection, driver::Durability::Durable, || {
         let stored = match load(connection)? {
             Some(row) => decode_stored_schema(&row.artifact).ok(),
             None if is_empty(connection)? => {
@@ -304,13 +314,15 @@ pub(super) fn adopt(
         // The tier rolled back. Dropping every record reads each once,
         // decoding only those that may hold identity metadata, and frees the
         // pages they held for what the cache writes next.
-        Err(error) if resets_after(error) => driver::write_transaction(connection, || {
-            let reset = SchemaChange {
-                tier: Tier::Reset(ResetReason::Failed),
-                stored: Arc::clone(incoming),
-            };
-            apply(connection, reset, incoming)
-        }),
+        Err(error) if resets_after(error) => {
+            driver::write_transaction(connection, driver::Durability::Durable, || {
+                let reset = SchemaChange {
+                    tier: Tier::Reset(ResetReason::Failed),
+                    stored: Arc::clone(incoming),
+                };
+                apply(connection, reset, incoming)
+            })
+        }
         sorted => sorted,
     }
     .map_err(TursoStorageError::initialization)
@@ -327,13 +339,27 @@ fn resets_after(error: TursoStorageError) -> bool {
     }
 }
 
-/// Whether the cache holds no record and no queued write: nothing a schema
-/// shaped.
+/// Whether the cache holds no record, no queued write and no row of a table
+/// records feed: nothing a schema shaped. Projections write index documents
+/// without their records, and a span with no events stores only its coverage.
 pub(super) fn is_empty(connection: &Db) -> Result<bool, TursoStorageError> {
-    Ok(
-        driver::query(connection, ANY_RECORD, Vec::new())?.is_empty()
-            && driver::query(connection, ANY_QUEUED, Vec::new())?.is_empty(),
-    )
+    let derived = DERIVED_TABLES
+        .into_iter()
+        .chain(
+            DERIVED_STORES
+                .iter()
+                .flat_map(|store| store.tables.iter().copied()),
+        )
+        .map(|table| crate::sql!("SELECT 1 FROM {table} LIMIT 1", table));
+    for sql in [Sql::from(ANY_RECORD), Sql::from(ANY_QUEUED)]
+        .into_iter()
+        .chain(derived)
+    {
+        if !driver::query(connection, &sql, Vec::new())?.is_empty() {
+            return Ok(false);
+        }
+    }
+    Ok(true)
 }
 
 /// Applies `change`'s tier and stores its schema, inside the caller's
@@ -356,7 +382,7 @@ fn apply(
             // Facts go before the documents, which would otherwise cascade
             // to them one document at a time.
             if *every_document {
-                keep_only_facts(connection, DOCUMENTS_KEEPING_FACTS, Vec::new())?;
+                keep_only_facts(connection, &Sql::from(DOCUMENTS_KEEPING_FACTS), Vec::new())?;
             } else {
                 drop_facts(connection, &dropping)?;
             }
@@ -414,7 +440,7 @@ fn apply(
 /// schema, and the bundled guess would keep its records. One transaction, so
 /// an interrupted open leaves the old namespace.
 pub(super) fn leave_epoch(connection: &Db, namespace: &str) -> Result<(), TursoStorageError> {
-    driver::write_transaction(connection, || {
+    driver::write_transaction(connection, driver::Durability::Cache, || {
         mark_unreadable(connection)?;
         driver::execute(connection, NAMESPACE_UPDATE, vec![text(namespace)])?;
         Ok(())
@@ -445,7 +471,7 @@ pub(super) fn record(
     merged: &Schema,
     incoming: &Schema,
 ) -> Result<(), TursoStorageError> {
-    driver::write_transaction(connection, || {
+    driver::write_transaction(connection, driver::Durability::Cache, || {
         let incoming_hash = match load(connection)? {
             Some(row) if row.incoming_hash != incoming.hash() => SEVERAL_BUILDS,
             Some(_) | None => incoming.hash(),
@@ -501,19 +527,19 @@ fn drop_facts(connection: &Db, changed: &BTreeSet<String>) -> Result<(), TursoSt
         }
         return Ok(());
     }
-    let dropped = (0..ranges.len())
-        .map(|index| {
-            format!(
-                "(d.record_key >= ?{} AND d.record_key < ?{})",
-                2 * index + 1,
-                2 * index + 2
+    let dropped = Sql::join(
+        (0..ranges.len()).map(|index| {
+            crate::sql!(
+                "(d.record_key >= {low} AND d.record_key < {high})",
+                low = Sql::placeholder(2 * index + 1),
+                high = Sql::placeholder(2 * index + 2)
             )
-        })
-        .collect::<Vec<_>>()
-        .join(" OR ");
+        }),
+        " OR ",
+    );
     keep_only_facts(
         connection,
-        &format!("NOT ({dropped})"),
+        &crate::sql!("NOT ({dropped})", dropped),
         ranges.into_iter().flatten().collect(),
     )
 }
@@ -545,21 +571,22 @@ fn drop_types(connection: &Db, changed: &BTreeSet<String>) -> Result<u64, TursoS
     // The Quick Access rows' key leads with their profile, so one statement
     // reads the table once for every changed type.
     if !changed.is_empty() {
-        let names = (1..=changed.len())
-            .map(|index| format!("?{index}"))
-            .collect::<Vec<_>>()
-            .join(", ");
+        let names = Sql::numbered_placeholders(1, changed.len());
         driver::execute(
             connection,
-            &format!("DELETE FROM search_documents WHERE __typename IN ({names})"),
+            &crate::sql!(
+                "DELETE FROM search_documents WHERE __typename IN ({names})",
+                names
+            ),
             changed.iter().map(|typename| text(typename)).collect(),
         )?;
     }
     for store in &DERIVED_STORES {
-        if changed
-            .iter()
-            .any(|typename| store.typenames.contains(&typename.as_str()))
-        {
+        if changed.iter().any(|typename| {
+            store
+                .typenames
+                .is_none_or(|typenames| typenames.contains(&typename.as_str()))
+        }) {
             (store.clear)(connection)?;
         }
     }
@@ -573,21 +600,27 @@ fn drop_types(connection: &Db, changed: &BTreeSet<String>) -> Result<u64, TursoS
 /// building its indexes writes each page once.
 fn keep_only_facts(
     connection: &Db,
-    kept: &str,
+    kept: &Sql,
     parameters: Vec<Value>,
 ) -> Result<(), TursoStorageError> {
     let mut indexes = Vec::new();
     for table in FACT_TABLES {
-        let waiting = format!("{KEPT_FACTS_PREFIX}{table}");
+        let waiting = crate::sql!("{prefix}{table}", prefix = KEPT_FACTS_PREFIX, table);
         driver::execute(
             connection,
-            &format!("CREATE TABLE {waiting} (document_id, attribute, value)"),
+            &crate::sql!(
+                "CREATE TABLE {waiting} (document_id, attribute, value)",
+                waiting
+            ),
             Vec::new(),
         )?;
         driver::execute(
             connection,
-            &format!(
-                "INSERT INTO {waiting} (document_id, attribute, value) SELECT f.document_id, f.attribute, f.value FROM index_documents d JOIN {table} f ON f.document_id = d.id WHERE {kept}"
+            &crate::sql!(
+                "INSERT INTO {waiting} (document_id, attribute, value) SELECT f.document_id, f.attribute, f.value FROM index_documents d JOIN {table} f ON f.document_id = d.id WHERE {kept}",
+                waiting,
+                table,
+                kept
             ),
             parameters.clone(),
         )?;
@@ -595,30 +628,45 @@ fn keep_only_facts(
             indexes.push((required_text(&row, 0)?, required_text(&row, 1)?));
         }
     }
-    // Without their indexes, the tables are created again bare.
+    // Without their indexes, the tables are created again bare. Index names
+    // and definitions are read back from the file, so they run unreported.
     for (name, _) in &indexes {
-        driver::execute(connection, &format!("DROP INDEX {name}"), Vec::new())?;
+        driver::execute(
+            connection,
+            &UnreportedSql::new(format!("DROP INDEX {name}")),
+            Vec::new(),
+        )?;
     }
     recreate_tables(connection, &FACT_TABLES)?;
     for table in FACT_TABLES {
-        let waiting = format!("{KEPT_FACTS_PREFIX}{table}");
+        let waiting = crate::sql!("{prefix}{table}", prefix = KEPT_FACTS_PREFIX, table);
         driver::execute(
             connection,
-            &format!(
-                "INSERT INTO {table} (document_id, attribute, value) SELECT document_id, attribute, value FROM {waiting} ORDER BY document_id, attribute, value"
+            &crate::sql!(
+                "INSERT INTO {table} (document_id, attribute, value) SELECT document_id, attribute, value FROM {waiting} ORDER BY document_id, attribute, value",
+                table,
+                waiting
             ),
             Vec::new(),
         )?;
-        driver::execute(connection, &format!("DROP TABLE {waiting}"), Vec::new())?;
+        driver::execute(
+            connection,
+            &crate::sql!("DROP TABLE {waiting}", waiting),
+            Vec::new(),
+        )?;
     }
-    for (_, sql) in &indexes {
-        driver::execute(connection, sql, Vec::new())?;
+    for (_, sql) in indexes {
+        driver::execute(connection, &UnreportedSql::new(sql), Vec::new())?;
     }
     Ok(())
 }
 
 /// The one count `sql` selects.
-fn count(connection: &Db, sql: &str, parameters: Vec<Value>) -> Result<u64, TursoStorageError> {
+fn count(
+    connection: &Db,
+    sql: &'static str,
+    parameters: Vec<Value>,
+) -> Result<u64, TursoStorageError> {
     let rows = driver::query(connection, sql, parameters)?;
     let [row] = rows.as_slice() else {
         return Err(invariant());
@@ -999,7 +1047,7 @@ pub(super) fn clear_records(connection: &Db) -> Result<u64, TursoStorageError> {
 /// indexes. Freeing a table's pages reads each once and writes only freelist
 /// pages, where deleting its rows rewrites every page of it and its indexes;
 /// the stored SQL, and so the schema digest, stays as it was.
-fn recreate_tables(connection: &Db, tables: &[&str]) -> Result<(), TursoStorageError> {
+fn recreate_tables(connection: &Db, tables: &[&'static str]) -> Result<(), TursoStorageError> {
     let mut definitions = Vec::with_capacity(tables.len());
     for table in tables {
         let rows = driver::query(connection, TABLE_SQL, vec![text(table)])?;
@@ -1013,11 +1061,16 @@ fn recreate_tables(connection: &Db, tables: &[&str]) -> Result<(), TursoStorageE
         definitions.push(sql);
     }
     for table in tables {
-        driver::execute(connection, &format!("DROP TABLE {table}"), Vec::new())?;
+        driver::execute(
+            connection,
+            &crate::sql!("DROP TABLE {table}", table = *table),
+            Vec::new(),
+        )?;
     }
-    // Referenced tables before the tables that name them.
-    for sql in definitions.iter().rev().flatten() {
-        driver::execute(connection, sql, Vec::new())?;
+    // Referenced tables before the tables that name them. The definitions are
+    // read back from the file, so they run unreported.
+    for sql in definitions.into_iter().rev().flatten() {
+        driver::execute(connection, &UnreportedSql::new(sql), Vec::new())?;
     }
     Ok(())
 }
@@ -1055,8 +1108,8 @@ pub(super) fn salvaged(connection: &Db) -> Option<StoredRow> {
 /// would have in that database. One that stores another schema already, or
 /// `held_nothing` false and no schema, is made unreadable instead: no one
 /// schema describes both, so the adoption resets it, keeping every queued
-/// write and none of their overlays. `held_nothing` is whether it held no
-/// records or queue before this import.
+/// write and none of their overlays. `held_nothing` is whether it held
+/// nothing a schema shaped ([`is_empty`]) before this import.
 pub(super) fn import(
     connection: &Db,
     carried: Option<&StoredRow>,

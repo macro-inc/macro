@@ -33,12 +33,34 @@ Paths below `grafana-provisioning/` are under `nixos/`.
   panel both read it), and its Datadog copy in
   `infra/stacks/monitoring/monitors/` by hand. A new entry takes the next free
   `panelId`; never renumber one, since sent notifications link to it.
+- Port or change a Datadog monitor's Grafana shadow: its entry in
+  `grafana-provisioning/datadog/<file>.nix`, one file per
+  `infra/stacks/monitoring/monitors/<file>.ts` (format in `datadog/default.nix`).
+  Render the cluster: it writes `datadog/MAPPING.md`, the per-monitor list of
+  rules and comparisons. Shadow rules notify and never page; record what
+  running beside Datadog showed in the entry's `comparison`.
+- Port or change a Datadog dashboard's Grafana copy: its file in
+  `grafana-provisioning/datadog-dashboards/`, one per `datadog.Dashboard` in
+  `infra/stacks/monitoring`, listed in that directory's `default.nix`; panels
+  are built with `lib.nix` (the panel format is its header). Give every panel a
+  `status` (where it has data, how close it is to Datadog's), link latency and
+  error panels to their traces or logs, and render the cluster: it writes
+  `datadog-dashboards/MAPPING.md`. Keep a panel's band equal to its monitor's.
 - Change the Macro computers fleet dashboard
   (`grafana-provisioning/computers-dashboard.nix`) or the Firecracker hosts:
   capacity one (`grafana-provisioning/firecracker-capacity-dashboard.nix`).
   Their series come from Alloy on each Firecracker host
   (`nix/hosts/_nixos/firecracker-host.alloy`); rename a label there and in both
   together.
+- Change a service level objective, or add a service: edit
+  `grafana-provisioning/slo/objectives.nix`; the burn-rate rules (folder
+  `SLOs`), the `SLOs` dashboard, the `On call` home dashboard and `slo/SLO.md`
+  (written by the cluster render) all read it. Switch a service's `alertSource`
+  to `"spans"` once its prod traces arrive. A new service, a moved target group or
+  a changed latency bound also needs its target group tagged `project = alb.project`
+  and `nix run .#backfill-alb` (infra/k8s/observability/cluster) after the render
+  is live, or its copy in Mimir has no history. The response steps are in
+  `docs/runbooks/slo.md`.
 - Change an Email Focus rollout check: edit `grafana-provisioning/email-focus.nix`;
   its rules and the `Email Focus rollout` dashboard both read it. No Datadog copy.
 - Change a CI percentile, queue or CI hours query: edit
@@ -50,6 +72,10 @@ Paths below `grafana-provisioning/` are under `nixos/`.
   `grafana-provisioning/loki-report-panels.nix`.
 - Add a dashboard: a file in `grafana-provisioning/` taking `{ lib }` and
   returning the dashboard JSON, listed in `dashboards` in its `default.nix`.
+- Add or change an AWS (CloudWatch) dashboard: a file in
+  `grafana-provisioning/aws/` taking `{ lib, aws }`, listed in `names` in
+  `aws/default.nix`; build panels with `aws/lib.nix` (`panel`, `search`,
+  `math`) so they stay `SEARCH`-based and take the env and filter variables.
 - Anything Grafana provisions that depends on where Grafana runs (an address, a
   URL) is a parameter of `grafana-provisioning/default.nix`, passed by the
   cluster's Grafana module; never a value written into the data.

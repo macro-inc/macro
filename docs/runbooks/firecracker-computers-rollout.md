@@ -85,7 +85,9 @@ dev and production have dropped that value and their `COMPUTERS_INCUS_*` keys
 
 ## 3. Production hosts
 
-Same steps as dev, with production approval for each:
+Same steps as dev, with production approval for each. The step-by-step
+procedure for the first production host, through a staff-only smoke test, is
+[agent teammates on production](agent-teammates-prod.md).
 
 - **Shape**: bare metal when available (nested virtualization adds a
   first-touch cost to every restore and an idle CPU cost per VM). A durable
@@ -102,7 +104,7 @@ Same steps as dev, with production approval for each:
 
 **Upgrading the host agent** (a NixOS rebuild of the host) restarts only the
 agent; VMs keep running and it adopts them. The first start of an agent whose
-goldens' snapshots lack an empty `/home` of a sold size (any agent upgraded
+goldens' snapshots lack an empty `/home` of a size in the host limits (any agent upgraded
 from one that cloned `/home` templates) adds them to every golden as a new
 snapshot and then destroys and rebuilds every spare disk set, since a spare
 names the snapshot it came from. Until the spares are back, creates
@@ -126,23 +128,43 @@ not shared across `zfs send`.
   publish it before the harness that checks the capability deploys. #11336's
   macrod is the first to declare `apply-agent` in its dial header; an agent
   computer whose macrod doesn't declare it fails at connect with
-  `AgentUnsupported` and pages, and a second failure releases and refunds it.
+  `AgentUnsupported` and pages, and a second failure releases it.
 - **Goldens are built per host**, not copied between hosts: a snapshot is tied
   to the host's CPU model, kernel and Firecracker version. Every build re-runs
   the secret scan and the golden checks. A warm-Chromium golden is refused on a
   non-Intel host, where Chromium starts after restore.
-- **Who moves**: new purchases always restore the newest golden for their size.
+- **Goldens stay warm**: the harness's goldens pass (every 60 s, every
+  environment, span `computer.goldens.ensure`) builds, on every admitting
+  Firecracker host, any golden of `COMPUTERS_IMAGE` and
+  `COMPUTERS_AGENT_IMAGE` in new computers' shape that the host lacks. It
+  covers switching those keys to an image no rollout prepared, a host added
+  later (ready within a minute plus a build), and a golden a host lost. It
+  logs a failed golden as an error without building it again (a create or an
+  image upgrade retries it), and it cannot stage files, so a host lacking
+  the image is logged (`image_missing`) until an image upgrade stages it
+  there. Placement does not look at goldens.
+- **Who moves**: new purchases always restore the newest golden.
   An existing computer keeps its image until an operator's rolling upgrade
   moves it: the **Firecracker image rollout** workflow (dev only for now;
   inputs: the immutable version, the `main` commit it is built from, the
-  computer ids, batch size, idle wait and reconnect timeout). It builds
+  computer ids, batch size, idle wait and reconnect timeout). It refuses a
+  commit where `packages/teammate`'s `bun run check` (typecheck and tests)
+  fails, before building anything. It builds
   `.#macro-box-firecracker`, publishes the files with their SHA-256 to the Nix
   cache bucket, and builds the rollout CLI. The in-VPC migrator runner verifies
   the CLI's checksum and uses it to record the upgrade.
   Subsequent rollouts of the same version and source commit reuse its
   published manifest. The harness's upgrade pass stages the image on each
-  host (checked by hash),
-  then gives each idle computer (no agent turn under way or queued, no screen
+  host of the named computers and on every admitting Firecracker host
+  (checked by hash), has each build the image's golden for every shape new
+  computers are created in (`new_computer_shapes`) and for the shapes of the
+  upgrade's computers on it, and rolls only once all of them are ready; a
+  golden that fails to build fails the upgrade before any computer is
+  touched, as a failed staging does. Every admitting host gates the upgrade:
+  one that cannot be reached holds it in staging until the deadline. So a
+  rollout prepares every host new computers land on even when none of its
+  computers is there, and neither those creates nor its replacements wait on
+  a golden build. It then gives each idle computer (no agent turn under way or queued, no screen
   open; terminal shells are not seen) a fresh
   system disk of it with its own `/home` and identity, a batch at a time. A
   failed boot, or no macrod within the timeout, rolls that computer back to
@@ -172,13 +194,95 @@ not shared across `zfs send`.
 
 ### Service-only runtime updates in dev
 
-Dispatch **Agent runtime rollout** from `main` with `environment=dev`, one
+Runtime releases publish themselves. Every push to `main` that touches
+the runtime's inputs runs **Teammate runtime release**, which releases a
+commit on `main` that is the newest release's commit or a descendant of it.
+It evaluates `.#macro-agent-runtime`'s derivation and stops
+without building when the newest release of `packages/teammate`'s
+major.minor has it. Otherwise it builds the runtime and stops when that
+newest release holds the same archive. Otherwise it publishes the bundle
+under `agent-runtime-bundles/<sha>/` and the immutable record
+`agent-runtime-bundles/releases/<version>.json` (`version`, `sourceSha`,
+`digest`, `drvPath`, `templateContract`, `muppetApi`, `major`, `packages`)
+at the next patch, so a revert to an older runtime becomes the newest
+release again. `packages/teammate`'s `version` owns major.minor: the first
+release of a major.minor takes it as written (patch 0), and later ones
+count up the patch; nothing is committed back, and a pull request never
+changes the patch. Raise the major when the starter template's dependency
+fields or `muppetApi` change (the `teammate runtime version` PR check says
+so), and the minor when you choose. The first release of a major pins its
+template contract in `agent-runtime-bundles/contracts/<major>.json`, just
+before its record; a later release of that major with another contract
+fails and asks for the next major. Never delete or edit a release record
+or a contract object: finding the newest patch assumes contiguous patches,
+and without list permission S3 can't tell a missing key from a denied one. Prerelease versions are refused. The workflow writes no
+database and updates no computer. A re-run of an old run, whose commit does
+not descend from the newest release's, fails instead of releasing older
+code as a newer patch; to retry, dispatch the workflow from `main`, which
+releases the tip. The manual
+rollout below and the release publish the same `<sha>/` bundle key: when a
+build is not byte-for-byte reproducible, the second publish for that commit
+fails, which is expected. The harness does not read the catalog yet
+(`hosted_runtimes::domain::runtime_release`).
+
+#### Release channels
+
+Teammates will update by release channel. A channel is a row in each
+environment's MacroDB `release_channel` table, never code or Doppler: it
+tracks one runtime major and holds a target release, a candidate waiting
+to become the target, whether it follows the newest release of its major,
+its batch percents, whether a rollback pauses it, an optional per-computer
+downtime limit, and a pause. A computer follows its own channel
+(`hosted_runtime.runtime_channel`) or else the one default channel, and
+`hosted_runtime.runtime_version` records the release last applied to it.
+No migration seeds a channel: until an environment creates one, nothing
+rolls. Nothing acts on channels yet; the operator that promotes
+candidates to targets and rolls them out in batches comes next.
+
+Channels are written with the `release-channel` CLI against one
+environment's database, and only with explicit approval for a hosted
+environment. Build it with
+`cargo build -p hosted_runtimes --features release-channel-cli --bin release-channel`
+and pass a file holding the database URL. Every write first prints the
+database host and name and the change; it writes only with `--yes`, and
+otherwise exits non-zero having written nothing. A bare boolean flag means
+true; `--flag=false` turns it off, the same for `create` and `edit`.
+
+```sh
+db=--database-url-file=/path/to/database-url
+# A default channel that takes every new 1.x release, all computers at once.
+release-channel $db create stable --major 1 --follow-newest --default --yes
+# A batched channel that moves only on promotion: 1 %, 10 %, 50 %, then all,
+# counting a computer down for more than 90 s as failed.
+release-channel $db create careful --major 1 --batches 1,10,50,100 --max-unavailable-ms 90000 --yes
+release-channel $db promote careful 1.4.0 --yes
+release-channel $db pin <computer-id> careful --yes   # or --default
+release-channel $db pause careful --reason "rolled back on canaries" --yes
+release-channel $db unpause careful --yes
+release-channel $db edit careful --batches 10,100 --pause-on-rollback=false --yes
+release-channel $db list
+```
+
+`promote` makes a release of the channel's major its candidate; the
+operator makes the candidate the target. It is not checked against the
+release catalog: check the version is released (its record under
+`agent-runtime-bundles/releases/`) before promoting it. A channel that
+follows the newest release refuses `promote`, since the operator would
+replace the candidate; set `--follow-newest=false` first. A channel's
+major never changes: move computers to a channel of the new major
+instead. Pausing twice keeps the first reason; the operator, in a later
+change, pages once per pause.
+
+To put one dev computer on one commit's runtime, dispatch
+**Agent runtime rollout** from `main` with `environment=dev`, one
 computer ID and a full commit SHA on `main`. The workflow publishes the
 `macro-agent-runtime` built with that commit's pinned Bun lock. Its version
 is the commit SHA. The immutable manifest records the archive SHA-256, the
-Muppet API level and the package versions. The in-VPC runner submits the
-request to dev Postgres, and the harness controller runs the fixed updater
-on the selected Firecracker guest. Wait for the migration and every dev
+Muppet API level and the package versions. The Namespace build job compiles
+the static `agent-runtime-update` CLI from the workflow commit and uploads it
+as an artifact. The in-VPC runner verifies its SHA-256 before using it to submit
+the request to dev Postgres. The harness controller runs the fixed updater on
+the selected Firecracker guest. Wait for the migration and every dev
 controller replica's deployment before dispatching. An unfinished request
 holds that computer against image upgrades and moves. Fleet reconcile and
 power effects consult the hold before starting work.
@@ -255,6 +359,30 @@ restarts only the agent service. This can interrupt the unhealthy agent.
 Check that the new invocation logs its startup and becomes ready before
 trying another update.
 
+Each update is one trace under `computer.runtime_update.guest`
+(`computer_id`, `update_id`, `from_version`, `to_version`, `outcome`). The
+guest prints `macro-agent-runtime-phase=<phase>:start|end` lines, and the
+controller opens a child span `computer.runtime_update.<phase>` for each:
+`download`, `digest`, `extract` (skipped when the bundle is already
+staged), `drain_wait`, `switch`, `restart_ready` and `rollback`. A phase
+that never ends records `completed = false`. The controller stamps
+`fenced_at` (drain start) and `restarted_at` (restart start) on the
+`agent_runtime_update` row as they happen, and `from_version`. The agent's
+next online report within 30 minutes of the restart (`BACK_ONLINE_WINDOW`)
+stamps `back_online_at` on the computer's newest update and emits `computer.runtime_update.back_online` with `unavailable_ms`
+(fence to online), `offline_ms` (restart to online) and the update's
+`outcome`, which is empty while it is still verifying. A rollback restarts
+the agent twice; only the first online report after the candidate's
+restart counts, which is the restored runtime's when the candidate never
+came up. Stamps are best
+effort: a failed write logs a warning and never fails the update or the
+report. In Datadog, `operation_name:computer.runtime_update.back_online`
+gives p50/p95 of `@unavailable_ms` grouped by `@to_version` (an agent that
+takes 30 minutes or more to come back is not in these; count updates with
+`restarted_at` set and no `back_online_at` for those), and
+`operation_name:computer.runtime_update.guest @outcome:rolled_back` counts
+rollbacks.
+
 ## 5. Incus teardown
 
 Ordered and gated: each step starts only after the previous one's completion
@@ -284,5 +412,8 @@ No customer data is migrated: there is none.
 - Recovery: [Firecracker runbook](firecracker-computers.md) (agent
   down, golden refused, out of memory, slow restores, create, hibernate and wake
   failures, drift, evacuating a host).
+- A computer that gave up (status failed): after fixing the cause,
+  retry it with `POST /internal/computers/<computer-id>/retry` on the harness
+  (`x-internal-auth-key`); 200 answers its status, 409 means it has not given up.
 - Capacity and overcommit: [computer capacity](computer-capacity.md).
 - Purchase traces: [computer setup traces](computer-setup-traces.md).

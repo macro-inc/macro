@@ -91,7 +91,7 @@ pub(super) async fn thread_mail_projections_by_ids(
         WITH message_facts AS (
             SELECT m.id, m.thread_id, m.is_draft, m.is_read,
                 draft.macro_draft,
-                ((facts.in_inbox AND NOT facts.in_sent)
+                ((facts.in_inbox AND NOT facts.in_sent AND NOT facts.in_trash AND NOT facts.in_junk)
                     OR (draft.macro_draft AND thread.has_received_mail)) AS inbox_visible,
                 NOT facts.in_trash
                 AND LOWER(SPLIT_PART(c.email_address, '@', 2)) IS DISTINCT FROM $3

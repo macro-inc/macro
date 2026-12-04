@@ -46,6 +46,16 @@ jobs:
     with:
       environment: prod
     secrets: inherit
+  deploy-transcription-agent:
+    needs:
+      - deploy-cloud-storage
+    name: Deploy Transcription Agent
+    uses: ./.github/workflows/deploy_transcription_agent.yml
+    with:
+      environment: prod
+    secrets:
+      AWS_ACCESS_KEY: ${{ secrets.AWS_ACCESS_KEY }}
+      AWS_SECRET_ACCESS_KEY: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
   deploy-website:
     if: github.event_name == 'release'
     name: Deploy Website
@@ -80,7 +90,7 @@ jobs:
       - deploy-cloud-storage
       - deploy-sync-service
     name: Deploy Web App
-    runs-on: namespace-profile-linux-mid;overrides.cache-tag=web-ci
+    runs-on: namespace-profile-linux-mid;overrides.cache-tag=web-ci;job.priority=10
     env:
       CI: 'true'
     steps:
@@ -141,7 +151,7 @@ jobs:
       - build
       - deploy
     name: Upload Release Artifacts
-    runs-on: namespace-profile-linux-tiny-no-cache
+    runs-on: namespace-profile-linux-tiny-no-cache;job.priority=10
     steps:
       - name: Checkout Repo # zizmor: ignore[artipacked] release scripts run from the checkout
         uses: actions/checkout@df4cb1c069e1874edd31b4311f1884172cec0e10

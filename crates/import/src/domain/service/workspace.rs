@@ -19,7 +19,8 @@ mod events;
 pub(super) mod run;
 pub(super) mod scan;
 
-/// Source-independent entry points for reviewed Notion, Linear and Jira imports.
+/// Source-independent entry points for reviewed workspace imports: Notion,
+/// the issue trackers and the CRMs.
 pub trait WorkspaceImporter: NotionWorkspaceImporter {
     /// Read a connected workspace and stage a plan. No Macro entities are
     /// created until the owner approves the resulting review.
@@ -30,6 +31,13 @@ pub trait WorkspaceImporter: NotionWorkspaceImporter {
         sharing: Option<NotionSharing>,
         wait: Duration,
     ) -> impl Future<Output = Result<NotionImportReport>> + Send;
+    /// Whether `source`'s import is rolled out to `user`: planning and
+    /// approving refuse while it is not; status and cancel keep working.
+    fn workspace_import_rolled_out(
+        &self,
+        user: &MacroUserIdStr<'static>,
+        source: ImportSource,
+    ) -> impl Future<Output = bool> + Send;
     /// Read the current plan and resume an abandoned lease when needed.
     fn workspace_import_report(
         &self,
@@ -44,6 +52,14 @@ pub trait WorkspaceImporter: NotionWorkspaceImporter {
         review: Uuid,
         session: AgentSessionId,
     ) -> impl Future<Output = Result<u64>> + Send;
+    /// Let go of a review the owner dismissed: the plan it held is free for
+    /// the next review to present. Nothing else changes.
+    fn release_workspace_review(
+        &self,
+        user: &MacroUserIdStr<'static>,
+        source: ImportSource,
+        review: Uuid,
+    ) -> impl Future<Output = Result<()>> + Send;
     /// Start writing precisely the review the owner approved.
     fn start_workspace_write(
         &self,
@@ -118,7 +134,11 @@ fn workspace_source(source: ImportSource) -> Result<()> {
         ImportSource::Notion
         | ImportSource::Linear
         | ImportSource::Jira
-        | ImportSource::Hubspot => Ok(()),
+        | ImportSource::Asana
+        | ImportSource::Hubspot
+        | ImportSource::Attio
+        | ImportSource::Clickup
+        | ImportSource::GoogleDrive => Ok(()),
         ImportSource::Slack => Err(ImportError::NotReady(
             "Slack uses channel discovery, not workspace plans.",
         )),
@@ -141,9 +161,20 @@ where
         wait: Duration,
     ) -> Result<NotionImportReport> {
         workspace_source(source)?;
-        self.scoped(source)
+        let scoped = self.scoped(source);
+        // Before a run starts, so a source still being rolled out leaves no
+        // failed import behind.
+        scoped.check_rolled_out(user).await?;
+        scoped
             .prepare_notion_import(user, ImportScope::Everything, sharing, wait)
             .await
+    }
+    async fn workspace_import_rolled_out(
+        &self,
+        user: &MacroUserIdStr<'static>,
+        source: ImportSource,
+    ) -> bool {
+        self.rollout.enabled_for(user, source).await
     }
     async fn workspace_import_report(
         &self,
@@ -165,6 +196,15 @@ where
             .attach_notion_review(user, review, session)
             .await
     }
+    async fn release_workspace_review(
+        &self,
+        user: &MacroUserIdStr<'static>,
+        source: ImportSource,
+        review: Uuid,
+    ) -> Result<()> {
+        workspace_source(source)?;
+        self.repo.release_review(user, source, review).await
+    }
     async fn start_workspace_write(
         &self,
         user: &MacroUserIdStr<'static>,
@@ -173,9 +213,9 @@ where
         choices: NotionWriteChoices,
     ) -> Result<NotionImportReport> {
         workspace_source(source)?;
-        self.scoped(source)
-            .start_notion_write(user, review, choices)
-            .await
+        let scoped = self.scoped(source);
+        scoped.check_rolled_out(user).await?;
+        scoped.start_notion_write(user, review, choices).await
     }
     async fn approve_workspace_dependencies(
         &self,
@@ -231,10 +271,13 @@ where
     ) -> Result<()> {
         match self.workspace_source {
             ImportSource::Notion => self.try_plan_workspace(user, scope, sharing, control).await,
-            ImportSource::Linear | ImportSource::Jira => {
-                self.plan_tracker(user, sharing, control).await
-            }
+            ImportSource::Linear
+            | ImportSource::Jira
+            | ImportSource::Asana
+            | ImportSource::Clickup => self.plan_tracker(user, sharing, control).await,
             ImportSource::Hubspot => self.plan_hubspot(user, control).await,
+            ImportSource::GoogleDrive => self.plan_drive(user, control).await,
+            ImportSource::Attio => self.plan_attio(user, control).await,
             ImportSource::Slack => workspace_source(self.workspace_source),
         }
     }
@@ -249,10 +292,13 @@ where
                 self.try_write_plan(user, &self.resumable_write(user, review).await?, control)
                     .await
             }
-            ImportSource::Linear | ImportSource::Jira => {
-                self.write_tracker(user, review, control).await
-            }
+            ImportSource::Linear
+            | ImportSource::Jira
+            | ImportSource::Asana
+            | ImportSource::Clickup => self.write_tracker(user, review, control).await,
             ImportSource::Hubspot => self.write_hubspot(user, review, control).await,
+            ImportSource::GoogleDrive => self.write_drive(user, review, control).await,
+            ImportSource::Attio => self.write_attio(user, review, control).await,
             ImportSource::Slack => Err(ImportError::NotReady("Slack uses channel discovery.")),
         }
     }

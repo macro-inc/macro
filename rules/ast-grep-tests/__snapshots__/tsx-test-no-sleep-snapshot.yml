@@ -1,0 +1,13 @@
+id: tsx-test-no-sleep
+snapshots:
+  ? |
+    await new Promise((resolve) => setTimeout(resolve, 25));
+  : labels:
+    - source: new Promise((resolve) => setTimeout(resolve, 25))
+      style: primary
+      start: 6
+      end: 55
+    - source: setTimeout(resolve, 25)
+      style: secondary
+      start: 31
+      end: 54

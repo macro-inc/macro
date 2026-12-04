@@ -186,17 +186,11 @@ fn notification_request(
     notification_id: Option<&str>,
 ) -> Retained<UNNotificationRequest> {
     // Reusing an identifier would replace a previously delivered notification.
-    let delivery_id = Uuid::new_v4().to_string();
     let identifier = match notification_id {
-        Some(notification_id) => {
-            let mut url =
-                url::Url::parse("macro:///notification").expect("static notification URL");
-            url.query_pairs_mut()
-                .append_pair("notificationId", notification_id)
-                .append_pair("deliveryId", &delivery_id);
-            NSString::from_str(url.as_str())
-        }
-        None => NSString::from_str(&delivery_id),
+        Some(notification_id) => NSString::from_str(
+            crate::notification_activation::activation_url(notification_id).as_str(),
+        ),
+        None => NSString::from_str(&Uuid::new_v4().to_string()),
     };
     UNNotificationRequest::requestWithIdentifier_content_trigger(&identifier, content, None)
 }

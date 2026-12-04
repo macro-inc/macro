@@ -33,6 +33,12 @@ retention keeps counters after pruning old log rows.
 notification frames have their own log direction. Session deletion cascades
 outbox rows, and migrations retain compatibility with prior table writers.
 
+`agent_session_gemini_4_replay` stores bounded, private Gemini replay state for
+every Gemini model, scoped to one session and prompt. Saves prune it: rows
+older than 7 days by `created_at`, and a session's oldest rows past its byte
+budget. It follows full session deletion by foreign-key cascade and stays
+outside the session frame log.
+
 The agent-session notification migration backfills legacy review outcomes and
 bridges old-producer writes during rollout; keep that bridge until legacy
 review producers have retired. Encode empty legacy item lists as JSON arrays so
@@ -64,6 +70,30 @@ foreign key: the contacts worker removes them on account deletion.
 `agent_runtime_update` stores leased dev operator requests for one
 Firecracker teammate. Unfinished rows hold the computer and keep the
 presigned download URL, which is cleared when an outcome is written.
+`from_version`, `fenced_at`, `restarted_at` and `back_online_at` time how
+long an update keeps the teammate unavailable (`crates/hosted_runtimes`).
+
+`github_pull_request` stores nullable `github_created_at` and `default_branch`,
+plus `requested_reviewers` JSONB defaulting to an empty array. These additive
+columns fill on sync, without a backfill; indexed reviewer ids remain separate.
+The partial `idx_foreign_entity_github_source_key_record` uses one source/key array expression, so stale statistics cannot select a source-only index for stack-member ID lookups. It is built concurrently and leaves older readers and writers unchanged.
+
+`release_channel` (one row per teammate runtime release channel) and
+`hosted_runtime.runtime_channel` / `runtime_version` belong to
+`hosted_runtimes` (`domain/release_channel.rs`). Rows are environment data
+written by its `release-channel` CLI; migrations never seed them. Deleting
+a channel returns its computers to the default channel.
+
+`teammate_repo_migration` belongs to `agent_git`: an index of each agent
+repo's `.migrations/<NN>/MIGRATION.md` frontmatter (its answers to brain
+migrations), rewritten from the repo after every push. No row means not
+answered. Rows cascade with their `agent_repos` row; nothing else writes them.
+
+`call_record_sessions` (owned by `crates/call`) holds the second and later RTC
+sessions of a resumed scheduled meeting, keyed by room name; the record's own
+columns stay the first session's, so a record that was never resumed has no
+rows and needed no backfill. Rows cascade with their `call_records` row. A
+later session's recording is a `call_recording_parts` row of the call.
 
 ## Boundaries
 
@@ -99,6 +129,15 @@ stable across retries, and `announced` records successful pending-message posts.
 The additive migrations are compatible with older service binaries; session
 deletion cascades its rows.
 
+`agent_session_fanout_slot` holds the running slots and waiting lines of the
+agent teammates' fan-out cap, one row per held session, keyed by the teammate
+(`user_id`); its queries and policy belong to `agent_harness`
+(`outbound/fanout_slots.rs`). They read `agent_session`'s `turn_state` and
+`archived_by` to count held slots and skip archived waiters, and
+`team_agents` to tell a teammate's account; they write only this table. Rows
+cascade with their session and with the teammate's account.
+`agent_session_source.depth` belongs to `agent_session`.
+
 `agent_preview_*` stores preview-specific ownership, credential hashes and
 watchers; its queries and policy belong to `agent_preview`. Leases have a bounded
 TTL, deletion cascades credentials, and sweepers reclaim expired watchers and
@@ -110,12 +149,27 @@ Task-template rows cascade with personal users or teams; nullable creator attrib
 team foreign key cascades, and the passwords repository includes it in retained
 data checks and explicit vault purge. It does not depend on a successful item.
 
+`import_run.error_kind` (migration `20261122042907`) is nullable TEXT checked
+against the import crate's `RunErrorKind`; NULL while a run has not failed and
+on runs that failed before it existed. Older binaries ignore it.
+
 `import_run.personal_root_folder_id` and `personal_folder_ids` are nullable,
 additive state owned by the import repository. Preserve both when a later run
 restarts, just like `root_folder_id`; they identify the user's persistent
 owner-only Notion mirror. No existing folders or import rows are backfilled.
 
 ## Gotchas
+
+- `user::delete_user` retries a delete Postgres aborts to break a deadlock
+  (`pg_conflict_retry`): the profile's cascade reaches databases, syncs and
+  rows and can cross another delete's cascade.
+- `scheduling_profile_calendarless_removal` (migration `20261201165416`) holds the
+  personal booking pages migration `20261201170119` deleted: untouched default
+  pages whose owner had no calendar that could take bookings. It exists so they
+  can be restored (that migration's down puts back each page whose owner has not
+  started a new one) and cascades with its user. The table is created in its own
+  migration so its foreign key's lock on "User" is not held through the delete.
+  Drop it in a later migration once the removal is settled; nothing reads it.
 
 - `entity_access`, `"Document"`, `"Chat"`, `"Project"` and `document_sub_type`
   carry the `source_items` triggers. Each commit that wrote one of them takes
@@ -244,6 +298,17 @@ The import ledger accepts Jira Cloud sources with `jira_issue`, `jira_project`
 and `jira_epic` kinds. Jira has its own concurrent partial team-claim index; source
 and kind constraints expand without rewriting existing rows and validate separately.
 
+`team_crm_settings.default_stages` (migration `20261203164425`) holds the
+stages a team's new pipelines start with, NULL for Macro's defaults; it was
+backfilled once from each team's "Deal Stage" options. `crm_company_deal_copies`
+is the ledger of the copy of companies' own Stage, Owner and Revenue into
+Company deals pipelines (`20261203164427`, filled by `20261203180632`,
+crates/crm/SALES_BACKFILL.md). The column and the ledger are separate
+migrations so that neither holds a lock on one table while it waits for
+another. The ledger cascades with the company and has no foreign key to the
+pipeline or row, which must not gain `ON DELETE` actions. Drop it with the
+stored values in the cleanup release, never before.
+
 `crm_pipeline_stage_requirements` stores pipeline-owned rules keyed by stage
 column, option and required column IDs. Foreign-key cascades remove rules when
 any referenced stage, field or pipeline is explicitly deleted; renames preserve them.
@@ -256,6 +321,14 @@ foreign keys; the broker deletes expired rows.
 - Spam/Trash candidate indexes cover `email_messages(link_id, id)` only for the corresponding positive `mailbox_state` JSON containment predicate; keep query literals aligned with the partial-index predicates.
 - If a concurrent index migration is interrupted, inspect `pg_index.indisvalid` and drop only its invalid index before retrying; `CREATE INDEX IF NOT EXISTS` would silently preserve an unusable index.
 - `idx_ep_crm_record_references_gin` (migration `20261119222316`) holds only the `entity_properties` values that reference a company or contact outside the Companies and Contacts properties and database rows. Soup's CRM property edges use it by repeating its predicate; keep the two in step. If its concurrent build is interrupted, inspect `pg_index.indisvalid` and drop only the invalid index before retrying.
+- `idx_entity_properties_updated_at_brin` (migration `20261130160254`) is a
+  block-range index for the search properties backfill's time window, made
+  for windows under about a day old. It narrows only because rows land in
+  `updated_at` order; updated rows also land in old ranges, so each day of a
+  window's age adds a tenth or so of the table to what it reads. A b-tree was
+  declined: it adds an index write to every row version for a rarely run
+  backfill. Built concurrently with no `IF NOT EXISTS`: if interrupted, drop
+  the invalid index before retrying.
 - `document::get_all_documents::get_documents_to_delete` pages expired trash in `("deletedAt", id)` order through the partial `idx_document_deleted_at_id`, under a 10 s statement timeout; keep its `ORDER BY` and keyset comparison matching that index, or each page reads the whole Document table.
 
 - `agent_correlation` owns invocation mappings; activity and scheduled-email correlation columns remain nullable for older writers. Build the activity correlation index concurrently, outside a transaction.

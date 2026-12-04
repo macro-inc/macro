@@ -8,8 +8,8 @@
 import type { TopicReasonProperty } from './topicReasonProperty';
 
 /**
- * One thing in the person's work that several suggestions may belong to,
-such as a customer, an event or a hire, as generation sessions named it.
+ * An area of the person's work that generation sessions sort suggestions
+into, such as security or hiring, named the same every night.
  */
 export interface Topic {
   /** Names the topic across nights. */

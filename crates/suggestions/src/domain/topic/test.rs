@@ -22,6 +22,7 @@ fn suggestion(topic: Option<&str>, state: SuggestionState) -> Suggestion {
             key: key.to_owned(),
             name: key.to_uppercase(),
         }),
+        appearance: None,
         about: Vec::new(),
         produced: Vec::new(),
         created_at: now,

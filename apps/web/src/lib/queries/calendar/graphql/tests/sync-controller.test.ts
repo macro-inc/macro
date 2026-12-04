@@ -3,6 +3,7 @@ import { normalizedCacheExchange } from '@graphql-cache/exchange/normalized-cach
 import { createNoopCacheHost } from '@graphql-cache/host/noop-host';
 import type {
   CalendarCommitArgs,
+  CalendarFreshness,
   CalendarRangeCacheResult,
 } from '@graphql-cache/index';
 import { cacheSessionGeneration } from '@graphql-cache/session-generation';
@@ -11,11 +12,13 @@ import { CalendarsDocument } from '@service-storage/graphql/generated/graphql';
 import { getGraphqlSoupClient } from '@service-storage/graphql-soup';
 import { createClient, fetchExchange } from '@urql/core';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { recordCalendarRestAnswer } from '../readiness';
+import { recordCalendarDirectAnswer } from '../readiness';
 import {
   type CalendarChangesPage,
   CalendarSyncController,
+  type CalendarSyncControllerOptions,
   DELTA_RETRY_BASE_MS,
+  FALLBACK_DELTA_MS,
   MAX_DELTA_RETRIES,
   refetchCalendarList,
 } from '../sync-controller';
@@ -62,13 +65,14 @@ it('refreshes the calendar list while the visible list is reading the cache', as
 });
 
 const syncState = (
-  watermark: Array<{ linkId: string; seq: string }> | null
+  watermark: Array<{ linkId: string; seq: string }> | null,
+  freshness: CalendarFreshness = 'fresh'
 ): CalendarRangeCacheResult => ({
   kind: 'range',
   revision: '1' as never,
   occurrenceKeys: [],
   gaps: [],
-  freshness: 'fresh',
+  freshness,
   uncertainEventKeys: [],
   optimistic: false,
   watermark,
@@ -121,7 +125,11 @@ function setup(
   watermark: Array<{ linkId: string; seq: string }> | null = [
     { linkId: 'link-1', seq: '1' },
     { linkId: 'link-2', seq: '7' },
-  ]
+  ],
+  options: Pick<
+    CalendarSyncControllerOptions,
+    'onPassCompleted' | 'fallbackOffsetMs'
+  > = {}
 ) {
   const host = {
     calendarRange: vi.fn(async () => syncState(watermark)),
@@ -141,6 +149,8 @@ function setup(
     fetchChanges,
     refetchCalendars,
     debounceMs: 50,
+    fallbackOffsetMs: () => 0,
+    ...options,
   });
   return { host, fetchChanges, refetchCalendars, controller };
 }
@@ -274,6 +284,43 @@ describe('CalendarSyncController', () => {
       },
     });
     expect(refetchCalendars).not.toHaveBeenCalled();
+  });
+
+  it('commits a pass that finds nothing new only once a notice is outstanding', async () => {
+    const unchanged = changes({
+      newWatermark: [
+        { linkId: 'link-2', seq: '7' },
+        { linkId: 'link-1', seq: '1' },
+      ],
+    });
+    const { host, refetchCalendars, controller } = setup([
+      unchanged,
+      unchanged,
+    ]);
+
+    await controller.runDelta();
+    controller.noticeChange();
+    await controller.runDelta();
+
+    expect(host.calendarCommit).toHaveBeenCalledTimes(1);
+    expect(refetchCalendars).not.toHaveBeenCalled();
+    expect(controller.caughtUp()).toBe(true);
+  });
+
+  it('commits a pass with nothing new while the cache is not yet fresh', async () => {
+    const watermark = [{ linkId: 'link-1', seq: '5' }];
+    const { host, controller } = setup([changes()], watermark);
+    host.calendarRange.mockResolvedValueOnce(syncState(watermark, 'unknown'));
+
+    await controller.runDelta();
+
+    expect(host.calendarCommit).toHaveBeenCalledExactlyOnceWith(
+      expect.objectContaining({
+        freshness: 'fresh',
+        watermark: { kind: 'advance', since: watermark, to: watermark },
+      }),
+      expect.anything()
+    );
   });
 
   it('resets the cache with the server watermark when required', async () => {
@@ -472,6 +519,168 @@ describe('CalendarSyncController', () => {
   });
 });
 
+describe('CalendarSyncController fallback pass', () => {
+  beforeEach(() => vi.useFakeTimers());
+  afterEach(() => {
+    vi.useRealTimers();
+    vi.restoreAllMocks();
+  });
+
+  const triggers = (spans: ReturnType<typeof recordSpans>) =>
+    spans.map((span) => span.attributes['calendar.delta.trigger']);
+
+  it('runs a pass once the last one is a fallback interval old, while due', async () => {
+    const spans = recordSpans();
+    const { fetchChanges, controller } = setup([changes(), changes()]);
+    controller.pollWhile(() => true);
+    await vi.advanceTimersByTimeAsync(FALLBACK_DELTA_MS - 1);
+    expect(fetchChanges).not.toHaveBeenCalled();
+    await vi.advanceTimersByTimeAsync(1 + 50);
+    expect(fetchChanges).toHaveBeenCalledOnce();
+    await vi.advanceTimersByTimeAsync(FALLBACK_DELTA_MS + 50);
+    expect(fetchChanges).toHaveBeenCalledTimes(2);
+    expect(triggers(spans)).toEqual(['fallback', 'fallback']);
+    controller.dispose();
+  });
+
+  it('puts the fallback off after a notice runs a pass', async () => {
+    const spans = recordSpans();
+    const { fetchChanges, controller } = setup([changes(), changes()]);
+    controller.pollWhile(() => true);
+    await vi.advanceTimersByTimeAsync(20_000);
+    await controller.runDelta();
+    await vi.advanceTimersByTimeAsync(FALLBACK_DELTA_MS - 1);
+    expect(fetchChanges).toHaveBeenCalledOnce();
+    await vi.advanceTimersByTimeAsync(1 + 50);
+    expect(fetchChanges).toHaveBeenCalledTimes(2);
+    expect(triggers(spans)).toEqual(['notice', 'fallback']);
+    controller.dispose();
+  });
+
+  it('runs no pass while not due, and one a fallback interval after it is', async () => {
+    let due = false;
+    const { fetchChanges, controller } = setup([changes()]);
+    controller.pollWhile(() => due);
+    await vi.advanceTimersByTimeAsync(FALLBACK_DELTA_MS * 3);
+    expect(fetchChanges).not.toHaveBeenCalled();
+    due = true;
+    await vi.advanceTimersByTimeAsync(FALLBACK_DELTA_MS + 50);
+    expect(fetchChanges).toHaveBeenCalledOnce();
+    controller.dispose();
+  });
+
+  it('runs no fallback pass after disposal', async () => {
+    const { fetchChanges, controller } = setup([changes()]);
+    controller.pollWhile(() => true);
+    controller.dispose();
+    await vi.advanceTimersByTimeAsync(FALLBACK_DELTA_MS * 2);
+    expect(fetchChanges).not.toHaveBeenCalled();
+  });
+
+  it('records what started each pass, including one run again for a request', async () => {
+    const spans = recordSpans();
+    const gate = Promise.withResolvers<void>();
+    const { fetchChanges, controller } = setup([changes()]);
+    fetchChanges.mockImplementationOnce(async () => {
+      await gate.promise;
+      return changes();
+    });
+    controller.markStale('reconnect');
+    await vi.advanceTimersByTimeAsync(50);
+    const joined = controller.runDelta();
+    gate.resolve();
+    await joined;
+    expect(triggers(spans)).toEqual(['reconnect', 'notice']);
+    controller.dispose();
+  });
+
+  it('puts the fallback off a full interval when another tab completes a pass', async () => {
+    const { fetchChanges, controller } = setup([changes(), changes()]);
+    controller.pollWhile(() => true);
+    await controller.runDelta();
+    await vi.advanceTimersByTimeAsync(20_000);
+    controller.passRanElsewhere();
+    await vi.advanceTimersByTimeAsync(FALLBACK_DELTA_MS - 1);
+    expect(fetchChanges).toHaveBeenCalledOnce();
+    await vi.advanceTimersByTimeAsync(1 + 50);
+    expect(fetchChanges).toHaveBeenCalledTimes(2);
+    controller.dispose();
+  });
+
+  it("runs its own fallback while it holds a notice another tab's pass did not cover", async () => {
+    const { fetchChanges, controller } = setup([changes(), changes()]);
+    controller.pollWhile(() => true);
+    await controller.runDelta();
+    controller.noticeChange();
+    await vi.advanceTimersByTimeAsync(20_000);
+    controller.passRanElsewhere();
+    await vi.advanceTimersByTimeAsync(FALLBACK_DELTA_MS - 20_000 + 50);
+    expect(fetchChanges).toHaveBeenCalledTimes(2);
+    controller.dispose();
+  });
+
+  it('runs its own fallback after its passes failed, whatever other tabs run', async () => {
+    const { fetchChanges, controller } = setup([]);
+    fetchChanges.mockRejectedValue(new Error('offline'));
+    controller.pollWhile(() => true);
+    await expect(controller.runDelta()).rejects.toThrow('offline');
+    const lastRetry = DELTA_RETRY_BASE_MS * (2 ** MAX_DELTA_RETRIES - 1);
+    await vi.advanceTimersByTimeAsync(lastRetry + 10_000);
+    const failed = fetchChanges.mock.calls.length;
+    controller.passRanElsewhere();
+    await vi.advanceTimersByTimeAsync(FALLBACK_DELTA_MS - 10_000 + 50);
+    expect(fetchChanges).toHaveBeenCalledTimes(failed + 1);
+    controller.dispose();
+  });
+
+  it('runs one fallback pass per interval across tabs that hear of each other', async () => {
+    const tabs: ReturnType<typeof setup>[] = [];
+    const announceFrom = (index: number) => () => {
+      for (const [other, tab] of tabs.entries())
+        if (other !== index) tab.controller.passRanElsewhere();
+    };
+    const pages = () => Array.from({ length: 5 }, () => changes());
+    tabs.push(
+      setup(pages(), undefined, {
+        fallbackOffsetMs: () => 0,
+        onPassCompleted: announceFrom(0),
+      }),
+      setup(pages(), undefined, {
+        fallbackOffsetMs: () => 1_000,
+        onPassCompleted: announceFrom(1),
+      })
+    );
+    for (const tab of tabs) {
+      tab.controller.pollWhile(() => true);
+      await tab.controller.runDelta();
+    }
+
+    await vi.advanceTimersByTimeAsync(FALLBACK_DELTA_MS * 3 + 1_000);
+
+    expect(tabs.map((tab) => tab.fetchChanges.mock.calls.length)).toEqual([
+      4, 1,
+    ]);
+    for (const tab of tabs) tab.controller.dispose();
+  });
+
+  it('tells other tabs of each pass that read the server, and of no failed one', async () => {
+    const onPassCompleted = vi.fn();
+    const { fetchChanges, controller } = setup(
+      [changes(), changes()],
+      undefined,
+      { onPassCompleted }
+    );
+    controller.markStale('reconnect');
+    await vi.advanceTimersByTimeAsync(50);
+    await controller.runDelta();
+    expect(onPassCompleted).toHaveBeenCalledTimes(2);
+    fetchChanges.mockRejectedValueOnce(new Error('offline'));
+    await expect(controller.runDelta()).rejects.toThrow('offline');
+    expect(onPassCompleted).toHaveBeenCalledTimes(2);
+    controller.dispose();
+  });
+});
+
 describe('CalendarSyncController catching up a read', () => {
   beforeEach(() => vi.useFakeTimers());
   afterEach(() => vi.useRealTimers());
@@ -485,7 +694,7 @@ describe('CalendarSyncController catching up a read', () => {
     controller.dispose();
   });
 
-  it('keeps a cache no REST read overtook answering after a failed delta', async () => {
+  it('keeps a cache no direct read overtook answering after a failed delta', async () => {
     const { fetchChanges, controller } = setup([changes()]);
     await controller.runDelta();
     fetchChanges.mockRejectedValueOnce(new Error('offline'));
@@ -534,10 +743,10 @@ describe('CalendarSyncController catching up a read', () => {
     controller.dispose();
   });
 
-  it('runs one delta before answering after REST showed a viewport', async () => {
+  it('runs one delta before answering after the server showed a viewport', async () => {
     const { fetchChanges, controller } = setup([changes(), changes()]);
     await controller.runDelta();
-    recordCalendarRestAnswer();
+    recordCalendarDirectAnswer();
 
     expect(controller.caughtUp()).toBe(false);
     await expect(controller.catchUp()).resolves.toBe('held');
@@ -546,7 +755,7 @@ describe('CalendarSyncController catching up a read', () => {
     controller.dispose();
   });
 
-  it('runs a joined pass again when it read the server before the REST answer', async () => {
+  it('runs a joined pass again when it read the server before the direct answer', async () => {
     const { fetchChanges, controller } = setup([changes(), changes()]);
     const started = Promise.withResolvers<void>();
     const first = Promise.withResolvers<CalendarChangesPage>();
@@ -556,7 +765,7 @@ describe('CalendarSyncController catching up a read', () => {
     });
     const running = controller.runDelta();
     await started.promise;
-    recordCalendarRestAnswer();
+    recordCalendarDirectAnswer();
     const read = controller.catchUp();
     first.resolve(changes());
 
@@ -567,12 +776,12 @@ describe('CalendarSyncController catching up a read', () => {
     controller.dispose();
   });
 
-  it('joins a pass without another when it reads the server after the REST answer', async () => {
+  it('joins a pass without another when it reads the server after the direct answer', async () => {
     const { host, fetchChanges, controller } = setup([changes()]);
     const state = Promise.withResolvers<CalendarRangeCacheResult>();
     host.calendarRange.mockImplementationOnce(() => state.promise);
     const running = controller.runDelta();
-    recordCalendarRestAnswer();
+    recordCalendarDirectAnswer();
     const read = controller.catchUp();
     state.resolve(
       syncState([
@@ -597,7 +806,7 @@ describe('CalendarSyncController catching up a read', () => {
     const { fetchChanges, controller } = setup(pages, [
       { linkId: 'link-1', seq: '1' },
     ]);
-    recordCalendarRestAnswer();
+    recordCalendarDirectAnswer();
 
     await expect(controller.catchUp()).resolves.toBe('behind');
     expect(fetchChanges).toHaveBeenCalledTimes(50);
@@ -610,7 +819,7 @@ describe('CalendarSyncController catching up a read', () => {
   it('reads as behind after a failed delta until its retry succeeds', async () => {
     const { fetchChanges, controller } = setup([changes()]);
     fetchChanges.mockRejectedValueOnce(new Error('owner handoff'));
-    recordCalendarRestAnswer();
+    recordCalendarDirectAnswer();
     await expect(controller.runDelta()).rejects.toThrow('owner handoff');
 
     await expect(controller.catchUp()).resolves.toBe('behind');
@@ -625,7 +834,7 @@ describe('CalendarSyncController catching up a read', () => {
   it('labels a read that joins the scheduled retry as retried', async () => {
     const { fetchChanges, controller } = setup([]);
     fetchChanges.mockRejectedValueOnce(new Error('owner handoff'));
-    recordCalendarRestAnswer();
+    recordCalendarDirectAnswer();
     await expect(controller.runDelta()).rejects.toThrow('owner handoff');
     const retried = Promise.withResolvers<CalendarChangesPage>();
     fetchChanges.mockImplementationOnce(() => retried.promise);
@@ -641,7 +850,7 @@ describe('CalendarSyncController catching up a read', () => {
   it('retries a failed delta from a read once its backoff has passed', async () => {
     const { fetchChanges, controller } = setup([changes()]);
     fetchChanges.mockRejectedValueOnce(new Error('owner handoff'));
-    recordCalendarRestAnswer();
+    recordCalendarDirectAnswer();
     await expect(controller.runDelta()).rejects.toThrow('owner handoff');
     // A hidden tab can hold the retry timer past its time.
     vi.setSystemTime(Date.now() + DELTA_RETRY_BASE_MS);
@@ -657,7 +866,7 @@ describe('CalendarSyncController catching up a read', () => {
     const { fetchChanges, controller } = setup([]);
     fetchChanges.mockRejectedValue(new Error('owner handoff'));
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
-    recordCalendarRestAnswer();
+    recordCalendarDirectAnswer();
     await expect(controller.runDelta()).rejects.toThrow('owner handoff');
 
     let waited = 0;
@@ -677,27 +886,77 @@ describe('CalendarSyncController catching up a read', () => {
     controller.dispose();
   });
 
-  it('lets reads try the cache only while a delta can bring it forward', async () => {
+  it('will be caught up only through a pass that reads the server after every answer', async () => {
+    const { fetchChanges, controller } = setup([changes()]);
+    recordCalendarDirectAnswer();
+    expect(controller.willBeCaughtUp()).toBe(false);
+
+    // A pass that has yet to read the server will cover the answer.
+    const started = Promise.withResolvers<void>();
+    const page = Promise.withResolvers<CalendarChangesPage>();
+    fetchChanges.mockImplementationOnce(() => {
+      started.resolve();
+      return page.promise;
+    });
+    const covering = controller.runDelta();
+    expect(controller.willBeCaughtUp()).toBe(true);
+    await started.promise;
+    expect(controller.willBeCaughtUp()).toBe(true);
+
+    // A later answer it read the server before, until it is asked to run
+    // again.
+    recordCalendarDirectAnswer();
+    expect(controller.willBeCaughtUp()).toBe(false);
+    const again = controller.runDelta();
+    expect(controller.willBeCaughtUp()).toBe(true);
+    page.resolve(changes());
+    await Promise.all([covering, again]);
+    expect(fetchChanges).toHaveBeenCalledTimes(2);
+    expect(controller.caughtUp()).toBe(true);
+    controller.dispose();
+  });
+
+  it('will not be caught up while a failed delta backs off', async () => {
     const { fetchChanges, controller } = setup([changes()]);
     fetchChanges.mockRejectedValueOnce(new Error('owner handoff'));
-    expect(controller.canCatchUp()).toBe(true);
-    recordCalendarRestAnswer();
-    expect(controller.canCatchUp()).toBe(true);
+    recordCalendarDirectAnswer();
     await expect(controller.runDelta()).rejects.toThrow('owner handoff');
 
-    expect(controller.canCatchUp()).toBe(false);
+    expect(controller.willBeCaughtUp()).toBe(false);
     vi.setSystemTime(Date.now() + DELTA_RETRY_BASE_MS);
-    expect(controller.canCatchUp()).toBe(true);
     await expect(controller.catchUp()).resolves.toBe('retried');
-    expect(controller.canCatchUp()).toBe(true);
+    expect(controller.willBeCaughtUp()).toBe(true);
     controller.dispose();
+  });
+
+  it('will not be caught up through a pass queued before disposal', async () => {
+    const { fetchChanges, controller } = setup([changes()]);
+    recordCalendarDirectAnswer();
+    const started = Promise.withResolvers<void>();
+    const page = Promise.withResolvers<CalendarChangesPage>();
+    fetchChanges.mockImplementationOnce(() => {
+      started.resolve();
+      return page.promise;
+    });
+    const running = controller.runDelta();
+    await started.promise;
+    recordCalendarDirectAnswer();
+    const queued = controller.runDelta();
+    expect(controller.willBeCaughtUp()).toBe(true);
+
+    // Disposed, the controller runs no queued pass.
+    controller.dispose();
+    expect(controller.willBeCaughtUp()).toBe(false);
+    page.resolve(changes());
+    await Promise.all([running, queued]);
+    expect(fetchChanges).toHaveBeenCalledOnce();
   });
 
   it('does not count a run cut short by disposal as caught up', async () => {
     const { host, controller } = setup([changes()]);
     const state = Promise.withResolvers<CalendarRangeCacheResult>();
     host.calendarRange.mockImplementationOnce(() => state.promise);
-    recordCalendarRestAnswer();
+    recordCalendarDirectAnswer();
     const read = controller.catchUp();
     controller.dispose();
     state.resolve(syncState([{ linkId: 'link-1', seq: '1' }]));

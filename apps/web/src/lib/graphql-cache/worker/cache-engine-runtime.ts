@@ -43,10 +43,13 @@ import {
 } from './stale-databases';
 import { OWNER_LOCK_RETRY_DELAYS_MS } from './startup';
 import {
+  type CacheStorageIoTotals,
   type CacheWasmModule,
   cacheWasmLinearMemoryBytes,
+  cacheWasmStorageIoTotals,
   loadCacheWasm,
   setCompiledEngineExchange,
+  storageIoFields,
 } from './wasm-module';
 import { CacheWorkerCore, type CacheWorkerCoreOptions } from './worker-core';
 
@@ -87,6 +90,8 @@ interface CacheWorkerCoreLike {
     request: CacheRequest
   ): Promise<void>;
   drain(): Promise<void>;
+  /** Ends a streamed sync run, whose request otherwise outlasts the drain. */
+  abortSync?(): void;
   recordCachedQueueDiagnostics?(): void;
   queueLossTold?(): Promise<void>;
 }
@@ -108,6 +113,8 @@ export interface CacheEngineRuntimeOptions {
   loadWasm?: () => Promise<CacheWasmModule>;
   listOpfsRootNames?: () => Promise<string[]>;
   readLinearMemoryBytes?: () => number;
+  /** The engine's COMMIT and storage I/O totals, reported with memory. */
+  readStorageIoTotals?: () => CacheStorageIoTotals | undefined;
   memoryTelemetryIntervalMs?: number;
 }
 
@@ -183,6 +190,45 @@ async function activate(
   const memoryTelemetryIntervalMs = options.memoryTelemetryIntervalMs ?? 60_000;
   let lastMemoryTelemetryAt = Number.NEGATIVE_INFINITY;
   let linearMemoryHighWaterBytes = 0;
+  const readStorageIoTotals =
+    options.readStorageIoTotals ?? cacheWasmStorageIoTotals;
+  let reportedStorageIo: CacheStorageIoTotals | undefined;
+  // What the engine committed, wrote and flushed since the last report, so a
+  // session's reports add up to its totals: flushes per COMMIT, and how much
+  // of the COMMIT time the flushes took.
+  const recordStorageIo = (): void => {
+    try {
+      const totals = readStorageIoTotals();
+      if (!totals) return;
+      const previous = reportedStorageIo;
+      reportedStorageIo = totals;
+      const since = (key: keyof CacheStorageIoTotals): number =>
+        totals[key] - (previous?.[key] ?? 0);
+      if (
+        since('commits') <= 0 &&
+        since('writes') <= 0 &&
+        since('flushes') <= 0
+      ) {
+        return;
+      }
+      telemetry.record({
+        name: 'graphql_cache.storage_io',
+        operationCategory: 'storage',
+        outcome: 'success',
+        commits: since('commits'),
+        commitMs: since('commitMs'),
+        ...storageIoFields({
+          writes: since('writes'),
+          writeBytes: since('writeBytes'),
+          writeMs: since('writeMs'),
+          flushes: since('flushes'),
+          flushMs: since('flushMs'),
+        }),
+      });
+    } catch {
+      // A build without the totals only drops this observation.
+    }
+  };
   const recordLinearMemory = (force: boolean): void => {
     const observedAt = now();
     if (
@@ -205,6 +251,7 @@ async function activate(
     } catch {
       // A missing memory export only drops this observation.
     }
+    recordStorageIo();
   };
   const emitEvent = (event: CacheEngineRuntimeEvent): void => {
     try {
@@ -302,7 +349,7 @@ async function activate(
     // WASM holds the owner lock but has not touched OPFS yet. The coordinator
     // records that this epoch may change storage before granting the open.
     onOwnerLockAcquired: async () => {
-      if (failed || ownerLockAcquired) {
+      if (failed || draining || ownerLockAcquired) {
         throw new Error('cache engine was not waiting for a storage grant');
       }
       ownerLockAcquired = true;
@@ -314,8 +361,8 @@ async function activate(
         })
       );
       await openPermission;
-      if (failed)
-        throw new Error('cache engine failed before its storage grant');
+      if (failed || !openGranted)
+        throw new Error('cache engine ended before its storage grant');
     },
     // Never queue for the lock. The coordinator decides from these reports
     // whether another build holds it and may end this activation early.
@@ -335,7 +382,8 @@ async function activate(
         throw new Error('cache database owner lock stayed unavailable');
       }
       await (options.sleep ?? sleep)(delayMs);
-      if (failed) throw new Error('cache engine failed while waiting to open');
+      if (failed || draining)
+        throw new Error('cache engine ended while waiting to open');
     },
     onStorageResetRequired: () => {
       fatal('cache storage requested physical reset', 'storage-reset-required');
@@ -417,6 +465,7 @@ async function activate(
       }
       match(message)
         .with({ kind: 'open-engine' }, () => {
+          if (draining) return;
           if (!ownerLockAcquired || openGranted) {
             fatal('unexpected database-open grant');
             return;
@@ -438,6 +487,10 @@ async function activate(
         .with({ kind: 'drain-engine' }, () => {
           if (draining) return;
           draining = true;
+          // Admissions drain before the core does; a sync run would hold them.
+          core.abortSync?.();
+          // A coordinator that ended grants nothing any more.
+          resolveOpen();
           const drainFiber = runLifecycle(
             Effect.gen(function* () {
               yield* FiberSet.awaitEmpty(admissions);
@@ -553,6 +606,8 @@ async function activate(
       durationMs: now() - activationStartedAt,
     });
     telemetry.flush();
+    // The drain ends this worker once the open has unwound.
+    if (!failed && draining && !openGranted) return;
     // A fatal report already ended this activation; the open only unwound.
     if (!failed) {
       post(

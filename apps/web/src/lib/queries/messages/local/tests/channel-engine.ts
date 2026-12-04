@@ -1,10 +1,10 @@
 import type {
-  CacheRevision,
   ChannelChange,
   ChannelCommitArgs,
   ChannelCommitOutcome,
   ChannelTimelineCommitCacheResult,
 } from '@graphql-cache/index';
+import type { CacheRevision } from '@graphql-cache/protocol';
 import { CHANNEL_ID, devicePage } from './fixtures';
 
 /** A stored record, as far as the rules below read it. */

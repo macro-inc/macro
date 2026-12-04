@@ -333,9 +333,14 @@ describe('loadPrewarmChannelIds', () => {
     ]);
     // Each list request runs in the pass's span, after an await.
     expect(runs).toBe(2);
-    expect(fetchIds.mock.calls.map(([list]) => list.params)).toEqual([
-      { limit: 40, sort_method: 'updated_at' },
-      { limit: 20, sort_method: 'viewed_at' },
+    expect(
+      fetchIds.mock.calls.map(([list]) => ({
+        limit: list.initial?.limit,
+        sortMethod: list.initial?.sortMethod,
+      }))
+    ).toEqual([
+      { limit: 40, sortMethod: 'UPDATED_AT' },
+      { limit: 20, sortMethod: 'VIEWED_AT' },
     ]);
   });
 });

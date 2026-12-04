@@ -22,12 +22,12 @@ import {
 } from '@service-storage/graphql/generated/graphql';
 import type { MessageTimelineEntry } from '@service-storage/messages';
 import { ResultAsync } from 'neverthrow';
-import { withinCacheHeadStart } from '../../calendar/graphql/readiness';
 import {
   CHANNEL_CACHE_HEAD_START_MS,
   channelCacheAnswered,
   markChannelCacheAnswered,
   markChannelCacheUnsupported,
+  withinCacheHeadStart,
 } from './channel-flag';
 import {
   CHANNEL_MESSAGE_TYPENAME,

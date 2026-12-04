@@ -26,8 +26,10 @@ mod attention_unread;
 mod calendar_event;
 mod candidate_gates;
 mod crm_association;
+mod database;
 mod database_row;
 mod expanded;
+mod form;
 pub mod grouping;
 mod harness;
 mod initiative;
@@ -313,9 +315,11 @@ impl SoupRepo for PgSoupRepo {
                 }),
         );
         items.extend(
-            database_row::by_ids(&self.pool.0, by_ids_request)
+            database_row::by_ids(&self.pool.0, by_ids_request.clone())
                 .await?
                 .into_iter()
+                .chain(database::by_ids(&self.pool.0, by_ids_request.clone()).await?)
+                .chain(form::by_ids(&self.pool.0, by_ids_request).await?)
                 .map(|item| SoupProjectionHydration {
                     item,
                     document_server_facts: None,
@@ -338,7 +342,9 @@ impl SoupRepo for PgSoupRepo {
         items.extend(initiative::by_ids(&self.pool.0, by_ids_request.clone()).await?);
         items.extend(harness::by_ids(&self.pool.0, by_ids_request.clone()).await?);
         items.extend(team::by_ids(&self.pool.0, by_ids_request.clone()).await?);
-        items.extend(database_row::by_ids(&self.pool.0, by_ids_request).await?);
+        items.extend(database_row::by_ids(&self.pool.0, by_ids_request.clone()).await?);
+        items.extend(database::by_ids(&self.pool.0, by_ids_request.clone()).await?);
+        items.extend(form::by_ids(&self.pool.0, by_ids_request).await?);
         Ok(items)
     }
 
@@ -469,12 +475,21 @@ fn type_err<E: std::fmt::Display>(e: E) -> sqlx::Error {
     }
 }
 
+/// A folder id stored as text, as databases and forms file it.
+fn parse_folder_id(project_id: Option<String>) -> Result<Option<uuid::Uuid>, sqlx::Error> {
+    project_id
+        .as_deref()
+        .map(uuid::Uuid::parse_str)
+        .transpose()
+        .map_err(type_err)
+}
+
 /// Fetches properties and attaches them to raw Soup items.
 ///
 /// This helper collects entity references from items that support properties
-/// and performs one bulk lookup. System properties are always included, plus
-/// the caller's own and team tag properties and the team's CRM stage
-/// definition. Tasks use `EntityType::Task` while regular documents use
+/// and performs one bulk lookup. System properties are always included,
+/// except a company's own Stage, Owner and Revenue (deals live on pipeline
+/// entries), plus the caller's own and team tag properties. Tasks use `EntityType::Task` while regular documents use
 /// `EntityType::Document`.
 #[tracing::instrument(err, skip(db, items))]
 pub(crate) async fn populate_properties(
@@ -500,12 +515,16 @@ pub(crate) async fn populate_properties(
     let (row_refs, entity_refs): (Vec<_>, Vec<_>) = entity_refs
         .into_iter()
         .partition(|reference| reference.entity_type == models_properties::EntityType::DatabaseRow);
-    let property_ids = SystemPropertyKey::all_system_property_keys();
+    let property_ids: Vec<_> = SystemPropertyKey::all_system_property_keys()
+        .iter()
+        .filter(|id| !SystemPropertyKey::COMPANY_DEAL_FIELD_UUIDS.contains(id))
+        .copied()
+        .collect();
     let mut properties_map =
         properties::outbound::entity_properties_get_query::get_bulk_entity_properties_values_filtered(
             db,
             &entity_refs,
-            property_ids,
+            &property_ids,
             Some(&user_id),
         )
         .await
@@ -537,7 +556,9 @@ pub(crate) async fn populate_properties(
                 | SoupItem::ForeignEntity(_)
                 | SoupItem::AgentSession(_)
                 | SoupItem::Harness(_)
-                | SoupItem::Team(_) => None,
+                | SoupItem::Team(_)
+                | SoupItem::Database(_)
+                | SoupItem::Form(_) => None,
                 SoupItem::DatabaseRow(x) => properties_map.get(&x.id.to_string()),
             }
             .map(|properties| properties.iter().cloned().map(SoupProperty::from).collect())

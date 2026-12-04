@@ -77,6 +77,26 @@ fn sent_drafts_trash_and_macro_notifications_do_not_notify() {
 }
 
 #[test]
+fn mail_already_read_when_it_arrives_does_not_notify() {
+    let mut context = context();
+    let current = context.message.as_mut().unwrap();
+    assert!(should_notify(false, true, current));
+    current.message.is_read = true;
+    assert!(!should_notify(false, true, current));
+}
+
+#[test]
+fn mail_dated_more_than_seven_days_before_it_was_stored_does_not_notify() {
+    let mut context = context();
+    let current = context.message.as_mut().unwrap();
+    let stored_at = current.message.created_at;
+    current.message.internal_date_ts = Some(stored_at - chrono::Duration::days(6));
+    assert!(should_notify(false, true, current));
+    current.message.internal_date_ts = Some(stored_at - chrono::Duration::days(200));
+    assert!(!should_notify(false, true, current));
+}
+
+#[test]
 fn notification_retry_preserves_ids_and_staff_push_policy() {
     let context = context();
     let lease = ProjectionLease {

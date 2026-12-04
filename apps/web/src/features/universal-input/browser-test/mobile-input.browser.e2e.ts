@@ -82,7 +82,7 @@ test('replaces the normal results and search starters with the card until the in
 }) => {
   const failures: string[] = [];
   page.on('pageerror', (error) => failures.push(error.message));
-  await page.goto('/?mobile-search&eligible');
+  await page.goto('/?mobile-search&eligible&typed-search');
   await page
     .getByRole('button', { name: 'Open mobile search', exact: true })
     .tap();
@@ -98,11 +98,14 @@ test('replaces the normal results and search starters with the card until the in
   await input.fill('John');
   await expect(starters).toBeVisible();
   await expect(results).toBeVisible();
+  // A search checks no spelling; a draft does.
+  await expect(input).toHaveAttribute('spellcheck', 'false');
   const original = await input.elementHandle();
   await input.fill('notification clicks are broken on iOS');
   await expect(
     page.getByRole('button', { name: 'Create task', exact: true })
   ).toBeEnabled();
+  await expect(input).not.toHaveAttribute('spellcheck', 'false');
   await expect(starters).not.toBeVisible();
   await expect(results).not.toBeVisible();
   await input.fill('short');
@@ -184,7 +187,7 @@ test('waits for IME composition before predicting from the mobile editor', async
   await expect(input).toBeFocused();
 });
 
-test('uses live global search filters on mobile and opens a filtered hit directly', async ({
+test('writes the search filters into Search for on mobile and opens a filtered hit directly', async ({
   page,
 }) => {
   await page.goto('/?mobile-search&eligible');
@@ -196,9 +199,9 @@ test('uses live global search filters on mobile and opens a filtered hit directl
     exact: true,
   });
   await input.fill('search messages from julia in #sales about budget');
-  const filters = page.getByLabel('Search filters');
-  await expect(filters.getByText('Channels', { exact: true })).toBeVisible();
-  await expect(filters.getByText('Julia Jones', { exact: true })).toBeVisible();
+  await expect(
+    page.getByRole('textbox', { name: 'Search for', exact: true })
+  ).toHaveText('type:channel in:#sales from:julia@macro.com budget');
   const results = page.getByRole('listbox', {
     name: 'Search results',
     exact: true,
@@ -206,7 +209,7 @@ test('uses live global search filters on mobile and opens a filtered hit directl
   await expect(results.getByRole('option')).toHaveCount(1);
   await expect(results).toContainText('Julia shared the budget');
   await expect(page.getByTestId('global-search-requests')).toContainText(
-    '"sender_ids":["macro|julia@macro.com"]'
+    '"query":"type:channel from:julia@macro.com budget"'
   );
   await expect(page.getByTestId('global-search-requests')).toContainText(
     '"channel_ids":["sales-channel"]'
@@ -214,15 +217,52 @@ test('uses live global search filters on mobile and opens a filtered hit directl
   await expect(
     page.getByRole('button', { name: 'Search', exact: true })
   ).not.toBeVisible();
-  await results
-    .getByRole('option')
-    .getByText('Unknown Filename', { exact: true })
-    .tap();
+  await results.getByRole('option').getByText('sales', { exact: true }).tap();
   await expect(page.getByTestId('opened-search-result')).toContainText(
     'sales-channel'
   );
   await expect(page.getByTestId('mobile-query')).toHaveText('');
   await expect(input).not.toBeVisible();
+});
+
+test('runs the search on the keyboard Search key and ends an operator still being typed', async ({
+  page,
+}) => {
+  await page.goto('/?mobile-search&eligible');
+  await page
+    .getByRole('button', { name: 'Open mobile search', exact: true })
+    .tap();
+  const input = page.getByRole('textbox', {
+    name: 'Search or create',
+    exact: true,
+  });
+  await expect(input).toHaveAttribute('enterkeyhint', 'search');
+  await input.fill('birds');
+  await expect(page.getByTestId('global-search-requests')).toHaveText('[]');
+  await input.press('Enter');
+  await expect(input).toHaveValue('birds');
+  await expect(input).not.toBeFocused();
+  await expect(page.getByTestId('global-search-requests')).toContainText(
+    '"query":"birds"'
+  );
+  await expect(page.getByTestId('mobile-query')).toHaveText('birds');
+  const results = page.getByRole('region', {
+    name: 'Search results',
+    exact: true,
+  });
+  await page.goto('/?mobile-search&eligible&typed-search');
+  await page
+    .getByRole('button', { name: 'Open mobile search', exact: true })
+    .tap();
+  const dates = page.getByRole('listbox', { name: 'Date', exact: true });
+  await input.fill('launch after:');
+  await expect(dates).toBeVisible();
+  await expect(results).not.toBeVisible();
+  await input.press('Enter');
+  await expect(input).toHaveValue('launch after: ');
+  await expect(input).not.toBeFocused();
+  await expect(dates).not.toBeVisible();
+  await expect(results).toBeVisible();
 });
 
 test('keeps ordinary mobile search when the rollout flag is off and closes cleanly', async ({
@@ -233,18 +273,144 @@ test('keeps ordinary mobile search when the rollout flag is off and closes clean
     .getByRole('button', { name: 'Open mobile search', exact: true })
     .tap();
   const input = page.getByRole('textbox', { name: 'Search', exact: true });
+  await expect(input).toHaveAttribute('enterkeyhint', 'search');
   await input.fill('notification clicks are broken on iOS');
-  await input.press('End');
   await input.press('Enter');
-  await input.pressSequentially('priority urgent');
-  await expect(input).toHaveValue(
-    'notification clicks are broken on iOS\npriority urgent'
+  await expect(input).toHaveValue('notification clicks are broken on iOS');
+  await expect(input).not.toBeFocused();
+  await expect(page.getByTestId('global-search-requests')).toContainText(
+    '"query":"notification clicks are broken on iOS"'
   );
-  await expect(input).toBeFocused();
   await expect(
     page.getByRole('button', { name: 'Create task', exact: true })
   ).not.toBeVisible();
   await page.getByRole('button', { name: 'Close search', exact: true }).tap();
   await expect(input).not.toBeVisible();
   await expect(page.getByTestId('mobile-query')).toHaveText('');
+});
+
+test('a result that comes back on the next page offers every match it has', async ({
+  page,
+}) => {
+  await page.goto('/?mobile-search&eligible&typed-search');
+  await page
+    .getByRole('button', { name: 'Open mobile search', exact: true })
+    .tap();
+  const input = page.getByRole('textbox', {
+    name: 'Search or create',
+    exact: true,
+  });
+  await input.fill('minutes');
+  await input.press('Enter');
+  const results = page.getByRole('region', {
+    name: 'Search results',
+    exact: true,
+  });
+  await expect(results.getByText('Board minutes')).toHaveCount(1);
+  // The phone loads the next page near the end; its two matches join the row.
+  await expect(
+    results.getByRole('button', { name: 'Show 4 matches', exact: true })
+  ).toBeVisible();
+  const dir = process.env.MOBILE_SEARCH_SCREENSHOT_DIR;
+  if (dir)
+    await page.screenshot({
+      path: `${dir}/split-result-${test.info().project.name}.png`,
+    });
+});
+
+test('names both ORed types on the Type starter and keeps them when it is tapped', async ({
+  page,
+}) => {
+  await page.goto('/?mobile-search&eligible&typed-search');
+  await page
+    .getByRole('button', { name: 'Open mobile search', exact: true })
+    .tap();
+  const input = page.getByRole('textbox', {
+    name: 'Search or create',
+    exact: true,
+  });
+  const starters = page.locator('header[aria-label="Search with"]');
+  await input.fill('budget type:task OR type:meeting');
+  const type = starters.getByRole('button', {
+    name: 'Tasks or Calendar',
+    exact: true,
+  });
+  await expect(type).toBeVisible();
+  await type.tap();
+  // Both types stay; the next one is picked from the suggestions.
+  await expect(input).toHaveValue('budget type:task OR type:meeting type:');
+  const suggestions = page.getByRole('listbox', {
+    name: 'Search operators',
+    exact: true,
+  });
+  const channel = suggestions.getByRole('option', { name: /^type:channel\b/ });
+  await expect(channel).toBeVisible();
+  // The types the search names aren't offered again, the calendar by any name.
+  for (const named of [/^type:task\b/, /^type:calendar\b/, /^type:meeting\b/]) {
+    await expect(suggestions.getByRole('option', { name: named })).toHaveCount(
+      0
+    );
+  }
+  const dir = process.env.MOBILE_SEARCH_SCREENSHOT_DIR;
+  if (dir)
+    await page.screenshot({
+      path: `${dir}/type-suggestions-${test.info().project.name}.png`,
+    });
+  await channel.tap();
+  await expect(input).toHaveValue(
+    'budget type:task OR type:meeting type:channel '
+  );
+  await expect(
+    starters.getByRole('button', {
+      name: 'Tasks, Calendar, or Channels',
+      exact: true,
+    })
+  ).toBeVisible();
+  if (dir)
+    await page.screenshot({
+      path: `${dir}/type-starter-${test.info().project.name}.png`,
+    });
+});
+
+test('names both ORed senders on the From starter and keeps them when it is tapped', async ({
+  page,
+}) => {
+  await page.goto('/?mobile-search&eligible&typed-search');
+  await page
+    .getByRole('button', { name: 'Open mobile search', exact: true })
+    .tap();
+  const input = page.getByRole('textbox', {
+    name: 'Search or create',
+    exact: true,
+  });
+  const starters = page.locator('header[aria-label="Search with"]');
+  await input.fill('budget from:me OR from:julia@macro.com');
+  const from = starters.getByRole('button', {
+    name: 'You or julia@macro.com',
+    exact: true,
+  });
+  await expect(from).toBeVisible();
+  await from.tap();
+  // Both senders stay, and the next one joins them where its rows open.
+  await expect(input).toHaveValue(
+    'budget from:me OR from:julia@macro.com OR from:'
+  );
+  const suggestions = page.getByRole('listbox', {
+    name: 'Search operators',
+    exact: true,
+  });
+  // The senders it names aren't offered again; anyone else is.
+  await expect(
+    suggestions.getByRole('option', { name: /^from:john@example\.com\b/ })
+  ).toBeVisible();
+  for (const named of [/^from:me\b/, /^from:julia@/]) {
+    await expect(suggestions.getByRole('option', { name: named })).toHaveCount(
+      0
+    );
+  }
+  const dir = process.env.MOBILE_SEARCH_SCREENSHOT_DIR;
+  if (dir)
+    await page.screenshot({
+      path: `${dir}/from-starter-${test.info().project.name}.png`,
+    });
 });

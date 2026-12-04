@@ -15,6 +15,10 @@ payloads.
 - `src/domain/turn.rs` / `src/domain/action.rs`: turn and action framing.
 - `src/domain/tool_approval.rs`: the approval message shapes used by owner
   approval flows.
+- `src/domain/credential.rs`: the external-runtime credential extensions
+  (`_session/credential`, `_session/credential_stale`, the
+  `macro.dev/sessionCredential` capability). `PresentedCredential` redacts
+  `Debug` and wipes on drop; never log one.
 - `src/domain/ports.rs`: the transport-agnostic wire port.
 - `src/outbound/websocket.rs`: the WebSocket transport adapter (behind the
   `transport` feature).
@@ -48,6 +52,8 @@ partial database rows, exact failure totals and a truncation flag for sampled
 details. Older events may omit these fields and the warning list.
 The fold reuses this tagged event enum for its generated TypeScript union;
 retain Specta derives on event payloads and preserve the producer wire shape.
+An `import.planned` notification appends `IMPORT_PLANNED_GUIDANCE`: tell the
+user the plan is ready, never approve it in that turn.
 Allow `<noop/>`, and nothing else, only before any tool call in a notification
 turn; prompt instructions must match the fold's conservative treatment of all
 tool activity. The fold drops a `<noop/>` that ends prose, but asks for the bare

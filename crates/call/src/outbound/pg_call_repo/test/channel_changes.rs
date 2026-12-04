@@ -24,11 +24,12 @@ async fn archive_and_delete_record_log_the_channel_call_root(
         "channel-sequence-call",
         USER_B.deref().copied(),
         true,
+        CallRecordingSettings::default(),
     )
     .await?
     .expect("call created");
     create_root(&pool, id, CH2).await?;
-    repo.archive_call(&id).await?;
+    repo.archive_call(&id, "channel-sequence-call").await?;
     let ended = sqlx::query_scalar!(
         r#"SELECT seq FROM channel_change_log WHERE channel_id = $1 AND message_id = $2 ORDER BY seq"#,
         CH2, id,
@@ -67,6 +68,7 @@ async fn delete_live_call_logs_its_retained_channel_root(
         "channel-sequence-delete",
         USER_B.deref().copied(),
         true,
+        CallRecordingSettings::default(),
     )
     .await?
     .expect("call created");
@@ -89,7 +91,7 @@ async fn legacy_call_chat_does_not_take_a_channel_sequence(
 ) -> anyhow::Result<()> {
     let repo = repo(pool.clone());
     create_root(&pool, CALL1, CH1).await?;
-    repo.archive_call(&CALL1).await?;
+    repo.archive_call(&CALL1, CALL1_ROOM).await?;
     repo.delete_call_record(&CALL1).await?;
     let changes = sqlx::query_scalar!(r#"SELECT count(*) AS "count!" FROM channel_change_log"#)
         .fetch_one(&pool)
@@ -113,10 +115,12 @@ async fn channel_thread_call_without_a_root_still_logs_status_changes(
         "channel-sequence-missing-root",
         USER_B.deref().copied(),
         true,
+        CallRecordingSettings::default(),
     )
     .await?
     .expect("call created");
-    repo.archive_call(&id).await?;
+    repo.archive_call(&id, "channel-sequence-missing-root")
+        .await?;
     repo.delete_call_record(&id).await?;
     let logged = sqlx::query!(
         "SELECT seq, message_id FROM channel_change_log WHERE channel_id = $1 ORDER BY seq",

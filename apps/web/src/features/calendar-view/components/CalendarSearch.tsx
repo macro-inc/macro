@@ -14,6 +14,7 @@ import {
   calendarMacroCallUrl,
   macroCallUrl,
 } from '@app/features/calendar/utils/macro-call-link';
+import { closeMenuWithoutCreatingEvent } from '@app/features/calendar/utils/open-event-outside-press';
 import { t } from '@app/lib/i18n';
 import { usePending } from '@app/observability/flow';
 import { useSplitPanelOrThrow } from '@components/app/split-layout/layoutUtils';
@@ -31,7 +32,10 @@ import VideoCameraIcon from '@icon/system/regular/video-camera.svg';
 import { Popover } from '@kobalte/core/popover';
 import { useCalendarSearchPreviewsQuery } from '@queries/calendar/mention-preview';
 import { createCalendarOccurrenceQueryRange } from '@queries/calendar/occurrences';
-import { useSearchSoupQuery } from '@queries/soup/search';
+import {
+  useSearchSoupQuery,
+  validateSearchServiceText,
+} from '@queries/soup/search';
 import { Button, cn, EmptyStatePanel, Layer } from '@ui';
 import {
   createEffect,
@@ -125,8 +129,6 @@ function meetingLinkForEvent(
   };
 }
 
-const MIN_QUERY_LENGTH = 3;
-
 /**
  * Keyword search over the caller's calendar events, opened from the calendar
  * header. Selecting a result re-aims the singleton Calendar view at that
@@ -200,6 +202,7 @@ function CalendarSearchControl(props: {
     createSignal<CalendarSearchResult | null>(null);
 
   const query = createMemo(() => rawQuery().trim());
+  const searchable = () => validateSearchServiceText(query());
   onMount(() => {
     if (props.page) inputRef?.focus();
   });
@@ -237,7 +240,7 @@ function CalendarSearchControl(props: {
         },
       };
     },
-    () => ({ enabled: open() && query().length >= MIN_QUERY_LENGTH })
+    () => ({ enabled: open() && searchable() })
   );
 
   // Trust the results only once the debounce has caught up to what the user
@@ -246,7 +249,7 @@ function CalendarSearchControl(props: {
   // query's rows — which would show stale hits and let Enter open the old
   // first event. Mirrors the soup search's `isSearchServiceDebounceSettled`.
   const isCurrent = () =>
-    query().length >= MIN_QUERY_LENGTH &&
+    searchable() &&
     query() === debouncedQuery() &&
     !searchQuery.isPending &&
     !(searchQuery.isFetching && !searchQuery.isFetchingNextPage);
@@ -259,7 +262,7 @@ function CalendarSearchControl(props: {
     );
   });
 
-  const isLoading = () => query().length >= MIN_QUERY_LENGTH && !isCurrent();
+  const isLoading = () => searchable() && !isCurrent();
   usePending(
     'calendar.search.results',
     () => open() && isLoading() && !searchQuery.isError
@@ -412,12 +415,16 @@ function CalendarSearchControl(props: {
   createEffect(
     on(
       () => props.expanded,
-      (expanded) => {
+      (expanded, previous) => {
         if (expanded === undefined) return;
         if (!expanded) {
           setOpen(false);
           return;
         }
+        // The header's collapse measure passes undefined for a moment while
+        // Search is open; selecting the text again then would let the next
+        // keystroke replace what was typed.
+        if (previous !== false) return;
         focusInput();
         setOpen(true);
       }
@@ -538,7 +545,7 @@ function CalendarSearchControl(props: {
         when={previewTarget()}
         fallback={
           <>
-            <Show when={query().length < MIN_QUERY_LENGTH}>
+            <Show when={!searchable()}>
               <EmptyStatePanel
                 centered
                 graphic={EmptyStateCalendarSearchGraphic}
@@ -556,7 +563,7 @@ function CalendarSearchControl(props: {
                 }
               />
             </Show>
-            <Show when={query().length >= MIN_QUERY_LENGTH}>
+            <Show when={searchable()}>
               <div
                 ref={listRef}
                 class={cn(
@@ -754,24 +761,26 @@ function CalendarSearchControl(props: {
           as="div"
           class="h-[var(--view-search-height,2.5rem)] w-full"
         >
-          <Show when={props.expanded === false}>
-            <Button
-              aria-label={t('calendar.searchEvents')}
-              tooltip={{
-                content: t('calendar.searchEvents'),
-                hotkey: TOKENS.calendar.search,
-              }}
-              ref={searchButton}
-              type="button"
-              variant="secondary"
-              size="icon-md"
-              aria-expanded="false"
-              aria-haspopup="dialog"
-              onClick={props.onExpand}
-            >
-              <SearchIcon class="size-4" />
-            </Button>
-          </Show>
+          {/* Hidden, not unmounted, while the field shows: the header's collapse
+              measure shows the field for a moment, and a remounted icon would
+              lose the keyboard focus that dismissing gave it. */}
+          <Button
+            aria-label={t('calendar.searchEvents')}
+            tooltip={{
+              content: t('calendar.searchEvents'),
+              hotkey: TOKENS.calendar.search,
+            }}
+            ref={searchButton}
+            type="button"
+            variant="secondary"
+            size="icon-md"
+            class={props.expanded === false ? undefined : 'hidden'}
+            aria-expanded="false"
+            aria-haspopup="dialog"
+            onClick={props.onExpand}
+          >
+            <SearchIcon class="size-4" />
+          </Button>
           {/* Keep the input mounted while its width animates; inert removes collapsed controls from keyboard navigation. */}
           <div
             aria-hidden={props.expanded === false}
@@ -801,61 +810,79 @@ function CalendarSearchControl(props: {
       </div>
       <Popover.Portal>
         <Layer depth={3}>
-          <Popover.Content
-            class="portal-scope z-modal outline-none transition-opacity duration-200 ease-out motion-reduce:transition-none"
+          {/* While the popup is hidden, clicks must reach the header under it:
+              Kobalte sets `pointer-events: auto` inline on the content (only
+              `!` beats it) and wraps it in a positioner of the same size. */}
+          <div
+            class="contents"
             classList={{
-              'pointer-events-none opacity-0': !popupVisible(),
-            }}
-            aria-hidden={!popupVisible() ? true : undefined}
-            inert={!popupVisible()}
-            onOpenAutoFocus={(event) => {
-              event.preventDefault();
-            }}
-            onCloseAutoFocus={(event) => {
-              event.preventDefault();
-            }}
-            onEscapeKeyDown={(event) => {
-              event.preventDefault();
-              dismissSearch();
-            }}
-            onKeyDown={handleContentKeyDown}
-            onInteractOutside={(event) => {
-              const target = event.detail.originalEvent.target;
-              if (
-                target instanceof Element &&
-                target.closest('[data-calendar-search-filters]')
-              ) {
-                event.preventDefault();
-              }
-              // The header dismisses after a period control's click. Collapsing
-              // on pointerdown can move that control before mouseup and lose the click.
-              if (
-                target instanceof Element &&
-                target.closest('[data-calendar-period-controls]') &&
-                inputRef?.closest('[data-view-shell-top-bar]')?.contains(target)
-              ) {
-                event.preventDefault();
-              }
-              if (
-                target instanceof Node &&
-                inputRef?.closest('[data-search-bar]')?.contains(target)
-              ) {
-                event.preventDefault();
-              }
+              '[&>[data-popper-positioner]]:pointer-events-none':
+                !popupVisible(),
             }}
           >
-            <div
-              class={cn(
-                'menu-surface max-w-[calc(100vw-2rem)] overflow-hidden transition-[translate] duration-200 ease-out motion-reduce:transition-none',
-                'w-[var(--kb-popper-anchor-width)]'
-              )}
+            <Popover.Content
+              class="portal-scope z-modal outline-none transition-opacity duration-200 ease-out motion-reduce:transition-none"
               classList={{
-                '-translate-y-1': !popupVisible(),
+                'pointer-events-none! opacity-0': !popupVisible(),
+              }}
+              aria-hidden={!popupVisible() ? true : undefined}
+              inert={!popupVisible()}
+              onOpenAutoFocus={(event) => {
+                event.preventDefault();
+              }}
+              onCloseAutoFocus={(event) => {
+                event.preventDefault();
+              }}
+              onEscapeKeyDown={(event) => {
+                event.preventDefault();
+                dismissSearch();
+              }}
+              onKeyDown={handleContentKeyDown}
+              onPointerDownOutside={(event) => {
+                // Hidden results stay open while the field has focus; a
+                // press then is meant for the grid.
+                if (popupVisible()) closeMenuWithoutCreatingEvent(event);
+              }}
+              onInteractOutside={(event) => {
+                const target = event.detail.originalEvent.target;
+                if (
+                  target instanceof Element &&
+                  target.closest('[data-calendar-search-filters]')
+                ) {
+                  event.preventDefault();
+                }
+                // The header dismisses after a period control's click. Collapsing
+                // on pointerdown can move that control before mouseup and lose the click.
+                if (
+                  target instanceof Element &&
+                  target.closest('[data-calendar-period-controls]') &&
+                  inputRef
+                    ?.closest('[data-view-shell-top-bar]')
+                    ?.contains(target)
+                ) {
+                  event.preventDefault();
+                }
+                if (
+                  target instanceof Node &&
+                  inputRef?.closest('[data-search-bar]')?.contains(target)
+                ) {
+                  event.preventDefault();
+                }
               }}
             >
-              {resultsBody()}
-            </div>
-          </Popover.Content>
+              <div
+                class={cn(
+                  'menu-surface max-w-[calc(100vw-2rem)] overflow-hidden transition-[translate] duration-200 ease-out motion-reduce:transition-none',
+                  'w-[var(--kb-popper-anchor-width)]'
+                )}
+                classList={{
+                  '-translate-y-1': !popupVisible(),
+                }}
+              >
+                {resultsBody()}
+              </div>
+            </Popover.Content>
+          </div>
         </Layer>
       </Popover.Portal>
     </Popover>

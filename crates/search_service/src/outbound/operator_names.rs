@@ -1,9 +1,14 @@
 //! Postgres reads behind the names typed into search operators, through the
-//! queries the tag, inbox and channel name searches already run.
+//! queries the tag, inbox and channel name searches already run, people's
+//! names through the directory the app composes ([`SearchPeopleNames`]), and
+//! the caller's own organizers through the calendar's reader.
 
+use std::sync::Arc;
+
+use calendar_events::domain::ports::CalendarEventLabelReader;
 use channels::domain::models::ChannelType;
 use channels::outbound::channel_name::{
-    ChannelNameSearch, batch_resolve_channel_names, match_channel_names,
+    ChannelNamePattern, ChannelNameSearch, batch_resolve_channel_names, match_channel_names,
 };
 use macro_user_id::user_id::MacroUserIdStr;
 use macro_user_id::{lowercased::Lowercase, user_id::MacroUserId};
@@ -13,7 +18,9 @@ use rootcause::Report;
 use uuid::Uuid;
 
 use crate::domain::email_search::TagOption;
-use crate::domain::operator_names::{InboxAddress, OperatorNameSource};
+use crate::domain::operator_names::{
+    InboxAddress, OperatorNameSource, OwnOrganizers, SearchPeopleNames, as_typed,
+};
 use crate::outbound::email_search::caller_tag_options;
 
 /// The channel types `in:#` names: a DM by the name the caller sees for it,
@@ -28,11 +35,34 @@ const IN_CHANNEL_TYPES: [ChannelType; 4] = [
 #[cfg(test)]
 mod test;
 
+/// The phrase quotes a typed term drops, any number of them.
+const QUOTES: &str = "[\"“”„]*";
+
+/// A whole-name pattern for `name` as typed, with phrase quotes allowed around
+/// each of its characters: a typed term drops its quotes, so `launch beta`
+/// names a channel called `Launch "beta"`.
+fn name_as_typed_pattern(name: &str) -> String {
+    let mut pattern = format!("^{QUOTES}");
+    for char in name.chars() {
+        pattern.push_str(&escape_regex(char.encode_utf8(&mut [0; 4])));
+        pattern.push_str(QUOTES);
+    }
+    pattern.push('$');
+    pattern
+}
+
+/// Far longer than a channel name (the channels toolset caps them at 255
+/// characters), so a longer typed name names nothing and its pattern is never
+/// built: Postgres compiles a regex in time that grows with its length squared.
+const LONGEST_CHANNEL_NAME: usize = 1024;
+
 /// Most pages of candidates one channel name reads.
 const MAX_CANDIDATE_PAGES: usize = 5;
 
 pub(crate) struct OperatorNamesPgSource {
     pub db: ReadOnlyPool,
+    pub people: Arc<dyn SearchPeopleNames>,
+    pub calendar: Arc<dyn CalendarEventLabelReader>,
 }
 
 impl OperatorNameSource for OperatorNamesPgSource {
@@ -60,13 +90,30 @@ impl OperatorNameSource for OperatorNamesPgSource {
             .collect())
     }
 
+    async fn own_organizers(
+        &self,
+        user: &MacroUserId<Lowercase<'_>>,
+    ) -> Result<OwnOrganizers, Report> {
+        let own = self.calendar.own_organizers(user.as_ref()).await?;
+        Ok(OwnOrganizers {
+            addresses: own.addresses,
+            group_calendars: own.group_calendars,
+        })
+    }
+
     async fn channels_named(
         &self,
         user: &MacroUserId<Lowercase<'_>>,
         name: &str,
         limit: usize,
     ) -> Result<Vec<Uuid>, Report> {
-        let patterns = [format!("^{}$", escape_regex(name))];
+        if name.chars().count() > LONGEST_CHANNEL_NAME {
+            return Ok(Vec::new());
+        }
+        let patterns = [ChannelNamePattern {
+            name: name_as_typed_pattern(name),
+            member_address: None,
+        }];
         let page_size = i64::try_from(limit).unwrap_or(i64::MAX);
         let wanted = name.to_lowercase();
         let mut named = Vec::new();
@@ -97,7 +144,7 @@ impl OperatorNameSource for OperatorNamesPgSource {
             named.extend(ids.into_iter().filter(|id| {
                 names
                     .get(id)
-                    .is_some_and(|shown| shown.to_lowercase() == wanted)
+                    .is_some_and(|shown| as_typed(shown).to_lowercase() == wanted)
             }));
             if named.len() >= limit || page.len() < limit {
                 break;
@@ -106,5 +153,16 @@ impl OperatorNameSource for OperatorNamesPgSource {
         }
         named.truncate(limit);
         Ok(named)
+    }
+
+    async fn people_named(
+        &self,
+        user: &MacroUserId<Lowercase<'_>>,
+        name: &str,
+        limit: usize,
+    ) -> Result<Vec<String>, Report> {
+        self.people
+            .people_named(MacroUserIdStr(user.clone()), name, limit)
+            .await
     }
 }

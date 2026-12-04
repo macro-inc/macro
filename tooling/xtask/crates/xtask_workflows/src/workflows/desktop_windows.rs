@@ -7,26 +7,29 @@
 //! installer is Authenticode-signed when the signing variables are set (see
 //! [`vars::WINDOWS_SIGNING_AZURE_TENANT_ID`]) and published only when
 //! [`vars::WINDOWS_DESKTOP_RELEASE`] also allows it. A Windows failure never
-//! holds back the macOS and Linux release, but the release waits for the
-//! Windows jobs to end, so keep the signing environment free of required
-//! reviewers and wait timers.
+//! holds back the other platforms, but the update feed waits for the Windows
+//! jobs to end, so keep the signing environment free of required reviewers and
+//! wait timers.
 //!
 //! Every build installs the installer silently and checks what it registered;
-//! the launch job installs it again, launches it, checks that Macro and
-//! WebView2 start and stay up, and uninstalls, and only then uploads it for the
-//! release. `Desktop Windows smoke` does the same, unsigned, for pull requests
-//! that touch the app; its build alone opens WebView2's DevTools port
-//! ([`DEVTOOLS_PORT`]), so its launch job also checks the page loaded. `PR CI`
-//! calls it outside `CI gate`. Generated into `desktop_windows.yml`.
+//! the launch job installs it again, checks the Start menu shortcut carries the
+//! AppUserModelID notifications use ([`APP_ID`]) and a toast activator
+//! ([`TOAST_ACTIVATOR_CLSID`]), launches it, checks that
+//! Macro and WebView2 start and stay up, and uninstalls, and only then uploads
+//! it for the release. `Desktop Windows smoke` does the same, unsigned, on a
+//! branch someone dispatches it on (`PR CI` builds no desktop app, as for
+//! macOS); its build alone opens WebView2's DevTools port ([`DEVTOOLS_PORT`]),
+//! so its launch job also checks the page loaded and that a notification's
+//! launch URI opens that notification, both when it starts Macro and when
+//! Macro is running.
+//! Generated into `desktop_windows.yml`.
 
 use gh_workflow::expr::typed::{
     Expr, Flag, JobHandle, JobOutput, StepHandle, StepOutput, Str, github,
 };
 use gh_workflow::{
-    Environment, Event, Job, Level, Permissions, Run, Step, Use, Workflow, WorkflowCall,
-    WorkflowDispatch,
+    Environment, Event, Job, Level, Permissions, Run, Step, Use, Workflow, WorkflowDispatch,
 };
-use xtask_paths::RepoGlob;
 
 use crate::workflows::actions::ActionsDownloadArtifact;
 use crate::workflows::{build_appimage_on_tag, runners, steps, vars};
@@ -37,35 +40,23 @@ mod test;
 /// The tauri-cli release nixpkgs bundles the AppImage with.
 const TAURI_CLI_VERSION: &str = "2.11.4";
 
-/// WebView2's DevTools port in the pull request smoke build, which is never
+/// WebView2's DevTools port in the smoke build, which is never
 /// signed or published. Tauri's WebView2 switches make WebView2 ignore
 /// `WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS` and its per-app policy, so the
 /// build sets the window's `additionalBrowserArgs` instead.
 const DEVTOOLS_PORT: &str = "9222";
 
+/// The app's identifier (`tauri.conf.json`), which is also the AppUserModelID
+/// its Windows notifications are shown under.
+const APP_ID: &str = "com.macro.app.prod";
+
+/// The toast activator CLSID `windows/installer-hooks.nsh` puts on the Start
+/// menu shortcut, so Action Center keeps Macro's notifications.
+const TOAST_ACTIVATOR_CLSID: &str = "{C7ABC977-B71E-4CDD-A731-C11732A64F4C}";
+
 /// The GitHub environment whose OIDC subject the signing identity trusts:
 /// `repo:macro-inc/macro:environment:desktop-windows-signing`.
 const SIGNING_ENVIRONMENT: &str = "desktop-windows-signing";
-
-/// Files whose change makes `PR CI` call the smoke workflow: the app, the
-/// Tauri crates it links on Windows, and this build.
-pub const PATHS: &[RepoGlob<'static>] = &[
-    xtask_paths::repo_glob!("apps/web/tauri/src-tauri/**"),
-    xtask_paths::repo_glob!("apps/web/tauri/Cargo.toml"),
-    xtask_paths::repo_glob!("apps/web/tauri/Cargo.lock"),
-    xtask_paths::repo_glob!("apps/web/tauri/graphql_cache_plugin/**"),
-    xtask_paths::repo_glob!("apps/web/tauri/logger/**"),
-    xtask_paths::repo_glob!("apps/web/tauri/macro_bundle_updater_plugin/**"),
-    xtask_paths::repo_glob!("apps/web/tauri/navigation_plugin/**"),
-    xtask_paths::repo_glob!("apps/web/tauri/ios_push_plugin/**"),
-    xtask_paths::repo_glob!("apps/web/tauri/staged_upload_constants/**"),
-    xtask_paths::repo_glob!("apps/web/scripts/desktop-release.mjs"),
-    xtask_paths::repo_glob!(
-        "tooling/xtask/crates/xtask_workflows/src/workflows/desktop_windows.rs"
-    ),
-    xtask_paths::repo_glob!("tooling/xtask/crates/xtask_workflows/src/workflows/scripts/*windows*"),
-    xtask_paths::repo_glob!(".github/workflows/desktop_windows.yml"),
-];
 
 /// Builds the frontend the Windows job bundles.
 pub(crate) const WINDOWS_FRONTEND: JobHandle<()> = JobHandle::new("build-windows-frontend", ());
@@ -73,7 +64,7 @@ pub(crate) struct BuildWindowsOutputs {
     /// The installer and what it installs are signed.
     signed: JobOutput<Flag>,
     /// The installer may reach the release, the feed and the download pages.
-    publish: JobOutput<Flag>,
+    pub(crate) publish: JobOutput<Flag>,
 }
 
 /// Builds the installer, checks what it installs and uploads it.
@@ -87,6 +78,10 @@ pub(crate) const BUILD_WINDOWS: JobHandle<BuildWindowsOutputs> = JobHandle::new(
 /// Launches the installed app and uploads the installer for the release when
 /// it may be published.
 pub(crate) const LAUNCH_WINDOWS: JobHandle<()> = JobHandle::new("launch-windows", ());
+
+/// The workflow artifact of an installer that may be published, before
+/// `-<safe tag>`.
+pub(crate) const RELEASE_ARTIFACT: &str = "macro-windows";
 
 struct SigningOutputs {
     /// The installer and what it installs will be signed.
@@ -108,7 +103,7 @@ const SIGNING: StepHandle<SigningOutputs> = StepHandle::new(
 pub(crate) enum Purpose {
     /// A desktop tag: signed and published when configured to be.
     Release,
-    /// A pull request: unsigned, never published, no PostHog key, with
+    /// The dispatched smoke build: unsigned, never published, no PostHog key, with
     /// WebView2's DevTools port open.
     Smoke,
 }
@@ -120,9 +115,7 @@ pub fn desktop_windows_smoke() -> Workflow {
             contents: Some(Level::Read),
             ..Default::default()
         })
-        .on(Event::default()
-            .workflow_call(WorkflowCall::default())
-            .workflow_dispatch(WorkflowDispatch::default()))
+        .on(Event::default().workflow_dispatch(WorkflowDispatch::default()))
         .add_job(
             WINDOWS_FRONTEND,
             frontend_job(github().git_ref(), Purpose::Smoke),
@@ -157,9 +150,14 @@ pub(crate) fn frontend_job(ref_expr: Expr<Str>, purpose: Purpose) -> Job {
             .add_env(("REQUIRE_POSTHOG_API_KEY", "true")),
         Purpose::Smoke => build.add_env(("DEVTOOLS_PORT", DEVTOOLS_PORT)),
     };
+    let runner = runners::Runner::Mid.with_cache_tag("desktop-windows-frontend");
+    let runner = match purpose {
+        Purpose::Release => runner.with_priority(runners::JobPriority::Production),
+        Purpose::Smoke => runner,
+    };
     Job::default()
         .name("Build Windows frontend")
-        .runs_on(runners::Runner::Mid.with_cache_tag("desktop-windows-frontend"))
+        .runs_on(runner)
         .timeout_minutes(45u32)
         .add_step(steps::checkout_ref(ref_expr.clone()))
         .add_step(steps::mount_nix_cache_volume())
@@ -270,8 +268,8 @@ fn installer_artifact() -> String {
 }
 
 /// Installs the built installer, launches Macro, checks that it and WebView2
-/// start and stay up (and, for [`Purpose::Smoke`], that its page loaded), and
-/// uninstalls. A Namespace Windows runner cannot do this part: it runs jobs
+/// start and stay up (and, for [`Purpose::Smoke`], that its page loaded and a
+/// notification's launch URI opens it, cold and warm), and uninstalls. A Namespace Windows runner cannot do this part: it runs jobs
 /// elevated in session 0, where WebView2 fails to start (0x80080005).
 pub(crate) fn launch_job(ref_expr: Expr<Str>, purpose: Purpose) -> Job {
     let launch = Step::new("Install, launch and uninstall")
@@ -279,7 +277,9 @@ pub(crate) fn launch_job(ref_expr: Expr<Str>, purpose: Purpose) -> Job {
         .shell("pwsh")
         .add_env(("INSTALLER", "artifacts/*-windows-setup.exe"))
         .add_env(("EXPECT_SIGNED", BUILD_WINDOWS.outputs.signed.read()))
-        .add_env(("LAUNCH", "true"));
+        .add_env(("LAUNCH", "true"))
+        .add_env(("APP_ID", APP_ID))
+        .add_env(("TOAST_ACTIVATOR_CLSID", TOAST_ACTIVATOR_CLSID));
     let launch = match purpose {
         Purpose::Release => launch,
         Purpose::Smoke => launch.add_env(("DEVTOOLS_PORT", DEVTOOLS_PORT)),
@@ -299,12 +299,12 @@ pub(crate) fn launch_job(ref_expr: Expr<Str>, purpose: Purpose) -> Job {
         .add_step(upload_release_installer())
 }
 
-/// `macro-windows-*` joins the release's `macro-*` build artifacts, once the
-/// installed app has launched.
+/// The [`RELEASE_ARTIFACT`] the release's `publish-windows` job attaches, once
+/// the installed app has launched.
 fn upload_release_installer() -> Step<Use> {
     steps::upload_artifact(
         &format!(
-            "macro-windows-{}",
+            "{RELEASE_ARTIFACT}-{}",
             steps::ARTIFACT_METADATA.outputs.safe_tag.read()
         ),
         xtask_paths::runtime_path!("artifacts/*"),

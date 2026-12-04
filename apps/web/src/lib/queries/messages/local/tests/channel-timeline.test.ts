@@ -2,11 +2,11 @@ import { createThreadPaginator } from '@app/features/channel/Channel/thread-pagi
 import { fireAndForget } from '@core/util/fireAndForget';
 import { StaleCacheAuthorityError } from '@graphql-cache/authority';
 import type {
-  CacheRevision,
   ChannelCommitOutcome,
   ChannelTimelineCacheArgs,
   ChannelTimelineCacheResult,
 } from '@graphql-cache/index';
+import type { CacheRevision } from '@graphql-cache/protocol';
 import { Telemetry } from '@macro-inc/observability';
 import type { ChannelMessageFieldsFragment } from '@service-storage/graphql/generated/graphql';
 import { until } from '@solid-primitives/promise';

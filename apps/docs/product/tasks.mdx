@@ -18,7 +18,7 @@ Watch a 1:57 walkthrough of Macro Tasks.
 
 ### Task Statuses
 
-Tasks come with a small set of properties: **Status**, **Priority**, and **Assignees**. Add your own with **Add property**.
+Tasks come with a small set of properties: **Status**, **Priority**, and **Assignees**. Add your own with **Add property**. If you can use [Customers](/product/crm), every task also has **Companies** and **Contacts**, so you can link it to the companies and people it's for. Without access to Customers, you don't see them, even on a task that has them.
 
 <div style={{ display: 'flex', flexDirection: 'column', gap: '0.75rem', paddingLeft: '1.625rem', margin: '1rem 0' }}>
   <div style={{ display: 'flex', alignItems: 'center', gap: '0.625rem' }}><svg width="14" height="14" viewBox="0 0 12 12" fill="#9ca3af" xmlns="http://www.w3.org/2000/svg"><path fillRule="evenodd" clipRule="evenodd" d="M6 0C9.31 0 12 2.69 12 6C12 9.31 9.31 12 6 12C2.69 12 0 9.31 0 6C0 2.69 2.69 0 6 0ZM6 1.8C8.32 1.8 10.2 3.68 10.2 6C10.2 8.32 8.32 10.2 6 10.2C3.68 10.2 1.8 8.32 1.8 6C1.8 3.68 3.68 1.8 6 1.8Z" /></svg> <span><strong>Not Started</strong> — the task hasn't been picked up yet</span></div>
@@ -35,6 +35,12 @@ Tasks come with a small set of properties: **Status**, **Priority**, and **Assig
 You can reference a task in your channels, in your documents, or with an agent by @mentioning it. Quickly create a task directly from a channel or an email by hovering and selecting the task button.
 
 You can manually review all of your team's tasks in the task view or ask your agent to give you updates on them.
+
+### Assigning people outside your team
+
+The **Assignees** picker lists you, your teammates, your agents and anyone already assigned. To assign someone who isn't on your team, such as a freelancer or contractor, type their whole email address: if they have a Macro account, they appear and you can assign them. Like a teammate, they get edit access to the task and an inbox notification. Part of an address or a name only searches the people the picker lists.
+
+If the address has no Macro account yet, they can't be assigned. On a task, the picker offers **Invite** instead, which opens **Share** with their address filled in; sending it emails them an invitation with the task. Assign them once they've joined.
 
 ### Assigning agents
 
@@ -70,6 +76,14 @@ Macro's MCP server lets AI clients like Claude Code, Codex, and Cursor work with
 ### @mentioning
 
 Tasks are markdown entities, so you can @mention one anywhere else in Macro — in a doc, an email, a chat, a channel, or another task. The mention renders as a live pill that stays in sync with the task's status and title, so wherever you reference it, you're always looking at the current state. Click it to jump straight to the task.
+
+### Planning time
+
+Plan when you'll work on a task. With a task selected in a list, or open, press **B** and type when, like `tue 2pm 1h`. A time without a length plans an hour; a day alone, like `tue`, asks for a start time. In a task's **Time** panel, type a length to log it or a time to plan it. Your planned sessions are listed above the time logged, and the **Time** pill shows when the next one starts, like **1h 40m · Fri 10am**. Remove a session from its **⋯** menu, or log it once it has started.
+
+You can also ask an agent, like "block 2 to 3 tomorrow for the launch checklist". When one of your tasks has that name, the agent plans the time on it; when none does, it drafts a calendar event, and when several might, it asks which you mean.
+
+On a phone, tap **Plan time…** in the **Time** sheet to type a time or pick a day, start and length. Swipe a planned session left to remove it, or right to log it once it has started.
 
 ## Projects
 

@@ -57,7 +57,7 @@ export const list = {
     {
       id: 'SL-09',
       name: 'Reminders tab',
-      opened: 'Sidebar Reminders; touch sidebar sheet; flag enable-reminders',
+      opened: 'Sidebar Reminders; touch sidebar sheet',
       viewports: BOTH_VIEWPORTS,
     },
     {
@@ -207,7 +207,6 @@ export const list = {
         'src/features/email-view/components/EmailSidebar.tsx',
         'src/features/email-view/tab-availability.ts',
       ],
-      flag: 'enable-reminders (Reminders item only)',
       note: 'Spam=Gmail Spam/Outlook Junk; Trash=Gmail Trash/Outlook Deleted Items',
     },
     {
@@ -264,6 +263,19 @@ export const list = {
       registered: [
         // biome-ignore lint/suspicious/noTemplateCurlyInString: the key derive.ts prints
         'src/features/email-view/use-email-view-hotkeys.ts#Back to ${ EMAIL_TABS.find((item) => item.id === DEFAULT_EMAIL_TAB)?.label }',
+      ],
+      viewports: ['desktop'],
+    },
+    {
+      id: 'AL-914',
+      surface: 'SL-18',
+      fn: ['F-050'],
+      action: 'close a search field left open with nothing typed',
+      trigger:
+        'hotkey Escape (list has keyboard, no selection, search field open and empty)',
+      source: ['src/features/email-view/use-email-view-hotkeys.ts'],
+      registered: [
+        'src/features/email-view/use-email-view-hotkeys.ts#commandMenu.closeSearch',
       ],
       viewports: ['desktop'],
     },
@@ -1048,7 +1060,6 @@ export const list = {
         'src/features/next-soup/actions/use-entity-action-hotkeys.ts',
         'src/features/next-soup/actions/make-create-reminder-action.ts',
       ],
-      flag: 'enable-reminders',
       viewports: ['desktop'],
     },
     {
@@ -1160,7 +1171,6 @@ export const list = {
       action: 'swipe right to open Remind me',
       trigger: 'touch swipe right on row (not from the left screen edge)',
       source: ['src/features/email-view/components/EmailList.tsx'],
-      flag: 'enable-reminders',
       viewports: ['phone'],
     },
     {
@@ -1173,7 +1183,6 @@ export const list = {
         'src/features/reminders/components/reminder-schedule-indicator.tsx',
         'src/features/reminders/views/email-row-schedule.tsx',
       ],
-      flag: 'enable-reminders',
     },
     {
       id: 'AL-099',
@@ -1400,7 +1409,6 @@ export const list = {
       state: 'No email reminders',
       trigger: 'Reminders empty',
       source: ['src/features/email-view/components/EmailEmptyState.tsx'],
-      flag: 'enable-reminders',
     },
     {
       id: 'STL-015',
@@ -1575,7 +1583,6 @@ export const list = {
       state: 'reminder clock indicator',
       trigger: 'row has reminder',
       source: ['src/features/reminders/views/email-row-schedule.tsx'],
-      flag: 'enable-reminders',
     },
     {
       id: 'STL-033',
@@ -1909,7 +1916,6 @@ export const list = {
       state: 'an if-no-reply reminder is gone once a reply arrives',
       trigger: 'a reply arrives on a thread with such a reminder',
       source: ['src/features/email-view/components/EmailList.tsx'],
-      flag: 'enable-reminders',
     },
     {
       id: 'STL-922',
@@ -2153,7 +2159,6 @@ export const list = {
         'src/features/reminders/components/reminder-schedule-indicator.tsx',
         'src/features/reminders/views/email-row-schedule.tsx',
       ],
-      flag: 'enable-reminders',
     },
     {
       id: 'STL-974',

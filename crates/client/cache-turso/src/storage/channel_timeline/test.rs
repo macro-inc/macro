@@ -174,11 +174,11 @@ fn ids(rows: &[ChannelTimelineRow]) -> Vec<&str> {
 }
 
 fn raw_execute(storage: &TursoStorage, sql: &str) {
-    driver::execute(&storage.connection(), sql, Vec::new()).unwrap();
+    driver::execute(&storage.connection(), &sql.to_owned(), Vec::new()).unwrap();
 }
 
 fn scalar(storage: &TursoStorage, sql: &str) -> i64 {
-    let rows = driver::query(&storage.connection(), sql, Vec::new()).unwrap();
+    let rows = driver::query(&storage.connection(), &sql.to_owned(), Vec::new()).unwrap();
     required_i64(&rows[0], 0).unwrap()
 }
 

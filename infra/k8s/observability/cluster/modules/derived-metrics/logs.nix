@@ -31,6 +31,8 @@ let
     info
   ];
   onboarding = [ (is "trigger" "onboarding") ];
+  errorTracking = import ./errors.nix { inherit lib; };
+  errors = errorTracking.logs;
 
   selections = {
     provider_account_unavailable = [
@@ -56,6 +58,8 @@ let
     suggestions_dismissed = suggestions "dismissed";
     suggestions_saved = suggestions "saved";
     errors = [ error ];
+    # Error tracking (errors.nix).
+    error_issue = errors.selection;
     time_to_first_token = [ (is "metric" "TIME-TO-FIRST-TOKEN") ];
     time_to_send_request = [ (is "metric" "TIME-TO-SEND-REQUEST") ];
   };
@@ -84,6 +88,7 @@ let
 in
 {
   inherit selections messages;
+  inherit (errors) tap carry prepare;
   openTags = [ ];
   metrics = import ./define.nix { inherit lib; } (
     {
@@ -101,6 +106,7 @@ in
         tags = same "provider";
       };
       "macro.agent_harness.runtime_starvation".select = "runtime_starvation";
+      ${errorTracking.name} = errors.metric;
       # Datadog counts prod only and has no `env` tag here.
       "macro.logs.errors" = {
         select = "errors";

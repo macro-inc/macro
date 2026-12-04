@@ -31,7 +31,6 @@ export default {
   policyCompany: 'Company',
   policyThread: 'Thread',
   policyDomainDescription: 'This domain and its subdomains',
-  policyAddressDescription: 'This email address',
   policyContactDescription: 'All addresses currently on this contact',
   policyCompanyDescription:
     'Current company domains only. Add people with contact rules.',
@@ -42,7 +41,7 @@ export default {
   policyHistory: 'History',
   policyPreview: 'Preview counts',
   policyRecordsRemain:
-    'Changing or stopping sharing hides your ineligible email copies. Existing companies and contacts stay. A teammate’s eligible copy may still be visible.',
+    'Changing or stopping sharing hides your ineligible email copies. When you stop, you can remove the companies and people only your mailbox added; everything else stays. A teammate’s eligible copy may still be visible.',
   policyEffect:
     'A matching person or domain shares the whole thread, including past and future messages. Person and company rules follow their current addresses and domains. Your exclusions always apply.',
   policyEditorTitle: 'Edit sharing rules',
@@ -110,7 +109,8 @@ export default {
   policyCountRetained: 'Still shared',
   policyCountDenied: 'Kept private by exclusions',
   policyHistoryTitle: 'Sharing history',
-  policyHistoryDescription: 'Changes made by you and agents acting for you.',
+  policyHistoryDescription:
+    'Changes made by you, by agents acting for you, by merges, and by team admins who stopped your sharing.',
   policyHistoryRecent: 'Recent changes',
   policyHistoryEmpty: 'No changes yet.',
   policyHistoryOlder: 'Load older changes',
@@ -123,8 +123,16 @@ export default {
   policyActionRevoke: 'Mailbox access revoked',
   policyActionTargets: 'Live rule targets changed',
   policyActionMerged: 'Companies merged',
+  policyActionPeopleMerged: 'People merged',
+  policyActionStoppedByAdmin: 'Stopped by a team admin',
   emailSharingChangedBody:
     'Companies your sharing rules named were merged, so your rules were updated.',
+  emailSharingChangedPeopleBody:
+    'People your sharing rules named were merged, so your rules were updated.',
+  emailSharingStoppedByAdminBody:
+    'A team admin stopped sharing your email with CRM. You can share it again in CRM settings.',
+  emailSharingStoppedByAdminTrashedBody:
+    'A team admin stopped sharing your email with CRM and moved the {{records}} only your mailbox added to the Trash, where admins can restore them. You can share it again in CRM settings.',
   policyActionUnknown: 'Sharing changed',
   policyActorMember: 'You',
   policyActorAgent: 'Your agent',
@@ -170,7 +178,6 @@ export default {
   privacyRestoreThreadLabel: 'Remove {{subject}} from excluded threads',
   privacyThreadIncluded: 'Thread removed from excluded threads.',
   privacyIncludeThread: 'Remove from excluded threads',
-  privacyExcludedThread: 'Excluded from CRM. Remove from excluded threads',
   privacyThreadNotOwned: 'This thread is not in your mailbox.',
   privacyThreadNotShared: 'Your email isn’t shared with CRM.',
   privacyThreadOtherMailbox: 'This mailbox isn’t shared with CRM.',
@@ -219,6 +226,15 @@ export default {
     'This contact or company is no longer available to edit.',
   contactEditInvalid:
     'This change is unavailable. Check the value and try again.',
+  linkedin: 'LinkedIn',
+  addLinkedin: 'Add LinkedIn',
+  editLinkedin: 'Edit LinkedIn',
+  removeLinkedin: 'Remove LinkedIn',
+  openLinkedin: 'Open LinkedIn',
+  saveLinkedin: 'Save',
+  linkedinPlaceholder: 'linkedin.com/in/name',
+  linkedinInvalid:
+    'Enter a LinkedIn profile link, such as linkedin.com/in/name.',
   domain: 'Domain',
   domains: 'Domains',
   addDomain: 'Add domain',
@@ -369,9 +385,76 @@ export default {
   privacyOn: 'Sharing on',
   privacyOff: 'Sharing off',
   privacyConsentDescription:
-    'Shares the full content of this mailbox’s past and future email with your team, except blocked threads. If you stop later, companies and contacts stay. Review both blacklists below first.',
+    'Shares the full content of this mailbox’s past and future email with your team, except blocked threads. If you stop later, you can remove the companies and people only this mailbox added. Review both blacklists below first.',
   privacyStopDescription:
-    'Stopping withdraws your email from CRM. Companies and contacts stay.',
+    'Stopping withdraws your email from CRM. You can then remove the companies and people only your mailbox added.',
+  removalCompanies: {
+    one: '{{count}} company',
+    other: '{{count}} companies',
+  },
+  removalPeople: {
+    one: '{{count}} person',
+    other: '{{count}} people',
+  },
+  removalCompaniesAndPeople: '{{companies}} and {{people}}',
+  removalOwnTitle: 'Also remove the {{records}} only your mailbox added?',
+  removalOwnBody:
+    'They stay in Trash in Settings → CRM for 30 days. Records someone worked on or another mailbox also found stay in CRM.',
+  removalAdminTitle: 'Remove the {{records}} only {{mailbox}} added?',
+  removalAdminBody:
+    'They stay in Trash for 30 days. Records someone worked on or another mailbox also found stay in CRM.',
+  removalStopsSharing: 'This also stops sharing from this mailbox.',
+  removalArchivedCompanies: {
+    one: 'This includes {{count}} archived company. Mail from its domains can add it again.',
+    other:
+      'This includes {{count}} archived companies. Mail from their domains can add them again.',
+  },
+  removalChanged:
+    'What this mailbox added changed since you were asked. These are the new counts.',
+  removalUnconfirmed:
+    'Couldn’t confirm the removal. Remove again to finish it; nothing is removed twice.',
+  removalRemove: 'Remove',
+  removalKeep: 'Keep',
+  removalDone: 'Moved {{records}} to Trash.',
+  removalNothing: 'Nothing only this mailbox added is left to remove.',
+  removalFailed: 'Couldn’t remove these records. Try again.',
+  removalCheckFailed: 'Couldn’t check what this mailbox added. Try again.',
+  removalChecking: 'Checking what only your mailbox added…',
+  removalUnavailable: 'This mailbox’s records can’t be removed any more.',
+  sharedMailboxesTitle: 'Shared mailboxes',
+  sharedMailboxSharing: 'Shares with CRM',
+  sharedMailboxStopped: 'Stopped sharing',
+  sharedMailboxOptions: 'Options for {{name}}',
+  sharedMailboxRemove: 'Remove what this mailbox added…',
+  sharedMailboxesLoadFailed: 'Couldn’t load shared mailboxes.',
+  trashTitle: 'Trash',
+  trashFrom: 'From {{mailbox}}',
+  trashSummary:
+    '{{records}} · Removed {{removed}} by {{name}} · Deleted for good {{purge}}',
+  trashView: 'View',
+  trashViewLabel:
+    'View the {{records}} removed from {{mailbox}} on {{removed}}',
+  trashRestoreAll: 'Restore all',
+  trashRestoreAllLabel:
+    'Restore all: {{records}} removed from {{mailbox}} on {{removed}}',
+  trashRestore: 'Restore',
+  trashRestoreLabel: 'Restore {{name}}',
+  trashLoadFailed: 'Couldn’t load the Trash.',
+  trashDetailDescription: '{{records}} · Deleted for good {{purge}}.',
+  trashCompanies: 'Companies',
+  trashPeople: 'People',
+  trashArchived: 'Archived',
+  trashUnlisted: {
+    one: '{{count}} more record isn’t listed. Restore all restores it too.',
+    other:
+      '{{count}} more records aren’t listed. Restore all restores them too.',
+  },
+  trashGone: 'This removal is no longer in the Trash.',
+  trashRestored: 'Restored {{records}}.',
+  trashRestoredUncounted: 'Restored.',
+  trashSkipped:
+    '{{records}} stayed out because CRM has their domain or address again.',
+  trashRestoreFailed: 'Couldn’t restore. Try again.',
   privacyReviewBlacklists: 'Review both blacklists below before you share.',
   privacyStop: 'Stop sharing my emails',
   privacyShare: 'Share my emails with CRM',
@@ -393,6 +476,7 @@ export default {
   mergeSearchLabel: 'Search companies',
   mergeSearchPlaceholder: 'Search by name or domain',
   mergeNoMatches: 'No other companies match.',
+  mergeSearchFailed: 'Couldn’t search companies.',
   mergeTooMany: { other: 'A merge takes at most {{count}} companies.' },
   mergeKeepTitle: 'Merge companies',
   mergeKeepDescription:
@@ -455,12 +539,44 @@ export default {
   mergeSameAddressBody:
     'A company lists an address only once, and merging companies doesn’t merge people. Take one of them out of its company, then merge again.',
   mergeSameAddressPerson: '{{name}} ({{address}}) in {{company}}',
+  mergeSameAddressPeopleBlocked:
+    'Merging these companies merges the people who share an address too, but some of them can’t be merged yet.',
+  mergePeopleGroupArchived:
+    'Restore {{names}} to merge them with these companies.',
+  mergeRestorePeople: 'Restore',
+  mergeRestorePeopleLabel: 'Restore {{names}}',
+  mergeRestoreFailed: 'Couldn’t restore {{names}}. Try again.',
+  mergePeopleGroupTooMany: {
+    other:
+      '{{count}} people share {{address}}, more than one merge takes ({{max}}).',
+  },
+  mergePeopleTooManyGroups: {
+    other:
+      '{{count}} groups of people share addresses across these companies, more than one merge takes ({{max}}). Merge fewer companies at a time.',
+  },
+  mergePeopleGroupsTitle: 'People in more than one of these companies',
+  mergePeopleGroupsBody:
+    'Each group shares an email address, so the merge makes them one person. Choose whom to keep.',
+  mergePeopleGroupKeepLabel: 'Person to keep for {{address}}',
+  mergePeopleGroupPerson: '{{name}} in {{company}}',
   mergeArchived: 'Archived',
   mergeBlockedTitle: 'These companies can’t be merged yet',
   mergeNothingChanged: 'Nothing has changed.',
   mergeStale: 'Something changed since the review. Check it again.',
   mergeUnconfirmed:
     'We couldn’t confirm the merge. Merge again to finish it; it won’t run twice.',
+  mergeAvailabilityUnknown:
+    'We couldn’t check whether merging is on for your team. Try again.',
+  mergeReviewUnanswered: 'We couldn’t load the review. Try again.',
+  mergeWaitingForConnection:
+    'You’re offline. The merge finishes when you’re back online, and you can close this.',
+  mergeHeld:
+    'Sending the merge is taking longer than usual. It finishes on its own, and you can close this.',
+  mergeNotFinished: 'The merge into {{name}} didn’t finish. {{reason}}',
+  mergeUnconfirmedClosed:
+    'We couldn’t confirm the merge into {{name}}. If they’re still listed separately, merge them again.',
+  mergeStaleClosed:
+    'Something changed since the review. Start the merge again.',
   mergeRefusePermission: 'Only team admins and owners can merge companies.',
   mergeRefuseUnavailable:
     'Merging companies isn’t available for your team yet.',
@@ -482,7 +598,7 @@ export default {
   mergePeopleSearchLabel: 'Search people',
   mergePeopleSearchPlaceholder: 'Search by name or email',
   mergePeopleNoMatches: 'No other people match.',
-  mergeSearchFailed: 'Couldn’t search people.',
+  mergePeopleSearchFailed: 'Couldn’t search people.',
   mergePeopleTooMany: { other: 'A merge takes at most {{count}} people.' },
   mergePeopleKeepTitle: 'Merge people',
   mergePeopleKeepDescription:
@@ -522,4 +638,13 @@ export default {
     one: '{{names}} is merged into {{name}}.',
     other: '{{names}} are merged into {{name}}.',
   },
+  // A contact chip whose address matches no one in the team's CRM.
+  mentionContactNotFound: 'This person isn’t in your CRM.',
+  mentionCompanyNotFound: 'This company isn’t in your CRM.',
+  // A contact chip whose CRM lookup failed (offline, or the server refused).
+  mentionContactLookupFailed: 'Couldn’t open this person.',
+  mentionCompanyLookupFailed: 'Couldn’t open this company.',
+  // The foot of a contact chip's hover card, which only a pointer opens.
+  mentionContactCardHint: 'Click to view contact details',
+  mentionCompanyCardHint: 'Click to view company details',
 };

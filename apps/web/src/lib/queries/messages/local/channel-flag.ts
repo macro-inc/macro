@@ -25,6 +25,22 @@ const pausedHosts = new WeakSet<CacheHost>();
  */
 export const CHANNEL_CACHE_HEAD_START_MS = 1_000;
 
+/** The read's result if it settles within `ms`, else `not-ready`. */
+export async function withinCacheHeadStart<T>(
+  read: PromiseLike<T>,
+  ms: number
+): Promise<T | 'not-ready'> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const headStart = new Promise<'not-ready'>((resolve) => {
+    timer = setTimeout(() => resolve('not-ready'), ms);
+  });
+  try {
+    return await Promise.race([read, headStart]);
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
 export function markChannelCacheUnsupported(host: CacheHost): void {
   unsupportedHosts.add(host);
 }

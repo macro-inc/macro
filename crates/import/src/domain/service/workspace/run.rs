@@ -22,11 +22,11 @@ use uuid::Uuid;
 use super::super::notion_workspace::{CANCEL_CHECK_EVERY, write};
 use super::super::{AbortOnDrop, IMPORT_HEARTBEAT, ImportServiceImpl};
 use crate::domain::models::{
-    AdoptedRun, ImportSource, ImportStatus, NotionDecision, NotionJob, RunStatus,
+    AdoptedRun, ImportSource, ImportStatus, NotionDecision, NotionJob, RunErrorKind, RunStatus,
 };
 use crate::domain::ports::{
-    CanonicalImportRepo, EntityCreator, ImportRepo, NotionPlanRepo, NotionRunRepo, Result,
-    SlackWorkspaceSource, WorkspaceWriter, WrittenObjects,
+    CanonicalImportRepo, EntityCreator, HeldWrite, ImportError, ImportRepo, NotionPlanRepo,
+    NotionRunRepo, Result, RunLease, SlackWorkspaceSource, WorkspaceWriter, WrittenObjects,
 };
 
 #[cfg(test)]
@@ -68,16 +68,36 @@ pub(in crate::domain::service) struct JobControl {
     stopped: CancellationToken,
     /// Set together with `stopped`, for the write's checkpoints.
     pub cancel: Arc<write::Cancel>,
+    /// The job's lease on its run, which its fenced ledger writes name.
+    lease: RunLease,
 }
 
 impl JobControl {
-    fn new(shutdown: CancellationToken) -> Self {
+    fn new(shutdown: CancellationToken, lease: RunLease) -> Self {
         Self {
             reason: OnceLock::new(),
             stopped: shutdown.child_token(),
             shutdown,
             cancel: Arc::new(write::Cancel::default()),
+            lease,
         }
+    }
+
+    /// The job's lease on its run.
+    pub fn lease(&self) -> RunLease {
+        self.lease
+    }
+
+    /// A fenced write found the lease gone: stop and leave the run, its rows
+    /// and its settlement to the job that holds it now.
+    pub fn lose_lease(&self) {
+        tracing::warn!("a fenced import write found its lease taken over");
+        self.stop(Stop::LeaseLost);
+    }
+
+    /// The attempt this job runs as (`import_run.attempt_id`, its lease's).
+    pub(in crate::domain::service) fn attempt(&self) -> Uuid {
+        self.lease.attempt
     }
 
     fn stop(&self, reason: Stop) {
@@ -86,6 +106,12 @@ impl JobControl {
             self.cancel.stop();
             self.stopped.cancel();
         }
+    }
+
+    /// Stop because another attempt holds the run now (a fenced write found
+    /// it superseded before the lease watcher did).
+    pub(in crate::domain::service) fn superseded(&self) {
+        self.stop(Stop::LeaseLost);
     }
 
     /// Why the job must stop, once it must. Shutdown counts from the moment
@@ -129,12 +155,42 @@ where
     W: SlackWorkspaceSource,
     N: NotionConnections,
 {
+    /// Send a write's row back to staged with `error`, fenced on the job's
+    /// lease. Returns `false`, and stops the job so it hands over, when the
+    /// lease is gone: the row is its successor's (or a cancel's) to settle.
+    /// A row held past the bound stays importing, still counted as failed,
+    /// and the write goes on with the rest.
+    pub(in crate::domain::service) async fn fail_row(
+        &self,
+        user: &MacroUserIdStr<'static>,
+        import_id: Uuid,
+        error: &str,
+        control: &JobControl,
+    ) -> Result<bool> {
+        match self
+            .repo
+            .fail_held(user, import_id, error, control.lease())
+            .await
+        {
+            Ok(HeldWrite::LeaseLost) => {
+                control.lose_lease();
+                Ok(false)
+            }
+            Ok(HeldWrite::Done(()) | HeldWrite::Skipped) => Ok(true),
+            Err(ImportError::LedgerBusy) => {
+                tracing::warn!(%import_id, "a failed object's ledger row stayed busy");
+                Ok(true)
+            }
+            Err(error) => Err(error),
+        }
+    }
+
     /// Hold the user's run for this process, recording `job` on it.
     pub(in crate::domain::service) async fn take_run(
         &self,
         user: &MacroUserIdStr<'static>,
         job: &NotionJob,
-    ) -> Result<bool> {
+    ) -> Result<Option<RunLease>> {
         self.repo
             .take_run(user, self.jobs.instance, LEASE, job)
             .await
@@ -145,8 +201,9 @@ where
     pub(in crate::domain::service) fn hold_run(
         &self,
         user: &MacroUserIdStr<'static>,
+        lease: RunLease,
     ) -> (Arc<JobControl>, AbortOnDrop) {
-        let control = Arc::new(JobControl::new(self.jobs.shutdown.clone()));
+        let control = Arc::new(JobControl::new(self.jobs.shutdown.clone(), lease));
         let service = self.clone();
         let user = user.clone();
         let watched = Arc::clone(&control);
@@ -170,7 +227,7 @@ where
                             }
                         }
                         _ = beat.tick() => {
-                            match service.repo.renew_lease(&user, service.jobs.instance, LEASE).await {
+                            match service.repo.renew_lease(&user, lease, LEASE).await {
                                 Ok(true) => {}
                                 Ok(false) => {
                                     let reason = if service.cancelled(&user).await {
@@ -196,14 +253,18 @@ where
     }
 
     /// Give the run up so another process adopts it straight away.
-    pub(in crate::domain::service) async fn release_run(&self, user: &MacroUserIdStr<'static>) {
-        match self.repo.release_lease(user, self.jobs.instance).await {
+    pub(in crate::domain::service) async fn release_run(
+        &self,
+        user: &MacroUserIdStr<'static>,
+        lease: RunLease,
+    ) {
+        match self.repo.release_lease(user, lease).await {
             Ok(released) => tracing::info!(released, "workspace import handed over"),
             Err(error) => tracing::warn!(error = ?error, "workspace import lease was not released"),
         }
     }
 
-    /// Adopt and resume the stalled Notion runs, only `user`'s when given.
+    /// Adopt and resume this source's stalled runs, only `user`'s when given.
     /// Best-effort: a failure is logged and adopts nothing. Returns how many
     /// runs were adopted.
     pub(in crate::domain::service) async fn adopt_stalled(
@@ -229,25 +290,47 @@ where
         count
     }
 
-    /// Adopt stalled Notion imports every [`SWEEP_EVERY`] until `shutdown`,
-    /// so an import whose process died finishes even if nobody looks at it.
+    /// Adopt stalled Notion and issue tracker imports every [`SWEEP_EVERY`]
+    /// until `shutdown`, so an import whose process died finishes even if
+    /// nobody looks at it. The function keeps its Notion name for callers.
     pub async fn sweep_stalled_notion_imports(&self, shutdown: CancellationToken) {
         let mut sweep = tokio::time::interval(SWEEP_EVERY);
         loop {
             tokio::select! {
                 () = shutdown.cancelled() => return,
-                _ = sweep.tick() => {
-                    let span = tracing::info_span!("workspace_import.sweep", adopted = tracing::field::Empty);
-                    let mut adopted = self.adopt_stalled(None).instrument(span.clone()).await;
-                    for source in [ImportSource::Linear, ImportSource::Jira] {
-                        if self.trackers.contains_key(&source) {
-                            adopted += self.scoped(source).adopt_stalled(None).instrument(span.clone()).await;
-                        }
-                    }
-                    span.record("adopted", adopted);
-                }
+                _ = sweep.tick() => self.sweep_round().await,
             }
         }
+    }
+
+    /// One round of [`sweep_stalled_notion_imports`](Self::sweep_stalled_notion_imports):
+    /// adopt every source's stalled runs, then sweep stale Drive copies.
+    pub(crate) async fn sweep_round(&self) {
+        let span = tracing::info_span!("workspace_import.sweep", adopted = tracing::field::Empty);
+        let mut adopted = self.adopt_stalled(None).instrument(span.clone()).await;
+        for source in [
+            ImportSource::Linear,
+            ImportSource::Jira,
+            ImportSource::Asana,
+            ImportSource::Clickup,
+        ] {
+            if self.trackers.contains_key(&source) {
+                adopted += self
+                    .scoped(source)
+                    .adopt_stalled(None)
+                    .instrument(span.clone())
+                    .await;
+            }
+        }
+        if self.drive.is_some() {
+            let drive = self.scoped(ImportSource::GoogleDrive);
+            adopted += drive.adopt_stalled(None).instrument(span.clone()).await;
+            drive
+                .sweep_stale_drive_copies()
+                .instrument(span.clone())
+                .await;
+        }
+        span.record("adopted", adopted);
     }
 
     /// Resume an adopted run in the background, or give it up when it has no
@@ -274,12 +357,12 @@ where
             match run.job {
                 Some(NotionJob::TrackerPlan { sharing }) if run.adoptions <= MAX_ADOPTIONS => {
                     let service = self.clone();
-                    self.jobs.tracker.spawn(async move { service.plan_workspace(&user, import_notion::domain::model::ImportScope::Everything, sharing).await }.in_current_span());
+                    self.jobs.tracker.spawn(async move { service.plan_workspace(&user, run.lease, import_notion::domain::model::ImportScope::Everything, sharing).await }.in_current_span());
                 }
                 Some(NotionJob::Plan { scope, sharing }) if run.adoptions <= MAX_ADOPTIONS => {
                     let service = self.clone();
                     self.jobs.tracker.spawn(
-                        async move { service.plan_workspace(&user, scope, sharing).await }
+                        async move { service.plan_workspace(&user, run.lease, scope, sharing).await }
                             .in_current_span(),
                     );
                 }
@@ -294,17 +377,17 @@ where
                             span.record("done", writes.saturating_sub(pending));
                             let service = self.clone();
                             self.jobs.tracker.spawn(
-                                async move { service.write_plan(&user, set).await }
+                                async move { service.write_plan(&user, run.lease, set).await }
                                     .in_current_span(),
                             );
                         }
                         Err(error) => {
                             tracing::warn!(error = ?error, "could not read the workspace write to resume");
-                            self.give_up(&user, run.status).await;
+                            self.give_up(&user, run.status, run.lease).await;
                         }
                     }
                 }
-                _ => self.give_up(&user, run.status).await,
+                _ => self.give_up(&user, run.status, run.lease).await,
             }
         }
         .instrument(span)
@@ -313,24 +396,32 @@ where
 
     /// Fail a run that cannot be resumed and send its rows back to staged.
     /// A write given up on ends like any other, so its session hears of it.
-    async fn give_up(&self, user: &MacroUserIdStr<'static>, status: RunStatus) {
+    async fn give_up(&self, user: &MacroUserIdStr<'static>, status: RunStatus, lease: RunLease) {
         tracing::warn!("giving up on a stalled workspace import");
         let failed = match status {
-            RunStatus::Importing => {
-                self.end_write(user, RunStatus::Failed, Some(IMPORT_STOPPED))
-                    .await
-            }
-            _ => {
-                self.repo
-                    .transition_run(
-                        user,
-                        self.workspace_source,
-                        &[status],
-                        RunStatus::Failed,
-                        Some(IMPORT_STOPPED),
-                    )
-                    .await
-            }
+            RunStatus::Importing => self
+                .end_write(
+                    user,
+                    RunStatus::Failed,
+                    Some(IMPORT_STOPPED),
+                    Some(RunErrorKind::Interrupted),
+                    Some(lease),
+                )
+                .await
+                .map(|_| ()),
+            _ => self
+                .repo
+                .transition_reviewed_run(
+                    user,
+                    &[status],
+                    RunStatus::Failed,
+                    Some(IMPORT_STOPPED),
+                    Some(RunErrorKind::Interrupted),
+                    Some(lease),
+                    |_| None,
+                )
+                .await
+                .map(|_| ()),
         };
         if let Err(error) = failed {
             tracing::warn!(error = ?error, "could not fail the stalled workspace import");

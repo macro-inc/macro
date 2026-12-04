@@ -13,10 +13,12 @@ note: |-
   untyped wire JSON for property-changed rows. In block-agent, `ui/` is
   the presentation layer and `component/` is the composition layer.
 files:
+  - apps/web/src/features/agent-creator/components/**
   - apps/web/src/features/time-tracking/components/**
   - apps/web/src/features/task-templates/components/**
   - apps/web/src/features/entity-appearance/components/**
   - apps/web/src/features/passwords/components/**
+  - apps/web/src/features/agent-requests/components/**
   - apps/web/src/features/notifications-inbox/components/**
   - apps/web/src/features/channel-notification-stacks/components/**
   - apps/web/src/features/command/components/**
@@ -28,7 +30,6 @@ files:
   - apps/web/src/features/agent-activity/components/**
   - apps/web/src/features/agent-dms/components/**
   - apps/web/src/features/agent-conversations/components/**
-  - apps/web/src/features/local-runtime/components/**
   - apps/web/src/features/agent-interactions/components/**
   - apps/web/src/features/billing-lab/components/**
   - apps/web/src/features/paywall/components/ai-usage-limit-dialog*
@@ -60,6 +61,8 @@ files:
   - apps/web/src/features/onboarding/components/**
   - apps/web/src/features/auth/components/**
   - apps/web/src/features/block-form/components/**
+  - apps/web/src/features/block-video/components/**
+  - apps/web/src/features/prompt-block/components/**
 rule:
   any:
     - kind: string

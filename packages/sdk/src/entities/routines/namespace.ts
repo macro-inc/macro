@@ -6,15 +6,43 @@ import type {
 } from '../../../generated/scheduled-action/types.gen';
 import { unwrap } from '../../utils';
 import type { MacroClient } from '../../utils/client';
+import { rejectUnknownOptions } from '../../utils/options';
 import type { MacroEntityType } from '../entity';
 import {
   appsBody,
   Routine,
   type RoutineApp,
   type RoutineOptions,
+  type RoutineTriggerOptions,
   routineBody,
+  triggerBody,
 } from './routine';
 import { RoutineSuggestion } from './suggestion';
+
+/** How {@link RoutineNamespace.spawn} spawns a sub-routine. */
+export interface SpawnOptions {
+  /** A value for each of the sub-routine's inputs, by name; one with a default may be left out. */
+  inputs?: Record<string, unknown>;
+  /** When a `once` sub-routine runs (ISO 8601); without it, its `after_minutes` from now, or now. */
+  at?: string | Date;
+  /** Names it among the routine's sub-routines: spawning with the same key again updates that one. */
+  key?: string;
+  /** A name instead of the definition's. */
+  name?: string;
+  /** A trigger to run on instead of the definition's. */
+  trigger?: RoutineTriggerOptions;
+  /** Whether it starts on; on unless false. */
+  enabled?: boolean;
+}
+
+const SPAWN_OPTIONS: Record<keyof SpawnOptions, true> = {
+  inputs: true,
+  at: true,
+  key: true,
+  name: true,
+  trigger: true,
+  enabled: true,
+};
 
 /** Something created for a routine to use: any handle with an entity type, such as a `Database`. */
 export interface CreatedEntity {
@@ -25,14 +53,16 @@ export interface CreatedEntity {
 /**
  * Scheduled and event-triggered routines.
  *
- * @routing Use when the agent should do something later, on a schedule or whenever an event occurs: reminders, recurring reports, checking back on something; not a task with a due date or a meeting.
+ * @routing Use when the agent should do something later, on a schedule or whenever an event occurs: reminders, pings at a later time, recurring reports, checking back on something; not a task with a due date or a meeting.
  *
  * @agent
  * ## Routines
  *
  * - "Remind me", "every Monday", "tomorrow at 9" and "whenever something happens" ask for a routine: work that runs later, as the user, after this conversation ends. A meeting with other people is a calendar event, not a routine.
+ * - "Ping me" or "remind me" about an item (a document, task, channel, email thread…) at a later time is a routine with a `once` trigger (a `cron` one when it repeats) and one code step that calls `macro.notifications.send({ body, link })` with the item, held in an `entity` knob, as `link`: a notification on the item, not an Ask AI step that messages them. A ping wanted now is no routine: call `macro.notifications.send` directly.
  * - A routine's run never sees this conversation. Write its instructions to stand alone: what to do, the items involved by id or link, absolute dates, and where to report the result.
  * - Before creating one, look for a routine of the user's that already does this, and update it instead of adding a second.
+ * - When a routine's runs start other routines (a follow-up per thread it handles, a check tomorrow on what it did today), define each kind once in the routine's `subRoutines` (name, trigger, `inputs` that change per spawn, steps and knobs) and spawn it from a code step with `subRoutines.<id>.spawn({ inputs, at, key })`. Never write the child's steps into a `macro.routines.create` call inside code: its owner can't read or edit them there, and nothing checks them. The one exception: when saving or checking a routine that doesn't define sub-routines yet reports that they aren't enabled for its owner, create the child inline that way instead.
  * - A routine created by a routine's run, from its code or its Ask AI step, is that routine's sub-routine: it is listed under it, pauses and is deleted with it, and `list()` leaves it out unless asked. A routine has at most 50 active sub-routines (one-time ones that have run don't count); creating another is refused. When a run may create the same routine again, pass a `key` so the second create updates the first instead of adding a duplicate.
  *
  * ### Writing one
@@ -57,6 +87,8 @@ export interface CreatedEntity {
  * - `task.status_changed`: a task's status changes.
  * - `task.priority_changed`: a task's priority changes.
  * - `task.property_changed`: any property on a task changes, such as its assignees, due date, project or effort, including status and priority.
+ * - `task.due`: a task you can access comes due: at its due time, or at 9:00 on its due day in its owner's time zone when it has no time. Whoever set the date, it fires once, and not for a task completed, canceled or in the Trash by then. Usually limited to selected tasks.
+ * - `task.starting`: a task's start date arrives, the same way. Not its status: a task moving to In Progress is `task.status_changed`.
  * - `email.message_received`: new mail arrives in any of your inboxes, yours or one
  *   delegated to you. Excludes spam, trash, drafts and historical imports.
  * - `email.labeled`: a thread in one of those inboxes gains a Gmail label or
@@ -188,6 +220,52 @@ export class RoutineNamespace {
         await this.client.scheduledAction.createScheduledAction({
           body: { ...routineBody(options), enabled: options.enabled ?? true },
           query: { key: extra?.key },
+        }),
+      ),
+    );
+  }
+
+  /**
+   * Spawn one of the running routine's sub-routines, by the id its
+   * `subRoutines` gives it: only inside a routine's run. A code step reads
+   * this as `subRoutines.<id>.spawn(options)`, typed from the definition;
+   * a sub-routine's own steps spawn siblings with it. The new routine runs
+   * the definition's steps with `inputs`, on its trigger (a `once` one at
+   * `at`) unless `trigger` replaces it, and is the routine's sub-routine:
+   * capped, paused and deleted with it. Pass `key` so a run that repeats
+   * updates the one it spawned before instead of adding another. Throws a
+   * `MacroApiError` naming an unknown sub-routine or an input that doesn't fit.
+   *
+   * @example
+   * // In a code step of a routine that defines `check_replies`.
+   * await macro.routines.spawn('check_replies', {
+   *   inputs: { threadId: thread.id },
+   *   at: tomorrow,
+   *   key: thread.id,
+   * });
+   *
+   * @write
+   */
+  async spawn(
+    subRoutine: string,
+    options: SpawnOptions = {},
+  ): Promise<Routine> {
+    rejectUnknownOptions('routines.spawn', options, SPAWN_OPTIONS);
+    const at =
+      options.at instanceof Date ? options.at.toISOString() : options.at;
+    return Routine.from(
+      this.client,
+      unwrap(
+        await this.client.scheduledAction.spawnSubRoutine({
+          body: {
+            subRoutine,
+            inputs: options.inputs,
+            at,
+            key: options.key,
+            name: options.name,
+            trigger: options.trigger ? triggerBody(options.trigger) : undefined,
+            enabled: options.enabled,
+          },
         }),
       ),
     );

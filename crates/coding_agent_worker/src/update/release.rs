@@ -79,6 +79,36 @@ impl ReleaseVersion {
     }
 }
 
+/// Calendar release version approved for the operational telemetry wire.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(crate) struct ReleaseTag(ReleaseVersion);
+
+impl ReleaseTag {
+    pub(crate) fn parse(tag: &str) -> Option<Self> {
+        Self::from_version(ReleaseVersion::parse(tag)?)
+    }
+
+    pub(crate) fn from_version(version: ReleaseVersion) -> Option<Self> {
+        ((2020..=2099).contains(&version.year)
+            && (1..=12).contains(&version.month)
+            && (1..=31).contains(&version.day))
+        .then_some(Self(version))
+    }
+}
+
+impl serde::Serialize for ReleaseTag {
+    fn serialize<S: serde::Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        serializer.collect_str(&self.0)
+    }
+}
+
+impl<'de> serde::Deserialize<'de> for ReleaseTag {
+    fn deserialize<D: serde::Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+        let tag = <String as serde::Deserialize>::deserialize(deserializer)?;
+        Self::parse(&tag).ok_or_else(|| serde::de::Error::custom("invalid release tag"))
+    }
+}
+
 impl std::fmt::Display for ReleaseVersion {
     fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         write!(

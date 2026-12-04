@@ -8,12 +8,7 @@ import {
   messageReferencesCrmRecord,
   refreshCrmAssociatedSoupQueries,
 } from '@queries/soup/crm-association';
-import {
-  bumpSoupEntityTouchedAt,
-  invalidateSoupEntity,
-  optimisticUpdateSoupItemUpdatedAt,
-  refetchSoupEntity,
-} from '@queries/soup/normalized-cache';
+import { bumpSoupEntityTouchedAt } from '@queries/soup/normalized-cache';
 import type { Message } from '@service-storage/messages';
 import { channelWrites } from './local/channel-sync';
 import type {
@@ -103,33 +98,13 @@ export async function sendFromDevice(
     'Failed to send message'
   );
   beside(() => options.onOptimisticInsert?.());
-  const updatedAt = beside(() =>
-    optimisticUpdateSoupItemUpdatedAt(
-      channelId,
-      'channel',
-      new Date().toISOString()
-    )
-  );
-  let sent: Message;
-  try {
-    sent = await sending;
-  } catch (error) {
-    beside(() => updatedAt?.rollback());
-    throw error;
-  }
+  const sent = await sending;
   const afterSend = () => {
     // Sending is a `messaged` activity server-side; stamp the touch now so the
     // Recent order moves the channel up without waiting on the activity
-    // consumer, which the refetch below can outrun.
+    // consumer.
     bumpSoupEntityTouchedAt(channelId);
     const isThreadReply = !!sent.thread_id;
-    // The sender does not receive the notification that normally refreshes
-    // this soup entity. Refresh root messages here so the channel moves to its
-    // updated position in soup lists.
-    if (!isThreadReply) {
-      fireAndForget(refetchSoupEntity(channelId, 'channel'), 'messages');
-      invalidateSoupEntity(channelId);
-    }
     // CRM record lists include messages that mention or attach the record.
     if (messageReferencesCrmRecord(message))
       fireAndForget(refreshCrmAssociatedSoupQueries(), 'messages');

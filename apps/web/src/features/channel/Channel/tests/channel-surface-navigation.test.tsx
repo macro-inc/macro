@@ -1,18 +1,23 @@
 import { cleanup, fireEvent, render, screen } from '@solidjs/testing-library';
-import { createSignal, onMount } from 'solid-js';
+import { createSignal, onMount, Show } from 'solid-js';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { ChannelHandle } from '../Channel';
 import {
   ChannelMessages,
   ChannelSurface,
   type ChannelTargetRequest,
+  useChannelFind,
 } from '../ChannelSurface';
+import { ChannelTabProvider } from '../ChannelTabContext';
+import type { ChannelTabId } from '../channel-tabs';
 
 const mocks = vi.hoisted(() => ({
   resolve: vi.fn(),
   mount: vi.fn(),
   navigate: vi.fn(),
   focusInput: vi.fn(),
+  openFind: vi.fn(),
+  deferReady: false,
 }));
 
 vi.mock('@queries/messages/channel-timeline-source', () => ({
@@ -34,13 +39,18 @@ vi.mock('../Channel', () => ({
     onHandleReady: (handle: Partial<ChannelHandle>) => void;
   }) => {
     mocks.mount(props.targetMessageId, props.targetMessageReplyId);
-    onMount(() =>
-      props.onHandleReady({
-        goToMessage: mocks.navigate,
-        getMessagesStateSnapshot: () => undefined,
-        focusInput: mocks.focusInput,
-      })
-    );
+    onMount(() => {
+      const ready = () =>
+        props.onHandleReady({
+          goToMessage: mocks.navigate,
+          getMessagesStateSnapshot: () => undefined,
+          focusInput: mocks.focusInput,
+          openFind: mocks.openFind,
+        });
+      // The real timeline can publish its handle after it mounts.
+      if (mocks.deferReady) queueMicrotask(ready);
+      else ready();
+    });
     return (
       <div>
         <p>{props.targetMessageReplyId ?? props.targetMessageId ?? 'Latest'}</p>
@@ -50,7 +60,14 @@ vi.mock('../Channel', () => ({
   },
 }));
 
-beforeEach(() => vi.clearAllMocks());
+vi.mock('../channel-find-field', () => ({
+  CHANNEL_FIND_FIELD_SELECTOR: '[data-find]',
+}));
+
+beforeEach(() => {
+  vi.clearAllMocks();
+  mocks.deferReady = false;
+});
 afterEach(cleanup);
 
 function deferredMessage() {
@@ -207,5 +224,53 @@ describe('composer focus requests', () => {
 
     setRequest(2);
     expect(mocks.focusInput).toHaveBeenCalledTimes(2);
+  });
+});
+
+function FindButton() {
+  const find = useChannelFind();
+  return (
+    <button type="button" onClick={() => find?.()}>
+      Find in channel
+    </button>
+  );
+}
+
+describe('find in the channel from its menus', () => {
+  it('opens find in the messages on screen', () => {
+    render(() => (
+      <ChannelSurface channelId="channel-1">
+        <FindButton />
+        <ChannelMessages />
+      </ChannelSurface>
+    ));
+
+    fireEvent.click(screen.getByRole('button', { name: 'Find in channel' }));
+
+    expect(mocks.openFind).toHaveBeenCalledOnce();
+  });
+
+  it('switches from another tab to Messages and opens find once they mount', async () => {
+    mocks.deferReady = true;
+    const [tab, setTab] = createSignal<ChannelTabId>('attachments');
+    render(() => (
+      <ChannelSurface channelId="channel-1">
+        <ChannelTabProvider activeTab={tab} setActiveTab={setTab}>
+          <FindButton />
+          <Show when={tab() === 'messages'}>
+            <ChannelMessages />
+          </Show>
+        </ChannelTabProvider>
+      </ChannelSurface>
+    ));
+    expect(mocks.mount).not.toHaveBeenCalled();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Find in channel' }));
+
+    expect(tab()).toBe('messages');
+    expect(mocks.mount).toHaveBeenCalledOnce();
+    expect(mocks.openFind).not.toHaveBeenCalled();
+    await Promise.resolve();
+    expect(mocks.openFind).toHaveBeenCalledOnce();
   });
 });

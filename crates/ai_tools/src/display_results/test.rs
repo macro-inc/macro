@@ -55,10 +55,11 @@ fn provider_schema_contains_the_recursive_view_contract_at_the_tool_root() {
             "tags",
             "agentUpdates",
             "botCredential",
+            "chart",
             "container"
         ]
     );
-    let children = &variants[9]["properties"]["children"]["items"]["$ref"];
+    let children = &variants[10]["properties"]["children"]["items"]["$ref"];
     assert!(
         children.is_string(),
         "a container's children refer back to the widget"
@@ -100,11 +101,11 @@ fn display_results_is_chat_only() {
 #[test]
 fn a_view_that_does_not_decode_fails_the_call_without_echoing_it() {
     let error = serde_json::from_value::<DisplayResults>(json!({
-        "view": { "widgets": [{ "type": "md", "markdown": "private text" }, { "type": "chart" }] }
+        "view": { "widgets": [{ "type": "md", "markdown": "private text" }, { "type": "slides" }] }
     }))
     .expect_err("an unknown widget type");
     assert_eq!(
         error.to_string(),
-        "view.widgets[1].type should be one of `md`, `timeline`, `list`, `channelMessage`, `events`, `cards`, `tags`, `agentUpdates`, `botCredential`, `container`"
+        "view.widgets[1].type should be one of `md`, `timeline`, `list`, `channelMessage`, `events`, `cards`, `tags`, `agentUpdates`, `botCredential`, `chart`, `container`"
     );
 }

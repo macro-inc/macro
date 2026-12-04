@@ -281,7 +281,7 @@ async fn check_and_increment_sets_expiry_on_first_key() {
     );
 }
 
-async fn bucket_adapter() -> RedisRateLimitAdapter<redis::aio::ConnectionManager> {
+async fn manager_adapter() -> RedisRateLimitAdapter<redis::aio::ConnectionManager> {
     RedisRateLimitAdapter {
         redis: redis_client().get_connection_manager().await.unwrap(),
     }
@@ -297,7 +297,7 @@ async fn redis_now_ms(client: &redis::Client) -> u64 {
 
 #[tokio::test]
 async fn a_bucket_lets_its_capacity_through_at_once_then_waits_for_its_next_token() {
-    let adapter = bucket_adapter().await;
+    let adapter = manager_adapter().await;
     let key = unique_key("bucket_capacity");
     let config = TokenBucketConfig {
         capacity: 3,
@@ -335,7 +335,7 @@ async fn a_bucket_lets_its_capacity_through_at_once_then_waits_for_its_next_toke
 #[tokio::test]
 async fn an_emptied_bucket_gains_one_token_per_refill_interval() {
     let client = redis_client();
-    let adapter = bucket_adapter().await;
+    let adapter = manager_adapter().await;
     let key = unique_key("bucket_refill");
     let config = TokenBucketConfig {
         capacity: 200,
@@ -376,7 +376,7 @@ async fn an_emptied_bucket_gains_one_token_per_refill_interval() {
 #[tokio::test]
 async fn a_full_bucket_banks_no_time_beyond_its_capacity() {
     let client = redis_client();
-    let adapter = bucket_adapter().await;
+    let adapter = manager_adapter().await;
     let key = unique_key("bucket_full");
     let config = TokenBucketConfig {
         capacity: 3,
@@ -400,7 +400,7 @@ async fn a_full_bucket_banks_no_time_beyond_its_capacity() {
 #[tokio::test]
 async fn a_full_bucket_starts_its_next_token_from_its_first_take() {
     let client = redis_client();
-    let adapter = bucket_adapter().await;
+    let adapter = manager_adapter().await;
     let key = unique_key("bucket_full_restart");
     let config = TokenBucketConfig {
         capacity: 3,
@@ -439,7 +439,7 @@ async fn concurrent_takes_never_take_more_than_the_capacity() {
         refill_interval: Duration::from_secs(60),
     };
 
-    let adapter = bucket_adapter().await;
+    let adapter = manager_adapter().await;
     let mut handles = Vec::new();
     for _ in 0..20 {
         let adapter = adapter.clone();
@@ -460,7 +460,7 @@ async fn concurrent_takes_never_take_more_than_the_capacity() {
 
 #[tokio::test]
 async fn each_key_has_its_own_bucket() {
-    let adapter = bucket_adapter().await;
+    let adapter = manager_adapter().await;
     let emptied = unique_key("bucket_emptied");
     let other = unique_key("bucket_other");
     let config = TokenBucketConfig {
@@ -489,7 +489,7 @@ async fn each_key_has_its_own_bucket() {
 #[tokio::test]
 async fn a_bucket_expires_once_it_would_be_full_again() {
     let client = redis_client();
-    let adapter = bucket_adapter().await;
+    let adapter = manager_adapter().await;
     let key = unique_key("bucket_expiry");
     let config = TokenBucketConfig {
         capacity: 3,
@@ -559,7 +559,7 @@ async fn concurrent_takes_share_the_managers_one_connection() {
 
 #[tokio::test]
 async fn spend_adds_the_whole_cost_or_none_of_it() {
-    let adapter = adapter();
+    let adapter = manager_adapter().await;
     let key = unique_key("spend");
     let config = RateLimitConfig {
         max_count: 10,
@@ -600,6 +600,7 @@ async fn spend_adds_the_whole_cost_or_none_of_it() {
 
 #[tokio::test]
 async fn a_spend_larger_than_the_limit_never_fits() {
+    // Over a client, which opens a connection per spend.
     let adapter = adapter();
     let config = RateLimitConfig {
         max_count: 10,

@@ -1,15 +1,24 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { INITIAL_CACHE_REVISION } from '../protocol';
 import {
+  SETTLEMENT_WAIT_LIMIT_MS,
+  SETTLEMENT_WAIT_MS,
+} from './coordinator-core';
+import {
   CACHE_COORDINATOR_PROTOCOL_VERSION,
+  coordinatorLivenessLockName,
   databaseOwnerLockName,
   type EngineOpenOutcome,
 } from './coordinator-protocol';
 import {
   type CoordinatorMessagePort,
   CoordinatorRouter,
+  HIDDEN_OWNER_IDLE_MS,
+  keepsHiddenOwners,
+  queryHeldLockNames,
 } from './coordinator-router';
 import type { CacheTakeoverMessage } from './coordinator-takeover';
+import { HIDDEN_SETTLEMENT_STARTUP_TIMEOUT_MS } from './startup';
 
 class FakePort extends EventTarget {
   readonly messages: unknown[] = [];
@@ -65,7 +74,8 @@ const register = async (
   router: CoordinatorRouter,
   port: FakePort,
   tabId: string,
-  buildTime = 0
+  buildTime = 0,
+  generation?: number
 ): Promise<void> => {
   await router.handleTabMessage(port as CoordinatorMessagePort, {
     ...version,
@@ -75,6 +85,7 @@ const register = async (
     livenessLockName: `graphql-cache-tab:scope:${tabId}`,
     visible: true,
     buildTime,
+    ...(generation === undefined ? {} : { generation }),
   });
 };
 
@@ -1590,6 +1601,232 @@ describe('CoordinatorRouter', () => {
     expect(channel.posted).toHaveLength(1);
   });
 
+  it('keeps serving a head a tab claimed until it settles, or for at most the wait', async () => {
+    const { router, observations, tabA, tabB, engine, ask } =
+      await holdTheDatabase(1_000);
+    const claim = async () => {
+      await router.handleTabMessage(tabB as CoordinatorMessagePort, {
+        ...version,
+        kind: 'cache-request',
+        tabId: 'tab-b',
+        request: {
+          id: 7,
+          kind: 'claim-next-mutation',
+          owner: 'exchange-live:tab-b',
+          nowMs: 0,
+          leaseExpiresAtMs: 300_000,
+        },
+      });
+      const route = messagesOfKind(engine, 'engine-request').at(
+        -1
+      ) as unknown as { routeId: number };
+      engine.receive({
+        ...version,
+        kind: 'engine-response',
+        ownerEpoch: 1,
+        routeId: route.routeId,
+        response: {
+          id: route.routeId,
+          ok: true,
+          result: { transactionId: '42' },
+        },
+      });
+    };
+    await claim();
+
+    ask(2_000);
+    expect(messagesOfKind(engine, 'drain-engine')).toEqual([]);
+    expect(
+      observations.filter(
+        ({ ownerEvent }) => ownerEvent === 'settlement-wait-started'
+      )
+    ).toEqual([expect.objectContaining({ count: 1 })]);
+
+    // Nobody settles it: the handover goes ahead when the wait runs out.
+    await vi.advanceTimersByTimeAsync(SETTLEMENT_WAIT_MS - 1);
+    expect(messagesOfKind(engine, 'drain-engine')).toEqual([]);
+    await vi.advanceTimersByTimeAsync(1);
+    expect(messagesOfKind(engine, 'drain-engine')).toHaveLength(1);
+    expect(
+      observations.filter(
+        ({ ownerEvent }) => ownerEvent === 'settlement-wait-ended'
+      )
+    ).toEqual([
+      expect.objectContaining({
+        outcome: 'abrupt',
+        count: 1,
+        durationMs: SETTLEMENT_WAIT_MS,
+      }),
+    ]);
+    engine.receive({
+      ...version,
+      kind: 'engine-drained',
+      tabId: 'tab-a',
+      ownerEpoch: 1,
+    });
+    for (const tab of [tabA, tabB])
+      expect(messagesOfKind(tab, 'cache-superseded')).toHaveLength(1);
+  });
+
+  describe('a hidden startup kept for a head out', () => {
+    // a starts and closes; b and c are hidden, and b hands over a commit.
+    const hiddenElection = async () => {
+      vi.useFakeTimers();
+      const observations: Array<{ ownerEvent?: string; outcome?: string }> = [];
+      const router = new CoordinatorRouter({
+        verifyTabLockHeld: async () => true,
+        watchTabLock: () => () => undefined,
+        telemetry: {
+          record: (observation) => observations.push(observation),
+          flush: vi.fn(),
+        },
+      });
+      const [a, b, c] = [new FakePort(), new FakePort(), new FakePort()];
+      await register(router, a, 'a');
+      await register(router, b, 'b');
+      await register(router, c, 'c');
+      for (const [port, tabId] of [
+        [b, 'b'],
+        [c, 'c'],
+      ] as const)
+        await router.handleTabMessage(port as CoordinatorMessagePort, {
+          ...version,
+          kind: 'tab-visibility',
+          tabId,
+          visible: false,
+        });
+      await router.handleTabMessage(
+        b as CoordinatorMessagePort,
+        {
+          ...version,
+          kind: 'cache-request',
+          tabId: 'b',
+          request: {
+            id: 9,
+            kind: 'commit-optimistic-write',
+            transactionId: '1',
+            leaseOwner: 'b',
+            leaseGeneration: '1',
+            query: 'mutation Saved { saved }',
+            data: { saved: true },
+          },
+        } as never
+      );
+      await router.handleTabMessage(
+        a as CoordinatorMessagePort,
+        {
+          ...version,
+          kind: 'disconnect-tab',
+          tabId: 'a',
+          reason: 'closed',
+        } as never
+      );
+      expect(router.snapshot()?.state).toMatchObject({
+        kind: 'activating',
+        tabId: 'b',
+      });
+      return { router, b, c, observations };
+    };
+
+    it('is given up for another tab once it loads too long', async () => {
+      const { router, b, c } = await hiddenElection();
+      await vi.advanceTimersByTimeAsync(
+        HIDDEN_SETTLEMENT_STARTUP_TIMEOUT_MS - 1
+      );
+      expect(messagesOfKind(b, 'terminate-engine')).toEqual([]);
+      await vi.advanceTimersByTimeAsync(5_000);
+      expect(messagesOfKind(b, 'terminate-engine')).toHaveLength(1);
+      expect(messagesOfKind(c, 'become-owner')).toHaveLength(1);
+      expect(router.snapshot()?.state).toMatchObject({ tabId: 'c' });
+    });
+
+    it('keeps the whole budget once its tab is shown', async () => {
+      const { router, b } = await hiddenElection();
+      await vi.advanceTimersByTimeAsync(5_000);
+      await router.handleTabMessage(b as CoordinatorMessagePort, {
+        ...version,
+        kind: 'tab-visibility',
+        tabId: 'b',
+        visible: true,
+      });
+      await vi.advanceTimersByTimeAsync(HIDDEN_SETTLEMENT_STARTUP_TIMEOUT_MS);
+      expect(messagesOfKind(b, 'terminate-engine')).toEqual([]);
+      expect(router.snapshot()?.state).toMatchObject({ tabId: 'b' });
+    });
+
+    it('records the startup a shown tab takes over by opening', async () => {
+      const { router, b, observations } = await hiddenElection();
+      const d = new FakePort();
+      await register(router, d, 'd');
+      expect(messagesOfKind(b, 'terminate-engine')).toHaveLength(1);
+      expect(router.snapshot()?.state).toMatchObject({ tabId: 'd' });
+      expect(observations).toContainEqual(
+        expect.objectContaining({
+          ownerEvent: 'replacement',
+          outcome: 'graceful',
+        })
+      );
+    });
+  });
+
+  it('gives a head claimed during the wait a wait of its own, and claims none late in it', async () => {
+    const { router, tabB, engine, ask } = await holdTheDatabase(1_000);
+    const claim = async (id: number) => {
+      await router.handleTabMessage(tabB as CoordinatorMessagePort, {
+        ...version,
+        kind: 'cache-request',
+        tabId: 'tab-b',
+        request: {
+          id,
+          kind: 'enqueue-optimistic-mutation',
+          uuid: `mutation-${id}`,
+          query: 'mutation M { m }',
+          data: { m: true },
+          createdAtMs: 0,
+          owner: 'exchange-live:tab-b',
+          nowMs: 0,
+          leaseExpiresAtMs: 300_000,
+        },
+      });
+      return messagesOfKind(engine, 'engine-request').at(-1) as unknown as {
+        routeId: number;
+      };
+    };
+    const answer = (routeId: number, transactionId: string) =>
+      engine.receive({
+        ...version,
+        kind: 'engine-response',
+        ownerEpoch: 1,
+        routeId,
+        response: {
+          id: routeId,
+          ok: true,
+          result: {
+            initialClaim: { kind: 'claimed', mutation: { transactionId } },
+          },
+        },
+      });
+    // The first enqueue is still out when the newer build asks.
+    const first = await claim(7);
+    ask(2_000);
+    await vi.advanceTimersByTimeAsync(60_000);
+    answer(first.routeId, '42');
+    // Another claim gets its own full wait.
+    await vi.advanceTimersByTimeAsync(5_000);
+    answer((await claim(8)).routeId, '43');
+    // Past this point a head claimed now could not settle before the limit.
+    await vi.advanceTimersByTimeAsync(
+      SETTLEMENT_WAIT_LIMIT_MS - SETTLEMENT_WAIT_MS - 65_000
+    );
+    const routed = messagesOfKind(engine, 'engine-request').length;
+    await claim(9);
+    expect(messagesOfKind(engine, 'engine-request')).toHaveLength(routed);
+    await vi.advanceTimersByTimeAsync(SETTLEMENT_WAIT_MS - 5_000 - 1);
+    expect(messagesOfKind(engine, 'drain-engine')).toEqual([]);
+    await vi.advanceTimersByTimeAsync(1);
+    expect(messagesOfKind(engine, 'drain-engine')).toHaveLength(1);
+  });
+
   it('answers a newer build while draining and hands over once drained', async () => {
     const { router, channel, observations, tabA, tabB, engine, ask } =
       await holdTheDatabase(1_000);
@@ -2550,6 +2787,172 @@ describe('CoordinatorRouter', () => {
         }),
       ]);
       expect(router.snapshot()?.tabIds).toEqual(['tab-b']);
+    }
+  );
+
+  describe('an owner hidden while no other tab is visible', () => {
+    // tab-a owns; tab-b is hidden; then tab-a hides.
+    const loneHiddenOwner = async (
+      observations: Array<{ ownerEvent?: string }> = []
+    ) => {
+      vi.useFakeTimers();
+      const router = new CoordinatorRouter({
+        verifyTabLockHeld: async () => true,
+        verifyOwnerLockHeld: async () => true,
+        watchTabLock: () => () => {},
+        hiddenIdleMs: HIDDEN_OWNER_IDLE_MS,
+        telemetry: { record: (event) => observations.push(event), flush() {} },
+      });
+      const tabA = new FakePort();
+      const tabB = new FakePort();
+      await register(router, tabA, 'tab-a');
+      await register(router, tabB, 'tab-b');
+      const engine = new FakePort();
+      await attach(router, tabA, 'tab-a', 1, engine);
+      ready(engine, 'tab-a', 1, 'opened-existing');
+      const visibility = (port: FakePort, tabId: string, visible: boolean) =>
+        router.handleTabMessage(port as CoordinatorMessagePort, {
+          ...version,
+          kind: 'tab-visibility',
+          tabId,
+          visible,
+        });
+      await visibility(tabB, 'tab-b', false);
+      await visibility(tabA, 'tab-a', false);
+      return { router, tabA, tabB, engine, visibility };
+    };
+
+    it('keeps serving until the idle limit, then drains', async () => {
+      const observations: Array<{ ownerEvent?: string }> = [];
+      const { router, engine } = await loneHiddenOwner(observations);
+      await vi.advanceTimersByTimeAsync(HIDDEN_OWNER_IDLE_MS - 1);
+      expect(messagesOfKind(engine, 'drain-engine')).toEqual([]);
+      expect(router.snapshot()?.state.kind).toBe('active');
+      await vi.advanceTimersByTimeAsync(1);
+      expect(messagesOfKind(engine, 'drain-engine')).toHaveLength(1);
+      expect(
+        observations.filter(({ ownerEvent }) =>
+          ownerEvent?.startsWith('hidden-')
+        )
+      ).toMatchObject([
+        {
+          ownerEvent: 'hidden-drain-idle-limit',
+          durationMs: HIDDEN_OWNER_IDLE_MS,
+        },
+      ]);
+    });
+
+    it('keeps its engine when its tab is shown again within the limit', async () => {
+      const { router, tabA, engine, visibility } = await loneHiddenOwner();
+      await vi.advanceTimersByTimeAsync(5_000);
+      await visibility(tabA, 'tab-a', true);
+      await vi.advanceTimersByTimeAsync(HIDDEN_OWNER_IDLE_MS);
+      expect(messagesOfKind(engine, 'drain-engine')).toEqual([]);
+      expect(router.snapshot()?.state).toMatchObject({
+        kind: 'active',
+        ownerEpoch: 1,
+      });
+    });
+
+    it('drains at once for another tab shown after its second', async () => {
+      const { tabB, engine, visibility } = await loneHiddenOwner();
+      await vi.advanceTimersByTimeAsync(30_000);
+      expect(messagesOfKind(engine, 'drain-engine')).toEqual([]);
+      await visibility(tabB, 'tab-b', true);
+      await vi.advanceTimersByTimeAsync(0);
+      expect(messagesOfKind(engine, 'drain-engine')).toHaveLength(1);
+    });
+
+    it('drains at the end of its second for another tab shown within it', async () => {
+      const { tabB, engine, visibility } = await loneHiddenOwner();
+      await vi.advanceTimersByTimeAsync(400);
+      await visibility(tabB, 'tab-b', true);
+      await vi.advanceTimersByTimeAsync(599);
+      expect(messagesOfKind(engine, 'drain-engine')).toEqual([]);
+      await vi.advanceTimersByTimeAsync(1);
+      expect(messagesOfKind(engine, 'drain-engine')).toHaveLength(1);
+    });
+
+    it('drains at once for a visible tab that opens after its second', async () => {
+      const { router, engine } = await loneHiddenOwner();
+      await vi.advanceTimersByTimeAsync(30_000);
+      await register(router, new FakePort(), 'tab-c');
+      await vi.advanceTimersByTimeAsync(0);
+      expect(messagesOfKind(engine, 'drain-engine')).toHaveLength(1);
+    });
+
+    it('keeps a drain once due when the other tab hides again', async () => {
+      const { tabB, engine, visibility } = await loneHiddenOwner();
+      await vi.advanceTimersByTimeAsync(400);
+      await visibility(tabB, 'tab-b', true);
+      await vi.advanceTimersByTimeAsync(300);
+      await visibility(tabB, 'tab-b', false);
+      await vi.advanceTimersByTimeAsync(300);
+      expect(messagesOfKind(engine, 'drain-engine')).toHaveLength(1);
+    });
+
+    it('keeps an owner that became ready while hidden and alone', async () => {
+      vi.useFakeTimers();
+      const router = new CoordinatorRouter({
+        verifyTabLockHeld: async () => true,
+        verifyOwnerLockHeld: async () => true,
+        watchTabLock: () => () => {},
+        hiddenIdleMs: HIDDEN_OWNER_IDLE_MS,
+      });
+      const tabA = new FakePort();
+      await register(router, tabA, 'tab-a');
+      const engine = new FakePort();
+      await attach(router, tabA, 'tab-a', 1, engine);
+      await router.handleTabMessage(tabA as CoordinatorMessagePort, {
+        ...version,
+        kind: 'tab-visibility',
+        tabId: 'tab-a',
+        visible: false,
+      });
+      await vi.advanceTimersByTimeAsync(5_000);
+      ready(engine, 'tab-a', 1, 'opened-existing');
+      await vi.advanceTimersByTimeAsync(0);
+      expect(messagesOfKind(engine, 'drain-engine')).toEqual([]);
+      expect(router.snapshot()?.state.kind).toBe('active');
+      await vi.advanceTimersByTimeAsync(HIDDEN_OWNER_IDLE_MS - 5_000);
+      expect(messagesOfKind(engine, 'drain-engine')).toHaveLength(1);
+    });
+  });
+
+  it.each([
+    { agent: { userAgent: 'Mozilla/5.0', userAgentData: {} }, keeps: true },
+    {
+      agent: {
+        userAgent:
+          'Mozilla/5.0 (X11; Linux x86_64; rv:140.0) Gecko/20100101 Firefox/140.0',
+      },
+      keeps: true,
+    },
+    {
+      agent: {
+        userAgent:
+          'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.0 Safari/605.1.15',
+      },
+      keeps: false,
+    },
+    {
+      agent: {
+        userAgent:
+          'Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) FxiOS/140.0 Mobile/15E148 Safari/605.1.15',
+      },
+      keeps: false,
+    },
+    {
+      agent: {
+        userAgent:
+          'Mozilla/5.0 (Android 15; Mobile; rv:140.0) Gecko/140.0 Firefox/140.0',
+      },
+      keeps: false,
+    },
+  ])(
+    'keeps a hidden owner where pages freeze only after saying so: $agent.userAgent',
+    ({ agent, keeps }) => {
+      expect(keepsHiddenOwners(agent)).toBe(keeps);
     }
   );
 
@@ -3576,6 +3979,189 @@ describe('registration acknowledgement', () => {
       { tabId: 'tab-a', coordinatorLockName },
       { tabId: 'tab-b', coordinatorLockName },
     ]);
+  });
+
+  it('ends the older coordinators of its build, and no other', async () => {
+    const lockOf = (buildTime: number, generation: number, id: string) =>
+      coordinatorLivenessLockName(
+        { scope: 'scope', buildTime, generation },
+        id
+      );
+    const locks = [
+      lockOf(0, 0, 'first'),
+      lockOf(0, 4, 'second'),
+      lockOf(1, 4, 'other-build'),
+      'graphql-cache-tab:scope:tab-a',
+    ];
+    const stealLock = vi.fn(async (_lockName: string) => {});
+    const endCoordinator = vi.fn();
+    const router = new CoordinatorRouter({
+      verifyTabLockHeld: async () => true,
+      watchTabLock: () => () => undefined,
+      holdCoordinatorLock: async (lockName) => {
+        locks.push(lockName);
+      },
+      queryHeldLockNames: async () => locks,
+      stealLock,
+      endCoordinator,
+    });
+    const tab = new FakePort();
+    await register(router, tab, 'tab-a', 0, 5);
+
+    expect(stealLock.mock.calls).toEqual([
+      [lockOf(0, 0, 'first')],
+      [lockOf(0, 4, 'second')],
+    ]);
+    expect(registered(tab)).toMatchObject([
+      {
+        coordinatorLockName: lockOf(
+          0,
+          5,
+          locks.at(-1)?.split(':').at(-1) ?? ''
+        ),
+      },
+    ]);
+    expect(endCoordinator).not.toHaveBeenCalled();
+  });
+
+  it('ends itself when a newer coordinator of its build runs', async () => {
+    const endCoordinator = vi.fn();
+    const stealLock = vi.fn(async (_lockName: string) => {});
+    const router = new CoordinatorRouter({
+      verifyTabLockHeld: async () => true,
+      watchTabLock: () => () => undefined,
+      holdCoordinatorLock: async () => {},
+      queryHeldLockNames: async () => [
+        'graphql-cache-coordinator:scope:0:0:first',
+        'graphql-cache-coordinator:scope:0:6:newer',
+      ],
+      stealLock,
+      endCoordinator,
+    });
+    const tab = new FakePort();
+    await register(router, tab, 'tab-a', 0, 5);
+
+    expect(endCoordinator).toHaveBeenCalledOnce();
+    expect(stealLock).not.toHaveBeenCalled();
+    expect(registered(tab)).toEqual([]);
+    expect(messagesOfKind(tab, 'connection-closed')).toHaveLength(1);
+  });
+
+  it('tells its tabs and ends when its lock is taken from it', async () => {
+    const endCoordinator = vi.fn();
+    const lost: (() => void)[] = [];
+    const router = new CoordinatorRouter({
+      verifyTabLockHeld: async () => true,
+      watchTabLock: () => () => undefined,
+      holdCoordinatorLock: async (_lockName, onLost) => {
+        lost.push(onLost);
+      },
+      queryHeldLockNames: async () => [],
+      endCoordinator,
+    });
+    const tabs = [new FakePort(), new FakePort()];
+    for (const [index, tab] of tabs.entries())
+      await register(router, tab, `tab-${index}`);
+    expect(lost).toHaveLength(1);
+    lost[0]?.();
+    lost[0]?.();
+
+    expect(endCoordinator).toHaveBeenCalledOnce();
+    for (const tab of tabs)
+      expect(messagesOfKind(tab, 'connection-closed')).toHaveLength(1);
+    const late = new FakePort();
+    await register(router, late, 'tab-late');
+    expect(registered(late)).toEqual([]);
+    expect(messagesOfKind(late, 'connection-closed')).toHaveLength(1);
+  });
+
+  it('has its engine close the database, and answers who is registering, as it ends', async () => {
+    const lost: (() => void)[] = [];
+    const probe = Promise.withResolvers<boolean>();
+    let probes = 0;
+    const router = new CoordinatorRouter({
+      verifyTabLockHeld: async () => (probes++ === 0 ? true : probe.promise),
+      watchTabLock: () => () => undefined,
+      holdCoordinatorLock: async (_lockName, onLost) => {
+        lost.push(onLost);
+      },
+      queryHeldLockNames: async () => [],
+      endCoordinator: () => {},
+    });
+    const tab = new FakePort();
+    await register(router, tab, 'tab-a');
+    const engine = new FakePort();
+    await attach(router, tab, 'tab-a', 1, engine);
+    ready(engine, 'tab-a', 1, 'opened-existing');
+    const joining = new FakePort();
+    const joined = register(router, joining, 'tab-b');
+    lost[0]?.();
+
+    expect(messagesOfKind(engine, 'drain-engine')).toMatchObject([
+      { ownerEpoch: 1 },
+    ]);
+    expect(messagesOfKind(joining, 'connection-closed')).toHaveLength(1);
+    probe.resolve(true);
+    await joined;
+    expect(registered(joining)).toEqual([]);
+  });
+
+  it('does not take a page that was told the holder is gone for a coordinator', async () => {
+    vi.stubGlobal('navigator', {
+      locks: {
+        query: async () => ({
+          held: [
+            {
+              name: 'graphql-cache-coordinator:scope:0:6:gone',
+              mode: 'shared',
+            },
+            {
+              name: 'graphql-cache-coordinator:scope:0:5:runs',
+              mode: 'exclusive',
+            },
+          ],
+        }),
+      },
+    });
+    expect(await queryHeldLockNames()).toEqual([
+      'graphql-cache-coordinator:scope:0:5:runs',
+    ]);
+    vi.unstubAllGlobals();
+  });
+
+  it('serves its tabs where the browser never lists its locks', async () => {
+    vi.useFakeTimers();
+    const router = new CoordinatorRouter({
+      verifyTabLockHeld: async () => true,
+      watchTabLock: () => () => undefined,
+      holdCoordinatorLock: async () => {},
+      queryHeldLockNames: () => new Promise<string[]>(() => {}),
+      endCoordinator: () => {},
+    });
+    const tab = new FakePort();
+    const joined = register(router, tab, 'tab-a');
+    await vi.advanceTimersByTimeAsync(5_000);
+    await joined;
+    expect(registered(tab)).toHaveLength(1);
+    vi.useRealTimers();
+  });
+
+  it('serves its tabs when it cannot end an older coordinator', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    const router = new CoordinatorRouter({
+      verifyTabLockHeld: async () => true,
+      watchTabLock: () => () => undefined,
+      holdCoordinatorLock: async () => {},
+      queryHeldLockNames: async () => [
+        'graphql-cache-coordinator:scope:0:0:first',
+      ],
+      stealLock: async () => {
+        throw new Error('refused');
+      },
+    });
+    const tab = new FakePort();
+    await register(router, tab, 'tab-a', 0, 5);
+    expect(registered(tab)).toMatchObject([{ tabId: 'tab-a' }]);
   });
 
   it('registers a tab without a lock name when the lock is refused', async () => {

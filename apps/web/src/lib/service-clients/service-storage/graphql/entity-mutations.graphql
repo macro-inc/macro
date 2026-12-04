@@ -17,6 +17,36 @@ fragment EntityMutationPayloadFields on EntityMutationPayload {
   }
 }
 
+fragment EntityAppearanceFields on GraphqlSoupEntity {
+  __typename
+  id
+  ... on GraphqlSoupDocument { appearance }
+  ... on GraphqlSoupInitiative { appearance }
+}
+
+mutation SetEntityAppearance($input: SetEntityAppearanceInput!) {
+  setEntityAppearance(input: $input) {
+    __typename
+    effects {
+      __typename
+      ... on SoupUpdated {
+        item {
+          ...EntityAppearanceFields
+        }
+      }
+    }
+  }
+}
+
+query ReadEntityAppearance($input: SoupEntityInput!) {
+  user {
+    id
+    soupEntity(input: $input) {
+      ...EntityAppearanceFields
+    }
+  }
+}
+
 mutation RenameEntities($inputs: [RenameEntityInput!]!) {
   renameEntities(inputs: $inputs) {
     ...EntityMutationPayloadFields

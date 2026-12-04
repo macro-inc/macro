@@ -18,6 +18,7 @@ import {
 
 import { isMacroHarness } from '@app/features/agents-view/core/agent-kind';
 import { useOptionalChanges } from '@app/features/changes/context/changes-controller';
+import { createChatUsage } from '@app/features/usage/chat-usage';
 import {
   type InputAttachmentData,
   uploadInputAttachments,
@@ -213,6 +214,8 @@ export function AgentComposer(props: {
     turn() === 'disconnected' &&
     messages().some((message) => message.pending) &&
     !hasPendingStop(messages());
+  // Usage is read again when each reply ends.
+  const usage = createChatUsage({ busy });
 
   const pendingPermissions = () =>
     interactions.pending().filter((request) => request.kind === 'permission');
@@ -300,6 +303,16 @@ export function AgentComposer(props: {
       };
     });
 
+  // Each queued row offers Steer while a turn is in flight (or winding down).
+  const canSteer = () => (busy() || turn() === 'stopping') && !readOnly();
+  // Enter on an empty composer presses the top row's Steer. The list renders
+  // newest-first, so the top row is the last entry in dispatch order: the
+  // message the user just queued.
+  const steerTopRow = () => {
+    const top = queuedItems().at(-1);
+    return canSteer() && top ? () => steer(top.actionId) : undefined;
+  };
+
   return (
     <>
       <Show when={queuedItems().length > 0}>
@@ -318,11 +331,7 @@ export function AgentComposer(props: {
                 if (!readOnly())
                   fireAndForget(queue.remove(actionId), 'agent-composer');
               }}
-              onSteer={
-                (busy() || turn() === 'stopping') && !readOnly()
-                  ? (actionId) => steer(actionId)
-                  : undefined
-              }
+              onSteer={canSteer() ? (actionId) => steer(actionId) : undefined}
               onNavigateBelow={() => focusInput?.()}
               registerFocusFromBelow={(focus) => {
                 focusQueueBottom = focus;
@@ -331,6 +340,7 @@ export function AgentComposer(props: {
           </div>
         </div>
       </Show>
+      {usage.notice()}
       <Show when={resuming()}>
         <ComposerNotice text="Waking the agent's sandbox…" active />
       </Show>
@@ -377,6 +387,7 @@ export function AgentComposer(props: {
         onSend={(markdown, attachments) =>
           fireAndForget(send(markdown, attachments), 'agent-composer')
         }
+        onEnterEmpty={steerTopRow()}
         onStop={() =>
           fireAndForget(
             act({ type: 'stop' }, 'The agent could not be stopped'),
@@ -405,43 +416,48 @@ export function AgentComposer(props: {
         }}
         registerQuoteInsert={registerQuoteInsert}
         modelControl={
-          <UnifiedModelSelector
-            state={{
-              model:
-                changingModel(messages(), metadata()?.model ?? null) ??
-                sessionModel(),
-              models: catalog(),
-              suggestedModels: catalog(),
-              effort: effort(),
-              effortValue: changingEffort(),
-              defaultEffortValue: defaultEffortValue(),
-              effortDisabled:
-                changingModel(messages(), metadata()?.model ?? null) !==
-                undefined,
-              speeds: speedOption()?.option.options.map(
-                (option) => option.value
-              ),
-              speedValue: speed(),
-              disabled:
-                loadFailed() ||
-                readOnly() ||
-                pending() ||
-                configuring() ||
-                changingEffort() !== undefined,
-              onModel: chooseModel,
-              onEffort: (choice) => {
-                if (
-                  changingModel(messages(), metadata()?.model ?? null) !==
-                  undefined
-                )
-                  return;
-                const model = sessionModel();
-                if (model) return chooseModel(model, choice);
-              },
-              onSpeed: setPreferredSpeed,
-              onCloseAutoFocus: restoreInputFocus,
-            }}
-          />
+          <div class="flex min-w-0 items-center gap-1">
+            {usage.meter()}
+            <div class="min-w-0">
+              <UnifiedModelSelector
+                state={{
+                  model:
+                    changingModel(messages(), metadata()?.model ?? null) ??
+                    sessionModel(),
+                  models: catalog(),
+                  suggestedModels: catalog(),
+                  effort: effort(),
+                  effortValue: changingEffort(),
+                  defaultEffortValue: defaultEffortValue(),
+                  effortDisabled:
+                    changingModel(messages(), metadata()?.model ?? null) !==
+                    undefined,
+                  speeds: speedOption()?.option.options.map(
+                    (option) => option.value
+                  ),
+                  speedValue: speed(),
+                  disabled:
+                    loadFailed() ||
+                    readOnly() ||
+                    pending() ||
+                    configuring() ||
+                    changingEffort() !== undefined,
+                  onModel: chooseModel,
+                  onEffort: (choice) => {
+                    if (
+                      changingModel(messages(), metadata()?.model ?? null) !==
+                      undefined
+                    )
+                      return;
+                    const model = sessionModel();
+                    if (model) return chooseModel(model, choice);
+                  },
+                  onSpeed: setPreferredSpeed,
+                  onCloseAutoFocus: restoreInputFocus,
+                }}
+              />
+            </div>
+          </div>
         }
       />
     </>

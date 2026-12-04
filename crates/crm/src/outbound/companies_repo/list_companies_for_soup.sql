@@ -6,9 +6,29 @@
 --
 -- Viewed companies get their own branch because a generic plan can look up a
 -- company's view time by scanning the user's whole history for each company.
--- Small explicit-ID batches seek one view per company. Larger explicit sets
--- retain their previous join, as they can exceed the returned page size.
-WITH limited_companies AS (
+-- Small explicit-ID batches read their view times once, before the join.
+-- Larger explicit sets retain their previous join, as they can exceed the
+-- returned page size.
+--
+-- $9 narrows every branch to the companies whose name (their own, else a
+-- domain's directory name) or a domain contains it, case-insensitively, so a
+-- search keeps the list's sort and paging. On the team branches a rare match
+-- reads the team in index order, probing each company's domains.
+WITH listed_views AS MATERIALIZED (
+    -- The view times of a small explicit set, read once: whichever history
+    -- index the planner picks bounds the read by the listed ids or by the
+    -- viewer's company history. A seek per company, planned for a viewer with
+    -- a long history, sorted that whole history once for every company. The
+    -- ids come back as uuids: the join below may compare every company with
+    -- every view, and a text join would cast each company's id each time.
+    SELECT "itemId"::uuid AS company_id, "updatedAt"
+    FROM "UserHistory"
+    WHERE cardinality($2::uuid[]) BETWEEN 1 AND 500
+      AND "userId" = $8
+      AND "itemType" = 'crm_company'
+      AND "itemId" IN (SELECT listed::text FROM unnest($2::uuid[]) AS listed)
+),
+limited_companies AS (
     SELECT *
     FROM (
         -- Explicit ids are few, so this branch has no index order or limit.
@@ -34,22 +54,19 @@ WITH limited_companies AS (
                 WHERE id = ANY($2::uuid[])
                 OFFSET 0
             ) c
-            LEFT JOIN LATERAL (
-                -- Seek one row by the full history primary key, then require
-                -- an exact match below. Equality alone can choose a stale
-                -- user-only index and scan the viewer's history per company;
-                -- an item-only fence reads every viewer of a popular company.
-                SELECT "userId", "itemId", "itemType", "updatedAt"
-                FROM "UserHistory"
-                WHERE ("userId", "itemId", "itemType") >= ($8, c.id::text, 'crm_company')
-                ORDER BY "userId", "itemId", "itemType"
-                LIMIT 1
-            ) uh ON uh."userId" = $8
-                AND uh."itemId" = c.id::text
-                AND uh."itemType" = 'crm_company'
+            LEFT JOIN listed_views uh ON uh.company_id = c.id
             WHERE cardinality($2::uuid[]) BETWEEN 1 AND 500
               AND c.team_id = $1
               AND c.hidden = COALESCE($5::bool, FALSE)
+              AND ($9::text IS NULL
+                   OR STRPOS(LOWER(c.custom_name), LOWER($9::text)) > 0
+                   OR EXISTS (
+                       SELECT 1 FROM crm_domains d
+                       LEFT JOIN crm_domain_directory dd
+                           ON c.custom_name IS NULL AND LOWER(dd.domain) = LOWER(d.domain)
+                       WHERE d.company_id = c.id
+                         AND (STRPOS(LOWER(d.domain), LOWER($9::text)) > 0
+                              OR STRPOS(LOWER(dd.name), LOWER($9::text)) > 0)))
         )
         UNION ALL
         -- Soup filters can contain more IDs than the rule/loader batch cap.
@@ -76,6 +93,15 @@ WITH limited_companies AS (
               AND c.id = ANY($2::uuid[])
               AND c.team_id = $1
               AND c.hidden = COALESCE($5::bool, FALSE)
+              AND ($9::text IS NULL
+                   OR STRPOS(LOWER(c.custom_name), LOWER($9::text)) > 0
+                   OR EXISTS (
+                       SELECT 1 FROM crm_domains d
+                       LEFT JOIN crm_domain_directory dd
+                           ON c.custom_name IS NULL AND LOWER(dd.domain) = LOWER(d.domain)
+                       WHERE d.company_id = c.id
+                         AND (STRPOS(LOWER(d.domain), LOWER($9::text)) > 0
+                              OR STRPOS(LOWER(dd.name), LOWER($9::text)) > 0)))
         )
         UNION ALL
         -- Companies the user has viewed, under every sort. Bounded by the size
@@ -110,6 +136,15 @@ WITH limited_companies AS (
                 WHERE cardinality($2::uuid[]) = 0
                   AND c.team_id = $1
                   AND c.hidden = COALESCE($5::bool, FALSE)
+                  AND ($9::text IS NULL
+                       OR STRPOS(LOWER(c.custom_name), LOWER($9::text)) > 0
+                       OR EXISTS (
+                           SELECT 1 FROM crm_domains d
+                           LEFT JOIN crm_domain_directory dd
+                               ON c.custom_name IS NULL AND LOWER(dd.domain) = LOWER(d.domain)
+                           WHERE d.company_id = c.id
+                             AND (STRPOS(LOWER(d.domain), LOWER($9::text)) > 0
+                                  OR STRPOS(LOWER(dd.name), LOWER($9::text)) > 0)))
                   AND uh."userId" = $8
                   AND uh."itemType" = 'crm_company'
             ) viewed
@@ -139,6 +174,15 @@ WITH limited_companies AS (
               AND $4 IN ('updated_at', 'viewed_updated')
               AND c.team_id = $1
               AND c.hidden = COALESCE($5::bool, FALSE)
+              AND ($9::text IS NULL
+                   OR STRPOS(LOWER(c.custom_name), LOWER($9::text)) > 0
+                   OR EXISTS (
+                       SELECT 1 FROM crm_domains d
+                       LEFT JOIN crm_domain_directory dd
+                           ON c.custom_name IS NULL AND LOWER(dd.domain) = LOWER(d.domain)
+                       WHERE d.company_id = c.id
+                         AND (STRPOS(LOWER(d.domain), LOWER($9::text)) > 0
+                              OR STRPOS(LOWER(dd.name), LOWER($9::text)) > 0)))
               AND c.last_interaction <= COALESCE($6::timestamptz, 'infinity')
               AND ($6::timestamptz IS NULL OR (c.last_interaction, c.id::text) < ($6, $7))
               AND c.id::text NOT IN (
@@ -161,6 +205,15 @@ WITH limited_companies AS (
               AND $4 = 'created_at'
               AND c.team_id = $1
               AND c.hidden = COALESCE($5::bool, FALSE)
+              AND ($9::text IS NULL
+                   OR STRPOS(LOWER(c.custom_name), LOWER($9::text)) > 0
+                   OR EXISTS (
+                       SELECT 1 FROM crm_domains d
+                       LEFT JOIN crm_domain_directory dd
+                           ON c.custom_name IS NULL AND LOWER(dd.domain) = LOWER(d.domain)
+                       WHERE d.company_id = c.id
+                         AND (STRPOS(LOWER(d.domain), LOWER($9::text)) > 0
+                              OR STRPOS(LOWER(dd.name), LOWER($9::text)) > 0)))
               AND c.first_interaction <= COALESCE($6::timestamptz, 'infinity')
               AND ($6::timestamptz IS NULL OR (c.first_interaction, c.id::text) < ($6, $7))
               AND c.id::text NOT IN (
@@ -186,6 +239,15 @@ WITH limited_companies AS (
               AND $6::timestamptz IS NULL
               AND c.team_id = $1
               AND c.hidden = COALESCE($5::bool, FALSE)
+              AND ($9::text IS NULL
+                   OR STRPOS(LOWER(c.custom_name), LOWER($9::text)) > 0
+                   OR EXISTS (
+                       SELECT 1 FROM crm_domains d
+                       LEFT JOIN crm_domain_directory dd
+                           ON c.custom_name IS NULL AND LOWER(dd.domain) = LOWER(d.domain)
+                       WHERE d.company_id = c.id
+                         AND (STRPOS(LOWER(d.domain), LOWER($9::text)) > 0
+                              OR STRPOS(LOWER(dd.name), LOWER($9::text)) > 0)))
               AND c.id::text NOT IN (
                   SELECT uh."itemId" FROM "UserHistory" uh
                   WHERE uh."userId" = $8
@@ -221,4 +283,5 @@ LEFT JOIN crm_domain_directory dd
 ORDER BY
     lc.sort_ts DESC NULLS LAST,
     lc.id DESC,
-    d.created_at ASC NULLS LAST
+    d.created_at ASC NULLS LAST,
+    d.id ASC

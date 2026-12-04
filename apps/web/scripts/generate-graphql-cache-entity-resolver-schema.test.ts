@@ -121,25 +121,28 @@ describe('GraphQL cache entity resolver schema generator', () => {
     );
   });
 
-  it('keeps argument paths on one line where the formatter does', () => {
+  it('lays out argument paths the way Biome formats them', () => {
     const output = renderEntityResolverSchema({
       Root: {
-        pair: { targets: ['Entity'], argumentPaths: [['channelId'], ['messageId']] },
-        wide: {
+        flat: {
+          targets: ['Entity'],
+          argumentPaths: [['itemId'], ['vaultId']],
+        },
+        matrix: {
           targets: ['Entity'],
           argumentPaths: [
             ['input', 'id'],
-            ['input', 'teamId'],
+            ['input', 'parentId'],
           ],
         },
       },
     });
-    expect(output).toContain("      argumentPaths: [['channelId'], ['messageId']],\n");
+    expect(output).toContain("      argumentPaths: [['itemId'], ['vaultId']],\n");
     expect(output).toContain(
       [
         '      argumentPaths: [',
         "        ['input', 'id'],",
-        "        ['input', 'teamId'],",
+        "        ['input', 'parentId'],",
         '      ],',
       ].join('\n')
     );

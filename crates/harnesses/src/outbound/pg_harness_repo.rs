@@ -913,6 +913,7 @@ impl HarnessRepo for PgHarnessRepo {
                 s.status,
                 s.model,
                 s.owner_id,
+                s.runtime_credential_stale,
                 s.created_at,
                 s.modified_at
             FROM agent_session s
@@ -939,6 +940,7 @@ impl HarnessRepo for PgHarnessRepo {
                 status: row.status,
                 model: row.model,
                 owner_id: row.owner_id,
+                runtime_credential_stale: row.runtime_credential_stale,
                 created_at: row.created_at,
                 modified_at: row.modified_at,
             })

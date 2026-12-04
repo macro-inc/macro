@@ -21,7 +21,7 @@ import type {
 } from '../context/email-policy';
 import type { CrmQueryDependencies } from './dependencies';
 import { crmKeys } from './keys';
-import { listReadsCrmEmail } from './list-refresh';
+import { inputReadsCrmEmail } from './list-refresh';
 
 type Dependencies = Pick<CrmQueryDependencies, 'client' | 'feedback'> & {
   policy: typeof crmEmailPolicyClient;
@@ -194,7 +194,7 @@ export function createEmailPolicySource(
               ),
               span.run(() =>
                 refreshActiveGraphqlSoupQueries({
-                  where: listReadsCrmEmail,
+                  where: inputReadsCrmEmail,
                   throwOnError: true,
                 })
               ),

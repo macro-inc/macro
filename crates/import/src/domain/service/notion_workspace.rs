@@ -28,11 +28,13 @@ use uuid::Uuid;
 use super::{ImportServiceImpl, NOTION_IMPORT_MODEL, NotionWorkspaceImporter};
 use crate::domain::models::{
     ImportEntity, ImportKind, ImportSource, ImportStatus, NotionDecision, NotionImportReport,
-    NotionJob, NotionSharing, NotionWriteChoices, RunStatus, ScanCounts,
+    NotionJob, NotionSharing, NotionWriteChoices, RunErrorKind, RunStatus, ScanCounts,
+    explain_failure,
 };
 use crate::domain::ports::{
-    CanonicalImportRepo, EntityCreator, ImportError, ImportRepo, ImportVisibility, NotionPlanRepo,
-    NotionRunRepo, Result, SlackWorkspaceSource, WorkspaceWriter, WrittenObjects,
+    CanonicalImportRepo, EntityCreator, HeldWrite, ImportError, ImportRepo, ImportVisibility,
+    NotionPlanRepo, NotionRunRepo, Result, RunLease, SlackWorkspaceSource, WorkspaceWriter,
+    WrittenObjects,
 };
 use connectors::McpConnectionsService;
 use object::{Outcome, Target};
@@ -56,7 +58,7 @@ pub(super) mod triage;
 mod values;
 pub(super) mod write;
 
-pub(super) use report::{confirmed_import_ids, notice_import_ids, report};
+pub(super) use report::{add_plan_warnings, confirmed_import_ids, notice_import_ids, report};
 /// How often a running write checks whether the user cancelled it.
 pub(super) const CANCEL_CHECK_EVERY: Duration = Duration::from_secs(3);
 /// How often progress is pushed to the client while a job runs.
@@ -146,7 +148,9 @@ impl NotionApi for NoNotionApi {
     }
 }
 
-/// Run states a new plan or write may start from.
+/// Runs a new plan may replace. Never a write's guard: writing starts only
+/// from the review's own ready plan, or the failed write it admitted
+/// (`start_reviewed_write`).
 const SETTLED: [RunStatus; 4] = [
     RunStatus::Ready,
     RunStatus::Completed,
@@ -192,11 +196,20 @@ where
         sharing: Option<NotionSharing>,
         wait: Duration,
     ) -> Result<NotionImportReport> {
-        let sharing = if self.workspace_source == ImportSource::Hubspot {
+        let sharing = if matches!(
+            self.workspace_source,
+            ImportSource::Hubspot | ImportSource::Attio
+        ) {
             // CRM records belong to the team; there is no personal copy.
             self.check_crm_access(user).await?;
             NotionSharing::Team
+        } else if self.workspace_source == ImportSource::GoogleDrive {
+            // v1 imports into the user's own Macro; sharing is per document
+            // afterwards.
+            self.check_drive_ready(user).await?;
+            NotionSharing::Personal
         } else {
+            self.check_rolled_out(user).await?;
             match (sharing, self.repo.user_team_id(user).await?) {
                 (Some(sharing), _) => sharing,
                 (None, None) => NotionSharing::Personal,
@@ -214,24 +227,26 @@ where
                 "A workspace import is already being planned or written. Check its status, or cancel it first.",
             ));
         }
-        self.hold_new_run(
-            user,
-            RunStatus::Running,
-            &if self.workspace_source == ImportSource::Notion {
-                NotionJob::Plan {
-                    scope: scope.clone(),
-                    sharing,
-                }
-            } else {
-                NotionJob::TrackerPlan { sharing }
-            },
-        )
-        .await?;
+        let lease = self
+            .hold_new_run(
+                user,
+                RunStatus::Running,
+                &if self.workspace_source == ImportSource::Notion {
+                    NotionJob::Plan {
+                        scope: scope.clone(),
+                        sharing,
+                    }
+                } else {
+                    NotionJob::TrackerPlan { sharing }
+                },
+            )
+            .await?;
         self.notify(user).await;
         let service = self.clone();
         let owner = user.clone();
         let job = self.jobs.tracker.spawn(
-            async move { service.plan_workspace(&owner, scope, sharing).await }.in_current_span(),
+            async move { service.plan_workspace(&owner, lease, scope, sharing).await }
+                .in_current_span(),
         );
         // The job keeps going if the wait runs out or the caller goes away.
         let _ = tokio::time::timeout(wait, job).await;
@@ -252,6 +267,12 @@ where
         self.current_report(user).await
     }
 
+    #[tracing::instrument(
+        name = "workspace_import.attach_review",
+        skip(self, user),
+        fields(review_id = %review_id, agent_session_id = %session_id),
+        err
+    )]
     async fn attach_notion_review(
         &self,
         user: &MacroUserIdStr<'static>,
@@ -276,18 +297,12 @@ where
     }
 
     async fn cancel_notion_import(&self, user: &MacroUserIdStr<'static>) -> Result<bool> {
-        let cancelled = self
-            .repo
-            .transition_run(
-                user,
-                self.workspace_source,
-                &[RunStatus::Running, RunStatus::Importing],
-                RunStatus::Dismissed,
-                Some("Cancelled"),
-            )
-            .await?;
+        let cancelled = self.cancel_write(user).await?;
         self.notify(user).await;
-        Ok(cancelled)
+        if let Some(cancelled) = &cancelled {
+            self.notify_released(&cancelled.released).await;
+        }
+        Ok(cancelled.is_some())
     }
 }
 
@@ -299,6 +314,44 @@ where
     W: SlackWorkspaceSource,
     N: NotionConnections,
 {
+    /// The report once a write has started. The write is running, so a
+    /// failed read must not say it did not start.
+    pub(super) async fn report_after_start(
+        &self,
+        user: &MacroUserIdStr<'static>,
+    ) -> NotionImportReport {
+        match self.notion_import_report(user).await {
+            Ok(report) => report,
+            Err(error) => {
+                tracing::warn!(error = ?error, "could not read the report of a write that started");
+                NotionImportReport {
+                    status: Some(RunStatus::Importing),
+                    ..NotionImportReport::default()
+                }
+            }
+        }
+    }
+
+    /// Put a run the fence just started back where it started from (`ready`,
+    /// or `failed` for a retried write) when the write could not get going,
+    /// so the same review can approve it again and a failed write never
+    /// reads as a fresh plan.
+    pub(super) async fn reopen_plan(&self, user: &MacroUserIdStr<'static>, from: RunStatus) {
+        if let Err(error) = self
+            .repo
+            .transition_run(
+                user,
+                self.workspace_source,
+                &[RunStatus::Importing],
+                from,
+                None,
+            )
+            .await
+        {
+            tracing::warn!(error = ?error, "could not reopen the import plan");
+        }
+    }
+
     /// Hold the run that just moved to `status` and record its job, so it
     /// survives this process; fails the run when that is not possible.
     pub(super) async fn hold_new_run(
@@ -306,21 +359,23 @@ where
         user: &MacroUserIdStr<'static>,
         status: RunStatus,
         job: &NotionJob,
-    ) -> Result<()> {
-        if self.take_run(user, job).await? {
-            return Ok(());
+    ) -> Result<RunLease> {
+        if let Some(lease) = self.take_run(user, job).await? {
+            return Ok(lease);
         }
         self.repo
-            .transition_run(
+            .transition_reviewed_run(
                 user,
-                self.workspace_source,
                 &[status],
                 RunStatus::Failed,
                 Some(IMPORT_STOPPED),
+                Some(RunErrorKind::Interrupted),
+                None,
+                |_| None,
             )
             .await?;
         Err(ImportError::NotReady(
-            "The Notion import could not start. Try it again.",
+            "The import could not start. Try it again.",
         ))
     }
 
@@ -328,18 +383,25 @@ where
     pub(super) fn plan_workspace<'a>(
         &'a self,
         user: &'a MacroUserIdStr<'static>,
+        lease: RunLease,
         scope: ImportScope,
         sharing: NotionSharing,
     ) -> futures::future::BoxFuture<'a, ()> {
+        let explicit_roots = match &scope {
+            ImportScope::Everything => 0,
+            ImportScope::Roots { ids } => ids.len(),
+        };
         let span = tracing::info_span!(
             "workspace_import.plan",
             source = self.workspace_source.as_ref(),
             sharing = sharing.as_ref(),
+            explicit_roots,
+            outcome = tracing::field::Empty,
             already_in_macro = tracing::field::Empty,
             stopped = tracing::field::Empty,
         );
         async move {
-            let (control, _held) = self.hold_run(user);
+            let (control, _held) = self.hold_run(user, lease);
             let outcome = tokio::select! {
                 outcome = Importer::plan(self, user, scope, sharing, &control) => Some(outcome),
                 () = control.stopped() => None,
@@ -348,28 +410,42 @@ where
                 tracing::Span::current().record("stopped", reason.as_ref());
             }
             let outcome = match outcome {
-                Some(outcome) => outcome,
-                // Planning only reads, so the next process plans again.
-                None if control.handed_over() => {
+                // Planning only reads, so the next process plans again. A
+                // plan that found another attempt holding the run returns
+                // too, and leaves the run to that attempt.
+                _ if control.handed_over() => {
+                    tracing::Span::current().record("outcome", "handed_over");
                     if control.reason() == Some(Stop::Shutdown) {
-                        self.release_run(user).await;
+                        self.release_run(user, lease).await;
                     }
                     return;
                 }
+                Some(outcome) => outcome,
                 // Cancelled: the run is `dismissed` already.
                 None => Ok(()),
             };
-            let (to, error) = match &outcome {
-                Ok(()) => (RunStatus::Ready, None),
+            let (to, error, kind) = match &outcome {
+                Ok(()) => (RunStatus::Ready, None, None),
                 Err(error) => {
-                    tracing::warn!(error = ?error, "notion import planning failed");
-                    (RunStatus::Failed, Some(failure_text(error)))
+                    let kind = failure_kind(error);
+                    tracing::warn!(error = ?error, kind = kind.as_ref(), "notion import planning failed");
+                    (RunStatus::Failed, Some(failure_text(error, self.workspace_source)), Some(kind))
                 }
             };
             // A cancelled run is `dismissed` already, so this moves nothing.
-            if let Err(error) = self.end_plan(user, to, error.as_deref()).await {
-                tracing::warn!(error = ?error, "could not record the notion planning outcome");
-            }
+            let stop = control.reason();
+            let outcome = match self
+                .end_plan(user, to, error.as_deref(), kind, Some(lease))
+                .await {
+                Ok(moved) => stop
+                    .as_ref()
+                    .map_or(if moved { to.as_ref() } else { "unchanged" }, AsRef::as_ref),
+                Err(error) => {
+                    tracing::warn!(error = ?error, "could not record the notion planning outcome");
+                    "settlement_failed"
+                }
+            };
+            tracing::Span::current().record("outcome", outcome);
             self.notify(user).await;
         }
         .instrument(span)
@@ -410,7 +486,7 @@ where
         };
         let (found, ()) = tokio::join!(
             walk,
-            scan::record_scan(&self.repo, user, scanned, ImportSource::Notion)
+            scan::record_scan(&self.repo, user, scanned, ImportSource::Notion, None)
         );
         let Some(discovery) = found? else {
             return Ok(());
@@ -418,7 +494,7 @@ where
         if control.reason().is_some() {
             return Ok(());
         }
-        let tree = plan::PlanTree::with_databases(&discovery);
+        let tree = plan::PlanTree::with_databases(&discovery).for_scope(&scope);
         let team = self.repo.user_team_id(user).await?.is_some();
         let already_imported = self.already_in_macro(user, &tree).await?;
         tracing::Span::current().record("already_in_macro", already_imported.len());
@@ -509,7 +585,9 @@ where
         Ok(())
     }
 
-    /// Write the plan's pending objects and record the outcome on the run.
+    /// Write the plan's pending objects under `lease` (the lease, and
+    /// attempt, that took or adopted the run for it) and record the outcome
+    /// on the run.
     #[tracing::instrument(
         skip(self, user, set),
         fields(
@@ -521,46 +599,70 @@ where
         ),
         name = "workspace_import.write"
     )]
-    pub(super) async fn write_plan(&self, user: &MacroUserIdStr<'static>, set: WriteSet) {
-        let (control, _held) = self.hold_run(user);
+    pub(super) async fn write_plan(
+        &self,
+        user: &MacroUserIdStr<'static>,
+        lease: RunLease,
+        set: WriteSet,
+    ) {
+        let (control, _held) = self.hold_run(user, lease);
         let outcome = Importer::write(self, user, set.review_id, &control).await;
         if let Some(reason) = control.reason() {
             tracing::Span::current().record("stopped", reason.as_ref());
         }
+        // The cancel settled the write, its rows and its review when it
+        // dismissed the run, and dropped the lease, so every fenced write
+        // below would miss: nothing is left for this job to do.
+        if control.reason() == Some(Stop::Cancelled) {
+            return;
+        }
         // The rows still `importing` belong to whoever resumes the write.
         if control.handed_over() {
             if control.reason() == Some(Stop::Shutdown) {
-                self.release_run(user).await;
+                self.release_run(user, lease).await;
             }
             return;
         }
-        let (to, error) = if control.cancel.stopped() || self.cancelled(user).await {
-            (RunStatus::Dismissed, Some("Cancelled".to_owned()))
-        } else {
-            match &outcome {
-                Ok(0) => (RunStatus::Completed, None),
-                Ok(failed) if self.workspace_source == ImportSource::Hubspot => (
+        let (to, error, kind) = match &outcome {
+            Ok(0) => (RunStatus::Completed, None, None),
+            Ok(failed)
+                if matches!(
+                    self.workspace_source,
+                    ImportSource::Hubspot | ImportSource::Attio | ImportSource::GoogleDrive
+                ) =>
+            {
+                (
                     RunStatus::Completed,
                     Some(format!(
                         "{failed} objects could not be imported. Plan again to retry them."
                     )),
-                ),
-                Ok(failed) => (
-                    RunStatus::Completed,
-                    Some(report::partial_write_error(*failed)),
-                ),
-                Err(error) => {
-                    tracing::warn!(
-                        retryable = true,
-                        "notion import write failed; details retained in the report"
-                    );
-                    (RunStatus::Failed, Some(failure_text(error)))
-                }
+                    None,
+                )
+            }
+            Ok(failed) => (
+                RunStatus::Completed,
+                Some(report::partial_write_error(*failed)),
+                None,
+            ),
+            Err(error) => {
+                let kind = failure_kind(error);
+                tracing::warn!(
+                    retryable = true,
+                    kind = kind.as_ref(),
+                    "notion import write failed; details retained in the report"
+                );
+                (
+                    RunStatus::Failed,
+                    Some(failure_text(error, self.workspace_source)),
+                    Some(kind),
+                )
             }
         };
         // Anything still claimed (a cancel, or a failure part way) goes back
         // to staged so it can be imported later.
-        // Rows waiting on a teammate's copy stay, and link once it is written.
+        // Rows waiting on a teammate's copy stay: a Notion or tracker waiter
+        // links once the copy is written, a CRM waiter is released to staged
+        // to be planned again.
         for item in &set.pending {
             if let Ok(Some(row)) = self.repo.get(user, item.import_id).await
                 && row.status == ImportStatus::Importing
@@ -571,16 +673,24 @@ where
                 } else {
                     "The import stopped"
                 };
-                let _ = self
+                // A job whose lease was taken over leaves the rows, and the
+                // run, to the job that holds it now.
+                if let Ok(HeldWrite::LeaseLost) = self
                     .repo
-                    .mark_import_failed(user, item.import_id, reason)
-                    .await;
+                    .fail_held(user, item.import_id, reason, lease)
+                    .await
+                {
+                    return;
+                }
             }
         }
-        if let Err(error) = self.end_write(user, to, error.as_deref()).await {
+        let settled = self
+            .end_write(user, to, error.as_deref(), kind, Some(lease))
+            .await;
+        if let Err(error) = &settled {
             tracing::warn!(error = ?error, "could not record the notion write outcome");
         }
-        if self.workspace_source != ImportSource::Notion {
+        if self.workspace_source != ImportSource::Notion && matches!(settled, Ok(true)) {
             let _ = self
                 .repo
                 .settle_importing(user, "The import stopped before this object finished")
@@ -626,9 +736,12 @@ where
                 let progress = write::Progress::new(&self.repo, user, item.import_id, &written);
                 progress.source_stopped(&item.title, reason).await?;
                 progress.flush_warnings().await?;
-                self.repo
-                    .mark_import_failed(user, item.import_id, &reason.to_string())
-                    .await?;
+                if !self
+                    .fail_row(user, item.import_id, &reason.to_string(), control)
+                    .await?
+                {
+                    control.cancel.ensure_running()?;
+                }
             }
         }
         set.pending
@@ -890,30 +1003,211 @@ impl Place<'_> {
     }
 }
 
-/// A failure as the user reads it on the run or the row.
-fn failure_text(error: &ImportError) -> String {
+/// The kind of a plan or write failure, recorded on the run for what the
+/// user and the agent are told.
+pub fn failure_kind(error: &ImportError) -> RunErrorKind {
+    use import_notion::domain::ports::NotionError;
+    use import_tracker::domain::model::TrackerError;
     match error {
-        ImportError::Notion(error) => notion_failure_text(error).to_owned(),
+        ImportError::Notion(error) => match error {
+            NotionError::NotFound => RunErrorKind::NotFound,
+            NotionError::Forbidden => RunErrorKind::Forbidden,
+            NotionError::AccessLost => RunErrorKind::AccessLost,
+            NotionError::ConnectionUnavailable => RunErrorKind::ConnectionUnavailable,
+            NotionError::RateLimited { .. } => RunErrorKind::RateLimited,
+            // An incomplete saved-view list is the source's to finish; a
+            // later retry can read it.
+            NotionError::Upstream { .. }
+            | NotionError::Transport { .. }
+            | NotionError::IncompleteViewList => RunErrorKind::Unreachable,
+            NotionError::Decode(_) => RunErrorKind::Internal,
+        },
+        ImportError::Tracker(error) => tracker_failure_kind(error),
+        ImportError::Hubspot(error) => hubspot_failure_kind(error),
+        ImportError::Drive(error) => drive_failure_kind(error),
+        ImportError::Attio(error) => attio_failure_kind(error),
+        ImportError::NotionNotConnected => RunErrorKind::NotConnected,
+        ImportError::Admission(_) => RunErrorKind::UsageRefused,
+        ImportError::UnsupportedDiscovery(_)
+        | ImportError::Db(_)
+        | ImportError::Metadata(_)
+        | ImportError::SourceConfirmationRequired
+        | ImportError::SourceMismatch
+        | ImportError::TargetConflict
+        | ImportError::TargetNotReserved
+        | ImportError::NotionSharingRequired
+        | ImportError::NotReady(_)
+        | ImportError::EntityNotAccessible(_)
+        | ImportError::ImportRunning
+        | ImportError::AccessCheck(_)
+        | ImportError::RunNotReviewable(_)
+        | ImportError::CrmAccessRequired
+        | ImportError::CrmTeamChanged
+        | ImportError::CrmRecordUnavailable
+        | ImportError::LedgerBusy
+        | ImportError::Superseded
+        // A run adopted after its source's rollout was turned off.
+        | ImportError::NotRolledOut(_) => RunErrorKind::Internal,
+        ImportError::CopyNotRecorded => RunErrorKind::Internal,
+        ImportError::NotStarted(error) => failure_kind(error),
+        // Usage refusals and tracker failures often arrive wrapped.
         ImportError::Other(error) => {
-            let notion = error.chain().find_map(|cause| {
-                cause.downcast_ref::<NotionError>().or_else(|| {
-                    match cause.downcast_ref::<ImportError>() {
-                        Some(ImportError::Notion(error)) => Some(error),
-                        _ => None,
-                    }
-                })
-            });
-            notion.map_or_else(
-                || super::admission::failure_reason(error),
-                |error| notion_failure_text(error).to_owned(),
-            )
+            if error
+                .downcast_ref::<ai_billing::AiAdmissionError>()
+                .is_some()
+            {
+                RunErrorKind::UsageRefused
+            } else if let Some(error) = error.downcast_ref::<TrackerError>() {
+                tracker_failure_kind(error)
+            } else {
+                RunErrorKind::Internal
+            }
         }
-        other => other.to_string(),
     }
 }
 
-fn notion_failure_text(error: &NotionError) -> &'static str {
+/// The kind of a HubSpot failure.
+fn hubspot_failure_kind(error: &import_hubspot::domain::HubspotError) -> RunErrorKind {
+    use import_hubspot::domain::HubspotError;
     match error {
+        HubspotError::NotConnected => RunErrorKind::NotConnected,
+        HubspotError::MissingScope(_) => RunErrorKind::Forbidden,
+        HubspotError::Upstream { status: 401, .. } => RunErrorKind::AccessLost,
+        HubspotError::Upstream { status: 403, .. } => RunErrorKind::Forbidden,
+        HubspotError::Upstream { status: 404, .. } => RunErrorKind::NotFound,
+        HubspotError::Upstream { status: 429, .. } => RunErrorKind::RateLimited,
+        HubspotError::Unavailable | HubspotError::Upstream { .. } | HubspotError::Transport(_) => {
+            RunErrorKind::Unreachable
+        }
+        HubspotError::Decode(_) => RunErrorKind::Internal,
+    }
+}
+
+/// The kind of a Google Drive failure.
+fn drive_failure_kind(error: &import_drive::domain::DriveError) -> RunErrorKind {
+    use import_drive::domain::DriveError;
+    match error {
+        DriveError::NotConnected => RunErrorKind::NotConnected,
+        // A grant that no longer reads Drive: reconnecting fixes it.
+        DriveError::MissingScope | DriveError::AccessLost => RunErrorKind::AccessLost,
+        DriveError::AccessDenied | DriveError::Restricted => RunErrorKind::Forbidden,
+        DriveError::Trashed => RunErrorKind::NotFound,
+        DriveError::InvalidValue { .. } | DriveError::ListingIncomplete => {
+            RunErrorKind::Unreachable
+        }
+        DriveError::ProjectQuota => RunErrorKind::ProjectQuota,
+        DriveError::Upstream { status: 401 } => RunErrorKind::AccessLost,
+        DriveError::Upstream { status: 403 } => RunErrorKind::Forbidden,
+        DriveError::NotFound | DriveError::Upstream { status: 404 } => RunErrorKind::NotFound,
+        DriveError::RateLimited | DriveError::Upstream { status: 429 } => RunErrorKind::RateLimited,
+        DriveError::Unavailable | DriveError::Upstream { .. } | DriveError::Transport(_) => {
+            RunErrorKind::Unreachable
+        }
+        DriveError::ExportTooLarge
+        | DriveError::TooLarge { .. }
+        | DriveError::SizeUnknown
+        | DriveError::Decode(_) => RunErrorKind::Internal,
+    }
+}
+
+/// The kind of an Attio failure.
+fn attio_failure_kind(error: &import_attio::domain::AttioError) -> RunErrorKind {
+    use import_attio::domain::AttioError;
+    match error {
+        AttioError::NotConnected => RunErrorKind::NotConnected,
+        AttioError::NeedsReauth => RunErrorKind::AccessLost,
+        AttioError::MissingScope(_) | AttioError::Forbidden { .. } => RunErrorKind::Forbidden,
+        AttioError::DealStagesNotFound | AttioError::Upstream { status: 404, .. } => {
+            RunErrorKind::NotFound
+        }
+        AttioError::RateLimited => RunErrorKind::RateLimited,
+        AttioError::UnverifiableConnection => RunErrorKind::ConnectionUnavailable,
+        // Another account now: a new plan reads it again.
+        AttioError::ConnectionChanged => RunErrorKind::Interrupted,
+        AttioError::Outage { .. } | AttioError::Upstream { .. } | AttioError::Transport => {
+            RunErrorKind::Unreachable
+        }
+        AttioError::Decode(_) | AttioError::TooManyAtOneMoment { .. } => RunErrorKind::Internal,
+    }
+}
+
+/// The kind of an issue tracker failure.
+fn tracker_failure_kind(error: &import_tracker::domain::model::TrackerError) -> RunErrorKind {
+    use import_tracker::domain::model::{ForbiddenReason, TrackerError};
+    match error {
+        TrackerError::NotConnected => RunErrorKind::NotConnected,
+        TrackerError::Forbidden {
+            reason: ForbiddenReason::AccessRevoked,
+            ..
+        } => RunErrorKind::AccessLost,
+        // The user must sign in again and authorize the Workspace.
+        TrackerError::Forbidden {
+            reason: ForbiddenReason::WorkspaceNotAuthorized,
+            ..
+        } => RunErrorKind::Forbidden,
+        TrackerError::Forbidden { status: 401, .. } => RunErrorKind::AccessLost,
+        TrackerError::Forbidden { .. } => RunErrorKind::Forbidden,
+        TrackerError::Upstream { status: 401, .. } => RunErrorKind::AccessLost,
+        TrackerError::Upstream { status: 404, .. } => RunErrorKind::NotFound,
+        // A premium-only object (402) or a legal restriction (451): the
+        // connection cannot read that part of the workspace.
+        TrackerError::Upstream {
+            status: 402 | 451, ..
+        } => RunErrorKind::Forbidden,
+        TrackerError::Upstream { status: 429, .. } => RunErrorKind::RateLimited,
+        TrackerError::Upstream { .. }
+        | TrackerError::InvalidValue { .. }
+        | TrackerError::Transport(_) => RunErrorKind::Unreachable,
+        TrackerError::Decode(_) => RunErrorKind::Internal,
+    }
+}
+
+/// A write failure whose text Macro wrote: a canned reason and the title of
+/// the reviewed object it stopped at, never a provider's text. The run's
+/// report keeps it; anything else reads from the failure's kind.
+#[derive(Debug, thiserror::Error)]
+#[error("{0}")]
+pub(super) struct NamedRunFailure(pub(super) String);
+
+/// A failure as the user and the agent read it on the run or the row,
+/// written from its kind. The raw error (which can carry a provider's
+/// response) stays on the warning the caller logs.
+pub(super) fn failure_text(error: &ImportError, source: ImportSource) -> String {
+    if let ImportError::Other(error) = error
+        && let Some(named) = error.downcast_ref::<NamedRunFailure>()
+    {
+        return named.0.clone();
+    }
+    // Notion's own failures keep their finer, Macro-written copy; a lost or
+    // unusable connection reads from its kind, which says how to fix it.
+    let notion = match error {
+        ImportError::Notion(error) => Some(error),
+        ImportError::Other(error) => error.chain().find_map(|cause| {
+            cause.downcast_ref::<NotionError>().or_else(|| {
+                match cause.downcast_ref::<ImportError>() {
+                    Some(ImportError::Notion(error)) => Some(error),
+                    _ => None,
+                }
+            })
+        }),
+        _ => None,
+    };
+    if let Some(text) = notion.and_then(notion_failure_text) {
+        return text.to_owned();
+    }
+    let sentence = explain_failure(Some(failure_kind(error)), source);
+    let mut letters = sentence.chars();
+    match letters.next() {
+        Some(first) => first.to_uppercase().chain(letters).collect::<String>() + ".",
+        None => sentence,
+    }
+}
+
+/// Copy for a Notion failure, written by Macro and never the provider's
+/// text; `None` where the failure's kind says it better.
+fn notion_failure_text(error: &NotionError) -> Option<&'static str> {
+    Some(match error {
+        NotionError::AccessLost | NotionError::ConnectionUnavailable => return None,
         NotionError::NotFound => "Notion couldn’t find this item or hasn’t shared it.",
         NotionError::Forbidden => "Notion hasn’t granted access to this item.",
         NotionError::Upstream { status: 401, .. } => "Reconnect Notion and try again.",
@@ -925,8 +1219,8 @@ fn notion_failure_text(error: &NotionError) -> &'static str {
         } => "Notion couldn’t return this item’s content.",
         NotionError::Decode(_) => "Notion returned data Macro couldn’t read.",
         NotionError::IncompleteViewList => "Notion only returned part of the database’s tab list.",
-        NotionError::Transport(_) | NotionError::Upstream { .. } => {
+        NotionError::Transport { .. } | NotionError::Upstream { .. } => {
             "Notion couldn’t complete the request."
         }
-    }
+    })
 }

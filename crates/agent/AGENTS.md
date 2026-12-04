@@ -19,6 +19,8 @@ and usage metering.
   hook into `ai_usage`).
 - `AgentLoop::with_streamed_tool_calls` opts hosts into early tool-call
   announcements and argument deltas; the accumulator persists only final calls.
+  When an invalid-call retry throws a reply away, its announced calls never
+  finish and the stream sends `ToolCallDropped` for each.
 - `src/system_prompt.rs`: `SystemPrompt`, built from named `PromptSection`s
   in a shared and a per-session part; every model call records each
   section's bytes and hash (and those of text the turn sends elsewhere, such as
@@ -73,6 +75,9 @@ and usage metering.
   response types there, not in `ai_tools`.
 - `rig-core`/`rig-agent` are pinned exact versions (not workspace deps);
   bump both together and check `test-utils` feature compatibility.
+- OpenAI Responses requests carry the system prompt as the first `system`
+  item of `input`, never the top-level `instructions` field: gpt-6.2-sol bills
+  `instructions` uncached on every call (`OpenAiResponsesModel::completion`).
 - `AgentLoop::with_provider_api_key` rekeys only the loop's own model calls
   (native Anthropic/OpenAI); call it after `with_model`. Tools and
   `complete*` still use the deployment's keys.
@@ -81,6 +86,22 @@ and usage metering.
   cache reads, so `MeteredHttpClient` strips their usage
   (`src/model/metering_http/interim_usage.rs`). Read billed Gemini usage
   from `ai_usage` if spans and billing disagree.
+- Gemini 4 Neon and Carbon require their dedicated Gemini Developer API
+  client. Only those IDs may use its sensitive header credential. The shared
+  Gemini client serves every other `google/gemini-*` model.
+- Every Gemini turn replays thought signatures through one path
+  (`src/model/gemini_replay.rs`, `AgentLoop::with_gemini_replay`): the
+  transport strips signatures before Rig parses a response, records them with
+  the original part boundaries, and restores them on later requests by
+  matching each model message's visible content. A response Rig rolls back
+  to a call it can't run (an unknown or unloaded tool) is sent cut after that
+  call, so the turn's own requests also match each response cut after each of
+  its calls; the cuts are never saved, and such a turn saves no state (the
+  transcript drops the rolled-back calls), so later turns send it unsigned.
+  Replay fails open: a message
+  without matching state goes unsigned. Only a tool call whose response lost
+  its signatures is held back, since Gemini rejects the request that returns
+  its result.
 - `MeteredHttpClient` logs every provider response that means Macro's
   account is suspended or out of credit (`genai_telemetry::provider_account`),
   which pages on-call. A client rekeyed for an agent's own key is built

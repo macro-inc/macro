@@ -3,7 +3,7 @@
 
 use chrono::{DateTime, Utc};
 use macro_uuid::Uuid;
-use model_entity::EntityType;
+use model_entity::{EntityAppearance, EntityType};
 use serde::{Deserialize, Serialize};
 use utoipa::ToSchema;
 
@@ -37,6 +37,10 @@ pub struct Suggestion {
     pub state_reason: Option<String>,
     /// The topic it belongs to, if any; never on a routine suggestion.
     pub topic: Option<TopicName>,
+    /// Its icon and colour: what its generation session picked, or in the
+    /// feed a routine suggestion's drafted routine's. Absent, the app shows
+    /// its kind's.
+    pub appearance: Option<EntityAppearance>,
     /// The items it is about.
     pub about: Vec<Target>,
     /// What acting on it produced.
@@ -288,6 +292,10 @@ pub struct RoutineText {
     pub sentence: Vec<RoutineSentencePart>,
     /// When it runs, e.g. "Fridays at 9:00 AM" or "New email received".
     pub when: String,
+    /// The drafted routine's icon and colour, which the feed shows as its
+    /// suggestion's [`Suggestion::appearance`].
+    #[serde(skip)]
+    pub appearance: Option<EntityAppearance>,
 }
 
 /// A part of a routine's sentence.
@@ -619,6 +627,11 @@ pub struct NewSuggestion {
     #[serde(default)]
     #[schema(value_type = Option<String>)]
     pub topic: TopicChange,
+    /// Its icon and colour: a Macro icon (`{ kind: 'macro', name }`) and a
+    /// palette colour. Left out, a suggestion that exists keeps the one it
+    /// has.
+    #[serde(default)]
+    pub appearance: Option<EntityAppearance>,
     /// The items it is about.
     #[serde(default)]
     pub about: Vec<Target>,
@@ -660,6 +673,9 @@ pub struct RewriteSuggestion {
     #[serde(default)]
     #[schema(value_type = Option<String>)]
     pub topic: TopicChange,
+    /// A new icon and colour.
+    #[serde(default)]
+    pub appearance: Option<EntityAppearance>,
     /// New items it is about.
     #[serde(default)]
     pub about: Option<Vec<Target>>,
@@ -755,6 +771,9 @@ pub struct SuggestionContent {
     pub categories: Vec<Category>,
     /// The key of its [`Suggestion::topic`].
     pub topic: Option<String>,
+    /// See [`Suggestion::appearance`].
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub appearance: Option<EntityAppearance>,
     /// See [`Suggestion::about`].
     pub about: Vec<Target>,
     /// A prompt suggestion's prompt.
@@ -777,6 +796,7 @@ impl SuggestionContent {
             importance: suggestion.importance,
             categories: suggestion.categories.clone(),
             topic: suggestion.topic.as_ref().map(|topic| topic.key.clone()),
+            appearance: suggestion.appearance.clone(),
             about: suggestion.about.clone(),
             prompt: match &suggestion.kind {
                 SuggestionKind::Prompt { prompt, .. } => Some(prompt.clone()),

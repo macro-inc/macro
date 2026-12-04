@@ -1,6 +1,7 @@
 import { t } from '@app/lib/i18n';
 import { makePersistedState } from '@app/lib/persistence';
 import { fireAndForget } from '@core/util/fireAndForget';
+import { createAutomaticReloadHold } from '@core/util/reloadForNewerBuild';
 import { catchToResult } from '@core/util/result';
 import { type Span, Telemetry } from '@macro-inc/observability';
 import { useQuery, useQueryClient } from '@tanstack/solid-query';
@@ -11,7 +12,7 @@ import {
   type PasswordFailure,
   usePasswords,
 } from '../context/passwords-context';
-import { KIND_LAYOUTS, PASSWORD_KINDS } from '../core/kinds';
+import { emptyValues, KIND_LAYOUTS, PASSWORD_KINDS } from '../core/kinds';
 import {
   filterItems,
   folderSubtree,
@@ -162,6 +163,7 @@ export function createVault(options: { entry?: PasswordListViewEntry } = {}) {
       : state.drafts[editKey(current.id)];
   };
   const dirty = () => Object.keys(state.drafts).length > 0;
+  createAutomaticReloadHold(dirty);
 
   /** Hide revealed values; drafts and the selection are untouched. */
   const conceal = () => {
@@ -231,17 +233,6 @@ export function createVault(options: { entry?: PasswordListViewEntry } = {}) {
     resetDetail();
     setSelection({ kind: 'draft', key });
   }
-  function emptyValues(kind: PasswordKind): PasswordValues {
-    return {
-      username: '',
-      password: '',
-      notes: '',
-      fields: KIND_LAYOUTS[kind].template.map((entry) => ({
-        label: t(`passwords.field_${entry.field}`),
-        value: '',
-      })),
-    };
-  }
   /** Start a new item of the chosen kind; any other open draft is kept. */
   function createItem(kind: PasswordKind, folderId: string | null) {
     const key = `new:${crypto.randomUUID()}`;
@@ -256,7 +247,7 @@ export function createVault(options: { entry?: PasswordListViewEntry } = {}) {
             folderId,
             favorite: false,
             private: false,
-            values: emptyValues(kind),
+            values: emptyValues(kind, (field) => t(`passwords.field_${field}`)),
           },
           totpKey: '',
           busy: false,
@@ -692,6 +683,20 @@ export function createVault(options: { entry?: PasswordListViewEntry } = {}) {
     await items.refetch();
     return true;
   }
+  /** Unpin where agents may send the selected item's value. */
+  async function clearCredentialUse() {
+    const item = selected();
+    if (!item?.canEdit || !item.credentialUse) return;
+    const response = await source.clearCredentialUse(item.id);
+    if (stale()) return;
+    if (response.isErr()) {
+      setFailure(response.error);
+      return false;
+    }
+    setFailure(undefined);
+    await items.refetch();
+    return true;
+  }
   async function loadCode() {
     const item = selected();
     if (!item || codePending) return;
@@ -788,6 +793,7 @@ export function createVault(options: { entry?: PasswordListViewEntry } = {}) {
     codeFailed,
     loadCode,
     setTotp,
+    clearCredentialUse,
     visibleItems: () =>
       filterItems(
         loadedItems(),

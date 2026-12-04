@@ -16,7 +16,10 @@ import {
   type CoordinatorAction,
   CoordinatorCore,
   type CoordinatorSnapshot,
+  type CoordinatorState,
   type OwnerLockUnavailableReason,
+  SETTLEMENT_WAIT_LIMIT_MS,
+  SETTLEMENT_WAIT_MS,
   startupPhaseMayTouchStorage,
 } from './coordinator-core';
 import {
@@ -26,6 +29,7 @@ import {
 import {
   type ActivationFailureCode,
   CACHE_COORDINATOR_PROTOCOL_VERSION,
+  type CoordinatorIdentity,
   type CoordinatorToEngineEnvelope,
   type CoordinatorToTabEnvelope,
   coordinatorLivenessLockName,
@@ -33,6 +37,7 @@ import {
   type EngineFatalCode,
   type EngineOpenOutcome,
   type EngineToCoordinatorEnvelope,
+  generationFromCoordinatorLockName,
   type TabToCoordinatorEnvelope,
   tabIdFromLivenessLockName,
   tabLivenessLockName,
@@ -53,6 +58,8 @@ import {
 import {
   ENGINE_ASSET_LOAD_TIMEOUT_MS,
   ENGINE_DATABASE_OPEN_TIMEOUT_MS,
+  HIDDEN_SETTLEMENT_STARTUP_TIMEOUT_MS,
+  LOCK_QUERY_TIMEOUT_MS,
   OWNER_LOCK_WAIT_TIMEOUT_MS,
   TAKEOVER_REPLY_TIMEOUT_MS,
 } from './startup';
@@ -81,9 +88,16 @@ export interface CoordinatorRouterOptions {
   heartbeatIntervalMs?: number;
   heartbeatTimeoutMs?: number;
   hideGraceMs?: number;
+  /** How long a hidden owner keeps serving while no other tab is visible;
+   * `hideGraceMs` where the browser may freeze a page without telling it. */
+  hiddenIdleMs?: number;
   handoffReadTimeoutMs?: number;
   verifyTabLockHeld?: (lockName: string) => Promise<boolean>;
-  holdCoordinatorLock?: (lockName: string) => Promise<void>;
+  holdCoordinatorLock?: (lockName: string, onLost: () => void) => Promise<void>;
+  /** Takes a lock from whoever holds it, and gives it up at once. */
+  stealLock?: (lockName: string) => Promise<void>;
+  /** Ends this worker, whose locks the browser then frees. */
+  endCoordinator?: () => void;
   verifyOwnerLockHeld?: VerifyOwnerLockHeld;
   /** Names of every Web Lock currently held in this storage partition. */
   queryHeldLockNames?: () => Promise<string[]>;
@@ -138,8 +152,30 @@ type DrainWatch = {
 type OwnerHide = {
   ownerEpoch: number;
   since: number;
+  /** When the scheduled drain runs; it only ever moves earlier. */
+  drainAt: number | undefined;
   timer: ReturnType<typeof setTimeout> | undefined;
 };
+
+/**
+ * Whether this browser's pages are frozen only after saying so (Chromium's
+ * `freeze` event), or not at all while hidden (desktop Gecko). WebKit may
+ * suspend a hidden page without a word, and a suspended owner keeps the
+ * database from every other tab, so there a hidden owner drains as soon as
+ * before; so it does in Gecko on Android, which can suspend background tabs.
+ */
+export function keepsHiddenOwners(
+  agent: { userAgent?: string; userAgentData?: unknown } | undefined = (
+    globalThis as {
+      navigator?: { userAgent?: string; userAgentData?: unknown };
+    }
+  ).navigator
+): boolean {
+  if (!agent) return false;
+  if (agent.userAgentData !== undefined) return true;
+  const userAgent = agent.userAgent ?? '';
+  return /\bFirefox\/\d/.test(userAgent) && !/\bAndroid\b/.test(userAgent);
+}
 
 /** How long a write waits for an owner while some page is visible. */
 export const QUEUED_WRITE_TIMEOUT_MS = 30_000;
@@ -147,9 +183,19 @@ const DEFAULT_HEARTBEAT_INTERVAL_MS = 2_000;
 /** How often to look for a silent owner's page when looking fails. */
 const MAX_PAGE_PROBES = 3;
 const DEFAULT_HEARTBEAT_TIMEOUT_MS = 5_000;
-/** How long an owner whose page is hidden keeps serving. Looking at another tab
- * for less is no reason to move the engine. */
+/** How long an owner whose page is hidden keeps serving while another tab is
+ * visible to take over. Looking at another tab for less is no reason to move
+ * the engine. */
 const DEFAULT_HIDE_GRACE_MS = 1_000;
+/**
+ * How long an owner whose page is hidden keeps serving while no other tab is
+ * visible. Replacing it costs a cold engine and a cache generation change, so a
+ * tab switched away from and back keeps its engine. It stays below the five
+ * minutes after which Chromium may freeze a background page, so the owner
+ * parks before then; a page Chromium freezes sooner says so with a `freeze`
+ * event, and leaves as for the back-forward cache.
+ */
+export const HIDDEN_OWNER_IDLE_MS = 3 * 60_000;
 /** How often a drain's engine is looked for, a heartbeat timeout apart, before
  * the drain is cut short. */
 const MAX_DRAIN_CHECKS = 3;
@@ -225,23 +271,42 @@ async function verifyClientHoldsLock(
   );
 }
 
+/** The locks somebody holds for their life. A shared one is a page's that was
+ * only told the holder is gone, and keeps it while it is frozen. */
 export async function queryHeldLockNames(): Promise<string[]> {
   const snapshot = await navigator.locks.query();
   return (snapshot.held ?? []).flatMap((lock) =>
-    lock.name === undefined ? [] : [lock.name]
+    lock.name === undefined || lock.mode === 'shared' ? [] : [lock.name]
   );
 }
 
-/** Takes a lock that ends only with this worker. Resolves once it is held. */
-export function holdLockForLife(lockName: string): Promise<void> {
+/** Takes a lock that ends with this worker, or when another context steals it.
+ * Resolves once it is held. */
+export function holdLockForLife(
+  lockName: string,
+  onLost: () => void
+): Promise<void> {
   return new Promise((resolve, reject) => {
+    let held = false;
     navigator.locks
       .request(lockName, { mode: 'exclusive' }, () => {
+        held = true;
         resolve();
         return new Promise<never>(() => undefined);
       })
-      .catch(reject);
+      .catch((error: unknown) => {
+        if (held) onLost();
+        else reject(error);
+      });
   });
+}
+
+async function stealLock(lockName: string): Promise<void> {
+  await navigator.locks.request(
+    lockName,
+    { mode: 'exclusive', steal: true },
+    () => undefined
+  );
 }
 
 /** Waits for the page's liveness lock to be released or abandoned. */
@@ -289,6 +354,8 @@ export class CoordinatorRouter {
   >();
   private engineRoute: EngineRoute | undefined;
   private activationTimer: ReturnType<typeof setTimeout> | undefined;
+  /** The running startup watchdog has the hidden budget, not the phase's. */
+  private activationBudgetHidden = false;
   private heartbeatIntervalTimer: ReturnType<typeof setTimeout> | undefined;
   private heartbeatTimeoutTimer: ReturnType<typeof setTimeout> | undefined;
   private drain: DrainWatch | undefined;
@@ -314,8 +381,16 @@ export class CoordinatorRouter {
   private readonly heartbeatIntervalMs: number;
   private readonly heartbeatTimeoutMs: number;
   private readonly hideGraceMs: number;
+  private readonly hiddenIdleMs: number;
   private readonly verifyTabLockHeld: (lockName: string) => Promise<boolean>;
-  private readonly holdCoordinatorLock: (lockName: string) => Promise<void>;
+  private readonly holdCoordinatorLock: (
+    lockName: string,
+    onLost: () => void
+  ) => Promise<void>;
+  private readonly stealLock: (lockName: string) => Promise<void>;
+  private readonly endCoordinator: () => void;
+  /** Why this coordinator serves nobody any more. */
+  private endedReason: string | undefined;
   /** The lock's name, once held. */
   private coordinatorLock: Promise<string | undefined> | undefined;
   private readonly verifyOwnerLockHeld: VerifyOwnerLockHeld;
@@ -349,6 +424,10 @@ export class CoordinatorRouter {
   private answeringOwnerEpoch: number | undefined;
   /** When the engine that now runs, or ran last, had opened the database. */
   private openedAt: number | undefined;
+  /** When a newer build began waiting for claimed heads. */
+  private settlementWaitStartedAt: number | undefined;
+  private settlementWaitTimer: ReturnType<typeof setTimeout> | undefined;
+  private claimsCloseTimer: ReturnType<typeof setTimeout> | undefined;
   private recoveryRetryTimer: ReturnType<typeof setTimeout> | undefined;
   private readonly now = (): number =>
     globalThis.performance?.now() ?? Date.now();
@@ -369,9 +448,16 @@ export class CoordinatorRouter {
     this.heartbeatTimeoutMs =
       options.heartbeatTimeoutMs ?? DEFAULT_HEARTBEAT_TIMEOUT_MS;
     this.hideGraceMs = options.hideGraceMs ?? DEFAULT_HIDE_GRACE_MS;
+    this.hiddenIdleMs = Math.max(
+      this.hideGraceMs,
+      options.hiddenIdleMs ??
+        (keepsHiddenOwners() ? HIDDEN_OWNER_IDLE_MS : this.hideGraceMs)
+    );
     this.verifyTabLockHeld =
       options.verifyTabLockHeld ?? verifyExclusiveLockHeld;
     this.holdCoordinatorLock = options.holdCoordinatorLock ?? holdLockForLife;
+    this.stealLock = options.stealLock ?? stealLock;
+    this.endCoordinator = options.endCoordinator ?? (() => undefined);
     this.verifyOwnerLockHeld =
       options.verifyOwnerLockHeld ?? verifyClientHoldsLock;
     this.queryHeldLockNames = options.queryHeldLockNames ?? queryHeldLockNames;
@@ -456,6 +542,10 @@ export class CoordinatorRouter {
       return;
     }
     const message = parsed.value;
+    if (this.endedReason !== undefined) {
+      this.closeConnection(port, this.endedReason);
+      return;
+    }
     if (transferredPorts.length !== 0) {
       for (const transferredPort of transferredPorts) transferredPort.close();
       this.postProtocolError(
@@ -489,7 +579,10 @@ export class CoordinatorRouter {
 
     match(message)
       .with({ kind: 'tab-visibility' }, ({ visible }) => {
-        this.applyActions(core.setTabVisibility(tabId, visible));
+        const before = core.state;
+        const actions = core.setTabVisibility(tabId, visible);
+        this.recordStartupTakenOver(before, actions);
+        this.applyActions(actions);
       })
       .with({ kind: 'ping' }, () => {
         this.postToTab(
@@ -560,7 +653,11 @@ export class CoordinatorRouter {
       tabId: message.tabId,
     };
     this.pendingRegistrations.set(port, registration);
-    this.coordinatorLock ??= this.takeCoordinatorLock();
+    this.coordinatorLock ??= this.takeCoordinatorLock({
+      scope: message.scope,
+      buildTime: message.buildTime,
+      generation: message.generation ?? 0,
+    });
     let lockHeld = false;
     let coordinatorLockName: string | undefined;
     try {
@@ -647,7 +744,9 @@ export class CoordinatorRouter {
         ...(coordinatorLockName === undefined ? {} : { coordinatorLockName }),
       })
     );
+    const before = this.coreValue.state;
     const actions = this.coreValue.registerTab(message.tabId, message.visible);
+    this.recordStartupTakenOver(before, actions);
     const previousReadState = this.handoff.readState;
     this.applyActions(actions);
     const readState = this.handoff.readState;
@@ -667,15 +766,115 @@ export class CoordinatorRouter {
     }
   }
 
+  /** A shown tab took over a hidden startup: that owner left before it was
+   * ready, and a wipe it was to make passes to the next one. */
+  private recordStartupTakenOver(
+    before: CoordinatorState,
+    actions: readonly CoordinatorAction[]
+  ): void {
+    if (
+      before.kind === 'activating' &&
+      actions.some(
+        (action) =>
+          action.kind === 'release-owner' &&
+          action.ownerEpoch === before.ownerEpoch
+      )
+    )
+      this.recordOwnerLeft(before.ownerEpoch, {
+        outcome: 'graceful',
+        ownerEvent: 'replacement',
+      });
+  }
+
   /** Without it pages work, but don't notice this coordinator's end. */
-  private async takeCoordinatorLock(): Promise<string | undefined> {
-    const lockName = coordinatorLivenessLockName(crypto.randomUUID());
+  private async takeCoordinatorLock(
+    identity: CoordinatorIdentity
+  ): Promise<string | undefined> {
+    const lockName = coordinatorLivenessLockName(identity, crypto.randomUUID());
     try {
-      await this.holdCoordinatorLock(lockName);
-      return lockName;
+      await this.holdCoordinatorLock(lockName, () =>
+        this.end('another coordinator took over')
+      );
     } catch (error) {
       reportCoordinatorTaskFailure(error);
+      return;
     }
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    try {
+      await Promise.race([
+        this.endOlderGenerations(identity),
+        new Promise<never>((_resolve, reject) => {
+          timer = setTimeout(
+            () => reject(new Error('the browser does not list its locks')),
+            LOCK_QUERY_TIMEOUT_MS
+          );
+        }),
+      ]);
+    } catch (error) {
+      reportCoordinatorTaskFailure(error);
+    } finally {
+      clearTimeout(timer);
+    }
+    return lockName;
+  }
+
+  /**
+   * Leaves one coordinator of this build: the newest generation. Run while
+   * holding the own lock, so of two that start at once at least one sees the
+   * other. Taking the lock of an older one ends it, and tells its pages even
+   * where it no longer runs.
+   */
+  private async endOlderGenerations(
+    identity: CoordinatorIdentity
+  ): Promise<void> {
+    const others = (await this.queryHeldLockNames()).flatMap((lockName) => {
+      const generation = generationFromCoordinatorLockName(identity, lockName);
+      return generation === undefined ? [] : [{ lockName, generation }];
+    });
+    if (others.some(({ generation }) => generation > identity.generation)) {
+      this.end('a newer coordinator runs');
+      return;
+    }
+    await Promise.all(
+      others
+        .filter(({ generation }) => generation < identity.generation)
+        .map(({ lockName }) => this.stealLock(lockName))
+    );
+  }
+
+  /** Another coordinator of this build serves its pages, so this one ends. Its
+   * pages connect to that one, as after a restart. */
+  private end(reason: string): void {
+    if (this.endedReason !== undefined) return;
+    this.endedReason = reason;
+    this.telemetry.record({
+      name: 'graphql_cache.owner',
+      operationCategory: 'lifecycle',
+      outcome: 'abrupt',
+      ownerEvent: 'coordinator-replaced',
+    });
+    // Its page ends the engine, unless that page is stuck.
+    const route = this.engineRoute;
+    if (route)
+      this.sendToEngine(
+        route,
+        envelope<CoordinatorToEngineEnvelope>({
+          kind: 'drain-engine',
+          ownerEpoch: route.ownerEpoch,
+        })
+      );
+    for (const { port } of this.tabs.values())
+      this.closeConnection(port, reason);
+    for (const port of this.pendingRegistrations.keys())
+      this.closeConnection(port, reason);
+    this.pendingRegistrations.clear();
+    this.endCoordinator();
+  }
+
+  private closeConnection(port: CoordinatorMessagePort, reason: string): void {
+    port.postMessage(
+      envelope<CoordinatorToTabEnvelope>({ kind: 'connection-closed', reason })
+    );
   }
 
   private attachEnginePort(
@@ -816,7 +1015,7 @@ export class CoordinatorRouter {
           expectedOwnerLockName: databaseOwnerLockName(core.scope),
           hiddenBriefly:
             this.ownerHide?.ownerEpoch === message.ownerEpoch &&
-            this.hideGraceLeft(this.ownerHide) > 0,
+            this.hiddenServingLeft(core, this.ownerHide) > 0,
         });
         const violated = actions.some(
           (action) => action.kind === 'protocol-violation'
@@ -1137,6 +1336,74 @@ export class CoordinatorRouter {
         case 'schedule-reset-activation':
           this.scheduleResetActivation();
           break;
+        case 'await-settlements': {
+          // A head claimed during the wait extends it, up to the limit.
+          const now = this.now();
+          if (this.settlementWaitStartedAt === undefined) {
+            this.settlementWaitStartedAt = now;
+            this.telemetry.record({
+              name: 'graphql_cache.owner',
+              operationCategory: 'lifecycle',
+              outcome: 'success',
+              ownerEvent: 'settlement-wait-started',
+              count: action.claims,
+            });
+            // A claim made after this still gets its full wait.
+            const core = this.coreValue;
+            this.claimsCloseTimer = this.setTimeoutFn(() => {
+              this.claimsCloseTimer = undefined;
+              if (this.coreValue === core && core) core.closeClaims();
+            }, SETTLEMENT_WAIT_LIMIT_MS - SETTLEMENT_WAIT_MS);
+          }
+          const ms = Math.min(
+            action.ms,
+            this.settlementWaitStartedAt + SETTLEMENT_WAIT_LIMIT_MS - now
+          );
+          if (this.settlementWaitTimer !== undefined)
+            this.clearTimeoutFn(this.settlementWaitTimer);
+          const core = this.coreValue;
+          this.settlementWaitTimer = this.setTimeoutFn(() => {
+            this.settlementWaitTimer = undefined;
+            if (this.coreValue === core && core)
+              this.applyActions(core.settlementsOverdue());
+          }, ms);
+          break;
+        }
+        case 'claim-lease': {
+          // Past its lease another page may claim the head, so it is no
+          // longer this claim's to settle.
+          const core = this.coreValue;
+          const { transactionId, leaseGeneration } = action;
+          this.setTimeoutFn(() => {
+            if (this.coreValue === core && core)
+              this.applyActions(
+                core.claimLeaseEnded(transactionId, leaseGeneration)
+              );
+          }, action.ms);
+          break;
+        }
+        case 'settlement-wait-ended': {
+          const startedAt = this.settlementWaitStartedAt;
+          this.settlementWaitStartedAt = undefined;
+          if (this.settlementWaitTimer !== undefined)
+            this.clearTimeoutFn(this.settlementWaitTimer);
+          this.settlementWaitTimer = undefined;
+          if (this.claimsCloseTimer !== undefined)
+            this.clearTimeoutFn(this.claimsCloseTimer);
+          this.claimsCloseTimer = undefined;
+          // Abrupt: a head still out may reach a retired host, and be sent
+          // again by a page of the newer build.
+          this.telemetry.record({
+            name: 'graphql_cache.owner',
+            operationCategory: 'lifecycle',
+            outcome: action.unsettled > 0 ? 'abrupt' : 'graceful',
+            ownerEvent: 'settlement-wait-ended',
+            count: action.unsettled,
+            durationMs:
+              startedAt === undefined ? undefined : this.now() - startedAt,
+          });
+          break;
+        }
         case 'broadcast-cache-unavailable':
           this.broadcast(
             envelope<CoordinatorToTabEnvelope>({
@@ -1244,8 +1511,13 @@ export class CoordinatorRouter {
         this.handoff.park(core.snapshot().ownerEpoch)
       )
       .with({ kind: 'activating' }, ({ tabId, ownerEpoch }) => {
-        if (!core.hasVisibleTab) this.clearActivationTimer();
-        else if (this.activationTimer === undefined)
+        if (!core.hasVisibleTab && !core.startsForSettlement)
+          this.clearActivationTimer();
+        else if (
+          this.activationTimer === undefined ||
+          // A shown tab now waits for it: the phase gets its whole budget.
+          (this.activationBudgetHidden && core.hasVisibleTab)
+        )
           this.armStartupWatchdog(tabId, ownerEpoch);
         // Arming can end this owner, whose successor then synced for itself.
         if (core.snapshot().ownerEpoch !== ownerEpoch) return;
@@ -1258,7 +1530,7 @@ export class CoordinatorRouter {
           this.handoff.start(ownerEpoch, core.hasVisibleTab);
       })
       .with({ kind: 'active' }, ({ ownerEpoch }) => {
-        this.drainOnceHiddenLongEnough(ownerEpoch);
+        this.drainOnceHiddenLongEnough(core, ownerEpoch);
         this.handoff.ready(ownerEpoch);
       })
       .with({ kind: 'waiting-for-tab' }, { kind: 'resetting-after-loss' }, () =>
@@ -1302,9 +1574,16 @@ export class CoordinatorRouter {
     // It can also drop another tab, which arms this owner's on the way.
     this.clearActivationTimer();
     // A hidden startup may be suspended by the browser while we wait to park
-    // it. Resume the phase budget when there is a visible consumer again.
-    if (!this.coreValue?.hasVisibleTab) return;
-    const { phase, timeoutMs } = progress;
+    // it. Resume the phase budget when there is a visible consumer again,
+    // unless the engine is wanted for a head out: then a newer build would
+    // open the free database under it, so another tab tries soon.
+    const hidden = !this.coreValue?.hasVisibleTab;
+    if (hidden && !this.coreValue?.startsForSettlement) return;
+    const { phase } = progress;
+    const shortened = hidden && phase === 'loading-assets';
+    const timeoutMs = shortened
+      ? Math.min(progress.timeoutMs, HIDDEN_SETTLEMENT_STARTUP_TIMEOUT_MS)
+      : progress.timeoutMs;
     const reason = match(phase)
       .with('loading-assets', () => 'engine asset loading watchdog timed out')
       .with('awaiting-owner-lock', () => 'engine owner lock watchdog timed out')
@@ -1322,6 +1601,7 @@ export class CoordinatorRouter {
       ).catch(reportCoordinatorTaskFailure);
     }, timeoutMs);
     this.activationTimer = timer;
+    this.activationBudgetHidden = shortened;
   }
 
   /** Tab ids holding this scope's liveness locks without registering here,
@@ -1893,24 +2173,46 @@ export class CoordinatorRouter {
     if (core.ownerHidden && hide?.ownerEpoch === ownerEpoch) return;
     if (hide?.timer !== undefined) this.clearTimeoutFn(hide.timer);
     this.ownerHide = core.ownerHidden
-      ? { ownerEpoch, since: this.now(), timer: undefined }
+      ? { ownerEpoch, since: this.now(), drainAt: undefined, timer: undefined }
       : undefined;
   }
 
-  private hideGraceLeft(hide: OwnerHide): number {
-    return hide.since + this.hideGraceMs - this.now();
+  /** When a hidden owner stops serving: soon if another tab is visible to take
+   * over, else after the idle limit. A drain once due stays due. */
+  private hiddenDrainAt(core: CoordinatorCore, hide: OwnerHide): number {
+    const due =
+      hide.since + (core.hasVisibleTab ? this.hideGraceMs : this.hiddenIdleMs);
+    return Math.min(due, hide.drainAt ?? due);
   }
 
-  private drainOnceHiddenLongEnough(ownerEpoch: number): void {
+  private hiddenServingLeft(core: CoordinatorCore, hide: OwnerHide): number {
+    return this.hiddenDrainAt(core, hide) - this.now();
+  }
+
+  private drainOnceHiddenLongEnough(core: CoordinatorCore, ownerEpoch: number) {
     const hide = this.ownerHide;
-    if (!hide || hide.timer !== undefined) return;
+    if (!hide) return;
+    const drainAt = this.hiddenDrainAt(core, hide);
+    if (hide.timer !== undefined && hide.drainAt === drainAt) return;
+    if (hide.timer !== undefined) this.clearTimeoutFn(hide.timer);
+    hide.drainAt = drainAt;
     hide.timer = this.setTimeoutFn(
       () => {
         this.ownerHide = undefined;
-        const core = this.coreValue;
-        if (core) this.applyActions(core.drainHiddenOwner(ownerEpoch));
+        const current = this.coreValue;
+        if (!current) return;
+        this.telemetry.record({
+          name: 'graphql_cache.owner',
+          operationCategory: 'lifecycle',
+          outcome: 'graceful',
+          ownerEvent: current.hasVisibleTab
+            ? 'hidden-drain-for-visible-tab'
+            : 'hidden-drain-idle-limit',
+          durationMs: this.now() - hide.since,
+        });
+        this.applyActions(current.drainHiddenOwner(ownerEpoch));
       },
-      Math.max(0, this.hideGraceLeft(hide))
+      Math.max(0, drainAt - this.now())
     );
   }
 
@@ -2105,6 +2407,7 @@ export class CoordinatorRouter {
   }
 
   private clearActivationTimer(): void {
+    this.activationBudgetHidden = false;
     if (this.activationTimer !== undefined) {
       this.clearTimeoutFn(this.activationTimer);
       this.activationTimer = undefined;

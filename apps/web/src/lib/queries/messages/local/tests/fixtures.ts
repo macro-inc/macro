@@ -1,6 +1,5 @@
 import type {
   CacheHost,
-  CacheRevision,
   ChannelChange,
   ChannelCommitArgs,
   ChannelCommitOutcome,
@@ -8,6 +7,7 @@ import type {
   ChannelTimelineCacheResult,
   ChannelTimelineCommitCacheResult,
 } from '@graphql-cache/index';
+import type { CacheRevision } from '@graphql-cache/protocol';
 import type {
   ChannelMessageFieldsFragment,
   ChannelTimelineActivityFieldsFragment,

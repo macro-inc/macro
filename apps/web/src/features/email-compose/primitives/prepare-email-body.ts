@@ -218,7 +218,7 @@ const $appendPreviousEmail = (
         html: dom.documentElement.innerHTML,
         // Same branch the message view takes: personal or table-less emails
         // get theme-adapted colors, table-layout emails get a white panel. A
-        // table inside the signature doesn't count as a table layout.
+        // signature laid out as a table doesn't count as a table layout.
         adaptColors: Boolean(isPersonal) || !hasLayoutTable(dom),
       });
       quoteNode.append(htmlNode);

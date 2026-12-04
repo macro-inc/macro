@@ -380,6 +380,81 @@ describe('discarding a draft', () => {
     expectQuiet();
   });
 
+  it('finishes a discard that a reload interrupted before it reached the queue', async () => {
+    const composer = world.page.compose();
+    composer.type('Not needed');
+    await world.advance(2_000);
+    const draftId = composer.draftId()!;
+
+    world.queue.state.readStallMs = 2_000;
+    world.abandon(composer.discard());
+    await world.advance(500);
+    world.queue.state.readStallMs = 0;
+    await world.reload();
+    await world.advance(60_000);
+
+    await expectDiscarded(draftId);
+    expectQuiet();
+  });
+
+  it('finishes a discard that a reload interrupted while a save was on the wire', async () => {
+    world.server.state.latencyMs = 5_000;
+    const composer = world.page.compose();
+    composer.type('Still saving');
+    await world.advance(1_000);
+    const draftId = composer.draftId()!;
+    expect(requestsFor('SaveEmailDraft')).toHaveLength(1);
+
+    world.abandon(composer.discard());
+    await world.advance(500);
+    world.server.state.latencyMs = 20;
+    await world.reload();
+    await world.advance(QUEUE_LEASE_MS + 60_000);
+
+    await expectDiscarded(draftId);
+    expectQuiet();
+  });
+
+  it.each([1_000, 15_000])(
+    'finishes a discard made while the cache never answered, its tab closed %i ms later',
+    async (closedAfterMs) => {
+      const composer = world.page.compose();
+      composer.type('Not needed');
+      await world.advance(2_000);
+      const draftId = composer.draftId()!;
+
+      world.queue.state.stalled = true;
+      world.abandon(composer.discard());
+      await world.advance(closedAfterMs);
+      expect(requestsFor('DeleteEmailDraft')).toHaveLength(0);
+      world.queue.state.stalled = false;
+      await world.reload();
+      await world.advance(60_000);
+
+      await expectDiscarded(draftId);
+    }
+  );
+
+  it('keeps a discard the next tab could not queue for the start after it', async () => {
+    const composer = world.page.compose();
+    composer.type('Not needed');
+    await world.advance(2_000);
+    const draftId = composer.draftId()!;
+    world.queue.state.readStallMs = 2_000;
+    world.abandon(composer.discard());
+    await world.advance(500);
+    world.queue.state.readStallMs = 0;
+
+    world.queue.state.refusedEnqueues = 1;
+    await world.reload();
+    await world.advance(5_000);
+    expect(world.queue.state.refusedEnqueues).toBe(0);
+    await world.reload();
+    await world.advance(60_000);
+
+    await expectDiscarded(draftId);
+  });
+
   it('offers Retry discard when the server refuses, and the retry deletes it', async () => {
     const composer = world.page.compose();
     composer.type('Not needed');
@@ -518,6 +593,31 @@ describe('sending', () => {
         (request) => request.operation === 'SaveEmailDraft'
       )
     ).toHaveLength(2);
+    expect(world.server.drafts()).toHaveLength(0);
+    expect(await localOf(draftId)).toBeUndefined();
+    expect(world.queue.entries).toHaveLength(0);
+    expectQuiet();
+  });
+
+  it('leaves no new draft when a save waiting behind a held one runs after the send', async () => {
+    // A busy local cache holds the composer's save before the draft queue,
+    // and the next edit's save waits behind it in the composer. Send goes
+    // out meanwhile: the held save reaches the queue as the sent draft's,
+    // and the one behind it must not become a new draft.
+    const composer = world.page.compose();
+    composer.type('Agenda');
+    await world.advance(2_000);
+    const draftId = composer.draftId()!;
+    const release = composer.holdSaves();
+    composer.type('Agenda for');
+    await world.advance(600);
+    composer.type('Agenda for Thursday');
+    await world.advance(600);
+    await world.settle(composer.send());
+    release();
+    await world.advance(30_000);
+
+    expect(sent()).toEqual(['Agenda for Thursday']);
     expect(world.server.drafts()).toHaveLength(0);
     expect(await localOf(draftId)).toBeUndefined();
     expect(world.queue.entries).toHaveLength(0);

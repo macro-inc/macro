@@ -1,4 +1,4 @@
-import type { CacheRevision } from '@graphql-cache/index';
+import type { CacheRevision } from '@graphql-cache/protocol';
 import {
   type DocumentNode,
   type FragmentDefinitionNode,

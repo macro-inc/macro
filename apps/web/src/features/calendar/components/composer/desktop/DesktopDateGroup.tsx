@@ -6,6 +6,7 @@ import { Popover } from '@kobalte/core/popover';
 import { ToggleSwitch } from '@ui';
 import { Show } from 'solid-js';
 import { useCalendarComposer } from '../../../context/calendar-composer-context';
+import { closeMenuWithoutCreatingEvent } from '../../../utils/open-event-outside-press';
 import { useCalendarPreferences } from '../../../utils/preferences';
 import { ComposerTimeZone } from '../parts/ComposerTimeZone';
 import { ComposerRecurrence } from '../recurrence/ComposerRecurrence';
@@ -38,6 +39,7 @@ function DatePicker(props: { endpoint: 'start' | 'end' }) {
           <Popover.Content
             class="menu-surface z-action-menu rounded-xl p-2 outline-none"
             onOpenAutoFocus={(event) => event.preventDefault()}
+            onPointerDownOutside={closeMenuWithoutCreatingEvent}
           >
             <Popover.Title class="sr-only">
               {t('common.chooseDateRange')}
@@ -87,7 +89,7 @@ export function DesktopDateGroup(props: { pinned?: boolean }) {
       <div class="flex min-h-8 items-center gap-2">
         <ToggleSwitch
           size="compact"
-          label={t('calendar.allDay')}
+          label={t('calendar.composerAllDay')}
           labelClass="text-sm text-ink-muted"
           checked={model.state().allDay}
           disabled={model.fieldIsDisabled('allDay')}

@@ -19,6 +19,10 @@ import {
   retiredCrmDatabasesPath,
 } from '@app/features/crm/crm-route';
 import {
+  type CrmContactMention,
+  crmMentionAddress,
+} from '@app/features/crm/mention-record';
+import {
   driveDocumentFromContent,
   drivePath,
 } from '@app/features/drive-view/primitives/drive-route';
@@ -27,12 +31,15 @@ import { composeDraftSearch } from '@app/features/email-compose/compose-route-dr
 import { URL_PARAMS as EMAIL_URL_PARAMS } from '@app/features/email-thread/core/location';
 import { EMAIL_DETAIL_SEARCH_NAMESPACE } from '@app/features/email-view/email-route';
 import {
+  formatPanePath,
   replacePaneSearchParams,
   routeParams,
   type SerializedSearchParams,
+  type SplitRouteMatch,
   type SplitRouterMiddleware,
   type SplitRouterMiddlewareContext,
   type SplitRouterMiddlewareResult,
+  type SplitRouteState,
 } from '@app/lib/split-router';
 import { recordNavigationBreadcrumb } from '@app/observability/navigation-breadcrumb';
 import { paneRootMatch } from '@app/routes/app-route';
@@ -49,7 +56,14 @@ type AppMiddlewareState = {
   isTouchDevice: () => boolean;
   /** Phone layout; defaults to touch, which shows one pane. */
   isMobile?: () => boolean;
+  /** The CRM record a link names by address; none once the reader is told why. */
+  findCrmRecordByAddress?: (
+    mention: CrmContactMention,
+    signal: AbortSignal
+  ) => Promise<{ id: string } | undefined>;
 };
+
+type AddressedCrmRecord = { param: string; mention: CrmContactMention };
 
 function crmPipelinePath(pipelineId: string): string {
   return `/companies/pipeline/${encodeURIComponent(pipelineId)}`;
@@ -84,6 +98,91 @@ function redirectRetiredCrmDatabases({
 
   const destination = retiredCrmDatabasesPath(routeParams(route));
   return destination ? redirect(destination) : undefined;
+}
+
+function addressedCrmRecord(
+  type: unknown,
+  id: unknown,
+  param: string
+): AddressedCrmRecord | undefined {
+  if (type !== 'company' && type !== 'contact') return;
+  if (typeof id !== 'string') return;
+  const mention = {
+    contactId: id,
+    emailOrDomain: '',
+    isCompany: type === 'company',
+  };
+  return crmMentionAddress(mention) ? { param, mention } : undefined;
+}
+
+/** A record page, or a record in Customers, named by an address instead of its id. */
+function addressedCrmRecordOf(
+  route: SplitRouteState
+): AddressedCrmRecord | undefined {
+  const rootId = paneRootMatch(route)?.id;
+  const params = routeParams(route);
+  if (rootId === 'legacy-content')
+    return addressedCrmRecord(params.type, params.id, 'id');
+  if (rootId === 'view-companies')
+    return addressedCrmRecord(params.recordType, params.recordId, 'recordId');
+}
+
+function withRouteParam(
+  route: SplitRouteState,
+  param: string,
+  value: string
+): SplitRouteState {
+  const replace = (match: SplitRouteMatch): SplitRouteMatch =>
+    Object.hasOwn(match.params, param)
+      ? { ...match, params: { ...match.params, [param]: value } }
+      : match;
+  const [first, ...rest] = route.matches;
+  return { matches: [replace(first), ...rest.map(replace)] };
+}
+
+function sameAddressedRecord(
+  a: AddressedCrmRecord,
+  b: AddressedCrmRecord | undefined
+): boolean {
+  return (
+    b?.mention.isCompany === a.mention.isCompany &&
+    b.mention.contactId === a.mention.contactId
+  );
+}
+
+async function redirectToCrmRecordId(
+  { routes, to, cause, signal, redirect, cancel }: SplitRouterMiddlewareContext,
+  addressed: AddressedCrmRecord,
+  findRecord: NonNullable<AppMiddlewareState['findCrmRecordByAddress']>
+): Promise<SplitRouterMiddlewareResult | undefined> {
+  const record = await findRecord(addressed.mention, signal);
+  if (record) {
+    const route = withRouteParam(to.location.route, addressed.param, record.id);
+    return redirect(formatPanePath(routes, route));
+  }
+  // A click opens nothing, as a chip does. Any other arrival still shows the
+  // page, with the rest of the redirects applied.
+  return cause === 'navigate' ? cancel() : undefined;
+}
+
+/**
+ * Links from before contacts had CRM ids name a person by email and a company
+ * by its @domain. They open the record at its id, so Copy link and Back use
+ * it. Runs after the legacy redirects, so it sees the device's own route.
+ */
+function openCrmRecordByAddress(
+  context: SplitRouterMiddlewareContext,
+  findRecord: AppMiddlewareState['findCrmRecordByAddress']
+): Promise<SplitRouterMiddlewareResult | undefined> | undefined {
+  if (!findRecord || context.cause === 'search') return;
+  const addressed = addressedCrmRecordOf(context.to.location.route);
+  if (!addressed) return;
+  // A pane already on this address (one nothing matched) moves within it
+  // without asking again.
+  const from =
+    context.from && addressedCrmRecordOf(context.from.location.route);
+  if (sameAddressedRecord(addressed, from)) return;
+  return redirectToCrmRecordId(context, addressed, findRecord);
 }
 
 /** Upgrade legacy component and block URLs when supported. Drive's host
@@ -339,6 +438,7 @@ export function createAppSplitRouterMiddleware(
     openInNewTabMiddleware,
     redirectRetiredCrmDatabases,
     (context) => redirectLegacyRoutes(context, state),
+    (context) => openCrmRecordByAddress(context, state.findCrmRecordByAddress),
     redirectLegacyCrmPipeline,
     migrateLegacySearch,
     // Last, so it records the entry that remains after every redirect.
