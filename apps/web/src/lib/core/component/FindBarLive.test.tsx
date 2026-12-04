@@ -63,5 +63,13 @@ describe('a find-as-you-type bar', () => {
     expect(controller().isOpen()).toBe(false);
     expect(result.queryByRole('textbox')).toBeNull();
     expect(document.activeElement).toBe(list);
+
+    // Opening again keeps the text, selected, so typing replaces it.
+    controller().open();
+    const reopened = (await result.findByRole('textbox')) as HTMLInputElement;
+    await Promise.resolve();
+    expect(reopened.value).toBe('a');
+    expect(document.activeElement).toBe(reopened);
+    expect([reopened.selectionStart, reopened.selectionEnd]).toEqual([0, 1]);
   });
 });

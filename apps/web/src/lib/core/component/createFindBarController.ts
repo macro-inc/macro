@@ -354,9 +354,13 @@ export function createLiveFindBarController<T>(
     else moveTo(rs, current === 1 ? rs.length : current - 1);
   };
 
+  // The text kept from the last find is selected as the bar opens again,
+  // so typing replaces it, as a browser's find bar does.
+  let selectOnConnect = false;
   const open = () => {
     if (!isOpen()) {
       focus.remember();
+      selectOnConnect = true;
       setIsOpen(true);
       return;
     }
@@ -410,7 +414,17 @@ export function createLiveFindBarController<T>(
     submit: next,
     next,
     previous,
-    setInputEl: (el) => setInputEl(el),
+    setInputEl: (el) => {
+      setInputEl(el);
+      if (!el || !selectOnConnect) return;
+      selectOnConnect = false;
+      // After the field's own focus as it mounts.
+      queueMicrotask(() => {
+        if (inputEl() !== el) return;
+        el.focus();
+        el.select();
+      });
+    },
     activeResult,
   };
 }
