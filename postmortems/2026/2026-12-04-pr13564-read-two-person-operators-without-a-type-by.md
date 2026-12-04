@@ -1,6 +1,6 @@
 ---
 pr: 13564
-title: "fix(search): read two person operators without a type by the kinds each reaches"
+title: "fix(search): read two person operators without a type by shared kinds"
 date: 2026-12-04
 area: "search"
 crates:
@@ -28,7 +28,7 @@ severity: user-facing
 source: written
 ---
 
-# fix(search): read two person operators without a type by the kinds each reaches
+# fix(search): read two person operators without a type by shared kinds
 
 [#13564](https://github.com/macro-inc/macro/pull/13564), merged 2026-12-04.
 
