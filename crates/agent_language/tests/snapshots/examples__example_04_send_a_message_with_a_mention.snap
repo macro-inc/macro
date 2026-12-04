@@ -1,0 +1,9 @@
+---
+source: crates/agent_language/tests/examples.rs
+expression: render(& analysis)
+---
+3:34 free channels.byId
+4:33 free documents.byId
+5:22 free Document.toMention
+6:33 call Channel.send write
+10:56 free Message.webUrl
