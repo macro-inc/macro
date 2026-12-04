@@ -89,7 +89,13 @@ word docs, Illustrator/Photoshop files).
   calling the same domain services with the same receipts. Word routes need
   an acting user; a bot caller's id rides in the worker token as the actor.
   Caller-fixable failures (`PresentationError`, `WordDocumentRejected`, the
-  readers' errors) are 400s.
+  readers' errors) are 400s, except `PresentationError::Busy` (409: others
+  kept saving the deck while an edit was saved). Every presentation write is
+  conditional on the version it was read from
+  (`macro_db_client::document::save_document_if_latest`): edits re-read and
+  re-apply on a conflict, and the editor's `PUT /{id}/presentation/file
+  ?expectedVersion=n` (whole deck, up to 100 MiB) answers 409
+  `{latestVersion}` instead of overwriting a newer version.
 - `src/domain/markdown_body.rs`: `GET`/`PUT /{id}/markdown`, the SDK's
   `contentWithRevision`/`setContent`. The worker's `POST /markdown` reads the
   body with sync-service's revision and commits a write only at the revision
