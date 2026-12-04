@@ -178,7 +178,7 @@ handled. No SQL in it ([CS-53](../../.agents/rules/rust/architecture.md)).
   restarts, and the shared cancellation token; copy the CRM call-link block in
   `services/document_storage_service/src/server.rs`. A brand-new consumer
   service follows [new-service.md](new-service.md), using
-  `services/email_focus_worker` as the model for its shape. That worker's
+  `services/email_focus_service` as the model for its shape. That worker's
   classification is best effort, so it marks a record once its classifier
   accepts it, before the work finishes; a consumer whose work must not be
   lost marks after the work, as above.
