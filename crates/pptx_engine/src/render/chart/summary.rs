@@ -170,5 +170,6 @@ pub(crate) fn outline(
             })
             .collect(),
         editable: false,
+        data: None,
     })
 }

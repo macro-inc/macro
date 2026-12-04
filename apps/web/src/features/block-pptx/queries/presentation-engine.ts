@@ -14,6 +14,7 @@ import {
   findText,
   getGeometryPaths,
   getLinkRegions,
+  getEmbeddedBytes,
   getMediaBytes,
   getOutline,
   getPresetPaths,
@@ -83,6 +84,7 @@ function readers(key: string) {
     geometryPaths: (index: number, shape: number) =>
       getGeometryPaths(key, index, shape),
     mediaBytes: (part: string) => getMediaBytes(key, part),
+    embeddedBytes: (part: string) => getEmbeddedBytes(key, part),
     presetPaths: getPresetPaths,
     renderEquation,
     smartArtPreviews: getSmartArtPreviews,
