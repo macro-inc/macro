@@ -22,18 +22,28 @@ export type DraftOptions = Omit<
   | 'body_text'
   | 'body_html'
   | 'body_macro'
+  | 'body_markdown'
   | 'headers_json'
   | 'include_signature'
   | 'draft_generation'
 > & {
   /** Generation captured when editing began; defaults to the loaded draft. */
   draftGeneration?: number;
-  /** Plain text body. */
+  /**
+   * Plain-text body, stored and sent verbatim: Markdown in it goes out as
+   * typed. Write a formatted body in `bodyMarkdown`.
+   */
   bodyText?: string;
   /** HTML body. */
   bodyHtml?: string;
   /** Macro body. */
   bodyMacro?: string;
+  /**
+   * The body, written as Markdown. The server renders it to HTML and plain
+   * text when it saves the draft, as `EmailMessage.sendConfirmed` renders its
+   * body. Leave `bodyText`, `bodyHtml` and `bodyMacro` out with it.
+   */
+  bodyMarkdown?: string;
   /** Extra headers. */
   headers?: ApiDraftInput['headers_json'];
   /** Include the inbox signature. */
@@ -422,6 +432,7 @@ export function draftBody(options: DraftOptions): ApiDraftInput {
     bodyText,
     bodyHtml,
     bodyMacro,
+    bodyMarkdown,
     headers,
     includeSignature,
     draftGeneration,
@@ -444,6 +455,7 @@ export function draftBody(options: DraftOptions): ApiDraftInput {
             .replaceAll('/', '_')
             .replaceAll('=', ''),
     body_macro: bodyMacro,
+    body_markdown: bodyMarkdown,
     headers_json: headers,
     include_signature: includeSignature,
     draft_generation: draftGeneration,

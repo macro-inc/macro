@@ -109,6 +109,31 @@ test('draft editing encodes Unicode HTML and every write stays in the draft inbo
   );
 });
 
+test('a Markdown draft body goes to the server unrendered', async () => {
+  const writes: Request[] = [];
+  globalThis.fetch = Object.assign(
+    async (input: RequestInfo | URL) => {
+      const request = input instanceof Request ? input : new Request(input);
+      writes.push(request);
+      return Response.json({
+        draft: { db_id: 'draft-1', link_id: 'inbox', subject: 'Steps' },
+      });
+    },
+    { preconnect: originalFetch.preconnect },
+  );
+  const macro = new Macro({
+    token: 'token',
+    hosts: { email: 'https://email.test' },
+  });
+  await macro.email.createDraft({
+    subject: 'Steps',
+    bodyMarkdown: '1. **First** step',
+  });
+  expect(await writes[0].json()).toEqual({
+    draft: { subject: 'Steps', body_markdown: '1. **First** step' },
+  });
+});
+
 test('attachments cannot be removed through a different draft', async () => {
   let requests = 0;
   globalThis.fetch = Object.assign(

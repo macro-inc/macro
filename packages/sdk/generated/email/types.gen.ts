@@ -201,7 +201,14 @@ export type ApiDraftInput = {
      */
     body_macro?: string | null;
     /**
-     * Plain text body.
+     * The body written as Markdown, rendered into the HTML and plain-text
+     * parts before it is stored, the way a confirmed send renders its body.
+     * Leave `body_text`, `body_html` and `body_macro` out with it.
+     */
+    body_markdown?: string | null;
+    /**
+     * Plain text body, stored and sent verbatim: Markdown in it goes out as
+     * typed.
      */
     body_text?: string | null;
     /**
