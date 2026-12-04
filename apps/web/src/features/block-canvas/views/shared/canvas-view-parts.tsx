@@ -42,6 +42,7 @@ import type {
   CanvasState,
   CanvasTool,
 } from '../../primitives/create-canvas-state';
+import { createFewArtifacts } from '../../primitives/create-few-artifacts';
 import type {
   CanvasInsertLocation,
   CanvasInsertState,
@@ -78,6 +79,7 @@ function createCanvasView(props: CanvasViewProps) {
   let host: HTMLDivElement | undefined;
 
   const framing = createCanvasFraming(editor, () => host);
+  const fewArtifacts = createFewArtifacts(editor);
   /** The scene position under a point on the screen. */
   const worldPoint = (clientX: number, clientY: number) => {
     const rect = host?.getBoundingClientRect();
@@ -182,6 +184,7 @@ function createCanvasView(props: CanvasViewProps) {
     host: () => host,
     worldPoint,
     focus,
+    fewArtifacts,
     fit,
     fitSelection,
     frameWithin: framing.frameWithin,
@@ -353,6 +356,8 @@ function Surface(props: {
   touchHandles?: boolean;
   /** One finger pans instead of going to the tool. */
   fingerPans?: () => boolean;
+  /** Open an artifact to change its contents; absent where that is not offered. */
+  onEditArtifact?: (id: string) => void;
 }) {
   const view = useCanvasView();
   const { state, editor } = view;
@@ -430,9 +435,15 @@ function Surface(props: {
             <CanvasArtifactView
               {...itemProps}
               active={state.embeds.active() === itemProps.item.id}
+              alwaysLive={view.fewArtifacts()}
               onEnter={() => state.embeds.enter(itemProps.item.id)}
               onExit={view.exitEmbed}
               onPresent={() => view.setPresenting(itemProps.item.id)}
+              onEdit={
+                props.onEditArtifact
+                  ? () => props.onEditArtifact?.(itemProps.item.id)
+                  : undefined
+              }
             />
           ),
           document: (itemProps) => (

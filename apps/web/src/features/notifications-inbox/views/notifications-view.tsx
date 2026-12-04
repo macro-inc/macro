@@ -117,6 +117,7 @@ import {
 } from '../primitives/inbox-selection';
 import { createRowActions, rowButtons } from '../primitives/row-actions';
 import { rowEntity } from '../primitives/row-entity';
+import type { InboxMenuActions } from '../primitives/row-menu';
 import { CondensedNotificationRow } from './condensed-notification-row';
 import {
   decisionFailure,
@@ -125,6 +126,7 @@ import {
 } from './inbox-notices';
 import { calendarSelection, previewTargetFor } from './inbox-preview-target';
 import { InboxRowAvatar } from './inbox-row-avatar';
+import { NotificationRowMenu } from './notification-row-menu';
 import { NotificationsNoneSelected } from './notifications-none-selected';
 
 const InboxProjectPreview = lazyNamed(
@@ -140,7 +142,12 @@ export type NotificationsViewProps = {
   /** Open what a row is about, or one of its notifications; the host decides where. */
   onOpen: (
     row: NotificationInboxRow,
-    options: { newSplit: boolean; notification?: UnifiedNotification }
+    options: {
+      newSplit: boolean;
+      /** Open in a new desktop tab instead of this split. */
+      newTab?: boolean;
+      notification?: UnifiedNotification;
+    }
   ) => void;
   /** Open the settings that decide which notifications are delivered. */
   onOpenSettings: () => void;
@@ -639,6 +646,32 @@ export function NotificationsView(props: NotificationsViewProps) {
     fireAndForget(afterFolding(leaving, remove), 'notifications-inbox');
   };
 
+  /** What a card's menu does, on the card it was opened on. */
+  const menuActions: InboxMenuActions = {
+    markDone: ({ row, notification }) => {
+      if (notification) markNotificationDone(row, notification);
+      else markDone([row]);
+    },
+    markRead: (row) =>
+      fireAndForget(feed.markSeen([row]), 'notifications-inbox'),
+    open: ({ row, notification }, { newSplit, newTab }) => {
+      dropMove();
+      markSeen(row);
+      props.onOpen(row, { newSplit, newTab, notification });
+    },
+    restoreFocus: focusList,
+  };
+  /** A card's menu opened: the list's focus moves to the card, as a hover does. */
+  const focusMenuCard = (id: string) => {
+    if (!isTouchDevice()) list.focus.set(id, { reason: 'pointer' });
+  };
+  /** A menu closed without handing the keyboard to anything: the list takes it. */
+  const takeKeyboardBack = () => {
+    const active = document.activeElement;
+    if (active && active !== document.body) return;
+    focusList();
+  };
+
   const [viewport, setViewport] = createSignal<HTMLDivElement>();
   const [virtualizer, setVirtualizer] = createSignal<VirtualizerHandle>();
   const viewportSize = createElementSize(viewport);
@@ -803,44 +836,51 @@ export function NotificationsView(props: NotificationsViewProps) {
           selection.selectedNotification() && stacks.isExpanded(card.row().id)
         ));
     return (
-      <SwipeToDone id={card.row().id}>
-        <NotificationRow
-          id={card.row().id}
-          icon={<InboxRowAvatar row={card.row()} />}
-          who={display().who}
-          what={display().what}
-          body={display().body}
-          time={formatTimestamp(new Date(card.row().latestAt))}
-          count={card.row().count}
-          unfolded={stacks.isExpanded(card.row().id)}
-          unseen={card.row().unseen}
-          highlighted={highlighted()}
-          endsSection={sectionEnds().has(card.row().id)}
-          onHover={() => list.focus.set(card.row().id, { reason: 'hover' })}
-          onClick={(event) =>
-            list.activate.key(card.row().id, {
-              reason: 'pointer',
-              metadata: { event },
-            })
-          }
-          onDone={() => markDone([card.row()])}
-          onToggleStack={() => stacks.toggle(card.row().id)}
-          actions={
-            rowButtons(card.row()).length > 0 ? (
-              <RowActionButtons
-                actions={rowButtons(card.row())}
-                pending={rowActions.pending(card.row().id)}
-                onChoose={(action) =>
-                  fireAndForget(
-                    rowActions.run(card.row(), action),
-                    'notifications-inbox'
-                  )
-                }
-              />
-            ) : undefined
-          }
-        />
-      </SwipeToDone>
+      <NotificationRowMenu
+        target={{ row: card.row() }}
+        actions={menuActions}
+        onOpen={() => focusMenuCard(card.row().id)}
+        onClose={takeKeyboardBack}
+      >
+        <SwipeToDone id={card.row().id}>
+          <NotificationRow
+            id={card.row().id}
+            icon={<InboxRowAvatar row={card.row()} />}
+            who={display().who}
+            what={display().what}
+            body={display().body}
+            time={formatTimestamp(new Date(card.row().latestAt))}
+            count={card.row().count}
+            unfolded={stacks.isExpanded(card.row().id)}
+            unseen={card.row().unseen}
+            highlighted={highlighted()}
+            endsSection={sectionEnds().has(card.row().id)}
+            onHover={() => list.focus.set(card.row().id, { reason: 'hover' })}
+            onClick={(event) =>
+              list.activate.key(card.row().id, {
+                reason: 'pointer',
+                metadata: { event },
+              })
+            }
+            onDone={() => markDone([card.row()])}
+            onToggleStack={() => stacks.toggle(card.row().id)}
+            actions={
+              rowButtons(card.row()).length > 0 ? (
+                <RowActionButtons
+                  actions={rowButtons(card.row())}
+                  pending={rowActions.pending(card.row().id)}
+                  onChoose={(action) =>
+                    fireAndForget(
+                      rowActions.run(card.row(), action),
+                      'notifications-inbox'
+                    )
+                  }
+                />
+              ) : undefined
+            }
+          />
+        </SwipeToDone>
+      </NotificationRowMenu>
     );
   };
 
@@ -856,48 +896,58 @@ export function NotificationsView(props: NotificationsViewProps) {
       entry.row().content.notifications.at(-1)?.id ===
       entry.place.notificationId;
     return (
-      <SwipeToDone id={entry.place.id}>
-        <NotificationStackItem
-          id={entry.place.id}
-          icon={
-            <InboxSenderAvatar
-              notification={entry.notification()}
-              kind={inboxCardKind(entry.row())}
-              entity={entry.row().content.entity}
-              compact
-            />
-          }
-          by={item().by}
-          text={item().text}
-          time={formatTimestamp(item().at)}
-          last={isLast()}
-          count={entry.row().count}
-          endsSection={sectionEnds().has(entry.place.id)}
-          more={
-            isLast()
-              ? entry.row().count - entry.row().content.notifications.length
-              : 0
-          }
-          unseen={entry.row().unseen}
-          highlighted={
-            list.focus.key() === entry.place.id ||
-            selection.selectedNotification()?.id === entry.place.notificationId
-          }
-          onHover={() => list.focus.set(entry.place.id, { reason: 'hover' })}
-          onClick={(event) =>
-            list.activate.key(entry.place.id, {
-              reason: 'pointer',
-              metadata: { event },
-            })
-          }
-          onDone={() => markNotificationDone(entry.row(), entry.notification())}
-          onToggleStack={() => {
-            // Hide leaves with the item; focus returns to its stack's row.
-            list.focus.set(entry.row().id, { reason: 'pointer' });
-            stacks.toggle(entry.row().id);
-          }}
-        />
-      </SwipeToDone>
+      <NotificationRowMenu
+        target={{ row: entry.row(), notification: entry.notification() }}
+        actions={menuActions}
+        onOpen={() => focusMenuCard(entry.place.id)}
+        onClose={takeKeyboardBack}
+      >
+        <SwipeToDone id={entry.place.id}>
+          <NotificationStackItem
+            id={entry.place.id}
+            icon={
+              <InboxSenderAvatar
+                notification={entry.notification()}
+                kind={inboxCardKind(entry.row())}
+                entity={entry.row().content.entity}
+                compact
+              />
+            }
+            by={item().by}
+            text={item().text}
+            time={formatTimestamp(item().at)}
+            last={isLast()}
+            count={entry.row().count}
+            endsSection={sectionEnds().has(entry.place.id)}
+            more={
+              isLast()
+                ? entry.row().count - entry.row().content.notifications.length
+                : 0
+            }
+            unseen={entry.row().unseen}
+            highlighted={
+              list.focus.key() === entry.place.id ||
+              selection.selectedNotification()?.id ===
+                entry.place.notificationId
+            }
+            onHover={() => list.focus.set(entry.place.id, { reason: 'hover' })}
+            onClick={(event) =>
+              list.activate.key(entry.place.id, {
+                reason: 'pointer',
+                metadata: { event },
+              })
+            }
+            onDone={() =>
+              markNotificationDone(entry.row(), entry.notification())
+            }
+            onToggleStack={() => {
+              // Hide leaves with the item; focus returns to its stack's row.
+              list.focus.set(entry.row().id, { reason: 'pointer' });
+              stacks.toggle(entry.row().id);
+            }}
+          />
+        </SwipeToDone>
+      </NotificationRowMenu>
     );
   };
 
@@ -972,23 +1022,30 @@ export function NotificationsView(props: NotificationsViewProps) {
                           when={condensed()}
                           fallback={<RowCard row={row} />}
                         >
-                          <CondensedNotificationRow
-                            row={row()}
-                            highlighted={
-                              list.focus.key() === row().id ||
-                              selection.selected()?.id === row().id
-                            }
-                            onHover={() =>
-                              list.focus.set(row().id, { reason: 'hover' })
-                            }
-                            onClick={(event) =>
-                              list.activate.key(row().id, {
-                                reason: 'pointer',
-                                metadata: { event },
-                              })
-                            }
-                            onDone={() => markDone([row()])}
-                          />
+                          <NotificationRowMenu
+                            target={{ row: row() }}
+                            actions={menuActions}
+                            onOpen={() => focusMenuCard(row().id)}
+                            onClose={takeKeyboardBack}
+                          >
+                            <CondensedNotificationRow
+                              row={row()}
+                              highlighted={
+                                list.focus.key() === row().id ||
+                                selection.selected()?.id === row().id
+                              }
+                              onHover={() =>
+                                list.focus.set(row().id, { reason: 'hover' })
+                              }
+                              onClick={(event) =>
+                                list.activate.key(row().id, {
+                                  reason: 'pointer',
+                                  metadata: { event },
+                                })
+                              }
+                              onDone={() => markDone([row()])}
+                            />
+                          </NotificationRowMenu>
                         </Show>
                       )}
                     </Show>

@@ -264,11 +264,20 @@ export function fetchCallRecord(
 }
 
 /**
+ * Whether a call can be shared with its creator's team: channel calls and
+ * calls imported from another provider (Granola and others) can; standalone
+ * Macro calls never enter team memory.
+ */
+export function isCallTeamShareable(record: CallRecord): boolean {
+  return record.channelId != null || record.source != null;
+}
+
+/**
  * Whether a call is shared with its creator's team: the pending toggle while
  * the call is live, the canonical `view` grant once it is archived.
  */
 export function isCallSharedWithTeam(record: CallRecord): boolean {
-  return record.channelId != null && record.shareWithTeam;
+  return isCallTeamShareable(record) && record.shareWithTeam;
 }
 
 export function sharePermissionFromCallRecord(
@@ -306,15 +315,15 @@ function patchCachedCallTeamShare(
   record: CallRecord,
   shared: boolean
 ): CallRecord {
+  if (!isCallTeamShareable(record)) {
+    return { ...record, shareWithTeam: false, teamShareAccessLevel: null };
+  }
   return {
     ...record,
-    shareWithTeam: record.channelId != null && shared,
-    teamShareAccessLevel:
-      record.channelId == null
-        ? null
-        : record.isActive
-          ? record.teamShareAccessLevel
-          : buildCallTeamSharePayload(shared).teamShareAccessLevel,
+    shareWithTeam: shared,
+    teamShareAccessLevel: record.isActive
+      ? record.teamShareAccessLevel
+      : buildCallTeamSharePayload(shared).teamShareAccessLevel,
   };
 }
 

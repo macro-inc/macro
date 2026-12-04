@@ -974,6 +974,25 @@ pub struct CallRecord {
     /// External provenance for calls imported from another provider; `None`
     /// for calls recorded in Macro.
     pub source: Option<CallRecordSource>,
+    /// Whether the call was imported from another provider (Granola and
+    /// others). Imports have no channel, yet unlike a standalone Macro call
+    /// their owner may share them with the team.
+    #[serde(skip)]
+    pub imported: bool,
+}
+
+impl CallRecord {
+    /// Whether the call may be shared with its creator's team: channel calls
+    /// and imported calls may; standalone Macro calls never enter team memory.
+    pub fn team_shareable(&self) -> bool {
+        self.channel_id.is_some() || self.imported
+    }
+
+    /// Which grants list the call: any grant for a team-shareable call, only a
+    /// viewer's own for a standalone one.
+    pub fn list_reach(&self) -> entity_access::domain::models::CallListReach {
+        entity_access::domain::models::CallListReach::new(self.team_shareable())
+    }
 }
 
 /// Where an imported call came from.
@@ -1177,11 +1196,4 @@ impl From<TeamSharePolicyError> for CallError {
             | TeamSharePolicyError::ContradictoryInputs => Self::InvalidRequest(error.to_string()),
         }
     }
-}
-
-/// Team memory may only include calls associated with a channel.
-/// Standalone invitations and their records always keep team sharing disabled.
-#[cfg(feature = "ports")]
-pub(crate) fn permitted_team_memory_intent(channel_id: Option<Uuid>, enabled: bool) -> bool {
-    channel_id.is_some() && enabled
 }
