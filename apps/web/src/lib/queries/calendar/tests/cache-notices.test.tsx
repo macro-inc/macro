@@ -22,12 +22,15 @@ import {
   setActiveCalendarSyncController,
 } from '../graphql/sync-controller';
 import {
+  attendee,
+  graphqlEvent,
   graphqlOccurrence,
   graphqlOccurrencePage,
 } from '../graphql/tests/fixtures';
 import { calendarKeys } from '../keys';
 import {
   useDeleteCalendarEventMutation,
+  useRsvpCalendarEventMutation,
   useUpdateCalendarEventMutation,
 } from '../mutations';
 import {
@@ -71,6 +74,7 @@ vi.mock('@service-email/client', () => ({
     listCalendars: vi.fn(),
     deleteCalendarEvent: vi.fn(),
     updateCalendarEvent: vi.fn(),
+    rsvpCalendarEvent: vi.fn(),
   },
 }));
 vi.mock('@service-storage/graphql-soup', () => ({
@@ -925,6 +929,217 @@ describe('a hydration', () => {
     notify();
     await vi.advanceTimersByTimeAsync(600);
     expect(mocks.soupQuery).toHaveBeenCalledTimes(2);
+  });
+});
+
+describe('a change in the cache while an answer to an invite is out', () => {
+  /** An occurrence of `eventId` where the viewer has answered `response`. */
+  const answered = (
+    response: Parameters<typeof attendee>[1],
+    eventId = 'event-1',
+    startsAt = '2026-10-06T09:00:00+00:00'
+  ): Occurrence =>
+    graphqlOccurrence({
+      id: `${eventId}:${startsAt}`,
+      eventId,
+      occurrenceKey: startsAt,
+      event: graphqlEvent({
+        id: eventId,
+        attendees: [attendee('me@example.com', response)],
+      }),
+    });
+
+  const providers: { resolve: (value: unknown) => void }[] = [];
+
+  afterEach(async () => {
+    for (const provider of providers.splice(0)) provider.resolve(ok({}));
+    await vi.advanceTimersByTimeAsync(600);
+  });
+
+  /**
+   * The week on screen, reading what `records` holds, and the answer. While
+   * `reads.slow` holds a promise, reads wait for it before they answer.
+   */
+  async function answeringWeek(records: Occurrence[]) {
+    const reads: { slow?: Promise<void> } = {};
+    const { host, notify } = weekHost({
+      readWeek: async () => {
+        await reads.slow;
+        return week(records);
+      },
+      records,
+    });
+    const controller = behindController(host, async () => NO_CHANGES);
+    await controller.runDelta();
+    const { query, answer } = renderHook(() => ({
+      query: useCalendarOccurrencesQuery(() => ({ userId: 'user-1', range })),
+      answer: useRsvpCalendarEventMutation(),
+    }));
+    await vi.advanceTimersByTimeAsync(10);
+    const shown = (occurrenceKey = '2026-10-06T09:00:00+00:00') =>
+      query.data?.items
+        .find((item) => item.occurrence.occurrenceKey === occurrenceKey)
+        ?.event.attendees.find((a) => a.isSelf)?.responseStatus;
+    expect(shown()).toBe('needs_action');
+    const readAgain = async () => {
+      notify();
+      await vi.advanceTimersByTimeAsync(600);
+    };
+    return { answer, shown, readAgain, reads };
+  }
+
+  function answerProviderWith() {
+    const provider = deferred<unknown>();
+    providers.push(provider);
+    vi.mocked(emailClient.rsvpCalendarEvent).mockReturnValueOnce(
+      provider.promise as ReturnType<typeof emailClient.rsvpCalendarEvent>
+    );
+    return provider;
+  }
+
+  it('keeps the new answer from the press on', async () => {
+    const records = [answered('NEEDS_ACTION')];
+    const invite = await answeringWeek(records);
+    const provider = answerProviderWith();
+    invite.answer.mutate({ eventId: 'event-1', response: 'accepted' });
+    await vi.advanceTimersByTimeAsync(10);
+    expect(invite.shown()).toBe('accepted');
+
+    // A change lands in the cache before the answer does.
+    await invite.readAgain();
+    expect(invite.shown()).toBe('accepted');
+
+    records[0] = answered('ACCEPTED');
+    provider.resolve(ok({}));
+    await vi.advanceTimersByTimeAsync(600);
+    expect(invite.shown()).toBe('accepted');
+  });
+
+  it('shows the old answer again when the answer fails', async () => {
+    const invite = await answeringWeek([
+      answered('NEEDS_ACTION'),
+      answered('NEEDS_ACTION', 'event-2'),
+    ]);
+    const provider = answerProviderWith();
+    // Another answer still out keeps this one's settling from reading again.
+    answerProviderWith();
+    invite.answer.mutate({ eventId: 'event-1', response: 'accepted' });
+    invite.answer.mutate({ eventId: 'event-2', response: 'accepted' });
+    await vi.advanceTimersByTimeAsync(10);
+    // A read that a change in the cache starts is still out when it fails.
+    const slow = deferred<void>();
+    invite.reads.slow = slow.promise;
+    await invite.readAgain();
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+
+    try {
+      provider.resolve(
+        err([{ code: 'HTTP_ERROR' as const, message: 'provider says no' }])
+      );
+      await vi.advanceTimersByTimeAsync(10);
+      expect(invite.shown()).toBe('needs_action');
+
+      invite.reads.slow = undefined;
+      slow.resolve();
+      await vi.advanceTimersByTimeAsync(600);
+      expect(invite.shown()).toBe('needs_action');
+    } finally {
+      warn.mockRestore();
+    }
+  });
+
+  it('keeps a newer answer over an older one still out', async () => {
+    const records = [answered('NEEDS_ACTION')];
+    const invite = await answeringWeek(records);
+    const first = answerProviderWith();
+    const second = answerProviderWith();
+    invite.answer.mutate({ eventId: 'event-1', response: 'accepted' });
+    await vi.advanceTimersByTimeAsync(10);
+    invite.answer.mutate({ eventId: 'event-1', response: 'declined' });
+    await vi.advanceTimersByTimeAsync(10);
+    expect(invite.shown()).toBe('declined');
+
+    // The newer answer is in before the older one is answered.
+    records[0] = answered('DECLINED');
+    second.resolve(ok({}));
+    await vi.advanceTimersByTimeAsync(10);
+    await invite.readAgain();
+    expect(invite.shown()).toBe('declined');
+
+    first.resolve(ok({}));
+    await vi.advanceTimersByTimeAsync(600);
+    expect(invite.shown()).toBe('declined');
+  });
+
+  it('keeps an older answer still out when a newer one fails', async () => {
+    const invite = await answeringWeek([answered('NEEDS_ACTION')]);
+    answerProviderWith();
+    const second = answerProviderWith();
+    invite.answer.mutate({ eventId: 'event-1', response: 'accepted' });
+    await vi.advanceTimersByTimeAsync(10);
+    invite.answer.mutate({ eventId: 'event-1', response: 'declined' });
+    await vi.advanceTimersByTimeAsync(10);
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+
+    try {
+      second.resolve(
+        err([{ code: 'HTTP_ERROR' as const, message: 'provider says no' }])
+      );
+      await vi.advanceTimersByTimeAsync(10);
+      expect(invite.shown()).toBe('accepted');
+
+      // A change lands in the cache before the older answer does.
+      await invite.readAgain();
+      expect(invite.shown()).toBe('accepted');
+    } finally {
+      warn.mockRestore();
+    }
+  });
+
+  it('keeps an older answer still out when every newer one fails', async () => {
+    const invite = await answeringWeek([answered('NEEDS_ACTION')]);
+    answerProviderWith();
+    const second = answerProviderWith();
+    const third = answerProviderWith();
+    invite.answer.mutate({ eventId: 'event-1', response: 'accepted' });
+    await vi.advanceTimersByTimeAsync(10);
+    invite.answer.mutate({ eventId: 'event-1', response: 'declined' });
+    await vi.advanceTimersByTimeAsync(10);
+    invite.answer.mutate({ eventId: 'event-1', response: 'tentative' });
+    await vi.advanceTimersByTimeAsync(10);
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+
+    try {
+      const refused = err([
+        { code: 'HTTP_ERROR' as const, message: 'provider says no' },
+      ]);
+      second.resolve(refused);
+      await vi.advanceTimersByTimeAsync(10);
+      third.resolve(refused);
+      await vi.advanceTimersByTimeAsync(10);
+
+      await invite.readAgain();
+      expect(invite.shown()).toBe('accepted');
+    } finally {
+      warn.mockRestore();
+    }
+  });
+
+  it('answers an occurrence the week gains while a series answer is out', async () => {
+    const records = [answered('NEEDS_ACTION')];
+    const invite = await answeringWeek(records);
+    answerProviderWith();
+    invite.answer.mutate({ eventId: 'event-1', response: 'accepted' });
+    await vi.advanceTimersByTimeAsync(10);
+
+    const later = answered(
+      'NEEDS_ACTION',
+      'event-1',
+      '2026-10-07T09:00:00+00:00'
+    );
+    records.push(later);
+    await invite.readAgain();
+    expect(invite.shown(later.occurrenceKey)).toBe('accepted');
   });
 });
 
