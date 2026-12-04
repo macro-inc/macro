@@ -9,7 +9,7 @@ queues, storage, ECS defaults, alarms, and telemetry sidecars.
 
 - `src/index.ts`: exported components and helpers.
 - `src/resources/datadog.ts`: ECS telemetry sidecars and the existing Datadog
-  secret ARN, looked up as metadata in `shared/src/datadog.ts`. Sidecars use
+  secret ARN, looked up lazily as metadata in `shared/src/datadog.ts`. Sidecars use
   container `secrets`; FireLens consumers use `logConfiguration.secretOptions`.
   `DopplerEcsEnvironment` grants the execution role access to that ARN; Lambda
   extensions use the same ARN with their own role grant.

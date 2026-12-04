@@ -1,6 +1,6 @@
 import * as aws from '@pulumi/aws';
 
-// Read only metadata: ECS and Lambda extensions retrieve the value at runtime.
-export const DATADOG_API_KEY_SECRET_ARN = aws.secretsmanager.getSecretOutput({
-  name: 'datadog-api-key',
-}).arn;
+// Shared-only stacks must not need Datadog access merely to import this module.
+export function getDatadogApiKeySecretArn() {
+  return aws.secretsmanager.getSecretOutput({ name: 'datadog-api-key' }).arn;
+}

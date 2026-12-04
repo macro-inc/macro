@@ -56,8 +56,9 @@ secrets, so changing the references alone would have prevented task startup.
 
 ## Fix
 
-Look up only the existing secret's metadata. Pass its ARN through ECS container
-`secrets` and FireLens `secretOptions`, and add that ARN to the execution role's
+Look up only the existing secret's metadata when a consumer requests it, so
+importing shared helpers does not require Datadog access. Pass its ARN through
+ECS container `secrets` and FireLens `secretOptions`, and add that ARN to the execution role's
 scoped secret-read policy. Preserve the Lambda extension's existing ARN export.
 Historical task revisions and state still require a separate rotation decision;
 initial migration previews may show old plaintext values being removed.
@@ -71,8 +72,9 @@ lookup and every FireLens consumer using it.
 
 Extend the worker's Pulumi resource tests to reject resolved key values, require
 runtime injection for both sidecars and FireLens, and verify the execution
-role's scoped grant. Run them in both dev and prod configurations, alongside
-the existing Lambda retention tests.
+role's scoped grant. Also reject Datadog lookups when importing shared ECS
+helpers without constructing a consumer. Run them in both dev and prod
+configurations, alongside the existing Lambda retention tests.
 
 ## Prior art
 

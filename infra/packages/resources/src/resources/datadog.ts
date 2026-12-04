@@ -5,9 +5,10 @@ import {
   type ComponentResourceOptions,
 } from '@pulumi/pulumi';
 import { grafanaTelemetryEnabled, stack } from '../../../shared';
-import { DATADOG_API_KEY_SECRET_ARN } from '../../../shared/src/datadog';
+import { getDatadogApiKeySecretArn } from '../../../shared/src/datadog';
 
-export { DATADOG_API_KEY_SECRET_ARN };
+// Read only metadata: ECS and Lambda extensions retrieve the value at runtime.
+export const DATADOG_API_KEY_SECRET_ARN = getDatadogApiKeySecretArn();
 
 interface DatadogServiceEntityArgs {
   serviceName: string;

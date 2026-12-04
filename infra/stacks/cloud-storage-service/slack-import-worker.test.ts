@@ -6,6 +6,7 @@ const stack = process.env.PULUMI_TEST_STACK ?? 'dev';
 
 const resources: pulumi.runtime.MockResourceArgs[] = [];
 const calls: pulumi.runtime.MockCallArgs[] = [];
+let datadogLookupsBeforeWorker: pulumi.runtime.MockCallArgs[] = [];
 const secretArn =
   'arn:aws:secretsmanager:us-east-1:123456789012:secret:doppler';
 const grafanaSecretArn =
@@ -65,6 +66,14 @@ beforeAll(async () => {
     config: new pulumi.Config('cloud-storage-service'),
     CLOUD_TRAIL_SNS_TOPIC_ARN: 'arn:aws:sns:us-east-1:123456789012:alerts',
   }));
+  // Shared-only stacks must not need the Datadog secret just to import helpers.
+  await import('../../packages/shared/src/doppler_environment');
+  await pulumi.runtime.waitForRPCs();
+  datadogLookupsBeforeWorker = calls.filter(
+    (call) =>
+      call.inputs.name === 'datadog-api-key' ||
+      call.inputs.secretId === 'datadog-api-key'
+  );
   const { deploySlackImportWorker } = await import('./slack-import-worker');
   expect(
     deploySlackImportWorker('slack-import-worker-dev', {
@@ -89,6 +98,10 @@ function resource(type: string): pulumi.runtime.MockResourceArgs {
 }
 
 describe('Slack import Fargate worker', () => {
+  test('importing shared ECS helpers does not require the Datadog secret', () => {
+    expect(datadogLookupsBeforeWorker).toEqual([]);
+  });
+
   test('default and explicit opt-out create no worker resources or secret lookups', async () => {
     const { deploySlackImportWorker } = await import('./slack-import-worker');
     for (const value of [undefined, 'false']) {

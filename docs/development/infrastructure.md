@@ -123,8 +123,9 @@ specifically:
 ### Datadog telemetry credentials
 
 ECS telemetry and Lambda extensions reuse the existing `datadog-api-key`
-Secrets Manager secret. `shared/src/datadog.ts` reads only its metadata and
-exports its ARN; Pulumi never retrieves the key value. The ECS sidecars receive
+Secrets Manager secret. `shared/src/datadog.ts` looks up only its metadata when
+a consumer requests the ARN; importing the shared helpers performs no Datadog
+lookup, and Pulumi never retrieves the key value. The ECS sidecars receive
 `DD_API_KEY` through container `secrets`, and application FireLens logging uses
 `secretOptions` for `apikey`. `DopplerEcsEnvironment` grants the task execution
 role `secretsmanager:GetSecretValue` on that ARN alongside its application and
