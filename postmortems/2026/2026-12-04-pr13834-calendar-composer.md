@@ -1,5 +1,5 @@
 ---
-pr: 0
+pr: 13834
 title: "fix(calendar): complete composer interactions and live draft movement"
 date: 2026-12-04
 area: "calendar"
@@ -14,6 +14,8 @@ source: written
 ---
 
 # fix(calendar): complete composer interactions and live draft movement
+
+[#13834](https://github.com/macro-inc/macro/pull/13834).
 
 ## Symptom
 
