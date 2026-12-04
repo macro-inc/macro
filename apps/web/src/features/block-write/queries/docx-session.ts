@@ -112,6 +112,14 @@ function isSelection(value: unknown): value is DocxSelection {
  * local snapshot, write-ahead log, live transport and presence, seeded from
  * the uploaded file the first time someone with edit access opens it.
  */
+function openFailureMessage(cause: unknown) {
+  if (thrownResultErrorHasCode(cause, 'CONFLICT'))
+    return 'This document is still processing. Try opening it again shortly.';
+  if (thrownResultErrorHasCode(cause, 'NOT_FOUND'))
+    return 'The original file is no longer available. Upload it again.';
+  return 'Unable to open this document.';
+}
+
 export function createDocxSession(options: DocxSessionOptions): DocxSession {
   const manager = new LoroManager(DOCX_LORO_SCHEMA, {
     documentId: options.documentId,
@@ -323,13 +331,7 @@ export function createDocxSession(options: DocxSessionOptions): DocxSession {
 
   hydrate().catch((cause: unknown) => {
     console.error('DOCX session failed to open', cause);
-    if (!disposed)
-      setState({
-        t: 'error',
-        message: thrownResultErrorHasCode(cause, 'CONFLICT')
-          ? 'This document is still processing. Try opening it again shortly.'
-          : 'Unable to open this document.',
-      });
+    if (!disposed) setState({ t: 'error', message: openFailureMessage(cause) });
   });
 
   onCleanup(() => {
