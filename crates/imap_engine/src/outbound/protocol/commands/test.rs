@@ -382,8 +382,9 @@ async fn one_stalled_mailbox_cannot_fill_global_interactive_slots_with_waiters()
         let engine = engine.clone();
         let entered = entered.clone();
         reads.spawn(async move {
+            let message_one = MessageId::from("m:one");
             let mut reading =
-                Box::pin(engine.message(binding, OperationClass::Interactive, "m:one"));
+                Box::pin(engine.message(binding, OperationClass::Interactive, &message_one));
             let initial = futures::poll!(reading.as_mut());
             entered.send(()).unwrap();
             match initial {
@@ -402,7 +403,8 @@ async fn one_stalled_mailbox_cannot_fill_global_interactive_slots_with_waiters()
         link_id: uuid::Uuid::now_v7(),
         ..binding
     };
-    let mut lookup = Box::pin(engine.organization(other, OperationClass::Interactive, "missing"));
+    let missing = MessageId::from("missing");
+    let mut lookup = Box::pin(engine.organization(other, OperationClass::Interactive, &missing));
     assert!(
         matches!(futures::poll!(lookup.as_mut()), std::task::Poll::Ready(Ok(value)) if value.is_none()),
         "another account must not wait behind the stalled mailbox"
@@ -506,14 +508,19 @@ async fn a_fourth_user_read_retries_after_capacity_returns_without_holding_a_glo
         let engine = engine.clone();
         reads.spawn(async move {
             engine
-                .message(binding, OperationClass::Interactive, "m:one")
+                .message(
+                    binding,
+                    OperationClass::Interactive,
+                    &MessageId::from("m:one"),
+                )
                 .await
         });
     }
     for _ in 0..3 {
         fetches.recv().await.unwrap();
     }
-    let mut fourth = Box::pin(engine.message(binding, OperationClass::Interactive, "m:one"));
+    let message_one = MessageId::from("m:one");
+    let mut fourth = Box::pin(engine.message(binding, OperationClass::Interactive, &message_one));
     assert!(
         futures::poll!(fourth.as_mut()).is_pending(),
         "a brief busy read gets a bounded retry before a user error"
@@ -522,7 +529,8 @@ async fn a_fourth_user_read_retries_after_capacity_returns_without_holding_a_glo
         link_id: uuid::Uuid::now_v7(),
         ..binding
     };
-    let mut lookup = Box::pin(engine.organization(other, OperationClass::Interactive, "missing"));
+    let missing = MessageId::from("missing");
+    let mut lookup = Box::pin(engine.organization(other, OperationClass::Interactive, &missing));
     assert!(
         matches!(futures::poll!(lookup.as_mut()), std::task::Poll::Ready(Ok(value)) if value.is_none())
     );
@@ -557,17 +565,22 @@ async fn marking_read_after_opening_a_thread_retries_before_any_provider_write()
         let engine = engine.clone();
         reads.spawn(async move {
             engine
-                .message(binding, OperationClass::Interactive, "m:one")
+                .message(
+                    binding,
+                    OperationClass::Interactive,
+                    &MessageId::from("m:one"),
+                )
                 .await
         });
     }
     for _ in 0..3 {
         fetches.recv().await.unwrap();
     }
+    let message_one = MessageId::from("m:one");
     let mut marking = Box::pin(engine.apply(
         binding,
         OperationClass::Interactive,
-        "m:one",
+        &message_one,
         ActionRequest {
             action: email_api_client::domain::models::MessageAction::SetRead(true),
             expected_version: None,
@@ -586,7 +599,11 @@ async fn marking_read_after_opening_a_thread_retries_before_any_provider_write()
     assert_eq!(receipt.id, "m:one");
     assert_eq!(stores.load(Ordering::SeqCst), 1);
     let message: Message = engine
-        .organization(binding, OperationClass::Interactive, "m:one")
+        .organization(
+            binding,
+            OperationClass::Interactive,
+            &MessageId::from("m:one"),
+        )
         .await
         .unwrap()
         .unwrap();

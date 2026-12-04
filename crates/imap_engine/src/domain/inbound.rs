@@ -50,28 +50,28 @@ pub trait ImapMailbox: Send + Sync {
         &self,
         binding: Binding,
         class: OperationClass,
-        id: &str,
+        id: &MessageId,
     ) -> Result<Option<Message>, Error>;
     /// Raw MIME of a current message.
     async fn mime(
         &self,
         binding: Binding,
         class: OperationClass,
-        id: &str,
+        id: &MessageId,
     ) -> Result<Vec<u8>, Error>;
     /// The indexed organization snapshot, without downloading a body.
     async fn organization(
         &self,
         binding: Binding,
         class: OperationClass,
-        id: &str,
+        id: &MessageId,
     ) -> Result<Option<Message>, Error>;
     /// Organization read live from the provider, for a conditional write.
     async fn live_organization(
         &self,
         binding: Binding,
         class: OperationClass,
-        id: &str,
+        id: &MessageId,
     ) -> Result<Option<Message>, Error>;
     /// Newest incoming messages, at most 100.
     async fn recent_inbox(
@@ -85,7 +85,7 @@ pub trait ImapMailbox: Send + Sync {
         &self,
         binding: Binding,
         class: OperationClass,
-        id: &str,
+        id: &MessageId,
         part: &PartPath,
     ) -> Result<Vec<u8>, Error>;
     /// Run one synchronization pass now; `true` when it finished its scope.
@@ -100,7 +100,7 @@ pub trait ImapCommands: Send + Sync {
         &self,
         binding: Binding,
         class: OperationClass,
-        id: &str,
+        id: &MessageId,
         request: ActionRequest,
     ) -> Result<WriteReceipt, Error>;
 }
@@ -113,7 +113,7 @@ pub trait ImapDrafts: Send + Sync {
         &self,
         binding: Binding,
         class: OperationClass,
-        id: &str,
+        id: &MessageId,
     ) -> Result<Option<Draft>, Error>;
     /// Drafts created for one app correlation id.
     async fn find_drafts(
@@ -134,7 +134,7 @@ pub trait ImapDrafts: Send + Sync {
         &self,
         binding: Binding,
         class: OperationClass,
-        id: &str,
+        id: &MessageId,
         version: &str,
         input: DraftInput,
     ) -> Result<Draft, Error>;
@@ -143,7 +143,7 @@ pub trait ImapDrafts: Send + Sync {
         &self,
         binding: Binding,
         class: OperationClass,
-        id: &str,
+        id: &MessageId,
         version: &str,
     ) -> Result<(), Error>;
     /// Attachment metadata.
@@ -151,14 +151,14 @@ pub trait ImapDrafts: Send + Sync {
         &self,
         binding: Binding,
         class: OperationClass,
-        id: &str,
+        id: &MessageId,
     ) -> Result<Vec<DraftAttachment>, Error>;
     /// Idempotent attachment add.
     async fn add_attachment(
         &self,
         binding: Binding,
         class: OperationClass,
-        id: &str,
+        id: &MessageId,
         input: AttachmentInput,
     ) -> Result<DraftAttachment, Error>;
     /// Idempotent attachment removal.
@@ -166,7 +166,7 @@ pub trait ImapDrafts: Send + Sync {
         &self,
         binding: Binding,
         class: OperationClass,
-        id: &str,
+        id: &MessageId,
         attachment: &str,
     ) -> Result<(), Error>;
     /// Start a resumable upload for one attachment.
@@ -174,7 +174,7 @@ pub trait ImapDrafts: Send + Sync {
         &self,
         binding: Binding,
         class: OperationClass,
-        id: &str,
+        id: &MessageId,
         input: AttachmentInput,
     ) -> Result<UploadSession, Error>;
     /// Upload progress.
@@ -201,7 +201,7 @@ pub trait ImapDrafts: Send + Sync {
         self: Arc<Self>,
         binding: Binding,
         class: OperationClass,
-        id: &str,
+        id: &MessageId,
     ) -> Result<SubmissionOutcome, Error>;
 }
 

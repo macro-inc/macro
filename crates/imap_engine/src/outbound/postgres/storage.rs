@@ -85,7 +85,7 @@ pub(super) fn message_entries(message: &Message) -> Result<Vec<Entry>, Error> {
     if message.source_complete && !metadata.mime_base64.is_empty() {
         let mut source = Entry::new(
             StateEntryKind::SentSource,
-            message.id.clone(),
+            message.id.to_string(),
             &serde_json::json!({}),
         )?;
         source.body = Some(std::mem::take(&mut metadata.mime_base64));
@@ -93,7 +93,7 @@ pub(super) fn message_entries(message: &Message) -> Result<Vec<Entry>, Error> {
     } else if !metadata.mime_base64.is_empty() {
         header = Some(std::mem::take(&mut metadata.mime_base64));
     }
-    let mut e = Entry::new(StateEntryKind::Message, message.id.clone(), &metadata)?;
+    let mut e = Entry::new(StateEntryKind::Message, message.id.to_string(), &metadata)?;
     e.body = header;
     e.folder_id = Some(message.folder_id.to_string());
     e.received_at = Some(message.received_at);
@@ -137,13 +137,13 @@ fn entries(state: &AccountState) -> Result<Vec<Entry>, Error> {
         rows.push(Entry::new(StateEntryKind::Thread, id.clone(), t)?);
     }
     for (id, d) in &state.drafts {
-        rows.extend(draft_entries(id, d)?);
+        rows.extend(draft_entries(id.as_str(), d)?);
     }
     for (id, u) in &state.uploads {
         let mut u = u.clone();
         let bytes = std::mem::take(&mut u.bytes);
         let mut e = Entry::new(StateEntryKind::Upload, id.to_string(), &u)?;
-        e.message_id = Some(u.draft_id.clone());
+        e.message_id = Some(u.draft_id.to_string());
         e.body = Some(STANDARD.encode(bytes));
         rows.push(e);
     }
@@ -188,7 +188,10 @@ fn hydrate(state: &mut AccountState, rows: &[Entry]) -> Result<(), Error> {
                 if let Some(header) = &e.body {
                     message.mime_base64 = header.clone();
                 }
-                state.messages.insert(e.key.clone(), message);
+                state.messages.insert(
+                    MessageId::new(e.key.clone()).map_err(corrupt_state)?,
+                    message,
+                );
             }
             StateEntryKind::Thread => {
                 state.thread_refs.insert(
@@ -198,7 +201,7 @@ fn hydrate(state: &mut AccountState, rows: &[Entry]) -> Result<(), Error> {
             }
             StateEntryKind::Draft => {
                 state.drafts.insert(
-                    e.key.clone(),
+                    MessageId::new(e.key.clone()).map_err(corrupt_state)?,
                     serde_json::from_value(e.document.clone()).map_err(corrupt_state)?,
                 );
             }
@@ -228,18 +231,18 @@ fn hydrate(state: &mut AccountState, rows: &[Entry]) -> Result<(), Error> {
                     .push(serde_json::from_value(e.document.clone()).map_err(corrupt_state)?);
             }
         } else if e.kind == StateEntryKind::FrozenSubmission {
-            if let Some(draft) = state.drafts.get_mut(&e.key) {
+            if let Some(draft) = state.drafts.get_mut(e.key.as_str()) {
                 draft.frozen_content = Some(e.document.clone());
             }
         } else if e.kind == StateEntryKind::SentSource {
-            if let Some(message) = state.messages.get_mut(&e.key) {
+            if let Some(message) = state.messages.get_mut(e.key.as_str()) {
                 message.mime_base64 = e.body.clone().ok_or_else(|| corrupt_state(()))?;
             }
         } else if e.kind == StateEntryKind::Attachment
             && let Some(d) = e
                 .message_id
                 .as_ref()
-                .and_then(|id| state.drafts.get_mut(id))
+                .and_then(|id| state.drafts.get_mut(id.as_str()))
         {
             let attachment: AttachmentInput =
                 serde_json::from_value(e.document.clone()).map_err(corrupt_state)?;
@@ -368,7 +371,7 @@ impl PgRepository {
             }
             StateSelection::Catalog => {}
             StateSelection::Message(id) => {
-                self.load_message(connection, link, &id, &mut rows, &mut locations)
+                self.load_message(connection, link, id.as_str(), &mut rows, &mut locations)
                     .await?;
             }
             StateSelection::Recent(limit) => {
@@ -476,10 +479,10 @@ impl PgRepository {
                 );
             }
             StateSelection::Draft { id, reply_to } => {
-                self.load_draft(connection, link, &id, &mut rows, &mut locations)
+                self.load_draft(connection, link, id.as_str(), &mut rows, &mut locations)
                     .await?;
                 if let Some(id) = reply_to {
-                    self.load_message(connection, link, &id, &mut rows, &mut locations)
+                    self.load_message(connection, link, id.as_str(), &mut rows, &mut locations)
                         .await?;
                 }
             }
@@ -907,7 +910,7 @@ impl PgRepository {
             .and_then(|e| serde_json::from_value::<DraftState>(e.document.clone()).ok())
             .and_then(|d| d.input.reply_to);
         if let Some(reply) = reply {
-            self.load_message(connection, link, &reply, rows, locations)
+            self.load_message(connection, link, reply.as_str(), rows, locations)
                 .await?;
         }
         Ok(())
@@ -958,7 +961,7 @@ impl PgRepository {
                 .iter()
                 .filter(|entry| entry.kind == StateEntryKind::Draft)
                 .filter_map(|entry| {
-                    let draft = a.state.drafts.get(&entry.key)?;
+                    let draft = a.state.drafts.get(entry.key.as_str())?;
                     (draft.submission == Some(SubmissionOutcome::Accepted)
                         && !draft.sent_copy_pending)
                         .then(|| (StateEntryKind::FrozenSubmission, entry.key.clone()))
@@ -970,9 +973,12 @@ impl PgRepository {
                 .iter()
                 .filter(|entry| entry.kind == StateEntryKind::Message)
                 .filter(|entry| {
-                    a.state.messages.get(&entry.key).is_some_and(|message| {
-                        !message.source_complete && message.draft_correlation.is_some()
-                    })
+                    a.state
+                        .messages
+                        .get(entry.key.as_str())
+                        .is_some_and(|message| {
+                            !message.source_complete && message.draft_correlation.is_some()
+                        })
                 })
                 .map(|entry| (StateEntryKind::SentSource, entry.key.clone())),
         );

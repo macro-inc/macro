@@ -10,6 +10,10 @@ use crate::domain::sync_core::{
 use chrono::{DateTime, Utc};
 use std::collections::{BTreeMap, BTreeSet};
 
+fn stored_message_id(value: String) -> Result<MessageId, Error> {
+    MessageId::new(value).map_err(corrupt_state)
+}
+
 fn stored_uid(value: i64) -> Result<Uid, Error> {
     Uid::try_from(value).map_err(corrupt_state)
 }
@@ -42,7 +46,7 @@ impl TryFrom<RangeRow> for StoredRow {
     fn try_from(row: RangeRow) -> Result<Self, Error> {
         Ok(Self {
             uid: stored_uid(row.uid)?,
-            message_id: row.message_id,
+            message_id: row.message_id.map(stored_message_id).transpose()?,
             flags: row.flags,
             modseq: modseq(row.modseq),
             labels: row.gmail_labels,
@@ -74,7 +78,7 @@ impl LocationRow {
             folder_id: FolderId::new(self.folder_id).map_err(corrupt_state)?,
             uid_validity: Some(uid_validity(self.uid_validity)?),
             uid: Some(stored_uid(self.uid)?),
-            message_id,
+            message_id: stored_message_id(message_id)?,
             fingerprint: MessageFingerprint::from_bytes(&fingerprint)?,
             flags: self.flags,
             modseq: modseq(self.modseq),
@@ -121,7 +125,7 @@ impl<'a> LocationRecord<'a> {
             folder_id: location.folder_id.as_str(),
             uid_validity: location.uid_validity.map_or(0, i64::from),
             uid: location.uid.map_or(0, i64::from),
-            message_id: Some(&location.message_id),
+            message_id: Some(location.message_id.as_str()),
             fingerprint: Some(
                 base64::engine::general_purpose::STANDARD.encode(location.fingerprint.as_bytes()),
             ),
@@ -262,7 +266,7 @@ impl<'a> ReservationRecord<'a> {
         use base64::Engine as _;
         Self {
             folder_id: location.folder_id.as_str(),
-            message_id: &location.message_id,
+            message_id: location.message_id.as_str(),
             fingerprint: Some(
                 base64::engine::general_purpose::STANDARD.encode(location.fingerprint.as_bytes()),
             ),
@@ -749,12 +753,16 @@ impl FolderIndex for PgRepository {
         &self,
         account: &Account,
         key: &FolderKey,
-        message_ids: &[String],
+        message_ids: &[MessageId],
         excluding: &[Uid],
-    ) -> Result<BTreeSet<String>, Error> {
+    ) -> Result<BTreeSet<MessageId>, Error> {
         let excluding = excluding
             .iter()
             .map(|value| i64::from(*value))
+            .collect::<Vec<_>>();
+        let message_ids_wire = message_ids
+            .iter()
+            .map(MessageId::to_string)
             .collect::<Vec<_>>();
         let rows = sqlx::query_scalar!(
             r#"
@@ -773,21 +781,21 @@ impl FolderIndex for PgRepository {
             account.binding.link_id,
             key.folder_id.as_str(),
             i64::from(key.uid_validity),
-            message_ids,
+            &message_ids_wire,
             &excluding,
         )
         .fetch_all(&self.pool)
         .await
         .map_err(db_error)?;
-        Ok(rows.into_iter().collect())
+        rows.into_iter().map(stored_message_id).collect()
     }
 
     async fn live_messages(
         &self,
         account: &Account,
-        message_ids: &[String],
+        message_ids: &[MessageId],
         excluding: &[Locator],
-    ) -> Result<BTreeSet<String>, Error> {
+    ) -> Result<BTreeSet<MessageId>, Error> {
         let folders = excluding
             .iter()
             .map(|locator| locator.folder_id.clone())
@@ -801,6 +809,10 @@ impl FolderIndex for PgRepository {
             .map(|locator| locator.uid.map_or(0, i64::from))
             .collect::<Vec<_>>();
         let folders_wire = folders.iter().map(FolderId::to_string).collect::<Vec<_>>();
+        let message_ids_wire = message_ids
+            .iter()
+            .map(MessageId::to_string)
+            .collect::<Vec<_>>();
         let rows = sqlx::query_scalar!(
             r#"
             SELECT ids.message_id AS "message_id!"
@@ -830,7 +842,7 @@ impl FolderIndex for PgRepository {
                             AND x.uid = l.uid))
             "#,
             account.binding.link_id,
-            message_ids,
+            &message_ids_wire,
             &folders_wire,
             &epochs,
             &uids,
@@ -838,16 +850,16 @@ impl FolderIndex for PgRepository {
         .fetch_all(&self.pool)
         .await
         .map_err(db_error)?;
-        Ok(rows.into_iter().collect())
+        rows.into_iter().map(stored_message_id).collect()
     }
 
     async fn canonical_locations(
         &self,
         account: &Account,
-        message_ids: &[String],
+        message_ids: &[MessageId],
         excluding: &[Locator],
         skip_folders: &[FolderId],
-    ) -> Result<BTreeMap<String, Location>, Error> {
+    ) -> Result<BTreeMap<MessageId, Location>, Error> {
         let folders = excluding
             .iter()
             .map(|locator| locator.folder_id.clone())
@@ -864,6 +876,10 @@ impl FolderIndex for PgRepository {
         let skip_folders_wire = skip_folders
             .iter()
             .map(FolderId::to_string)
+            .collect::<Vec<_>>();
+        let message_ids_wire = message_ids
+            .iter()
+            .map(MessageId::to_string)
             .collect::<Vec<_>>();
         let rows = sqlx::query_as!(
             LocationRow,
@@ -914,7 +930,7 @@ impl FolderIndex for PgRepository {
             ) found
             "#,
             account.binding.link_id,
-            message_ids,
+            &message_ids_wire,
             &folders_wire,
             &epochs,
             &uids,
@@ -936,10 +952,14 @@ impl FolderIndex for PgRepository {
     async fn reserved_elsewhere(
         &self,
         account: &Account,
-        message_ids: &[String],
+        message_ids: &[MessageId],
         destination: &str,
         now: DateTime<Utc>,
-    ) -> Result<BTreeSet<String>, Error> {
+    ) -> Result<BTreeSet<MessageId>, Error> {
+        let message_ids_wire = message_ids
+            .iter()
+            .map(MessageId::to_string)
+            .collect::<Vec<_>>();
         let rows = sqlx::query_scalar!(
             r#"
             SELECT ids.message_id AS "message_id!"
@@ -953,21 +973,25 @@ impl FolderIndex for PgRepository {
                     AND r.reserved_at > $4)
             "#,
             account.binding.link_id,
-            message_ids,
+            &message_ids_wire,
             destination,
             now - MOVE_RESERVATION_TTL,
         )
         .fetch_all(&self.pool)
         .await
         .map_err(db_error)?;
-        Ok(rows.into_iter().collect())
+        rows.into_iter().map(stored_message_id).collect()
     }
 
     async fn locations_of(
         &self,
         account: &Account,
-        message_ids: &[String],
+        message_ids: &[MessageId],
     ) -> Result<Vec<Location>, Error> {
+        let message_ids_wire = message_ids
+            .iter()
+            .map(MessageId::to_string)
+            .collect::<Vec<_>>();
         let rows = sqlx::query_as!(
             LocationRow,
             r#"
@@ -998,7 +1022,7 @@ impl FolderIndex for PgRepository {
             ) found
             "#,
             account.binding.link_id,
-            message_ids,
+            &message_ids_wire,
             i64::try_from(IDENTITY_FANOUT_LIMIT).map_err(|_| Error::Invalid)?,
         )
         .fetch_all(&self.pool)
@@ -1081,7 +1105,7 @@ impl FolderIndex for PgRepository {
         for reservation in reservations {
             let mut location = Location::reserved(
                 FolderId::new(reservation.folder_id).map_err(corrupt_state)?,
-                reservation.message_id,
+                stored_message_id(reservation.message_id)?,
                 MessageFingerprint::from_bytes(&reservation.fingerprint)?,
             );
             location.fresh_since = Some(reservation.reserved_at);
@@ -1090,8 +1114,9 @@ impl FolderIndex for PgRepository {
         Ok(locations)
     }
 
-    async fn messages(&self, account: &Account, ids: &[String]) -> Result<Vec<Message>, Error> {
+    async fn messages(&self, account: &Account, ids: &[MessageId]) -> Result<Vec<Message>, Error> {
         // Metadata only: synced headers live in the row's body, which is not read.
+        let ids_wire = ids.iter().map(MessageId::to_string).collect::<Vec<_>>();
         let documents = sqlx::query_scalar!(
             r#"
             SELECT document
@@ -1101,7 +1126,7 @@ impl FolderIndex for PgRepository {
                 AND key = ANY ($2::text[])
             "#,
             account.binding.link_id,
-            ids,
+            &ids_wire,
         )
         .fetch_all(&self.pool)
         .await
@@ -1145,7 +1170,7 @@ impl FolderIndex for PgRepository {
         &self,
         account: &Account,
         message_ids: &[String],
-    ) -> Result<BTreeMap<String, (String, DraftState)>, Error> {
+    ) -> Result<BTreeMap<String, (MessageId, DraftState)>, Error> {
         let rows = sqlx::query!(
             r#"
             WITH matched AS (
@@ -1182,7 +1207,7 @@ impl FolderIndex for PgRepository {
                 Ok((
                     row.message_id,
                     (
-                        row.key,
+                        stored_message_id(row.key)?,
                         serde_json::from_value(row.document).map_err(corrupt_state)?,
                     ),
                 ))
@@ -1208,21 +1233,21 @@ impl FolderIndex for PgRepository {
         for (key, thread) in &commit.thread_refs {
             entries.push(Entry::new(StateEntryKind::Thread, key.clone(), thread)?);
         }
-        let mut deleted = Vec::new();
+        let mut deleted = Vec::<(StateEntryKind, String)>::new();
         for (id, draft) in &commit.drafts {
-            entries.extend(storage::draft_entries(id, draft)?);
+            entries.extend(storage::draft_entries(id.as_str(), draft)?);
             if draft.submission == Some(SubmissionOutcome::Accepted) && !draft.sent_copy_pending {
-                deleted.push((StateEntryKind::FrozenSubmission, id.clone()));
+                deleted.push((StateEntryKind::FrozenSubmission, id.to_string()));
             }
         }
         for message in commit.messages.values() {
             if !message.source_complete && message.draft_correlation.is_some() {
-                deleted.push((StateEntryKind::SentSource, message.id.clone()));
+                deleted.push((StateEntryKind::SentSource, message.id.to_string()));
             }
         }
         for id in &commit.removed_messages {
-            deleted.push((StateEntryKind::Message, id.clone()));
-            deleted.push((StateEntryKind::SentSource, id.clone()));
+            deleted.push((StateEntryKind::Message, id.to_string()));
+            deleted.push((StateEntryKind::SentSource, id.to_string()));
         }
         storage::delete_entries(&mut tx, link, &deleted).await?;
         storage::upsert_entries(&mut tx, link, &entries, true).await?;
@@ -1244,7 +1269,9 @@ impl FolderIndex for PgRepository {
         let reservations = commit
             .removed_reservations
             .iter()
-            .map(|(folder_id, message_id)| ReservationRecord::key(folder_id.as_str(), message_id))
+            .map(|(folder_id, message_id)| {
+                ReservationRecord::key(folder_id.as_str(), message_id.as_str())
+            })
             .collect::<Vec<_>>();
         delete_reservations(&mut tx, link, &reservations).await?;
         let mut records = commit

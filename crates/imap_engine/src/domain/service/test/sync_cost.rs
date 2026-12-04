@@ -41,7 +41,7 @@ pub(crate) fn indexed_inbox(header: &[u8], size: u32) -> AccountState {
     let id = "m:indexed".to_owned();
     folder.journal.push(Change {
         sequence: 1,
-        id: id.clone(),
+        id: MessageId::from(id.as_str()),
         removed: false,
     });
     let mut state = AccountState::default();
@@ -49,13 +49,13 @@ pub(crate) fn indexed_inbox(header: &[u8], size: u32) -> AccountState {
         "inbox".into(),
         UidValidity::new(1).unwrap(),
         Uid::new(1).unwrap(),
-        id.clone(),
+        MessageId::from(id.as_str()),
         MessageFingerprint::new(header, received, size),
     ));
     state.messages.insert(
-        id.clone(),
+        MessageId::from(id.as_str()),
         Message {
-            id,
+            id: MessageId::from(id.as_str()),
             thread_id: "t:indexed".into(),
             folder_id: "inbox".into(),
             flags: Vec::new(),
@@ -204,7 +204,7 @@ async fn the_sent_copy_of_a_macro_send_takes_the_draft_id() {
     assert!(state.messages[&id].is_sent);
 }
 
-async fn accepted_pending_copy(f: &Fixture, correlation: Uuid, corrupt: bool) -> String {
+async fn accepted_pending_copy(f: &Fixture, correlation: Uuid, corrupt: bool) -> MessageId {
     let draft: Draft = f
         .engine
         .create_draft(

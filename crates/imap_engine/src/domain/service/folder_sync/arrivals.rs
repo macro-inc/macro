@@ -77,7 +77,11 @@ impl Engine {
                         uid_validity: Some(key.uid_validity),
                         uid: Some(row.uid),
                     },
-                    native_message_id: row.native.message_id.clone(),
+                    native_message_id: row
+                        .native
+                        .message_id
+                        .clone()
+                        .and_then(|id| MessageId::new(id).ok()),
                     fingerprint: MessageFingerprint::new(header, received, size),
                     sent_draft: None,
                 },
@@ -208,7 +212,7 @@ impl Engine {
                     }
                     (message_id.clone(), None)
                 }
-                Resolution::Fresh => (format!("m:{}", Uuid::now_v7()), Some(now)),
+                Resolution::Fresh => (MessageId::new(format!("m:{}", Uuid::now_v7()))?, Some(now)),
             };
             // A move reservation for this message here is fulfilled by the real UID,
             // whichever evidence resolved it.
@@ -355,7 +359,7 @@ impl Engine {
         destination: &str,
         parsed: &[Parsed<'_>],
         now: DateTime<Utc>,
-    ) -> Result<(Vec<Candidate>, BTreeSet<String>, BTreeSet<String>), Error> {
+    ) -> Result<(Vec<Candidate>, BTreeSet<MessageId>, BTreeSet<MessageId>), Error> {
         let digests = parsed
             .iter()
             .filter(|item| {

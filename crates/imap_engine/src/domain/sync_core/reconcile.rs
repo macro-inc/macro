@@ -2,7 +2,7 @@
 //! `sync-operations.js:510` syncFetchedChunk, `:588` gapDeletions, `:616` expungeTrailing,
 //! and `tools.js:1082` compareExisting, by UID only.
 use super::*;
-use crate::domain::ids::ModSeq;
+use crate::domain::ids::{MessageId, ModSeq};
 
 /// Native identities a FETCH row may carry.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
@@ -48,7 +48,7 @@ pub struct StoredRow {
     /// UID.
     pub uid: Uid,
     /// Logical message, or None for an unreadable location.
-    pub message_id: Option<String>,
+    pub message_id: Option<MessageId>,
     /// Flags at the last comparison, without `\Recent`, sorted.
     pub flags: Vec<String>,
     /// MODSEQ at the last comparison.

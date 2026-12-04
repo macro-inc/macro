@@ -66,7 +66,7 @@ fn initial_pages_use_keyset_and_later_changes_remain_visible() {
             "inbox".into(),
             UidValidity::new(10).unwrap(),
             Uid::new(n + 1).unwrap(),
-            id.clone(),
+            MessageId::from(id.as_str()),
             MessageFingerprint::new(
                 id.as_bytes(),
                 chrono::DateTime::from_timestamp(0, 0).unwrap(),
@@ -75,7 +75,7 @@ fn initial_pages_use_keyset_and_later_changes_remain_visible() {
         ));
         folder.journal.push(Change {
             sequence: u64::from(n) + 1,
-            id,
+            id: MessageId::from(id.as_str()),
             removed: false,
         });
     }
@@ -328,7 +328,11 @@ async fn a_send_deadline_pauses_other_attempts_but_never_replays_the_unknown_one
     let first_id = format!("m:{first}");
     assert_eq!(
         engine
-            .submit_untracked(binding, OperationClass::Interactive, &first_id)
+            .submit_untracked(
+                binding,
+                OperationClass::Interactive,
+                &MessageId::from(first_id.as_str())
+            )
             .await
             .unwrap(),
         SubmissionOutcome::Unknown
@@ -337,14 +341,22 @@ async fn a_send_deadline_pauses_other_attempts_but_never_replays_the_unknown_one
     assert!(until > Utc::now() + Duration::minutes(9));
     assert_eq!(
         engine
-            .submit_untracked(binding, OperationClass::Interactive, &format!("m:{second}"))
+            .submit_untracked(
+                binding,
+                OperationClass::Interactive,
+                &MessageId::from(format!("m:{second}").as_str())
+            )
             .await
             .unwrap_err(),
         Error::ConnectionUnavailable
     );
     assert_eq!(
         engine
-            .submit_untracked(binding, OperationClass::Interactive, &first_id)
+            .submit_untracked(
+                binding,
+                OperationClass::Interactive,
+                &MessageId::from(first_id.as_str())
+            )
             .await
             .unwrap(),
         SubmissionOutcome::Unknown
@@ -427,7 +439,12 @@ async fn ambiguous_sent_append_is_fenced_across_restart_even_with_blind_search_a
         }
         ),
     };
-    let mut draft = new_draft(&AccountState::default(), id.clone(), input).unwrap();
+    let mut draft = new_draft(
+        &AccountState::default(),
+        MessageId::from(id.as_str()),
+        input,
+    )
+    .unwrap();
     draft.submission = Some(SubmissionOutcome::Accepted);
     draft.sent_copy_pending = true;
     draft.draft.is_draft = false;
@@ -435,7 +452,7 @@ async fn ambiguous_sent_append_is_fenced_across_restart_even_with_blind_search_a
     draft.frozen_content = Some(serde_json::to_value(&send).unwrap());
     let mime = send.build_mime().unwrap();
     let fallback = Message {
-        id: id.clone(),
+        id: MessageId::from(id.as_str()),
         thread_id: "thread".into(),
         folder_id: "virtual:sent".into(),
         flags: vec!["\\Seen".into()],
@@ -451,8 +468,10 @@ async fn ambiguous_sent_append_is_fenced_across_restart_even_with_blind_search_a
     };
     {
         let mut state = repository.state.lock().unwrap();
-        state.drafts.insert(id.clone(), draft);
-        state.messages.insert(id.clone(), fallback.clone());
+        state.drafts.insert(MessageId::from(id.as_str()), draft);
+        state
+            .messages
+            .insert(MessageId::from(id.as_str()), fallback.clone());
     }
     let engine = Engine::new_for_test(
         crate::domain::service::VerificationScopeKey::derive("synthetic-test-auth-key").unwrap(),
@@ -471,7 +490,7 @@ async fn ambiguous_sent_append_is_fenced_across_restart_even_with_blind_search_a
         let mut state = repository.state.lock().unwrap();
         for index in 0..250 {
             let mut later = fallback.clone();
-            later.id = format!("later-{index}");
+            later.id = MessageId::from(format!("later-{index}").as_str());
             state.messages.insert(later.id.clone(), later);
         }
     }
@@ -498,7 +517,11 @@ async fn ambiguous_sent_append_is_fenced_across_restart_even_with_blind_search_a
     assert!(account.state.drafts[&id].frozen_content.is_none());
     assert_eq!(transport.submissions.load(Ordering::Acquire), 1);
     let readable: Option<Message> = restarted
-        .message(binding, OperationClass::Interactive, &id)
+        .message(
+            binding,
+            OperationClass::Interactive,
+            &MessageId::from(id.as_str()),
+        )
         .await
         .unwrap();
     assert!(readable.unwrap().source_complete);

@@ -56,7 +56,7 @@ async fn submission_admission_wait_is_bounded_without_marking_or_sending() {
                 grant_generation: 1,
             },
             OperationClass::Interactive,
-            "missing",
+            &MessageId::from("missing"),
         ),
     )
     .await
@@ -224,7 +224,8 @@ async fn interactive_message_lookup_is_not_queued_behind_sync_admission() {
     }
     assert_eq!(engine.operation_capacity.available_permits(), 16);
     assert_eq!(engine.synchronization_waiting.load(Ordering::Relaxed), 16);
-    let mut lookup = Box::pin(engine.message(binding, OperationClass::Interactive, "missing"));
+    let missing = MessageId::from("missing");
+    let mut lookup = Box::pin(engine.message(binding, OperationClass::Interactive, &missing));
     let message = match futures::poll!(lookup.as_mut()) {
         std::task::Poll::Ready(result) => result.unwrap(),
         std::task::Poll::Pending => panic!("interactive reads must not wait for sync admission"),
@@ -306,8 +307,9 @@ async fn ingestion_burst_does_not_queue_a_user_message_read() {
         }
         // At least one ingestion reached provider IO and remains blocked there.
         assert_eq!(observed.try_recv().unwrap(), binding.link_id);
+        let missing = MessageId::from("missing");
         let mut user_read =
-            Box::pin(engine.message(binding, OperationClass::Interactive, "missing"));
+            Box::pin(engine.message(binding, OperationClass::Interactive, &missing));
         let result = match futures::poll!(user_read.as_mut()) {
             std::task::Poll::Ready(result) => result.unwrap(),
             std::task::Poll::Pending => panic!("user reads must not queue behind ingestion"),
@@ -316,7 +318,11 @@ async fn ingestion_burst_does_not_queue_a_user_message_read() {
         assert_eq!(engine.operation_capacity.available_permits(), 16);
         if matches!(class, OperationClass::Import) {
             let live_read = engine
-                .message(binding, OperationClass::Ingestion, "missing")
+                .message(
+                    binding,
+                    OperationClass::Ingestion,
+                    &MessageId::from("missing"),
+                )
                 .await
                 .unwrap();
             assert!(live_read.is_none());

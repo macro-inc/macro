@@ -207,7 +207,7 @@ pub struct Folder {
 #[serde(rename_all = "camelCase")]
 pub struct Message {
     /// Move-stable link-scoped message id.
-    pub id: String,
+    pub id: MessageId,
     /// Stable conversation id.
     pub thread_id: String,
     /// Current physical folder.
@@ -239,9 +239,9 @@ pub struct Message {
 #[serde(rename_all = "camelCase")]
 pub struct ChangePage {
     /// Ids to reconcile.
-    pub changed: Vec<String>,
+    pub changed: Vec<MessageId>,
     /// Ids removed from this folder only.
-    pub removed: Vec<String>,
+    pub removed: Vec<MessageId>,
     /// Opaque durable position.
     pub position: JournalPosition,
     /// More pages in this round.
@@ -265,7 +265,7 @@ pub struct ActionRequest {
 #[serde(rename_all = "camelCase")]
 pub struct WriteReceipt {
     /// Identity, unchanged after a move.
-    pub id: String,
+    pub id: MessageId,
     /// Newly observed version.
     pub version: Option<String>,
 }
@@ -279,7 +279,7 @@ pub struct DraftInput {
     /// Monotonic app revision.
     pub revision: u64,
     /// Reply parent when present.
-    pub reply_to: Option<String>,
+    pub reply_to: Option<MessageId>,
     /// Serialized SendRequest; retains its original source-of-truth type.
     pub content: serde_json::Value,
 }
@@ -289,7 +289,7 @@ pub struct DraftInput {
 #[serde(rename_all = "camelCase")]
 pub struct Draft {
     /// Move-stable id shared by the eventual Sent copy.
-    pub id: String,
+    pub id: MessageId,
     /// Stable conversation id.
     pub conversation_id: String,
     /// Conditional edit token.
@@ -468,7 +468,7 @@ pub struct Location {
     /// Folder-local UID; `None` for a move reserved without COPYUID.
     pub uid: Option<Uid>,
     /// Move-stable message identity.
-    pub message_id: String,
+    pub message_id: MessageId,
     /// Cross-folder matching digest, including message bytes and date.
     pub fingerprint: MessageFingerprint,
     /// Flags at the last comparison, without `\Recent`, sorted.
@@ -489,7 +489,7 @@ impl Location {
         folder_id: FolderId,
         uid_validity: UidValidity,
         uid: Uid,
-        message_id: String,
+        message_id: MessageId,
         fingerprint: MessageFingerprint,
     ) -> Self {
         Self {
@@ -510,7 +510,7 @@ impl Location {
     /// sync of that folder finds its UID.
     pub fn reserved(
         folder_id: FolderId,
-        message_id: String,
+        message_id: MessageId,
         fingerprint: MessageFingerprint,
     ) -> Self {
         Self {
@@ -685,7 +685,7 @@ pub struct Change {
     /// Strictly increasing sequence.
     pub sequence: u64,
     /// Message identity.
-    pub id: String,
+    pub id: MessageId,
     /// Removed from this folder.
     pub removed: bool,
 }
@@ -728,7 +728,7 @@ pub struct Upload {
     /// Public metadata.
     pub session: UploadSession,
     /// Target draft.
-    pub draft_id: String,
+    pub draft_id: MessageId,
     /// Declared metadata.
     pub input: AttachmentInput,
     /// Accumulated encoded bytes.
@@ -764,17 +764,17 @@ pub struct AccountState {
     pub send_penalty_until: Option<DateTime<Utc>>,
     /// Last draft selected for Sent-copy or Answered reconciliation.
     #[serde(default)]
-    pub sent_effects_cursor: Option<String>,
+    pub sent_effects_cursor: Option<MessageId>,
     /// Folder index.
     pub folders: BTreeMap<FolderId, FolderState>,
     /// Message identity index.
-    pub messages: BTreeMap<String, Message>,
+    pub messages: BTreeMap<MessageId, Message>,
     /// Current remote locations.
     pub locations: Vec<Location>,
     /// Stable header reference to thread mapping, scoped by this account.
     pub thread_refs: BTreeMap<String, String>,
     /// Durable editable drafts and sent fallback snapshots.
-    pub drafts: BTreeMap<String, DraftState>,
+    pub drafts: BTreeMap<MessageId, DraftState>,
     /// Uploads.
     pub uploads: BTreeMap<Uuid, Upload>,
 }
@@ -895,17 +895,17 @@ pub(crate) enum Operation {
     /// Current content or null.
     Message {
         /// Message id.
-        id: String,
+        id: MessageId,
     },
     /// Organization snapshot without body download.
     Organization {
         /// Message id.
-        id: String,
+        id: MessageId,
     },
     /// Live bounded provider facts for a command's conditional write.
     LiveOrganization {
         /// Message id.
-        id: String,
+        id: MessageId,
     },
     /// Latest inbox snapshots.
     RecentInbox {
@@ -915,21 +915,21 @@ pub(crate) enum Operation {
     /// Decode one MIME part.
     Attachment {
         /// Message id.
-        id: String,
+        id: MessageId,
         /// MIME part.
         part: PartPath,
     },
     /// Conditional desired-state write.
     Apply {
         /// Message id.
-        id: String,
+        id: MessageId,
         /// Desired action and version.
         request: ActionRequest,
     },
     /// Draft metadata or null.
     GetDraft {
         /// Draft id.
-        id: String,
+        id: MessageId,
     },
     /// Locate drafts by app id.
     FindDrafts {
@@ -944,7 +944,7 @@ pub(crate) enum Operation {
     /// Conditional draft edit.
     UpdateDraft {
         /// Draft id.
-        id: String,
+        id: MessageId,
         /// Expected version.
         version: String,
         /// Content.
@@ -953,33 +953,33 @@ pub(crate) enum Operation {
     /// Conditional draft deletion.
     DeleteDraft {
         /// Draft id.
-        id: String,
+        id: MessageId,
         /// Expected version.
         version: String,
     },
     /// List draft attachment metadata.
     Attachments {
         /// Draft id.
-        id: String,
+        id: MessageId,
     },
     /// Idempotent attachment add.
     AddAttachment {
         /// Draft id.
-        id: String,
+        id: MessageId,
         /// Attachment.
         input: AttachmentInput,
     },
     /// Idempotent attachment removal.
     DeleteAttachment {
         /// Draft id.
-        id: String,
+        id: MessageId,
         /// Attachment id.
         attachment: String,
     },
     /// Start a link-scoped resumable upload.
     CreateUpload {
         /// Draft id.
-        id: String,
+        id: MessageId,
         /// Attachment metadata.
         input: AttachmentInput,
     },
@@ -1002,7 +1002,7 @@ pub(crate) enum Operation {
     /// Submit once; uncertain admission is sticky across crashes.
     Submit {
         /// Draft id.
-        id: String,
+        id: MessageId,
     },
     /// Synchronize folders now.
     Sync {

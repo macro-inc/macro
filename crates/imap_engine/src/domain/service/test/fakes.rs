@@ -159,7 +159,7 @@ impl Repository for MemoryRepository {
     async fn frozen_submission(
         &self,
         _: &Account,
-        draft_id: &str,
+        draft_id: &MessageId,
     ) -> Result<Option<serde_json::Value>, Error> {
         Ok(self
             .state
@@ -891,9 +891,9 @@ impl FolderIndex for MemoryRepository {
         &self,
         _: &Account,
         key: &FolderKey,
-        ids: &[String],
+        ids: &[MessageId],
         excluding: &[Uid],
-    ) -> Result<BTreeSet<String>, Error> {
+    ) -> Result<BTreeSet<MessageId>, Error> {
         Ok(self
             .state
             .lock()
@@ -914,9 +914,9 @@ impl FolderIndex for MemoryRepository {
     async fn live_messages(
         &self,
         _: &Account,
-        ids: &[String],
+        ids: &[MessageId],
         excluding: &[crate::domain::sync_core::identity::Locator],
-    ) -> Result<BTreeSet<String>, Error> {
+    ) -> Result<BTreeSet<MessageId>, Error> {
         let state = self.state.lock().unwrap();
         Ok(state
             .locations
@@ -933,7 +933,7 @@ impl FolderIndex for MemoryRepository {
             .map(|l| l.message_id.clone())
             .collect())
     }
-    async fn locations_of(&self, _: &Account, ids: &[String]) -> Result<Vec<Location>, Error> {
+    async fn locations_of(&self, _: &Account, ids: &[MessageId]) -> Result<Vec<Location>, Error> {
         Ok(self
             .state
             .lock()
@@ -947,10 +947,10 @@ impl FolderIndex for MemoryRepository {
     async fn canonical_locations(
         &self,
         _: &Account,
-        ids: &[String],
+        ids: &[MessageId],
         excluding: &[crate::domain::sync_core::identity::Locator],
         skip_folders: &[FolderId],
-    ) -> Result<BTreeMap<String, Location>, Error> {
+    ) -> Result<BTreeMap<MessageId, Location>, Error> {
         let state = self.state.lock().unwrap();
         let mut found = state
             .locations
@@ -979,10 +979,10 @@ impl FolderIndex for MemoryRepository {
     async fn reserved_elsewhere(
         &self,
         _: &Account,
-        ids: &[String],
+        ids: &[MessageId],
         destination: &str,
         now: DateTime<Utc>,
-    ) -> Result<BTreeSet<String>, Error> {
+    ) -> Result<BTreeSet<MessageId>, Error> {
         Ok(self
             .state
             .lock()
@@ -1037,7 +1037,7 @@ impl FolderIndex for MemoryRepository {
             .cloned()
             .collect())
     }
-    async fn messages(&self, _: &Account, ids: &[String]) -> Result<Vec<Message>, Error> {
+    async fn messages(&self, _: &Account, ids: &[MessageId]) -> Result<Vec<Message>, Error> {
         let state = self.state.lock().unwrap();
         // Metadata only, as the Postgres index reads it.
         Ok(ids
@@ -1066,7 +1066,7 @@ impl FolderIndex for MemoryRepository {
         &self,
         _: &Account,
         message_ids: &[String],
-    ) -> Result<BTreeMap<String, (String, DraftState)>, Error> {
+    ) -> Result<BTreeMap<String, (MessageId, DraftState)>, Error> {
         let state = self.state.lock().unwrap();
         let mut found = BTreeMap::new();
         for (id, draft) in &state.drafts {

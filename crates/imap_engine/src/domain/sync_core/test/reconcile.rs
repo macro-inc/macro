@@ -1,5 +1,5 @@
 use super::*;
-use crate::domain::ids::{test_uid, test_uids};
+use crate::domain::ids::{MessageId, test_uid, test_uids};
 use proptest::prelude::*;
 use std::collections::BTreeMap;
 
@@ -18,7 +18,7 @@ fn row(uid: u32, flags: &[&str]) -> ServerRow {
 fn stored(uid: u32, flags: &[&str]) -> StoredRow {
     StoredRow {
         uid: Uid::new(uid).unwrap(),
-        message_id: Some(format!("m:{uid}")),
+        message_id: Some(MessageId::from(format!("m:{uid}").as_str())),
         flags: flags.iter().map(|f| (*f).to_owned()).collect(),
         modseq: None,
         labels: None,

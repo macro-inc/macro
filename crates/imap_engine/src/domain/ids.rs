@@ -164,6 +164,94 @@ impl std::fmt::Display for FolderId {
     }
 }
 
+/// Longest message id the engine issues or accepts.
+pub const MAX_MESSAGE_ID_BYTES: usize = 1024;
+
+/// A message's account-scoped identity, stable across moves. A draft keeps
+/// its id when it is sent, so one type names both. Nonempty, bounded and free
+/// of control characters.
+#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
+#[serde(try_from = "String", into = "String")]
+pub struct MessageId(String);
+
+impl MessageId {
+    /// Validate a message id.
+    pub fn new(value: impl Into<String>) -> Result<Self, OutOfRange> {
+        let value = value.into();
+        if value.is_empty()
+            || value.len() > MAX_MESSAGE_ID_BYTES
+            || value.chars().any(char::is_control)
+        {
+            return Err(OutOfRange("message id"));
+        }
+        Ok(Self(value))
+    }
+    /// The id as stored and as hosts see it.
+    pub fn as_str(&self) -> &str {
+        &self.0
+    }
+}
+impl TryFrom<String> for MessageId {
+    type Error = OutOfRange;
+    fn try_from(value: String) -> Result<Self, OutOfRange> {
+        Self::new(value)
+    }
+}
+impl From<MessageId> for String {
+    fn from(value: MessageId) -> String {
+        value.0
+    }
+}
+/// Message id literals in tests.
+#[cfg(test)]
+impl From<&str> for MessageId {
+    fn from(value: &str) -> Self {
+        Self::new(value).expect("test message ids are valid")
+    }
+}
+/// Message id comparisons and lookups with literals in tests.
+#[cfg(test)]
+impl PartialEq<&str> for MessageId {
+    fn eq(&self, other: &&str) -> bool {
+        self.0 == *other
+    }
+}
+#[cfg(test)]
+impl PartialEq<str> for MessageId {
+    fn eq(&self, other: &str) -> bool {
+        self.0 == other
+    }
+}
+#[cfg(test)]
+impl PartialEq<String> for MessageId {
+    fn eq(&self, other: &String) -> bool {
+        self.0 == *other
+    }
+}
+#[cfg(test)]
+impl PartialEq<MessageId> for String {
+    fn eq(&self, other: &MessageId) -> bool {
+        *self == other.0
+    }
+}
+#[cfg(test)]
+impl std::borrow::Borrow<String> for MessageId {
+    fn borrow(&self) -> &String {
+        &self.0
+    }
+}
+/// Maps keyed by message id are read with a borrowed id.
+impl std::borrow::Borrow<str> for MessageId {
+    fn borrow(&self) -> &str {
+        &self.0
+    }
+}
+impl std::fmt::Display for MessageId {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str(&self.0)
+    }
+}
+
 /// An opaque journal position the engine issued for one folder. Hosts store it
 /// and hand it back; only the engine reads it, and an outdated one is refused.
 #[derive(Debug, Clone, PartialEq, Eq, Hash, Serialize, Deserialize)]

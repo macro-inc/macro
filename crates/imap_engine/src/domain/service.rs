@@ -163,7 +163,7 @@ impl Engine {
         self: Arc<Self>,
         binding: Binding,
         class: OperationClass,
-        id: String,
+        id: MessageId,
     ) -> Result<Reply, Error> {
         let engine = self.clone();
         self.submission_tasks
@@ -348,14 +348,14 @@ impl Engine {
     async fn submission_during_shutdown(
         &self,
         binding: Binding,
-        id: &str,
+        id: &MessageId,
     ) -> Result<SubmissionOutcome, Error> {
         let account = self
             .repository
             .read_scoped(
                 binding,
                 StateSelection::Draft {
-                    id: id.to_owned(),
+                    id: id.clone(),
                     reply_to: None,
                 },
             )
@@ -557,7 +557,7 @@ impl Engine {
         &self,
         binding: Binding,
         class: OperationClass,
-        id: &str,
+        id: &MessageId,
     ) -> Result<SubmissionOutcome, Error> {
         match self
             .perform(binding, Operation::Submit { id: id.to_owned() }, class)
@@ -601,7 +601,7 @@ impl Engine {
         result
     }
 
-    async fn read_message(&self, a: &Account, id: &str) -> Result<Option<Message>, Error> {
+    async fn read_message(&self, a: &Account, id: &MessageId) -> Result<Option<Message>, Error> {
         let Some(mut message) = a.state.messages.get(id).cloned() else {
             return Ok(None);
         };
@@ -613,7 +613,7 @@ impl Engine {
             // locator names its own message in the mailbox it was indexed from, so
             // a canonical folder being rebuilt does not make the message unreadable.
             let live = |l: &&Location| {
-                l.message_id == id && l.uid.is_some() && a.state.folders.contains_key(&l.folder_id)
+                l.message_id == *id && l.uid.is_some() && a.state.folders.contains_key(&l.folder_id)
             };
             let location = a
                 .state
@@ -731,7 +731,7 @@ impl Engine {
                     .collect(),
             )),
             Operation::CreateDraft { input } => {
-                let id = format!("m:{}", input.correlation);
+                let id = MessageId::new(format!("m:{}", input.correlation))?;
                 if let Some(existing) = a.state.drafts.get(&id) {
                     return Ok(Reply::Draft(existing.draft.clone()));
                 }
@@ -910,7 +910,7 @@ impl Reply {
         Error::Invalid
     }
 }
-fn editable<'a>(state: &'a mut AccountState, id: &str) -> Result<&'a mut DraftState, Error> {
+fn editable<'a>(state: &'a mut AccountState, id: &MessageId) -> Result<&'a mut DraftState, Error> {
     let d = state.drafts.get_mut(id).ok_or(Error::NotFound)?;
     if !d.draft.is_draft || d.submission.is_some() {
         return Err(Error::Conflict);
@@ -952,7 +952,7 @@ fn models_attachment(
         data,
     }
 }
-fn new_draft(state: &AccountState, id: String, input: DraftInput) -> Result<DraftState, Error> {
+fn new_draft(state: &AccountState, id: MessageId, input: DraftInput) -> Result<DraftState, Error> {
     let _: SendRequest =
         serde_json::from_value(input.content.clone()).map_err(|_| Error::Invalid)?;
     let conversation = input

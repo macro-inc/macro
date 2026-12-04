@@ -74,7 +74,7 @@ pub(super) fn tags(labels: Option<&[String]>, flags: &[String]) -> Vec<String> {
 /// message stays in the feed (`Engine::journal_feed_removals`).
 pub(super) struct FeedRemoval {
     feed_id: FolderId,
-    message_id: String,
+    message_id: MessageId,
     epoch: Option<UidValidity>,
     uid: Option<Uid>,
 }
@@ -147,7 +147,7 @@ impl Engine {
         page: &mut PageWrite<'_>,
         removals: Vec<FeedRemoval>,
     ) -> Result<(), Error> {
-        let mut by_feed = BTreeMap::<FolderKey, (BTreeSet<String>, Vec<Uid>)>::new();
+        let mut by_feed = BTreeMap::<FolderKey, (BTreeSet<MessageId>, Vec<Uid>)>::new();
         for removal in removals {
             // A feed location without an epoch is a reservation, with nothing to remove.
             let Some(uid_validity) = removal.epoch else {

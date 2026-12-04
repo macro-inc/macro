@@ -211,7 +211,7 @@ async fn a_move_without_copyuid_resolves_its_placeholder(pool: PgPool) {
         .apply(
             binding,
             OperationClass::Interactive,
-            &id,
+            &MessageId::from(id.as_str()),
             ActionRequest {
                 action: email_api_client::domain::models::MessageAction::MoveToFolder(
                     email_api_client::domain::models::ProviderId::new("archive").unwrap(),
@@ -400,7 +400,7 @@ async fn page_writes_keep_only_the_retained_journal(pool: PgPool) {
     folder.journal = (1..=3)
         .map(|sequence| Change {
             sequence,
-            id: format!("m:{sequence}"),
+            id: MessageId::from(format!("m:{sequence}").as_str()),
             removed: false,
         })
         .collect();
@@ -443,7 +443,7 @@ async fn two_moves_without_copyuid_to_one_folder_keep_both_reservations(pool: Pg
         .apply(
             binding,
             OperationClass::Interactive,
-            &first,
+            &MessageId::from(first.as_str()),
             move_to("archive"),
         )
         .await
@@ -452,7 +452,7 @@ async fn two_moves_without_copyuid_to_one_folder_keep_both_reservations(pool: Pg
         .apply(
             binding,
             OperationClass::Interactive,
-            &second,
+            &MessageId::from(second.as_str()),
             move_to("archive"),
         )
         .await
@@ -742,7 +742,10 @@ async fn a_flag_change_neither_reads_nor_rewrites_stored_headers(pool: PgPool) {
         .unwrap();
     let id = live_locations(&pool, binding.link_id).await[0].2.clone();
     let metadata = repository
-        .messages(&account, std::slice::from_ref(&id))
+        .messages(
+            &account,
+            std::slice::from_ref(&MessageId::from(id.as_str())),
+        )
         .await
         .unwrap();
     assert!(
@@ -754,7 +757,10 @@ async fn a_flag_change_neither_reads_nor_rewrites_stored_headers(pool: PgPool) {
     engine.sync_now(binding, SyncScope::All).await.unwrap();
     assert_eq!(header().await.unwrap(), Some(before));
     let read = repository
-        .read_scoped(binding, StateSelection::Message(id.clone()))
+        .read_scoped(
+            binding,
+            StateSelection::Message(MessageId::from(id.as_str())),
+        )
         .await
         .unwrap();
     assert!(!read.state.messages[&id].mime_base64.is_empty());
@@ -833,7 +839,7 @@ async fn identity_lookups_return_at_most_the_fanout_limit(pool: PgPool) {
         .await
         .unwrap();
     let locations = repository
-        .locations_of(&account, &["m:popular".to_owned()])
+        .locations_of(&account, &[MessageId::from("m:popular")])
         .await
         .unwrap();
     repository.release(&account).await.unwrap();
@@ -970,7 +976,7 @@ pub(super) mod audit2 {
     }
 
     /// Every id an initial Changes listing of `folder` returns, across pages.
-    pub(super) async fn listing(engine: &Engine, binding: Binding, folder: &str) -> Vec<String> {
+    pub(super) async fn listing(engine: &Engine, binding: Binding, folder: &str) -> Vec<MessageId> {
         let mut ids = Vec::new();
         let mut position = None;
         loop {
@@ -1063,7 +1069,10 @@ pub(super) mod audit2 {
         // Old rows still live in the table are no folder's membership any more.
         assert!(listing(&engine, binding, "inbox").await.is_empty());
         let read = repository
-            .read_scoped(binding, StateSelection::Message(old[0].2.clone()))
+            .read_scoped(
+                binding,
+                StateSelection::Message(MessageId::from(old[0].2.as_str())),
+            )
             .await
             .unwrap();
         assert!(
@@ -1103,7 +1112,7 @@ pub(super) mod audit2 {
             .apply(
                 binding,
                 OperationClass::Interactive,
-                &id,
+                &MessageId::from(id.as_str()),
                 move_to("archive"),
             )
             .await
@@ -1149,7 +1158,7 @@ pub(super) mod audit2 {
             .apply(
                 binding,
                 OperationClass::Interactive,
-                &id,
+                &MessageId::from(id.as_str()),
                 move_to("archive"),
             )
             .await
@@ -1909,7 +1918,10 @@ mod audit3 {
         assert!(!pass(&engine, binding).await);
         settle(&engine, binding).await;
         let delta = changes(&engine, binding, "inbox", Some(cursor)).await;
-        assert!(delta.changed.contains(&"g:a4".to_owned()), "{delta:?}");
+        assert!(
+            delta.changed.contains(&MessageId::from("g:a4")),
+            "{delta:?}"
+        );
     }
 
     #[sqlx::test(migrations = false)]
@@ -2084,7 +2096,7 @@ mod audit3 {
             .apply(
                 binding,
                 OperationClass::Interactive,
-                &id,
+                &MessageId::from(id.as_str()),
                 move_to("archive"),
             )
             .await

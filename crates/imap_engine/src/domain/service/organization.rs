@@ -6,7 +6,7 @@ impl Engine {
     pub(super) async fn read_organization(
         &self,
         a: &Account,
-        id: &str,
+        id: &MessageId,
     ) -> Result<Option<Message>, Error> {
         let Some(mut message) = a.state.messages.get(id).cloned() else {
             return Ok(None);
@@ -16,7 +16,7 @@ impl Engine {
             .locations
             .iter()
             .find(|location| {
-                location.message_id == id
+                location.message_id == *id
                     && location.folder_id == message.folder_id
                     && location.uid.is_some()
             })
@@ -53,7 +53,7 @@ impl Engine {
     pub(super) async fn apply_organization(
         &self,
         a: &mut Account,
-        id: String,
+        id: MessageId,
         request: ActionRequest,
     ) -> Result<WriteReceipt, Error> {
         let previous = a.state.messages.get(&id).cloned().ok_or(Error::NotFound)?;
@@ -303,14 +303,14 @@ fn apply_facts(message: &mut Message, facts: &RemoteMessage) -> Result<(), Error
 fn push_change(
     state: &mut AccountState,
     folder: &str,
-    id: &str,
+    id: &MessageId,
     removed: bool,
 ) -> Result<(), Error> {
     let folder = state.folders.get_mut(folder).ok_or(Error::NotFound)?;
     folder.sequence = folder.sequence.checked_add(1).ok_or(Error::Invalid)?;
     folder.journal.push(Change {
         sequence: folder.sequence,
-        id: id.into(),
+        id: id.clone(),
         removed,
     });
     Ok(())

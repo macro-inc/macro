@@ -10,7 +10,7 @@ pub(super) struct PageWrite<'folder> {
     /// The page changed something the host reads.
     pub(super) visible: bool,
     /// (folder, message, removed) entries already journaled by this page.
-    journaled: BTreeSet<(FolderId, String, bool)>,
+    journaled: BTreeSet<(FolderId, MessageId, bool)>,
     /// Feed rows this page removes, by expunge or label edit; whether each ends a
     /// membership is decided once, for all of them, at commit.
     pub(super) feed_removals: Vec<super::gmail_feeds::FeedRemoval>,
@@ -32,12 +32,12 @@ impl<'folder> PageWrite<'folder> {
         &mut self,
         folders: &mut BTreeMap<FolderId, FolderState>,
         folder_id: &FolderId,
-        message_id: &str,
+        message_id: &MessageId,
         removed: bool,
     ) {
         if !self
             .journaled
-            .insert((folder_id.clone(), message_id.to_owned(), removed))
+            .insert((folder_id.clone(), message_id.clone(), removed))
         {
             return;
         }

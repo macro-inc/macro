@@ -115,7 +115,7 @@ impl Rig {
         self.repository.state.lock().unwrap().clone()
     }
     /// Live message id at a folder UID.
-    fn id_at(&self, folder: &str, uid: u32) -> Option<String> {
+    fn id_at(&self, folder: &str, uid: u32) -> Option<MessageId> {
         self.state()
             .locations
             .iter()
@@ -446,7 +446,7 @@ mod moves {
             .apply(
                 rig.binding,
                 OperationClass::Interactive,
-                &id,
+                &MessageId::from(id.as_str()),
                 ActionRequest {
                     action: email_api_client::domain::models::MessageAction::MoveToFolder(
                         email_api_client::domain::models::ProviderId::new("archive").unwrap(),
@@ -479,7 +479,10 @@ mod moves {
         });
         let rig = Rig::new(server);
         rig.pass().await;
-        assert_eq!(rig.id_at("inbox", 1).as_deref(), Some("o:email1"));
+        assert_eq!(
+            rig.id_at("inbox", 1).as_ref().map(MessageId::as_str),
+            Some("o:email1")
+        );
         let uid = rig.server.with(|s| s.move_message("INBOX", 2, "Archive"));
         rig.pass_after(
             1,
@@ -488,7 +491,10 @@ mod moves {
             },
         )
         .await;
-        assert_eq!(rig.id_at("archive", uid).as_deref(), Some("o:email2"));
+        assert_eq!(
+            rig.id_at("archive", uid).as_ref().map(MessageId::as_str),
+            Some("o:email2")
+        );
     }
 }
 
@@ -709,7 +715,10 @@ pub(crate) fn gmail_server() -> Arc<FakeServer> {
 async fn gmail_all_mail_labels_project_into_feeds() {
     let rig = Rig::new(gmail_server());
     rig.pass().await;
-    assert_eq!(rig.id_at("inbox", 1).as_deref(), Some("g:a1"));
+    assert_eq!(
+        rig.id_at("inbox", 1).as_ref().map(MessageId::as_str),
+        Some("g:a1")
+    );
     assert_eq!(
         rig.state().folders["inbox"].uid_validity,
         UidValidity::new(1),
@@ -719,7 +728,10 @@ async fn gmail_all_mail_labels_project_into_feeds() {
         .with(|s| s.set_labels("[Gmail]/All Mail", 1, &[]));
     rig.pass().await;
     assert_eq!(rig.id_at("inbox", 1), None);
-    assert_eq!(rig.id_at("all", 1).as_deref(), Some("g:a1"));
+    assert_eq!(
+        rig.id_at("all", 1).as_ref().map(MessageId::as_str),
+        Some("g:a1")
+    );
     assert!(
         rig.state().folders["inbox"]
             .journal
@@ -959,7 +971,10 @@ mod audit {
         });
         // All Mail is unchanged: only the backfill can project the existing member.
         rig.pass().await;
-        assert_eq!(rig.id_at("work", 1).as_deref(), Some("g:a1"));
+        assert_eq!(
+            rig.id_at("work", 1).as_ref().map(MessageId::as_str),
+            Some("g:a1")
+        );
         assert!(
             rig.state().folders["work"]
                 .journal
@@ -1001,7 +1016,10 @@ mod audit {
             !journal.iter().any(|c| c.id == "o:shared" && c.removed),
             "{journal:?}"
         );
-        assert_eq!(rig.id_at("inbox", 2).as_deref(), Some("o:shared"));
+        assert_eq!(
+            rig.id_at("inbox", 2).as_ref().map(MessageId::as_str),
+            Some("o:shared")
+        );
     }
 
     async fn identical_delivery_after_move(destination_first: bool) {
@@ -1604,7 +1622,10 @@ mod audit3 {
             "{:?}",
             inbox.journal
         );
-        assert_eq!(rig.id_at("inbox", 2).as_deref(), Some("g:a1"));
+        assert_eq!(
+            rig.id_at("inbox", 2).as_ref().map(MessageId::as_str),
+            Some("g:a1")
+        );
     }
 
     #[tokio::test]
@@ -1621,7 +1642,10 @@ mod audit3 {
             folder.highest_modseq += 100;
         });
         rig.pass().await;
-        assert_eq!(rig.id_at("inbox", 1).as_deref(), Some("g:a1"));
+        assert_eq!(
+            rig.id_at("inbox", 1).as_ref().map(MessageId::as_str),
+            Some("g:a1")
+        );
         let inbox = &rig.state().folders["inbox"];
         assert!(
             !inbox
@@ -1859,7 +1883,10 @@ mod audit4 {
         });
         rig.pass().await;
         assert_eq!(rig.id_at("inbox", 1), None);
-        assert_eq!(rig.id_at("inbox", 2).as_deref(), Some("g:a1"));
+        assert_eq!(
+            rig.id_at("inbox", 2).as_ref().map(MessageId::as_str),
+            Some("g:a1")
+        );
         let inbox = &rig.state().folders["inbox"];
         assert!(
             !inbox
@@ -1881,7 +1908,10 @@ mod audit4 {
             s.append("[Gmail]/All Mail", message);
         });
         rig.pass().await;
-        assert_eq!(rig.id_at("all", 2).as_deref(), Some("g:a2"));
+        assert_eq!(
+            rig.id_at("all", 2).as_ref().map(MessageId::as_str),
+            Some("g:a2")
+        );
         assert!(
             rig.repository
                 .stale
@@ -1894,7 +1924,10 @@ mod audit4 {
             s.set_labels("[Gmail]/All Mail", 2, &["\\Inbox"]);
         });
         rig.pass_after(6, SyncScope::All).await;
-        assert_eq!(rig.id_at("inbox", 2).as_deref(), Some("g:a2"));
+        assert_eq!(
+            rig.id_at("inbox", 2).as_ref().map(MessageId::as_str),
+            Some("g:a2")
+        );
     }
 
     #[tokio::test(start_paused = true)]

@@ -11,7 +11,7 @@
 //! hands its older id to that arrival.
 use super::*;
 use crate::domain::fingerprint::MessageFingerprint;
-use crate::domain::ids::{FolderId, UidValidity};
+use crate::domain::ids::{FolderId, MessageId, UidValidity};
 
 /// One location in a folder incarnation.
 #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash)]
@@ -40,12 +40,12 @@ impl Locator {
 pub struct Arrival {
     /// Where it arrived.
     pub locator: Locator,
-    /// X-GM-MSGID or EMAILID.
-    pub native_message_id: Option<String>,
+    /// X-GM-MSGID or EMAILID, as a message id.
+    pub native_message_id: Option<MessageId>,
     /// Header, INTERNALDATE and size digest.
     pub fingerprint: MessageFingerprint,
     /// The draft whose frozen Message-ID this Sent copy carries.
-    pub sent_draft: Option<String>,
+    pub sent_draft: Option<MessageId>,
 }
 
 /// How an existing location can take part in matching.
@@ -75,7 +75,7 @@ pub struct Candidate {
     /// Where.
     pub locator: Locator,
     /// Its logical message.
-    pub message_id: String,
+    pub message_id: MessageId,
     /// Its digest.
     pub fingerprint: MessageFingerprint,
     /// Matchability.
@@ -86,13 +86,13 @@ pub struct Candidate {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Resolution {
     /// A Sent copy of this draft.
-    Draft(String),
+    Draft(MessageId),
     /// The provider's id.
-    Native(String),
+    Native(MessageId),
     /// A moved message: take `message_id` and delete the consumed location.
     Linked {
         /// The older id.
-        message_id: String,
+        message_id: MessageId,
         /// The pending-vanish or placeholder location it replaces.
         consumed: Locator,
     },
@@ -120,8 +120,8 @@ fn matchable(state: CandidateState, now: DateTime<Utc>) -> bool {
 pub fn resolve(
     arrivals: &[Arrival],
     candidates: &[Candidate],
-    live: &std::collections::BTreeSet<String>,
-    reserved_elsewhere: &std::collections::BTreeSet<String>,
+    live: &std::collections::BTreeSet<MessageId>,
+    reserved_elsewhere: &std::collections::BTreeSet<MessageId>,
     now: DateTime<Utc>,
 ) -> Vec<Resolution> {
     let mut pool = std::collections::BTreeMap::<MessageFingerprint, Vec<&Candidate>>::new();
@@ -143,7 +143,7 @@ pub fn resolve(
             (
                 0,
                 reserved_at.timestamp_micros(),
-                candidate.message_id.clone(),
+                candidate.message_id.to_string(),
             )
         }
         _ => (1, 0, candidate.locator.storage_key()),
@@ -194,7 +194,7 @@ pub struct Vanished {
     /// Where it was.
     pub locator: Locator,
     /// Its message.
-    pub message_id: String,
+    pub message_id: MessageId,
     /// Its digest.
     pub fingerprint: MessageFingerprint,
 }
@@ -207,9 +207,9 @@ pub struct Relink {
     /// The arrival's location.
     pub location: Locator,
     /// The arrival's fresh id, removed.
-    pub from_message_id: String,
+    pub from_message_id: MessageId,
     /// The surviving older id.
-    pub to_message_id: String,
+    pub to_message_id: MessageId,
 }
 
 /// Relink vanished locations to recent fresh-id arrivals with their fingerprint.
@@ -218,7 +218,7 @@ pub struct Relink {
 pub fn relink(
     vanished: &[Vanished],
     candidates: &[Candidate],
-    live_elsewhere: &std::collections::BTreeSet<String>,
+    live_elsewhere: &std::collections::BTreeSet<MessageId>,
     now: DateTime<Utc>,
 ) -> Vec<Relink> {
     let mut taken = std::collections::BTreeSet::<&Locator>::new();

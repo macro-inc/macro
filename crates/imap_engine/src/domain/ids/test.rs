@@ -53,3 +53,22 @@ fn a_part_path_is_one_based_and_bounded() {
     assert!(PartPath::from_str(&deepest).is_ok());
     assert!(PartPath::from_str(&format!("{deepest}.1")).is_err());
 }
+
+#[test]
+fn folder_and_message_ids_are_nonempty_bounded_and_printable() {
+    assert!(FolderId::new("").is_err());
+    assert!(MessageId::new("").is_err());
+    assert!(FolderId::new("in\nbox").is_err());
+    assert!(MessageId::new("m:\u{0}").is_err());
+    assert!(FolderId::new("f".repeat(MAX_FOLDER_ID_BYTES + 1)).is_err());
+    assert!(MessageId::new("m".repeat(MAX_MESSAGE_ID_BYTES + 1)).is_err());
+    assert_eq!(
+        MessageId::new("m".repeat(MAX_MESSAGE_ID_BYTES)).map(|id| id.as_str().len()),
+        Ok(MAX_MESSAGE_ID_BYTES)
+    );
+    assert!(serde_json::from_str::<MessageId>("\"\"").is_err());
+    assert_eq!(
+        serde_json::to_string(&MessageId::from("g:a1")).unwrap(),
+        "\"g:a1\""
+    );
+}

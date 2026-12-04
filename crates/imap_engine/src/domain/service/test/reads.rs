@@ -8,7 +8,7 @@ struct ReadFixture {
     control: Arc<ProviderWorkControl>,
     observed: tokio::sync::mpsc::UnboundedReceiver<Uuid>,
     binding: Binding,
-    message_id: String,
+    message_id: MessageId,
 }
 fn read_fixture(
     source: Vec<u8>,
@@ -98,8 +98,8 @@ async fn remote_message_results_recheck_access_after_io() {
             BTreeMap::new(),
             None,
         );
-        let mut reading =
-            Box::pin(engine.message(binding, OperationClass::Interactive, &message_id));
+        let typed_id = message_id.clone();
+        let mut reading = Box::pin(engine.message(binding, OperationClass::Interactive, &typed_id));
         assert!(futures::poll!(reading.as_mut()).is_pending());
         assert_eq!(observed.try_recv().unwrap(), binding.link_id);
         repository
@@ -145,7 +145,7 @@ async fn oversized_sources_are_not_fetched_or_retried_when_the_size_is_known() {
         .size = 26 * 1024 * 1024;
     control.released.add_permits(2);
     let result = engine
-        .message(binding, OperationClass::Interactive, &message_id)
+        .message(binding, OperationClass::Interactive, &message_id.clone())
         .await;
     assert!(matches!(result, Err(Error::MessageTooLarge)));
     assert!(
@@ -175,16 +175,16 @@ async fn recent_inbox_defers_one_busy_body_without_restarting_the_batch() {
         for uid in [2, 3] {
             let id = format!("m:{uid}");
             state.messages.insert(
-                id.clone(),
+                MessageId::from(id.as_str()),
                 Message {
-                    id: id.clone(),
+                    id: MessageId::from(id.as_str()),
                     received_at: original.received_at - Duration::seconds(i64::from(uid)),
                     ..original.clone()
                 },
             );
             state.locations.push(Location {
                 uid: Uid::new(uid),
-                message_id: id,
+                message_id: MessageId::from(id.as_str()),
                 ..location.clone()
             });
         }
@@ -262,7 +262,7 @@ async fn a_busy_followup_after_a_provider_write_never_replays_the_action() {
         .apply(
             binding,
             OperationClass::Interactive,
-            &message_id,
+            &message_id.clone(),
             ActionRequest {
                 action: email_api_client::domain::models::MessageAction::SetRead(true),
                 expected_version: None,
@@ -285,7 +285,7 @@ async fn an_underreported_oversized_source_is_fetched_once_and_never_retried() {
     } = read_fixture(vec![b'x'; 26 * 1024 * 1024], BTreeMap::new(), None);
     control.released.add_permits(2);
     let result = engine
-        .message(binding, OperationClass::Interactive, &message_id)
+        .message(binding, OperationClass::Interactive, &message_id.clone())
         .await;
     assert!(matches!(result, Err(Error::MessageTooLarge)));
     assert_eq!(observed.try_recv().unwrap(), binding.link_id);
@@ -335,13 +335,13 @@ async fn organization_reads_live_version_before_a_conditional_write() {
     let stale = repository.state.lock().unwrap().messages[&message_id].clone();
     assert!(!stale.flags.iter().any(|flag| flag == "\\Seen"));
     let cached: Option<Message> = engine
-        .organization(binding, OperationClass::Interactive, &message_id)
+        .organization(binding, OperationClass::Interactive, &message_id.clone())
         .await
         .unwrap();
     assert_eq!(cached.unwrap().version, stale.version);
     assert_eq!(organization.reads.load(Ordering::SeqCst), 0);
     let current: Option<Message> = engine
-        .live_organization(binding, OperationClass::Interactive, &message_id)
+        .live_organization(binding, OperationClass::Interactive, &message_id.clone())
         .await
         .unwrap();
     let current = current.unwrap();
@@ -357,7 +357,7 @@ async fn organization_reads_live_version_before_a_conditional_write() {
         .apply(
             binding,
             OperationClass::Interactive,
-            &message_id,
+            &message_id.clone(),
             ActionRequest {
                 action: MessageAction::SetRead(false),
                 expected_version: Some(current.version),

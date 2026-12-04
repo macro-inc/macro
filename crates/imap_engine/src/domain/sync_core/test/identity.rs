@@ -1,5 +1,6 @@
 use super::*;
 use crate::domain::fingerprint::MessageFingerprint;
+use crate::domain::ids::MessageId;
 use crate::domain::sync_core::identity::*;
 use proptest::prelude::*;
 use std::collections::BTreeMap;
@@ -39,7 +40,7 @@ fn candidate(folder: &str, uid: u32, id: &str, n: u32, state: CandidateState) ->
 }
 
 /// What the driver reads exactly: candidate messages with a live location.
-fn live_of(candidates: &[Candidate]) -> std::collections::BTreeSet<String> {
+fn live_of(candidates: &[Candidate]) -> std::collections::BTreeSet<MessageId> {
     candidates
         .iter()
         .filter(|c| matches!(c.state, CandidateState::Live { .. }))
@@ -310,11 +311,11 @@ proptest! {
                 }
                 let source = at("source", n + 1);
                 let (id, _, _) = index.get(&source).unwrap().clone();
-                let gone = Vanished { locator: source.clone(), message_id: id.clone(), fingerprint: digest(n) };
+                let gone = Vanished { locator: source.clone(), message_id: MessageId::from(id.as_str()), fingerprint: digest(n) };
                 let others = candidates(&index, n).into_iter().filter(|c| c.locator != source).collect::<Vec<_>>();
                 for relinked in relink(&[gone], &others, &live_of(&others), time) {
                     let entry = index.get_mut(&relinked.location).unwrap();
-                    entry.0 = relinked.to_message_id;
+                    entry.0 = relinked.to_message_id.to_string();
                     entry.1 = CandidateState::Live { fresh_since: None };
                 }
                 index.insert(source, (id, CandidateState::PendingVanish { since: time }, n));
@@ -332,11 +333,11 @@ proptest! {
                         index.remove(&consumed);
                         message_id
                     }
-                    Resolution::Fresh => { fresh += 1; format!("m:fresh{fresh}") }
+                    Resolution::Fresh => { fresh += 1; MessageId::from(format!("m:fresh{fresh}").as_str()) }
                     other => panic!("unexpected {other:?}"),
                 };
-                let fresh_since = id.starts_with("m:fresh").then_some(time);
-                index.insert(destination, (id, CandidateState::Live { fresh_since }, n));
+                let fresh_since = id.as_str().starts_with("m:fresh").then_some(time);
+                index.insert(destination, (id.to_string(), CandidateState::Live { fresh_since }, n));
             }
         }
         for (n, event) in events.iter().enumerate() {
@@ -371,7 +372,7 @@ fn a_reservation_is_claimed_only_in_its_destination_folder() {
             &[arrival("other", 1, 1)],
             &candidates,
             &live,
-            &["m:moved".to_owned()].into_iter().collect(),
+            &[MessageId::from("m:moved")].into_iter().collect(),
             now()
         ),
         [Resolution::Fresh]
@@ -395,7 +396,7 @@ fn a_reservation_is_claimed_only_in_its_destination_folder() {
 fn pending_evidence_of_a_message_live_beyond_the_candidate_set_is_not_claimed() {
     // The candidate set holds only the pending row; the exact read says it is live.
     let candidates = [candidate("inbox", 4, "m:copy", 1, pending(1))];
-    let live = ["m:copy".to_owned()].into_iter().collect();
+    let live = [MessageId::from("m:copy")].into_iter().collect();
     assert_eq!(
         resolve(
             &[arrival("archive", 1, 1)],
@@ -479,7 +480,7 @@ fn pending_evidence_of_a_message_reserved_elsewhere_is_not_claimed() {
             &[arrival("other", 1, 1)],
             &candidates,
             &Default::default(),
-            &["m:moved".to_owned()].into_iter().collect(),
+            &[MessageId::from("m:moved")].into_iter().collect(),
             now()
         ),
         [Resolution::Fresh]

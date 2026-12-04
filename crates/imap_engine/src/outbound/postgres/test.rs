@@ -119,7 +119,11 @@ async fn two_replicas_serialize_commands_and_reject_stale_or_other_provider_bind
     );
     assert!(
         reader
-            .organization(binding, OperationClass::Interactive, "absent")
+            .organization(
+                binding,
+                OperationClass::Interactive,
+                &MessageId::from("absent")
+            )
             .await
             .unwrap()
             .is_none()
@@ -843,7 +847,7 @@ async fn sync_loads_draft_metadata_and_retires_only_the_confirmed_frozen_submiss
         sync.state
             .drafts
             .keys()
-            .map(String::as_str)
+            .map(MessageId::as_str)
             .collect::<Vec<_>>(),
         ["m:one", "m:other"]
     );
@@ -881,7 +885,10 @@ async fn sync_loads_draft_metadata_and_retires_only_the_confirmed_frozen_submiss
             .all(|(_, draft)| draft.frozen_content.is_none())
     );
     assert_eq!(
-        repository.frozen_submission(&sync, "m:one").await.unwrap(),
+        repository
+            .frozen_submission(&sync, &MessageId::from("m:one"))
+            .await
+            .unwrap(),
         Some(frozen("one@example.net"))
     );
     let mut accepted = found["one@example.net"].1.clone();
@@ -899,8 +906,8 @@ async fn sync_loads_draft_metadata_and_retires_only_the_confirmed_frozen_submiss
             PageCommit {
                 messages: [(sent.id.clone(), sent)].into_iter().collect(),
                 drafts: [
-                    ("m:one".to_owned(), accepted),
-                    ("m:unsent".to_owned(), unsent),
+                    (MessageId::from("m:one"), accepted),
+                    (MessageId::from("m:unsent"), unsent),
                 ]
                 .into_iter()
                 .collect(),
@@ -912,14 +919,14 @@ async fn sync_loads_draft_metadata_and_retires_only_the_confirmed_frozen_submiss
         .unwrap();
     assert!(
         repository
-            .frozen_submission(&sync, "m:one")
+            .frozen_submission(&sync, &MessageId::from("m:one"))
             .await
             .unwrap()
             .is_none()
     );
     assert_eq!(
         repository
-            .frozen_submission(&sync, "m:other")
+            .frozen_submission(&sync, &MessageId::from("m:other"))
             .await
             .unwrap(),
         Some(bytes)

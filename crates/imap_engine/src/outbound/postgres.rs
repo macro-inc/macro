@@ -535,7 +535,7 @@ impl Repository for PgRepository {
     async fn frozen_submission(
         &self,
         account: &Account,
-        draft_id: &str,
+        draft_id: &MessageId,
     ) -> Result<Option<serde_json::Value>, Error> {
         let lease_id = account.lease_id.ok_or(Error::Conflict)?;
         let binding = account.binding;
@@ -546,7 +546,7 @@ impl Repository for PgRepository {
                 AND a.sync_generation=$3 AND a.grant_generation=$4
                 AND a.lease_id=$5 AND a.lease_until>now()"#,
             binding.link_id,
-            draft_id,
+            draft_id.as_str(),
             binding.sync_generation,
             binding.grant_generation,
             lease_id,

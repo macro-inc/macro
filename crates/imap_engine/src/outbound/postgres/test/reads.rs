@@ -207,7 +207,11 @@ async fn scoped_reads_share_a_snapshot_and_cannot_mutate_or_outlive_access(pool:
     );
     let reading = tokio::spawn(async move {
         engine
-            .message(binding, OperationClass::Interactive, "m:one")
+            .message(
+                binding,
+                OperationClass::Interactive,
+                &MessageId::from("m:one"),
+            )
             .await
     });
     assert_eq!(observed.recv().await.unwrap(), link);

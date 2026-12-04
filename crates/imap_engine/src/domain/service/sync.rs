@@ -39,7 +39,7 @@ pub(super) fn selection(op: &Operation) -> Result<StateSelection, Error> {
             }
         }
         Operation::CreateDraft { input } => StateSelection::Draft {
-            id: format!("m:{}", input.correlation),
+            id: MessageId::new(format!("m:{}", input.correlation))?,
             reply_to: input.reply_to.clone(),
         },
         Operation::UpdateDraft { id, input, .. } => StateSelection::Draft {
@@ -47,7 +47,7 @@ pub(super) fn selection(op: &Operation) -> Result<StateSelection, Error> {
             reply_to: input.reply_to.clone(),
         },
         Operation::FindDrafts { correlation } => StateSelection::Draft {
-            id: format!("m:{correlation}"),
+            id: MessageId::new(format!("m:{correlation}"))?,
             reply_to: None,
         },
         Operation::GetDraft { id }
@@ -104,7 +104,7 @@ pub(super) fn changes(
             .map(|l| l.message_id.clone())
             .collect::<BTreeSet<_>>()
             .into_iter()
-            .filter(|id| id > &after)
+            .filter(|id| id.as_str() > after.as_str())
             .take(PAGE_SIZE + 1)
             .collect::<Vec<_>>();
         let more = ids.len() > PAGE_SIZE;
@@ -114,7 +114,11 @@ pub(super) fn changes(
             epoch: cursor.epoch,
             generation: cursor.generation,
             sequence: cursor.sequence,
-            initial_after: if more { changed.last().cloned() } else { None },
+            initial_after: if more {
+                changed.last().map(MessageId::to_string)
+            } else {
+                None
+            },
         };
         (changed, Vec::new(), next, more)
     } else {
@@ -274,7 +278,7 @@ pub(super) fn organization_version_with_labels(
 /// Apply fresh Gmail label facts to every derived feed, keeping its physical UID readable.
 pub(super) fn gmail_projection(
     state: &mut AccountState,
-    id: &str,
+    id: &MessageId,
     facts: &RemoteMessage,
     physical: &Location,
 ) -> Result<(), Error> {
@@ -306,10 +310,10 @@ pub(super) fn gmail_projection(
         let previous = state
             .locations
             .iter()
-            .any(|l| l.folder_id == *folder_id && l.message_id == id);
+            .any(|l| l.folder_id == *folder_id && l.message_id == *id);
         state
             .locations
-            .retain(|l| l.folder_id != *folder_id || l.message_id != id);
+            .retain(|l| l.folder_id != *folder_id || l.message_id != *id);
         if live {
             let mut location = physical.clone();
             location.folder_id = folder_id.clone();

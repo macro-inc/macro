@@ -16,7 +16,7 @@ const ONE_BATCH_A_PASS: SyncLimits = SyncLimits {
 
 async fn read_message(engine: &Engine, binding: Binding, id: &str) -> Message {
     let read: Option<Message> = engine
-        .message(binding, OperationClass::Interactive, id)
+        .message(binding, OperationClass::Interactive, &MessageId::from(id))
         .await
         .unwrap();
     read.unwrap()
@@ -87,7 +87,11 @@ async fn a_source_change_with_the_same_epoch_never_serves_the_old_identity(pool:
     // Stopped mid-rebuild, read through a fresh load: the old identity at UID 2 is
     // never answered with the new source's message.
     let old = engine
-        .message(binding, OperationClass::Interactive, "g:a2")
+        .message(
+            binding,
+            OperationClass::Interactive,
+            &MessageId::from("g:a2"),
+        )
         .await;
     let other = source(&replacement[1]);
     assert!(
@@ -119,7 +123,11 @@ async fn a_source_change_with_the_same_epoch_never_serves_the_old_identity(pool:
     seen.dedup();
     assert_eq!(seen, ["g:b1", "g:b2", "g:b3", "g:b4", "g:b5"]);
     let read: Option<Message> = engine
-        .message(binding, OperationClass::Interactive, "g:b2")
+        .message(
+            binding,
+            OperationClass::Interactive,
+            &MessageId::from("g:b2"),
+        )
         .await
         .unwrap();
     assert_eq!(read.unwrap().mime_base64, other);
@@ -362,7 +370,7 @@ async fn two_sent_copies_of_one_submission_in_a_page_take_its_id_once(pool: PgPo
             '{submission}', '"accepted"'), '{sent_copy_pending}', 'true'), '{draft,isDraft}', 'false')
         WHERE link_id = $1 AND kind = 'draft' AND key = $2"#,
         binding.link_id,
-        draft.id,
+        draft.id.as_str(),
     )
     .execute(&pool)
     .await
@@ -386,15 +394,15 @@ async fn two_sent_copies_of_one_submission_in_a_page_take_its_id_once(pool: PgPo
     assert_eq!(
         sent,
         [
-            ("sent".to_owned(), 1, draft.id.clone()),
-            ("sent".to_owned(), 2, draft.id.clone())
+            ("sent".to_owned(), 1, draft.id.to_string()),
+            ("sent".to_owned(), 2, draft.id.to_string())
         ]
     );
     let pending = sqlx::query_scalar!(
         r#"SELECT (document->>'sent_copy_pending')::boolean AS "pending!" FROM imap_state_entries
         WHERE link_id = $1 AND kind = 'draft' AND key = $2"#,
         binding.link_id,
-        draft.id,
+        draft.id.as_str(),
     )
     .fetch_one(&pool)
     .await
@@ -667,7 +675,11 @@ async fn losing_the_gmail_plan_never_reads_inbox_uids_under_old_ids(pool: PgPool
     // Right after the catalog change, through a fresh load: the old id and cursor.
     let fresh = super::engine(Arc::new(PgRepository::new(pool.clone())), &server);
     let old = fresh
-        .message(binding, OperationClass::Interactive, "g:a1")
+        .message(
+            binding,
+            OperationClass::Interactive,
+            &MessageId::from("g:a1"),
+        )
         .await;
     assert!(never_wrong(&old), "{old:?}");
     let outdated = fresh
@@ -684,7 +696,11 @@ async fn losing_the_gmail_plan_never_reads_inbox_uids_under_old_ids(pool: PgPool
     );
     settle(&engine, binding).await;
     let old = engine
-        .message(binding, OperationClass::Interactive, "g:a1")
+        .message(
+            binding,
+            OperationClass::Interactive,
+            &MessageId::from("g:a1"),
+        )
         .await;
     assert!(never_wrong(&old), "{old:?}");
     let listed = listing(&engine, binding, "inbox").await;
@@ -693,7 +709,9 @@ async fn losing_the_gmail_plan_never_reads_inbox_uids_under_old_ids(pool: PgPool
         assert_eq!(listed.len(), 1, "{listed:?}");
         assert_ne!(listed[0], "g:a1");
         assert_eq!(
-            read_message(&engine, binding, &listed[0]).await.mime_base64,
+            read_message(&engine, binding, listed[0].as_str())
+                .await
+                .mime_base64,
             wrong
         );
     } else {
@@ -801,7 +819,11 @@ async fn a_scan_paused_before_inbox_became_a_feed_and_back_reindexes_its_prefix(
     pass(&projecting, binding).await;
     let fresh = super::engine(Arc::new(PgRepository::new(pool.clone())), &server);
     let read = fresh
-        .message(binding, OperationClass::Interactive, &scanned)
+        .message(
+            binding,
+            OperationClass::Interactive,
+            &MessageId::from(scanned.as_str()),
+        )
         .await;
     assert!(
         !matches!(&read, Ok(Some(message)) if message.mime_base64.contains(&wrong)),
@@ -824,7 +846,7 @@ async fn a_scan_paused_before_inbox_became_a_feed_and_back_reindexes_its_prefix(
         1_500,
         "the prefix below the old scan cursor is indexed"
     );
-    assert!(!listed.contains(&"g:projected".to_owned()));
+    assert!(!listed.contains(&MessageId::from("g:projected")));
 }
 
 fn all_mail_entry() -> CatalogFolder {
@@ -912,7 +934,11 @@ async fn an_excluded_scanned_folder_included_again_as_a_feed_never_reads_all_mai
     pass(&projecting, binding).await;
     let fresh = super::engine(Arc::new(PgRepository::new(pool.clone())), &server);
     let read = fresh
-        .message(binding, OperationClass::Interactive, "g:w5")
+        .message(
+            binding,
+            OperationClass::Interactive,
+            &MessageId::from("g:w5"),
+        )
         .await;
     assert!(
         !matches!(&read, Ok(Some(message)) if message.mime_base64.contains(&wrong)),

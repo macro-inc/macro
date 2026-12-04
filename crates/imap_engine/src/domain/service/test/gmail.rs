@@ -124,7 +124,7 @@ async fn physical_trash_and_junk_exclude_virtual_inbox_until_restore_and_version
         native_thread_id: Some("g:30".into()),
     };
     let trashed = remote(&["\\Trash", "Project"]);
-    gmail_projection(&mut state, "g:2a", &trashed, &receipt).unwrap();
+    gmail_projection(&mut state, &MessageId::from("g:2a"), &trashed, &receipt).unwrap();
     assert_eq!(state.messages["g:2a"].folder_id, FolderId::from("trash"));
     assert_eq!(state.locations.len(), 1);
     assert_eq!(state.locations[0].uid, Uid::new(77));
@@ -134,7 +134,7 @@ async fn physical_trash_and_junk_exclude_virtual_inbox_until_restore_and_version
     receipt.uid = Uid::new(88);
     receipt.uid_validity = UidValidity::new(30);
     let inbox = remote(&["\\Inbox", "Project"]);
-    gmail_projection(&mut state, "g:2a", &inbox, &receipt).unwrap();
+    gmail_projection(&mut state, &MessageId::from("g:2a"), &inbox, &receipt).unwrap();
     assert_eq!(state.messages["g:2a"].folder_id, FolderId::from("inbox"));
     assert!(
         state

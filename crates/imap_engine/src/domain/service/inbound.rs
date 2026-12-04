@@ -59,9 +59,9 @@ impl ImapMailbox for Engine {
         &self,
         binding: Binding,
         class: OperationClass,
-        id: &str,
+        id: &MessageId,
     ) -> Result<Option<Message>, Error> {
-        let operation = Operation::Message { id: id.to_owned() };
+        let operation = Operation::Message { id: id.clone() };
         match self.perform(binding, operation, class).await? {
             Reply::Message(message) => Ok(message),
             other => Err(other.unexpected()),
@@ -71,7 +71,7 @@ impl ImapMailbox for Engine {
         &self,
         binding: Binding,
         class: OperationClass,
-        id: &str,
+        id: &MessageId,
     ) -> Result<Vec<u8>, Error> {
         let message = ImapMailbox::message(self, binding, class, id)
             .await?
@@ -84,9 +84,9 @@ impl ImapMailbox for Engine {
         &self,
         binding: Binding,
         class: OperationClass,
-        id: &str,
+        id: &MessageId,
     ) -> Result<Option<Message>, Error> {
-        let operation = Operation::Organization { id: id.to_owned() };
+        let operation = Operation::Organization { id: id.clone() };
         match self.perform(binding, operation, class).await? {
             Reply::Message(message) => Ok(message),
             other => Err(other.unexpected()),
@@ -96,9 +96,9 @@ impl ImapMailbox for Engine {
         &self,
         binding: Binding,
         class: OperationClass,
-        id: &str,
+        id: &MessageId,
     ) -> Result<Option<Message>, Error> {
-        let operation = Operation::LiveOrganization { id: id.to_owned() };
+        let operation = Operation::LiveOrganization { id: id.clone() };
         match self.perform(binding, operation, class).await? {
             Reply::Message(message) => Ok(message),
             other => Err(other.unexpected()),
@@ -122,11 +122,11 @@ impl ImapMailbox for Engine {
         &self,
         binding: Binding,
         class: OperationClass,
-        id: &str,
+        id: &MessageId,
         part: &PartPath,
     ) -> Result<Vec<u8>, Error> {
         let operation = Operation::Attachment {
-            id: id.to_owned(),
+            id: id.clone(),
             part: part.clone(),
         };
         match self.perform(binding, operation, class).await? {
@@ -155,11 +155,11 @@ impl ImapCommands for Engine {
         &self,
         binding: Binding,
         class: OperationClass,
-        id: &str,
+        id: &MessageId,
         request: ActionRequest,
     ) -> Result<WriteReceipt, Error> {
         let operation = Operation::Apply {
-            id: id.to_owned(),
+            id: id.clone(),
             request,
         };
         match self.perform(binding, operation, class).await? {
@@ -175,9 +175,9 @@ impl ImapDrafts for Engine {
         &self,
         binding: Binding,
         class: OperationClass,
-        id: &str,
+        id: &MessageId,
     ) -> Result<Option<Draft>, Error> {
-        let operation = Operation::GetDraft { id: id.to_owned() };
+        let operation = Operation::GetDraft { id: id.clone() };
         match self.perform(binding, operation, class).await? {
             Reply::MaybeDraft(draft) => Ok(draft),
             other => Err(other.unexpected()),
@@ -215,12 +215,12 @@ impl ImapDrafts for Engine {
         &self,
         binding: Binding,
         class: OperationClass,
-        id: &str,
+        id: &MessageId,
         version: &str,
         input: DraftInput,
     ) -> Result<Draft, Error> {
         let operation = Operation::UpdateDraft {
-            id: id.to_owned(),
+            id: id.clone(),
             version: version.to_owned(),
             input,
         };
@@ -233,11 +233,11 @@ impl ImapDrafts for Engine {
         &self,
         binding: Binding,
         class: OperationClass,
-        id: &str,
+        id: &MessageId,
         version: &str,
     ) -> Result<(), Error> {
         let operation = Operation::DeleteDraft {
-            id: id.to_owned(),
+            id: id.clone(),
             version: version.to_owned(),
         };
         match self.perform(binding, operation, class).await? {
@@ -249,9 +249,9 @@ impl ImapDrafts for Engine {
         &self,
         binding: Binding,
         class: OperationClass,
-        id: &str,
+        id: &MessageId,
     ) -> Result<Vec<DraftAttachment>, Error> {
-        let operation = Operation::Attachments { id: id.to_owned() };
+        let operation = Operation::Attachments { id: id.clone() };
         match self.perform(binding, operation, class).await? {
             Reply::Attachments(attachments) => Ok(attachments),
             other => Err(other.unexpected()),
@@ -261,11 +261,11 @@ impl ImapDrafts for Engine {
         &self,
         binding: Binding,
         class: OperationClass,
-        id: &str,
+        id: &MessageId,
         input: AttachmentInput,
     ) -> Result<DraftAttachment, Error> {
         let operation = Operation::AddAttachment {
-            id: id.to_owned(),
+            id: id.clone(),
             input,
         };
         match self.perform(binding, operation, class).await? {
@@ -277,11 +277,11 @@ impl ImapDrafts for Engine {
         &self,
         binding: Binding,
         class: OperationClass,
-        id: &str,
+        id: &MessageId,
         attachment: &str,
     ) -> Result<(), Error> {
         let operation = Operation::DeleteAttachment {
-            id: id.to_owned(),
+            id: id.clone(),
             attachment: attachment.to_owned(),
         };
         match self.perform(binding, operation, class).await? {
@@ -293,11 +293,11 @@ impl ImapDrafts for Engine {
         &self,
         binding: Binding,
         class: OperationClass,
-        id: &str,
+        id: &MessageId,
         input: AttachmentInput,
     ) -> Result<UploadSession, Error> {
         let operation = Operation::CreateUpload {
-            id: id.to_owned(),
+            id: id.clone(),
             input,
         };
         match self.perform(binding, operation, class).await? {
@@ -343,9 +343,9 @@ impl ImapDrafts for Engine {
         self: Arc<Self>,
         binding: Binding,
         class: OperationClass,
-        id: &str,
+        id: &MessageId,
     ) -> Result<SubmissionOutcome, Error> {
-        match self.submit_tracked(binding, class, id.to_owned()).await? {
+        match self.submit_tracked(binding, class, id.clone()).await? {
             Reply::Submission(outcome) => Ok(outcome),
             other => Err(other.unexpected()),
         }

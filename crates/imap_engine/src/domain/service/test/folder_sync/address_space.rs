@@ -206,7 +206,7 @@ async fn listed(rig: &Rig, folder: &str) -> Option<Vec<String>> {
             )
             .await
             .ok()?;
-        ids.extend(page.changed);
+        ids.extend(page.changed.iter().map(MessageId::to_string));
         if !page.has_more {
             ids.sort();
             return Some(ids);
@@ -258,7 +258,11 @@ async fn reads(rig: &Rig, folder: &str, ids: &[String], exact: bool, history: &[
     for id in sample {
         let read = rig
             .engine
-            .message(rig.binding, OperationClass::Interactive, id)
+            .message(
+                rig.binding,
+                OperationClass::Interactive,
+                &MessageId::from(id.as_str()),
+            )
             .await;
         let message = match read {
             Ok(message) => message,

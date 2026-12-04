@@ -131,15 +131,15 @@ pub enum StateSelection {
     /// Small folder catalog and health only.
     Catalog,
     /// One logical message and its remote locations.
-    Message(String),
+    Message(MessageId),
     /// Latest inbox messages, capped by the domain.
     Recent(u32),
     /// One editable draft, its uploads and optional reply parent.
     Draft {
         /// Stable draft identity.
-        id: String,
+        id: MessageId,
         /// Optional message whose thread is inherited.
-        reply_to: Option<String>,
+        reply_to: Option<MessageId>,
     },
     /// One upload and its owning draft.
     Upload(Uuid),
@@ -223,7 +223,7 @@ pub trait Repository: FolderIndex {
     async fn frozen_submission(
         &self,
         account: &Account,
-        draft_id: &str,
+        draft_id: &MessageId,
     ) -> Result<Option<serde_json::Value>, Error>;
     /// Persist under the lease and increment the expected revision.
     async fn save(&self, account: &mut Account) -> Result<(), Error>;
@@ -592,19 +592,19 @@ pub struct PageCommit {
     /// Pending-vanish locations consumed by a move, and relinked arrivals.
     pub removed_locations: Vec<sync_core::identity::Locator>,
     /// Move reservations consumed, by (folder, message).
-    pub removed_reservations: Vec<(FolderId, String)>,
+    pub removed_reservations: Vec<(FolderId, MessageId)>,
     /// UIDs that hold no message yet, per folder incarnation.
     pub unreadable: Vec<(FolderKey, Uid, UnreadableReason)>,
     /// Known messages whose flags a reply left stale, per folder incarnation.
     pub stale: Vec<(FolderKey, Uid)>,
     /// New or updated messages by id.
-    pub messages: BTreeMap<String, Message>,
+    pub messages: BTreeMap<MessageId, Message>,
     /// Messages replaced by a relink.
-    pub removed_messages: Vec<String>,
+    pub removed_messages: Vec<MessageId>,
     /// Header references to thread ids.
     pub thread_refs: BTreeMap<String, String>,
     /// Drafts whose Sent copy arrived.
-    pub drafts: BTreeMap<String, DraftState>,
+    pub drafts: BTreeMap<MessageId, DraftState>,
 }
 
 impl PageCommit {
@@ -733,42 +733,42 @@ pub trait FolderIndex: Send + Sync {
         &self,
         account: &Account,
         key: &FolderKey,
-        message_ids: &[String],
+        message_ids: &[MessageId],
         excluding: &[Uid],
-    ) -> Result<BTreeSet<String>, Error>;
+    ) -> Result<BTreeSet<MessageId>, Error>;
     /// Of `message_ids`, those with a live location in a current folder incarnation,
     /// other than `excluding`.
     async fn live_messages(
         &self,
         account: &Account,
-        message_ids: &[String],
+        message_ids: &[MessageId],
         excluding: &[sync_core::identity::Locator],
-    ) -> Result<BTreeSet<String>, Error>;
+    ) -> Result<BTreeSet<MessageId>, Error>;
     /// For each of `message_ids`, one live location in a current folder incarnation
     /// outside `skip_folders` and other than `excluding`, lowest folder and UID first,
     /// chosen before any limit: where a message lives once these rows are gone.
     async fn canonical_locations(
         &self,
         account: &Account,
-        message_ids: &[String],
+        message_ids: &[MessageId],
         excluding: &[sync_core::identity::Locator],
         skip_folders: &[FolderId],
-    ) -> Result<BTreeMap<String, Location>, Error>;
+    ) -> Result<BTreeMap<MessageId, Location>, Error>;
     /// Of `message_ids`, those with an unexpired move reservation in a folder other
     /// than `destination` at `now`.
     async fn reserved_elsewhere(
         &self,
         account: &Account,
-        message_ids: &[String],
+        message_ids: &[MessageId],
         destination: &str,
         now: DateTime<Utc>,
-    ) -> Result<BTreeSet<String>, Error>;
+    ) -> Result<BTreeSet<MessageId>, Error>;
     /// Locations of these messages, at most `IDENTITY_FANOUT_LIMIT` per message, for
     /// heuristics only: the set may be truncated.
     async fn locations_of(
         &self,
         account: &Account,
-        message_ids: &[String],
+        message_ids: &[MessageId],
     ) -> Result<Vec<Location>, Error>;
     /// Identity candidates with these digests, at most `FINGERPRINT_LOOKUP_BATCH`
     /// digests and `IDENTITY_FANOUT_LIMIT` rows each: pending vanishes, recent fresh
@@ -784,7 +784,7 @@ pub trait FolderIndex: Send + Sync {
         now: DateTime<Utc>,
     ) -> Result<Vec<Location>, Error>;
     /// Message metadata of changed or relinked messages, without their headers.
-    async fn messages(&self, account: &Account, ids: &[String]) -> Result<Vec<Message>, Error>;
+    async fn messages(&self, account: &Account, ids: &[MessageId]) -> Result<Vec<Message>, Error>;
     /// Thread ids of these header references.
     async fn thread_refs(
         &self,
@@ -797,7 +797,7 @@ pub trait FolderIndex: Send + Sync {
         &self,
         account: &Account,
         message_ids: &[String],
-    ) -> Result<BTreeMap<String, (String, DraftState)>, Error>;
+    ) -> Result<BTreeMap<String, (MessageId, DraftState)>, Error>;
     /// Write one page under the lease fence, with the account's health and wake intent.
     async fn apply(
         &self,

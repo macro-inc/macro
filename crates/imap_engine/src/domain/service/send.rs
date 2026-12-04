@@ -10,7 +10,7 @@ impl Engine {
         &self,
         a: &mut Account,
         credentials: &Credentials,
-        id: &str,
+        id: &MessageId,
     ) -> Result<(), Error> {
         let draft = a.state.drafts.get(id).ok_or(Error::NotFound)?;
         if draft.submission != Some(SubmissionOutcome::Unknown) {
@@ -69,7 +69,7 @@ impl Engine {
     pub(super) async fn reconcile_sent(&self, a: &mut Account) -> Result<(), Error> {
         use std::ops::Bound::{Excluded, Included, Unbounded};
 
-        let cursor = a.state.sent_effects_cursor.as_deref();
+        let cursor = a.state.sent_effects_cursor.as_ref().map(MessageId::as_str);
         let start = cursor.map_or(Unbounded, Excluded);
         let id = a
             .state
@@ -238,7 +238,7 @@ impl Engine {
     pub(super) async fn submit_leased(
         &self,
         a: &mut Account,
-        id: &str,
+        id: &MessageId,
         submission_deadline: tokio::time::Instant,
     ) -> Result<SubmissionOutcome, Error> {
         let draft = a.state.drafts.get(id).ok_or(Error::NotFound)?;
@@ -425,7 +425,7 @@ enum Recorded {
 struct EngineFence<'a, 'b> {
     repository: &'a dyn Repository,
     account: &'a tokio::sync::Mutex<&'b mut Account>,
-    id: &'a str,
+    id: &'a MessageId,
     shutdown: &'a CancellationToken,
     recorded: Recorded,
 }
@@ -489,7 +489,7 @@ impl SubmissionFence for EngineFence<'_, '_> {
 struct AttemptGate<'a> {
     repository: &'a dyn Repository,
     account: &'a mut Account,
-    id: &'a str,
+    id: &'a MessageId,
     opened: bool,
 }
 
@@ -524,7 +524,7 @@ fn record_acceptance(draft: &mut DraftState) {
 }
 
 /// Store the synthetic Sent message for an accepted submission.
-fn project_acceptance(a: &mut Account, id: &str, mime: &[u8]) -> Result<(), Error> {
+fn project_acceptance(a: &mut Account, id: &MessageId, mime: &[u8]) -> Result<(), Error> {
     let draft = a.state.drafts.get_mut(id).ok_or(Error::NotFound)?;
     draft.sent_projection_pending = false;
     let conversation = draft.draft.conversation_id.clone();
@@ -540,9 +540,9 @@ fn project_acceptance(a: &mut Account, id: &str, mime: &[u8]) -> Result<(), Erro
         None => FolderId::new(VIRTUAL_SENT)?,
     };
     a.state.messages.insert(
-        id.into(),
+        id.clone(),
         Message {
-            id: id.into(),
+            id: id.clone(),
             thread_id: conversation,
             folder_id: folder,
             flags: vec!["\\Seen".into()],
