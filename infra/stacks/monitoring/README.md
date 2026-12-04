@@ -512,8 +512,9 @@ They are code-only resources, not deployed by this PR. See
 `monitors/imap-mailbox-backlog.ts` declares span counters and age
 distributions, one dashboard and non-paging monitors for mailbox work that
 waits: commands, drafts and projection events a claim could not decode and
-deferred unchanged. One monitor fires on any deferral in 30 minutes, another
-when the oldest has waited a day. Counts are claim attempts, not distinct
+deferred unchanged (one monitor fires on any deferral in 30 minutes, another
+when the oldest has waited a day); IMAP Sent copies left unresolved round after
+round; and IMAP sends whose outcome has stayed Unknown for over an hour. Counts are claim attempts, not distinct
 mailboxes, and only env is a metric dimension. They are code-only resources,
 not deployed by this PR. See the
 [mailbox worker architecture](../../../docs/architecture/email-backend.md#imap-integration).

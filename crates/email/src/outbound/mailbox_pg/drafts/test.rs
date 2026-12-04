@@ -1436,3 +1436,30 @@ async fn a_link_graph_serves_no_mailbox_for_holds_its_drafts(db: PgPool) {
     recovered.commit().await.unwrap();
     assert!(claim().await.unwrap().into_lease().is_some());
 }
+
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+async fn the_catch_up_reports_imap_sends_unknown_for_over_an_hour(db: PgPool) {
+    use crate::domain::mailbox::imap_catchup::{ImapCatchupRepository, UnknownSends};
+    let (_, _, input, link) = setup(&db, true).await;
+    let catchup = crate::outbound::imap_catchup_pg::PgImapCatchup(db.clone());
+    assert_eq!(
+        catchup.unknown_sends(3600).await.unwrap(),
+        UnknownSends::default()
+    );
+
+    sqlx::query!("UPDATE email_links SET provider='IMAP' WHERE id=$1", link)
+        .execute(&db)
+        .await
+        .unwrap();
+    sqlx::query!(
+        "UPDATE email_mailbox_drafts SET provider='IMAP',state='unknown',error_code='send_unknown',updated_at=now()-interval '2 hours' WHERE message_id=$1",
+        input.db_id
+    )
+    .execute(&db)
+    .await
+    .unwrap();
+    let unknown = catchup.unknown_sends(3600).await.unwrap();
+    assert_eq!(unknown.aged, 1);
+    assert!(unknown.oldest_seconds >= 7200);
+    assert_eq!(catchup.unknown_sends(3 * 3600).await.unwrap().aged, 0);
+}

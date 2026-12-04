@@ -2,7 +2,7 @@
 use super::mailbox_pg::db_error;
 use crate::domain::mailbox::MailboxError;
 use crate::domain::mailbox::imap_catchup::{
-    CatchupLease, CatchupMode, CatchupPage, ImapCatchupRepository,
+    CatchupLease, CatchupMode, CatchupPage, ImapCatchupRepository, UnknownSends,
 };
 use sqlx::{PgPool, Postgres, Transaction};
 use uuid::Uuid;
@@ -22,6 +22,29 @@ enum StreamWake {
 mod test;
 
 impl ImapCatchupRepository for PgImapCatchup {
+    async fn unknown_sends(&self, aged_seconds: u32) -> Result<UnknownSends, MailboxError> {
+        let row = sqlx::query!(
+            r#"
+            SELECT
+                count(*) FILTER (WHERE updated_at < now() - make_interval(secs => $1)) AS "aged!",
+                COALESCE(floor(extract(epoch FROM now() - min(updated_at))), 0)::bigint AS "oldest_seconds!"
+            FROM
+                email_mailbox_drafts
+            WHERE
+                state = 'unknown'
+                AND provider = 'IMAP'
+            "#,
+            f64::from(aged_seconds),
+        )
+        .fetch_one(&self.0)
+        .await
+        .map_err(db_error)?;
+        Ok(UnknownSends {
+            aged: u32::try_from(row.aged).unwrap_or(u32::MAX),
+            oldest_seconds: u64::try_from(row.oldest_seconds).unwrap_or(0),
+        })
+    }
+
     async fn request_startup(&self, coalesce_seconds: u32) -> Result<(), MailboxError> {
         let mut tx = self.transaction(PAGE_STATEMENT_TIMEOUT).await?;
         sqlx::query!(

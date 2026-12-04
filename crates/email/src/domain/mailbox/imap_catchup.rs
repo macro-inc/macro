@@ -30,6 +30,19 @@ pub struct CatchupPage {
     pub deferred_age_seconds_max: u64,
 }
 
+/// IMAP sends whose SMTP outcome stayed Unknown, for explicit follow-up.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub struct UnknownSends {
+    /// Unknown for at least [`UNKNOWN_SEND_AGED_SECONDS`].
+    pub aged: u32,
+    /// How long the oldest has been Unknown; zero with none.
+    pub oldest_seconds: u64,
+}
+
+/// An Unknown send older than this needs a person: no automatic step will
+/// settle it unless the provider's Sent folder shows the message.
+pub const UNKNOWN_SEND_AGED_SECONDS: u32 = 3600;
+
 pub trait ImapCatchupRepository: Send + Sync + 'static {
     /// Coalesce worker startup requests; never restart a page already being processed.
     fn request_startup(
@@ -49,6 +62,11 @@ pub trait ImapCatchupRepository: Send + Sync + 'static {
         limit: u32,
         idle_seconds: u32,
     ) -> impl Future<Output = Result<CatchupPage, MailboxError>> + Send;
+    /// The Unknown IMAP send backlog, read by whichever replica holds the lease.
+    fn unknown_sends(
+        &self,
+        aged_seconds: u32,
+    ) -> impl Future<Output = Result<UnknownSends, MailboxError>> + Send;
 }
 
 pub struct ImapCatchupService<R>(pub R);
@@ -82,16 +100,33 @@ impl<R: ImapCatchupRepository> ImapCatchupService<R> {
         catchup.needs_attention = tracing::field::Empty,
         catchup.deferred_attempts_max = tracing::field::Empty,
         catchup.deferred_age_seconds_max = tracing::field::Empty,
+        catchup.unknown_sends_aged = tracing::field::Empty,
+        catchup.unknown_send_oldest_seconds = tracing::field::Empty,
     ))]
     pub async fn tick(&self) -> Result<CatchupTick, MailboxError> {
         let result = async {
             let Some(lease) = self.0.claim(Uuid::now_v7(), 120).await? else {
                 return Ok(CatchupTick::Busy);
             };
-            self.0
+            let page = self
+                .0
                 .advance(&lease, 16, IMAP_CATCHUP_IDLE_SECONDS)
-                .await
-                .map(CatchupTick::Page)
+                .await?;
+            if page.complete {
+                // Once per cycle, by the replica that finished it.
+                match self.0.unknown_sends(UNKNOWN_SEND_AGED_SECONDS).await {
+                    Ok(unknown) => {
+                        let span = tracing::Span::current();
+                        span.record("catchup.unknown_sends_aged", i64::from(unknown.aged));
+                        span.record(
+                            "catchup.unknown_send_oldest_seconds",
+                            i64::try_from(unknown.oldest_seconds).unwrap_or(i64::MAX),
+                        );
+                    }
+                    Err(error) => tracing::warn!(%error, "IMAP unknown-send backlog unread"),
+                }
+            }
+            Ok(CatchupTick::Page(page))
         }
         .await;
         let (outcome, counts) = match &result {
