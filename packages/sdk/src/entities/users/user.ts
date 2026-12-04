@@ -132,7 +132,8 @@ export class User extends PropertiedEntity<UserName> implements Mentionable {
 
   /**
    * Open (or create) your 1:1 direct-message channel with this user. For a
-   * group DM, use `macro.channels.private(users)`.
+   * group DM, use `macro.channels.private(users)`. Not with yourself (400): to
+   * remind or ping yourself, use `macro.notifications.send`.
    *
    * @returns The DM `Channel`.
    *

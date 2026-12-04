@@ -1105,6 +1105,10 @@ async fn ensure_dms_does_not_dispatch_for_existing_channel() {
     assert!(events.events.lock().unwrap().is_empty());
 }
 
+/// What an agent reads when it tries to DM its own user, usually a routine
+/// told to "remind me with a direct message": it names the call that works.
+const SELF_DM_MESSAGE: &str = "You can't open a direct message with yourself. To remind or ping yourself, send yourself a notification instead (in the SDK, `macro.notifications.send`).";
+
 #[tokio::test]
 async fn get_or_create_dm_rejects_self_pair() {
     let user = macro_id("macro|same@test.com");
@@ -1124,7 +1128,7 @@ async fn get_or_create_dm_rejects_self_pair() {
     assert!(matches!(
         error,
         ChannelMutationErr::BadRequest(message)
-            if message == "recipient_id cannot be the same as the user_id"
+            if message == SELF_DM_MESSAGE
     ));
 }
 

@@ -315,9 +315,11 @@ where
         let recipient_id = recipient_id.into_user().ok_or_else(|| {
             ChannelMutationErr::BadRequest("Invalid direct message recipient".to_owned())
         })?;
+        // Agents reach this when a routine is told to "remind me with a direct
+        // message": name the call that does reach the user.
         let pair = DmPair::new(actor.clone(), recipient_id).map_err(|_| {
             ChannelMutationErr::BadRequest(
-                "recipient_id cannot be the same as the user_id".to_string(),
+                "You can't open a direct message with yourself. To remind or ping yourself, send yourself a notification instead (in the SDK, `macro.notifications.send`).".to_string(),
             )
         })?;
         self.ensure_one_dm(pair, actor).await
