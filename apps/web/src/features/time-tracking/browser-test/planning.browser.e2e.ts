@@ -163,6 +163,46 @@ test.describe('desktop pill and panel', () => {
     ]);
   });
 
+  test('the open panel stays where it opened when the pill rewraps its row', async ({
+    page,
+  }) => {
+    const top = async () => (await pill(page).boundingBox())?.y ?? 0;
+    const stays = async (panel: Locator, change: () => Promise<void>) => {
+      const pillAt = await top();
+      const where = await panel.boundingBox();
+      await change();
+      await expect.poll(top).not.toBeCloseTo(pillAt, 0);
+      const after = await panel.boundingBox();
+      expect(after?.x).toBeCloseTo(where?.x ?? 0, 0);
+      expect(after?.y).toBeCloseTo(where?.y ?? 0, 0);
+    };
+
+    // The pill with its next session is too wide to sit beside the status.
+    await open(page, 'surface=desktop&planning=1&row');
+    let panel = await openPanel(page);
+    await stays(panel, async () => {
+      await panel
+        .getByRole('button', { name: 'Planned session actions' })
+        .nth(1)
+        .click();
+      await page.getByRole('menuitem', { name: 'Remove' }).click();
+      await expect(pill(page)).toHaveAccessibleName('Time logged: 1h 10m');
+    });
+    await page.keyboard.press('Escape');
+    await expect(panel).toBeHidden();
+
+    panel = await openPanel(page);
+    await stays(panel, async () => {
+      await panel
+        .getByRole('textbox', { name: 'Length to log or time to plan' })
+        .fill('tue 2pm 1h');
+      await page.keyboard.press('Enter');
+      await expect(pill(page)).toHaveAccessibleName(
+        /Next planned: Tue 2\sPM$/
+      );
+    });
+  });
+
   test("a viewer who can't edit the task removes a planned session but can't log it", async ({
     page,
   }) => {

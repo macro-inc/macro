@@ -82,6 +82,32 @@ export function TaskTimeDesktop(props: TaskTimeViewProps): JSX.Element {
   );
   const planned = () => (props.planning ? planning.sessions() : []);
   let anchor: HTMLButtonElement | undefined;
+  // The panel keeps the place it opened at while it is open. What the pill
+  // shows changes with each plan and entry, and a narrower or wider pill can
+  // rewrap the property row, carrying a panel that follows it away from the
+  // pointer. The place is held relative to the row, so it scrolls with it.
+  let held: { x: number; y: number; width: number; height: number } | undefined;
+  const openPanel = (next: boolean) => {
+    held = undefined;
+    const row = anchor?.parentElement;
+    if (next && anchor && row) {
+      const pill = anchor.getBoundingClientRect();
+      const at = row.getBoundingClientRect();
+      held = {
+        x: pill.x - at.x,
+        y: pill.y - at.y,
+        width: pill.width,
+        height: pill.height,
+      };
+    }
+    setOpen(next);
+  };
+  const heldRect = (pill?: HTMLElement) => {
+    const row = pill?.parentElement;
+    if (!held || !row) return undefined;
+    const at = row.getBoundingClientRect();
+    return { ...held, x: at.x + held.x, y: at.y + held.y };
+  };
 
   const log = (values: TimeEntryValues) =>
     reportWrite(time.log(values), t('timeTracking.saveFailed'));
@@ -127,13 +153,14 @@ export function TaskTimeDesktop(props: TaskTimeViewProps): JSX.Element {
         onClick={() => {
           setMode({ kind: 'list' });
           setOpened(true);
-          setOpen(true);
+          openPanel(true);
         }}
       />
       <Popover
         open={open()}
-        onOpenChange={setOpen}
+        onOpenChange={openPanel}
         anchorRef={() => anchor}
+        getAnchorRect={heldRect}
         placement="bottom-start"
         gutter={6}
         fitViewport
