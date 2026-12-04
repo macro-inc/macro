@@ -731,9 +731,11 @@ a bar starts at the task's Start Date, or at Created at for a task without one,
 and a task whose dates have times draws at those times, with the hours zoom
 available. Bars without a due date fade to transparent at the right edge.
 The fade affects only the bar fill; labels remain visible.
-Their displayed tail is a visual placeholder, not a saved deadline. Invalid or
-missing start dates and due dates before creation are identified rather than
-silently displayed as valid intervals.
+Their displayed tail is a visual placeholder, not a saved deadline. A task
+without a Start Date that was due before it was created starts at its due date,
+as if created then: a one-day bar on that day, or, with start dates on, a short
+mark at a due date's time, with no hint. Invalid dates, and a Start Date after
+the due date, are identified rather than silently displayed as valid intervals.
 The calendar fills the available pane width and height, including empty space
 below loaded rows. Zooming, pane resizing, and loading earlier items preserve the
 visible calendar position. On first load, the chart centers on today after its
@@ -820,10 +822,11 @@ groups does not shift its dates. With the flag on, a bar with a due date can be
 dragged across to move both dates, or by either edge to move one; a drag that
 starts mostly up or down still moves it to another group. Only the ends that
 moved are saved, the due date first when the new start passes the saved one. A
-task without a Start Date gains one only when its start edge moves. Whole days
-move by days; a bar with times moves by the zoom's step (days at week and month
-zoom), keeping each end's time of day, and an end saved without a time stays a
-whole day.
+task without a Start Date gains one only when its start edge moves, or, for a
+bar drawn from its due date, when its due date moves, so its start stays where
+it was drawn. Whole days move by days; a bar with times moves by the zoom's
+step (days at week and month zoom), keeping each end's time of day, and an end
+saved without a time stays a whole day.
 
 When grouped by Status, Priority, Assignee, or Project, drag a task's list item or
 bar into another visible group to change that property. Projects support Status,

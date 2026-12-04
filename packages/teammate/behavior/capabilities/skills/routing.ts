@@ -187,10 +187,10 @@ const fieldsOf = (schema: unknown): string => {
 /** The wake's section: each suggested skill's one-line contract. */
 export const suggestion = (skills: readonly Listed[]): string =>
   [
-    '## Skills that may fit this',
-    'Each does the whole job, tested. describeSkill(name) for its contract, runSkill(name, input) to run it; on blocked or failed, do it by hand.',
+    '## Skills for this',
+    'This request looks like a job a skill does: the whole job, tested, faster and safer than by hand. If one fits, runSkill(name, input) it before doing any of the job yourself (describeSkill(name) for its contract); only on blocked or failed do the job by hand, from where it stopped.',
     ...skills.map(
       (listed) =>
-        `- ${nameOf(listed)}: ${fieldsOf(listed.skill.inputSchema)} → ${fieldsOf(listed.skill.outputSchema)}`
+        `- ${nameOf(listed)}: ${listed.skill.useWhen} ${fieldsOf(listed.skill.inputSchema)} → ${fieldsOf(listed.skill.outputSchema)}`
     ),
   ].join('\n');

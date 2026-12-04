@@ -44,6 +44,45 @@ that started it, so this stays right if jobs come to run side by side.
    A job waiting on a person keeps them for its next run.
 5. At the agent's start, before any wake (`agent.start.steer`), the records
    of an earlier process's wakes go: they are not running. Notes stay.
+6. A note telling a running job to stop (from its owner, or whoever asked)
+   is acted on by the job's own wake: `notes.md` tells it to call
+   `cancelJob` for its job, `by: 'owner'`, as its last step. Nothing in code
+   matches words. A job called off answers no orphans: its unread notes are
+   set aside (`orphan`) and no run is started for them.
+
+## Cancelling a job
+
+`cancelJob` (`later/index.ts`, `later/cancel.ts`) works from any process; a
+script's or a call's sends it over the relay to the agent's process
+(`/local/jobs/cancel`), which owns every run.
+
+- No run going (queued, blocked, paused, or a run a restart cut off): the
+  digest is `cancelled` at once and never runs; answer `notRunning`.
+- Running here: the cancel is recorded on the digest (`cancel`: by, note,
+  at), then the job's wake (`running.job`) is stopped through the stop the
+  Pi brain registered for it (`WakeStops` on the steer ports;
+  `stop('cancelled')`, `session.abort()`). A wake that hasn't registered
+  yet checks the digest right after it does (`calledOff` in `index.ts`) and
+  ends before its prompt. The wake ends `failed` with `cancelledError`
+  (muppet has no kind for it), which failure telemetry and spans don't count
+  as a fault; the runner settles the job from the digest's `cancel`, never
+  from the error. The cancel waits up to `cancelWaitMs` (10 s, on the
+  clock's `sleep`) for that: `cancelled` if it ended so, `alreadyFinished`
+  if it gave its final word first (that word stands and the cancel is
+  dropped), `stopping` if it is still ending (it ends cancelled when it
+  does).
+- The job's own wake calling itself off (its wake id, sent with the
+  request, is the wake running the job): answered `stopping` as soon as the
+  abort is sent, since the wake's script is waiting on the answer.
+- Done, failed or cancelled already: `alreadyFinished`, nothing changes.
+
+The run's end is the ordinary one: timer stopped, steering filing removed,
+the pool's place (and the computer) freed, the Macro task `canceled` by the
+next sync, nothing posted and no wake started. The work log gets one line
+saying who stopped it (`later/cancelled*.md`); the name a call's cancel
+carries goes only there and in the digest, never on a span
+(`agent.job.cancel`: task id, by, outcome, wait ms, self, reached). A digest still
+running with a `cancel` after a restart ends cancelled in recovery.
 
 ## Limits
 

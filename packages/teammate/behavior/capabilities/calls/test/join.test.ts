@@ -28,7 +28,12 @@ import {
 } from '../macro.ts';
 import { stubBrain } from '../replay.ts';
 import type { RoomHandlers } from '../room.ts';
-import { CallEvent, type NewPlaceRow, type Placed } from '../types.ts';
+import {
+  CallEvent,
+  type ChannelMessage,
+  type NewPlaceRow,
+  type Placed,
+} from '../types.ts';
 
 const join = (...parts: readonly string[]) => parts.join('/');
 const paths = callsPaths({
@@ -137,6 +142,7 @@ const harness = (
     readonly monotonic?: () => number;
     readonly agentsOnly?: boolean;
     readonly preferences?: string;
+    readonly messages?: () => readonly ChannelMessage[];
   } = {}
 ) => {
   const events: CallEvent[] = [];
@@ -153,6 +159,7 @@ const harness = (
   /** What reached the session's listeners: "hear:<who>:<name>" and "gone:<who>". */
   const heard: string[] = [];
   const appraised: Appraisal[] = [];
+  const reads: [string, string][] = [];
   const cards: unknown[] = [];
   const humans: string[] = [];
   const counts = {
@@ -192,7 +199,19 @@ const harness = (
         return options.join?.(request) ?? Promise.resolve(seated);
       },
       publishScreen: () => never,
+      me: async () => 'macro|agent@example.com',
+      messagesSince: async (channelId, since) => {
+        reads.push([channelId, since.toString()]);
+        return (options.messages?.() ?? []).filter(
+          (message) =>
+            Temporal.Instant.compare(
+              Temporal.Instant.from(message.at),
+              since
+            ) >= 0
+        );
+      },
     },
+    chatPollMs: 1,
     secrets: async () => undefined,
     outbound: {
       pending: async () => options.pending,
@@ -316,6 +335,7 @@ const harness = (
     recorded,
     heard,
     appraised,
+    reads,
     cards,
     humans,
     counts,
@@ -543,6 +563,49 @@ test('told not to greet, it joins a call it was rung for in silence; preferences
   expect(garbled.types()).toContain('call.preferences_invalid');
   garbled.signals.get('SIGINT')?.();
   await again;
+});
+
+test("the brain gets the call's conversation as it starts, and each message posted during the call for its next turn", async () => {
+  let posted: ChannelMessage[] = [
+    {
+      id: 'm1',
+      from: 'Wolf',
+      fromId: 'macro|wolf@example.com',
+      at: '2026-11-09T11:50:00Z',
+      text: 'Did you see my doc?',
+    },
+  ];
+  const polled = Promise.withResolvers<void>();
+  const h = harness({
+    messages: () => {
+      // Read once the link is posted: the call's next poll gets it.
+      if (posted.length > 1) polled.resolve();
+      return posted;
+    },
+  });
+  const over = h.run({ callId: 'call-1' });
+  await h.settle();
+  expect(await h.captured.brain?.recent?.()).toContain(
+    'Wolf: Did you see my doc?'
+  );
+  expect(h.reads[0]).toEqual(['ch-1', '2026-11-09T11:30:00Z']);
+  posted = [
+    ...posted,
+    {
+      id: 'm2',
+      from: 'Wolf',
+      fromId: 'macro|wolf@example.com',
+      at: '2026-11-09T12:00:30Z',
+      text: 'I just sent you the link.',
+    },
+  ];
+  await polled.promise;
+  await h.settle();
+  expect(h.captured.session?.addressing.context()).toEqual([
+    '(in the chat) Wolf: I just sent you the link.',
+  ]);
+  h.signals.get('SIGINT')?.();
+  await over;
 });
 
 test("every human's microphone reaches the session's listeners, by name, uninvited too; a leaver's listener goes", async () => {
