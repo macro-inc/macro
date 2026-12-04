@@ -34,7 +34,7 @@ export function createEmailSendDispatcher(options: {
     signal: AbortSignal
   ): Promise<EmailSendAttemptFieldsFragment | null>;
   report(intent: EmailSendIntent, error?: unknown): void;
-  /** The provider delivered the send; told once, by the tab that saw it. */
+  /** The provider delivered the send; told once, by the tab holding its lease. */
   sent?(intent: EmailSendIntent, attempt: EmailSendAttemptFieldsFragment): void;
 }) {
   const worker = crypto.randomUUID();
@@ -85,7 +85,7 @@ export function createEmailSendDispatcher(options: {
         attempt = await options.submit(claimed, controller.signal);
       }
       if (disposed) return;
-      await options.journal.settleSend(
+      const settled = await options.journal.settleSend(
         options.session,
         row.uuid,
         worker,
@@ -95,7 +95,9 @@ export function createEmailSendDispatcher(options: {
           nextAttemptAt: Date.now() + 5_000,
         }
       );
-      if (attempt?.status === 'SENT') options.sent?.(claimed, attempt);
+      // A tab that lost the lease leaves the delivery to the one holding it.
+      if (settled && attempt?.status === 'SENT')
+        options.sent?.(claimed, attempt);
       options.report(claimed);
     } catch (error) {
       if (disposed) return;

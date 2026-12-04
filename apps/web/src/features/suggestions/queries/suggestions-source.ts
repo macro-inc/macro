@@ -189,13 +189,14 @@ export function useSuggestionsSource(): SuggestionsSource {
   // the reply is delivered, so a card still open after that read is read
   // once more, a poll later.
   let answerCheck: ReturnType<typeof setTimeout> | undefined;
+  let unmounted = false;
   const isOpen = (id: string) =>
     queryClient
       .getQueryData(key())
       ?.suggestions.some((held) => held.id === id && held.status === 'open');
   const followAnswer = async (suggestionId: string) => {
     await refresh();
-    if (!isOpen(suggestionId)) return;
+    if (unmounted || !isOpen(suggestionId)) return;
     clearTimeout(answerCheck);
     answerCheck = setTimeout(
       () => fireAndForget(refresh(), 'suggestions'),
@@ -214,6 +215,7 @@ export function useSuggestionsSource(): SuggestionsSource {
         fireAndForget(refresh(), 'suggestions');
       return;
     }
+    if (!change.deleted && !change.sent) return;
     const origin = draftOrigin(held, change.draftId);
     if (!origin) return;
     queryClient.setQueryData(key(), (now: SuggestionFeed | undefined) =>
@@ -224,7 +226,10 @@ export function useSuggestionsSource(): SuggestionsSource {
     else if (!change.queued) fireAndForget(refresh(), 'suggestions');
   };
   onCleanup(subscribeToDraftLifecycleChanges(draftChanged));
-  onCleanup(() => clearTimeout(answerCheck));
+  onCleanup(() => {
+    unmounted = true;
+    clearTimeout(answerCheck);
+  });
 
   // A generation that just ended may have written its last cards after the
   // feed was last read.

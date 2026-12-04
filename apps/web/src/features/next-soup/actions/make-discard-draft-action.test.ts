@@ -41,7 +41,7 @@ vi.mock('@queries/email/draft', () => ({
   useDeleteDraftMutation: () => ({ mutateAsync: mocks.deleteRest }),
 }));
 vi.mock('@queries/email/draft-lifecycle-events', () => ({
-  publishDraftLifecycleChange: mocks.publish,
+  publishDraftDeleted: mocks.publish,
 }));
 vi.mock('@queries/email/link', () => ({
   useNonPrimaryEmailLinkIdHeader: () => (linkId?: string | null) =>

@@ -340,10 +340,12 @@ cache does not take, leaves it for the next start. Until then it keeps saves of
 that revision out.
 
 A discard from the composer or the Drafts list, through the queue or REST,
-publishes a draft lifecycle change (`draft-lifecycle-events.ts`, every tab):
-an open composer on that draft rereads it and closes, and For you drops the
-draft from the card that links it. A delete the queue holds behind an earlier
-write is marked `queued`, so readers that ask the server wait for it.
+publishes a `deleted` draft lifecycle change (`draft-lifecycle-events.ts`,
+every tab): an open composer on that draft rereads it, and closes once the
+server no longer has it, and For you drops the draft from the card that links
+it. A delete the queue holds behind an earlier write is also marked `queued`,
+so For you doesn't read the server for it. Scheduling and unscheduling publish
+a plain change, which only composers act on.
 The list's Discard draft queues the deletes of working copies on this device
 while it reads the thread for the server's other drafts. A discard on its way to the server is never
 shown as a failure. **Retry discard** follows a server rejection or a delete the

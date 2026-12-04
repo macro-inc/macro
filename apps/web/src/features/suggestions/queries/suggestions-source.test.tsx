@@ -1,5 +1,6 @@
 import { routineSuggestionKeys } from '@app/features/routine-suggestions/queries/keys';
 import {
+  publishDraftDeleted,
   publishDraftLifecycleChange,
   publishDraftRestoration,
   publishDraftSent,
@@ -384,7 +385,7 @@ it('drops a draft deleted in Mail from its card at once, then reads the feed', a
   // The read after the delete doesn't answer: the card already shows it.
   server.gates.push(new Promise<void>(() => {}));
 
-  publishDraftLifecycleChange('draft-1', 'inbox-1');
+  publishDraftDeleted('draft-1', 'inbox-1');
 
   await waitFor(() => expect(offeredDraft(source)).toBeUndefined());
   expect(server.reads).toBe(reads + 1);
@@ -397,7 +398,7 @@ it('drops a queued delete’s draft without reading the feed, which would still 
   const reads = server.reads;
   vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
   try {
-    publishDraftLifecycleChange('draft-1', 'inbox-1', { queued: true });
+    publishDraftDeleted('draft-1', 'inbox-1', { queued: true });
 
     await vi.waitFor(() => expect(offeredDraft(source)).toBeUndefined());
     await vi.advanceTimersByTimeAsync(1_000);
@@ -407,15 +408,17 @@ it('drops a queued delete’s draft without reading the feed, which would still 
   }
 });
 
-it('leaves the feed alone for a draft no card links', async () => {
+it('leaves the feed alone for a draft no card links, and for a scheduled one', async () => {
   server.open = [DRAFTED];
   const { source } = mount();
   await waitFor(() => expect(offeredDraft(source)).toBe('draft-1'));
   const reads = server.reads;
   vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
   try {
-    publishDraftLifecycleChange('another-draft');
+    publishDraftDeleted('another-draft');
     publishDraftSent('another-draft');
+    // Scheduled or unscheduled: still a draft, as the server says.
+    publishDraftLifecycleChange('draft-1', 'inbox-1');
 
     await vi.advanceTimersByTimeAsync(1_000);
     expect(offeredDraft(source)).toBe('draft-1');

@@ -45,7 +45,7 @@ vi.mock('@core/cross-tab/cross-tab-bus', () => ({
 }));
 
 import {
-  publishDraftLifecycleChange,
+  publishDraftDeleted,
   publishDraftSent,
 } from '@queries/email/draft-lifecycle-events';
 import { emailDraftLifecycleSource } from './draft-lifecycle';
@@ -260,7 +260,7 @@ it('reads its draft again when another surface deletes it, but not when its send
     await vi.advanceTimersByTimeAsync(1_000);
     expect(fetchThread).toHaveBeenCalledTimes(reads);
 
-    publishDraftLifecycleChange('draft', 'inbox');
+    publishDraftDeleted('draft', 'inbox');
     await vi.waitFor(() =>
       expect(fetchThread).toHaveBeenCalledTimes(reads + 1)
     );
