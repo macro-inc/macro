@@ -1,8 +1,8 @@
 import { LogoStack } from '@app/features/sidebar-promotion/components/logo-stack';
 import { toast } from '@core/component/Toast/Toast';
-import { connectFailureMessage } from '@queries/connectors';
 import { fireAndForget } from '@core/util/fireAndForget';
 import CaretRightIcon from '@icon/system/regular/caret-right.svg';
+import { connectFailureMessage } from '@queries/connectors';
 import { ActionDialogShell, Dialog } from '@ui';
 import { createSignal, For, type JSX, Show } from 'solid-js';
 import { Dynamic } from 'solid-js/web';
