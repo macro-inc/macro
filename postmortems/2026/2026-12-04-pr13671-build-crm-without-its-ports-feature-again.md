@@ -15,7 +15,7 @@ paths:
   - "crates/crm/tests/pipeline_workflows.rs"
   - "crates/crm/tests/pipelines.rs"
   - "postmortems/2026/2026-12-04-pr13671-build-crm-without-its-ports-feature-again.md"
-severity: deploy-blocking
+severity: internal
 source: written
 ---
 
