@@ -125,6 +125,13 @@ const policies = {
   UpdateTimeEntry:
     'custom: whole-entry edit queued per entry, and Time logged on the task',
   DeleteTimeEntry: 'custom: entry list removal and Time logged on the task',
+  PlanTime:
+    'custom: client session id and the planned session lists the block shows in',
+  UpdatePlannedSession:
+    'custom: the moved span, queued per session, in the planned session lists',
+  DeletePlannedSession: 'custom: the block leaves the planned session lists',
+  LogPlannedSession:
+    'custom: the entry takes the session id, and Time logged on the task',
   StartTimer:
     'authoritative: the server clock starts it and may stop and save another timer',
   StopTimer:
