@@ -1,0 +1,23 @@
+services/agent_harness_service/src/public_mcp/tool_service/test/code_mode/flag_off.rs
+  s_1448bfc0b2c3bd::t_7dc3c9758b9002 1-47
+services/agent_harness_service/src/public_mcp/tool_service/test/code_mode/flag_off_typescript.json
+  s_1448bfc0b2c3bd::t_c7d811eb14eae7 1-170
+services/agent_harness_service/src/public_mcp/tool_service/test.rs
+  s_1448bfc0b2c3bd::t_c7d811eb14eae7 1232-1233
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "5733445cadd765257234bb4ea7efba21bd9381e6",
+  "prompts": {},
+  "sessions": {
+    "s_1448bfc0b2c3bd": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "d3f61309-144f-43f0-bd29-b0dcaef686ce",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    }
+  }
+}
