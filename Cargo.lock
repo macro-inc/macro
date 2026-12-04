@@ -28302,7 +28302,6 @@ dependencies = [
  "model_user",
  "properties_core",
  "properties_types",
- "rdkafka",
  "rootcause",
  "schemars 1.2.1",
  "serde",

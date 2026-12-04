@@ -12,7 +12,6 @@ consumer = [
   "dep:properties_types",
   "dep:rootcause",
   "dep:properties_core",
-  "dep:rdkafka",
   "dep:system_properties_core",
   "dep:tokio",
 ]
@@ -28,7 +27,6 @@ macro_event_broker_inbound = { workspace = true, optional = true }
 properties_types = { workspace = true, optional = true }
 rootcause = { workspace = true, optional = true }
 properties_core = { workspace = true, default-features = false, optional = true }
-rdkafka = { workspace = true, optional = true }
 system_properties_core = { workspace = true, default-features = false, optional = true }
 tokio = { workspace = true, features = ["time"], optional = true }
 axum = { workspace = true }

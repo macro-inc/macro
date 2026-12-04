@@ -3,9 +3,10 @@
 //! or Canceled, whoever set it, and the sessions everyone planned on it that
 //! had not started by then go. Time logged on it stays.
 //!
-//! Records are handled one at a time and committed after the release. A
-//! release that keeps failing stops the consumer, which the host restarts
-//! from the last commit; releasing a task twice removes nothing more.
+//! Records are handled one at a time and marked handled after the release;
+//! the client commits the marks every second. A release that keeps failing
+//! stops the consumer, which the host restarts from the last mark; releasing
+//! a task twice removes nothing more.
 
 use std::future::Future;
 use std::time::Duration;
@@ -19,7 +20,6 @@ use macro_event_broker_inbound::kafka_event_consumer::KafkaConsumerAdapter;
 use properties_core::events::{PropertyMacroEvent, PropertyTopicEvent};
 use properties_types::EntityType;
 use properties_types::service::property_value::PropertyValue;
-use rdkafka::consumer::CommitMode;
 use rootcause::Report;
 use system_properties_core::model::{StatusOption, SystemPropertyKey};
 use tracing::Instrument as _;
@@ -108,9 +108,9 @@ async fn release_with_retry<S: PlannedSessionService>(
 }
 
 /// Consume property events, releasing each closed task's sessions through
-/// `sessions`, until `shutdown`. Returns an error when receiving, committing
-/// or releasing keeps failing; the caller starts a fresh consumer, which
-/// resumes from the last commit.
+/// `sessions`, until `shutdown`. Returns an error when receiving or
+/// releasing keeps failing; the caller starts a fresh consumer, which resumes
+/// from the last mark.
 pub async fn run_task_close_consumer<S: PlannedSessionService>(
     brokers: &str,
     sessions: &S,
@@ -158,10 +158,8 @@ pub async fn run_task_close_consumer<S: PlannedSessionService>(
             if let Some(closed) = closed {
                 release_with_retry(sessions, &closed, RETRY_BASE_DELAY).await?;
             }
-            consumer
-                .inner()
-                .commit_message(message.inner(), CommitMode::Sync)
-                .map_err(|_| rootcause::report!("planned session consumer commit failed"))
+            consumer.inner().mark_handled(message.inner());
+            Ok::<_, Report>(())
         };
         let result = tokio::select! {
             biased;
