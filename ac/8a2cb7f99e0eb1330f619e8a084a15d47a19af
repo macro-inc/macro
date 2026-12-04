@@ -1,0 +1,30 @@
+apps/web/src/features/drive-view/browser-test/drive-redesign.browser.e2e.ts
+  s_1b70015cfa73f5::t_28b5a051a3d01f 374
+apps/web/tests/native/runner.ts
+  s_1b70015cfa73f5::t_b9f3f9361d2579 391-393
+apps/web/src/features/drive-view/views/redesign/drive-redesign-header.tsx
+  s_1b70015cfa73f5::t_5ca12d4b837605 13,26,46,69,206,209,214-215,337,339,342-345,351-354,364-365,372,393,399-401,409
+  s_1b70015cfa73f5::t_897a9eb0541413 45,47,62-68,70,188,205,207-208,210-213,216-218,336,338,340-341,346-350,355-357,359-363,366-371,373-392,394-398,402-408,410-420
+apps/web/src/lib/i18n/locales/en/drive.ts
+  s_1b70015cfa73f5::t_5ca12d4b837605 124
+docs/agent-guide/files.md
+  s_1b70015cfa73f5::t_3c810c8c894fc6 569-574
+apps/web/src/features/drive-view/views/redesign/drive-redesign-sidebar.tsx
+  s_1b70015cfa73f5::t_5ca12d4b837605 329
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "ac8a2cb7f99e0eb1330f619e8a084a15d47a19af",
+  "prompts": {},
+  "sessions": {
+    "s_1b70015cfa73f5": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "432808e1-59be-4478-a4d5-76d3f7c20176",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    }
+  }
+}
