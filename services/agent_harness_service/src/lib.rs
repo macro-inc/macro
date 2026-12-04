@@ -971,8 +971,8 @@ pub async fn run() -> anyhow::Result<()> {
         agent_code_mode::domain::ui_commands::NavigableRoutes::generated()
             .context("the generated agent route table does not parse")?,
     );
-    let code_mode: Arc<dyn agent_code_mode::domain::SessionCodeMode> =
-        Arc::new(agent_code_mode::domain::CodeModeService::new(
+    let code_mode: Arc<dyn agent_code_mode::domain::SessionCodeMode> = Arc::new(
+        agent_code_mode::domain::CodeModeService::new(
             code_executor,
             Arc::new(code_mode::RunCredentials {
                 egress: code_egress.clone(),
@@ -995,7 +995,17 @@ pub async fn run() -> anyhow::Result<()> {
                     std::time::Duration::from_secs(10),
                 ),
             )),
-        ));
+        )
+        // Agent permissions (`enable-agent-permissions`): each turn's
+        // code-mode kind follows the owner's flag; with no gate wired yet,
+        // a flag-on turn's programs are refused and nothing runs.
+        .with_permissions(
+            Arc::new(code_mode::permissions::PermissionsFlag(
+                feature_flags.clone(),
+            )),
+            code_mode::permissions::permission_gate(),
+        ),
+    );
     let session_metadata_realtime = SessionListRealtime::new(
         ConnectionGatewayAgentSessionRealtime::new(
             connection_gateway.clone(),
@@ -1068,6 +1078,8 @@ pub async fn run() -> anyhow::Result<()> {
             reviews: reviews_cell.clone(),
             gate: owner_tool_gate.clone(),
             app_url: macro_service_urls::AppServiceUrl::new()?.as_str().into(),
+            // Wired with the policy store (`agent_permissions`).
+            permissions: None,
         },
     );
     // One connector for the agent and the telemetry catalog. It pools each
@@ -1161,6 +1173,7 @@ pub async fn run() -> anyhow::Result<()> {
         Arc::clone(&inmem_model_access),
     )
     .with_session_funding(session_funding.clone())
+    .with_code_mode_kinds(code_mode.clone())
     .with_dev_commands(enable_dev_commands);
     // Every Gemini model replays its thought signatures through this store.
     inmem_manager = inmem_manager.with_gemini_replays(Arc::new(

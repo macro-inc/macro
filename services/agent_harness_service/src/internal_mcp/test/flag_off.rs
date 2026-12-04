@@ -19,6 +19,17 @@ const SNAPSHOT: &str = "src/internal_mcp/test/flag_off_typescript.json";
 struct TypeScriptCodeMode;
 
 #[async_trait]
+impl agent_code_mode::domain::CodeModeKinds for TypeScriptCodeMode {
+    async fn code_mode_kind(
+        &self,
+        _: agent_session::domain::model::AgentSessionId,
+        _: &macro_user_id::user_id::MacroUserIdStr<'static>,
+    ) -> agent_code_mode::domain::CodeModeKind {
+        agent_code_mode::domain::CodeModeKind::TypeScript
+    }
+}
+
+#[async_trait]
 impl SessionCodeMode for TypeScriptCodeMode {
     async fn execute(
         &self,
@@ -65,6 +76,7 @@ async fn flag_off_internal_mcp_lists_what_main_listed() {
             reviews: Arc::new(OnceLock::new()),
             gate: Arc::new(agent_inmem::domain::tool_gate::UngatedNativeTools),
             app_url: "https://macro.com".into(),
+            permissions: None,
         },
     );
     let (_, initialized) = rpc(
