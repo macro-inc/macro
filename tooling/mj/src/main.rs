@@ -65,16 +65,25 @@ fn run(cli: Cli, mj_arguments: &[OsString]) -> i32 {
         }
     } else if env(ACTIVE_ENV).is_some() {
         Mode::Nested
-    } else if scope::is_available(env) {
+    } else if !scope::is_available(env) {
+        Mode::Plain {
+            no_scope_reason: None,
+        }
+    } else if let Some(limit) = scope::own_cgroup()
+        .as_deref()
+        .and_then(scope::enclosing_limit)
+    {
+        Mode::Plain {
+            no_scope_reason: Some(format!("kept the enclosing cgroup limit {limit}")),
+        }
+    } else {
         let unit = scope::unit_name(&key, &trace::random_id());
         match scope::launch(&unit, mj_arguments) {
             scope::Launch::Ran(code) => return code,
             scope::Launch::Failed(error) => Mode::Plain {
-                scope_error: Some(error),
+                no_scope_reason: Some(error),
             },
         }
-    } else {
-        Mode::Plain { scope_error: None }
     };
 
     measure_and_run(cli, key, mode)

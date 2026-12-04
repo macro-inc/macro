@@ -47,6 +47,39 @@ pub fn is_available(env: impl Fn(&str) -> Option<String>) -> bool {
     has_user_bus && find_on_path(&env, "systemd-run")
 }
 
+/// The cgroup of the user's systemd instance is named `user@<uid>.service`.
+pub const USER_INSTANCE_PREFIX: &str = "user@";
+
+/// Limit files that, set on an enclosing cgroup, a new scope would escape.
+const LIMIT_FILES: [&str; 3] = ["memory.max", "memory.high", "cpu.max"];
+
+/// The first CPU or memory limit on this process's cgroup or the cgroups
+/// above it, up to the user's systemd instance, e.g.
+/// `.../app.slice/run-x.scope memory.max=4294967296`.
+///
+/// A scope started by `systemd-run --user` lands in `app.slice`, outside the
+/// caller's cgroup, so it would drop such a limit (a build capped with
+/// `systemd-run -p MemoryMax=...`). mj runs the command plainly then.
+pub fn enclosing_limit(cgroup: &str) -> Option<String> {
+    let user_instance = Path::new(cgroup).ancestors().find(|directory| {
+        directory
+            .file_name()
+            .is_some_and(|name| name.to_string_lossy().starts_with(USER_INSTANCE_PREFIX))
+    })?;
+
+    Path::new(cgroup)
+        .ancestors()
+        .take_while(|directory| *directory != user_instance)
+        .find_map(|directory| {
+            LIMIT_FILES.iter().find_map(|file| {
+                let value = std::fs::read_to_string(directory.join(file)).ok()?;
+                let value = value.trim();
+                let unlimited = value == "max" || value.starts_with("max ");
+                (!unlimited).then(|| format!("{} {file}={value}", directory.display()))
+            })
+        })
+}
+
 fn find_on_path(env: &impl Fn(&str) -> Option<String>, program: &str) -> bool {
     env("PATH").is_some_and(|path| {
         std::env::split_paths(&path).any(|directory| directory.join(program).is_file())

@@ -25,7 +25,7 @@ pub enum Mode {
     Scope { unit: String, cgroup: String },
     /// As a plain child; resources from `getrusage` and `/proc/self/io`, and
     /// pressure from the whole machine.
-    Plain { scope_error: Option<String> },
+    Plain { no_scope_reason: Option<String> },
     /// Inside another mj's run, which accounts for its resources; this run
     /// adds a child span only.
     Nested,
@@ -274,9 +274,12 @@ impl Report<'_> {
                 add("mj.cgroup", text(cgroup));
             }
             Mode::Plain {
-                scope_error: Some(error),
-            } => add("mj.scope_error", text(error)),
-            Mode::Plain { scope_error: None } | Mode::Nested => {}
+                no_scope_reason: Some(error),
+            } => add("mj.no_scope_reason", text(error)),
+            Mode::Plain {
+                no_scope_reason: None,
+            }
+            | Mode::Nested => {}
         }
         if let Some(directory) = &context.directory {
             add(
