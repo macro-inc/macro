@@ -22,7 +22,10 @@ import type { CalendarEventSourceContent } from '@service-storage/generated/sche
 import type { CalendarOccurrenceItem } from '@service-storage/generated/schemas/calendarOccurrenceItem';
 import type { EventTime } from '@service-storage/generated/schemas/eventTime';
 import { useMutation } from '@tanstack/solid-query';
-import { queryAccountSession } from '../auth/account-scope';
+import {
+  currentQueryAccount,
+  queryAccountSession,
+} from '../auth/account-scope';
 import { answeringGraphqlCalendarHost } from './graphql/flag';
 import {
   CalendarMutationError,
@@ -50,6 +53,7 @@ import {
   holdShownEvent,
   invalidateCalendarOccurrences,
   patchOccurrenceViewports,
+  showCreatedOccurrence,
 } from './occurrences';
 
 export type {
@@ -1029,10 +1033,14 @@ export function serverIssuedEventId(eventId: string): string | undefined {
 
 export type CreateCalendarEventArgs = CreateCalendarEventRequest & {
   /**
-   * Runs with the event under its local id once the create is saved locally
-   * and queued, before the server answers. Never runs over REST.
+   * Runs with the event, and the occurrence it starts with, under its local
+   * id once the create is saved locally and queued, before the server
+   * answers. Never runs over REST.
    */
-  onAccepted?: (event: CalendarEventEntity) => void;
+  onAccepted?: (
+    event: CalendarEventEntity,
+    occurrence: CalendarOccurrenceItem
+  ) => void;
   /**
    * Runs when the server refuses a create the queue held after it was
    * reported saved; the event has left the calendar by then.
@@ -1052,6 +1060,7 @@ async function createCalendarEvent(
   args: CreateCalendarEventArgs
 ): Promise<CalendarEventEntity | undefined> {
   return Telemetry.span('calendar.create_event', async (span) => {
+    const account = currentQueryAccount();
     const host = answeringGraphqlCalendarHost();
     span.setAttr('calendar.transport', host ? 'graphql' : 'rest');
     let shown: ReturnType<typeof holdShownEvent> | undefined;
@@ -1060,22 +1069,30 @@ async function createCalendarEvent(
         const created = await executeGraphqlCreate(
           {
             ...args,
-            onAccepted: (event) => {
-              shown = holdShownEvent(queryClient, {
-                ids: () => {
-                  const landed = createdCalendarEventId(event.id);
-                  return landed ? [event.id, landed] : [event.id];
+            onAccepted: (event, occurrence) => {
+              span.setAttr(
+                'calendar.create.shown_viewports',
+                showCreatedOccurrence(queryClient, occurrence, account)
+              );
+              shown = holdShownEvent(
+                queryClient,
+                {
+                  ids: () => {
+                    const landed = createdCalendarEventId(event.id);
+                    return landed ? [event.id, landed] : [event.id];
+                  },
+                  live: () =>
+                    isCalendarEventCreating(event.id) ||
+                    createdCalendarEventId(event.id) !== undefined,
+                  sent: {
+                    title: event.title,
+                    calendarId: event.calendarId,
+                    time: event.time,
+                  },
                 },
-                live: () =>
-                  isCalendarEventCreating(event.id) ||
-                  createdCalendarEventId(event.id) !== undefined,
-                sent: {
-                  title: event.title,
-                  calendarId: event.calendarId,
-                  time: event.time,
-                },
-              });
-              args.onAccepted?.(event);
+                account?.session
+              );
+              args.onAccepted?.(event, occurrence);
             },
           },
           undefined,

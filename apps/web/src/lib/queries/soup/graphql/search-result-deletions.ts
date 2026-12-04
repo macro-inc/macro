@@ -1,4 +1,5 @@
 import type { UnifiedSearchResponseItem } from '@service-search/generated/models';
+import { emailDeletionPredatesRestore } from '@service-storage/email-restore-deletions';
 import type { SoupUpdatesSubscription } from '@service-storage/graphql/generated/graphql';
 import { dropSearchEntitiesNowAndWhenLoaded } from '../normalized-cache';
 import { soupEntityKey } from './entity-input';
@@ -21,6 +22,13 @@ export function dropDeletedSearchResults(patches: readonly SoupPatch[]): void {
   const ids = new Set<string>();
   for (const patch of patches) {
     if (patch.__typename !== 'GraphqlCacheDeletion') continue;
+    // A slow cache can hand on a Trash's deletion after the thread's Undo put
+    // it back in the searches.
+    if (
+      patch.graphqlTypeName === 'GraphqlSoupEmailThread' &&
+      emailDeletionPredatesRestore(patch, patch.entityId)
+    )
+      continue;
     keys.add(`${patch.graphqlTypeName}:${patch.entityId}`);
     ids.add(patch.entityId);
   }

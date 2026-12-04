@@ -12,6 +12,8 @@ import { CombinedError } from '@urql/core';
 import { createSignal } from 'solid-js';
 import { render } from 'solid-js/web';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { currentQueryAccount } from '../../auth/account-scope';
+import { authKeys } from '../../auth/keys';
 import {
   CACHE_READ_DEADLINE_MS,
   cacheReadSummary,
@@ -35,10 +37,12 @@ import {
   graphqlOccurrence,
   graphqlOccurrencePage,
 } from '../graphql/tests/fixtures';
+import { calendarKeys } from '../keys';
 import {
   holdShownEvent,
   invalidateCalendarOccurrences,
   patchOccurrenceViewports,
+  showCreatedOccurrence,
   useCalendarOccurrencesQuery,
 } from '../occurrences';
 
@@ -747,6 +751,14 @@ describe('calendar week while a new event’s create is out', () => {
   afterEach(() => {
     for (const hold of holds.splice(0)) hold.release();
   });
+  /** Signs `userId` in and returns the account a create would capture. */
+  const signIn = (userId = 'user-1') => {
+    client.setQueryData(authKeys.userInfo.queryKey, {
+      id: userId,
+      authenticated: true,
+    });
+    return currentQueryAccount();
+  };
 
   /** Answers the next read from the server: the cache refuses it. */
   async function readFromServer(
@@ -784,6 +796,129 @@ describe('calendar week while a new event’s create is out', () => {
       timeZone: null,
     },
     event: graphqlEvent({ id: 'event-3', title: '[dev-verify] created' }),
+  });
+
+  it('shows a new event as soon as the queue holds its create, before the cache has it', async () => {
+    const cache = fakeCalendarCache([existing]);
+    cacheHost = cache.host;
+    setActiveCalendarSyncController(cache.controller);
+    await cache.controller.runDelta();
+    const query = renderWeek();
+    await vi.waitFor(() => expect(eventIds(query.data)).toEqual(['event-1']));
+    const account = signIn();
+
+    expect(
+      showCreatedOccurrence(client, mapCalendarOccurrence(created), account)
+    ).toBe(1);
+    await vi.waitFor(() =>
+      expect(eventIds(query.data)).toEqual(['event-1', 'event-2'])
+    );
+    const shown = holdNewEvent(query);
+
+    // A reread the cache answers before its optimistic write lands.
+    const reads = vi.mocked(cache.host.calendarRange).mock.calls.length;
+    await query.refetch();
+    expect(cache.host.calendarRange).toHaveBeenCalledTimes(reads + 1);
+    expect(eventIds(query.data)).toEqual(['event-1', 'event-2']);
+
+    // The server refused the create.
+    shown.drop();
+    await vi.waitFor(() => expect(eventIds(query.data)).toEqual(['event-1']));
+    cache.controller.dispose();
+  });
+
+  it('shows a new event only on the signed-in account’s weeks whose dates hold it, once', () => {
+    const empty = { items: [], syncStatus: 'ready' as const };
+    const weekKey = calendarKeys.occurrences('user-1', week).queryKey;
+    const nextWeekKey = calendarKeys.occurrences('user-1', nextWeek).queryKey;
+    const otherAccountKey = calendarKeys.occurrences('user-2', week).queryKey;
+    for (const key of [weekKey, nextWeekKey, otherAccountKey])
+      client.setQueryData(key, empty);
+    const account = signIn();
+    const timed = (startsAt: string, endsAt: string) =>
+      mapCalendarOccurrence(
+        graphqlOccurrence({
+          id: `event-${startsAt}:${startsAt}`,
+          eventId: `event-${startsAt}`,
+          occurrenceKey: startsAt,
+          time: {
+            __typename: 'GraphqlTimedEventTime',
+            startsAt,
+            endsAt,
+            timeZone: null,
+          },
+          event: graphqlEvent({ id: `event-${startsAt}` }),
+        })
+      );
+    const allDay = (startDate: string, endDate: string) =>
+      mapCalendarOccurrence(
+        graphqlOccurrence({
+          id: `event-${startDate}:${startDate}`,
+          eventId: `event-${startDate}`,
+          occurrenceKey: startDate,
+          time: { __typename: 'GraphqlAllDayEventTime', startDate, endDate },
+          event: graphqlEvent({ id: `event-${startDate}` }),
+        })
+      );
+    const shownOn = (key: typeof weekKey) =>
+      eventIds(client.getQueryData<{ items: [] }>(key));
+
+    expect(
+      showCreatedOccurrence(client, mapCalendarOccurrence(created), account)
+    ).toBe(1);
+    expect(
+      showCreatedOccurrence(client, mapCalendarOccurrence(created), account)
+    ).toBe(0);
+    // All-day end dates are exclusive, so this one ends with the week.
+    expect(
+      showCreatedOccurrence(client, allDay('2026-10-11', '2026-10-12'), account)
+    ).toBe(1);
+    expect(
+      showCreatedOccurrence(client, allDay('2026-10-12', '2026-10-13'), account)
+    ).toBe(1);
+    expect(
+      showCreatedOccurrence(
+        client,
+        timed('2026-10-11T23:30:00Z', '2026-10-12T00:00:00Z'),
+        account
+      )
+    ).toBe(1);
+    expect(
+      showCreatedOccurrence(
+        client,
+        timed('2026-10-12T00:00:00Z', '2026-10-12T00:30:00Z'),
+        account
+      )
+    ).toBe(1);
+
+    expect(shownOn(weekKey)).toEqual([
+      'event-2',
+      'event-2026-10-11',
+      'event-2026-10-11T23:30:00Z',
+    ]);
+    expect(shownOn(nextWeekKey)).toEqual([
+      'event-2026-10-12',
+      'event-2026-10-12T00:00:00Z',
+    ]);
+    expect(shownOn(otherAccountKey)).toEqual([]);
+  });
+
+  it('shows nothing once another account signs in after a create started', () => {
+    const empty = { items: [], syncStatus: 'ready' as const };
+    const firstKey = calendarKeys.occurrences('user-1', week).queryKey;
+    const secondKey = calendarKeys.occurrences('user-2', week).queryKey;
+    client.setQueryData(firstKey, empty);
+    client.setQueryData(secondKey, empty);
+    const started = signIn('user-1');
+    expect(started?.userId).toBe('user-1');
+
+    // Another account signs in before the queue holds the create.
+    signIn('user-2');
+    expect(
+      showCreatedOccurrence(client, mapCalendarOccurrence(created), started)
+    ).toBe(0);
+    expect(eventIds(client.getQueryData(firstKey))).toEqual([]);
+    expect(eventIds(client.getQueryData(secondKey))).toEqual([]);
   });
 
   it('keeps the new event on the week when the server answers before the create lands', async () => {

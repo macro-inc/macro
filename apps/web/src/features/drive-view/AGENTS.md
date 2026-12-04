@@ -71,7 +71,8 @@ legacy workspace intact when the flag is off.
   phone screen. `drive-mobile-scroll.browser.e2e.ts` scrolls each touch view
   at 390x844 in Chromium and in WebKit (`phone-webkit`:
   `bunx playwright install webkit`, or `PLAYWRIGHT_WEBKIT_EXECUTABLE_PATH`);
-  `--project chromium` skips WebKit.
+  `--project chromium` skips WebKit. `pdf-detail-frame.html` puts the PDF
+  view's frame in a phone pane under a floating header.
 - Static & code rules: `just check`
 
 ## Gotchas

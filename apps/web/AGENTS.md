@@ -949,6 +949,13 @@ loads; a saved page with no active link says No booking links and opens link
 creation; and the first link is made once a calendar can take bookings:
 `bunx playwright test --config src/features/calendar/browser-test/playwright.config.ts booking-links.browser.e2e.ts`.
 
+The phone Settings page's Busy calendars list (the real `MobileBusyCalendars`
+over the availability query) has a backend-free phone regression: each
+account's calendars sit under its address, so a calendar of the same name on
+two accounts is told apart, and a tap saves only that account's calendar.
+`BUSY_CALENDARS_SCREENSHOT_DIR` saves its screenshot:
+`bunx playwright test --config src/features/calendar/browser-test/playwright.config.ts busy-calendars.browser.e2e.ts`.
+
 A busy day of the month says how many more meetings it holds in the interface
 language (English, German, Japanese, Polish), with its tooltip and the list's
 close button, opened by mouse and keyboard, and a month drawn before the
@@ -1691,7 +1698,11 @@ stays cut off.
   it is written: in a busy cache the Trash's own late writes can land in
   between. A failed read drops the deletion. Holds live in the
   tab that sent the write, like Trash holds: another open tab's socket still
-  applies the deletion.
+  applies the deletion. Cached search results skip a held thread's deletion
+  that passed the exchange before its restore began, which a slow cache can
+  hand on after Undo put the thread back, and one the exchange confirmed before
+  a later restore of it began (`emailDeletionPredatesRestore`, from
+  `dropDeletedSearchResults`).
 
 Agent split headers show live viewers through `BlockLiveIndicators` with the
 resolved session ID; keep the existing `AgentSessionProvider` subscription to
@@ -1766,8 +1777,9 @@ resolved session ID; keep the existing `AgentSessionProvider` subscription to
   `src/features/crm/README.md` and `docs/agent-guide/crm.md` at the repo root.
   Keep Files scoped to the contact when it has no email; emit one
   email-attachment participant literal per address the contact holds.
-  Put Archive in the details panel for visible CRM records; put the Archived chip and
-  separate compact secondary Restore button in the identity heading for archived records.
+  Put Archive in the details panel for visible CRM records and Restore there for archived
+  ones; also put the Archived chip and a separate compact secondary Restore button in the
+  identity heading for archived records.
   Match record metadata to the 24px property-control scale while reserving separate
   44px touch targets; see the CRM README for the visible-face and hit-area contract.
   Keep explanations on the chip and retain company-only Email sharing controls.
