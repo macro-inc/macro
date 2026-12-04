@@ -326,7 +326,11 @@ view. `Shift+M` mutes the selected rows or the open thread, and `S` and
 or closes the selected message (the latest when none is selected), `Shift+O`
 opens every message including the collapsed middle run, `N`/`P` step
 messages like the arrows but pass over an open reply (only the arrows stop
-in it), and `Space`/`Shift+Space` page the thread down and
+in it), and `Escape` closes the selected message if it is open, else
+unselects it. A clicked message takes the focus outline; once the arrows,
+`N`/`P` or `Escape` move or clear the selection, the keyboard goes back to
+the thread, so no card keeps an outline the selection has left and `R` then
+answers the newest message. `Space`/`Shift+Space` page the thread down and
 up by about a screen from wherever the keyboard is in it (a focused button
 keeps its own Space, and fields and the reply composer type it). `B` in an
 open thread, or `Create event` in its title menu, opens the event composer with the subject as the title and every
