@@ -141,11 +141,15 @@ export type PlaceFacts = {
   readonly message: (channelId: string, id: string) => Promise<Order>;
 };
 
+/** When another agent last called this one, or undefined if never (or unreadable). */
+export type CalledByAgent = () => Promise<Temporal.Instant | undefined>;
+
 export type PlacePorts = PlaceFacts & {
   /** Only this id gives orders. */
   readonly owner: string;
   readonly rows: Ledger<PlaceRow, NewPlaceRow>;
   readonly noCall: Pick<IdList, 'read'>;
+  readonly calledByAgent: CalledByAgent;
   /** Taken for the whole decision. Null if it couldn't be had in time: the decision is made anyway. */
   readonly lock: () => Promise<Held | null>;
   readonly clock: Pick<Clock, 'now'>;
@@ -227,8 +231,10 @@ export const placeCall = async (
         now,
         rows: await ports.rows.read(),
         noCall: await ports.noCall.read(),
+        calledByAgentAt: await ports.calledByAgent(),
       }
     );
+    const agent = target.kind === 'user' && target.agent === true;
     if (!verdict.ok) {
       await ports.rows.add({
         ...base,
@@ -253,6 +259,7 @@ export const placeCall = async (
       target: target.id,
       channelId,
       rule: verdict.rule,
+      ...(agent ? { agent } : {}),
     });
     return { ...verdict, id };
   } catch (error) {
@@ -276,22 +283,24 @@ export const placeCall = async (
 
 /** What placing needs to know, from Macro. */
 export const macroPlaceFacts = (
-  api: Pick<CallApi, 'me' | 'members' | 'channel' | 'dmChannel' | 'message'>
+  api: Pick<
+    CallApi,
+    'me' | 'members' | 'channel' | 'dmChannel' | 'message' | 'isAgent'
+  >
 ): PlaceFacts => ({
   me: api.me,
   target: async (who) => {
-    if (person.test(who))
-      return {
-        kind: 'user',
-        id: who.startsWith(macroPrefix) ? who : `${macroPrefix}${who}`,
-      };
+    if (person.test(who)) {
+      const id = who.startsWith(macroPrefix) ? who : `${macroPrefix}${who}`;
+      return { kind: 'user', id, agent: await api.isAgent(id) };
+    }
     const me = await api.me();
     const members = await api.members(who);
     const { dm, name } = await api.channel(who);
     if (!dm) return { kind: 'channel', id: who, name, members };
     const other = members.find((member) => member !== me);
     if (other === undefined) throw new Error(`nobody else is in DM ${who}`);
-    return { kind: 'user', id: other };
+    return { kind: 'user', id: other, agent: await api.isAgent(other) };
   },
   channelFor: async (target) =>
     target.kind === 'channel' ? target.id : api.dmChannel(target.id),

@@ -53,7 +53,7 @@ pub async fn handler(
         )
     })?;
 
-    let user_names = get_user_names_with_email(
+    let mut user_names = get_user_names_with_email(
         &ctx.db,
         authorization.authorization.user.macro_user_id.as_ref(),
         user_profile_ids,
@@ -63,5 +63,6 @@ pub async fn handler(
         tracing::error!(error=?e, "failed to get user names with email");
         (StatusCode::INTERNAL_SERVER_ERROR, e.to_string())
     })?;
+    ctx.shown_emails.fill(&mut user_names).await;
     Ok(Json(UserNames { names: user_names }))
 }

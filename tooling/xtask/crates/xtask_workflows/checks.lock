@@ -209,6 +209,7 @@ check	pr-ci.yml	macrod-update/linux	macrod update / macrod update (linux)
 check	pr-ci.yml	macrod-update/macos	macrod update / macrod update (macos)
 check	pr-ci.yml	macrod-update/windows	macrod update / macrod update (windows)
 check	pr-ci.yml	gate	CI gate
+check	pr-postmortem-check.yml	check	A fix PR adds its postmortem
 check	pr-privacy-check.yml	check	PR text has no personal or support-channel details
 check	publish-android-play.yml	publish	Upload to internal testing
 check	publish-android-play.yml	promote	Promote tested version to production

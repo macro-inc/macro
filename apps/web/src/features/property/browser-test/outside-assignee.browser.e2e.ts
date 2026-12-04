@@ -1,0 +1,192 @@
+import { expect, type Page, type Route, test } from '@playwright/test';
+
+const TASK_ID = '0198a1b2-c3d4-7e5f-8061-728394a5b6c7';
+const ADDRESS = 'new@example.com';
+const OUTSIDER = 'macro|freelancer@example.com';
+const NO_ACCOUNT = `${ADDRESS} isn’t on Macro yet. Share with them to invite them.`;
+const isTaskDetails = (url: URL) =>
+  url.pathname.endsWith(`/documents/${TASK_ID}`);
+
+/**
+ * Answers the services the picker and Share read: only the freelancer has an
+ * account, the viewer is in no team, and owns the task. Anything else is not
+ * found, so no request leaves the page.
+ */
+async function scriptServices(page: Page) {
+  await page.route('**/*', async (route) => {
+    const url = new URL(route.request().url());
+    // The dev server proxies the services under one prefix; the rest of
+    // localhost is the app's own modules.
+    const service =
+      url.hostname !== 'localhost' || url.pathname.startsWith('/__macro_dev/');
+    if (!service) return route.continue();
+    const json = (body: unknown) =>
+      route.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        body: JSON.stringify(body),
+      });
+    if (url.pathname.endsWith('/user/get_names')) {
+      const { user_ids }: { user_ids: string[] } = route
+        .request()
+        .postDataJSON();
+      return json({
+        names: user_ids.includes(OUTSIDER)
+          ? [{ id: OUTSIDER, first_name: 'Free', last_name: 'Lancer' }]
+          : [],
+      });
+    }
+    if (url.pathname.endsWith('/auth/team'))
+      return route.fulfill({ status: 204, body: '' });
+    if (isTaskDetails(url))
+      return json({
+        data: {
+          documentMetadata: {
+            documentId: TASK_ID,
+            documentName: '[fixture] Task',
+            documentVersionId: 1,
+            owner: 'macro|ada@example.com',
+          },
+          userAccessLevel: 'owner',
+        },
+      });
+    return route.fulfill({ status: 404, body: '' });
+  });
+  await page.routeWebSocket('**/*', (socket) => socket.close());
+}
+
+test.beforeEach(async ({ page }) => {
+  await scriptServices(page);
+  await page.goto('/src/features/property/browser-test/outside-assignee.html');
+  await expect(
+    page.getByRole('button', { name: 'Assignees', exact: true })
+  ).toBeVisible({ timeout: 60_000 });
+});
+
+async function inviteTypedAddress(page: Page, choose: 'click' | 'Enter') {
+  await expect(page.getByLabel('Add assignees...')).toBeFocused();
+  await page.keyboard.type(ADDRESS);
+  const invite = page.getByText(`Invite ${ADDRESS}`, { exact: true });
+  if (choose === 'click') return invite.click();
+  await expect(invite).toBeVisible();
+  await page.keyboard.press('Enter');
+}
+
+async function openCardPicker(page: Page) {
+  await page.getByText('Task preview').hover();
+  await page.getByRole('button', { name: 'Card assignees' }).click();
+}
+
+test('an address with no account opens Share with it, and closing Share returns to the pill', async ({
+  page,
+}) => {
+  const pill = page.getByRole('button', { name: 'Assignees', exact: true });
+  const share = page.getByRole('dialog', { name: 'Share: [fixture] Task' });
+  // The second invite finds Share and the task's details loaded, so Share
+  // opens before the picker has handed focus back to the pill.
+  for (const invite of ['first invite', 'second invite']) {
+    await test.step(invite, async () => {
+      await pill.click();
+      await inviteTypedAddress(page, 'click');
+      await expect(share.getByRole('link', { name: ADDRESS })).toBeVisible();
+
+      await share.getByRole('button', { name: 'Cancel' }).click();
+      await expect(share).toBeHidden();
+      await expect(pill).toBeFocused();
+    });
+  }
+});
+
+test('a task whose details can’t load ends the invite with a toast, and a later invite opens Share', async ({
+  page,
+}) => {
+  // Not a server error: the storage client retries those for half a minute.
+  const fail = (route: Route) => route.fulfill({ status: 404, body: '' });
+  await page.route(isTaskDetails, fail);
+  await openCardPicker(page);
+  await inviteTypedAddress(page, 'click');
+
+  await expect(
+    page.getByText(`Couldn’t open Share to invite ${ADDRESS}`)
+  ).toBeVisible({ timeout: 10_000 });
+  // The card stays open while an invite runs; once it is over, moving away
+  // closes the card.
+  await page.mouse.move(0, 0);
+  await expect(page.getByText('Card assignees')).toBeHidden();
+  await expect(page.getByRole('dialog')).toHaveCount(0);
+
+  await page.unroute(isTaskDetails, fail);
+  await openCardPicker(page);
+  await inviteTypedAddress(page, 'click');
+  await expect(
+    page
+      .getByRole('dialog', { name: 'Share: [fixture] Task' })
+      .getByRole('link', { name: ADDRESS })
+  ).toBeVisible();
+});
+
+test('inside a hover card the invite opens Share on its own, which stays as the card closes', async ({
+  page,
+}) => {
+  // Choosing Invite from the keyboard leaves the pointer on the card, so
+  // only the invite can close it.
+  await openCardPicker(page);
+  await inviteTypedAddress(page, 'Enter');
+
+  const share = page.getByRole('dialog', { name: 'Share: [fixture] Task' });
+  await expect(share.getByRole('link', { name: ADDRESS })).toBeVisible();
+  // Share hides the rest of the page from role queries, so look for the
+  // card's text itself.
+  await expect(page.getByText('Card assignees')).toBeHidden();
+  await expect(share).toBeVisible();
+
+  await share.getByRole('button', { name: 'Cancel' }).click();
+  await expect(share).toBeHidden();
+});
+
+test('the bulk editor assigns someone outside the team by their whole address alone', async ({
+  page,
+}) => {
+  const editor = page.getByRole('region', { name: 'Unassigned task' });
+  const search = editor.getByLabel('Search assignees');
+
+  await search.fill('freelancer@example');
+  await expect(editor.getByText('No matching entities found')).toBeVisible();
+  await search.fill('Freelancer@example.com');
+  await editor.getByText('Free Lancer').click();
+
+  await expect(editor.getByTestId('saved-assignees')).toHaveText(OUTSIDER);
+});
+
+test('the bulk editor says the typed address has no account, offering nothing to pick', async ({
+  page,
+}) => {
+  const editor = page.getByRole('region', { name: 'Unassigned task' });
+  await editor.getByLabel('Search assignees').fill(ADDRESS);
+
+  await expect(editor.getByText(NO_ACCOUNT)).toBeVisible();
+  await expect(editor.getByRole('option')).toHaveCount(0);
+});
+
+test('the bulk editor says the typed address has no account above Clear all, which Enter leaves alone until chosen', async ({
+  page,
+}) => {
+  const editor = page.getByRole('region', {
+    name: 'Assigned task',
+    exact: true,
+  });
+  const search = editor.getByLabel('Search assignees');
+  const saved = editor.getByTestId('saved-assignees');
+  await search.fill(ADDRESS);
+
+  await expect(editor.locator('[role="status"], [role="option"]')).toHaveText([
+    NO_ACCOUNT,
+    'Clear all assignees',
+  ]);
+  await search.press('Enter');
+  await expect(saved).toHaveText('Nothing saved');
+
+  await search.press('ArrowDown');
+  await search.press('Enter');
+  await expect(saved).toHaveText('');
+});

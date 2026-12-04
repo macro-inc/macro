@@ -227,6 +227,7 @@ const solveWithFallback = async (
         config: {
           harnessIdFile: join(directory, 'harness-id'),
           deadlineMs: 300_000,
+          ownerPollMs: 50,
           fallback: {
             role: 'vision',
             timeoutMs: 60_000,
@@ -258,6 +259,7 @@ const solveWithFallback = async (
         fallback: { run, ...(clicker === undefined ? {} : { clicker }) },
         watchSubmit: () => undefined,
         busy: unmarked,
+        exit: async () => 'residential',
         askTakeOver: async () => undefined,
         tries: fileTries({
           disk: memoryDisk(),

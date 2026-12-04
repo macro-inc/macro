@@ -78,3 +78,5 @@ STX-978	-	backlog	the desktop consent's browser page (inbox-link-return.html) is
 STX-979	-	backlog	as STX-978, with an email_link_error; desktop-return-page.test.ts checks each outcome's text and the link it passes on
 F-198	both	needs	Draft reply writes its text through the agent harness and a model, which the suite's stack does not run; the domain, store, writer and adapter tests cover it
 STL-998	-	needs	Draft reply writes its text through the agent harness and a model, which the suite's stack does not run; the domain, store, writer and adapter tests cover it
+STL-048	-	backlog	only the offline alert and the failure of a star are left once a star that goes through raised no notice (its row star is STL-036); a test could star while offline or with the favorites write refused, and none does yet
+AL-914	-	needs	only the narrow search field stays open, empty, once focus leaves it; the suite's development-mode bundle forces the wide field on, which closes when left empty

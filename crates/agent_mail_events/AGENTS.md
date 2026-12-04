@@ -1,24 +1,10 @@
 # agent_mail_events
 
-## What it is
-
-Kafka event models for the `macro.agent_mail` topic: facts about an agent
-teammate's own mailbox, addressed to that agent's account (`mail.received`).
-
-## Scope
-
-- Owns: `AgentMailTopicEvent` and its metadata, keyed by the addressed agent.
-- Not here: noticing mail, the outbox and publishing → `crates/agent_mailbox`
-  (hosted by email_service); webhook and SSE delivery → `crates/webhook`.
-
-## Boundaries
-
-- Depends on: `macro_event_broker`, `macro_event_topics`, `macro_user_id`.
-- Used by: `agent_mailbox`, `webhook`.
-
-## Checks
-
-- `cargo test -p agent_mail_events --all-features`
+Kafka event models for the `macro.agent_mail` topic, keyed by the addressed
+agent's account: `mail.received` for the agent, and `mail.changed`, a hint for
+the web app's live view of the mailbox (index entries created, changed or
+removed). Noticing and publishing mail is `crates/agent_mailbox`; webhook and
+SSE delivery is `crates/webhook`; live fan-out is `crates/agent_mail_realtime`.
 
 ## Gotchas
 
@@ -27,3 +13,9 @@ teammate's own mailbox, addressed to that agent's account (`mail.received`).
 - Events carry ids, never mail content: sender, subject and body are
   untrusted and stay in the mailbox. The routing `recipient_user_id` is
   stripped before webhook delivery.
+- `mail.changed` never reaches the agent: the webhook crate skips it, and
+  `AgentMailWebhookEvent` (published under the name `AgentMailTopicEvent`)
+  leaves it out, so the SDK's specs don't list it. A variant added for the
+  agent goes in both enums; keep their text the same as the specs'.
+- Adding a variant is additive (`SCHEMA_VERSION` stays): older consumers log
+  a record they can't decode and skip it.

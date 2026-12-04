@@ -3,7 +3,7 @@
 use super::error_policy::is_permanent_mutation_error;
 use super::{
     GmailLabelWrites, GmailMailboxOperations, GmailOpsLinks, GmailOpsRetryQueue, GmailOpsService,
-    LabelWriteRevert, LabelWriteTurn, RevertedMessageFlag,
+    LabelWriteRevert, LabelWriteTurn, RetryReason, RevertedMessageFlag, queue_name,
 };
 use crate::domain::mailbox::connection::ConnectionSourceError;
 use email_api_client::domain::{models::EmailApiError, service::SEPARATE_LABEL_WRITES_BELOW};
@@ -64,6 +64,7 @@ where
         message_count = payload.messages.len(),
         labels_to_add = ?payload.labels_to_add,
         labels_to_remove = ?payload.labels_to_remove,
+        newer_folder_writes = tracing::field::Empty,
     ),
     err(Debug)
 )]
@@ -105,6 +106,9 @@ where
         .iter()
         .filter(|message| turns.get(&message.db_message_id) == Some(&LabelWriteTurn::Send))
         .collect();
+    if !messages.is_empty() {
+        record_folder_send(ctx, link, payload, write_id, &messages).await;
+    }
     if messages.len() >= SEPARATE_LABEL_WRITES_BELOW {
         send(ctx, link, payload, &messages, &waiting).await?;
     } else if !messages.is_empty() {
@@ -114,6 +118,8 @@ where
     if !waiting.is_empty() {
         tracing::info!(
             db_message_ids = ?waiting,
+            retry_reason = RetryReason::TurnWait.as_str(),
+            queue = queue_name(ctx.retry_worker),
             "Newer label writes on these messages are still on their way, waiting for them"
         );
         return Err(OperationError::WaitingForNewerWrite);
@@ -122,6 +128,85 @@ where
         tracing::info!("Newer label writes took over every message, skipping Gmail");
     }
     Ok(())
+}
+
+/// The labels Gmail keeps apart itself: adding TRASH or SPAM drops INBOX. A
+/// folder move writes two of them, so writes on different ones can undo each
+/// other when Gmail applies them out of order.
+const FOLDER_LABELS: [&str; 3] = [
+    service::label::system_labels::INBOX,
+    service::label::system_labels::TRASH,
+    service::label::system_labels::SPAM,
+];
+
+/// Counts each folder-label send, unsampled, with whether a newer write on
+/// another folder label of its messages was already staged. Nothing orders
+/// writes on different labels, so those are the sends Gmail can apply after
+/// the newer write. A failed read is logged and the write still goes out.
+async fn record_folder_send<R, G, Q>(
+    ctx: &GmailOpsService<R, G, Q>,
+    link: &Link,
+    payload: &ModifyMessageLabelsBatchPayload,
+    write_id: Uuid,
+    messages: &[&GmailMessageRef],
+) where
+    R: GmailLabelWrites,
+{
+    let Some(label) = payload
+        .labels_to_add
+        .iter()
+        .chain(&payload.labels_to_remove)
+        .find(|label| FOLDER_LABELS.contains(&label.as_str()))
+    else {
+        return;
+    };
+    let others: Vec<String> = FOLDER_LABELS
+        .iter()
+        .filter(|folder| {
+            !payload
+                .labels_to_add
+                .iter()
+                .chain(&payload.labels_to_remove)
+                .any(|label| label == *folder)
+        })
+        .map(|folder| (*folder).to_string())
+        .collect();
+    let message_ids: Vec<Uuid> = messages
+        .iter()
+        .map(|message| message.db_message_id)
+        .collect();
+    let newer = match ctx
+        .repository
+        .newer_writes(&message_ids, &others, write_id)
+        .await
+    {
+        Ok(newer) => newer,
+        Err(error) => {
+            tracing::warn!(
+                error = ?error.into_original(),
+                "Failed to read newer folder label writes, sending without counting them"
+            );
+            return;
+        }
+    };
+    let newer_labels = newer
+        .iter()
+        .map(|writes| writes.provider_label_id.as_str())
+        .collect::<Vec<_>>()
+        .join(",");
+    tracing::Span::current().record("newer_folder_writes", newer_labels.as_str());
+    tracing::info!(
+        link_id = %link.id,
+        %write_id,
+        label = %label,
+        add = payload.labels_to_add.contains(label),
+        messages = message_ids.len(),
+        newer_folder_write = !newer.is_empty(),
+        newer_labels = %newer_labels,
+        newer_messages = newer.iter().map(|writes| writes.messages).max().unwrap_or(0),
+        queue = queue_name(ctx.retry_worker),
+        "Gmail folder label write sent"
+    );
 }
 
 async fn label_write_turns<R: GmailLabelWrites>(

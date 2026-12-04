@@ -74,6 +74,16 @@ impl BrainModel {
         }
     }
 
+    /// Whether audio sent inline bills at its text input rate, so the token
+    /// meter prices it right. Hydrogen's does; a model whose audio rate is
+    /// another, or unknown, is refused audio.
+    pub fn bills_audio_as_text(self) -> bool {
+        match self {
+            Self::Gemini4Hydrogen => true,
+            Self::Gpt6Astra | Self::Gpt62Sol | Self::Gpt6Luna | Self::Gemini4Neon => false,
+        }
+    }
+
     /// The provider-qualified id (`openai/gpt-6.2-sol`), as `crates/agent`
     /// prices it.
     pub fn routed_id(self) -> String {

@@ -46,6 +46,7 @@ import { markRowNotificationsSeenOnOpen } from '@notifications/mark-row-seen';
 import { useStartDatesOff } from '@property/hooks/useStartDateEnabled';
 import { useDropDeletedTags } from '@property/tags/drop-deleted-tags';
 import { useTagSets, useTagSetsReady } from '@property/tags/tag-sets-context';
+import { useWholeDayDates } from '@property/utils/whole-day';
 import type { ContextProviderProps } from '@solid-primitives/context';
 import deepEqual from 'fast-deep-equal';
 import {
@@ -124,6 +125,8 @@ export type TasksViewProviderProps = ContextProviderProps & {
   onCreateTask?: (options?: TaskCreateOptions) => void;
   /** Hides each task's project when every task shares the host's project. */
   hideTaskProject?: boolean;
+  /** Hides each task's assignees when every task has the host's assignee. */
+  hideTaskAssignees?: boolean;
   savedViewTeam?: Accessor<{ id: string; name: string } | undefined>;
   /** Main Tasks supplies independent queries; embedded lists leave them out. */
   savedViewsSource?: () => SavedViewsSource;
@@ -146,6 +149,8 @@ export type TasksViewContext = {
   scopeKey?: string;
   state: Store<TasksViewState>;
   calendar: Accessor<DateBucketBoundaries>;
+  /** The zone lists compare whole days in; none while whole days are off. */
+  wholeDayZone: Accessor<string | undefined>;
   savedViews?: TaskSavedViewDraft;
   savedViewsList?: SavedViewsSource;
   savedViewSource?: SavedViewSource;
@@ -169,6 +174,7 @@ export type TasksViewContext = {
   facetContext: Accessor<TaskFacetContext>;
   createTask?: TasksViewProviderProps['onCreateTask'];
   showTaskProject: Accessor<boolean>;
+  showTaskAssignees: Accessor<boolean>;
   showProjectFilter: Accessor<boolean>;
   ganttEnabled: Accessor<boolean>;
   setState: SetStoreFunction<TasksViewState>;
@@ -240,6 +246,8 @@ export const [TasksViewProvider, useTasksView] = createAssertedContextProvider<
   const ganttFlag = useFeatureFlag(enableGantt);
   const ganttEnabled = () => ganttFlag().enabled;
   const calendar = createDateBucketBoundariesSignal();
+  const wholeDays = useWholeDayDates();
+  const wholeDayZone = () => (wholeDays() ? calendar().timeZone : undefined);
 
   const initial = props.initialState ?? {};
   const initialTab = initial.tab ?? 'my-tasks';
@@ -574,6 +582,7 @@ export const [TasksViewProvider, useTasksView] = createAssertedContextProvider<
       },
       board: () => state.layout === 'board',
       calendar,
+      wholeDayZone,
     })
   );
   type ActivationHandler = (
@@ -843,7 +852,9 @@ export const [TasksViewProvider, useTasksView] = createAssertedContextProvider<
     },
     state,
     calendar,
+    wholeDayZone,
     showTaskProject,
+    showTaskAssignees: () => !props.hideTaskAssignees,
     showProjectFilter: () => !props.hideTaskProject,
     ganttEnabled,
     setState: setStateWithSearch,

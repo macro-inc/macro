@@ -112,7 +112,11 @@ solveCaptcha ─ driver lease (browser/driver.ts) ─ harness run (relay /brain/
   and never changes the answer.
 - **One driver.** The solver holds the browser lease for the run, so the agent's own browser steps
   refuse while it does. The owner's take-over (`$HOME/state/screen-driver`, written by the harness)
-  beats both, and each attempt checks it again before it touches the page.
+  beats both, and each attempt checks it again before it touches the page. While the run waits on
+  the solver, it looks for a take-over every `ownerPollMs` (1 s, `watchOwner`): one ends the run
+  at once as `ownerDriving`, stops the harness calls, and tries nothing more, even after the
+  hand-back, since what an attempt would find then is the owner's work, not a check gone by
+  itself (`captcha.owner_took_over` on the span).
 - **Never silent.** The run blocks for a minute or more, so once the harness has started it, `solveCaptcha`
   tells whoever waits on the task under way a line, and one with how it went after, except when the
   check goes to a person: then the agent's one hand-off message says it, so the owner reads the start
@@ -120,7 +124,7 @@ solveCaptcha ─ driver lease (browser/driver.ts) ─ harness run (relay /brain/
   another: the running agent's task (its boot id from the boot record, so a run a restart cut off is
   nobody's), as milestones that skip the ten-minute rule but never repeat the last line posted. A
   refused start says nothing: nobody waited. No task running (a shell): nobody is told.
-- **Spans:** `captcha.solve_captcha` (with `captcha.attempts`, `captcha.page_kind` (`google_sorry` for Google's unusual-traffic page, else `other`), `captcha.data_s` for a reCAPTCHA v2, and `captcha.fallback` when it ran),
+- **Spans:** `captcha.solve_captcha` (with `captcha.attempts`, `captcha.page_kind` (`google_sorry` for Google's unusual-traffic page, else `other`), `browser.exit` (`residential` or `direct`, the network that met the check), `captcha.data_s` for a reCAPTCHA v2, and `captcha.fallback` when it ran),
   `captcha.fallback` (trigger, model, turns, per-tool counts, end, outcome, `cost_usd`, elapsed)
   with a `captcha.fallback.tool` child per tool call, `captcha.solve` per attempt,
   `captcha.harness_solve` and `captcha.apply` (what putting the token in did: fields filled, where

@@ -1440,7 +1440,9 @@ export type ImportWorkspace =
   /**  Asana projects and tasks. */
   | 'asana'
   /**  ClickUp Workspaces, Spaces, Folders, Lists and tasks. */
-  | 'clickup';
+  | 'clickup'
+  /**  Google Drive folders, Docs and files. */
+  | 'google_drive';
 
 /**  Review item state, shared with notification consumers. */
 export type ItemStatus =
@@ -2688,6 +2690,8 @@ export type RunErrorKind =
   | 'not_connected'
   /**  The source kept rate limiting the import. */
   | 'rate_limited'
+  /**  Macro's daily quota with the source ran out; it resets the next day. */
+  | 'project_quota'
   /**  The source could not be reached or answered with an error. */
   | 'unreachable'
   /**  The AI work planning needs was refused (usage or billing). */

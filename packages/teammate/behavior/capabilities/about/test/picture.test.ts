@@ -31,12 +31,22 @@ const everything: AboutPorts = {
   vault: async () => ({ kind: 'open' }),
   spentToday: async () => 1.234,
   pausedForCredits: async () => false,
-  skills: async () => ['sign-up', 'log-in'],
+  skills: async () => ['sign-up', 'log-in', 'write-brain-tests'],
+  ownCapabilities: async () => [
+    { name: 'weather', tested: true },
+    { name: 'habits', tested: false },
+  ],
+  voice: async () => 'aura-2-orion-en',
 };
 
 test('a teammate with everything set up is told all of it, from its live state', async () => {
   expect(await picture(everything, facts)).toEqual({
-    you: { id: 'macro|ada@agents.example', name: 'Ada', identityWritten: true },
+    you: {
+      id: 'macro|ada@agents.example',
+      name: 'Ada',
+      identityWritten: true,
+      voice: 'aura-2-orion-en',
+    },
     owner: { id: 'macro|olive@example.com', name: 'Olive' },
     team: { name: 'Launch' },
     computer: { browser: 'ready', files: '/home/macro/agent/workspace' },
@@ -61,6 +71,7 @@ test('a teammate with everything set up is told all of it, from its live state',
       deep: 'openai/gpt-6.2-sol',
       decide: 'macro/jev',
       call: 'openai/gpt-6.2-sol',
+      listen: 'google/gemini-4-hydrogen',
     },
     budget: {
       perRunUsd: 5,
@@ -70,9 +81,17 @@ test('a teammate with everything set up is told all of it, from its live state',
       whenOutOfCredits:
         'When your owner is out of AI credits your runs stop: your owner is told once, people who message you get a short line, and you carry on by yourself once credits are back.',
     },
-    skills: ['sign-up', 'log-in'],
+    skills: ['sign-up', 'log-in', 'write-brain-tests'],
+    yourCapabilities: [
+      { name: 'weather', tested: true },
+      { name: 'habits', tested: false },
+    ],
+    yourLibraries:
+      'When a bug in a library you run on (@macro-inc/teammate, @macro-inc/muppet or another installed package) blocks you, patch it: patchLibrary, then recordPatch, then land the branch (the patch-library skill has the steps). A patch takes effect at your next restart, and one that no longer applies after an update is left off and shown to you. Never package.json or build config.',
+    yoursToChange:
+      "Your computer and your brain are yours. When something is in your way, change it: fork or patch a library (yourLibraries), write a capability or skill, install and configure any program, other coding agents included (the home-manager skill keeps it declared and reversible), change your settings, face, name, role and voice, run experiments, build something new. Keep it reversible: a branch, commits, a Home Manager generation. The only hard lines: what is your owner's to approve waits for their yes (askYourOwner), and secrets follow the vault rules.",
     askYourOwner:
-      'DM your owner (dmOwner) for anything that is theirs to decide: money, anything that cannot be undone, speaking for them to someone new, or who you are.',
+      'DM your owner (dmOwner) before an action "When you need your owner" lists, unless they asked for it, and for what only they have (a phone number, card or ID check, their own accounts); decide everything else yourself.',
     unavailable: [],
   });
 });

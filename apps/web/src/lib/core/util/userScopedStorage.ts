@@ -26,5 +26,13 @@ export function createUserScopedStorage(baseKey: string) {
         // Storage may be unavailable or full. The in-memory state still works.
       }
     },
+    remove(userId: string): void {
+      if (typeof localStorage === 'undefined') return;
+      try {
+        localStorage.removeItem(key(userId));
+      } catch {
+        // Storage may be unavailable. The in-memory state still works.
+      }
+    },
   };
 }

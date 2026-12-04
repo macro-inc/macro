@@ -34,10 +34,14 @@ export function createReplyComposerFocus(options: {
   let bounceEditorFocusGrabs = false;
   const timers = new Set<ReturnType<typeof setTimeout>>();
   const frames = new Set<number>();
-  onCleanup(() => {
+  function cancel() {
     for (const timer of timers) clearTimeout(timer);
+    timers.clear();
     for (const frame of frames) cancelAnimationFrame(frame);
-  });
+    frames.clear();
+    bounceEditorFocusGrabs = false;
+  }
+  onCleanup(cancel);
 
   function afterQuoteLayout(callback: () => void) {
     const timer = setTimeout(() => {
@@ -97,15 +101,18 @@ export function createReplyComposerFocus(options: {
         options.footer()?.scrollIntoView({ block: 'nearest' });
       });
     },
-    editor(onFocused: () => void) {
+    editor(onFocused: () => void, stillWanted: () => boolean = () => true) {
       const editor = options.editor();
       if (!editor) return;
       const frame = requestAnimationFrame(() => {
         frames.delete(frame);
+        if (!stillWanted()) return;
         editor.focus();
         onFocused();
       });
       frames.add(frame);
     },
+    /** Drops focus still queued for the composer once the user has left it. */
+    cancel,
   };
 }

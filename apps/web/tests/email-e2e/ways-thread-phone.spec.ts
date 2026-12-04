@@ -91,7 +91,7 @@ for (const provider of PROVIDERS) {
       await expect(composer).toHaveCount(0);
       // Once the service holds it, the composer opens from the saved copy.
       await expect.poll(() => hasDraft(mailbox, middle)).toBe(true);
-      const draft = page.getByRole('button', { name: /^Draft/ });
+      const draft = page.getByRole('button', { name: /^Draft(?! reply)/ });
       await expect(draft).toContainText('Half a thought');
       await draft.tap();
       did('AL-175');
@@ -103,7 +103,7 @@ for (const provider of PROVIDERS) {
       await composer.getByRole('button', { name: 'Go Back' }).tap();
       await expect(composer).toHaveCount(0);
       await page.getByRole('button', { name: 'Delete draft' }).tap();
-      did('AL-914', 'F-119');
+      did('AL-915', 'F-119');
       await expect(draft).toHaveCount(0);
       await expect(composer).toHaveCount(0);
       await expect.poll(() => hasDraft(mailbox, middle)).toBe(false);

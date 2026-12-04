@@ -81,10 +81,14 @@ export function createDraftReplyAdapter(options: {
     saved,
   };
 
-  /** The footer for a reply draft Macro wrote, else `fallback`. */
+  /**
+   * The footer for a reply draft Macro wrote, else `fallback`. Its Rewrite
+   * calls `actions.onRewrite` first, so the reply follows the agent session.
+   */
   const renderOrigin = (
     draftId: string,
     thread: Accessor<{ id: string; name: string }>,
+    actions: { onRewrite: () => void },
     fallback: JSX.Element
   ) => {
     // Origins read before this draft showed may not list it yet: one written
@@ -97,7 +101,12 @@ export function createDraftReplyAdapter(options: {
     });
     return (
       <Show when={origin(draftId)} fallback={fallback}>
-        <DraftOriginBar onRewrite={() => rewriteDraftReply(thread())} />
+        <DraftOriginBar
+          onRewrite={() => {
+            actions.onRewrite();
+            rewriteDraftReply(thread());
+          }}
+        />
       </Show>
     );
   };

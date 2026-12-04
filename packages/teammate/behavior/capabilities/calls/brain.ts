@@ -4,7 +4,7 @@
  * conversation and has the same repository, capabilities and knowledge as
  * its other runs. Text it writes is spoken as it streams, and it is
  * interrupted when someone talks over it. Its own tools: `hang_up`,
- * `hand_off` (real work goes to a run of its own, later, that outlives the
+ * `hand_off` (real work goes to a job of its own, started at once, that outlives the
  * call), `place_call`, `post_chat` (the call's chat sidebar), and the screen
  * when sharing was wired in; and a wake's bash, read, write and edit, under
  * the same guards.
@@ -35,10 +35,12 @@ import type { Transcripts } from '../../context/transcripts.ts';
 import { wakeHeader } from '../../context/wake-header.ts';
 import type { Work } from '../../contracts.ts';
 import { fill } from '../../prompt/fill.ts';
+import { type GitTrust, gitCommand } from '../heartbeat/repository.ts';
 import { givenName, known, unknown } from '../identity/prompt.ts';
 import { mention, taskTitle } from '../later/task-text.ts';
 import placedText from './placed.md' with { type: 'text' };
 import placedAsker from './placed-asker.md' with { type: 'text' };
+import rejoinedText from './rejoined.md' with { type: 'text' };
 import rulesText from './rules.md' with { type: 'text' };
 import { shareToolDocs } from './share.ts';
 import type {
@@ -62,7 +64,7 @@ const briefingTimeoutMs = 5000;
 const mostToolInput = 300;
 const notesFile = 'notes.md';
 const asksFile = 'asks.md';
-const gitLog = ['git', 'log', '--oneline', '-20'] as const;
+const gitLog = ['log', '--oneline', '-20'] as const;
 
 /** A tool the brain started, by name, before its input is written. */
 export type ToolStart = { readonly tool: string };
@@ -175,6 +177,8 @@ export type BriefingPorts = {
   readonly config: Pick<Config, 'root' | 'charter'>;
   readonly state: Pick<State, 'sharedFile'>;
   readonly join: (...parts: readonly string[]) => string;
+  /** What this process's git trusts (`gitTrustOf`). */
+  readonly gitTrust?: GitTrust;
 };
 
 /**
@@ -186,26 +190,30 @@ export const briefing = async ({
   shell,
   config,
   state,
+  gitTrust,
 }: BriefingPorts): Promise<string> => {
   const shown = (path: string) =>
     path.startsWith(config.root) ? path.slice(config.root.length + 1) : path;
   const file = async (path: string) =>
     `<file path="${shown(path)}">\n${(await disk.read(path).catch(() => undefined)) ?? ''}\n</file>`;
-  // Best effort: a command that fails or isn't there leaves its part out.
-  const command = async (argv: readonly string[], most?: number) => {
+  // Best effort: a git that fails or isn't there leaves its part out. Run as
+  // all of the agent's git is (`gitCommand`): the checkout's config names
+  // nothing it runs.
+  const git = async (args: readonly string[], most?: number) => {
+    const { argv, env } = gitCommand('git', config.root, args, gitTrust);
     const ran = await shell
-      .run(argv, { cwd: config.root, timeoutMs: briefingTimeoutMs })
+      .run(argv, { cwd: config.root, env, timeoutMs: briefingTimeoutMs })
       .catch(() => undefined);
     return ran === undefined || ran.code !== 0
       ? []
       : [
-          `<command cmd="${[shown(argv[0] ?? ''), ...argv.slice(1)].join(' ')}">\n${ran.stdout.slice(0, most)}\n</command>`,
+          `<command cmd="${['git', ...args].join(' ')}">\n${ran.stdout.slice(0, most)}\n</command>`,
         ];
   };
   const [notes, asks, log] = await Promise.all([
     file(state.sharedFile(notesFile)),
     file(state.sharedFile(asksFile)),
-    command(gitLog),
+    git(gitLog),
   ]);
   return [
     'Already loaded for you (no need to read these again):',
@@ -230,12 +238,14 @@ export const firstMessage = ({
   channel,
   placed,
   note,
+  recent = '',
 }: {
   readonly briefing: string;
   readonly callId: string;
   readonly channel?: string;
   readonly placed?: PlacedCall;
   readonly note?: string;
+  readonly recent?: string;
 }): string => {
   const where =
     channel === undefined
@@ -252,8 +262,11 @@ export const firstMessage = ({
               : fill(placedAsker, { asker: placed.asker }),
           opening: placed.opening,
         })}`;
-  return `${loaded}\n\nYou just joined call ${callId}${where}.${why}${note === undefined ? '' : ` ${note}`} Reply with exactly: ready`;
+  return `${loaded}${recent === '' ? '' : `\n\n${recent}`}\n\nYou just joined call ${callId}${where}.${why}${note === undefined ? '' : ` ${note}`} Reply with exactly: ready`;
 };
+
+/** What the brain is told when it came back on a call it left to change its voice. */
+export const rejoinedNote = rejoinedText.trim();
 
 /** What the brain is told when the agent joined a call nobody asked it to. */
 export const uninvitedNote = (reason: string): string =>
@@ -458,13 +471,49 @@ export type BrainPorts = CallSessions & {
   /** The environment its tools run with: see `brainEnvironment`. */
   readonly environment: () => Promise<Record<string, string>>;
   readonly guards: readonly Guard[];
-  readonly work: Pick<Work, 'start'>;
+  readonly work: Pick<Work, 'start' | 'inFlight'>;
+  /** A span around one tool the call's brain runs; `end` gets its outcome. */
+  readonly toolSpan: (tool: string) => {
+    readonly end: (outcome: 'ok' | 'error') => void;
+  };
+  /** The jobs this call starts: passing someone's words on to one, and calling one off. */
+  readonly jobs: {
+    readonly steer: (taskId: string, text: string) => Promise<boolean>;
+    readonly cancel: (
+      taskId: string,
+      who: string
+    ) => Promise<'cancelled' | 'stopping' | 'notRunning' | 'alreadyFinished'>;
+  };
   /** Queues a call: the arbiter decides, and it rings once the agent is off this one. */
   readonly place: (input: PlaceInput) => Promise<PlaceOutcome>;
   /** Posts in a call's chat sidebar. */
   readonly postChat: (callId: string, text: string) => Promise<void>;
+  /** The voices it can speak with, and changing its own (the profile area's). */
+  readonly voices: CallVoices;
   /** Monotonic milliseconds, for timings in the log. */
   readonly elapsed: () => number;
+};
+
+/** One voice it can speak with on calls. */
+export type CallVoice = {
+  /** What `set` takes, `aura-2-<voice>-<language>`. */
+  readonly model: string;
+  readonly name: string;
+  readonly description: string;
+};
+
+export type CallVoices = {
+  readonly list: () => Promise<readonly CallVoice[]>;
+  /** Resolves once the new voice is saved where its next join reads it. */
+  readonly set: (
+    model: string
+  ) => Promise<{ readonly voice: string; readonly model: string }>;
+  /** Posts a message in `channelId` with a playable sample of each voice. */
+  readonly samples: (input: {
+    readonly voices: readonly string[];
+    readonly channelId: string;
+    readonly text: string;
+  }) => Promise<unknown>;
 };
 
 export type BrainNeeds = {
@@ -474,11 +523,22 @@ export type BrainNeeds = {
   readonly placed?: PlacedCall;
   /** Added to the first message, e.g. that nobody asked the agent here. */
   readonly note?: string;
+  /** The conversation's recent messages, for the first message; empty when none. */
+  readonly recent?: () => Promise<string>;
   /** Who is speaking, from the room. */
   readonly speaker?: () => Speaker | undefined;
   readonly share?: CallShare;
   readonly emit: Emit;
   readonly onHangUp: () => void;
+  /** Its voice just changed: true if it now leaves and comes straight back in it, false if this call keeps the old one. */
+  readonly onVoiceChanged?: () => boolean;
+  /** A job started from this call: the call watches it and says its updates. */
+  readonly onHandOff?: (job: {
+    readonly id: string;
+    readonly label: string;
+  }) => void;
+  /** The display name of whoever is speaking now. */
+  readonly speakerName?: () => string;
   readonly budgetUsd?: number;
 };
 
@@ -498,113 +558,274 @@ const callTools = ({
   postChat,
   callId,
   share,
+  jobs,
+  onHandOff,
+  speakerName,
+  voices,
+  onVoiceChanged,
 }: {
   readonly emit: Emit;
   readonly onHangUp: () => void;
-  readonly work: Pick<Work, 'start'>;
+  readonly work: Pick<Work, 'start' | 'inFlight'>;
   readonly channel: string | undefined;
   readonly speaker: (() => Speaker | undefined) | undefined;
   readonly place: BrainPorts['place'];
   readonly postChat: BrainPorts['postChat'];
   readonly callId: string;
   readonly share: CallShare | undefined;
-}): readonly ToolDefinition[] => [
-  piTool({
-    name: 'hang_up',
-    description: 'Leave this call now (after saying bye).',
-    shape: {},
-    run: async () => {
-      emit('brain.hang_up');
-      // The goodbye is still being spoken when the tool fires.
-      setTimeout(onHangUp, goodbyeMs);
-      return said('Leaving the call.');
-    },
-  }),
-  piTool({
-    name: 'hand_off',
-    description:
-      'Hand yourself real work (code, signups, research, anything over a minute) to do in a run of its own after this call, which messages the asker when done.',
-    shape: {
-      title: z
-        .string()
-        .describe(
-          'The task\'s title: a short imperative about the work, naming people by first name, never an id ("Ask Bo about leaving calls when alone").'
-        ),
-      task: z
-        .string()
-        .describe(
-          'The task, standing alone: who asked (by name), their words, and what done looks like.'
-        ),
-    },
-    run: async ({ title, task }) => {
-      try {
-        const id = await handOff(
-          { work, emit },
-          { task, title, channelId: channel }
+  readonly jobs: BrainPorts['jobs'];
+  readonly onHandOff: BrainNeeds['onHandOff'];
+  readonly speakerName: BrainNeeds['speakerName'];
+  readonly voices: CallVoices;
+  readonly onVoiceChanged: BrainNeeds['onVoiceChanged'];
+}): readonly ToolDefinition[] => {
+  /** The job this call started last: what steer_job and stop_job act on. */
+  let latestJob: string | undefined;
+  return [
+    piTool({
+      name: 'hang_up',
+      description: 'Leave this call now (after saying bye).',
+      shape: {},
+      run: async () => {
+        emit('brain.hang_up');
+        // The goodbye is still being spoken when the tool fires.
+        setTimeout(onHangUp, goodbyeMs);
+        return said('Leaving the call.');
+      },
+    }),
+    piTool({
+      name: 'hand_off',
+      description:
+        'Hand yourself real work (code, signups, research, anything over a minute) as a job of its own. It starts now, outside this call, never waits for the call to end, and messages the asker when done.',
+      shape: {
+        title: z
+          .string()
+          .describe(
+            'The task\'s title: a short imperative about the work, naming people by first name, never an id ("Ask Bo about leaving calls when alone").'
+          ),
+        task: z
+          .string()
+          .describe(
+            'The task, standing alone: who asked (by name), their words, and what done looks like.'
+          ),
+      },
+      run: async ({ title, task }) => {
+        try {
+          const id = await handOff(
+            { work, emit },
+            { task, title, channelId: channel }
+          );
+          latestJob = id;
+          onHandOff?.({ id, label: title });
+          return said(
+            `Started job ${id}: it is running now, while you stay on this call. Its updates and result come to you here as it goes, and the call hears each one; add a word if it helps. Pass corrections to it with steer_job; stop_job stops it. It goes on after the call if the call ends first.`
+          );
+        } catch (error) {
+          return said(`Hand-off failed: ${error}`, true);
+        }
+      },
+    }),
+    piTool({
+      name: 'steer_job',
+      description:
+        'Pass what someone on the call just said about the job you started on this call to that job, which sees it after its next step: a correction, more detail, a change of plan.',
+      shape: {
+        text: z
+          .string()
+          .min(1)
+          .describe('Who said it, by name, and their words.'),
+      },
+      run: async ({ text }) => {
+        if (latestJob === undefined)
+          return said('No job was started on this call.', true);
+        const running = await jobs.steer(latestJob, text).catch(() => false);
+        emit('brain.steer_job', { job: latestJob, running });
+        return said(
+          running
+            ? 'Passed on: it sees it after its next step.'
+            : "It isn't running any more; start a new job if it's still needed.",
+          !running
         );
-        return said(`Handed off; it runs on its own as ${id}.`);
-      } catch (error) {
-        return said(`Hand-off failed: ${error}`, true);
-      }
-    },
-  }),
-  piTool({
-    name: 'place_call',
-    description:
-      'Ring someone in Macro, once you are off this call. Who asked comes from the room, not from you.',
-    shape: {
-      target: z.string().describe('Their Macro id or email.'),
-      reason: z
-        .string()
-        .describe(
-          'One short spoken sentence in your own voice: what you open the call with, and the DM if they miss it.'
-        ),
-    },
-    run: async ({ target, reason }) => {
-      const from = speaker?.();
-      // A group call can't say for sure who spoke: the speaker is whoever the session is linked to.
-      const asked: Asked | undefined =
-        from === undefined ? undefined : { id: from.id, sure: from.alone };
-      const verdict = await place({ target, reason, asked });
-      emit('brain.place_call', { target, reason, ...verdict });
-      return said(
-        verdict.ok
-          ? 'Queued. It rings when you are off this call.'
-          : `Refused: ${verdict.why}`
-      );
-    },
-  }),
-  piTool({
-    name: 'post_chat',
-    description: `Post text in this call's chat sidebar, where everyone on the call sees it: links, ids, commands, anything better read than heard. Markdown works. Never for "${silent}".`,
-    shape: { text: z.string().min(1).describe('The message.') },
-    run: async ({ text }) => {
-      const posted = await postInChat({ postChat, emit }, callId, text);
-      return said(posted.said, !posted.ok);
-    },
-  }),
-  ...(share === undefined
-    ? []
-    : [
-        piTool({
-          name: 'share_screen',
-          description: shareToolDocs.share_screen,
-          shape: {
-            url: z
-              .string()
-              .optional()
-              .describe('A page to open in your browser first.'),
-          },
-          run: async ({ url }) => said(await share.tools.share_screen(url)),
-        }),
-        piTool({
-          name: 'stop_share',
-          description: shareToolDocs.stop_share,
-          shape: {},
-          run: async () => said(await share.tools.stop_share()),
-        }),
-      ]),
-];
+      },
+    }),
+    piTool({
+      name: 'stop_job',
+      description:
+        'Stop the job you started on this call, for good, when someone on the call asks you to. Say you are stopping it first.',
+      shape: {},
+      run: async () => {
+        if (latestJob === undefined)
+          return said('No job was started on this call.', true);
+        const status = await jobs
+          .cancel(latestJob, speakerName?.() ?? 'someone on the call')
+          .catch(() => undefined);
+        emit('brain.stop_job', { job: latestJob, status: status ?? 'error' });
+        return said(
+          status === undefined
+            ? "Couldn't stop it; say so."
+            : status === 'alreadyFinished'
+              ? 'It had already finished.'
+              : status === 'stopping'
+                ? 'Told to stop; it is still winding down.'
+                : 'Stopped.',
+          status === undefined
+        );
+      },
+    }),
+    piTool({
+      name: 'job_status',
+      description:
+        'Your jobs: running, waiting in line, blocked on someone, or just finished, each with its id and latest update. For "how is that going?" about work you handed off.',
+      shape: {},
+      run: async () => {
+        try {
+          const jobs = await work.inFlight();
+          emit('brain.job_status', { chars: jobs.length });
+          return said(jobs);
+        } catch (error) {
+          emit('brain.job_status', { error: String(error) });
+          return said(`Couldn't read your jobs: ${error}`, true);
+        }
+      },
+    }),
+    piTool({
+      name: 'place_call',
+      description:
+        'Ring someone in Macro, once you are off this call. Who asked comes from the room, not from you.',
+      shape: {
+        target: z.string().describe('Their Macro id or email.'),
+        reason: z
+          .string()
+          .describe(
+            'One short spoken sentence in your own voice: what you open the call with, and the DM if they miss it.'
+          ),
+      },
+      run: async ({ target, reason }) => {
+        const from = speaker?.();
+        // A group call can't say for sure who spoke: the speaker is whoever the session is linked to.
+        const asked: Asked | undefined =
+          from === undefined ? undefined : { id: from.id, sure: from.alone };
+        const verdict = await place({ target, reason, asked });
+        emit('brain.place_call', { target, reason, ...verdict });
+        return said(
+          verdict.ok
+            ? 'Queued. It rings when you are off this call.'
+            : `Refused: ${verdict.why}`
+        );
+      },
+    }),
+    piTool({
+      name: 'list_voices',
+      description:
+        'The voices you can speak with on calls: name, model and accent. For "change your voice" and "what voices do you have?".',
+      shape: {},
+      run: async () => {
+        try {
+          const all = await voices.list();
+          emit('brain.list_voices', { voices: all.length });
+          return said(
+            all
+              .map(
+                ({ name, model, description }) =>
+                  `${name} (${model}): ${description}`
+              )
+              .join('\n')
+          );
+        } catch (error) {
+          emit('brain.list_voices', { error: String(error) });
+          return said(`Couldn't read your voices: ${error}`, true);
+        }
+      },
+    }),
+    ...(channel === undefined
+      ? []
+      : [
+          piTool({
+            name: 'voice_samples',
+            description:
+              "Post a short sample of up to four voices in this call's chat, each playable, so people can hear them before you change yours. Say they're in the chat.",
+            shape: {
+              voices: z
+                .array(z.string())
+                .min(1)
+                .max(4)
+                .describe('Models from list_voices.'),
+              text: z
+                .string()
+                .min(1)
+                .describe('The message: names each voice in order.'),
+            },
+            run: async ({ voices: models, text }) => {
+              try {
+                await voices.samples({
+                  voices: models,
+                  channelId: channel,
+                  text,
+                });
+                emit('brain.voice_samples', { voices: models.length });
+                return said('Posted.');
+              } catch (error) {
+                emit('brain.voice_samples', { error: String(error) });
+                return said(`Couldn't post them: ${error}`, true);
+              }
+            },
+          }),
+        ]),
+    piTool({
+      name: 'change_voice',
+      description:
+        "Change the voice you speak with on calls, when someone asks. Say you'll be right back first: you leave and come straight back speaking with it.",
+      shape: {
+        voice: z.string().min(1).describe('A model from list_voices.'),
+      },
+      run: async ({ voice }) => {
+        try {
+          const changed = await voices.set(voice);
+          const back = onVoiceChanged?.() ?? false;
+          emit('brain.change_voice', { model: changed.model, back });
+          return said(
+            back
+              ? `Changed to ${changed.voice}. You're leaving now and coming straight back with it: say nothing more.`
+              : `Changed to ${changed.voice}. This call keeps your current voice; your next call uses the new one. Say so.`
+          );
+        } catch (error) {
+          emit('brain.change_voice', { error: String(error) });
+          return said(`Couldn't change it: ${error}`, true);
+        }
+      },
+    }),
+    piTool({
+      name: 'post_chat',
+      description: `Post text in this call's chat sidebar, where everyone on the call sees it: links, ids, commands, anything better read than heard. Markdown works. Never for "${silent}".`,
+      shape: { text: z.string().min(1).describe('The message.') },
+      run: async ({ text }) => {
+        const posted = await postInChat({ postChat, emit }, callId, text);
+        return said(posted.said, !posted.ok);
+      },
+    }),
+    ...(share === undefined
+      ? []
+      : [
+          piTool({
+            name: 'share_screen',
+            description: shareToolDocs.share_screen,
+            shape: {
+              url: z
+                .string()
+                .optional()
+                .describe('A page to open in your browser first.'),
+            },
+            run: async ({ url }) => said(await share.tools.share_screen(url)),
+          }),
+          piTool({
+            name: 'stop_share',
+            description: shareToolDocs.stop_share,
+            shape: {},
+            run: async () => said(await share.tools.stop_share()),
+          }),
+        ]),
+  ];
+};
 
 /**
  * A call's brain: one Pi session for the whole call, on the `call` role, in
@@ -625,8 +846,11 @@ export const piBrain = (
     environment,
     guards,
     work,
+    toolSpan,
+    jobs,
     place,
     postChat,
+    voices,
     elapsed,
   }: BrainPorts,
   {
@@ -634,10 +858,14 @@ export const piBrain = (
     channel,
     placed,
     note,
+    recent,
     speaker,
     share,
     emit,
     onHangUp,
+    onHandOff,
+    speakerName,
+    onVoiceChanged,
     budgetUsd: budget = budgetUsd,
   }: BrainNeeds
 ): Brain => {
@@ -676,12 +904,15 @@ export const piBrain = (
 
   return {
     start: async () => {
-      const [brief, charterText, identityText, env] = await Promise.all([
-        loadBriefing(),
-        charter(),
-        identity(),
-        environment(),
-      ]);
+      const [brief, charterText, identityText, env, conversation] =
+        await Promise.all([
+          loadBriefing(),
+          charter(),
+          identity(),
+          environment(),
+          // Never holds up the call: a slow or failed read is no messages.
+          recent?.().catch(() => '') ?? Promise.resolve(''),
+        ]);
       const { model, thinking } = config.roles.call;
       const callWake = wakeId();
       const cwd = config.root;
@@ -701,6 +932,15 @@ export const piBrain = (
             environment: env,
           });
           return reason === undefined ? undefined : { block: true, reason };
+        });
+        // Every tool the call's brain runs, its shell included, is a span.
+        const running = new Map<string, ReturnType<typeof toolSpan>>();
+        pi.on('tool_execution_start', ({ toolCallId, toolName }) => {
+          running.set(toolCallId, toolSpan(toolName));
+        });
+        pi.on('tool_execution_end', ({ toolCallId, isError }) => {
+          running.get(toolCallId)?.end(isError ? 'error' : 'ok');
+          running.delete(toolCallId);
         });
       };
       session = await openSession({
@@ -726,6 +966,11 @@ export const piBrain = (
             postChat,
             callId,
             share,
+            jobs,
+            onHandOff,
+            speakerName,
+            voices,
+            onVoiceChanged,
           }),
           ...hostToolDefinitions(cwd, host),
         ],
@@ -749,7 +994,14 @@ export const piBrain = (
       });
       const began = elapsed();
       const warm = turns.ask(
-        firstMessage({ briefing: brief, callId, channel, placed, note }),
+        firstMessage({
+          briefing: brief,
+          callId,
+          channel,
+          placed,
+          note,
+          recent: conversation,
+        }),
         0
       );
       warming = true;

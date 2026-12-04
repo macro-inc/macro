@@ -66,7 +66,7 @@ pub const PAUSED_GRACE: Duration = Duration::hours(1);
 pub const CHECK_EVERY: Duration = Duration::minutes(10);
 
 /// Failed checks in a row that make a proxy bad.
-pub const BAD_AFTER_FAILURES: i16 = 3;
+pub const BAD_AFTER_FAILURES: i16 = 2;
 
 /// The share of the pool leased at which the pool is running low.
 pub const LOW_WATER: f64 = 0.8;

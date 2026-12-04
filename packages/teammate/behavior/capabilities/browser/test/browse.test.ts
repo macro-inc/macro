@@ -140,6 +140,18 @@ test('what a page says comes back wrapped as untrusted data: its snapshot, text,
   );
 });
 
+test('a step that typed key by key puts its key delay on the span, never in what it returns', async () => {
+  const { session } = fakeSession({ keyDelayMs: 12 });
+  const { spans, trace } = recording();
+  const stepped = await step(ports(session, trace), {
+    kind: 'type',
+    target: { label: 'Search' },
+    text: 'quarterly report',
+  });
+  expect(spans[0]?.fields['browser.key_delay_ms']).toBe(12);
+  expect('keyDelayMs' in stepped).toBe(false);
+});
+
 test('every browser event reads as the line it always did', () => {
   expect([
     eventLine({ name: 'computer.browser.dialog', type: 'confirm' }),
@@ -428,4 +440,19 @@ test("Google's other hosts and pages, and other sites' search, still open", () =
     'not a url',
   ])
     expect(searchEnginePage(url)).toBe(false);
+});
+
+test("a step's span says which network the browser runs on, when the image says", async () => {
+  const { session } = fakeSession();
+  const { spans, trace } = recording();
+  await step(
+    { ...ports(session, trace), exit: async () => 'residential' },
+    { kind: 'open', url: 'https://example.com/' }
+  );
+  await step(
+    { ...ports(session, trace), exit: async () => undefined },
+    { kind: 'open', url: 'https://example.com/' }
+  );
+  expect(spans[0]?.fields['browser.exit']).toBe('residential');
+  expect(spans[1]?.fields).not.toHaveProperty('browser.exit');
 });

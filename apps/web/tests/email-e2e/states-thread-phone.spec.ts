@@ -120,7 +120,7 @@ for (const provider of PROVIDERS) {
       await composer.getByRole('button', { name: 'Go Back' }).tap();
       await expect(composer).toHaveCount(0);
       await expect.poll(() => hasDraft(mailbox, ids['Sent note'])).toBe(true);
-      const draft = page.getByRole('button', { name: /^Draft/ });
+      const draft = page.getByRole('button', { name: /^Draft(?! reply)/ });
       await expect(draft).toContainText('Half a thought');
       saw('STL-071');
     });
@@ -158,9 +158,9 @@ test.describe('a shared thread and an empty reply, on a phone', () => {
     // not open its composer.
     await mailbox.open(`/app/email/${empty}`);
     const composer = page.getByRole('dialog', { name: 'Reply composer' });
-    await expect(page.getByRole('button', { name: /^Draft/ })).toContainText(
-      'No text yet'
-    );
+    await expect(
+      page.getByRole('button', { name: /^Draft(?! reply)/ })
+    ).toContainText('No text yet');
     await expect(composer).toHaveCount(0);
     saw('STL-071');
   });

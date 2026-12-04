@@ -11,6 +11,7 @@ import { useEmailThreadState } from '../context/email-thread-state-context';
 import { useEmailThreadViewContext } from '../context/email-thread-view-context';
 import { draftPreviewText } from '../core/draft-preview';
 import { discardReplyDraft } from '../primitives/discard-reply-draft';
+import { createDraftRefresh } from '../primitives/draft-refresh';
 import {
   offersReplyAll,
   openEmailReplyComposerForMessage,
@@ -92,6 +93,7 @@ export function MessageContainer(props: MessageContainerProps) {
         drafts: compose.drafts,
         notices: compose.notices,
         forget: context.drafts.deleteDraftForMessage,
+        refresh: context.query.refetch,
       },
       messageId,
       draft
@@ -180,6 +182,7 @@ export function MessageContainer(props: MessageContainerProps) {
       isSelected={props.isSelected}
       allowHover={props.allowHover}
       isExpanded={props.isExpanded}
+      aboveSentReply={context.messages.aboveSentReply(props.message)}
       onExpand={handleExpand}
       onExpandedChange={(expanded) =>
         context.messages.setExpandedBodyId(props.message.db_id, expanded)
@@ -226,6 +229,8 @@ export function MessageContainer(props: MessageContainerProps) {
                     fireAndForget(deleteTouchDraft(), 'email-thread')
                   }
                   onOpen={() => {
+                    // A draft being deleted no longer opens.
+                    if (deletingDraft()) return;
                     const messageId = props.message.db_id;
                     if (messageId)
                       context.mobileReplyComposer.openForMessage(messageId);
@@ -233,7 +238,19 @@ export function MessageContainer(props: MessageContainerProps) {
                 />
               </div>
               <Show when={draft().db_id} keyed>
-                {(draftId) => rendering.renderDraftOrigin?.(draftId)}
+                {(draftId) => {
+                  // The card holds no editor: after a Rewrite the thread is
+                  // read again once the agent finishes, so the card shows
+                  // the new text.
+                  const refresh = createDraftRefresh({
+                    unedited: () => true,
+                    present: threadContext.present ?? (() => true),
+                    refresh: context.query.refetch,
+                  });
+                  return rendering.renderDraftOrigin?.(draftId, {
+                    onRewrite: refresh.followRewrite,
+                  });
+                }}
               </Show>
             </div>
           )}

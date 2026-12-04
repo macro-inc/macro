@@ -66,6 +66,11 @@ export const rig = (start = '2026-11-11T12:00:00Z') => {
       clipboard,
       // The fake clock is the only clock here, so it is the monotonic one too.
       monotonic: () => clock.now().epochMilliseconds,
+      // Every byte in turn, so a draw holds every kind of character.
+      random: {
+        bytes: (count: number) =>
+          Uint8Array.from({ length: count }, (_, index) => index * 11),
+      },
       polling: {
         ensure: async () => {
           polling.on = true;

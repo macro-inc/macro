@@ -1,11 +1,11 @@
 ---
-description: Pulumi changes follow the current ECS/gateway/Doppler pattern, and agents never deploy.
+description: "Pulumi changes follow the current ECS/gateway/Doppler pattern, and agents never deploy."
 paths:
   - "infra/**"
   - ".github/services-config.json"
   - "**/wrangler.toml"
   - "**/wrangler.jsonc"
-globs: infra/**,.github/services-config.json,**/wrangler.toml,**/wrangler.jsonc
+globs: "infra/**,.github/services-config.json,**/wrangler.toml,**/wrangler.jsonc"
 alwaysApply: false
 ---
 

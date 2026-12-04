@@ -7,7 +7,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/solid-query';
 import { err, ok } from 'neverthrow';
 import { createComponent, createRoot, createSignal, untrack } from 'solid-js';
 import { expect, it, vi } from 'vitest';
-import { RescheduleRefusedError } from '../core/booking-error';
+import { RescheduleRefusedError, TimeTakenError } from '../core/booking-error';
 import type { BookingReceipt } from '../core/types';
 import { createBookingReceiptSource } from './public';
 
@@ -114,25 +114,25 @@ const confirmed: BookingReceipt = {
 };
 
 it.each([
-  [422, true],
-  [400, false],
-])(
-  'treats only a %i reschedule as the host calendar refusing it',
-  async (status, refused) => {
-    const { source, done } = mountSource();
-    vi.mocked(schedulingClient.reschedule).mockResolvedValueOnce(
-      err([{ code: 'HTTP_ERROR', message: `HTTP error! status: ${status}` }])
-    );
-    try {
-      const outcome = source.reschedule('2026-10-19T17:00:00Z');
-      await expect(outcome).rejects.toBeInstanceOf(
-        refused ? RescheduleRefusedError : ThrownResultError
-      );
-    } finally {
-      done();
-    }
+  [422, 'the host calendar refusing it', RescheduleRefusedError],
+  [409, 'the new time no longer free', TimeTakenError],
+  [400, 'an error', ThrownResultError],
+] as const)('treats a %i reschedule as %s', async (status, _, refusal) => {
+  const { source, done } = mountSource();
+  vi.mocked(schedulingClient.reschedule).mockResolvedValueOnce(
+    err([
+      status === 409
+        ? { code: 'CONFLICT', message: 'Resource conflict' }
+        : { code: 'HTTP_ERROR', message: `HTTP error! status: ${status}` },
+    ])
+  );
+  try {
+    const outcome = source.reschedule('2026-10-19T17:00:00Z');
+    await expect(outcome).rejects.toBeInstanceOf(refusal);
+  } finally {
+    done();
   }
-);
+});
 
 it('keeps a cancellation on the receipt when the refresh after it fails', async () => {
   vi.useFakeTimers();

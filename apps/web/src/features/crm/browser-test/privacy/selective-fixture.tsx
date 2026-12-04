@@ -20,7 +20,12 @@ import {
 import { CrmEmailPrivacySettings } from '../../views/email-privacy';
 import { finishPolicyRead, policyCalls } from './policy-adapter';
 import { finishPrivacyRead, lastChange, lastToast } from './preview-adapters';
-import { failReads, releaseRestore, removalCalls } from './removal-adapter';
+import {
+  failReads,
+  releaseCount,
+  releaseRestore,
+  removalCalls,
+} from './removal-adapter';
 
 applyTheme('macro-light');
 for (const [id, type, name] of [
@@ -65,6 +70,9 @@ export function SelectiveSettingsFixture() {
       </Show>
       <Show when={params.has('restore-held')}>
         <Button onClick={releaseRestore}>Finish restore</Button>
+      </Show>
+      <Show when={params.has('count-held')}>
+        <Button onClick={releaseCount}>Finish count</Button>
       </Show>
       <Show
         when={trashRemoval()}

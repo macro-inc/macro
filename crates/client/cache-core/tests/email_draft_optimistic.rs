@@ -1008,3 +1008,122 @@ fn committed_alias_id_response_skips_the_patch_and_stays_readable() {
         }
     });
 }
+
+const SEND_STATUS_QUERY: &str = concat!(
+    r#"
+query EmailSendAttempt($input: EmailSendAttemptInput!) {
+  user {
+    id
+    emailSendAttempt(input: $input) {
+      attemptId
+      status
+      sendTime
+      threadId
+      message {
+        ...EmailThreadMessageFields
+      }
+    }
+  }
+}
+
+"#,
+    message_fields_fragment!(),
+);
+
+// The outbox reads a delivered send's status through the cache. Its message
+// carries the draft's id, so the cached thread page, which lists the draft
+// its queued save spliced in, shows the sent message without reading the
+// thread again.
+#[test]
+fn delivered_send_status_replaces_the_draft_in_the_thread_page_read() {
+    block_on(async {
+        let mut engine = Engine::new(InMemoryStorage::new());
+        engine
+            .write_query(
+                None,
+                PAGE_QUERY,
+                Some("EmailThreadPage"),
+                &page_variables(),
+                &thread_page(),
+                None,
+            )
+            .await
+            .unwrap();
+        let patches = [messages_patch()];
+        let (transaction, _) = engine
+            .begin_optimistic_write(
+                None,
+                BeginOptimisticWrite {
+                    client_metadata: None,
+                    uuid: "11111111-1111-4111-8111-111111111110",
+                    query: MUTATION,
+                    operation_name: Some("SaveEmailDraft"),
+                    variables: &mutation_variables(),
+                    data: &mutation_response(),
+                    link_patches: &patches,
+                    revalidations: &[],
+                    created_at_ms: 0,
+                    identity_bindings: &[],
+                },
+            )
+            .await
+            .unwrap();
+        let claim = claim_head(&mut engine).await;
+        engine
+            .commit_optimistic_write(
+                transaction,
+                claim,
+                MUTATION,
+                Some("SaveEmailDraft"),
+                &mutation_variables(),
+                &save_response_with("draft-1", "<p>reply</p>"),
+            )
+            .await
+            .unwrap();
+
+        let mut delivered = message("draft-1", false, "<p>reply</p>");
+        delivered["sentAt"] = json!("2026-08-27T00:01:00Z");
+        let variables = match json!({
+            "input": { "attemptId": "attempt-1", "linkId": "link-1" }
+        }) {
+            Json::Object(map) => map,
+            _ => unreachable!(),
+        };
+        engine
+            .write_query(
+                None,
+                SEND_STATUS_QUERY,
+                Some("EmailSendAttempt"),
+                &variables,
+                &json!({
+                    "user": {
+                        "id": "user-1",
+                        "emailSendAttempt": {
+                            "attemptId": "attempt-1",
+                            "status": "SENT",
+                            "sendTime": null,
+                            "threadId": "thread-1",
+                            "message": delivered
+                        }
+                    }
+                }),
+                None,
+            )
+            .await
+            .unwrap();
+
+        let data = match engine
+            .read_query(None, PAGE_QUERY, Some("EmailThreadPage"), &page_variables())
+            .await
+            .unwrap()
+        {
+            ReadResult::Hit { data } => data,
+            ReadResult::Miss => panic!("thread page must stay a cache hit"),
+        };
+        assert_eq!(message_ids(&data), vec!["draft-1", "msg-1"]);
+        let sent = &data["user"]["emailThread"]["messages"][0];
+        assert_eq!(sent["isDraft"], json!(false));
+        assert_eq!(sent["isSent"], json!(true));
+        assert_eq!(sent["sentAt"], json!("2026-08-27T00:01:00Z"));
+    });
+}

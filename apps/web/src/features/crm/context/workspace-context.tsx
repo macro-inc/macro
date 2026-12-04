@@ -103,7 +103,6 @@ export type CrmWorkspace = {
       'set' | 'isActive' | 'toggle' | 'andIds' | 'orIds'
     >;
     sort: Pick<SoupState['sort'], 'setAll' | 'active' | 'flip'>;
-    grouping: Pick<SoupState['grouping'], 'activeGroupId' | 'setActiveGroupId'>;
   };
   source: {
     error: Accessor<Error | undefined | null>;
@@ -120,10 +119,6 @@ export type CrmWorkspace = {
   setActiveTab: Setter<string | undefined>;
   /** Runs `apply`, so the tab it shows replaces the current history entry. */
   withReplaceHistory(apply: () => void): void;
-  stageFilter: Accessor<string[]>;
-  setStageFilter: Setter<string[]>;
-  ownerFilter: Accessor<string[]>;
-  setOwnerFilter: Setter<string[]>;
 };
 const Context = createContext<CrmWorkspace>();
 export const CrmWorkspaceProvider = Context.Provider;

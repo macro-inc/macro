@@ -23,6 +23,7 @@ function deps(deleteDraft: (input: DeleteEmailDraft) => Promise<void>) {
   const forgotten: string[] = [];
   const shown: string[] = [];
   const reported: unknown[] = [];
+  let refreshes = 0;
   const notice = (kind: string) => () => {
     shown.push(kind);
     return undefined;
@@ -39,13 +40,24 @@ function deps(deleteDraft: (input: DeleteEmailDraft) => Promise<void>) {
         success: notice('success'),
         failure: notice('failure'),
         alert: notice('alert'),
+        loading: notice('loading'),
         dismiss: () => {},
       },
       reportError: (error) => reported.push(error),
     },
     forget: (messageId) => forgotten.push(messageId),
+    refresh: async () => {
+      refreshes += 1;
+    },
   };
-  return { value, deleted, forgotten, shown, reported };
+  return {
+    value,
+    deleted,
+    forgotten,
+    shown,
+    reported,
+    refreshes: () => refreshes,
+  };
 }
 
 describe('deleting a reply draft from its card', () => {
@@ -72,7 +84,7 @@ describe('deleting a reply draft from its card', () => {
     expect(card.forgotten).toEqual(['parent']);
   });
 
-  it('keeps the draft and says so when the delete fails', async () => {
+  it('keeps the draft, says so and reads the thread again when the delete fails', async () => {
     const failure = new Error('offline');
     const card = deps(async () => {
       throw failure;
@@ -81,6 +93,7 @@ describe('deleting a reply draft from its card', () => {
     expect(card.forgotten).toEqual([]);
     expect(card.shown).toEqual(['failure']);
     expect(card.reported).toEqual([failure]);
+    expect(card.refreshes()).toBe(1);
   });
 
   it('leaves a scheduled draft until its schedule is cancelled', async () => {

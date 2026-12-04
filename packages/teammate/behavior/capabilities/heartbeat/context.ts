@@ -17,7 +17,7 @@ import type { Bucket } from '../../context/state.ts';
 import { limits, owner, paths, settings } from './config.ts';
 import type { Entry, Rule, Tree } from './prune.ts';
 import { remoteHandler, routeName, scriptGit } from './remote.ts';
-import { type Git, gitCommand, type Held } from './repository.ts';
+import { agentGit, type Git, type Held } from './repository.ts';
 import type { StuckCheck } from './stuck.ts';
 
 /** What other areas hand the heartbeat when the behavior is composed. */
@@ -36,6 +36,12 @@ export type Extras = {
    * when the agent is next started.
    */
   readonly restart?: () => Promise<void>;
+  /**
+   * What a restart would cut off: each says, in a few words, what of its
+   * area is running (wakes, a call), or undefined when nothing is. The
+   * restart onto landed code waits for all of them (`idle-restart.ts`).
+   */
+  readonly busy?: readonly (() => Promise<string | undefined>)[];
 };
 
 /** A lock that other processes respect, and that the system drops if its holder dies. */
@@ -109,20 +115,7 @@ const tree: Tree = {
  * credentials the remote takes.
  */
 export const gitOf = (base: Base): Git => {
-  const { config } = base;
-  // TypeScript 7.1.0-beta drops the contextual type of a destructured
-  // parameter with a default (fixed in 7.1 nightlies); annotate until 7.1 ships.
-  const local: Git = async (args, { cwd, env }: Parameters<Git>[1] = {}) =>
-    base.shell.run(gitCommand(settings.git, cwd ?? config.root, args), {
-      env: {
-        ...(await base.environment()),
-        ...env,
-        GIT_AUTHOR_NAME: config.identity.name,
-        GIT_AUTHOR_EMAIL: config.identity.email,
-        GIT_COMMITTER_NAME: config.identity.name,
-        GIT_COMMITTER_EMAIL: config.identity.email,
-      },
-    });
+  const local = agentGit(base);
   const side = base.side;
   if (side.kind === 'script')
     return scriptGit({
@@ -184,6 +177,11 @@ export const heartbeatContext = (base: Base, extras: Extras = {}) => {
         sections: extras.sections ?? [],
         prune: extras.prune ?? [],
         restart: extras.restart,
+        busy: extras.busy ?? [],
+        /** When this process started: a landing before it is already running. */
+        startedAt: clock.now(),
+        /** The last reason a pending restart waited, so a wait is logged once. */
+        restartSaid: new Map<'wait', string>(),
         /** Why the tick that is running now woke the agent. Undefined between ticks. */
         awake: new Map<'reason', string>(),
       },

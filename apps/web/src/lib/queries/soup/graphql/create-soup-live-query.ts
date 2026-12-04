@@ -66,6 +66,7 @@ import { cacheReadSummary, type NextPageSkip } from '../../cache-read';
 import {
   pendingEmailTrashKeys,
   restoredEmailKeys,
+  unqueuedRestoreKeys,
 } from '../../email/trash-visibility';
 import { createHiddenDeferral } from '../../visible-refresh';
 import { registerGraphqlSoupRevalidations } from './active-queries';
@@ -285,6 +286,33 @@ const soupPageStamps = (
   return stamps.size > 0 ? stamps : NO_STAMPS;
 };
 
+/** Whether `after` leaves out a thread `before` lists whose restore is not
+ * queued yet. */
+function restoredLeftOut(
+  before: ReadonlySet<string>,
+  after: ReadonlySet<string>
+): boolean {
+  for (const key of unqueuedRestoreKeys())
+    if (before.has(key) && !after.has(key)) return true;
+  return false;
+}
+
+// At Undo a thread its Trash had not queued yet shows from the cache's own
+// evaluation; the Trash's prediction then lands before the restore's. The
+// list keeps showing it until an evaluation includes the restore's, or the
+// restore hold ends.
+function keptForRestore<
+  Projection extends {
+    displayedKeys: ReadonlySet<string>;
+    heldOver?: Projection;
+  },
+>(local: Projection): Projection | undefined {
+  return local.heldOver &&
+    restoredLeftOut(local.heldOver.displayedKeys, local.displayedKeys)
+    ? local.heldOver
+    : undefined;
+}
+
 /** Owns network pages, live cache records, Mail cursors, and fallback selection.
  * Data is a non-suspending accessor of reactive GraphQL records, before UI mapping.
  * This is the one GraphQL Soup list source; feature code reads it through
@@ -392,6 +420,10 @@ export function createSoupLiveQuery(
       /** Position of the page's last row; null when the engine reports none. */
       edge: string | null;
     };
+    /** An earlier evaluation shown in its place while it lists a thread an
+     * Undo is restoring that this one, made before the restore's prediction
+     * was in the cache, leaves out. */
+    heldOver?: LocalProjection;
   };
   type UnpersistedPage = {
     input: GraphqlSoupInput | undefined;
@@ -1253,12 +1285,26 @@ export function createSoupLiveQuery(
               continue;
             }
             const reconciledRecords = selected.records;
+            const displayedKeys = new Set(reconciledRecords.map(soupItemKey));
+            const shown = untrack(localProjection);
+            const before =
+              shown && (untrack(() => keptForRestore(shown)) ?? shown);
             batch(() => {
               setLocalProjection({
                 input: definition.input,
                 generation: requestGeneration,
                 baselineKeys: new Set(records.map(soupItemKey)),
-                displayedKeys: new Set(reconciledRecords.map(soupItemKey)),
+                displayedKeys,
+                heldOver:
+                  result.kind === 'mail-page' &&
+                  before?.mail &&
+                  before.input === definition.input &&
+                  before.generation === requestGeneration &&
+                  untrack(() =>
+                    restoredLeftOut(before.displayedKeys, displayedKeys)
+                  )
+                    ? before
+                    : undefined,
                 withoutEmail,
                 ...(result.kind === 'mail-page'
                   ? {
@@ -1325,14 +1371,16 @@ export function createSoupLiveQuery(
   // query/generation change or removal of the baseline they were built from.
   // Publishing a replacement still requires all the revision checks above.
   const displayLocalProjection = (): LocalProjection | undefined => {
-    const local = localProjection();
+    const latest = localProjection();
     if (
-      !local ||
-      local.input !== firstPageInput() ||
-      local.generation !== cacheGeneration ||
-      local.withoutEmail !== (options().localReconciliation === 'without-email')
+      !latest ||
+      latest.input !== firstPageInput() ||
+      latest.generation !== cacheGeneration ||
+      latest.withoutEmail !==
+        (options().localReconciliation === 'without-email')
     )
       return undefined;
+    const local = keptForRestore(latest) ?? latest;
     // A landed direct read's pages show alone: the cache's rows join them
     // only once its answer has replaced them, never beside them.
     if (cacheFirstEntities()) return landedDirect() ? undefined : local;
@@ -1350,14 +1398,16 @@ export function createSoupLiveQuery(
     const keys = serverRecordKeys();
     // A server page read before a restore must not take its thread away.
     const restored = local.mail ? restoredEmailKeys() : undefined;
-    for (const key of local.baselineKeys) {
-      if (
-        !keys.has(key) &&
-        !(restored?.has(key) && local.displayedKeys.has(key))
-      )
-        return undefined;
-    }
-    return local;
+    const outdated = [...local.baselineKeys].some(
+      (key) =>
+        !keys.has(key) && !(restored?.has(key) && local.displayedKeys.has(key))
+    );
+    if (!outdated) return local;
+    // Nor when it also leaves out another thread: the evaluation stands
+    // until the cache evaluates the list against that page.
+    for (const key of restored ?? [])
+      if (local.displayedKeys.has(key) && !keys.has(key)) return local;
+    return undefined;
   };
   // While a restore brings threads back, a server page that leaves one out
   // the cache's evaluation shows was read before the restore: keep the

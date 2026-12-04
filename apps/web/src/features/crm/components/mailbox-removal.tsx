@@ -9,6 +9,14 @@ export function trashDate(value: string) {
   }).format(new Date(value));
 }
 
+/** To the minute, which tells apart two removals of one mailbox in a day. */
+export function trashTime(value: string) {
+  return new Intl.DateTimeFormat(formatLocale(), {
+    dateStyle: 'medium',
+    timeStyle: 'short',
+  }).format(new Date(value));
+}
+
 export function restoreMessage(done: RestoreDone) {
   if (!done.counted) return t('crm.trashRestoredUncounted');
   const restored = done.restoredCompanies + done.restoredContacts;

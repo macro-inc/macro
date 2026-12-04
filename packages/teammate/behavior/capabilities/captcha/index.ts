@@ -432,21 +432,63 @@ export const withFallback =
     }
   };
 
+/** Answers `outcome` once `signal` aborts (at once if it has). */
+const onAbort = (
+  signal: AbortSignal,
+  outcome: RunOutcome
+): Promise<RunOutcome> =>
+  new Promise((resolve) => {
+    if (signal.aborted) resolve(outcome);
+    else
+      signal.addEventListener('abort', () => resolve(outcome), { once: true });
+  });
+
 /**
- * Runs `solver` until `deadline` aborts, then answers `timeout` without
- * waiting for it: its harness calls carry the same signal, so they stop too.
+ * Runs `solver` until `deadline` aborts, then answers `timeout`, or until
+ * the owner takes the screen (`tookOver`), then answers `ownerDriving`,
+ * without waiting for it: its harness calls carry both signals, so they
+ * stop too.
  */
 const withDeadline =
-  (solver: Solver, deadline: AbortSignal): Solver =>
+  (solver: Solver, deadline: AbortSignal, tookOver: AbortSignal): Solver =>
   (runId) =>
     Promise.race([
       solver(runId),
-      new Promise<RunOutcome>((resolve) => {
-        const timedOut = () => resolve({ outcome: 'timeout' });
-        if (deadline.aborted) timedOut();
-        else deadline.addEventListener('abort', timedOut, { once: true });
-      }),
+      onAbort(tookOver, { outcome: 'ownerDriving' }),
+      onAbort(deadline, { outcome: 'timeout' }),
     ]);
+
+/** A running solve's watch for the owner taking the screen. */
+export type OwnerWatch = {
+  /** Aborts the first time the owner is seen driving. */
+  readonly signal: AbortSignal;
+  readonly stop: () => void;
+};
+
+/**
+ * Looks every `everyMs` for the owner driving the screen. A take-over during
+ * a solve makes the check theirs: the solve stops waiting on the solver and
+ * tries nothing more, even after they hand the screen back (what it would
+ * find then is their work, not a check gone by itself). A look that fails
+ * counts as not driving.
+ */
+export const watchOwner = (
+  driver: () => Promise<{ readonly kind: string }>,
+  everyMs: number
+): OwnerWatch => {
+  const seen = new AbortController();
+  const look = async () => {
+    try {
+      if ((await driver()).kind === 'owner') seen.abort();
+    } catch {
+      // Looked again next time.
+    }
+  };
+  const timer = setInterval(() => {
+    if (!seen.signal.aborted) look().catch(() => undefined);
+  }, everyMs);
+  return { signal: seen.signal, stop: () => clearInterval(timer) };
+};
 
 /**
  * Clears the human check (CAPTCHA) on your browser's current tab: reCAPTCHA
@@ -533,6 +575,9 @@ export const solveCaptcha = (
       return answer({ outcome: 'browserUnavailable' });
     }
     span.set('captcha.page_kind', pageKind(url));
+    // Which network met the check: a reputation check shows on one, not the other.
+    const network = await needs.captcha.exit().catch(() => undefined);
+    if (network !== undefined) span.set('browser.exit', network);
     if ('challenge' in found)
       span.set(
         'captcha.data_s',
@@ -595,8 +640,14 @@ export const solveCaptcha = (
       });
       let observed: Observed = { outcome: 'solverFailed' };
       const ended = new Set<string>();
+      const owner = watchOwner(
+        needs.captcha.driving.driver,
+        needs.captcha.config.ownerPollMs
+      );
       try {
         const deadline = AbortSignal.timeout(needs.captcha.config.deadlineMs);
+        // The solver's harness calls stop at the deadline or the take-over.
+        const stop = AbortSignal.any([deadline, owner.signal]);
         let result: RunOutcome;
         try {
           result = await needs.captcha.busy.hold(() =>
@@ -604,12 +655,13 @@ export const solveCaptcha = (
               withFallback(
                 needs,
                 span,
-                deadline,
+                stop,
                 targetId,
                 ended,
-                plainSolver(needs, span, deadline, onTab)
+                plainSolver(needs, span, stop, onTab)
               ),
-              deadline
+              deadline,
+              owner.signal
             )(run.runId)
           );
         } catch {
@@ -617,10 +669,15 @@ export const solveCaptcha = (
           // the screen meanwhile: then it is theirs.
           span.fail?.('solver_threw');
           result =
+            owner.signal.aborted ||
             (await needs.captcha.driving.driver()).kind === 'owner'
               ? { outcome: 'ownerDriving' }
               : { outcome: 'solverFailed' };
         }
+        // Whatever an attempt said, a take-over during the run makes the
+        // check the owner's: not a check that went away by itself.
+        if (owner.signal.aborted && result.outcome !== 'solved')
+          result = { outcome: 'ownerDriving' };
         observed = observedOf(result);
         if (result.outcome === 'solved')
           await tries
@@ -631,6 +688,8 @@ export const solveCaptcha = (
         else await tell(needs, span, 'captcha.outcome_line', line);
         return await answered(result);
       } finally {
+        owner.stop();
+        span.set('captcha.owner_took_over', owner.signal.aborted);
         needs.status.signal({ kind: 'captcha', phase: 'end' });
         // A failure to end it only delays the next run until the run expires.
         if (!ended.has(run.runId))

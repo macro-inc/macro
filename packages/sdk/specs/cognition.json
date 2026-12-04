@@ -5434,6 +5434,106 @@
           }
         }
       },
+      "DriveLoss": {
+        "type": "string",
+        "description": "What a Drive item loses, or why it is not imported.",
+        "enum": [
+          "too_large",
+          "unknown_size",
+          "restricted",
+          "unsupported_file_type",
+          "unsupported_google_type",
+          "shortcut"
+        ]
+      },
+      "DriveLossCount": {
+        "type": "object",
+        "description": "How many items lost one thing.",
+        "required": ["loss", "count"],
+        "properties": {
+          "count": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Items affected.",
+            "minimum": 0
+          },
+          "loss": {
+            "$ref": "#/components/schemas/DriveLoss",
+            "description": "What was lost."
+          }
+        }
+      },
+      "DriveReport": {
+        "type": "object",
+        "description": "What a Google Drive plan holds, for the review card.",
+        "required": [
+          "folders",
+          "documents",
+          "files",
+          "bytes",
+          "outsideMyDrive",
+          "alreadyImported",
+          "fileLimit",
+          "losses"
+        ],
+        "properties": {
+          "alreadyImported": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Items already in Macro from an earlier import, left as they are.",
+            "minimum": 0
+          },
+          "bytes": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Bytes of the uploaded files to download, as Drive lists them.\nExported as a number: totals stay far below 2^53.",
+            "minimum": 0
+          },
+          "documents": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Google Docs, each becoming a markdown document.",
+            "minimum": 0
+          },
+          "exports": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Sheets and Slides among `files`, whose size is known only once they\nare exported (not in `bytes`).",
+            "minimum": 0
+          },
+          "fileLimit": {
+            "type": "integer",
+            "format": "int64",
+            "description": "The largest file the import downloads, in bytes.",
+            "minimum": 0
+          },
+          "files": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Files (uploads, and Sheets and Slides exported), each becoming a file.",
+            "minimum": 0
+          },
+          "folders": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Folders, each becoming a Macro folder.",
+            "minimum": 0
+          },
+          "losses": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/DriveLossCount"
+            },
+            "description": "What cannot be carried over, by kind."
+          },
+          "outsideMyDrive": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Items the Drive account sees outside My Drive (shared with the user\nbut not added, or in shared drives): not imported.",
+            "minimum": 0
+          }
+        }
+      },
       "DynamicSchema": {
         "type": "object",
         "description": "Schema definition for dynamic structured completions.",
@@ -6395,7 +6495,10 @@
           "clickup_space",
           "clickup_folder",
           "clickup_list",
-          "clickup_task"
+          "clickup_task",
+          "drive_folder",
+          "drive_document",
+          "drive_file"
         ]
       },
       "ImportNotionPageRequest": {
@@ -6502,7 +6605,8 @@
           "hubspot",
           "attio",
           "asana",
-          "clickup"
+          "clickup",
+          "google_drive"
         ]
       },
       "ImportState": {
@@ -6956,6 +7060,17 @@
             "format": "int32",
             "description": "Pages written as documents.",
             "minimum": 0
+          },
+          "drive": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/DriveReport",
+                "description": "A Google Drive plan's counts, sizes and losses."
+              }
+            ]
           },
           "error": {
             "type": ["string", "null"],
@@ -7652,6 +7767,7 @@
           "connection_unavailable",
           "not_connected",
           "rate_limited",
+          "project_quota",
           "unreachable",
           "usage_refused",
           "interrupted",

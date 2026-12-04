@@ -11,7 +11,11 @@ use std::sync::Arc;
 
 use anyhow::Context;
 use aws_lambda_events::event::s3::S3Event;
+use bots::outbound::pg_bots_repo::PgBotsRepo;
 use config::Config;
+use documents::outbound::pg_document_repo::PgDocumentRepo;
+use entity_registry::OwnerGrantPolicy;
+use entity_registry_db_utils::OwnedEntityRegistrar;
 use handler::handler;
 use lambda_runtime::{
     Error, LambdaEvent, run, service_fn,
@@ -62,8 +66,12 @@ async fn main() -> Result<(), Error> {
     }
     let redis_client = Redis::new(redis_client);
 
+    let registrar = OwnedEntityRegistrar::new(OwnerGrantPolicy::new(PgBotsRepo::new(db.clone())));
+    let documents = PgDocumentRepo::new(db.clone(), registrar);
+
     let context = context::Context {
         db,
+        documents: Arc::new(documents),
         s3_client: Arc::new(s3_client),
         lambda_client: Arc::new(lambda_client),
         redis_client: Arc::new(redis_client),

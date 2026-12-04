@@ -74,6 +74,8 @@ export type Addressing = {
   readonly said: (text: string) => void;
   /** What was said since the agent last spoke; emptied by asking. */
   readonly context: () => readonly string[];
+  /** A line from elsewhere (the call's chat) for the agent's next turn. */
+  readonly noted: (line: string) => void;
 };
 
 const within = <Value>(promise: Promise<Value>, ms: number): Promise<Value> =>
@@ -141,6 +143,9 @@ export const addressing = ({
       return verdict;
     },
     said: (text) => remember(`${name}: ${text}`),
+    noted: (line) => {
+      heard.push(line);
+    },
     context: () => {
       const lines = heard;
       heard = [];

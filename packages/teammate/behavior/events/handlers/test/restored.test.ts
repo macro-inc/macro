@@ -88,6 +88,7 @@ const rig = (options: { readonly failSends?: number } = {}) => {
     pool: { ...pool(1), picking: true },
     holds: async () => undefined,
     status: { signal: () => undefined, jobEnded: () => undefined },
+    logCancelled: async () => undefined,
     steer: {
       running: runningWakes({
         disk,

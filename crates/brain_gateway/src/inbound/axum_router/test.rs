@@ -559,6 +559,31 @@ async fn a_call_naming_no_wake_stamps_none_and_a_bad_wake_header_is_refused_unse
 }
 
 #[tokio::test]
+async fn a_malformed_invocation_header_is_refused_unsent() {
+    let rig = rig(Answer::Normal, None, Vec::new()).await;
+
+    let response = rig
+        .router
+        .clone()
+        .oneshot(
+            post()
+                .header(INVOCATION_HEADER, "not-a-run")
+                .body(Body::from(streaming_body().to_string()))
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    let (status, error) = error_of(response).await;
+
+    assert_eq!(status, StatusCode::BAD_REQUEST);
+    assert_eq!(
+        error["error"]["message"],
+        "x-macro-invocation is not a non-nil UUID: send one, or no header"
+    );
+    assert!(rig.seen.lock().unwrap().is_empty());
+}
+
+#[tokio::test]
 async fn the_main_loop_carries_the_agents_notices_and_they_are_delivered_once_it_finished() {
     let mut rig = rig(Answer::Normal, None, vec![7, 8]).await;
 

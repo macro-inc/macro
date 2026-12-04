@@ -9,7 +9,7 @@ use models_email::service::{backfill::*, link, message::Message, pubsub::Process
 /// Reads the whole thread from the provider at once and writes the thread with
 /// all of its messages in one transaction, holding one of the fleet's backfill
 /// write slots, then hands the thread to its attachment and metadata steps.
-#[tracing::instrument(skip(ctx), fields(message_count))]
+#[tracing::instrument(skip(ctx), fields(message_count, labels.unlisted = tracing::field::Empty))]
 pub(super) async fn backfill_thread<R, G, Q, E, C>(
     ctx: &BackfillService<R, G, Q, E, C>,
     scope: &JobScopedPayload<BackfillThreadPayload>,
@@ -68,6 +68,7 @@ where
     let Some((thread_db_id, skipped)) = inserted else {
         return super::counters::incr_completed_threads(ctx, link, scope.job_id).await;
     };
+    super::unlisted_labels::report(ctx, scope.job_id, link.id, &messages).await;
 
     finish_written_thread(
         ctx,
