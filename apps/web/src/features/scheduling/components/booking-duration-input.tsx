@@ -1,7 +1,50 @@
 import { ButtonGroup, NumberUnitInput } from '@ui';
 import { batch, createSignal, For } from 'solid-js';
+import { EVENT_DURATION_MINUTES } from '../core/types';
 
 type DurationPart = 'hours' | 'minutes';
+
+const STEP_KEYS: Partial<Record<string, number>> = {
+  ArrowUp: 1,
+  ArrowDown: -1,
+  PageUp: 10,
+  PageDown: -10,
+};
+
+function keyTarget(
+  total: number,
+  part: DurationPart,
+  key: string
+): number | undefined {
+  const minutes = total % 60;
+  const { max } = EVENT_DURATION_MINUTES;
+  if (key === 'Home') return part === 'hours' ? minutes : total - minutes;
+  if (key === 'End')
+    return Math.min(part === 'hours' ? max : total - minutes + 59, max);
+  const step = STEP_KEYS[key];
+  if (step === undefined) return undefined;
+  return total + step * (part === 'hours' ? 60 : 1);
+}
+
+/** The duration a key moves to from one of its boxes; undefined for other keys. */
+function steppedDuration(
+  total: number,
+  part: DurationPart,
+  key: string
+): number | undefined {
+  const target = keyTarget(total, part, key);
+  if (target === undefined) return undefined;
+  // The hours box keeps the minutes, short of the duration's limits; the
+  // minutes box borrows from and carries into the hours. A typed duration
+  // already outside the limits only steps back toward them.
+  const { min, max } = EVENT_DURATION_MINUTES;
+  const lowest = Math.min(
+    total,
+    Math.max(part === 'hours' ? total % 60 : 0, min)
+  );
+  const highest = Math.max(total, max);
+  return Math.min(Math.max(target, lowest), highest);
+}
 
 /** Numeric hours and minutes share a frame; their unit labels are never editable. */
 export function BookingDurationInput(props: {
@@ -56,6 +99,11 @@ export function BookingDurationInput(props: {
             format={false}
             value={value(part)}
             minValue={0}
+            maxValue={
+              part === 'hours'
+                ? Math.floor(EVENT_DURATION_MINUTES.max / 60)
+                : 59
+            }
             step={1}
             required
             disabled={props.disabled}
@@ -79,10 +127,35 @@ export function BookingDurationInput(props: {
                     other: part === 'hours' ? minutes() : hours(),
                   })
                 }
+                // Replaces Kobalte's keys, which step each box alone within
+                // its own bounds and so can't carry minutes into hours.
                 onKeyDown={(event) => {
-                  if (event.key !== 'Enter') return;
+                  if (event.key === 'Enter') {
+                    event.preventDefault();
+                    event.stopPropagation();
+                    return;
+                  }
+                  if (
+                    props.disabled ||
+                    event.altKey ||
+                    event.ctrlKey ||
+                    event.metaKey ||
+                    event.shiftKey
+                  )
+                    return;
+                  // An emptied box counts as 0, as Kobalte's own keys do.
+                  const current = editing();
+                  const from =
+                    current?.part === part && !current.text.trim()
+                      ? current.other * (part === 'hours' ? 1 : 60)
+                      : props.value;
+                  const next = steppedDuration(from, part, event.key);
+                  if (next === undefined) return;
                   event.preventDefault();
-                  event.stopPropagation();
+                  batch(() => {
+                    setEditing(undefined);
+                    if (next !== props.value) props.onChange(next);
+                  });
                 }}
                 onBlur={() => setEditing(undefined)}
               />
