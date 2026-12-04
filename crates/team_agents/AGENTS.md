@@ -31,7 +31,7 @@ carries where it stands (`TeamAgentMailbox.setup`) for the Mail pane. A failure 
 and account, newest first. The computer is handed the agent's credentials
 when macrod connects, so that undo also revokes the agent's keys and
 mailbox, and `issue_enrollment` issues nothing to a released computer (and
-revokes the key and voids the repo token it issued as the agent was removed). If
+revokes the key it issued and deletes the repository again as the agent was removed). If
 the computer then fails its first start twice (its agent's online report
 counts, see below), hosted_runtimes releases it and calls `undo_invite` (the
 `AgentInvites` port), which takes the agent back as removing it does, with no
