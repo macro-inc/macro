@@ -882,7 +882,9 @@ threads the next time the app starts for that account, unless the Trash itself
 was never sent. An Undo made while the cache is paused restores them once it
 is back. Undo also puts the threads back in the cached search results the
 Trash's deletion dropped them from, such as Mail's search, at Undo and again
-once the restore is answered; a refused restore reads those searches again.
+once the restore it sends is answered (an Undo left to the replay gets only the
+first); a refused restore reads those searches again, and a Trash that fails
+puts its threads back in them.
 Each thread has its own write acknowledgement and Mail row. A committed write
 whose row cannot be loaded keeps its acknowledgement and reads the thread by ID
 within a fixed time budget. The durable queue can settle and retry that read

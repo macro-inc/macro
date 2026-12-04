@@ -475,6 +475,8 @@ describe('trashEmails', () => {
       field: 'TRASHED',
       value: false,
     });
+    // Its deletion may have dropped it from the searches.
+    expect(operationMocks.searchRestore).toHaveBeenCalledTimes(1);
 
     await handle.undo();
     expect(operationMocks.setMailboxState).not.toHaveBeenCalledWith(

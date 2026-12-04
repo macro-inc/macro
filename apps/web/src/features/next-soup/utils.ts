@@ -113,7 +113,6 @@ import {
   showEmailUndo,
 } from '@queries/email/mailbox-state';
 import { rememberEmailUndo } from '@queries/email/undo-intents';
-import { searchEntityRestorePoint } from '@queries/soup/cache';
 import {
   type NotificationEntityRef,
   updateNotificationsForEntities,
@@ -122,6 +121,7 @@ import {
   bulkMarkNotificationsAsDone,
   bulkMarkNotificationsAsUndone,
 } from '@queries/notification/user-notifications';
+import { searchEntityRestorePoint } from '@queries/soup/cache';
 import { isAfter } from 'date-fns';
 import { match } from 'ts-pattern';
 import { applyGraphqlDoneOptimistic } from './actions/graphql-done-optimism';
@@ -1248,6 +1248,7 @@ export function trashEmails(targets: TrashEmailTarget[]): TrashEmailsHandle {
     } catch (err) {
       failed = true;
       rollback();
+      searchResults.restore();
       throw err;
     } finally {
       markDispatched();

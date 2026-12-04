@@ -349,9 +349,7 @@ describe('searchEntityRestorePoint', () => {
     ]);
 
     point.restore();
-    expect(getSearchQuery()!.pages.map((page) => page.results)).toEqual(
-      listed
-    );
+    expect(getSearchQuery()!.pages.map((page) => page.results)).toEqual(listed);
   });
 
   it('leaves a search that still lists the results, or never did, as it is', () => {
