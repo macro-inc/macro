@@ -210,6 +210,102 @@ for line in sys.stdin:
     );
 }
 
+/// A stand-in for an agent that predates session config options: it lists its
+/// models only in `session/new`'s `models` catalog, switches them only with
+/// `session/set_model`, and refuses every other method.
+#[cfg(unix)]
+const LEGACY_MODELS_AGENT: &str = r#"
+while IFS= read -r line; do
+  id=$(printf '%s' "$line" | sed -n 's/.*"id":\([0-9][0-9]*\).*/\1/p')
+  case "$line" in
+    *'"method":"session/new"'*)
+      printf '{"jsonrpc":"2.0","id":%s,"result":{"sessionId":"acp-1","models":{"availableModels":[{"modelId":"custom:fast","name":"Fast"},{"modelId":"custom:good","name":"Good"}],"currentModelId":"custom:fast"}}}\n' "$id" ;;
+    *'"method":"session/set_model"'*'"modelId":"custom:good"'*)
+      printf '{"jsonrpc":"2.0","id":%s,"result":{}}\n' "$id" ;;
+    *)
+      printf '{"jsonrpc":"2.0","id":%s,"error":{"code":-32601,"message":"Method not found"}}\n' "$id" ;;
+  esac
+done
+"#;
+
+#[cfg(unix)]
+#[tokio::test]
+async fn relay_selects_a_model_on_an_agent_with_a_legacy_catalog() {
+    let (runtime, service) = Channel::duplex();
+    let ServerChannel {
+        tx: to_bridge,
+        rx: mut from_bridge,
+    } = service;
+    let agent = Harness {
+        command: "sh".to_owned(),
+        args: vec!["-c".to_owned(), LEGACY_MODELS_AGENT.to_owned()],
+        env: Default::default(),
+    };
+    let send = |value: serde_json::Value| {
+        to_bridge
+            .send(ToRuntimeMessage::Acp(AcpMessage(
+                serde_json::from_value(value).expect("a valid JSON-RPC message"),
+            )))
+            .expect("the bridge is running");
+    };
+    let mut handoffs = Handoffs::channel().0;
+    let turns = ActiveTurns::default();
+    let agents_changed = tokio::sync::Notify::new();
+    let bridge = bridge(
+        &agent,
+        std::path::Path::new("/"),
+        runtime,
+        None,
+        &turns,
+        None,
+        &mut handoffs,
+        None,
+        &agents_changed,
+    );
+    let conversation = async {
+        let mut next_answer = async || loop {
+            match from_bridge.recv().await.expect("the bridge is running") {
+                ToServerMessage::Acp(AcpMessage(frame)) => {
+                    break serde_json::to_value(frame).expect("a serializable message");
+                }
+                ToServerMessage::Event { .. } => {}
+                other => panic!("unexpected message {other:?}"),
+            }
+        };
+        send(serde_json::json!({
+            "jsonrpc": "2.0", "id": 1, "method": "session/new",
+            "params": {"cwd": "/home/operator/code", "mcpServers": []}
+        }));
+        let opened = next_answer().await;
+        send(serde_json::json!({
+            "jsonrpc": "2.0", "id": 2, "method": "session/set_config_option",
+            "params": {"sessionId": "acp-1", "configId": "model", "value": "custom:good"}
+        }));
+        (opened, next_answer().await)
+    };
+
+    let (opened, selected) = tokio::select! {
+        answers = conversation => answers,
+        ended = bridge => panic!("the bridge ended early: {ended:?}"),
+    };
+
+    let offered = &opened["result"]["configOptions"][0];
+    assert_eq!(offered["id"], "model", "got {opened}");
+    assert_eq!(offered["currentValue"], "custom:fast", "got {opened}");
+    assert_eq!(
+        offered["options"],
+        serde_json::json!([
+            {"value": "custom:fast", "name": "Fast"},
+            {"value": "custom:good", "name": "Good"}
+        ])
+    );
+    // The agent answered the `session/set_model` it was sent, and Macro got
+    // the `session/set_config_option` answer it waits for.
+    let chosen = &selected["result"]["configOptions"][0];
+    assert_eq!(chosen["id"], "model", "got {selected}");
+    assert_eq!(chosen["currentValue"], "custom:good", "got {selected}");
+}
+
 /// A stand-in for codex-acp under a host sandbox policy: it opens sessions in
 /// its default "agent" (workspace-write) mode and, per prompt, reads the
 /// allowed set from `FIXTURE_POLICY`. A forbidden mode is refused the way

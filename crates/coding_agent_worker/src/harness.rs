@@ -13,6 +13,7 @@ use std::time::Duration;
 
 use crate::computer::Computer;
 use crate::config::Harness;
+use crate::legacy_models::LegacyModels;
 use crate::outbound::acp_probe::{ProbeError, ProbeSubprocess, probe_subprocess};
 use crate::outbound::acp_process::{AcpProcess, AgentEvent, AttachedAgent, RunningAgent};
 use crate::self_knowledge::SelfKnowledge;
@@ -220,6 +221,7 @@ async fn relay(
     // Owned by the relay: ending it aborts every probe subprocess.
     let mut probe_tasks = JoinSet::new();
     let mut self_knowledge = SelfKnowledge::default();
+    let mut legacy_models = LegacyModels::default();
     loop {
         tokio::select! {
             event = agent.next_event() => match event {
@@ -237,7 +239,7 @@ async fn relay(
                     }
                     .map_err(|error| BridgeError::Harness(error.to_string()));
                 };
-                if forward_to_service(&line, &to_service, &mut self_knowledge).is_err() {
+                if forward_to_service(&line, &to_service, &mut self_knowledge, &mut legacy_models).is_err() {
                     return Ok(Relayed::Closed);
                 }
               }
@@ -247,7 +249,7 @@ async fn relay(
                     crate::outbound::acp_process::SHUTDOWN_GRACE_PERIOD,
                     async {
                         while let Some(line) = agent.next_line().await {
-                            let _ = forward_to_service(&line, &to_service, &mut self_knowledge);
+                            let _ = forward_to_service(&line, &to_service, &mut self_knowledge, &mut legacy_models);
                         }
                     },
                 )
@@ -266,7 +268,7 @@ async fn relay(
             message = from_service.recv() => {
                 match message {
                     Some(ToRuntimeMessage::Acp(AcpMessage(frame))) => {
-                        if let Some(line) = encode(&teach(&mut self_knowledge, frame, computer)?)
+                        if let Some(line) = encode(&teach(&mut self_knowledge, &mut legacy_models, frame, computer)?)
                             && agent.send_line(line).is_err()
                         {
                             return Ok(Relayed::Closed);
@@ -309,7 +311,7 @@ async fn relay(
                     probe_tasks.shutdown().await;
                     // Every sender must go for the socket to close.
                     to_service_slot.take();
-                    let handed = hand_off(agent, to_service, from_service, turns, &mut self_knowledge, computer).await;
+                    let handed = hand_off(agent, to_service, from_service, turns, &mut self_knowledge, &mut legacy_models, computer).await;
                     let _ = request.send(handed);
                     return Ok(Relayed::HandedOff(()));
                 }
@@ -331,13 +333,14 @@ async fn hand_off(
     from_service: &mut tokio::sync::mpsc::UnboundedReceiver<ToRuntimeMessage>,
     turns: &ActiveTurns,
     self_knowledge: &mut SelfKnowledge,
+    legacy_models: &mut LegacyModels,
     computer: Option<&Arc<Computer>>,
 ) -> Option<crate::handoff::HandedOffAgent> {
     let span = tracing::info_span!("macrod.update.handoff");
     let _entered = span.enter();
     agent.stop_reading();
     while let Some(line) = agent.next_line().await {
-        let _ = forward_to_service(&line, &to_service, self_knowledge);
+        let _ = forward_to_service(&line, &to_service, self_knowledge, legacy_models);
     }
     // Closing the sending side lets the socket drain what is queued and shut;
     // the receiving side ends once it has.
@@ -348,7 +351,7 @@ async fn hand_off(
     let drained = tokio::time::timeout(HANDOFF_TIMEOUT, async {
         while let Some(message) = from_service.recv().await {
             if let ToRuntimeMessage::Acp(AcpMessage(frame)) = message
-                && let Ok(frame) = teach(self_knowledge, frame, computer)
+                && let Ok(frame) = teach(self_knowledge, legacy_models, frame, computer)
                 && let Some(line) = encode(&frame)
             {
                 let _ = agent.send_line(line);
@@ -411,11 +414,13 @@ fn forward_to_service(
     line: &str,
     to_service: &tokio::sync::mpsc::UnboundedSender<ToServerMessage>,
     self_knowledge: &mut SelfKnowledge,
+    legacy_models: &mut LegacyModels,
 ) -> Result<(), ()> {
     match serde_json::from_str::<RawJsonRpcMessage>(line) {
         Ok(mut frame) => {
             if let Ok(mut message) = serde_json::to_value(&frame) {
                 self_knowledge.inbound(&message);
+                let mut rewritten = legacy_models.inbound(&mut message);
                 if let Some(denial) = crate::codex_policy::explain_denial(&mut message) {
                     // Only the typed modes: Codex's own text names a local path.
                     tracing::warn!(
@@ -423,11 +428,14 @@ fn forward_to_service(
                         restriction = ?denial.restriction,
                         "Codex's sandbox policy refused the session's mode"
                     );
+                    rewritten = true;
+                }
+                if rewritten {
                     match serde_json::from_value(message) {
-                        Ok(explained) => frame = explained,
-                        // Forward Codex's error as it came, as before.
+                        Ok(rewritten) => frame = rewritten,
+                        // Forward the agent's message as it came.
                         Err(error) => {
-                            tracing::warn!(error = %error, "could not rewrite a sandbox refusal");
+                            tracing::warn!(error = %error, "could not rewrite an agent message");
                         }
                     }
                 }
@@ -449,10 +457,13 @@ fn encode(frame: &RawJsonRpcMessage) -> Option<String> {
         .ok()
 }
 
-/// Teach a new session's agent about this runtime on its first prompt, and
-/// on a Macro computer give each Claude Code session its account or gateway.
+/// Teach a new session's agent about this runtime on its first prompt, send
+/// a model change to an agent with a legacy model catalog the way it takes
+/// one, and on a Macro computer give each Claude Code session its account or
+/// gateway.
 fn teach(
     self_knowledge: &mut SelfKnowledge,
+    legacy_models: &mut LegacyModels,
     message: RawJsonRpcMessage,
     computer: Option<&Arc<Computer>>,
 ) -> Result<RawJsonRpcMessage, BridgeError> {
@@ -460,6 +471,7 @@ fn teach(
         return Ok(message);
     };
     self_knowledge.outbound(&mut value);
+    legacy_models.outbound(&mut value);
     if let Some(computer) = computer {
         computer
             .prepare_session(&mut value)
