@@ -588,11 +588,12 @@ it('keeps rows closed with Escape, and offers rows left again, when focus return
   await waitFor(() => expect(screen.getAllByRole('option').length).toBe(1));
 });
 
-// Escape closes one thing per press in the Search view: the suggestions,
-// then what is typed (the cursor staying in the field), then the field.
-it('closes the suggestions, then clears the field, then leaves it, on Escape', async () => {
+// Escape never clears in the Search view: it closes the suggestions, then
+// leaves the field for the results with what is typed intact.
+it('closes the suggestions, then leaves the field, keeping the search, on Escape', async () => {
+  const leaveToResults = vi.fn();
   const editor = await mountField(
-    { operators: true, label: 'Search', escapeClears: true },
+    { operators: true, label: 'Search', clearCommand: {}, leaveToResults },
     'from:',
     true
   );
@@ -601,83 +602,99 @@ it('closes the suggestions, then clears the field, then leaves it, on Escape', a
 
   pressAndRelease('Escape');
   expect(screen.queryAllByRole('option')).toHaveLength(0);
-  expect(textOf(editor)).toBe('from:');
   expect(document.activeElement).toBe(field);
-
-  pressAndRelease('Escape');
-  await waitFor(() => expect(textOf(editor)).toBe(''));
-  expect(document.activeElement).toBe(field);
-  expect(screen.queryAllByRole('option')).toHaveLength(0);
 
   pressAndRelease('Escape');
   expect(document.activeElement).not.toBe(field);
-});
-
-it('clears a typed search on Escape, keeping the cursor in Search', async () => {
-  const editor = await mountField(
-    { label: 'Search', escapeClears: true },
-    'budget',
-    true
-  );
-  const field = screen.getByRole('textbox', { name: 'Search' });
+  expect(leaveToResults).toHaveBeenCalledOnce();
 
   pressAndRelease('Escape');
-
-  await waitFor(() => expect(textOf(editor)).toBe(''));
-  expect(document.activeElement).toBe(field);
+  expect(textOf(editor)).toBe('from:');
 });
 
-// Enter lets go of the field, and Escape in the results keeps the search.
-it('keeps a typed search on Escape once the cursor has left Search', async () => {
+// Two quick presses with no suggestions open leave the search as typed.
+it('keeps a typed search through repeated Escapes', async () => {
   const editor = await mountField(
-    { label: 'Search', escapeClears: true },
+    { label: 'Search', clearCommand: {} },
     'budget',
     true
   );
-  const field = screen.getByRole('textbox', { name: 'Search' });
-  field.blur();
 
+  pressAndRelease('Escape');
   pressAndRelease('Escape');
 
   expect(textOf(editor)).toBe('budget');
-  expect(document.activeElement).not.toBe(field);
 });
 
-// The rail keeps the field's scope, but Escape there is not the field's.
-it('keeps a typed search on Escape from the sidebar rail', async () => {
+/** Puts the cursor `offset` characters into the field's text. */
+const placeCursor = (editor: LexicalEditor, offset: number) =>
+  editor.update(
+    () => {
+      $getRoot()
+        .getFirstChildOrThrow<ParagraphNode>()
+        .getFirstChild()
+        ?.select(offset, offset);
+    },
+    { discrete: true }
+  );
+
+// Cmd+Backspace on a Mac (Ctrl here, where the tests run) clears the whole
+// field wherever the cursor is, and Cmd+Z brings it back in one step.
+it('clears the whole search on its key, and Cmd+Z brings it back', async () => {
   const editor = await mountField(
-    { label: 'Search', escapeClears: true },
+    { label: 'Search', clearCommand: { hotkey: 'cmd+backspace' } },
+    'budget review',
+    true
+  );
+  const field = screen.getByRole('textbox', { name: 'Search' });
+  placeCursor(editor, 6);
+
+  press({ key: 'Backspace', ctrlKey: true });
+
+  await waitFor(() => expect(textOf(editor)).toBe(''));
+  expect(document.activeElement).toBe(field);
+
+  press({ key: 'z', ctrlKey: true });
+
+  await waitFor(() => expect(textOf(editor)).toBe('budget review'));
+});
+
+it('brings a search cleared with the clear button back on Cmd+Z', async () => {
+  const editor = await mountField(
+    { label: 'Search', clearCommand: {} },
+    'budget',
+    true
+  );
+  const field = screen.getByRole('textbox', { name: 'Search' });
+
+  screen.getByRole('button', { name: 'Clear search' }).click();
+  await waitFor(() => expect(textOf(editor)).toBe(''));
+  expect(document.activeElement).toBe(field);
+
+  press({ key: 'z', ctrlKey: true });
+
+  await waitFor(() => expect(textOf(editor)).toBe('budget'));
+});
+
+// The rail keeps the field's scope, but the clear key there is not the field's.
+it('keeps a typed search on the clear key from the sidebar rail', async () => {
+  const editor = await mountField(
+    { label: 'Search', clearCommand: { hotkey: 'cmd+backspace' } },
     'budget',
     true
   );
   screen.getByRole('button', { name: 'Create' }).focus();
 
-  pressAndRelease('Escape');
+  press({ key: 'Backspace', ctrlKey: true });
 
   expect(textOf(editor)).toBe('budget');
 });
 
-// The clear button's tooltip names Escape, which clears from it too.
-it('clears a typed search on Escape from the clear button', async () => {
-  const editor = await mountField(
-    { label: 'Search', escapeClears: true },
-    'budget',
-    true
-  );
-  const field = screen.getByRole('textbox', { name: 'Search' });
-  screen.getByRole('button', { name: 'Clear search' }).focus();
-
-  pressAndRelease('Escape');
-
-  await waitFor(() => expect(textOf(editor)).toBe(''));
-  expect(document.activeElement).toBe(field);
-});
-
 // Command K lists the commands of where the keyboard is as it opens, and runs
-// Clear search with the cursor in its own field.
+// Clear search with the cursor in its own field, with or without a key.
 it('clears a typed search from Command K, opened with suggestions showing', async () => {
   const editor = await mountField(
-    { operators: true, label: 'Search', escapeClears: true },
+    { operators: true, label: 'Search', clearCommand: {} },
     'from:',
     true
   );
@@ -700,7 +717,7 @@ it('clears a typed search from Command K, opened with suggestions showing', asyn
 });
 
 // Command K's Search for closes the menu on Escape; it keeps what is typed.
-it('leaves a field that does not clear on Escape with its text', async () => {
+it('leaves a field without a clear command with its text', async () => {
   const editor = await mountField({ label: 'Search for' }, 'budget', true);
   const field = screen.getByRole('textbox', { name: 'Search for' });
 

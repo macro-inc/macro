@@ -24,8 +24,10 @@ import { useSplitPanelOrThrow } from '@components/app/split-layout/layoutUtils';
 import { buildConfig } from '@core/component/LexicalMarkdown/builder/MarkdownConfigBuilder';
 import { MarkdownShell } from '@core/component/LexicalMarkdown/builder/MarkdownShell';
 import type { EditorControls } from '@core/component/LexicalMarkdown/builder/types';
+import { IS_MAC } from '@core/constant/isMac';
 import { registerHotkey, useHotkeyDOMScope } from '@core/hotkey/hotkeys';
 import { TOKENS } from '@core/hotkey/tokens';
+import type { ValidHotkey } from '@core/hotkey/types';
 import { typesAnAddress } from '@core/util/member-address-match';
 import SearchIcon from '@icon/system/regular/magnifying-glass.svg';
 import XIcon from '@icon/system/regular/x.svg?component-solid';
@@ -104,6 +106,12 @@ interface SoupSearchbarProps {
    */
   suggestionsHost?: Accessor<HTMLElement | undefined>;
 }
+
+// On a Mac, Cmd+Backspace clears the whole field, as it deletes back to the
+// line's start in any field. Elsewhere Ctrl+Backspace keeps deleting a word.
+const CLEAR_SEARCH_HOTKEY: ValidHotkey | undefined = IS_MAC
+  ? 'cmd+backspace'
+  : undefined;
 
 // Both pill variants draw the shared SearchBar pill; they differ only in
 // emphasis. The inline variant draws no pill.
@@ -292,7 +300,7 @@ export function SoupSearchbar(props: SoupSearchbarProps) {
     <SearchbarInput
       {...props}
       operators={operators}
-      escapeClears
+      clearCommand={{ hotkey: CLEAR_SEARCH_HOTKEY }}
       bindings={searchBindings()}
       knownNames={knownNames()}
       onBind={(binding) =>
@@ -314,6 +322,7 @@ export function SoupSearchbar(props: SoupSearchbarProps) {
         panel.panelRef()?.focus({ preventScroll: true });
         return true;
       }}
+      leaveToResults={() => panel.panelRef()?.focus({ preventScroll: true })}
       shortcut={hotkey.hotkey()}
       onConnect={(value) => {
         controls = value;
@@ -360,15 +369,21 @@ export function SearchbarInput(
      * false when there is none to land on, so the key stays in the field.
      */
     focusResults?: () => boolean;
+    /**
+     * Hands the keyboard to the results when Escape leaves the field, without
+     * moving their highlighted row.
+     */
+    leaveToResults?: () => void;
     /** The field's markup as it was last kept, pills included. */
     initialMarkdown?: string;
     /** The field's markup as it changes, for a host that keeps it. */
     onMarkdownChange?: (markdown: string) => void;
     /**
-     * Escape clears what is typed before it leaves the field: an open
-     * suggestion list closes first, and an empty field lets go of focus.
+     * Lists Clear search in Command K, and clears what is typed with `hotkey`
+     * from the field. Escape never clears: it closes open suggestions, then
+     * leaves the field.
      */
-    escapeClears?: boolean;
+    clearCommand?: { hotkey?: ValidHotkey };
   }
 ) {
   // Keep rich editor markup separate from the plain query acknowledged by the
@@ -505,6 +520,7 @@ export function SearchbarInput(
       }
       editor.controls.blur();
       props.onDismiss?.();
+      props.leaveToResults?.();
       return true;
     })
     .onTab(() => false)
@@ -872,13 +888,13 @@ export function SearchbarInput(
       }
     )
   );
-  const escapeClears = untrack(() => props.escapeClears);
-  let attachEscapeScope: ((element: Element) => void) | undefined;
-  if (escapeClears) {
+  const clearCommand = untrack(() => props.clearCommand);
+  let attachClearScope: ((element: Element) => void) | undefined;
+  if (clearCommand) {
     const [attach, scopeId] = useHotkeyDOMScope('search-field');
-    attachEscapeScope = attach;
+    attachClearScope = attach;
     registerHotkey({
-      hotkey: 'escape',
+      hotkey: clearCommand.hotkey,
       scopeId,
       hotkeyToken: TOKENS.soup.clearSearch,
       description: () => t('searchResults.clearSearch'),
@@ -888,12 +904,12 @@ export function SearchbarInput(
         // Command K runs it without a key. A key clears only from the field:
         // its scope stays active after focus leaves for the page (Enter blurs
         // the field) or for a region that keeps the scope (the sidebar rail).
-        // Open rows (taken on the window) and the people menu keep their
-        // Escape.
+        // The whole field goes, wherever the cursor is, as one step Cmd+Z
+        // brings back; the people menu keeps its keys.
         if (event) {
           if (event.isComposing || event.keyCode === 229) return false;
           if (!wrapper?.contains(document.activeElement)) return false;
-          if (rowsOpen() || editor.controls.isInlineMenuOpen()) return false;
+          if (editor.controls.isInlineMenuOpen()) return false;
         }
         clearField();
         editor.controls.getLexical().getRootElement()?.focus();
@@ -905,7 +921,7 @@ export function SearchbarInput(
     <div
       ref={(element) => {
         wrapper = element;
-        attachEscapeScope?.(element);
+        attachClearScope?.(element);
       }}
       class={cn(
         'min-w-0',
@@ -998,14 +1014,7 @@ export function SearchbarInput(
               <XIcon class="size-4 mobile:size-6" />
             </Tooltip.Trigger>
             <Tooltip.Portal>
-              <Tooltip.Content>
-                <div class="flex items-center gap-2">
-                  <div class="min-w-0">{t('searchResults.clearSearch')}</div>
-                  <Show when={escapeClears}>
-                    <Hotkey token={TOKENS.soup.clearSearch} theme="subtle" />
-                  </Show>
-                </div>
-              </Tooltip.Content>
+              <Tooltip.Content>{t('common.clear')}</Tooltip.Content>
             </Tooltip.Portal>
           </Tooltip.Root>
         </Show>
