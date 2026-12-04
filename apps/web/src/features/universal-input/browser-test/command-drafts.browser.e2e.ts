@@ -285,6 +285,37 @@ test('keeps the format bar closed when a restored composer is formatted from the
   await expect(formatBar(page)).toBeHidden();
 });
 
+test('keeps the format bar closed when a restored composer with mixed formatting is formatted from the keyboard', async ({
+  page,
+}) => {
+  const { dialog, search } = await commandK(page, '');
+  await search.fill('search messages from julia about **budget**');
+  const input = dialog.getByRole('textbox', {
+    name: 'Your input',
+    exact: true,
+  });
+  await expect(input.locator('strong, b')).toHaveText('budget');
+  await page.mouse.click(5, 5);
+  await expect(dialog).toBeHidden();
+
+  const again = await reopen(page);
+  const restored = again.getByRole('textbox', {
+    name: 'Your input',
+    exact: true,
+  });
+  await expect(restored.locator('strong, b')).toHaveText('budget');
+  await page.waitForTimeout(500);
+  await expect(formatBar(page)).toBeHidden();
+
+  // Bolding all of it merges the plain and bold text into one node.
+  await page.keyboard.press('ControlOrMeta+b');
+  await expect(restored.locator('strong, b')).toHaveText(
+    'search messages from julia about budget'
+  );
+  await page.waitForTimeout(500);
+  await expect(formatBar(page)).toBeHidden();
+});
+
 test('opens a cleared restored composer afresh when the same text comes back', async ({
   page,
 }) => {

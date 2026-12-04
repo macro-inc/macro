@@ -182,12 +182,34 @@ function $updateDomRectInSelction(
   return selection;
 }
 
+/**
+ * A range selection's ends as offsets into the editor's text, which stay put
+ * when formatting splits or merges its text nodes.
+ */
+function $textOffsets(selection: BaseSelection | null) {
+  if (!$isRangeSelection(selection)) return null;
+  const nodes = $getRoot().getAllTextNodes();
+  const offsets: number[] = [];
+  for (const point of [selection.anchor, selection.focus]) {
+    if (point.type !== 'text') return null;
+    let offset = 0;
+    const node = nodes.find((text) => {
+      if (text.getKey() === point.key) return true;
+      offset += text.getTextContentSize();
+      return false;
+    });
+    if (!node) return null;
+    offsets.push(offset + point.offset);
+  }
+  return offsets;
+}
+
 function registerPopupPlugin(editor: LexicalEditor, props: PopupPluginProps) {
   let cachedLastSelection: EnhancedSelection | null = null;
   // `held` from a selection made by code until the person presses a key or
   // the pointer in the editor, then `released` until the selection changes.
   let selectionFromCode: 'held' | 'released' | undefined;
-  let codeSelection: RangeSelection | null = null;
+  let codeSelection: number[] | null = null;
   const release = () => {
     if (selectionFromCode === 'held') selectionFromCode = 'released';
   };
@@ -201,14 +223,15 @@ function registerPopupPlugin(editor: LexicalEditor, props: PopupPluginProps) {
     if (selectionFromCode === undefined) return false;
     if (selectionFromCode === 'held') {
       // Lexical reads the selection back from the DOM; keep its reading.
-      codeSelection = $isRangeSelection(selection) ? selection.clone() : null;
+      codeSelection = $textOffsets(selection);
       return true;
     }
+    const offsets = $textOffsets(selection);
     if (
       codeSelection &&
-      $isRangeSelection(selection) &&
-      selection.anchor.is(codeSelection.anchor) &&
-      selection.focus.is(codeSelection.focus)
+      offsets &&
+      offsets[0] === codeSelection[0] &&
+      offsets[1] === codeSelection[1]
     ) {
       return true;
     }
