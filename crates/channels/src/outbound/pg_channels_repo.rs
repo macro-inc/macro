@@ -10,6 +10,7 @@ mod tests;
 mod access_requests;
 mod agent_dm;
 mod channel_agents;
+mod connected_teams;
 mod one_to_one_dms;
 
 #[cfg(feature = "attachment")]
@@ -22,11 +23,12 @@ use crate::domain::{
         AttachmentEntityReference, AttachmentGenericReference, BotId, BotSenderProfile,
         ChannelAttachment, ChannelAttachmentType, ChannelInfo, ChannelListItem, ChannelMessage,
         ChannelMetadata, ChannelParticipant, ChannelPreviewRow, ChannelType,
-        ChannelWithParticipants, CountedReaction, CreateChannelRequest, CreateEntityMentionOptions,
-        CreatedChannel, EntityMention, GetChannelsParams, GetThreadReplyRowsParams, LatestMessage,
+        ChannelWithParticipants, CountedReaction, CreateChannelRequest,
+        CreateConnectedTeamsChannelRequest, CreateEntityMentionOptions, CreatedChannel,
+        EntityMention, GetChannelsParams, GetThreadReplyRowsParams, LatestMessage,
         MessageAttachment, NameLookup, ParticipantRole, PatchChannelRequest, RecentChannelMessage,
-        ReferencedShareItemType, ThreadData, ThreadInfo, ThreadReply, ThreadReplyRow,
-        TopLevelMessageRow, UserName, fallback_user_name,
+        ReferencedShareItemType, TeamChannelJoins, ThreadData, ThreadInfo, ThreadReply,
+        ThreadReplyRow, TopLevelMessageRow, UserName, fallback_user_name,
     },
     ports::ChannelRepo,
 };
@@ -3034,12 +3036,25 @@ impl ChannelRepo for PgChannelsRepo {
         })
     }
 
+    async fn create_connected_teams_channel(
+        &self,
+        owner_id: MacroUserIdStr<'_>,
+        req: CreateConnectedTeamsChannelRequest,
+    ) -> Result<CreatedChannel, Self::Err> {
+        self.insert_connected_teams_channel(owner_id, req).await
+    }
+
+    async fn is_connected_teams_channel(&self, channel_id: Uuid) -> Result<bool, Self::Err> {
+        self.has_connected_teams(channel_id).await
+    }
+
     async fn auto_join_by_team_id(
         &self,
         team_id: &Uuid,
         user_id: &MacroUserIdStr<'_>,
-    ) -> Result<Vec<Uuid>, Self::Err> {
-        sqlx::query_scalar!(
+    ) -> Result<TeamChannelJoins, Self::Err> {
+        let mut transaction = self.pool.begin().await?;
+        let team_channel_ids = sqlx::query_scalar!(
             r#"
             INSERT INTO comms_channel_participants (channel_id, user_id, role)
             SELECT id, $2, 'member'::comms_participant_role
@@ -3055,9 +3070,19 @@ impl ChannelRepo for PgChannelsRepo {
             team_id,
             user_id.as_ref(),
         )
-        .fetch_all(&self.pool)
+        .fetch_all(&mut *transaction)
         .await
-        .context("unable to auto-join team channels")
+        .context("unable to auto-join team channels")?;
+        let connected_channel_ids =
+            connected_teams::join_connected_channels(&mut transaction, team_id, user_id).await?;
+        transaction
+            .commit()
+            .await
+            .context("unable to commit team channel joins")?;
+        Ok(TeamChannelJoins {
+            team_channel_ids,
+            connected_channel_ids,
+        })
     }
 
     async fn leave_by_team_id(
@@ -3065,7 +3090,8 @@ impl ChannelRepo for PgChannelsRepo {
         team_id: &Uuid,
         user_id: &MacroUserIdStr<'_>,
     ) -> Result<Vec<Uuid>, Self::Err> {
-        sqlx::query_scalar!(
+        let mut transaction = self.pool.begin().await?;
+        let mut channel_ids = sqlx::query_scalar!(
             r#"
             UPDATE comms_channel_participants AS cp
             SET left_at = NOW()
@@ -3079,9 +3105,17 @@ impl ChannelRepo for PgChannelsRepo {
             team_id,
             user_id.as_ref(),
         )
-        .fetch_all(&self.pool)
+        .fetch_all(&mut *transaction)
         .await
-        .context("unable to leave team channels")
+        .context("unable to leave team channels")?;
+        channel_ids.extend(
+            connected_teams::leave_connected_channels(&mut transaction, team_id, user_id).await?,
+        );
+        transaction
+            .commit()
+            .await
+            .context("unable to commit team channel leaves")?;
+        Ok(channel_ids)
     }
 
     async fn restore_by_channel_ids(
@@ -3147,6 +3181,13 @@ impl ChannelRepo for PgChannelsRepo {
             SELECT id
             FROM comms_channels
             WHERE channel_type = 'private'::comms_channel_type
+              -- A connected teams channel grows with its teams' rosters, so
+              -- it is never a group's own conversation.
+              AND NOT EXISTS (
+                  SELECT 1
+                  FROM comms_channel_connected_teams ct
+                  WHERE ct.channel_id = comms_channels.id
+              )
               AND (
                   (
                       SELECT COUNT(*)

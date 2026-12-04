@@ -12,7 +12,7 @@ use models_pagination::{CreatedAt, CursorVal, Identify, SortOn};
 #[cfg(feature = "list")]
 use models_pagination::{Query, SimpleSortMethod};
 use serde::{Deserialize, Serialize};
-use std::collections::{HashMap, HashSet};
+use std::collections::{BTreeSet, HashMap, HashSet};
 use uuid::Uuid;
 
 pub use bot_id::BotId;
@@ -594,6 +594,28 @@ pub struct CreateChannelRequest {
     /// Participants to add, excluding the owner.
     #[cfg_attr(feature = "inbound", schema(value_type = HashSet<String>))]
     pub participants: HashSet<MacroUserIdStr<'static>>,
+}
+
+/// Request to create a channel shared by several teams.
+///
+/// The channel is private. Every current member of each connected team joins
+/// it; whoever joins one of the teams later joins it too, and whoever leaves
+/// one leaves it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct CreateConnectedTeamsChannelRequest {
+    /// Channel name.
+    pub name: String,
+    /// The teams whose members share the channel; at least two.
+    pub team_ids: BTreeSet<Uuid>,
+}
+
+/// Channels a team join added the member to, or brought them back into.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct TeamChannelJoins {
+    /// The team's own auto-join channels.
+    pub team_channel_ids: Vec<Uuid>,
+    /// Channels the team is connected to with other teams.
+    pub connected_channel_ids: Vec<Uuid>,
 }
 
 /// Persisted channel data returned by channel creation.

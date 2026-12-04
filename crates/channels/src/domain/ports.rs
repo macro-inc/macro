@@ -4,10 +4,11 @@ use crate::domain::models::{
     Activity, ActivityType, AddParticipantsRequest, AttachmentEntityReference, BotId,
     BotSenderProfile, ChannelAttachment, ChannelAttachmentType, ChannelInfo,
     ChannelJoinCodeResponse, ChannelMetadata, ChannelParticipant, ChannelPreview,
-    ChannelPreviewRow, CreateChannelRequest, CreateChannelResponse, CreateEntityMentionOptions,
-    CreatedChannel, EntityMention, GetOrCreateChannelResponse, GetOrCreateDmRequest,
-    GetOrCreatePrivateRequest, PatchChannelRequest, ReferenceShareResult, ReferencedShareItem,
-    RemoveParticipantsRequest, Sender,
+    ChannelPreviewRow, CreateChannelRequest, CreateChannelResponse,
+    CreateConnectedTeamsChannelRequest, CreateEntityMentionOptions, CreatedChannel, EntityMention,
+    GetOrCreateChannelResponse, GetOrCreateDmRequest, GetOrCreatePrivateRequest,
+    PatchChannelRequest, ReferenceShareResult, ReferencedShareItem, RemoveParticipantsRequest,
+    Sender, TeamChannelJoins,
 };
 #[cfg(feature = "list")]
 use crate::domain::models::{
@@ -296,16 +297,33 @@ pub trait ChannelRepo: Send + Sync + 'static {
         req: CreateChannelRequest,
     ) -> impl Future<Output = Result<CreatedChannel, Self::Err>> + Send;
 
-    /// Add or reactivate a user in every auto-join channel for a team.
+    /// Create a private channel connected to `team_ids`, with the owner and
+    /// every current member of those teams as participants, and return its
+    /// complete active participant set.
+    fn create_connected_teams_channel<'a>(
+        &self,
+        owner_id: MacroUserIdStr<'a>,
+        req: CreateConnectedTeamsChannelRequest,
+    ) -> impl Future<Output = Result<CreatedChannel, Self::Err>> + Send;
+
+    /// Whether the channel is connected to teams.
+    fn is_connected_teams_channel(
+        &self,
+        channel_id: Uuid,
+    ) -> impl Future<Output = Result<bool, Self::Err>> + Send;
+
+    /// Add or reactivate a user, in one transaction, in every auto-join
+    /// channel for a team and every channel the team is connected to.
     ///
     /// Returns the channel ids whose memberships changed.
     fn auto_join_by_team_id<'a>(
         &self,
         team_id: &Uuid,
         user_id: &MacroUserIdStr<'a>,
-    ) -> impl Future<Output = Result<Vec<Uuid>, Self::Err>> + Send;
+    ) -> impl Future<Output = Result<TeamChannelJoins, Self::Err>> + Send;
 
-    /// Soft-leave a user from every active channel membership for a team.
+    /// Soft-leave a user, in one transaction, from every active channel
+    /// membership for a team, including the channels it is connected to.
     ///
     /// Returns the channel ids whose memberships changed.
     fn leave_by_team_id<'a>(
@@ -566,7 +584,26 @@ pub trait ChannelService: Send + Sync + 'static {
         }
     }
 
-    /// Add or reactivate a user in every auto-join channel for a team.
+    /// Create a private channel shared by several teams, owned by `owner`
+    /// and created by the Macro system bot on their behalf. `owner` must be on
+    /// one of the teams. Members of every team join it now and whenever they
+    /// join one later, and leave it when they leave their team. Joins through
+    /// a connected team record no contact interactions: the membership comes
+    /// from a roster, not from anyone choosing to talk.
+    fn create_connected_teams_channel(
+        &self,
+        _owner: MacroUserIdStr<'static>,
+        _req: CreateConnectedTeamsChannelRequest,
+    ) -> impl Future<Output = Result<CreateChannelResponse, ChannelMutationErr>> + Send {
+        async move {
+            Err(ChannelMutationErr::NotFound(
+                "channel mutations are not configured".to_string(),
+            ))
+        }
+    }
+
+    /// Add or reactivate a user in every auto-join channel for a team and
+    /// every channel the team is connected to.
     fn auto_join_by_team_id(
         &self,
         _team_id: &Uuid,
@@ -579,7 +616,8 @@ pub trait ChannelService: Send + Sync + 'static {
         }
     }
 
-    /// Soft-leave a user from every active channel membership for a team.
+    /// Soft-leave a user from every active channel membership for a team,
+    /// including the channels it is connected to.
     ///
     /// Returns the channel ids whose memberships changed.
     fn leave_by_team_id(
