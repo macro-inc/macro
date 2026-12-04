@@ -99,6 +99,16 @@ test('a double-click on text that is not being edited selects the word', async (
   await expect.poll(() => selected(page)).toBe('Earnings');
 });
 
+test('a fast triple-click on text that is not being edited selects the paragraph', async ({
+  page,
+}) => {
+  await open(page);
+  // The third press lands while editing is still loading the text's layout.
+  const word = await at(page, 0, 12);
+  await page.mouse.click(word.x, word.y, { clickCount: 3 });
+  await expect.poll(() => selected(page)).toBe('Q3 FY2024 Earnings Review');
+});
+
 test('selects a word by double-click and a paragraph by triple-click', async ({
   page,
 }) => {

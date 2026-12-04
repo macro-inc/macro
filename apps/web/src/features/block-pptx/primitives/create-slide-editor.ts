@@ -339,6 +339,7 @@ export function createSlideEditor(options: SlideEditorOptions) {
       setDrag(null);
     });
     textDrag = null;
+    pendingPress = null;
   });
 
   function goToSlide(i: number) {
@@ -392,15 +393,16 @@ export function createSlideEditor(options: SlideEditorOptions) {
       const shape = findShape(edit.shape);
       const box = edit.bounds ?? (shape && boxOf(shape));
       const inside = box && boxContains(box, at, 2);
-      const unit = unitForClicks(opts.clicks);
-      if (inside && !edit.layout) {
-        pendingPress = { at, unit };
+      // Shift extends by characters, however quickly it follows a press.
+      const unit = opts.shift ? 'char' : unitForClicks(opts.clicks);
+      if (inside && !edit.layout && loadingShape === edit.shape) {
+        pendingPress = { shape: edit.shape, at, unit };
         return;
       }
       if (inside && edit.layout) {
         const pos = positionAt(edit.layout, at);
         if (pos) {
-          if (opts.shift && unit === 'char') {
+          if (opts.shift) {
             setEditingSelection({ anchor: edit.selection.anchor, focus: pos });
             textDrag = {
               start: [edit.selection.anchor, edit.selection.anchor],
@@ -720,11 +722,14 @@ export function createSlideEditor(options: SlideEditorOptions) {
   /** Text batches sent but not yet answered; layouts are stale until it is 0. */
   let pendingTextOps = 0;
 
+  /** The shape whose first text layout is loading, if any. */
+  let loadingShape: number | null = null;
   /**
    * A press on the edited text while its first layout is still loading
    * (the third press of a fast triple-click): applied when the layout lands.
    */
-  let pendingPress: { at: Point; unit: SelectUnit } | null = null;
+  let pendingPress: { shape: number; at: Point; unit: SelectUnit } | null =
+    null;
 
   /**
    * Enters text editing. With `at`, selects the `unit` there (a caret by
@@ -739,6 +744,8 @@ export function createSlideEditor(options: SlideEditorOptions) {
     const shape = findShape(shapeId);
     if (!options.canEdit() || !shape) return;
     if (!cell && !shape.textEditable) return;
+    pendingPress = null;
+    loadingShape = shapeId;
     batch(() => {
       setSelectedIds([shapeId]);
       setDrag(null);
@@ -761,20 +768,8 @@ export function createSlideEditor(options: SlideEditorOptions) {
           Telemetry.error(error, { surface: 'pptx-editor' })
         ),
       ]);
-      const press = pendingPress ?? (at ? { at, unit } : null);
-      pendingPress = null;
-      const pos = layout && press ? positionAt(layout, press.at) : null;
-      const range = layout && pos && press && unitAt(layout, pos, press.unit);
-      const selection: TextSelection = range
-        ? { anchor: range[0], focus: range[1] }
-        : layout
-          ? cell
-            ? { anchor: textEnd(layout), focus: textEnd(layout) }
-            : selectAll_(layout)
-          : {
-              anchor: { paragraph: 0, offset: 0 },
-              focus: { paragraph: 0, offset: 0 },
-            };
+      const press = finishLoading(shapeId) ?? (at ? { at, unit } : null);
+      const selection = firstSelection(layout, press, !!cell);
       setEditing((e) =>
         e && e.shape === shapeId && sameCell(e.cell, cell?.ref)
           ? { ...e, layout, selection }
@@ -782,6 +777,38 @@ export function createSlideEditor(options: SlideEditorOptions) {
       );
     })();
     await editReady;
+  }
+
+  /** Ends a first layout load; returns the press made on it meanwhile. */
+  function finishLoading(
+    shapeId: number
+  ): { at: Point; unit: SelectUnit } | null {
+    const press = pendingPress?.shape === shapeId ? pendingPress : null;
+    if (loadingShape === shapeId) {
+      loadingShape = null;
+      pendingPress = null;
+    }
+    return press;
+  }
+
+  /**
+   * Where editing starts: the press's unit, the end of a table cell's text,
+   * or all of a shape's text.
+   */
+  function firstSelection(
+    layout: TextLayoutInfo | null,
+    press: { at: Point; unit: SelectUnit } | null,
+    inCell: boolean
+  ): TextSelection {
+    const start = { paragraph: 0, offset: 0 };
+    if (!layout) return { anchor: start, focus: start };
+    const pos = press && positionAt(layout, press.at);
+    if (press && pos) {
+      const [anchor, focus] = unitAt(layout, pos, press.unit);
+      return { anchor, focus };
+    }
+    if (inCell) return { anchor: textEnd(layout), focus: textEnd(layout) };
+    return selectAll_(layout);
   }
 
   function stopEditing() {
@@ -1070,7 +1097,10 @@ export function createSlideEditor(options: SlideEditorOptions) {
       if (kept.length === ids.length) return;
       untrack(() => {
         const edit = editing();
-        if (edit && !kept.includes(edit.shape)) setEditing(null);
+        if (edit && !kept.includes(edit.shape)) {
+          setEditing(null);
+          pendingPress = null;
+        }
         setSelectedIds(kept);
         fireAndForget(
           loadSelectedLayout(kept.length === 1 ? kept[0] : null),

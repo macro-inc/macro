@@ -830,14 +830,10 @@ export function PptxEditor() {
 
   let clickRun: ClickRun | null = null;
   const onPointerDown = (e: PointerEvent) => {
-    if (e.button !== 0) return;
-    clickRun = nextClick(clickRun, {
-      x: e.clientX,
-      y: e.clientY,
-      time: e.timeStamp,
-      button: e.button,
-    });
-    const clicks = clickRun.count;
+    if (e.button !== 0) {
+      clickRun = null;
+      return;
+    }
     if (cellEdit())
       fireAndForget(
         commitCell(
@@ -848,6 +844,7 @@ export function PptxEditor() {
       );
     const at = toSlide(e);
     if (painter.active() && paintAt(at)) {
+      clickRun = null;
       e.preventDefault();
       return;
     }
@@ -860,6 +857,7 @@ export function PptxEditor() {
       // A click outside the text being edited ends editing; Ctrl+drag
       // copies the guide, as in PowerPoint.
       if (editor.editing()) editor.stopEditing();
+      clickRun = null;
       guides.begin(guide, at, toggle);
       e.preventDefault();
       focusStage();
@@ -871,11 +869,20 @@ export function PptxEditor() {
       const pos = positionAt(editLayout, at);
       const link = pos && linkAt(editLayout, pos);
       if (link) {
+        clickRun = null;
         e.preventDefault();
         followLink(link);
         return;
       }
     }
+    // Only presses that reach text count toward a double or triple click.
+    clickRun = nextClick(clickRun, {
+      x: e.clientX,
+      y: e.clientY,
+      time: e.timeStamp,
+      button: e.button,
+    });
+    const clicks = clickRun.count;
     const t = !e.shiftKey && !toggle && !readonly() ? tableHit(at) : undefined;
     if (t) {
       const edit = editor.editing();

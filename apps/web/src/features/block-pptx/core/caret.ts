@@ -6,6 +6,7 @@
  */
 
 import type { LineBox, TextLayoutInfo, TextPos } from '@core/pptx-engine/types';
+import { match } from 'ts-pattern';
 import { applyAffine, invertAffine, type Point } from './geometry';
 
 export function comparePos(a: TextPos, b: TextPos): number {
@@ -317,9 +318,11 @@ export function unitAt(
   pos: TextPos,
   unit: SelectUnit
 ): [TextPos, TextPos] {
-  if (unit === 'word') return wordAt(layout, pos);
-  if (unit === 'paragraph') return paragraphAt(layout, pos);
-  return [pos, pos];
+  return match(unit)
+    .with('word', () => wordAt(layout, pos))
+    .with('paragraph', () => paragraphAt(layout, pos))
+    .with('char', (): [TextPos, TextPos] => [pos, pos])
+    .exhaustive();
 }
 
 /**
