@@ -9,12 +9,6 @@ import {
   scheduler,
 } from '@macro-inc/muppet/utilities/schedules';
 import { spanRing } from '@macro-inc/muppet/utilities/telemetry';
-import {
-  budgeted,
-  fileCreditsTold,
-  fileLedger,
-  recordSpend,
-} from '../../../agent/budget.ts';
 import { roles } from '../../../agent/roles.ts';
 import { passthrough, type Trace } from '../../../agent/trace.ts';
 import { config as makeConfig } from '../../../context/config.ts';
@@ -353,59 +347,18 @@ test("with no remote nothing is pulled or pushed, nothing is asked of GitHub, an
   await box.stop();
 });
 
-test('a wake refused for the budget tells the owner once, and commits nothing', async () => {
+test('a wake refused for the budget commits nothing, and the heartbeat says nothing of it', async () => {
   const box = setup();
-  const disk = memoryDisk();
-  const clock = fixedClock('2026-11-09T15:00:00Z');
-  const ledger = fileLedger({ disk, join, directory: '/budget' });
-  await recordSpend({ ledger, clock, timeZone: 'UTC' })({
-    event: 'x',
-    cost_usd: 1,
-  });
-  const over = budgeted({
-    agent: { wake: async () => ({ kind: 'done', reply: '' }) },
-    ledger,
-    caps: { perDayUsd: 1 },
-    clock,
-    timeZone: 'UTC',
-    credits: fileCreditsTold({ disk, join, directory: '/budget' }),
-    owner: {
-      tell: async () => ({ outcome: 'sent' }),
-      log: async () => undefined,
-      trace: passthrough,
-    },
-  });
-  const refusals = await Promise.all(
-    [0, 1].map(async () => {
-      const woke = await over.wake({
-        request: '',
-        systemPrompt: '',
-        event: { name: 'schedules', payload: {} },
-        state: {
-          code: {
-            catalog: '',
-            script: { file: '', name: '' },
-            execute: async () => ({ kind: 'failed', error: '', logs: '' }),
-            describe: async () => '',
-          },
-        },
-      });
-      return woke.kind === 'failed' ? woke.error : '';
-    })
-  );
-
   box.watched.section = '## Leftovers\n- a';
   await box.fire(tick);
   const before = box.commits().length;
-  box.wakes[0]?.end({ kind: 'failed', error: refusals[0] ?? '' });
+  box.wakes[0]?.end({
+    kind: 'failed',
+    reason: 'budget',
+    error: 'over the daily cap',
+  });
   await box.settle();
-  await box.fire('standing', { wake: 'again' });
-  await box.settle();
-  box.wakes[1]?.end({ kind: 'failed', error: refusals[1] ?? '' });
-  await box.settle();
-  const told = box.sent.filter((line) => line.startsWith(`${owner}: `));
-  expect(told).toHaveLength(1);
-  expect(told[0]).toContain('daily cap');
+  expect(box.sent.filter((line) => line.startsWith(`${owner}: `))).toEqual([]);
   expect(box.commits()).toHaveLength(before);
   await box.stop();
 });
