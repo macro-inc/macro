@@ -62,6 +62,7 @@ export function createPptxFontSource(
   const { fonts } = options;
   const maxBytes = options.maxBytes ?? MAX_FONT_BYTES;
   let registeredBytes = 0;
+  const canDownload = Boolean(fonts && options.google);
   const google = createGoogleFonts({
     source: fonts ? options.google : undefined,
     register: async (bytes) => {
@@ -205,7 +206,9 @@ export function createPptxFontSource(
         results.push(entry(family));
       };
       for (const family of COMMON_FONTS) add(family);
-      for (const family of google.families()) add(family.family);
+      // Google's families only where they can be downloaded.
+      if (canDownload)
+        for (const family of google.families()) add(family.family);
       return results;
     },
     ensure: async (family) => {
