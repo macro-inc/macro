@@ -1,0 +1,91 @@
+rules/ast-grep/ts-feature-core-pure.yml
+  s_b00f9a45b1b057::t_f02c6dba092fd0 24
+apps/web/src/features/agent-permissions/components/what-will-run.tsx
+  s_b00f9a45b1b057::t_a772faef73a941 2,43-47
+  s_b00f9a45b1b057::t_e10863c0bd93f6 3,5,21
+  s_b00f9a45b1b057::t_53d1fa18dc8ea5 1,4,6-20,22-42,48-49
+apps/web/src/lib/i18n/locales/en.ts
+  s_b00f9a45b1b057::t_202c88775689e0 8,93
+apps/web/src/features/agent-permissions/views/open-agent-permissions.ts
+  s_b00f9a45b1b057::t_f93bbb0e524f80 1,6-20
+  s_b00f9a45b1b057::t_d0406a01a858ad 2-5
+rules/ast-grep/ts-feature-components-presentational.yml
+  s_b00f9a45b1b057::t_f02c6dba092fd0 22
+apps/web/src/features/agent-permissions/components/permission-proposal-card.tsx
+  s_b00f9a45b1b057::t_ce5b85f3a42c5e 1-5,7,9-82,87-301
+  s_b00f9a45b1b057::t_cc9d0e3904116a 83-86
+  s_b00f9a45b1b057::t_1a62943d2ce3c9 6
+  s_b00f9a45b1b057::t_53b2bf87bd5289 8
+apps/web/src/features/agent-permissions/components/method-list.tsx
+  s_b00f9a45b1b057::t_e10863c0bd93f6 1-27
+apps/web/src/lib/i18n/locales/en/agent-permissions-chat.ts
+  s_b00f9a45b1b057::t_f901a6d538e9bb 21-25
+  s_b00f9a45b1b057::t_b5d87ba883c642 1-20,26-88
+rules/ast-grep/tsx-feature-data-no-ui.yml
+  s_b00f9a45b1b057::t_f02c6dba092fd0 25
+apps/web/src/features/agent-permissions/components/show-permissions-card.tsx
+  s_b00f9a45b1b057::t_53b2bf87bd5289 6
+  s_b00f9a45b1b057::t_68dbe67fd36742 1-5,7-105
+apps/web/src/features/agent-permissions/index.ts
+  s_b00f9a45b1b057::t_12b4c0ab30e524 8,12
+  s_b00f9a45b1b057::t_158cb3d0c4303a 30
+  s_b00f9a45b1b057::t_53b2bf87bd5289 1-6,14,25
+  s_b00f9a45b1b057::t_bca1f3a48908bf 7,9-11,13,15-24,26-29,31-36
+apps/web/src/features/agent-permissions/components/rich-text.tsx
+  s_b00f9a45b1b057::t_53d1fa18dc8ea5 1-17
+rules/ast-grep/ts-feature-layers-use-context.yml
+  s_b00f9a45b1b057::t_f02c6dba092fd0 46-48
+apps/web/src/features/agent-permissions/views/permission-cards.tsx
+  s_b00f9a45b1b057::t_158cb3d0c4303a 29
+  s_b00f9a45b1b057::t_db57b73e751807 1-9,17-24,30-112,116-151
+  s_b00f9a45b1b057::t_dda488d918520f 28
+  s_b00f9a45b1b057::t_53b2bf87bd5289 10-16,25-27,113-115
+rules/ast-grep/tsx-feature-components-presentational.yml
+  s_b00f9a45b1b057::t_f02c6dba092fd0 22
+apps/web/src/lib/core/constant/SettingsState.tsx
+  s_b00f9a45b1b057::t_bb99231c4b6096 3-7,178-184,202
+apps/web/src/features/agent-permissions/components/wording.test.ts
+  s_b00f9a45b1b057::t_f4c480e6236377 1-33,37-88,101-103,105-107,109-127
+  s_b00f9a45b1b057::t_158cb3d0c4303a 89-100,104,108
+  s_b00f9a45b1b057::t_53b2bf87bd5289 34-36
+apps/web/src/features/agent-permissions/components/blocked-by-permissions-card.tsx
+  s_b00f9a45b1b057::t_e10863c0bd93f6 4,6,8,40-42
+  s_b00f9a45b1b057::t_f9b1a079f8f7fc 1-3,5,9-39,43-62
+  s_b00f9a45b1b057::t_53b2bf87bd5289 7
+apps/web/src/features/agent-permissions/components/permission-approval-card.tsx
+  s_b00f9a45b1b057::t_489aecaed99170 73,76
+  s_b00f9a45b1b057::t_53b2bf87bd5289 48
+  s_b00f9a45b1b057::t_fff9c9608157ce 1,3-47,49-71,77-161
+  s_b00f9a45b1b057::t_2a493ee0102017 2,72,74-75
+apps/web/src/features/agent-permissions/components/wording.ts
+  s_b00f9a45b1b057::t_90a5f517939e4b 10-18
+  s_b00f9a45b1b057::t_f901a6d538e9bb 32-33,320-324,326-331,333
+  s_b00f9a45b1b057::t_53b2bf87bd5289 78-80,144,184-187,234
+  s_b00f9a45b1b057::t_3a8f09d871d180 296-303,338
+  s_b00f9a45b1b057::t_05c244f862782b 254-263,295,305-319,325,332,334-337
+  s_b00f9a45b1b057::t_d02b7e75765367 1-9,19-31,34-77,81-143,145-183,188-233,235-253,264-294,304,339-367
+rules/ast-grep/tsx-feature-core-pure.yml
+  s_b00f9a45b1b057::t_f02c6dba092fd0 24
+rules/ast-grep/tsx-feature-layers-use-context.yml
+  s_b00f9a45b1b057::t_f02c6dba092fd0 46-48
+rules/ast-grep/ts-feature-data-no-ui.yml
+  s_b00f9a45b1b057::t_f02c6dba092fd0 25
+apps/web/src/features/agent-permissions/use-agent-permissions-flag.ts
+  s_b00f9a45b1b057::t_f879cbe40ac586 1-8
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "2525358b5eddd23f4fea46952ff31a0026ce3917",
+  "prompts": {},
+  "sessions": {
+    "s_b00f9a45b1b057": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "4c0d9937-5832-4fbe-940a-bb4ef36c37e2",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    }
+  }
+}
