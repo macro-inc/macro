@@ -19391,6 +19391,7 @@ dependencies = [
  "lazy-regex",
  "proptest",
  "regex",
+ "rootcause",
  "serde",
  "serde_json",
  "strum 0.27.2",

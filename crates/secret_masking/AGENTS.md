@@ -26,7 +26,9 @@ token may start, so masking is idempotent and costs one pass per kind.
 ## Boundaries
 
 - Depends on: `regex`, `serde_json`. No IO.
-- Used by: `packages/teammate` (copy of `shapes.json`, held equal by its tests).
+- Used by: `packages/teammate` (copy of `shapes.json`, held equal by its
+  tests); `crates/folds/agent_fold/scripts/sanitize_recording.py` through
+  `find_shapes` (the `secret_shapes` binary).
 
 ## Recipes
 
