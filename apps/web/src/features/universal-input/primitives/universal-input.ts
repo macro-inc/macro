@@ -167,7 +167,11 @@ export function createUniversalInput(source: InputCapabilities) {
         });
         observePrediction({ ...input, intent }, 'classify', 'applied');
         // A newly recognized type extracts the newest text on its own queue.
-        extractionQueue.enqueue(intent !== previousIntent);
+        if (
+          extracted()?.revision !== revision() ||
+          extracted()?.intent !== intent
+        )
+          extractionQueue.enqueue(intent !== previousIntent);
       } catch (failure) {
         if (!usable(input.decision) || revision() !== input.revision) {
           observePrediction(input, 'classify', 'discarded', failure);
@@ -290,7 +294,13 @@ export function createUniversalInput(source: InputCapabilities) {
           return;
         }
         observePrediction(input, 'extract', 'error', failure);
-        setDraft((current) => updateDraftText(current, current.text));
+        setDraft((current) => ({
+          ...updateDraftText(current, current.text),
+          inferred: current.inferred && {
+            ...current.inferred,
+            extracted: undefined,
+          },
+        }));
         seed();
         setExtractionError(
           failure instanceof Error

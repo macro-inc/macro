@@ -290,6 +290,32 @@ describe('universal draft lifecycle', () => {
     await tick();
     expect(again.classify).toHaveBeenCalledOnce();
     expect(again.extract).toHaveBeenCalledOnce();
+
+    const { scores: _, ...extractedOnly } = first.draft().inferred ?? {};
+    const unclassified = {
+      ...searchSource(),
+      initialDraft: { ...first.draft(), inferred: extractedOnly },
+    };
+    const classifiedLater = mount(unclassified);
+    await tick();
+    expect(unclassified.classify).toHaveBeenCalledOnce();
+    expect(unclassified.extract).not.toHaveBeenCalled();
+    expect(classifiedLater.fields().query).toBe('budget');
+    expect(classifiedLater.pending()).toBe(false);
+  });
+  it('extracts a draft brought back after its extraction failed', async () => {
+    const first = mount(
+      source({ extract: vi.fn().mockRejectedValue(new Error('timeout')) })
+    );
+    first.setText('Call John tomorrow at 3');
+    await tick();
+    expect(first.error()).toBe('timeout');
+    expect(first.draft().inferred?.extracted).toBeUndefined();
+    const again = source({ initialDraft: first.draft() });
+    mount(again);
+    await tick();
+    expect(again.classify).not.toHaveBeenCalled();
+    expect(again.extract).toHaveBeenCalledOnce();
   });
   it('infers a draft brought back before its inference finished', async () => {
     const first = mount();
