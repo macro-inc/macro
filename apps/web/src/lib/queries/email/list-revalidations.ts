@@ -13,7 +13,7 @@ import {
 /** Whether a mounted Soup list's filters rule email threads out, as lists of
  * other things do with a nil thread id (project recents, snippets). Such a
  * list never changes when a thread's folder or read state does. */
-export function soupFiltersExcludeEmailThreads(filters: unknown): boolean {
+function soupFiltersExcludeEmailThreads(filters: unknown): boolean {
   const emailFilter =
     filters && typeof filters === 'object' && 'emailFilter' in filters
       ? filters.emailFilter
