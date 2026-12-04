@@ -628,9 +628,14 @@ showing it; on touch it opens in place. Each task with a due date, completed one
 included and canceled ones not, also shows on its local due day as an all-day item
 with a flag (red once overdue): a chip in Day, 3-day and Week's all-day row (timed
 dues too), a bar in phone Month whose day sheet lists it with its checkbox, and a
-row in Agenda. Due days are read through `startDueOf`, as the task's pill reads
-them. Pages read fixed 91-day windows of due dates (`taskDueWindows`), so adjacent
-pages share a read; a page shows no flags until every window covering it answers.
+row in Agenda. Chips sort after a day's events, so they are the first to fold
+into the all-day row's `+N more`; while that link hides one it carries the flag
+(`Includes tasks due`, or a red `Includes overdue tasks` if a hidden task is
+overdue), and in a day too narrow for both (phone Week, a narrow Month) it reads
+`+N` beside the flag. Phone Month's own `+N` carries no flag. Due days are read
+through `startDueOf`, as the task's pill reads them. Pages read fixed 91-day
+windows of due dates (`taskDueWindows`), so adjacent pages share a read; a page
+shows no flags until every window covering it answers.
 With the flag off nothing mounts and no task query runs.
 
 With the same flag, the desktop slot popover for a new timed event offers a
@@ -707,7 +712,14 @@ choose an event on the profile landing page, then choose their timezone, date,
 and time before entering attendee details. Date & time and Your details steps
 show progress; the event summary and selected time stay visible. Choose another
 time preserves attendee input. Event booking pages do not show an All meetings
-link back to the profile chooser.
+link back to the profile chooser. The month is one Tab stop (`@corvu/calendar`,
+as the app's date pickers): arrows move a day or a week, Home and End to the
+week's ends, Page Up/Down a month (Shift for a year), never before today. The
+Tab stop is the last day clicked or moved to (today at first and after a time
+zone change, in that zone); a new month keeps its date, or its last day (Feb 28
+after Jan 31). Choosing a time
+moves the keyboard to the `Your details` heading, and Choose another time
+returns it to that time.
 A booking page whose profile read fails on the network or with a 5xx reads it
 again up to three times (after 1, 2 and 4 seconds) while showing `Loading booking
 page…`, then says `We could not load this booking page.` with **Try again**. A link
@@ -792,8 +804,12 @@ section. It starts collapsed, with member-calendar visibility controls nested
 beneath it. Its parent checkbox toggles the chosen overlays without resetting member
 choices. At most five chosen members appear inline, prioritizing the selected event's
 member. Configure reuses the assignee people picker, with full-width search,
-selected-first ordering when opened, stable row positions while toggling, and the
-same keyboard and phone-sheet behavior. Choices persist per viewer/team; a new
+selected-first ordering when opened, stable row positions while toggling, a
+checkbox drawn on every row, and the same keyboard and phone-sheet behavior.
+**Select all** and **Reset** sit above its search, which the desktop popover
+focuses on open; Reset forgets the saved choice, so the default follows the team. On desktop picks apply at once; the
+phone sheet keeps them as a draft until Done, and Cancel or Escape discards
+them. Choices persist per viewer/team; a new
 team defaults to five alphabetical teammates, or all for a smaller team. Folding
 does not change visibility. Account, Calendars, and team disclosures persist per
 user. With no chosen teammates, only the Team row and Configure remain; upcoming
@@ -1055,7 +1071,12 @@ It applies the grant even if the old inbox list is still loading.
 An AI event draft defaults to the primary inbox's primary calendar. If that calendar
 is disconnected or still syncing, the draft offers reconnection or an explicit
 calendar choice and disables submission until a usable calendar is selected. It
-does not silently send the invitation from another connected inbox.
+does not silently send the invitation from another connected inbox. While the
+viewer has no calendar to write to, the draft has no calendar row, its preview
+asks for none, and its notice drops `or choose another calendar` (`Reconnect
+it.`, `Wait for it to sync.`); the row comes back with the first writable
+calendar. The calendar suite's
+`draft.browser.e2e.ts` checks this on desktop and phone.
 Failed calendar or account queries show `Could not load your calendars.` with
 `Try again`, rather than offering consent or presenting the failure as backfill.
 

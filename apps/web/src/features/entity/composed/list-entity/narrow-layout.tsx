@@ -102,7 +102,13 @@ export function NarrowLayout(props: ParentProps<LayoutProps>) {
           when={isChannelMessageEntity(props.entity) && props.entity}
           fallback={<Entity.Title entity={props.entity} />}
         >
-          {(entity) => <ChannelMessageSingleLine entity={entity()} />}
+          {(entity) => (
+            <ChannelMessageSingleLine
+              entity={entity()}
+              setContainerRef={props.setSnippetContainerRef}
+              chars={props.chars}
+            />
+          )}
         </Show>
         {props.titleTrailing}
         <Show when={isTaskEntity(props.entity) ? props.entity : undefined}>

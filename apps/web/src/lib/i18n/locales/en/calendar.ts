@@ -292,4 +292,8 @@ export default {
   // Logs a missed block's planned length in one press, as `Log 1h`.
   logSession: 'Log {{length}}',
   sessionSaveFailed: 'Couldn’t change your planned time',
+  // The flag on a day's "+N more" link while it hides a task's due flag.
+  moreIncludesTasksDue: 'Includes tasks due',
+  // The same flag, red, while one of the hidden tasks is overdue.
+  moreIncludesOverdueTasks: 'Includes overdue tasks',
 };

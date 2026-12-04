@@ -1167,3 +1167,85 @@ html[data-touch-device="true"] .calendar-view-content {
 	min-width: 0;
 	color: var(--fc-event-text-color);
 }
+
+.calendar-view .fc .calendar-more-link-content {
+	display: inline-flex;
+	align-items: center;
+	gap: 0.25rem;
+}
+
+/* "+N more" carries the due flag while it folds a task's due flag away, the
+   overdue one when any of those tasks is overdue. FullCalendar keeps folded
+   items in their day cell, invisible, so the cell knows what its link hides. */
+.calendar-view .fc .calendar-more-due-flag,
+.calendar-view .fc .calendar-more-overdue-flag {
+	display: none;
+}
+
+.calendar-view
+	.fc
+	.fc-daygrid-day:has(
+		.fc-daygrid-event-harness[style*="visibility: hidden"]
+			[data-calendar-task-due]
+	)
+	.calendar-more-due-flag {
+	display: flex;
+}
+
+.calendar-view
+	.fc
+	.fc-daygrid-day:has(
+		.fc-daygrid-event-harness[style*="visibility: hidden"]
+			[data-calendar-task-due][data-overdue]
+	)
+	.calendar-more-due-flag {
+	display: none;
+}
+
+.calendar-view
+	.fc
+	.fc-daygrid-day:has(
+		.fc-daygrid-event-harness[style*="visibility: hidden"]
+			[data-calendar-task-due][data-overdue]
+	)
+	.calendar-more-overdue-flag {
+	display: flex;
+}
+
+/* A day too narrow for "+NN more" and the flag (a phone's week, a narrow
+   month) shows "+N" beside the flag; screen readers still read "+N more".
+   8em is Month's link, the widest, at two digits. */
+.calendar-view .fc .fc-daygrid-day-bottom {
+	container-type: inline-size;
+}
+
+.calendar-view .fc .calendar-more-short-text {
+	display: none;
+}
+
+@container (width < 8em) {
+	.calendar-view
+		.fc
+		.fc-daygrid-day:has(
+			.fc-daygrid-event-harness[style*="visibility: hidden"]
+				[data-calendar-task-due]
+		)
+		.calendar-more-text {
+		position: absolute;
+		width: 1px;
+		height: 1px;
+		overflow: hidden;
+		clip-path: inset(50%);
+		white-space: nowrap;
+	}
+
+	.calendar-view
+		.fc
+		.fc-daygrid-day:has(
+			.fc-daygrid-event-harness[style*="visibility: hidden"]
+				[data-calendar-task-due]
+		)
+		.calendar-more-short-text {
+		display: inline;
+	}
+}

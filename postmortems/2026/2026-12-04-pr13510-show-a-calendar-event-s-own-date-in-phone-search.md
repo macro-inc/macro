@@ -18,7 +18,7 @@ source: written
 
 # fix(search): show a calendar event's own date in phone search rows
 
-[#13510](https://github.com/macro-inc/macro/pull/13510), merged YYYY-MM-DD.
+[#13510](https://github.com/macro-inc/macro/pull/13510), merged 2026-12-04.
 
 ## Symptom
 

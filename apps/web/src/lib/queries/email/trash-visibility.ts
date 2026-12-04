@@ -2,6 +2,7 @@ import { onEmailTrashAcknowledged } from '@service-storage/email-mailbox-effects
 import { deferEmailThreadDeletions } from '@service-storage/email-restore-deletions';
 import { getGraphqlCacheHost } from '@service-storage/graphql-soup';
 import { ReactiveMap } from '@solid-primitives/map';
+import { createSignal } from 'solid-js';
 import { queryAccountSession } from '../auth/account-scope';
 
 /** How long a committed Trash keeps hiding its threads, as long as a feed
@@ -9,7 +10,58 @@ import { queryAccountSession } from '../auth/account-scope';
 export const EMAIL_TRASH_HOLD_MS = 30_000;
 
 type ThreadId = string | number;
-type Hold = { session: number; keys: readonly string[]; release: () => void };
+type Hold = {
+  session: number;
+  keys: readonly string[];
+  release: () => void;
+  write: EmailFolderWrite;
+};
+type QueueEvent = { mutationUuid?: string; transactionId?: string };
+
+/** One Trash or restore as the cache's queue names it. An Undo's restore
+ * takes the uuid of the Trash it undoes, so that the queue drops a Trash it
+ * has not sent yet, and one uuid then names both writes. An event is this
+ * write's own under its own transaction, which the queue gives it when it is
+ * queued; an event under another transaction that comes before then waits
+ * for it. An event without a transaction (an answer sent without the queue)
+ * is matched by uuid. */
+export type EmailFolderWrite = {
+  readonly uuid: string;
+  transactionId: () => string | undefined;
+  enqueued: (transactionId: string | undefined) => void;
+  own: <Event extends QueueEvent>(
+    event: Event,
+    handle: (event: Event) => void
+  ) => void;
+};
+
+export function emailFolderWrite(
+  uuid: string = crypto.randomUUID()
+): EmailFolderWrite {
+  const [transactionId, setTransactionId] = createSignal<string>();
+  const waiting: (() => void)[] = [];
+  return {
+    uuid,
+    transactionId,
+    enqueued: (queued) => {
+      if (transactionId() !== undefined || queued === undefined) return;
+      setTransactionId(queued);
+      for (const replay of waiting.splice(0)) replay();
+    },
+    own: (event, handle) => {
+      if (event.mutationUuid !== uuid) return;
+      if (
+        event.transactionId === undefined ||
+        event.transactionId === transactionId()
+      )
+        handle(event);
+      else if (transactionId() === undefined)
+        waiting.push(() => {
+          if (event.transactionId === transactionId()) handle(event);
+        });
+    },
+  };
+}
 
 export type EmailTrashHold = {
   /** The Trash committed for these threads; the others show again. A later
@@ -41,21 +93,37 @@ export function restoredEmailKeys(): ReadonlySet<string> {
   return heldKeys(restoreHolds);
 }
 
+/** Threads an Undo is bringing back whose restore is not in the cache's
+ * queue yet: the cache's lists can still leave them out. */
+export function unqueuedRestoreKeys(): ReadonlySet<string> {
+  const session = queryAccountSession();
+  return new Set(
+    [...restoreHolds.values()]
+      .filter(
+        (hold) =>
+          hold.session === session && hold.write.transactionId() === undefined
+      )
+      .flatMap((hold) => hold.keys)
+  );
+}
+
 /** For a later release of threads from the holds hiding them now: a Trash
  * of them made in between keeps hiding them. */
 export function emailTrashHoldsOf(
   threadIds: readonly ThreadId[]
 ): (released: readonly ThreadId[]) => void {
-  const uuids = emailTrashUuidsOf(threadIds);
+  const uuids = emailTrashesOf(threadIds).map((write) => write.uuid);
   return (released) => releaseFrom(uuids, released);
 }
 
-/** The Trashes hiding any of these threads now, by mutation uuid. */
-export function emailTrashUuidsOf(threadIds: readonly ThreadId[]): string[] {
+/** The Trashes hiding any of these threads now. */
+export function emailTrashesOf(
+  threadIds: readonly ThreadId[]
+): EmailFolderWrite[] {
   const keys = new Set(threadIds.map(threadKey));
-  return [...holds]
-    .filter(([, hold]) => hold.keys.some((key) => keys.has(key)))
-    .map(([uuid]) => uuid);
+  return [...holds.values()]
+    .filter((hold) => hold.keys.some((key) => keys.has(key)))
+    .map((hold) => hold.write);
 }
 
 function releaseFrom(
@@ -79,13 +147,15 @@ function releaseFrom(
  * answered by a replica behind it, lands after the settlement and would put
  * the rows back until the next read. */
 export function holdEmailTrash(
-  uuid: string,
+  write: EmailFolderWrite,
   threadIds: readonly ThreadId[]
 ): EmailTrashHold {
+  const { uuid } = write;
   // A newer Trash takes the threads out of Mail again.
   releaseFrom([...restoreHolds.keys()], threadIds, restoreHolds);
   const host = getGraphqlCacheHost();
   let released = false;
+  let answered = false;
   let expiry: ReturnType<typeof setTimeout> | undefined;
   const release = () => {
     if (released) return;
@@ -100,6 +170,7 @@ export function holdEmailTrash(
     session: queryAccountSession(),
     keys: threadIds.map(threadKey),
     release,
+    write,
   });
 
   const settle = (committed: readonly ThreadId[]) => {
@@ -115,18 +186,24 @@ export function holdEmailTrash(
     expiry ??= setTimeout(release, EMAIL_TRASH_HOLD_MS);
   };
 
-  const unsubscribeSettlement = host?.onMutationSettled((settlement) => {
-    if (settlement.mutationUuid !== uuid) return;
-    if (settlement.status === 'committed') settle(threadIds);
-    else release();
-  });
+  // A Trash its Undo replaced settles as superseded: one never sent shows
+  // its threads again, and one the server answered keeps them as committed.
+  const unsubscribeSettlement = host?.onMutationSettled((settlement) =>
+    write.own(settlement, ({ status }) => {
+      if (status === 'committed') settle(threadIds);
+      else if (status !== 'superseded' || !answered) release();
+    })
+  );
   const unsubscribeGeneration = host?.onCacheGenerationChanged((change) => {
     if (change.queue === 'reset') release();
   });
   // A replayed Trash learns its per-thread answer here, not from settlement.
-  const unsubscribeAcknowledged = onEmailTrashAcknowledged((answer) => {
-    if (answer.mutationUuid === uuid) settle(answer.threadIds);
-  });
+  const unsubscribeAcknowledged = onEmailTrashAcknowledged((acknowledgement) =>
+    write.own(acknowledgement, (answer) => {
+      answered = true;
+      settle(answer.threadIds);
+    })
+  );
   return { settle, release };
 }
 
@@ -139,9 +216,10 @@ export function holdEmailTrash(
  * and a newer Trash end it at once, and a restore not answered within a
  * Trash hold's time ends it then. */
 export function holdEmailRestore(
-  uuid: string,
+  write: EmailFolderWrite,
   threadIds: readonly ThreadId[]
 ): EmailTrashHold {
+  const { uuid } = write;
   const host = getGraphqlCacheHost();
   const session = queryAccountSession();
   let released = false;
@@ -169,6 +247,7 @@ export function holdEmailRestore(
     session,
     keys: threadIds.map(threadKey),
     release,
+    write,
   });
 
   // A restore whose answer never reaches this tab (its cache host retired
@@ -208,20 +287,18 @@ export function holdEmailRestore(
     else rechecks.push(recheck);
     return true;
   });
-  const unsubscribeSettlement = host?.onMutationSettled((settlement) => {
-    if (settlement.mutationUuid !== uuid) return;
-    if (settlement.status === 'committed') answer(threadIds);
-    else release();
-  });
+  const unsubscribeSettlement = host?.onMutationSettled((settlement) =>
+    write.own(settlement, ({ status }) => {
+      if (status === 'committed') answer(threadIds);
+      else release();
+    })
+  );
   const unsubscribeGeneration = host?.onCacheGenerationChanged((change) => {
     if (change.queue === 'reset') release();
   });
   // A replayed restore learns its per-thread answer here; its settlement follows.
-  const unsubscribeAcknowledged = onEmailTrashAcknowledged(
-    (acknowledgement) => {
-      if (acknowledgement.mutationUuid === uuid)
-        settle(acknowledgement.threadIds);
-    }
+  const unsubscribeAcknowledged = onEmailTrashAcknowledged((acknowledgement) =>
+    write.own(acknowledgement, (answer) => settle(answer.threadIds))
   );
   return { settle: answer, release };
 }

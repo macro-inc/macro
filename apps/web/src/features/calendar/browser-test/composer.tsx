@@ -5,6 +5,7 @@ import {
   SplitPanelContext,
   type SplitPanelContextType,
 } from '@components/app/split-layout/context';
+import { ChannelDirectoryProvider } from '@core/context/channels';
 import { useUserId } from '@core/context/user';
 import { isTouchDevice } from '@core/mobile/isTouchDevice';
 import { authKeys } from '@queries/auth/keys';
@@ -13,6 +14,7 @@ import {
   useCalendarOccurrencesQuery,
 } from '@queries/calendar/occurrences';
 import { handleRefreshCalendar } from '@queries/calendar/sync';
+import { staticChannelDirectory } from '@queries/channel/directory';
 import { queryClient } from '@queries/client';
 import { queryReadyGate } from '@queries/gate';
 import { QueryClientProvider } from '@tanstack/solid-query';
@@ -215,7 +217,10 @@ if (root)
   render(
     () => (
       <QueryClientProvider client={queryClient}>
-        <Fixture />
+        {/* The guest picker reads the app's channel directory. */}
+        <ChannelDirectoryProvider directory={staticChannelDirectory(() => [])}>
+          <Fixture />
+        </ChannelDirectoryProvider>
       </QueryClientProvider>
     ),
     root
