@@ -6,14 +6,14 @@ area: "scheduling"
 crates:
   - "web"
 paths:
-  - "apps/web/AGENTS.md
-apps/web/src/features/block-form/browser-test/fixture.tsx
-apps/web/src/features/block-form/browser-test/preview.browser.e2e.ts
-apps/web/src/features/scheduling/browser-test/booking.browser.e2e.ts
-apps/web/src/features/scheduling/browser-test/fixture.tsx
-apps/web/src/features/scheduling/components/booking-picker.tsx
-apps/web/src/features/scheduling/components/fields.tsx
-postmortems/2026/2026-12-04-pr13583-make-a-booking-page-s-controls-44-px-tall-on-a-phone.md"
+  - "apps/web/AGENTS.md"
+  - "apps/web/src/features/block-form/browser-test/fixture.tsx"
+  - "apps/web/src/features/block-form/browser-test/preview.browser.e2e.ts"
+  - "apps/web/src/features/scheduling/browser-test/booking.browser.e2e.ts"
+  - "apps/web/src/features/scheduling/browser-test/fixture.tsx"
+  - "apps/web/src/features/scheduling/components/booking-picker.tsx"
+  - "apps/web/src/features/scheduling/components/fields.tsx"
+  - "postmortems/2026/2026-12-04-pr13583-make-a-booking-page-s-controls-44-px-tall-on-a-phone.md"
 severity: user-facing
 source: written
 ---
