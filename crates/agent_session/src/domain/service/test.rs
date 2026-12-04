@@ -380,6 +380,16 @@ impl AgentSessionLogWriter for BlockingPromptLogs {
             self.entered.notify_one();
             self.release.notified().await;
         }
+        if self.hang_disconnect
+            && matches!(
+                &log.content,
+                Message::ToServer(ToServerMessage::Event {
+                    event: SystemEvent::Disconnected
+                })
+            )
+        {
+            return std::future::pending().await;
+        }
         Ok(Appended {
             log_id: AgentSessionLogRepo::create(&self.repo, log).await?.id,
             signals: Vec::new(),
@@ -1787,6 +1797,101 @@ async fn a_command_waits_for_the_batch_that_ends_its_handshake() {
     );
     cancellation.cancel();
     task.await.unwrap();
+}
+
+/// An actor that stops mid-handshake no longer offers its deadline while it
+/// persists the disconnect: a command still waiting on it gives up rather
+/// than wait out a handshake that ended.
+#[tokio::test(start_paused = true)]
+async fn a_stopping_actor_withdraws_its_handshake_deadline_before_persisting() {
+    use agent_client_protocol::RawJsonRpcMessage;
+    use agent_client_protocol::schema::v1::InitializeResponse;
+
+    let repo = InMemoryAgentSessionRepo::new();
+    let session = test_session();
+    repo.insert_session(test_agent_session(session));
+    let logs = BlockingPromptLogs {
+        repo: repo.clone(),
+        entered: Arc::new(Notify::new()),
+        release: Arc::new(Notify::new()),
+        hang_disconnect: true,
+        fail_restore_log: None,
+    };
+    let (outbound_tx, mut outbound) = mpsc::channel(8);
+    let (inbound, inbound_rx) = mpsc::channel(8);
+    let (_commands, command_rx) = mpsc::channel(8);
+    let (handshake, _) = watch::channel(HandshakeStatus::Pending);
+    let (handshaking_until, mut until) = watch::channel(None);
+    let actor = SessionActor::new(
+        session,
+        None,
+        "/workspace".to_owned(),
+        Vec::new(),
+        PermissionPolicy::AutoAccept,
+        RecordingTransport {
+            outbound: outbound_tx,
+            inbound: inbound_rx,
+        },
+        logs,
+        command_rx,
+        handshake,
+        Arc::new(crate::domain::ports::NoOpTurnObserver),
+        Arc::new(crate::domain::ports::NoOpToolCatalog),
+    )
+    .with_handshaking_until(handshaking_until);
+    let active = Arc::new(ActiveSessions::new());
+    let cancellation = CancellationToken::new();
+    let (stopped, _) = watch::channel(false);
+    let claim = claim_for_test(&repo, session).await;
+    let task = tokio::spawn(run_session(
+        actor,
+        Arc::downgrade(&active),
+        Arc::new(()),
+        stopped,
+        cancellation.clone(),
+        repo.clone(),
+        claim,
+        Arc::new(crate::domain::ports::NoOpTurnObserver),
+    ));
+
+    inbound
+        .send(ToServerMessage::Event {
+            event: SystemEvent::AcpReady,
+        })
+        .await
+        .unwrap();
+    let Some(ToRuntimeMessage::Acp(AcpMessage(RawJsonRpcMessage::Request(initialize)))) =
+        outbound.recv().await
+    else {
+        panic!("expected initialize")
+    };
+    until
+        .wait_for(Option::is_some)
+        .await
+        .expect("the actor publishes its handshake");
+
+    // The runtime goes away, so sending `session/new` fails and the actor
+    // stops; persisting its disconnect then never finishes.
+    drop(outbound);
+    inbound
+        .send(ToServerMessage::Acp(AcpMessage(
+            RawJsonRpcMessage::response(
+                initialize.id,
+                Ok(serde_json::to_value(InitializeResponse::new(PROTOCOL_VERSION)).unwrap()),
+            ),
+        )))
+        .await
+        .unwrap();
+
+    tokio::time::timeout(
+        std::time::Duration::from_secs(1),
+        until.wait_for(Option::is_none),
+    )
+    .await
+    .expect("a stopping actor withdraws its handshake deadline")
+    .expect("the actor still holds the deadline's sender");
+    cancellation.cancel();
+    task.abort();
 }
 
 #[tokio::test]
