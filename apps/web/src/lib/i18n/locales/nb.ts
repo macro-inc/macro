@@ -1453,6 +1453,15 @@ export default {
     wheelYear: 'År',
     startTime: 'hendelsens starttidspunkt',
     endTime: 'hendelsens sluttidspunkt',
+    durationMinutes: {
+      one: '{{count}} min',
+      other: '{{count}} min',
+    },
+    durationHours: {
+      one: '{{count}} t',
+      other: '{{count}} t',
+    },
+    durationHoursMinutes: '{{hours}} {{minutes}}',
     timeRangeTo: 'til',
     wheelHour: 'Time',
     wheelMinute: 'Minutt',
