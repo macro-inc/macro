@@ -1,0 +1,24 @@
+crates/agent_language/tests/productions/expressions.rs
+  s_63213cb608e169::t_75f52b2a3f38d8 141-143,155-158
+crates/agent_language/src/parser/expressions.rs
+  s_63213cb608e169::t_75f52b2a3f38d8 100-121,636-643
+  s_63213cb608e169::t_998f45cc735e8d 644-645
+crates/agent_language/tests/productions/snapshots/productions__expressions__binary_levels_follow_the_table.snap
+  s_63213cb608e169::t_38d20f6eab1121 3,45-76
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "1bbf1a80fde062973fb4f04613ebe90635b650fd",
+  "prompts": {},
+  "sessions": {
+    "s_63213cb608e169": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "7f64d62d-a443-47dc-b3fc-80782a3cba4f",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    }
+  }
+}
