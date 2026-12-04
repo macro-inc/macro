@@ -920,6 +920,7 @@ export function EmailList(props: EmailListProps) {
                       ref={registerVirtualizer}
                       cache={initialCache}
                       data={rows()}
+                      findKey={emailRowFindKey}
                       scrollRef={viewport()}
                       startMargin={listStartMargin()}
                       isSticky={
@@ -970,7 +971,6 @@ export function EmailList(props: EmailListProps) {
                                   id={entityRow().id}
                                   role="row"
                                   data-soup-entity
-                                  data-list-find-key={entityRow().id}
                                 >
                                   <div role="gridcell">
                                     <ListEntity
