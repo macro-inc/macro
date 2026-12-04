@@ -206,6 +206,7 @@ pub fn fonts() -> &'static crate::font::FontDb {
         {
             db.register(std::fs::read(f).unwrap());
         }
+        db.register_synthetic();
         db
     })
 }
