@@ -95,7 +95,9 @@ as does pressing the bell on the app rail again; a calendar event shows Back in
 the Calendar's header. Wide, with the list hidden, the preview's top bar offers
 **Show navigation**.
 Previewing marks the row seen, including
-notifications the row hides, and drops its unread dot. With a preview open, `j`/`k` move it along the
+notifications the row hides, and drops its unread dot. A row with no preview of
+its own (a CRM email sharing notice, a vault request, a runtime's access
+notice) opens in place instead, and is marked seen as it opens. With a preview open, `j`/`k` move it along the
 list and through unfolded notifications; `l` or the right arrow unfolds the focused
 stack and the left arrow folds it from anywhere inside it. Opening a notification
 marks its whole row seen. Each unfolded notification has its own **Mark done** on hover, or `e` while it is focused, or a left swipe on touch: it completes that notification and the ones about the same message, the stack counts one less, and the stack's last one completes the row; a preview of it, and the list's focus, move to the stack's next notification (to the row when one is left). Undo works as for a row. Choosing what's
@@ -107,10 +109,13 @@ event in `sN.calendar.*`, with the row in the same entry; the list keeps its pla
 A project shows beside the list as well, at the discussion message its
 notification names, as Home previews one; when another split already shows the
 project, a click or Enter brings that split forward and focuses it instead, as for
-any open item. A preview that reaches an item open in another split by `j`/`k`
-or the arrows, by moving on from a done, or by Back and Forward leaves the list
-active, so `e` and the arrows keep working there; it says **Content already
-open**, or for a channel message moves that split's channel to the message.
+any open item, and a project open in Tasks lands on the message. A preview that
+reaches an item open in another split by `j`/`k` or the arrows, by moving on from
+a done, or by Back and Forward leaves the list active, so `e` and the arrows keep
+working there. A click, Enter or keyboard move (not Back and Forward, for a
+project) moves that split to the comment or channel message the notification
+names, on a task, document, project in Tasks or customer record; otherwise the
+preview says **Content already open**.
 Shift-click or the
 alternate key opens a new split, a project's at that message, or moves a split
 already showing the project there. Hover a row and choose **Mark done**, or press `e`, to complete that row
@@ -120,6 +125,18 @@ that one and the arrows go on from it. A toast offers **Undo**, as does
 `⌘Z`/`Ctrl+Z`. A new notification in a done row brings it back. An empty inbox
 reads **You’re all caught up**; with nothing chosen the pane reads **No
 notification selected**.
+
+Right-click a row, a stack, an unfolded notification or a condensed row for
+Home's row choices, with the same labels, icons and shortcuts: **Mark Done**,
+**Mark Read** while the row is unread, **Open in new split** (Shift+Enter;
+left out when a split already shows the item, disabled with no room for
+another) and **Open in new tab** where the app has tabs, **Copy Link**, then
+**Mute** and **Notification settings** for the item where Home offers them.
+On an unfolded notification, Mark Done completes only that notification, as
+its own Mark done does, and Copy Link copies its own link; a row's copies its
+newest notification's. Mark Read clears the row's unread dot as opening it
+does, and on an email row also marks the mail read. Escape gives the list the
+keyboard back on that row, so `e` or the arrows go on from it.
 
 Rows carry the buttons the server lists for them under their text. An access request offers **Approve** (grants the level asked
 for) and **Deny**; a request to join an event you shared offers **Accept** and
@@ -167,23 +184,23 @@ as it was: unread ones stay unread, and anything the reader changed since the
 clear is left alone.
 
 **Filter notifications** (funnel, or `f`) offers **Type** checkboxes that start
-unchecked: Mentions, Replies, Messages, Comments, Email, Tasks, Pull requests,
-Calendar, Access requests, and Agents. Nothing selected shows every kind;
-selecting kinds narrows the feed to those kinds, and unchecking the last one
-restores everything. Selecting every current kind still excludes kinds added by
-a newer server; only no selection automatically includes those new kinds.
-Mentions covers both channel and comment mentions, Replies both channel and
-comment threads. A row that is two kinds shows when either is
-selected, once: a thread whose reply mentions you is under Mentions and Replies,
-a top-level message that mentions you and has replies likewise, an entity's
-comments that mention you under Mentions and Comments, and a pull request or
-agent session that mentions you under Mentions and Pull requests or Agents.
-Clearing either kind takes such a row whole. The trigger counts selected kinds;
-**Reset filters** (or **Clear** in the touch drawer) empties the selection without
-changing All or Unread. Choices persist per user across reloads. Old saved hidden
-kinds convert to the kinds that remained visible; an old empty hidden list becomes
-no selection. Selections without matching rows show **No notifications match
-these filters**.
+checked: Mentions, Replies, Messages, Comments, Email, Tasks, Pull requests,
+Calendar, Access requests, and Agents. Uncheck a kind to exclude it. **Only**
+isolates a kind; the isolated kind offers **All** to restore everything. These
+shortcuts appear on row hover or keyboard focus on desktop and stay visible
+on touch. Space toggles a desktop row, Shift+Enter activates its Only/All
+shortcut, and Enter selects it and closes the menu. **Select all** and **None**
+sit above the choices. None shows no results, disables Clear notifications,
+and stays empty after reload. Select all includes future server kinds too.
+
+Mentions covers channel and comment mentions; Replies covers channel and comment
+threads. A row listed under multiple kinds appears once if any selected kind
+matches. Clearing any matching kind takes that row whole. The trigger counts
+excluded kinds. **Reset filters** restores all kinds without changing All/Unread.
+Choices persist per user; legacy empty selections migrate to all, preserving
+what was visible. The touch sheet keeps Reset and **Show notifications** in its
+footer; Show notifications dismisses the sheet, since changes apply immediately.
+Selections without matching rows show **No notifications match these filters**.
 
 **Display options** (sliders, beside the filter and Clear, desktop only) offers
 **Condensed** and **Notification settings…**. Condensed (kept per user) shows
@@ -201,9 +218,10 @@ use: the filter drawer (Type), then All and Unread pills. Rows keep the same ana
 and inline row buttons; at phone width they have a larger avatar and slightly larger
 text; a read row there fades its avatar and mutes its text, so unread rows stand
 out. A tablet keeps the desktop's sizes. Tapping a row or an unfolded notification opens it
-full-screen in place (a company's or contact's Discussion row at its message, as the
-desktop preview does), tapping a stack's caret unfolds it, a left swipe marks it
-done (with the same Undo), and pulling down refreshes. A done on touch (a swipe, or a
+full-screen in place, at its comment or message as the desktop preview does (a
+task's Discussion sheet, a document's Discussion or anchored thread, a project's,
+company's or contact's Discussion), tapping a stack's caret unfolds it, a left swipe marks it
+done (with the same Undo), a long press opens the row's choices, in the action drawer on a phone, without the split and tab ones, and pulling down refreshes. A done on touch (a swipe, or a
 row button that completes the row) folds the row's height away before the row leaves,
 so the rows below slide up; with reduced motion it leaves at once. Hover controls and the preview pane are desktop-only. The
 dock keeps the bell active while the view shows.
@@ -221,6 +239,14 @@ with its caret and choose each notification: the preview moves to that message o
 comment, and stays there as new ones land. Marking one
 done leaves the others, Undo restores it in place, and a new notification in a done
 row brings it back with only what's new.
+
+Verify the row menu as one account with a stack and a single row: right-click
+each (and, unfolded, a stack's second notification) and press every choice.
+Copy Link from the second notification and paste it into the address bar: it
+opens at that notification's comment or message. With the item already open in
+another split, the menu leaves out Open in new split. Escape returns `e` to the
+row. At 390px with touch emulation, a long press opens the drawer and a tap
+still opens the row.
 
 ## Reading items
 
@@ -381,6 +407,12 @@ so the same WebSocket event should not create a second local notification. Tappi
 a notification opens its target; simply receiving one does not navigate. Check
 this with the app foregrounded, backgrounded, and after ordinary process death.
 Logout clears delivered notifications and disables receipt for the old account.
+In the desktop app, which shows notifications from the Soup websocket rather
+than push, sign out and sign in as another account (also without signing out
+first): no notification for the first account may appear. The second
+account's socket has a `graphql.websocket.identity_check` span recording
+`websocket.identity.outcome: verified`; a check for the first account's socket
+can end otherwise (`mismatch`, `superseded`, `closed`).
 After a transient native listener failure, verify that notification taps recover
 without restarting the app. Android alerts without display text show
 `New notification`; silent read/done clears must remain silent.

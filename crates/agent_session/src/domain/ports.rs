@@ -510,7 +510,8 @@ pub trait AgentSessionRepo: Send + Sync + 'static {
     ) -> impl Future<Output = Result<Option<String>>> + Send;
 
     /// Record whether the agent the session's runtime runs holds a replaced
-    /// credential. Answers whether the stored value changed.
+    /// credential. Answers whether the stored value changed (`false` if the
+    /// session does not exist or already holds `stale`).
     fn set_runtime_credential_stale(
         &self,
         id: AgentSessionId,

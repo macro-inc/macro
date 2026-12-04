@@ -1,5 +1,5 @@
 ---
-description: "Use the web app's standard libraries and house helpers: ts-pattern, neverthrow, TanStack Query, solid-primitives, Kobalte wrappers, and friends."
+description: "Use the web app's standard libraries and house helpers: ts-pattern, neverthrow, TanStack Query, solid-primitives, @macro-inc/machine, Kobalte wrappers, and friends."
 paths:
   - "apps/web/**"
   - "packages/**"
@@ -50,7 +50,22 @@ under `services/` throw and validate with zod; elsewhere in `apps/web` and
 - **FE-39** Check `@solid-primitives/*` before writing a reactive utility, and
   declare the package you import in `package.json`. Debounce and throttle
   through `@core/util/debounce` (`debouncedDependent` for a debounced signal);
-  no hand-rolled `clearTimeout`/`setTimeout` pairs, no lodash.
+  no hand-rolled debounce `clearTimeout`/`setTimeout` pairs, no lodash. A
+  phase's one-shot timer lives in a state machine scope instead (FE-79).
+- **FE-79** Build state machines with `@macro-inc/machine`; FE-80 says when.
+  Write the transition table as a pure `MachineDef`, with no Solid, timers or
+  queries in its handlers (in its own module once it grows), and test it as
+  values with `step` and `simulate`. Run it with `createSolidMachine` from
+  `@macro-inc/machine/solid`, which its Solid owner disposes (outside an owner,
+  call `dispose()`): read `state()` or `matches(tag)`, send events with
+  `dispatch`. A state's timers, listeners and async work go in its `scopes`
+  entry, which returns its cleanup if it has one; a transition's one-shot side
+  effects go in commands run by `execute`. Wrap a scope in `solidScope` only
+  when it needs Solid computations or context: configure it under the owner
+  whose context it needs, and register its cleanup with `onCleanup`. The core
+  `createMachine` from `@macro-inc/machine` runs the same options without
+  Solid. Model on `apps/web/src/features/channel/Channel/target-message.ts`
+  and `create-target-message-controller.ts`; see `packages/machine/README.md`.
 - **FE-40** Use the `@ui/components/*` wrapper when one exists (Dialog, Tooltip,
   Select, Tabs, HoverCard,...) instead of importing `@kobalte/core` directly.
   Merge classes with `cn` (`@ui/utils/classname`), never `twMerge` or `clsx`.

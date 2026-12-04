@@ -53,7 +53,9 @@ before changing ingestion or delivery behavior.
   `src/inbound/kafka_consumer.rs` and `kafka_stream_consumer.rs`
   (subscribe/decode) → README's event table. Private call notifications,
   password and agent mail events match only the addressed user's personal
-  workspace and stream.
+  workspace and stream. `mail.changed` is for the web app (DSS's
+  `agent_mail_realtime`) and is skipped here; the published schema is
+  `AgentMailWebhookEvent`, which leaves it out.
 - Stream audiences: `StreamAudience` in `src/domain/stream.rs`. `ContactsOf`
   (the user plus everyone who has the user in their directory) is decided per
   subscriber by one exact `WebhookContactChecker::is_contact(subscriber, user)`

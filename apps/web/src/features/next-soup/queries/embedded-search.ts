@@ -20,7 +20,7 @@ import {
   withSearchOperatorQuery,
 } from '../core/search-operator-filters';
 import {
-  leavesOutName,
+  leavesOutRow,
   type SearchOperatorBinding,
   searchQueryParts,
 } from '../core/search-operators';
@@ -77,6 +77,9 @@ export function createEmbeddedSearchSource(options: {
   enabled: Accessor<boolean>;
   /** What typed operator names reach; operators alone list with it. */
   operatorLookup: Accessor<SearchOperatorLookup>;
+  /** The viewer, whose channels a minus word holding `@` leaves out by
+   * another member's address, as the service does. */
+  viewerId?: Accessor<string | undefined>;
 }) {
   // Typed operators beside a word go to the search service, which reads
   // them; operators alone, which it refuses, browse with the filters they set.
@@ -131,9 +134,10 @@ export function createEmbeddedSearchSource(options: {
       createSearchResultFilter(kind, base)
     );
     const leftOut = parts().leftOutWords;
+    const viewerId = options.viewerId?.();
     return (entity: EntityData) =>
       searchable(entity) &&
-      !leavesOutName(entity.name, leftOut) &&
+      !leavesOutRow(entity, leftOut, viewerId) &&
       (inOperatorTypes.length === 0 ||
         inOperatorTypes.some((matchesType) => matchesType(entity)));
   };

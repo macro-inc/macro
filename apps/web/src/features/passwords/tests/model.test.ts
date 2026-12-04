@@ -61,6 +61,14 @@ describe('metadata filters', () => {
       'one',
     ]);
   });
+  it('finds a name a search misspells, after those that contain it', () => {
+    expect(filterItems(ITEMS, 'all', 'cloudy').map((item) => item.id)).toEqual([
+      'two',
+    ]);
+    expect(
+      filterItems(ITEMS, 'all', 'docs acct').map((item) => item.id)
+    ).toEqual(['one']);
+  });
   it('sorts recent use without mutating the source', () => {
     expect(filterItems(ITEMS, 'recent', '').map((item) => item.id)).toEqual([
       'two',

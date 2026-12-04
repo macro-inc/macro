@@ -375,6 +375,7 @@ fn calls_show_who_joined_and_what_they_said() {
         viewer_has_declined: false,
         recording_enabled: true,
         recording_stopped_at: None,
+        recording_parts: Vec::new(),
         participants: vec![CallRecordParticipant {
             user_id: "macro|owner@example.com".into(),
             joined_at: at,

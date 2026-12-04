@@ -112,7 +112,7 @@ async fn channel_token_does_not_wait_for_media_or_recipient_notifications() {
     background_repo
         .expect_attach_meeting_recording()
         .times(1)
-        .return_once(move |id, egress| {
+        .return_once(move |id, _, egress| {
             assert_eq!(*id, STARTED_EVENT_CALL_ID);
             assert_eq!(egress, "egress");
             Box::pin(async move {
@@ -246,16 +246,13 @@ async fn ended_call_does_not_ring_recipients() {
     repo.expect_get_call_by_id()
         .times(1)
         .returning(|_| Box::pin(async { Ok(None) }));
-    repo.expect_get_call_recording()
+    // The call ended before its first agent was dispatched: there is no
+    // live call to hold, so none is.
+    repo.expect_claim_recording_change()
+        .times(1)
         .returning(|_| Box::pin(async { Ok(None) }));
     let mut rtc = MockCallRtcClient::new();
-    rtc.expect_dispatch_transcription_agent()
-        .times(1)
-        .returning(|_| Box::pin(async { Ok(()) }));
-    // The call ended while the agent was dispatched, so it is taken out again.
-    rtc.expect_stop_transcription()
-        .times(1)
-        .returning(|_| Box::pin(async { Ok(()) }));
+    rtc.expect_dispatch_transcription_agent().never();
     rtc.expect_start_room_composite_egress().never();
     let connection = RecordingConnectionService::default();
     let startup = super::super::channel_startup::ChannelCallStartup {

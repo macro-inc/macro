@@ -56,6 +56,20 @@ export async function stopCallRecording(callId: string) {
 }
 
 /**
+ * The call's owner resumes a live call's stopped recording; its record then
+ * lists the recorded parts.
+ */
+export async function resumeCallRecording(callId: string) {
+  const result = await callServiceClient.resumeCallRecording(callId);
+  if (result.isOk()) {
+    queryClient.invalidateQueries({
+      queryKey: callKeys.record(callId).queryKey,
+    });
+  }
+  return result;
+}
+
+/**
  * Declines this ringing call for the user so their other devices stop ringing.
  * Bound to `callId` so a stale incoming-call UI cannot decline a replacement
  * call. Nothing to cache: the call stays active for other members, and the
@@ -250,11 +264,20 @@ export function fetchCallRecord(
 }
 
 /**
+ * Whether a call can be shared with its creator's team: channel calls and
+ * calls imported from another provider (Granola and others) can; standalone
+ * Macro calls never enter team memory.
+ */
+export function isCallTeamShareable(record: CallRecord): boolean {
+  return record.channelId != null || record.source != null;
+}
+
+/**
  * Whether a call is shared with its creator's team: the pending toggle while
  * the call is live, the canonical `view` grant once it is archived.
  */
 export function isCallSharedWithTeam(record: CallRecord): boolean {
-  return record.channelId != null && record.shareWithTeam;
+  return isCallTeamShareable(record) && record.shareWithTeam;
 }
 
 export function sharePermissionFromCallRecord(
@@ -292,15 +315,15 @@ function patchCachedCallTeamShare(
   record: CallRecord,
   shared: boolean
 ): CallRecord {
+  if (!isCallTeamShareable(record)) {
+    return { ...record, shareWithTeam: false, teamShareAccessLevel: null };
+  }
   return {
     ...record,
-    shareWithTeam: record.channelId != null && shared,
-    teamShareAccessLevel:
-      record.channelId == null
-        ? null
-        : record.isActive
-          ? record.teamShareAccessLevel
-          : buildCallTeamSharePayload(shared).teamShareAccessLevel,
+    shareWithTeam: shared,
+    teamShareAccessLevel: record.isActive
+      ? record.teamShareAccessLevel
+      : buildCallTeamSharePayload(shared).teamShareAccessLevel,
   };
 }
 

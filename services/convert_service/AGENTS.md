@@ -9,7 +9,14 @@ synchronously via HTTP or asynchronously via SQS.
 ## Start here
 
 - `src/process/convert.rs` + `src/process/runner.rs`: the LibreOfficeKit
-  conversion pipeline and the SQS-driven worker loop.
+  conversion pipeline and the SQS-driven worker loop. The loop runs
+  `QUEUE_MAX_MESSAGES` conversions at once and receives only for its free
+  slots, so a slow conversion holds one slot, not the next receive. On
+  SIGTERM it stops receiving, returns the messages of a receive still in
+  flight to the queue, and `main` waits for the running conversions, up to
+  the container's `stopTimeout` (120 s, Fargate's ceiling). A legacy upgrade
+  started just before the stop can run past it (its own timeout is 120 s)
+  and is cut off; its message waits out the visibility timeout.
 - `src/api/convert.rs`: the synchronous HTTP conversion endpoint.
 - `src/api/backfill.rs` + `helpers/backfill.ts`: backfilling existing documents
   through conversion (bun script, hits the deployed gateway endpoint);
@@ -71,6 +78,16 @@ synchronously via HTTP or asynchronously via SQS.
 - The convert queue's visibility timeout (`infra/stacks/convert-service`)
   must stay above `conversion_timeout`; failed messages go to the DLQ after
   their second receive.
+- `/health` runs on the same tokio runtime as the worker, and the target
+  group replaces a task after two 5 s health-check timeouts 10 s apart, with
+  no grace period. Never block a runtime thread for the length of a
+  conversion: a blocking wait let four slow or hung conversions hold all of a
+  4 vCPU task's runtime threads, and production replaced tasks that were
+  nearly idle. Waits go through `spawn_blocking`.
+- A failed attempt keeps its message for the visibility timeout, which holds
+  the queue's oldest-message age near ten minutes even with nothing waiting:
+  judge the backlog by visible messages, as the stack's scaling policy does
+  (visible messages per desired task).
 - DOCX conversions report `Completed`/`Failed` to the job update Lambda
   (`WEB_SOCKET_RESPONSE_LAMBDA`) only when the message's `notify_job` is set
   (`job_update` in `src/process/convert.rs`). The Lambda fails on job ids it

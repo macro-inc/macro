@@ -151,12 +151,22 @@ describe('operatorChannels', () => {
       'Acme'
     );
     expect(channels).toEqual([
-      { id: 'dm', name: 'Macronaught', detail: 'leo@example.com' },
+      {
+        id: 'dm',
+        name: 'Macronaught',
+        detail: 'leo@example.com',
+        memberAddresses: ['leo@example.com'],
+      },
       {
         id: 'group',
         name: 'Macronaught',
         detail:
           'searchOperators.channelMembers {"names":"ana@example.com, bo@example.com","count":1}',
+        memberAddresses: [
+          'ana@example.com',
+          'bo@example.com',
+          'cy@example.com',
+        ],
       },
       { id: 'team', name: 'Macronaught', detail: 'Acme' },
       { id: 'other', name: 'Launch' },

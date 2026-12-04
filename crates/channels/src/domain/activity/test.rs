@@ -249,3 +249,59 @@ fn created_by_system_stays_on_the_owner_feed() {
     );
     assert_eq!(activities[0].subject_id, "macro|owner@example.com");
 }
+
+#[test]
+fn an_agents_credential_request_is_a_request_row_in_its_channel_by_the_agent() {
+    let agent = user("macro|agent@example.com");
+    let owner = user("macro|owner@example.com");
+    let expires_at: chrono::DateTime<Utc> = "2026-12-04T12:00:00Z".parse().expect("valid time");
+    let requested =
+        PasswordTopicEvent::CredentialRequested(password_events::CredentialRequestedMetadata {
+            agent_user_id: agent.clone(),
+            team_id: Uuid::from_u128(1),
+            request_id: Uuid::from_u128(3),
+            channel_id: CHANNEL_ID,
+            need: CredentialNeed::Card,
+            host: None,
+            purpose: "Renew the domain".into(),
+            expires_at,
+            addressed_to: vec![owner.clone()],
+        });
+    let event_id = Uuid::now_v7();
+    let Ingest::Insert(rows) = ingest_password_event(event_id, &requested) else {
+        panic!("expected a request row");
+    };
+    assert_eq!(rows.len(), 1);
+    assert_eq!(rows[0].entity_type, EntityType::Channel);
+    assert_eq!(rows[0].entity_id, CHANNEL_ID.to_string());
+    assert_eq!(rows[0].actor.as_ref(), "macro|agent@example.com");
+    assert_eq!(
+        rows[0].action,
+        Action::AgentRequested(AgentRequest {
+            request_id: Uuid::from_u128(3),
+            agent_user_id: user("macro|agent@example.com"),
+            kind: AgentRequestKind::Credential {
+                need: AgentCredentialNeed::Card,
+                host: None,
+            },
+            purpose: "Renew the domain".into(),
+            expires_at,
+            addressed_to: vec![owner],
+        })
+    );
+
+    // A vault fact addressed to the agent alone is not channel activity.
+    let answered = PasswordTopicEvent::CredentialRequestAnswered(
+        password_events::CredentialRequestAnsweredMetadata {
+            recipient_user_id: agent,
+            team_id: Uuid::from_u128(1),
+            request_id: Uuid::from_u128(3),
+            status: password_events::CredentialRequestOutcome::Answered,
+            item_id: Some(Uuid::from_u128(2)),
+        },
+    );
+    assert!(matches!(
+        ingest_password_event(Uuid::now_v7(), &answered),
+        Ingest::Ignore
+    ));
+}

@@ -45,6 +45,36 @@ describe('code review', () => {
     });
   });
 
+  it('lists a sub-routine’s rewritten code under its name', () => {
+    const withDefinition = (source: string): RoutineTask => ({
+      ...task('macro.tasks.create(x)'),
+      sub_routines: [
+        {
+          id: 'follow_up',
+          name: 'Follow up',
+          trigger: { type: 'once' },
+          steps: [{ type: 'code', title: 'Nudge', source }],
+        },
+      ],
+    });
+    const review = pendingCodeReview(
+      [
+        {
+          ...needsUpdate(withDefinition('macro.email.send(y)')),
+          previousTask: withDefinition('macro.email.post(y)'),
+        },
+      ],
+      '0.2.0+old'
+    );
+    expect(review?.proposal?.changes).toEqual([
+      {
+        title: 'Follow up · Nudge',
+        before: 'macro.email.post(y)',
+        after: 'macro.email.send(y)',
+      },
+    ]);
+  });
+
   it('has nothing to approve when the model wrote no update', () => {
     expect(pendingCodeReview([needsUpdate()], '0.2.0+old')?.proposal).toBe(
       undefined

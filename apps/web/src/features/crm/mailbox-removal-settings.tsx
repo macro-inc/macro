@@ -37,6 +37,7 @@ export function MailboxRemovalSettings(props: {
     removalNotices(context.feedback, 'admin')
   );
   const restore = createTrashRestore(source, restoreNotices(context.feedback));
+  let opener: HTMLElement | undefined;
   const section = {
     get query() {
       return mailboxes;
@@ -48,8 +49,10 @@ export function MailboxRemovalSettings(props: {
     get disabled() {
       return prompt.state.phase !== 'closed';
     },
-    onRemove: (mailbox: { linkId: string }) =>
-      fireAndForget(prompt.offer(mailbox.linkId), 'crm'),
+    onRemove: (mailbox: { linkId: string }, from: HTMLElement | undefined) => {
+      opener = from;
+      fireAndForget(prompt.offer(mailbox.linkId), 'crm');
+    },
   };
   return (
     <>
@@ -82,6 +85,7 @@ export function MailboxRemovalSettings(props: {
         unconfirmed={prompt.state.unconfirmed}
         onConfirm={() => fireAndForget(prompt.confirm(), 'crm')}
         onDismiss={prompt.dismiss}
+        returnFocus={() => opener}
       />
     </>
   );

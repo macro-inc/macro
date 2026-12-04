@@ -5,25 +5,30 @@ import { Button } from '@ui';
 import type { JSX } from 'solid-js';
 
 /**
- * The footer of a reply whose draft a session wrote: that it did, the items
- * it drew on beside the thread (the children), and a way to have it rewritten.
+ * The footer of a reply whose draft a session wrote: that it did, which opens
+ * its suggestion, the items it drew on beside the thread (the children), and a
+ * way to have it rewritten.
  */
 export function DraftOriginBar(props: {
   children?: JSX.Element;
+  onOpenSuggestion(): void;
   onRewrite(): void;
 }) {
   return (
     <div
-      class="flex min-w-0 items-center gap-2 py-1.5 pr-2 pl-4 text-sm"
+      class="flex min-w-0 items-center gap-2 py-1.5 pr-2 pl-2 text-sm"
       data-draft-origin
     >
-      <SparkleIcon
-        class="size-3.5 shrink-0 text-violet-ink"
-        aria-hidden="true"
-      />
-      <span class="shrink-0 text-violet-ink">
+      <Button
+        variant="ghost"
+        size="sm"
+        class="shrink-0 text-violet-ink"
+        tooltip={t('suggestions.openDraftSuggestion')}
+        onClick={props.onOpenSuggestion}
+      >
+        <SparkleIcon class="size-3.5" aria-hidden="true" />
         {t('suggestions.draftedByMacro')}
-      </span>
+      </Button>
       <span class="shrink-0 text-ink-extra-muted">
         {t('suggestions.draftedFromThread')}
       </span>

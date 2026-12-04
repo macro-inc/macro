@@ -2,10 +2,7 @@ import {
   ChatWithAgentIcon,
   openChatWithAgent,
 } from '@app/features/chat/ChatWithAgentButton';
-import {
-  ThreadExclusionButton,
-  useThreadExclusionAction,
-} from '@app/features/crm/thread-exclusion-adapter';
+import { useThreadExclusionAction } from '@app/features/crm/thread-exclusion-adapter';
 import { downloadEmailMessageEml } from '@app/features/email-message/eml-download-adapter';
 import type { EmailThreadListNavigation } from '@app/features/email-thread/context/email-thread-context';
 import { useEmailThreadState } from '@app/features/email-thread/context/email-thread-state-context';
@@ -41,7 +38,7 @@ import ArrowCounterClockwise from '@icon/system/regular/arrow-counter-clockwise.
 import CalendarPlusIcon from '@icon/system/regular/calendar-plus.svg';
 import CheckCircleIcon from '@icon/system/regular/check-circle.svg';
 import DownloadIcon from '@icon/system/regular/download-simple.svg';
-import EnvelopeIcon from '@icon/system/regular/envelope.svg';
+import EnvelopeDotIcon from '@icon/system/regular/envelope-dot.svg';
 import EnvelopeOpenIcon from '@icon/system/regular/envelope-open.svg';
 import EyeSlashIcon from '@icon/system/regular/eye-slash.svg';
 import FolderIcon from '@icon/system/regular/folder.svg';
@@ -70,7 +67,6 @@ export type EmailThreadToolsOptions = {
 
 /** Read and done state for a thread header's toggles, with its reminder. */
 export type EmailThreadControlState = {
-  crmExclusion?: JSX.Element;
   reminder?: JSX.Element;
   isOwnThread: boolean;
   isDone: boolean;
@@ -223,8 +219,12 @@ export function useEmailThreadTools(props: EmailThreadToolsOptions) {
           icon: ArrowCounterClockwise,
           onClick: () => {
             if (toastId != null) toast.dismiss(toastId);
+            // A host that shows the thread again confirms the Undo; one
+            // that left it restores it off screen.
             const undone = undoTrashWithNotice(handle, {
-              restored: () => toast.success('Restored from Trash'),
+              restored: props.onTrashUndone
+                ? undefined
+                : () => toast.success('Restored from Trash'),
               failed: () => toast.failure('Failed to restore from Trash'),
             });
             props.onTrashUndone?.(thread.db_id, undone);
@@ -283,7 +283,7 @@ export function useEmailThreadTools(props: EmailThreadToolsOptions) {
     },
     markUnread: {
       label: 'Mark Unread',
-      icon: EnvelopeIcon,
+      icon: EnvelopeDotIcon,
       action: toggleMarkUnread,
       condition: () => isOwnThread() && !emailCtx.isThreadMarkedUnread(),
       hotkeyToken: TOKENS.entity.action.markUnread,
@@ -403,17 +403,6 @@ export function useEmailThreadTools(props: EmailThreadToolsOptions) {
     permissions: () => getPermissions(emailCtx.thread()?.access_level),
     actions,
     controls: {
-      get crmExclusion() {
-        return (
-          <ThreadExclusionButton
-            visible={crmPrivacy.visible()}
-            excluded={crmPrivacy.excluded()}
-            label={crmPrivacy.label()}
-            disabledReason={crmPrivacy.disabledReason()}
-            onClick={crmPrivacy.toggle}
-          />
-        );
-      },
       get reminder() {
         const entity = emailEntity();
         return entity && isOwnThread() ? (

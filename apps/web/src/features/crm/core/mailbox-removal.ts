@@ -1,3 +1,5 @@
+import { t } from '@app/lib/i18n';
+
 /** A mailbox that shares, or has shared, a member's email with the team's CRM. */
 export type SharedMailbox = {
   linkId: string;
@@ -112,4 +114,16 @@ export function unlistedTrashRecords(detail: TrashRemovalDetail) {
     0,
     detail.removal.companies + detail.removal.contacts - listed
   );
+}
+
+/** "3 companies and 12 people", leaving out a kind there are none of. */
+export function removalRecords(companies: number, contacts: number) {
+  const companyText = t('crm.removalCompanies', { count: companies });
+  const peopleText = t('crm.removalPeople', { count: contacts });
+  if (contacts === 0) return companyText;
+  if (companies === 0) return peopleText;
+  return t('crm.removalCompaniesAndPeople', {
+    companies: companyText,
+    people: peopleText,
+  });
 }

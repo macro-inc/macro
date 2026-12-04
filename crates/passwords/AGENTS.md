@@ -86,6 +86,36 @@ Do not add plaintext values to any metadata record, errors or tracing fields.
   the provider read; never reconcile or return passwords, notes or custom fields.
   Automatic username GETs hold no mutation lease; explicit username-copy POSTs do.
   Reveal/copy, history and codes use normal authenticated human item access.
+- `PasswordService::list_page` pages visible metadata for live views: by
+  lower-cased name, or with a search by the vault ranking (contains, then
+  resemblance, then closeness, then newest), with kind, folder subtree, favorites
+  and managed filters (`outbound/postgres/page.rs`). The opaque `ItemCursor`
+  carries the last row's sort key (rank and id), not just its id, so a page
+  resumes in place after that item changes; a cursor from another search is
+  `Invalid`. `vault_item` and pages return each item's `creator_id` and its
+  human `grants` (from the record already loaded; show them only when
+  `view.can_manage`).
+- `crates/graphql_passwords` is the GraphQL consumer of these metadata reads
+  for the web's normalized cache. It calls only this service: `list_page`,
+  `vault_item`, `vault_member` (admission alone: rollout, a human account,
+  membership), `folders`, the folder and sharing writes, and `move_item`,
+  which files an item under the item lease with edit access (as the REST
+  PATCH move does) and changes nothing else. It never names a value-bearing
+  type (`rust-passwords-graphql-no-secret-types`).
+- Every committed metadata change calls `VaultChangeSink::publish` with ids only
+  (`VaultChange`): item writes, deletes, shares, credential-use clears, TOTP,
+  disclosures (they move `lastUsedAt`), folders, imports and agent access. Publish
+  right after the step that commits (a save, `save_reconciled`, TOTP activation),
+  before any later step that can fail (audit, provider erase or read), so a change
+  that committed is never left unannounced. A staged intent is not visible
+  metadata and publishes nothing; whoever reconciles it publishes. Private
+  favorites publish nothing. Publishing never fails or waits for the change.
+- `create_folder` takes an optional client-minted UUIDv7 id; resending it returns
+  the folder already there. `delete_folder` returns the deleted subtree and the
+  items it unfiled.
+- `AgentVaultService::grant_target` / `grantable_items`: a reviewer (own rollout)
+  may grant an agent the directory admits to the team now (enabled, live computer)
+  the items they manage; any other agent is `NotFound`.
 - Derive `shareCount` from distinct grant `(kind,id)` pairs already loaded with each
   record. Count a team grant once; do not fetch grants per list row or expand members.
 - UUIDv7 `operationId` is stable across create/save retries. Pending metadata intents
@@ -267,6 +297,26 @@ metadata revision, so losing a lease cannot restore stale grants or TOTP pointer
   `password_agent_credential_events` row per agent concerned, delivered as a private
   `passwords.credential.changed` hint (`teamId`, `itemId`) on `macro.passwords`.
   Directory removal and flags off refuse the fetch with no hint.
+- Credential requests (`domain/agent/credential_request.rs`,
+  `service/credential_request.rs`, `outbound/postgres/credential_request.rs`): an
+  agent asks a channel it is in, never another team's (`AgentChannels`), for a `need` (+ optional `host`,
+  `purpose`; untrusted text, never logged or traced) via `POST credential-requests`;
+  one `open` request per (team, agent, channel, need, host) (partial unique index),
+  24 h to `expired` (read-time, marked lazily before a new ask), creations capped by
+  `REQUEST_LIMITS`. Members who are current participants of its channel (anyone
+  else gets `not_found`) answer on the card (`/passwords/teams/{team}/credential-requests/{request}`
+  GET, `answer {itemId}`, `decline`; `canAnswer` is per viewer: open, and an admin,
+  the agent's responsible human, or an item creator): under the item lease a manager (creator or admin)
+  grants Agent View + approval through `transition` (`answered`), the agent's
+  responsible human otherwise opens the ordinary reviewed `request` (`pending_review`),
+  anyone else is `forbidden`. The card settles in that same transaction
+  (`CardSettlement`; a card no longer open is `version_conflict`), and its audit rows
+  carry `source='channel_card'` and the channel. A `pending_review` card follows its
+  vault request: the `transition` that approves or denies it settles the card
+  `answered` or `declined` (`settle_reviewed`). The agent's state names the item only
+  once `answered`. `password_agent_credential_request_events` carries
+  `created`/`answered` to `macro.passwords` with the enqueuing request's `traceparent`,
+  which each delivery adopts; the item value never passes through.
 - **Rollout prerequisite:** released v1 binaries reject `kind: agent` grant JSON,
   even with the flags off. Before the first Agent grant is written, every binary
   that reads password records must include this change, and the rollback target
@@ -300,6 +350,11 @@ those tags and a code-mode catalog entry.
   wait for `passwords.access_request.resolved` (`teamId`, `itemId`, `requestId`,
   `status` `approved | denied | revoked`), a hint that grants nothing, or read
   `item.accessRequest()` sparingly; its state is the truth.
+- **Ask people:** when nothing in the vault fits, `vault.requestCredential({channel,
+  need, host?, purpose})` asks a channel the agent is in; wait for
+  `passwords.credential_request.answered`, then `request.refresh()`: `answered` means
+  its `item` is usable, `pending_review` means wait for the item's access request.
+  Never ask for a value in a message.
 - **Denial:** on `denied` or `revoked`, tell the person and stop; never retry. A
   denial blocks new requests for an hour, and new requests are limited to 20 an hour
   per agent and team (`REQUEST_LIMITS`).

@@ -136,14 +136,22 @@ scheduler's spec.
   (`macro.email.createDraft`, never sent) and attach it to an open entity
   suggestion with action `reply` (`PUT /suggestions/{id}/draft`, `suggestion.attachDraft`). The
   draft must be an unsent draft in one of the person's own inboxes (not a
-  delegated one; `SuggestionDrafts`, read through the email domain's `EmailRepo`),
-  in an email thread the suggestion is about. It is stored as the `suggestion_target` of
+  delegated one, the person's own other Macro account's included;
+  `SuggestionDrafts`, read through the email domain's `EmailRepo` and its
+  owner rule `is_own_inbox`), in an email thread the suggestion is about. The
+  brief writes one only when the thread's inbox `isOwn()` (the inbox listing's
+  `is_own`, the same rule), so it never writes a draft it can't attach. It is stored as the `suggestion_target` of
   role `draft` (the thread, with the draft as the part); a new one replaces
   it, logged as `rewritten` with `{"draft": ...}` before and after. While a
   suggestion has a draft, its `about` keeps the draft's thread. Opening the
   draft only takes the suggestion on; the sent draft makes it done through
   `email.message_sent` on that thread, like any reply. Deleting a draft publishes no event (`email.message_deleted` comes
-  only from provider sync), so the link stays until a session replaces it.
+  only from provider sync), so the link stays until a session replaces it:
+  it is how a session knows the person deleted it. The feed alone marks each
+  returned card's draft `unsent`, in one read of the person's own inboxes
+  (`SuggestionDrafts::unsent_email_drafts`): false once it was deleted or
+  sent, and the app then shows the card as one without a draft; absent when
+  the read failed (`suggestions.drafts_unread` on the feed span).
 
 ## Start here
 

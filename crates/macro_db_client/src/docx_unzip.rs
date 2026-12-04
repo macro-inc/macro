@@ -51,7 +51,8 @@ pub async fn update_uploaded_status(
                     THEN 'ready'
                 ELSE 'pending'
             END,
-            "contentLocation" = 'converted_pdf'
+            "contentLocation" = 'converted_pdf',
+            "contentFailure" = NULL
         WHERE id = $1
         "#,
     )
@@ -154,6 +155,41 @@ mod tests {
         assert!(uploaded.uploaded);
         assert_eq!(uploaded.contentState, "pending");
         assert_eq!(uploaded.contentLocation.as_deref(), Some("converted_pdf"));
+
+        Ok(())
+    }
+
+    #[sqlx::test(fixtures(path = "../fixtures", scripts("basic_user_with_document.sql")))]
+    async fn unzipping_a_failed_document_again_clears_its_reason(
+        pool: Pool<Postgres>,
+    ) -> anyhow::Result<()> {
+        sqlx::query!(
+            r#"
+            UPDATE "Document"
+            SET "contentState" = 'failed', "contentFailure" = 'damaged'
+            WHERE id = $1
+            "#,
+            "document-one"
+        )
+        .execute(&pool)
+        .await?;
+
+        update_uploaded_status(&pool, "document-one").await?;
+
+        let content = sqlx::query!(
+            r#"
+            SELECT "contentState", "contentLocation", "contentFailure"
+            FROM "Document"
+            WHERE id = $1
+            "#,
+            "document-one"
+        )
+        .fetch_one(&pool)
+        .await?;
+
+        assert_eq!(content.contentState, "pending");
+        assert_eq!(content.contentLocation.as_deref(), Some("converted_pdf"));
+        assert_eq!(content.contentFailure, None);
 
         Ok(())
     }

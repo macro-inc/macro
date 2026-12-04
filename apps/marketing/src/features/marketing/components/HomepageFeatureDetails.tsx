@@ -10,6 +10,7 @@ export type ProductPagePath =
   | '/calls'
   | '/agents'
   | '/crm'
+  | '/databases'
   | '/github'
   | '/pricing';
 

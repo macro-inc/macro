@@ -21,3 +21,5 @@ pub mod domain;
 pub mod inbound;
 pub mod outbound;
 pub mod source_binding;
+#[cfg(test)]
+mod span_capture;

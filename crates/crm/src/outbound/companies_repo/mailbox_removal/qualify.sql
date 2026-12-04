@@ -1,8 +1,10 @@
 -- What one mailbox alone added to a team's CRM and nobody has worked on.
 -- $1 team, $2 mailbox (email_links.id), $3 whether archived companies may go
--- (only an admin or owner can lift their exclusion). Returns
+-- (only an admin or owner can lift their exclusion), $4 one person the
+-- mailbox found, or NULL for all of them. Returns
 -- ('company' | 'contact', id, archived). A removal moves this set to the
--- Trash; mailbox teardown deletes it, with $3 false.
+-- Trash; mailbox teardown deletes it, with $3 false, and so does the teardown
+-- of one correspondent, with $4.
 --
 -- A person qualifies when the mailbox is their only source and nobody made,
 -- edited, noted, favorited, set a reminder on, shared by rule or referenced
@@ -17,10 +19,20 @@
 -- crm_contact_sources_link_id_idx; the reference probes repeat the partial
 -- GIN indexes' predicates so they can use them.
 WITH sourced AS MATERIALIZED (
+    -- Two arms rather than ($4 IS NULL OR contact_id = $4), each with its
+    -- own join: a cached generic plan cannot tell the arms apart, and one
+    -- join over both hashed every person in the team for one person.
     SELECT ct.id, ct.company_id
     FROM crm_contact_sources s
     JOIN crm_contacts ct ON ct.id = s.contact_id
-    WHERE s.link_id = $2
+    WHERE s.link_id = $2 AND $4::uuid IS NULL
+      AND ct.team_id = $1
+      AND NOT ct.manually_created
+    UNION ALL
+    SELECT ct.id, ct.company_id
+    FROM crm_contact_sources s
+    JOIN crm_contacts ct ON ct.id = s.contact_id
+    WHERE s.link_id = $2 AND s.contact_id = $4
       AND ct.team_id = $1
       AND NOT ct.manually_created
 ),

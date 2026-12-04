@@ -79,9 +79,9 @@ function registerHashSymbolListener(
         $collapseInlineSearch(props.peerIdValidator);
       });
       props.menu.closeMenu();
-      return;
+      return false;
     }
-    editor.dispatchCommand(TYPE_HASH_SYMBOL_COMMAND, undefined);
+    return editor.dispatchCommand(TYPE_HASH_SYMBOL_COMMAND, undefined);
   });
 }
 

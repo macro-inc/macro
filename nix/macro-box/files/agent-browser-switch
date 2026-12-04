@@ -16,7 +16,11 @@
 # agent's browser capability marks them), looking every
 # $BUSY_POLL_SECONDS, and asks anyway after $BUSY_LIMIT_SECONDS (on
 # purpose: a browser busy for that long still gets onto the network it
-# should be on). A use that marks itself after its last look and
+# should be on). From direct onto a residential IP, where browsing draws
+# human checks, it goes ahead after $BUSY_DIRECT_LIMIT_SECONDS at the first
+# look no step is in flight (no fresh file but `<name>.linger` ones, which
+# the capability leaves for a while after each use), so it lands between
+# steps, never during one. A use that marks itself after its last look and
 # before root restarts the browser (under a second) is interrupted. It asks
 # again if the browser hasn't changed after $SWITCH_WAIT_SECONDS. Bash for
 # files/agent-browser-common.
@@ -26,6 +30,7 @@ busy=$3
 request=$4
 
 : "${BUSY_POLL_SECONDS:?}" "${BUSY_STALE_SECONDS:?}" "${BUSY_LIMIT_SECONDS:?}" "${SWITCH_WAIT_SECONDS:?}"
+: "${BUSY_DIRECT_LIMIT_SECONDS:?}"
 
 unreachable='{"mode":"direct","reason":"unreachable"}'
 
@@ -42,6 +47,22 @@ browser_busy() {
   since=$(($(date +%s) - BUSY_STALE_SECONDS))
   [[ -d $busy ]] &&
     [[ -n $(find "$busy" -maxdepth 1 -type f -newermt "@$since" -print -quit) ]]
+}
+
+# Whether a use of the browser is running now: a fresh file in <busy> that
+# isn't a finished use's linger.
+step_running() {
+  local since
+  since=$(($(date +%s) - BUSY_STALE_SECONDS))
+  [[ -d $busy ]] &&
+    [[ -n $(find "$busy" -maxdepth 1 -type f ! -name '*.linger' -newermt "@$since" -print -quit) ]]
+}
+
+# Whether a switch from direct onto a residential IP has waited long
+# enough to go ahead between steps.
+between_steps() {
+  [[ $(jq -r '.mode' <<<"$want") == residential ]] &&
+    ((waited >= BUSY_DIRECT_LIMIT_SECONDS)) && ! step_running
 }
 
 # `describe <key>`: the journal's words for a switch to <key>.
@@ -67,7 +88,7 @@ while true; do
   elif [[ $want == "$requested" ]] && (($(date +%s) - requested_at < SWITCH_WAIT_SECONDS)); then
     : # Asked; root is restarting the browser.
   elif [[ $(jq -r '.mode' <<<"$have") != residential ]] &&
-    browser_busy && ((waited < BUSY_LIMIT_SECONDS)); then
+    browser_busy && ((waited < BUSY_LIMIT_SECONDS)) && ! between_steps; then
     if [[ -z $announced ]]; then
       echo "browser network: $(describe "$want") when the browser is quiet"
       announced=1
@@ -76,6 +97,8 @@ while true; do
   else
     if ((waited >= BUSY_LIMIT_SECONDS)); then
       echo "browser network: the browser stayed busy for $((BUSY_LIMIT_SECONDS / 60)) min; switching anyway"
+    elif [[ -n $announced ]] && between_steps; then
+      echo "browser network: the browser stayed busy for ${waited} s; switching between steps"
     fi
     echo "browser network: $(describe "$want")"
     write_json "$request" "$(date +%s%N)"

@@ -38,7 +38,7 @@ async fn a_link_on_another_account_books_there_and_its_bookings_stay_after_a_cha
         Some(&Some(WORK_INBOX))
     );
     let moved = service
-        .reschedule(record.booking.id, record.token, slots[1].starts_at)
+        .reschedule(record.booking.id, record.token, slots[1].starts_at, None)
         .await
         .unwrap();
     assert_eq!(moved.calendar_id, record.calendar_id);

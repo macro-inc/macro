@@ -4,4 +4,4 @@ The new login is saved to the vault under the site's host before the form is fil
 
 It reads only mail from the site (by its name) and opens only a link to the site itself. A confirmation that comes from another domain (a mail service's tracking link) isn't opened: confirm it by hand.
 
-A site that wants a phone number, a card, or anything the run can't give ends `failed` with what it asked for: ask your owner.
+A site that asks for something the run can't give ends `failed` with what it asked for. A fact about you (your name, birthday, gender) is yours to give: take it from your profile, or choose it (see "Who you are"), and finish the form by hand. A phone number, a card or an ID check: try another route first ("Continue with Google", skipping an optional step), and only then ask your owner, once.

@@ -1,12 +1,12 @@
 //! Resolve PR dependencies through the agent-session domain's existing link port, and carry
-//! session list-field and work registration changes to a session's viewers.
+//! session list-field changes to a session's viewers.
 use std::sync::Arc;
 
 use crate::domain::models::{Patch, SoupRealtimePatch};
 use crate::domain::ports::{PullRequestSessions, SoupRealtimeService};
 use agent_session::domain::model::AgentSessionId;
 use agent_session::domain::pull_request_links::SessionPullRequestLinkRepo;
-use agent_session::domain::work_registration::WorkRegistrationSignal;
+use agent_session::domain::session_list_realtime::SessionListSignal;
 use model_entity::{Entity, EntityType};
 use rootcause::prelude::{Report, ResultExt as _};
 
@@ -25,17 +25,17 @@ impl<R: SessionPullRequestLinkRepo> PullRequestSessions for AgentSessionPullRequ
     }
 }
 
-/// Tells a session's current accessors it changed, as a Soup patch on the session. Their
-/// `registeredWorkUpdates` streams recompute from it, and their Soup lists refresh the row.
-pub struct SoupWorkRegistrationSignal<S>(pub Arc<S>);
+/// Tells a session's current accessors it changed, as a Soup patch on the session. Their Soup
+/// lists refresh the row.
+pub struct SoupSessionListSignal<S>(pub Arc<S>);
 
-impl<S> Clone for SoupWorkRegistrationSignal<S> {
+impl<S> Clone for SoupSessionListSignal<S> {
     fn clone(&self) -> Self {
         Self(Arc::clone(&self.0))
     }
 }
 
-impl<S: SoupRealtimeService> WorkRegistrationSignal for SoupWorkRegistrationSignal<S> {
+impl<S: SoupRealtimeService> SessionListSignal for SoupSessionListSignal<S> {
     async fn session_changed(&self, session: AgentSessionId) -> Result<(), Report> {
         self.0
             .notify_users(vec![SoupRealtimePatch::for_entity(Patch::Updated(

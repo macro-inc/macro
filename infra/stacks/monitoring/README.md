@@ -52,10 +52,11 @@ its thresholds many times a day.
 
 `monitors/macrodb.ts`, `redis.ts`, `queues.ts`, `regressions.ts`,
 `outlook-sync.ts`, `routine-suggestions.ts`, `harness-runtimes.ts`, `computer-capacity.ts`, `storage-pool.ts` and `search-freshness.ts` declare the prod threshold, forecast and anomaly monitors with `prodMonitor()`. The ones
-on CloudWatch metrics, except those `queues.ts` marks Datadog only, have
+on CloudWatch metrics, except those whose comment says they have no
+hand-written Grafana copy (in `macrodb.ts`, `redis.ts` and `queues.ts`), have
 hand-written copies in Grafana
 (`infra/stacks/observability/nixos/grafana-provisioning/prod-alerts.nix`), and Grafana pages on-call for
-the critical ones through GoAlert. Their Datadog copies only notify (GoAlert's
+the critical ones marked `pages` there, through GoAlert. Their Datadog copies only notify (GoAlert's
 Notify service), so one incident pages once. Keep thresholds and windows in sync by hand. The error-logs
 anomaly monitor reads `macro.logs.errors`, a log-based metric declared in
 `regressions.ts`, because log monitors have no anomaly function.
@@ -397,9 +398,11 @@ onward.
 `monitors/queues.ts` adds **two monitors** on every prod consumer group's
 committed-offset lag per topic (`aws.kafka.sum_offset_lag`, multi-alert by
 `consumer_group` and `topic`), and a Kafka consumer lag group on the Queue
-alerts dashboard. Neither pages, and neither has a Grafana copy: Grafana's
-rules list CloudWatch dimensions exactly, and the groups and topics change
-with the code. [The runbook](../../../docs/runbooks/queues.md#kafka-consumer-lag)
+alerts dashboard. Neither pages, and neither has a hand-written Grafana copy:
+those list CloudWatch dimensions exactly, and the groups and topics change
+with the code. Their Grafana shadow rules
+(`infra/stacks/observability/nixos/grafana-provisioning/datadog/queues.nix`)
+find the groups and topics with a CloudWatch search. [The runbook](../../../docs/runbooks/queues.md#kafka-consumer-lag)
 covers both.
 
 - **Not caught up in a day** (sustained backlog): the lowest 5-minute sample

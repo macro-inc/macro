@@ -32,6 +32,8 @@ const credentials = {
   recordingEnabled: true,
   consentRequired: false,
   canStopRecording: false,
+  recordingStopped: false,
+  canResumeRecording: false,
 };
 const preferences = { microphoneEnabled: false, cameraEnabled: false };
 const disposers: (() => void)[] = [];
@@ -91,6 +93,7 @@ function setup(overrides: Partial<NewMeetingCapabilities> = {}) {
       disconnect: async () => {
         setActiveCallId(null);
       },
+      mediaPath: () => 'browser',
       release,
     });
     return {

@@ -37,6 +37,7 @@ import {
 } from 'solid-js';
 import { match } from 'ts-pattern';
 import { useCrmContext } from '../context/crm-context';
+import { linkedinLinkLabel } from '../core/contact';
 import {
   chooseKept,
   keptChoices,
@@ -53,6 +54,7 @@ import {
   type MergeReview,
   type MergeSameAddressPerson,
   type MergeSharingChoice,
+  mergeName,
   peopleChoices,
   peopleGroupKey,
   resolvingPeopleMerges,
@@ -489,17 +491,27 @@ export function MergeDialog(props: MergeDialogProps) {
     // answer, as it announces every finished merge.
     if (closedWhileWaiting) {
       if (answer.ok)
-        props.onMerged({ survivor: current.survivor, merged: current.sources });
+        props.onMerged({
+          survivor: current.review.survivor,
+          merged: current.review.sources,
+        });
       else
         props.onClosedMergeFailed(
-          closedRefusalText(answer.refusal, copy, current.survivor.name)
+          closedRefusalText(
+            answer.refusal,
+            copy,
+            mergeName(current.review.survivor)
+          )
         );
       return;
     }
     if (answer.ok) {
       mergedInto = current.survivor.id;
       props.onOpenChange(false);
-      props.onMerged({ survivor: current.survivor, merged: current.sources });
+      props.onMerged({
+        survivor: current.review.survivor,
+        merged: current.review.sources,
+      });
       return;
     }
     if (answer.refusal.code === 'merge_preview_stale') {
@@ -555,8 +567,18 @@ export function MergeDialog(props: MergeDialogProps) {
       ? current.review
       : undefined;
   };
-  const companyName = (id: string) =>
-    picked().find((record) => record.id === id)?.name ?? '';
+  const companyName = (id: string) => {
+    const current = review();
+    const company =
+      current.t === 'ready'
+        ? [current.review.survivor, ...current.review.sources].find(
+            (record) => record.id === id
+          )
+        : undefined;
+    return company
+      ? mergeName(company)
+      : (picked().find((record) => record.id === id)?.name ?? '');
+  };
 
   return (
     <Dialog
@@ -638,13 +660,15 @@ export function MergeDialog(props: MergeDialogProps) {
                   {t('crm.mergeReviewTitle', { name: survivor()?.name ?? '' })}
                 </ActionDialogShell.Title>
                 <Show when={ready()}>
-                  <ActionDialogShell.Description>
-                    {copy.reviewDescription(
-                      sources().length,
-                      joinNames(sources().map((source) => source.name)),
-                      survivor()?.name ?? ''
-                    )}
-                  </ActionDialogShell.Description>
+                  {(current) => (
+                    <ActionDialogShell.Description>
+                      {copy.reviewDescription(
+                        current().sources.length,
+                        joinNames(current().sources.map(mergeName)),
+                        mergeName(current().survivor)
+                      )}
+                    </ActionDialogShell.Description>
+                  )}
                 </Show>
               </ActionDialogShell.Header>
               <Show when={waiting() ? waitingNotice() : notice()}>
@@ -723,7 +747,7 @@ export function MergeDialog(props: MergeDialogProps) {
                     <ReviewBody
                       copy={copy}
                       review={current()}
-                      survivor={survivor()?.name ?? ''}
+                      survivor={mergeName(current().survivor)}
                       sharing={attempted() ?? sharing()}
                       sharingLocked={attempted() !== undefined}
                       onSharing={setSharing}
@@ -1225,8 +1249,10 @@ function ReviewSections(props: {
   survivor: string;
   valueLabel: ValueLabel;
 }) {
-  const sourceName = (id: string) =>
-    props.review.sources.find((source) => source.id === id)?.name ?? '';
+  const sourceName = (id: string) => {
+    const source = props.review.sources.find((source) => source.id === id);
+    return source ? mergeName(source) : '';
+  };
   const moves = () => {
     const { moves } = props.review;
     return [
@@ -1288,7 +1314,11 @@ function ReviewSections(props: {
           </ul>
         </Section>
       </Show>
-      <Show when={props.review.conflicts.length > 0}>
+      <Show
+        when={
+          props.review.conflicts.length > 0 || props.review.linkedinConflict
+        }
+      >
         <Section title={t('crm.mergeConflicts')}>
           <div
             class="max-h-64 divide-y divide-edge-divider overflow-y-auto rounded-lg border border-edge-divider text-sm"
@@ -1305,13 +1335,13 @@ function ReviewSections(props: {
                   <span class="min-w-0 truncate text-ink-muted">
                     {conflict.propertyName}
                   </span>
-                  <span class="min-w-0 text-ink">
+                  <span class="min-w-0 wrap-break-word text-ink">
                     {label(conflict.propertyId, conflict.kept)}
                   </span>
                   <span class="min-w-0 text-ink-muted">
                     <For each={conflict.dropped}>
                       {(dropped) => (
-                        <span class="block">
+                        <span class="block wrap-break-word">
                           <s>{label(conflict.propertyId, dropped.value)}</s>{' '}
                           <span class="text-xs text-ink-extra-muted touch:block">
                             {sourceName(dropped.recordId)}
@@ -1323,6 +1353,30 @@ function ReviewSections(props: {
                 </div>
               )}
             </For>
+            <Show when={props.review.linkedinConflict}>
+              {(conflict) => (
+                <div class="grid grid-cols-[6rem_1fr_1fr] gap-3 px-3 py-2">
+                  <span class="min-w-0 truncate text-ink-muted">
+                    {t('crm.linkedin')}
+                  </span>
+                  <span class="min-w-0 wrap-break-word text-ink">
+                    {linkedinLinkLabel(conflict().kept)}
+                  </span>
+                  <span class="min-w-0 text-ink-muted">
+                    <For each={conflict().dropped}>
+                      {(dropped) => (
+                        <span class="block wrap-break-word">
+                          <s>{linkedinLinkLabel(dropped.url)}</s>{' '}
+                          <span class="text-xs text-ink-extra-muted touch:block">
+                            {sourceName(dropped.recordId)}
+                          </span>
+                        </span>
+                      )}
+                    </For>
+                  </span>
+                </div>
+              )}
+            </Show>
           </div>
         </Section>
       </Show>
@@ -1484,7 +1538,7 @@ function PeopleGroup(props: {
               <ReviewSections
                 copy={COPY.contact}
                 review={review()}
-                survivor={review().survivor.name}
+                survivor={mergeName(review().survivor)}
                 valueLabel={props.valueLabel}
               />
               <Show when={review().sharingRules}>

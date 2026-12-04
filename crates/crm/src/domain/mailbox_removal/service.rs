@@ -4,17 +4,21 @@
 use std::sync::Arc;
 
 use entity_access::domain::models::MemberTeamRole;
+use tracing::Instrument as _;
 use uuid::Uuid;
 
 use super::{
     QualifiedRecords, RecordRemoval, RecordRemovalDetail, RemovalCommand, RemovalCommitted,
     RemovalError, RemovalOutcome, RemovalPreview, RemovalScope, RemovedRecord, RestoreOutcome,
-    SharedMailbox,
+    SharedMailbox, TrashedCounts,
 };
-use crate::domain::auth::{CrmMemberAccess, CrmTeamReceipt};
+use crate::domain::{
+    auth::{CrmMemberAccess, CrmTeamReceipt},
+    model::CrmError,
+};
 
 /// Storage for removals and the Trash.
-pub trait MailboxRemovalRepository: CrmMemberAccess + Send + Sync + 'static {
+pub trait MailboxRemovalRepository: CrmMemberAccess + Clone + Send + Sync + 'static {
     /// The team members' mailboxes that share, or have shared, with the
     /// team's CRM.
     fn shared_mailboxes(
@@ -40,15 +44,25 @@ pub trait MailboxRemovalRepository: CrmMemberAccess + Send + Sync + 'static {
     ) -> impl Future<Output = Result<QualifiedRecords, RemovalError>> + Send;
 
     /// Stop the mailbox sharing with the team, on an admin's request, and
-    /// record it in its owner's sharing history. False when it had already
-    /// stopped, or when the request key already made a removal: a retry
-    /// leaves sharing that started again since alone.
+    /// record it in its owner's sharing history: the id of that entry. None
+    /// when it had already stopped, or when the request key already made a
+    /// removal: a retry leaves sharing that started again since alone.
     fn stop_sharing(
         &self,
         scope: &RemovalScope,
         mailbox: &SharedMailbox,
         request_key: Uuid,
-    ) -> impl Future<Output = Result<bool, RemovalError>> + Send;
+    ) -> impl Future<Output = Result<Option<Uuid>, RemovalError>> + Send;
+
+    /// The sharing history entry of an admin's stop of the mailbox, while its
+    /// owner's sharing has not changed since (a merge that rewrites their
+    /// rules is no change): a removal after that stop still owes the owner
+    /// word of what it moved to the Trash.
+    fn standing_admin_stop(
+        &self,
+        team_id: Uuid,
+        mailbox: &SharedMailbox,
+    ) -> impl Future<Output = Result<Option<Uuid>, RemovalError>> + Send;
 
     /// Remove what only the mailbox added, if it still matches the
     /// command's revision, and keep a copy in the Trash.
@@ -97,9 +111,10 @@ pub trait MailboxRemovalRepository: CrmMemberAccess + Send + Sync + 'static {
 // async_trait: the service holds it as `Arc<dyn RemovalNotices>`.
 #[async_trait::async_trait]
 pub trait RemovalNotices: Send + Sync {
-    /// Tell `member` their mailbox stopped sharing with `team_id`. `key`
-    /// makes one notice per request however often it is sent.
-    async fn sharing_stopped(&self, team_id: Uuid, member: &str, key: Uuid);
+    /// Tell `member` their mailbox stopped sharing with `team_id`, and what
+    /// the removal after it moved to the Trash. `key` makes one notice per
+    /// key however often it is sent.
+    async fn sharing_stopped(&self, team_id: Uuid, member: &str, key: Uuid, trashed: TrashedCounts);
 }
 
 /// The operations inbound adapters call.
@@ -284,6 +299,7 @@ impl<R: MailboxRemovalRepository> MailboxRemovals for MailboxRemovalService<R> {
             companies = tracing::field::Empty,
             contacts = tracing::field::Empty,
             replayed = tracing::field::Empty,
+            notified = tracing::field::Empty,
         ),
         err
     )]
@@ -306,7 +322,6 @@ impl<R: MailboxRemovalRepository> MailboxRemovals for MailboxRemovalService<R> {
             return Ok(replayed(&span, committed));
         };
         let own = mailbox.user_id.eq_ignore_ascii_case(&scope.actor);
-        let mut stopped_sharing = false;
         if mailbox.sharing {
             // The mailbox may have shared again since this request's removal
             // committed: its retry gets that removal and stops nothing.
@@ -316,25 +331,75 @@ impl<R: MailboxRemovalRepository> MailboxRemovals for MailboxRemovalService<R> {
             if !scope.admin {
                 return Err(RemovalError::StillSharing);
             }
-            // Its own transaction, so the removal after it never holds the
-            // team's privacy lock around a bulk delete. If the removal fails,
-            // sharing stays stopped and the admin can try again.
-            stopped_sharing = self
-                .repository
-                .stop_sharing(&scope, &mailbox, command.request_key)
-                .await?;
-            mailbox.sharing = false;
-            if stopped_sharing
-                && !own
-                && let Some(notices) = &self.notices
-            {
-                notices
-                    .sharing_stopped(scope.team_id, &mailbox.user_id, command.request_key)
-                    .await;
-            }
         }
-        span.record("stopped_sharing", stopped_sharing);
-        let committed = self.repository.remove(&scope, &mailbox, command).await?;
+        let repository = self.repository.clone();
+        let notices = self.notices.clone().filter(|_| !own);
+        let command = command.clone();
+        // From the stop on, the work runs to its end even when the request is
+        // dropped, so an owner whose sharing stopped always hears of it.
+        let (stopped_sharing, committed) = tokio::spawn(
+            async move {
+                let span = tracing::Span::current();
+                let mut stop = None;
+                if mailbox.sharing {
+                    // Its own transaction, so the removal after it never holds
+                    // the team's privacy lock around a bulk delete. If the
+                    // removal fails, sharing stays stopped and the admin can
+                    // try again.
+                    stop = repository
+                        .stop_sharing(&scope, &mailbox, command.request_key)
+                        .await?;
+                    mailbox.sharing = false;
+                }
+                let stopped_sharing = stop.is_some();
+                span.record("stopped_sharing", stopped_sharing);
+                let committed = repository.remove(&scope, &mailbox, &command).await;
+                let Some(notices) = notices else {
+                    return Ok((stopped_sharing, committed));
+                };
+                let trashed = match &committed {
+                    Ok(c) if !c.replayed => TrashedCounts {
+                        companies: u32::try_from(c.companies.len()).unwrap_or(u32::MAX),
+                        contacts: u32::try_from(c.contacts.len()).unwrap_or(u32::MAX),
+                    },
+                    _ => TrashedCounts::default(),
+                };
+                let counted = trashed != TrashedCounts::default();
+                // After the removal, so the notice says what it moved to the
+                // Trash; a failed one still tells the owner sharing stopped.
+                // What follows a stop goes under the stop's own entry,
+                // whichever removal sends it: the retry after the counts
+                // changed tells the owner once, and a removal after a Restore
+                // tells them nothing again while the first notice is kept.
+                let key = match stop {
+                    Some(stop) if counted => Some(stop),
+                    Some(_) => Some(command.request_key),
+                    None if counted && scope.admin => repository
+                        .standing_admin_stop(scope.team_id, &mailbox)
+                        .await
+                        .unwrap_or_else(|error| {
+                            tracing::warn!(error = ?error, "could not tell whether a removal owes its owner a notice");
+                            None
+                        }),
+                    None => None,
+                };
+                span.record("notified", key.is_some());
+                if let Some(key) = key {
+                    notices
+                        .sharing_stopped(scope.team_id, &mailbox.user_id, key, trashed)
+                        .await;
+                }
+                Ok::<_, RemovalError>((stopped_sharing, committed))
+            }
+            .instrument(span.clone()),
+        )
+        .await
+        .map_err(|error| {
+            RemovalError::Crm(CrmError::StorageLayerError(anyhow::anyhow!(
+                "the removal task stopped: {error}"
+            )))
+        })??;
+        let committed = committed?;
         if let Some(removal_id) = committed.removal_id {
             span.record("removal_id", tracing::field::display(removal_id));
         }

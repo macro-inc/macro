@@ -25,9 +25,11 @@ From `infra/`:
 ## Gotchas
 
 - The CloudWatch-based monitors in `macrodb.ts`, `redis.ts` and `queues.ts`,
-  except those `queues.ts` marks Datadog only, have hand-written Grafana copies in
+  except those whose comment says they have no hand-written Grafana copy, have
+  hand-written Grafana copies in
   `infra/stacks/observability/nixos/grafana-provisioning/prod-alerts.nix`. Change thresholds and windows
-  in both. Grafana pages for those, so their Datadog copies use `pages: false`.
+  in both. Grafana pages for the ones marked `pages` there, so their Datadog
+  copies use `pages: false`.
 - Monitors ported to Grafana in shadow are in
   `infra/stacks/observability/nixos/grafana-provisioning/datadog/<file>.nix`,
   named as their file here, listed with their rules in `MAPPING.md` there.

@@ -39,7 +39,9 @@ agent (Claude) ─ solveCaptcha({ reason })                         packages/tea
   An Enterprise reCAPTCHA (v2 or v3) whose agent's browser exits through a residential proxy it
   leases is solved through that same proxy (`ReCaptchaV[23]EnterpriseTask`, the proxy's address and
   sign-in) with the browser's `userAgent`, since its token is scored against where it was solved.
-  Everything else, and an agent browsing directly, is proxyless.
+  If CapSolver refuses that task or can't solve it, it is sent once more proxyless in the same
+  wait: a token that may score low beats a certain failure. Everything else, and an agent browsing
+  directly, is proxyless.
 - **The outcome is observed.** `solved` needs evidence: the page moved to another origin or path
   since right before the token went in, or the challenge is gone. The widget's callback running is
   not evidence, since the solver runs it itself. `injected` means the token is in the form (and the
@@ -70,7 +72,7 @@ agent (Claude) ─ solveCaptcha({ reason })                         packages/tea
 | One driver: the solver's lease refuses the agent's own browser steps; the owner's take-over file refuses both, and the solver checks it again before it touches the page | `browser/driver.ts`, `captcha/solve.ts` |
 | Every model call and every solve spends a live solver run (`x-macro-solver-run`): a run lives 6 minutes and allows 16 Fireworks calls (2 at once) and 2 solves, and ends early when `solveCaptcha` ends it (`POST /brain/captcha/runs/{id}/end`) or its last solve finishes, so the next run can start at once; missing, unknown or another agent's run 403 `solver_run_required`, expired 403 `solver_run_expired`, ended early 403 `solver_run_ended`, used up 429 `solver_run_exhausted`, 2 calls running 429 `solver_run_busy` | harness `solver_runs`, in Postgres |
 | Per agent: 1 unexpired run, 20 runs an hour, 100 a day (`budgetExceeded`). So the calls-per-hour bound is 20 × 16 = 320, and at most 2 calls run at once | harness `solver_runs`, in Postgres |
-| Per agent: 1 concurrent solve, 20 an hour, 100 a day, counted from the solve rows, so every replica and deploy shares them; 120 s of polling per solve | harness `captcha_gateway`, in Postgres |
+| Per agent: 1 concurrent solve, 20 an hour, 100 a day, counted from the solve rows, so every replica and deploy shares them; 120 s of polling per solve, shared by a proxyless retry after the exit; only a rate limit or an unreachable CapSolver is waited out | harness `captcha_gateway`, in Postgres |
 | Idempotent by `solveId` across replicas: a finished solve replays its answer, one still running answers 409 `solve_in_progress`, another agent's id 409 `solve_id_taken`. Each attempt sends a fresh id | harness `captcha_gateway`, in Postgres |
 | `POST /brain/captcha/recognize`, for the fallback solver that clicks or drags on the page itself: CapSolver reads one image (a reCAPTCHA tile grid, a slider or rotate puzzle, text) per `recognizeId`, 6 a run, 1 running per agent, idempotent like a solve and bound to its run; it never ends the run, but a run its last solve ended refuses it (`solver_run_ended`) | harness `captcha_gateway` (`recognitions.rs`), in Postgres |
 | Only Kimi K3 on the Fireworks route; `max_tokens` at most 2048, `n` 1, reasoning off (`reasoning_effort: none`), 5 minutes per call | harness `fireworks_gateway` |
@@ -104,8 +106,9 @@ One trace per solve: `captcha.solve_captcha` (with `captcha.attempts`) → `capt
 `captcha_gateway.solve` → `captcha.apply` (fields filled, where the callback was found, whether it
 ran, Enterprise or not), then `captcha.end_run`. The harness sends no traceparent on to CapSolver or Fireworks. Spans carry kinds, hosts,
 outcomes, evidence, counts and the CapSolver task id, and whether a solve went through the agent's
-exit (`captcha.proxy`: `agent_exit` or `none`; `captcha.score_risk=proxyless` for an Enterprise
-solve that couldn't): never the token, the site key, a path or query, page text, or a proxy's
+exit (`captcha.proxy`: `agent_exit`, `none` or `proxyless_after_exit`;
+`captcha.score_risk=proxyless` for an Enterprise solve sent without it), and CapSolver's error
+code (`capsolver.error_code`): never the token, the site key, a path or query, page text, or a proxy's
 address or sign-in.
 
 ## Testing

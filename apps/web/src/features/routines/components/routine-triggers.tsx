@@ -562,6 +562,8 @@ function ScopeToken(
   props: EventSlots & {
     trigger: EventTriggerDraft;
     onSave: (trigger: RoutineTriggerDraft) => void;
+    /** Its items must be picked before the routine can be created. */
+    missing?: boolean;
   }
 ) {
   let triggerRef: HTMLButtonElement | undefined;
@@ -574,7 +576,10 @@ function ScopeToken(
         class={badgeTriggerClasses({
           variant: 'ghost',
           size: 'md',
-          class: 'min-w-0 max-w-full',
+          class: cn(
+            'min-w-0 max-w-full',
+            props.missing && 'text-failure ring-1 ring-failure'
+          ),
         })}
       >
         <span class="min-w-0 truncate">{props.renderEventLabel(trigger)}</span>
@@ -638,6 +643,8 @@ function SettingsToken(
 function TriggerSentence(
   props: EventSlots & {
     trigger: RoutineTriggerDraft;
+    /** A value it needs is missing: its time, or the items it watches. */
+    missing?: boolean;
     onSave: (trigger: RoutineTriggerDraft) => void;
     onRemove: () => void;
   }
@@ -658,7 +665,10 @@ function TriggerSentence(
       : undefined;
   };
   return (
-    <div class="flex min-w-0 flex-col gap-2.5">
+    <div
+      class="flex min-w-0 flex-col gap-2.5 rounded-lg"
+      data-missing-field={props.missing ? props.trigger.id : undefined}
+    >
       <div class="flex min-w-0 flex-wrap items-center gap-2">
         <Show when={schedule()}>
           {(value) => (
@@ -674,7 +684,10 @@ function TriggerSentence(
                 class: badgeTriggerClasses({
                   variant: 'secondary',
                   size: 'md',
-                  class: 'min-w-0 max-w-full',
+                  class: cn(
+                    'min-w-0 max-w-full',
+                    props.missing && 'text-failure ring-1 ring-failure'
+                  ),
                 }),
                 content: (
                   <>
@@ -725,7 +738,11 @@ function TriggerSentence(
                 {/* "in" wraps with its scope, never alone at a line's end. */}
                 <span class="flex min-w-0 max-w-full items-center gap-2">
                   <span class="text-sm text-ink-muted">in</span>
-                  <ScopeToken {...props} trigger={value()} />
+                  <ScopeToken
+                    {...props}
+                    trigger={value()}
+                    missing={props.missing}
+                  />
                 </span>
                 <Show when={value().events.includes('email.labeled')}>
                   <span class="flex min-w-0 max-w-full items-center gap-2">
@@ -755,6 +772,8 @@ export function RoutineTriggers(
      * trigger, for the tray under that card.
      */
     layout?: 'rows' | 'add';
+    /** Triggers, by id, missing a value they need before creating. */
+    missing?: readonly string[];
   }
 ) {
   const ids = () => props.triggers.map((trigger) => trigger.id);
@@ -807,6 +826,7 @@ export function RoutineTriggers(
                     <TriggerSentence
                       {...slots()}
                       trigger={trigger()}
+                      missing={props.missing?.includes(id)}
                       onSave={(value) => replace(id, value)}
                       onRemove={() => remove(id)}
                     />

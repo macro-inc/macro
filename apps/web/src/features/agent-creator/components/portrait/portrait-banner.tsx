@@ -1,7 +1,9 @@
 // From the agents view's New agent dialog (#12978, by Jacob).
+import {
+  type AgentPortrait,
+  portraitBackgroundMarkup,
+} from '@macro-inc/agent-portrait';
 import { createUniqueId } from 'solid-js';
-import type { AgentPortrait } from '../../core/agent-portrait';
-import { PortraitBackgroundShapes } from './portrait-background';
 
 /** An agent's colour and background painted across a wide band. */
 export function PortraitBanner(props: {
@@ -29,10 +31,12 @@ export function PortraitBanner(props: {
         </linearGradient>
       </defs>
       <rect width="496" height="120" fill={`url(#${id}-fill)`} />
-      <PortraitBackgroundShapes
-        background={props.portrait.background}
-        palette={props.portrait.palette}
-        wide
+      <g
+        innerHTML={portraitBackgroundMarkup(
+          props.portrait.background,
+          props.portrait.palette,
+          'banner'
+        )}
       />
     </svg>
   );

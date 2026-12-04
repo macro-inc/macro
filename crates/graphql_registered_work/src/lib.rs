@@ -1,24 +1,18 @@
-//! GraphQL inbound adapter for registered work: the `registeredWork` list
-//! under the viewer and the `registeredWorkUpdates` subscription. The schema
-//! itself is composed by `complete_graph`.
+//! Inert GraphQL stubs left by the removed registered work feature: the types
+//! of the `registeredWork` list under the viewer (resolved in `complete_graph`,
+//! always empty) and the `registeredWorkUpdates` subscription, which never
+//! sends. Clients built before the removal still name them, and a document
+//! naming a missing field or type fails whole. Remove after 2027-01-05.
 #![deny(missing_docs)]
 #![deny(clippy::missing_docs_in_private_items)]
 
-/// Request data carrying registrations and the viewer's session changes.
-mod context;
-/// Account id input validation.
-mod inputs;
-/// Registration and patch objects.
+/// The removed registration and patch objects, uninhabited.
 mod objects;
-/// The `registeredWork` resolver.
-mod query;
-/// The `registeredWorkUpdates` subscription.
+/// The `registeredWorkUpdates` subscription, which never sends.
 mod subscriptions;
 
-pub use context::{RegisteredWorkGraphqlContext, RegisteredWorkGraphqlService};
 pub use objects::{
     GraphqlRegisteredWork, GraphqlRegisteredWorkInvalidate, GraphqlRegisteredWorkPatch,
     GraphqlRegisteredWorkRemove, GraphqlRegisteredWorkUpsert,
 };
-pub use query::resolve_registered_work;
 pub use subscriptions::RegisteredWorkSubscriptionRoot;

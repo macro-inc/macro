@@ -1,0 +1,16 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n            UPDATE call_recording_parts\n               SET egress_id = $3\n             WHERE call_id = $1\n               AND part_index = $2\n               AND stopped_at IS NULL\n               AND (egress_id IS NULL OR egress_id = $3)\n            ",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Int2",
+        "Text"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "75ea747e566b80892ad1b63631baa5f8811e506bff8999f59f4d256a5ffb5563"
+}

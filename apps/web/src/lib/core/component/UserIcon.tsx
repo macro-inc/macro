@@ -9,6 +9,7 @@ import {
   getDisplayNameParts,
   getInitials,
   getInitialsFromName,
+  getShownEmailFor,
   macroIdToEmail,
   tryMacroId,
   useIsConnectedSecondaryInbox,
@@ -162,11 +163,7 @@ export function UserIcon(props: UserIconProps) {
 
   const displayName = () => props.name ?? getDisplayName(macroId());
 
-  const email = createMemo(() => {
-    const id = macroId();
-    if (id) return macroIdToEmail(id);
-    return props.email;
-  });
+  const email = createMemo(() => getShownEmailFor(props.id, props.email));
 
   const openDirectMessage = useOpenDirectMessage();
   const isConnectedSecondaryInbox = useIsConnectedSecondaryInbox();

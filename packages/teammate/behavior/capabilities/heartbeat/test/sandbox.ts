@@ -28,10 +28,12 @@ export const sandbox = async () => {
     directory: string,
     args: readonly string[],
     extra: Readonly<Record<string, string>> = {}
-  ) =>
-    shell.run(gitCommand('git', directory, args), {
-      env: { ...env, ...extra },
+  ) => {
+    const command = gitCommand('git', directory, args);
+    return shell.run(command.argv, {
+      env: { ...env, ...extra, ...command.env },
     });
+  };
   /** Runs git, throws if it fails, and returns what it printed. */
   const git = (directory: string, ...args: readonly string[]) =>
     output(shell, ['git', '-C', directory, ...args], { env: identity });

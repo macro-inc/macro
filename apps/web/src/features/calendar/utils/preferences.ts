@@ -15,7 +15,7 @@ import { getDefaultCalendarTimeFormat } from './time-format';
 interface CalendarPreferences {
   periodView: CalendarPeriodView;
   hiddenSourceIds: string[];
-  teamOooMemberSelections: Record<string, string[]>;
+  teamOooMemberSelections: Record<string, string[] | undefined>;
   sourceColors: Record<string, string | undefined>;
   accountColors: Record<string, string | undefined>;
   showWeekends: boolean;

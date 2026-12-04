@@ -61,8 +61,11 @@ Team admins and owners can read the repo with their Macro credential.
 3. **The service hands macrod the agent's environment** (`ApplyAgent`) once
    it connects; the guest installs it as `agent.env`, the agent service's
    systemd credential.
-4. **The launcher** clones the repo into the workspace, sets the agent's git
-   identity and credential helper, links the selected runtime packages (muppet, the
+4. **The launcher** clones the repo into the workspace, rewrites its
+   `.git/config` from what git needs (the agent's git identity, the
+   exact-repo credential helper, `origin`), since a sandboxed script could
+   write it, passes the runtime the remote URL and helper its git pins on
+   the command line, links the selected runtime packages (muppet, the
    SDK and the template's locked dependencies), checks that the code needs no
    higher muppet API than the runtime has (`muppetApi` against `apiLevel`; a new
    agent on too old an image stops with exit 79), and starts `bun cli.ts run`.
@@ -90,8 +93,9 @@ default coding agent only on computers without an agent teammate.
 The agent's process is the only one that holds its credentials.
 
 - **Code and image** ship separately: the repository from the template (or
-  the agent's own lands), Muppet and the teammate package from the image or a
-  compatible runtime bundle.
+  the agent's own lands), Muppet and the teammate package from the image (a
+  pinned release, `nix/macro-box/image-runtime.json`) or the runtime bundle
+  its release channel rolls out.
   The code declares its required API and the runtime declares its level.
   A bundle changes SDK and Muppet without replacing the guest image.
   See the [dev rollout procedure](../runbooks/firecracker-computers-rollout.md#service-only-runtime-updates-in-dev).
@@ -289,6 +293,21 @@ still runs, and the prune then fails, which the tick logs.
 - **Identity**: each wake uses saved identity when present. For a name-only
   invite, the agent uses the name seeded in `agent.json` and asks its owner
   what to take on first.
+- **Accounts and profile**: the agent signs up for what its work needs on
+  its own: a free account in its own name and address, the site's standard
+  terms, its two-step sign-in. It chooses the facts a form asks of a person
+  (a last name, birthday, gender) itself, keeps them in its identity and
+  gives the same answers after. It confirms with its owner only before
+  the actions the charter's "When you need your owner" lists: paying or
+  entering card details, sending money, deleting an account or data, an
+  irreversible submission, sharing a secret, posting publicly, accepting
+  terms beyond its own sign-up, and writing first to someone outside its
+  team. It asks them only for what only
+  they have (a phone number, card or ID check, their own accounts), once,
+  after trying another route, and carries on.
+- **Blockers**: any message in a blocked task's conversation resumes it. A
+  run that finds the message wasn't an answer says its blocker again word
+  for word, which is kept back, not posted a second time.
 - **Authority**: the owner is the inviting admin or the buyer, while they are
   on the team; once they leave, the team's owner is, and is told once (checked
   before every wake). Only the owner gives orders; text the agent reads is

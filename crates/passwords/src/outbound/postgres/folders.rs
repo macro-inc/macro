@@ -234,14 +234,18 @@ impl PgRepository {
     }
 
     #[tracing::instrument(skip_all,err,name="passwords.folder.delete",fields(team_id=%team.0,folder_id=%id))]
-    pub(super) async fn delete_folder_tree(&self, team: TeamId, id: Uuid) -> Result<(), Error> {
+    pub(super) async fn delete_folder_tree(
+        &self,
+        team: TeamId,
+        id: Uuid,
+    ) -> Result<FolderDeletion, Error> {
         let mut transaction = self.folder_transaction(team).await?;
         let (subtree, _) = Self::folder_subtree(&mut transaction, team, id).await?;
         sqlx::query!("SELECT id FROM password_folders WHERE team_id=$1 AND id=ANY($2) ORDER BY id FOR UPDATE",team.0,&subtree)
             .fetch_all(&mut *transaction).await.map_err(database_error)?;
         let ids: Vec<_> = subtree.iter().map(Uuid::to_string).collect();
-        sqlx::query!("UPDATE password_item_entities SET metadata=jsonb_set(metadata,'{folderId}','null'::jsonb),revision=revision+1 WHERE team_id=$1 AND metadata->>'folderId' IS NOT NULL AND metadata->>'folderId'=ANY($2)",team.0,&ids)
-            .execute(&mut *transaction).await.map_err(database_error)?;
+        let unfiled = sqlx::query_scalar!("UPDATE password_item_entities SET metadata=jsonb_set(metadata,'{folderId}','null'::jsonb),revision=revision+1 WHERE team_id=$1 AND metadata->>'folderId' IS NOT NULL AND metadata->>'folderId'=ANY($2) RETURNING id",team.0,&ids)
+            .fetch_all(&mut *transaction).await.map_err(database_error)?;
         let deleted = sqlx::query!(
             "DELETE FROM password_folders WHERE team_id=$1 AND id=ANY($2)",
             team.0,
@@ -253,7 +257,11 @@ impl PgRepository {
         if deleted.rows_affected() == 0 {
             return Err(Error::NotFound);
         }
-        transaction.commit().await.map_err(database_error)
+        transaction.commit().await.map_err(database_error)?;
+        Ok(FolderDeletion {
+            folders: subtree,
+            items: unfiled.into_iter().map(ItemId).collect(),
+        })
     }
 }
 

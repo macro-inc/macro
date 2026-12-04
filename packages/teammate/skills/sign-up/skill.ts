@@ -22,7 +22,7 @@ const mostPasswordFields = 2;
 
 export const signUp = skill({
   name: 'sign-up',
-  version: 1,
+  version: 2,
   useWhen:
     'Use when you must make a new account on a website for yourself, with your own email address, and confirm that email.',
   input: z.object({

@@ -113,3 +113,34 @@ async fn failed_part_download_does_not_publish_a_partial_archive() {
         .is_err()
     );
 }
+
+#[tokio::test]
+async fn a_kept_original_is_found_under_its_document() {
+    let owner = Owner::from_principal_str("macro|someone@example.com").unwrap();
+    let expected = s3_key::build_original_docx_key(&owner, "document-id");
+    let mut s3 = S3::default();
+    s3.expect_exists()
+        .withf({
+            let expected = expected.clone();
+            move |key| key == expected
+        })
+        .times(1)
+        .returning(|_| Ok(true));
+
+    assert_eq!(
+        kept_original_key(&s3, &owner, "document-id").await.unwrap(),
+        Some(expected)
+    );
+}
+
+#[tokio::test]
+async fn a_document_without_a_kept_original_has_none() {
+    let owner = Owner::from_principal_str("macro|someone@example.com").unwrap();
+    let mut s3 = S3::default();
+    s3.expect_exists().times(1).returning(|_| Ok(false));
+
+    assert_eq!(
+        kept_original_key(&s3, &owner, "document-id").await.unwrap(),
+        None
+    );
+}

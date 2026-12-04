@@ -10,9 +10,10 @@ provider key. No real mail moves; every response carries `x-fake-vendor: not-liv
 
 Mail between two fake mailboxes is delivered in memory; mail to any other
 address lands in `/fake/outbox`. `POST /fake/deliver` (API key) simulates mail
-from outside; it alone accepts optional `headers` (name → value) and
-`injection_risk` (`none`|`low`|`medium`|`high`), so tests can send automated
-or risky mail. Messages show both on read and list; mail between fake
+from outside; it alone accepts optional `headers` (name → value),
+`injection_risk` (`none`|`low`|`medium`|`high`) and `html_body`, so tests can
+send automated, risky or designed mail. A read carries `html_body`; a listing,
+like its `text_body`, does not. Messages show both on read and list; mail between fake
 mailboxes has `{}` and `none`. It accepts one API key for every route and
 enforces each mailbox's `max_sends_per_hour` guardrail with a `429`.
 

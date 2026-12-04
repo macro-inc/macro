@@ -699,3 +699,89 @@ it('orders the personal mention window by contact list only while enable-contact
     dispose();
   });
 });
+
+it("waits for a conversation's members instead of listing no one", () => {
+  const [members, setMembers] = createSignal<IUser[] | undefined>(undefined);
+  createRoot((dispose) => {
+    const mention = useUsersMention({
+      searchTerm: () => '',
+      users: () => ({ kind: 'conversation', members: members() }),
+    });
+    expect(mention.users()).toEqual([]);
+    expect(mention.waitingForPeople()).toBe(true);
+    expect(mention.peopleFailed()).toBe(false);
+    // A conversation lists its own people, never the directory's.
+    expect(mocks.listOptions.at(-1)?.enabled?.()).toBe(false);
+
+    setMembers([sean, seamus]);
+    expect(mention.waitingForPeople()).toBe(false);
+    expect(mention.users().map((item) => item.id)).toEqual([
+      seamus.id,
+      sean.id,
+    ]);
+    dispose();
+  });
+});
+
+it("offers Retry when a conversation's members fail to load", async () => {
+  const retry = vi.fn(async () => {});
+  await createRoot(async (dispose) => {
+    const mention = useUsersMention({
+      searchTerm: () => 'se',
+      users: () => ({
+        kind: 'conversation',
+        members: undefined,
+        failed: true,
+        retry,
+      }),
+    });
+    expect(mention.waitingForPeople()).toBe(false);
+    expect(mention.peopleFailed()).toBe(true);
+    expect(mention.noMemberMatches()).toBe(false);
+    await mention.retryPeople();
+    expect(retry).toHaveBeenCalledOnce();
+    dispose();
+  });
+});
+
+it("reads a conversation's members again on Retry while their read is still unanswered", async () => {
+  vi.useFakeTimers();
+  const retry = vi.fn(async () => {});
+  await createRoot(async (dispose) => {
+    const mention = useUsersMention({
+      searchTerm: () => 'se',
+      users: () => ({ kind: 'conversation', members: undefined, retry }),
+    });
+    expect(mention.waitingForPeople()).toBe(true);
+    await vi.advanceTimersByTimeAsync(60_000);
+    expect(mention.peopleFailed()).toBe(true);
+    await mention.retryPeople();
+    expect(retry).toHaveBeenCalledOnce();
+    dispose();
+  });
+  vi.useRealTimers();
+});
+it("says only a conversation's people can be mentioned when none has the typed name", () => {
+  mocks.users = () => [userItem(eve)];
+  const [searchTerm, setSearchTerm] = createSignal('');
+  createRoot((dispose) => {
+    const mention = useUsersMention({
+      searchTerm,
+      users: () => ({ kind: 'conversation', members: [sean, reviewCodex] }),
+      isChannelBlock: true,
+    });
+    expect(mention.noMemberMatches()).toBe(false);
+    setSearchTerm('sea');
+    expect(mention.noMemberMatches()).toBe(false);
+    // Eve is in the directory, not the conversation: she is not offered,
+    // and People says why.
+    setSearchTerm('eve');
+    expect(mention.users().map((item) => item.id)).not.toContain(eve.id);
+    expect(mention.noMemberMatches()).toBe(true);
+    // @here is someone to mention, so nothing needs explaining.
+    setSearchTerm('here');
+    expect(mention.groups().map((group) => group.id)).toEqual(['here']);
+    expect(mention.noMemberMatches()).toBe(false);
+    dispose();
+  });
+});

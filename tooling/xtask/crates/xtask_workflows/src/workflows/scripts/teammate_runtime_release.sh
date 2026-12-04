@@ -1,5 +1,6 @@
 
-# Runs after agent_runtime_bundle.sh, which the step embeds first.
+# Runs after agent_runtime_pack.sh and agent_runtime_bundle.sh, which the
+# step embeds first.
 # Release the runtime main's tip builds, unless it is already the newest
 # release of its major.minor. packages/teammate's `version` owns
 # major.minor; a release takes the next patch (the version as written for
@@ -40,13 +41,8 @@ first_patch=${BASH_REMATCH[3]}
 max_patches=100000
 max_claims=5
 
-# What agents on the template depend on: the starter's dependency fields
-# (the ones the guest updater compares) and the teammate's muppetApi.
-template_contract=$(jq -ncS --slurpfile template packages/starter-agent/package.json \
-  --slurpfile teammate packages/teammate/package.json '{
-    template: ($template[0] | {dependencies, devDependencies, optionalDependencies,
-      peerDependencies, workspaces, overrides}),
-    muppetApi: $teammate[0].muppetApi}' | sha256sum | cut -d' ' -f1)
+# What agents on the template depend on.
+template_contract=$(runtime_template_contract)
 
 aws_error() {
   # Keep the full AWS error in the log, including any continuation lines.
@@ -185,15 +181,8 @@ fi
 
 # Write and check version $1's record, as it will be created.
 make_record() {
-  # shellcheck disable=SC2016 # the $names are jq's, not the shell's
-  jq -S --arg version "$1" --argjson major "$major" --arg drvPath "$drv" \
-    --arg contract "$template_contract" '{
-      version: $version, sourceSha: .version, digest: .digest,
-      muppetApi: .muppetApi, major: $major, drvPath: $drvPath,
-      templateContract: $contract,
-      packages: {teammate: .teammateVersion, muppet: .muppetVersion,
-        sdk: .sdkVersion, observability: .observabilityVersion}
-    }' "$ARTIFACT_DIR/manifest.json" >"$ARTIFACT_DIR/release.json"
+  write_release_record "$ARTIFACT_DIR/manifest.json" "$1" "$major" "$drv" \
+    "$template_contract" "$ARTIFACT_DIR/release.json"
   check_record "$ARTIFACT_DIR/release.json" "$1"
 }
 

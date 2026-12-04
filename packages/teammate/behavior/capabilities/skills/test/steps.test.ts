@@ -1,5 +1,9 @@
 import { describe, expect, test } from 'bun:test';
-import type { Step, Stepped } from '../../browser/browse.ts';
+import {
+  nothingPasted,
+  type Step,
+  type Stepped,
+} from '../../browser/browse.ts';
 import type { Mailbox } from '../../mailbox/macro.ts';
 import { codeIn, linkIn, locatedRef, realKit } from '../steps.ts';
 import { claudeSubgoal, parseChoice, refused, stepOf } from '../subgoal.ts';
@@ -288,6 +292,56 @@ describe('the real kit', () => {
         'the password field'
       )
     ).rejects.toThrow('nothing on the page fits "the password field"');
+  });
+
+  test('copies once more when a paste pasted nothing, and stops after the second', async () => {
+    const taken: Step[] = [];
+    let copies = 0;
+    const item = {
+      teamId: 't',
+      itemId: 'i',
+      name: 'Site',
+      kind: 'login' as const,
+    };
+    const make = (emptyPastes: number) => {
+      let left = emptyPastes;
+      return realKit({
+        step: async (action) => {
+          taken.push(action);
+          if (action.kind === 'paste' && left > 0) {
+            left -= 1;
+            throw new Error(nothingPasted);
+          }
+          return page('https://a.test/');
+        },
+        subgoal: async () => {
+          throw new Error('not here');
+        },
+        captcha: async () => true,
+        ask: async () => '{"ref":"e2"}',
+        vault: {
+          copy: async () => {
+            copies += 1;
+          },
+          usable: async () => true,
+          newLogin: async () => item,
+        },
+        mailbox: mail([]),
+        self: unusedSelf,
+        clock: {
+          now: () => Temporal.Instant.from('2026-12-01T12:00:00Z'),
+          sleep: async () => undefined,
+        },
+      });
+    };
+    await make(1).paste({ item, field: 'password' }, 'the password field');
+    expect(copies).toBe(2);
+    expect(taken.filter((action) => action.kind === 'paste')).toHaveLength(2);
+    copies = 0;
+    await expect(
+      make(2).paste({ item, field: 'password' }, 'the password field')
+    ).rejects.toThrow(nothingPasted);
+    expect(copies).toBe(2);
   });
 
   test('looks again a while for mail that has not come', async () => {

@@ -103,7 +103,9 @@ export function SoupEntityActionDrawer(props: SoupEntityActionDrawerProps) {
                               <MobileDrawer.Item
                                 type="button"
                                 disabled={
-                                  action.disabled || action.muteMenu?.disabled
+                                  action.disabled ||
+                                  action.muteMenu?.disabled ||
+                                  action.notificationSettingsMenu?.disabled
                                 }
                                 class={cn(
                                   action.destructive
@@ -152,6 +154,7 @@ export function SoupEntityActionDrawer(props: SoupEntityActionDrawerProps) {
                                   {(menu) => (
                                     <NotificationSettingsSummary
                                       preset={menu().preset}
+                                      subject={menu().subject}
                                     />
                                   )}
                                 </Show>

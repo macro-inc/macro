@@ -133,8 +133,8 @@ for (const provider of PROVIDERS) {
     });
 
     // Class calendar-turn-off: turning the calendar off for an inbox must
-    // ask first, then say it is off, offer to enable it again, and the
-    // service must hold it off. When this fails the calendar keeps syncing
+    // ask first, then offer to enable it again, and the service must hold
+    // it off. When this fails the calendar keeps syncing
     // for someone who turned it off, or Settings still offers to turn it off.
     test('turning the calendar off for an inbox asks first, then leaves it off and offers to enable it', async ({
       page,
@@ -167,11 +167,11 @@ for (const provider of PROVIDERS) {
         .click();
       did('AX-007');
 
-      await expect(page.getByText('Calendar turned off')).toBeVisible();
-      saw('STX-014');
+      // No notice: the inbox offering to enable its calendar says it is off.
       await expect(dialog).toBeHidden();
       await expect(enable).toBeVisible();
       await expect(turnOff).toHaveCount(0);
+      saw('STX-014');
 
       expect(
         (await links(mailbox)).map((link) => ({

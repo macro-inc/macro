@@ -306,6 +306,18 @@ pub trait CrmService: super::email_privacy::EmailPrivacyService {
         name: &str,
     ) -> impl Future<Output = Result<(), CrmError>> + Send;
 
+    /// Set (`Some`) or remove (`None`) the LinkedIn profile of the contact
+    /// addressed by `access`, for whoever may rename it
+    /// ([`CrmService::set_contact_name`]'s access). The link is stored as
+    /// `https://www.linkedin.com/in/<slug>`; anything that is not a LinkedIn
+    /// profile is [`CrmError::InvalidRequest`]. Returns the contact as it
+    /// reads now. Safe to repeat.
+    fn set_contact_linkedin(
+        &self,
+        access: &CrmContactReceipt<ViewAccessLevel>,
+        url: Option<&str>,
+    ) -> impl Future<Output = Result<CrmContact, CrmError>> + Send;
+
     /// Make an address the contact's primary, adding it when the contact does
     /// not hold it yet. Never merges identities; an identical retry is safe.
     fn set_contact_email(
@@ -1258,6 +1270,27 @@ where
             .await
     }
 
+    #[tracing::instrument(skip_all, fields(team_id = %access.team_id(), cleared = url.is_none()), err)]
+    async fn set_contact_linkedin(
+        &self,
+        access: &CrmContactReceipt<ViewAccessLevel>,
+        url: Option<&str>,
+    ) -> Result<CrmContact, CrmError> {
+        let url = url
+            .map(super::contact_linkedin::linkedin_profile_url)
+            .transpose()?;
+        let team_id = access.team_id();
+        let contact_id = access.contact_id()?;
+        let include_hidden = access.include_hidden();
+        self.companies_repository
+            .set_contact_linkedin(&team_id, &contact_id, url.as_deref(), include_hidden)
+            .await?;
+        self.companies_repository
+            .get_contact_for_team(&team_id, &contact_id, include_hidden)
+            .await?
+            .ok_or(CrmError::ContactNotFoundForTeam)
+    }
+
     #[tracing::instrument(skip_all, fields(team_id = %access.team_id()), err)]
     async fn set_contact_email(
         &self,
@@ -1990,6 +2023,14 @@ impl CrmService for NoOpCrmService {
         _name: &str,
     ) -> Result<(), CrmError> {
         unimplemented!("NoOpCrmService.set_contact_name")
+    }
+
+    async fn set_contact_linkedin(
+        &self,
+        _access: &CrmContactReceipt<ViewAccessLevel>,
+        _url: Option<&str>,
+    ) -> Result<CrmContact, CrmError> {
+        Err(CrmError::CrmDisabledForTeam)
     }
 
     async fn set_contact_email(
