@@ -9,7 +9,8 @@
 //! wakes run beside the consumer, bounded and with a deadline, and are
 //! retried a few times. A lookup that fails is tried again, with backoff,
 //! until it succeeds or the consumer shuts down; a message whose teammates
-//! were not looked up is never marked, so a restart reads it again.
+//! were not looked up is never marked, so a restart reads it again (unless
+//! its partition has no committed offset yet: the group starts at `Latest`).
 
 use std::sync::Arc;
 use std::time::Duration;
@@ -171,10 +172,11 @@ impl<Waker: AgentWaker> MessageWakes<Waker> {
 #[derive(Debug, Clone, Copy, PartialEq, Eq, strum::IntoStaticStr)]
 #[strum(serialize_all = "snake_case")]
 pub enum MessageWake {
-    /// The wakes of every teammate it is for started (maybe none): commit it.
+    /// The wakes of every teammate it is for started (maybe none): mark it.
     Started,
     /// Shutdown came while its teammates could not be looked up: leave it
-    /// uncommitted, so it is read again.
+    /// unmarked, so it is read again (unless its partition has no committed
+    /// offset yet).
     ShutDown,
 }
 
