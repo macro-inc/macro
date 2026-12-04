@@ -84,6 +84,8 @@ export type CallApi = {
   readonly message: (channelId: string, id: string) => Promise<MessageFacts>;
   /** The Macro ids of a channel's members. */
   readonly members: (channelId: string) => Promise<readonly string[]>;
+  /** Whether a Macro user is an agent account (another teammate). */
+  readonly isAgent: (userId: string) => Promise<boolean>;
   /** The DM channel with a user, opened if needed. Opening one is itself contact. */
   readonly dmChannel: (userId: string) => Promise<string>;
   /**
@@ -349,6 +351,7 @@ export const sdkCalls = ({
       (await (await connect()).channels.byId(channelId).participants()).map(
         ({ user_id }) => user_id
       ),
+    isAgent: async (userId) => (await connect()).users.byId(userId).isAgent(),
     dmChannel: async (userId) => {
       const macro = await connect();
       return (await macro.channels.dm(macro.users.byId(userId))).id;

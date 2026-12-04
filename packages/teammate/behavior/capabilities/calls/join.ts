@@ -207,6 +207,8 @@ export type JoinPorts = {
   readonly hungUp: Pick<IdList, 'add'>;
   readonly makeShare?: MakeShare;
   readonly people: CallPeople;
+  /** Another agent called: a call from an agent never leads to a call to another (`chain` in the arbiter). */
+  readonly calledByAgent: () => Promise<void>;
   /** The agent's call preferences file (`config/calls.json`), undefined when there is none. */
   readonly preferences: () => Promise<string | undefined>;
   /** Macro's `ai.decide`, for whether a line on a group call is for the agent. Without it, only the rule: its name, or a follow-up. */
@@ -695,8 +697,10 @@ export const joinCall = async (
   else if (uninvited)
     void voice.say(uninvitedGreeting(ports.name)).catch(ignore);
   // Called by another agent: it opens with why it called, so no greeting over it.
-  else if (voice.agentsOnly()) emit('call.greeting_skipped');
-  else if (await greets()) void voice.say(greeting(ports.name)).catch(ignore);
+  else if (voice.agentsOnly()) {
+    emit('call.greeting_skipped');
+    await ports.calledByAgent().catch(ignore);
+  } else if (await greets()) void voice.say(greeting(ports.name)).catch(ignore);
   else emit('call.greeting_off');
   await warm;
   return over.promise;
