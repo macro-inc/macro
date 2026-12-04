@@ -954,13 +954,19 @@ export function createMutationQueueRunner(
       }))
     )
       return false;
-    await writeThrough({
-      ...again.result,
-      operation: withQueueAttempt(again.result.operation, {
-        ...attempt,
-        telemetry: telemetry.attempt(mutation, attempt.telemetry),
-      }),
-    });
+    // What the repeat revalidates joins its own attempt, not the one whose
+    // acknowledgement was lost.
+    const repeat = telemetry.attempt(mutation, attempt.telemetry);
+    await repeat.run(() =>
+      writeThrough({
+        ...again.result,
+        operation: withQueueAttempt(
+          again.result.operation,
+          { ...attempt, telemetry: repeat },
+          repeat.traceContext()
+        ),
+      })
+    );
     resolveLiveOperationsAsQueued();
     return true;
   }

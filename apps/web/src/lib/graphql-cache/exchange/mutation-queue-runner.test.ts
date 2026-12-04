@@ -40,6 +40,7 @@ import {
 import {
   type MutationAttemptTelemetry,
   type MutationQueueTelemetry,
+  NOOP_MUTATION_ATTEMPT_TELEMETRY,
   NOOP_MUTATION_QUEUE_TELEMETRY,
 } from './mutation-queue-telemetry';
 import { optimisticMutationDispositionOf } from './optimistic';
@@ -1084,6 +1085,46 @@ describe('a settlement that is never acknowledged', () => {
       ['ack-lost', false],
       ['committed', true],
     ]);
+  });
+
+  it('reads what the repeated settlement revalidates in the attempt that repeats it', async () => {
+    const traces: object[] = [];
+    const telemetry: MutationQueueTelemetry = {
+      ...NOOP_MUTATION_QUEUE_TELEMETRY,
+      attempt: () => {
+        const trace = { run: <T>(work: () => T) => work() };
+        traces.push(trace);
+        return {
+          ...NOOP_MUTATION_ATTEMPT_TELEMETRY,
+          traceContext: () => trace,
+        };
+      },
+    };
+    const { commit, revalidate, answer } = await sent({
+      mutationQueueTelemetry: telemetry,
+    });
+    commit.mockRejectedValueOnce(LOST);
+    commit.mockResolvedValueOnce({
+      kind: 'committed',
+      revision: INITIAL_CACHE_REVISION,
+      revisionAdvanced: true,
+      changed: [],
+      affectedOps: [],
+      reset: false,
+      revalidations: [
+        {
+          query: 'query PropertyParent { user { id } }',
+          operationName: 'PropertyParent',
+          variablesJson: '{}',
+          onlyOnLinkFailure: false,
+        },
+      ],
+    });
+    await answer({ data: savedDraft });
+    await vi.advanceTimersByTimeAsync(1_001);
+    expect(traces).toHaveLength(2);
+    const [, reread] = revalidate.mock.lastCall ?? [];
+    expect(reread && mutationTraceParentOf(reread)).toBe(traces[1]);
   });
 });
 
