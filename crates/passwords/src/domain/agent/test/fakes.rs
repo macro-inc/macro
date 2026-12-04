@@ -1,6 +1,7 @@
 use crate::domain::{
     agent::{
-        AgentAccessRow, AgentAction, DirectoryAgent, StoredRequest, StoredRequestStatus, ports::*,
+        AgentAccessRow, AgentAction, Attribution, DirectoryAgent, StoredRequest,
+        StoredRequestStatus, ports::*,
     },
     models::*,
     service::test::fakes::{FakeEnrollment, FakeRepository},
@@ -88,6 +89,8 @@ pub struct FakeAgents {
     pub retired: Mutex<Vec<Uuid>>,
     /// Events whose delivery failed and was postponed.
     pub deferred: Mutex<Vec<Uuid>>,
+    /// Committed credential hints and the ids delivered.
+    pub credential_events: Mutex<Vec<CredentialEvent>>,
 }
 impl FakeAgents {
     /// Whether `id` already names an audit entry of the item other than this
@@ -256,6 +259,42 @@ impl AgentRepository for FakeAgents {
         rows.truncate(usize::from(limit));
         Ok(rows)
     }
+    async fn agent_access(
+        &self,
+        team: TeamId,
+        agent: &MacroUserIdStr<'_>,
+        creator: Option<&MacroUserIdStr<'_>>,
+        after: Option<ItemId>,
+        limit: u8,
+    ) -> Result<Vec<(Record, Option<AgentAccessRow>)>, Error> {
+        self.calls.fetch_add(1, Ordering::SeqCst);
+        let records = self.items.records.lock().unwrap();
+        let rows = self.rows.lock().unwrap();
+        let mut found: Vec<(Record, Option<AgentAccessRow>)> = records
+            .iter()
+            .filter(|(id, record)| {
+                record.metadata.team_id == team
+                    && !record.deleting
+                    && creator.is_none_or(|creator| record.user_id.as_ref() == creator.as_ref())
+                    && after.is_none_or(|after| **id > after.0)
+            })
+            .filter_map(|(id, record)| {
+                let row = rows.get(&(*id, agent.as_ref().to_owned())).cloned();
+                let granted = record.grants.iter().any(|grant| {
+                    matches!(grant.kind, GranteeKind::Agent) && grant.id == agent.as_ref()
+                });
+                let pending = row.as_ref().is_some_and(|row| {
+                    row.request
+                        .as_ref()
+                        .is_some_and(|request| request.status == StoredRequestStatus::Pending)
+                });
+                (granted || pending).then(|| (record.clone(), row))
+            })
+            .collect();
+        found.sort_by_key(|(record, _)| record.metadata.id.0);
+        found.truncate(usize::from(limit));
+        Ok(found)
+    }
     async fn defer(&self, id: Uuid) -> Result<(), Error> {
         self.deferred.lock().unwrap().push(id);
         Ok(())
@@ -352,9 +391,10 @@ impl AgentRepository for FakeAgents {
             item: request.item,
             actor: request.agent.clone(),
             agent: request.agent.clone(),
-            wake: Some(request.wake),
+            attribution: Some(Attribution::Wake(request.wake)),
             action: crate::domain::agent::AgentAction::AgentAccessRequest,
             permission_revision: Some(row.permission_revision),
+            item_version: None,
             event_id: request.request_id,
         });
         let mut reviewers = self.admins.lock().unwrap().clone();
@@ -416,14 +456,26 @@ impl AgentRepository for FakeAgents {
             });
         }
         rows.insert(key, row.clone());
+        if transition.action == AgentAction::AgentAccessRevoke {
+            self.credential_events
+                .lock()
+                .unwrap()
+                .push(CredentialEvent {
+                    id: Uuid::now_v7(),
+                    team,
+                    item,
+                    agent: transition.agent.clone(),
+                });
+        }
         self.audits.lock().unwrap().push(AgentAudit {
             team,
             item,
             actor: transition.reviewer.clone(),
             agent: transition.agent.clone(),
-            wake: None,
+            attribution: None,
             action: transition.action,
             permission_revision: Some(row.permission_revision),
+            item_version: None,
             event_id: Uuid::now_v7(),
         });
         Ok(row)
@@ -505,11 +557,53 @@ impl AgentRepository for FakeAgents {
         self.delivered.lock().unwrap().push(id);
         Ok(())
     }
+    async fn record_credential_fetch(
+        &self,
+        entry: &AgentAudit,
+        limits: FetchLimits,
+    ) -> Result<FetchAdmission, Error> {
+        self.calls.fetch_add(1, Ordering::SeqCst);
+        let mut audits = self.audits.lock().unwrap();
+        let recent = audits
+            .iter()
+            .filter(|audit| {
+                audit.item == entry.item
+                    && audit.agent.as_ref() == entry.agent.as_ref()
+                    && audit.action == AgentAction::AgentCredentialFetch
+            })
+            .count();
+        if recent >= usize::try_from(limits.max_fetches).unwrap() {
+            return Ok(FetchAdmission::RetryAt(chrono::Utc::now() + limits.window));
+        }
+        audits.push(entry.clone());
+        Ok(FetchAdmission::Recorded)
+    }
+    async fn undelivered_credential_events(&self) -> Result<Vec<CredentialEvent>, Error> {
+        let delivered = self.delivered.lock().unwrap();
+        Ok(self
+            .credential_events
+            .lock()
+            .unwrap()
+            .iter()
+            .filter(|event| !delivered.contains(&event.id))
+            .cloned()
+            .collect())
+    }
+    async fn credential_event_delivered(&self, id: Uuid) -> Result<(), Error> {
+        self.delivered.lock().unwrap().push(id);
+        Ok(())
+    }
+    async fn defer_credential_event(&self, id: Uuid) -> Result<(), Error> {
+        self.deferred.lock().unwrap().push(id);
+        Ok(())
+    }
 }
 
 /// Records delivered events.
 pub struct FakeSink {
     pub delivered: Mutex<Vec<AccessEvent>>,
+    /// Delivered credential hints.
+    pub credential_hints: Mutex<Vec<CredentialEvent>>,
     /// Events whose delivery fails.
     pub failing: Mutex<Vec<Uuid>>,
 }
@@ -520,6 +614,10 @@ impl AccessEventSink for FakeSink {
             return Err(Error::Unavailable);
         }
         self.delivered.lock().unwrap().push(event.clone());
+        Ok(())
+    }
+    async fn deliver_credential_changed(&self, event: &CredentialEvent) -> Result<(), Error> {
+        self.credential_hints.lock().unwrap().push(event.clone());
         Ok(())
     }
 }

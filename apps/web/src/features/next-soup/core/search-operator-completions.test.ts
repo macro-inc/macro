@@ -10,6 +10,7 @@ const VALUES: SearchOperatorValues = {
   people: [{ email: 'ana@example.com', name: 'Ana Lima' }],
   tags: ['Finance', 'Team offsite', 'Travel'],
   inboxes: ['me@example.com', 'team@example.com'],
+  ownInboxes: ['me@example.com'],
   channels: [
     { id: 'c1', name: 'launch' },
     { id: 'c2', name: 'Q3 launch' },
@@ -57,6 +58,91 @@ describe('searchOperatorCompletions', () => {
     expect(searchOperatorTypedWhole('type:meet', VALUES)).toBe(false);
   });
 
+  it('leaves out the kinds and file types the search already names', () => {
+    expect(inserts('type:task OR type:meeting type:')).toEqual([
+      'type:doc',
+      'type:email',
+      'type:channel',
+      'type:call',
+      'type:folder',
+      'type:agent',
+      'type:markdown',
+      'type:canvas',
+    ]);
+    expect(
+      inserts('type:meeting type:ca'),
+      'the calendar, named as meetings'
+    ).toEqual(['type:call', 'type:canvas']);
+    expect(inserts('type:Events budget type:mee')).toEqual([]);
+    expect(inserts('type:pdf type:p')).toEqual([]);
+    expect(inserts('type:pdf type:')).toContain('type:doc');
+    expect(
+      searchOperatorTypedWhole('type:task type:task', VALUES),
+      'a repeat typed whole is still whole'
+    ).toBe(true);
+  });
+
+  it('leaves out the people and tags the search already names', () => {
+    expect(inserts('from:me OR from:')).toEqual(['from:ana@example.com']);
+    expect(inserts('budget from:ana@example.com from:')).toEqual(['from:me']);
+    expect(inserts('assignee:me assignee:')).toEqual([
+      'assignee:ana@example.com',
+    ]);
+    expect(
+      inserts('author:"Ana@Example.com" author:'),
+      'quoted, in any case'
+    ).toEqual(['author:me']);
+    expect(
+      inserts('from:ana@example.com Ana'),
+      'a name offers only the operator that lacks them'
+    ).toEqual(['assignee:ana@example.com']);
+    expect(inserts('tag:Finance OR tag:')).toEqual([
+      'tag:"Team offsite"',
+      'tag:Travel',
+    ]);
+    expect(inserts('tag:"team offsite" tag:T')).toEqual(['tag:Travel']);
+    expect(
+      searchOperatorTypedWhole('tag:Finance tag:Finance', VALUES),
+      'a repeat typed whole is still whole'
+    ).toBe(true);
+  });
+
+  it('counts me and the person’s own inboxes as one sender', () => {
+    const own: SearchOperatorValues = {
+      ...VALUES,
+      people: [{ email: 'me@example.com', name: 'Me' }, ...VALUES.people],
+    };
+    const offered = (text: string) =>
+      searchOperatorCompletions(text, own).map((row) => row.insert);
+    expect(offered('from:me OR from:')).toEqual(['from:ana@example.com']);
+    expect(offered('from:ME@example.com OR from:')).toEqual([
+      'from:ana@example.com',
+    ]);
+    expect(offered('assignee:me assignee:'), 'senders only').toEqual([
+      'assignee:me@example.com',
+      'assignee:ana@example.com',
+    ]);
+  });
+
+  // `from:me` reads only the inboxes the person owns, as the search service
+  // does: mail in an inbox shared with them is the sharer's.
+  it('offers a person whose inbox is shared with the caller after me', () => {
+    const shared: SearchOperatorValues = {
+      ...VALUES,
+      people: [{ email: 'team@example.com', name: 'Team' }, ...VALUES.people],
+    };
+    const offered = (text: string) =>
+      searchOperatorCompletions(text, shared).map((row) => row.insert);
+    expect(offered('from:me OR from:')).toEqual([
+      'from:team@example.com',
+      'from:ana@example.com',
+    ]);
+    expect(offered('from:team@example.com OR from:')).toEqual([
+      'from:me',
+      'from:ana@example.com',
+    ]);
+  });
+
   it('offers me, then people, for the operators that name someone', () => {
     expect(inserts('assignee:')).toEqual([
       'assignee:me',
@@ -82,6 +168,31 @@ describe('searchOperatorCompletions', () => {
       }).map((row) => row.insert),
       'in:inbox is Mail’s view, so the channel of that name stays offered'
     ).toEqual(['in:#Inbox']);
+  });
+
+  it('offers people after a minus person operator, writing the minus back', () => {
+    expect(inserts('-from:')).toEqual(['-from:me', '-from:ana@example.com']);
+    expect(inserts('launch -author:an')).toEqual(['-author:ana@example.com']);
+    expect(inserts('-ASSIGNEE:m')).toEqual([
+      '-assignee:me',
+      '-assignee:ana@example.com',
+    ]);
+    expect(inserts('-from:me')).toEqual([]);
+    expect(
+      inserts('-from:me -from:'),
+      'a person already left out is not offered again'
+    ).toEqual(['-from:ana@example.com']);
+    expect(inserts('-tag:F'), 'a minus before a tag leaves out a word').toEqual(
+      []
+    );
+    expect(inserts('--from:')).toEqual([]);
+    expect(
+      searchOperatorCompletions('-from:', VALUES, {
+        kinds: ['channel'],
+        operators: ['from'],
+      }),
+      'find in a channel leaves out no sender'
+    ).toEqual([]);
   });
 
   it('offers only the operators a scoped field applies', () => {
@@ -268,6 +379,9 @@ describe('searchOperatorCompletions', () => {
     ]);
     expect(rowsFor('launch from:pine mar')).toEqual([
       { insert: 'from:pine@example.com', replaces: 'from:pine mar' },
+    ]);
+    expect(rowsFor('launch -from:pine mar')).toEqual([
+      { insert: '-from:pine@example.com', replaces: '-from:pine mar' },
     ]);
     // A word no one's name goes on with is a word of the search.
     expect(rowsFor('assignee:pine budget')).toEqual([]);

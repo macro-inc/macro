@@ -11,7 +11,7 @@ touched-by-me recents are not merged in; that merge is desktop Home's Signal
 only, so sent mail and AI chats without notifications appear only on desktop.
 Access requests, grants and removals on a paired machine appear as rows about
 that machine; opening one goes to Settings → Machines with the machine pointed out.
-Signal, including its empty state, starts with the Home tutorial entry (from `features/video-tutorials`) once that video is in its catalog: a `TutorialSidebarItem` in the desktop rail; touch devices show none. It sits outside the virtualized rows, so list keyboard focus skips it.
+Signal, including its empty state, starts with the Home tutorial entry (from `features/video-tutorials`) once that video is in its catalog: a `TutorialSidebarItem` in the desktop rail; touch devices show none. It sits outside the virtualized rows, so list keyboard focus skips it. Enter on it plays or dismisses the tutorial instead of opening the highlighted item; any other button or link beside the item rows (**Filter Home**, **Search Home**, the setup card) also does what a click does, and the arrow keys bring the keyboard back into the list (the list controller's `element` option); a list key pressed in the open preview (on its text or one of its buttons) that can't move the highlight (k or Home on the first row, j or End on the last) leaves the keyboard there, so the preview's own keys keep working. The preview stays as it is too: the keyboard following onto the item it already shows doesn't open that item again (a click or Enter does), which would send the next focus move inside it, such as n from a thread's Reply, to the page.
 
 At 720px or narrower on touch, Notifications fills the pane with floating
 Signal/Noise pills and opens items as standalone pages. Above 720px, including
@@ -208,6 +208,9 @@ preview; alternate activation and Shift-click open a split.
 On desktop, before selecting a row, the main pane shows a centered single-line chat
 composer under “What should we get done in Macro?”. Attachment, text, model, and
 send controls share one row; longer prompts expand the input as needed.
+Enter elsewhere on the screen moves into the composer, except on a focused
+button or link, which answers Enter itself as a click would (**Filter Home**,
+**Search Home**, the tutorial and its **Dismiss**, the composer's own buttons).
 Home uses the shared app font and composer theme tokens; hover states use the same semantic colors as other app surfaces.
 Type in “Type @ to reference / for skills”, use the attachment button for
 attachments and the model menu to choose a model, then press Enter or Send to
@@ -215,9 +218,9 @@ create and open an AI chat. If chat creation fails, the submitted text and attac
 are restored, including before a chat-limit paywall opens. With agents disabled,
 the input stays 32px above the vertical center. With agents enabled, the
 composer uses the same topbar offset and 24/64 padding as the Agents
-new-conversation page so the two inputs share a baseline. With
-`enable-suggestions` on, today and the top priorities appear below the
-composer; otherwise the space below it is empty. Shift+Enter adds a line. Selecting a Home row replaces
+new-conversation page so the two inputs share a baseline. The space below
+the composer is empty, with or without `enable-suggestions`: Home shows no
+calendar strip and no suggestions; suggestions are on For you. Shift+Enter adds a line. Selecting a Home row replaces
 the composer with its preview. Desktop Home uses the shared 256px sidebar and collapses
 navigation below 720px. The hamburger or `Cmd+.` opens the full feed as a
 slide-over. Activating a row or **New chat** closes that overlay to show content;
@@ -344,19 +347,10 @@ use a glass sheet with a title, description, Close confirmation button, and
 side-by-side cancel and confirm actions. Pending actions disable both buttons
 and prevent dismissal; canceling leaves the underlying data unchanged.
 
-## Suggestions on Home
+## For you
 
-With `enable-suggestions` on (desktop only), the idle pane shows, below the composer:
-
-- **Today**: the day's timed events across working hours (8am to 8pm) as
-  neutral chips with a thin line at now; a chip opens the event in Calendar.
-  It needs the calendar to be on.
-- **Your top priorities**: the five most important open suggestions, as the
-  server ranks them. A row opens For you with that suggestion first; **All in
-  For you** opens the page.
-
-For you has a sidebar of lists, each with its count: **Today** (everything
-that waits or runs), **To do** (the person's own mail and documents),
+With `enable-suggestions` on (desktop only), For you has a sidebar of lists,
+each with its count: **Today** (everything that waits or runs), **To do** (the person's own mail and documents),
 **Suggestions** (work Macro can do: runs, chats and routines) and **Done**
 (finished in the last day). Under them, **Routines** links **Ideas** (a dot
 when a routine was proposed since the last visit) and **Your routines**, both
@@ -399,7 +393,8 @@ To do row names the item it is about, who wrote, whether a reply is drafted,
 and how long it has waited. A reply stays open until the person replies on
 its thread, however often it is opened, and has no **Mark done**. **Open
 draft** opens the thread with the draft in its reply composer and a footer
-under it that reads **Drafted by Macro**, links what else the suggestion
+under it whose **Drafted by Macro** opens For you with that suggestion shown
+first, on Done once it is done (tooltip "Open in For you"), links what else the suggestion
 cites, and offers **Rewrite**, which opens the agent composer with the thread
 mentioned and the request typed, unsent. **Mark done** strikes the row
 through, "Done just now · Stays here until you leave this page" (the Done

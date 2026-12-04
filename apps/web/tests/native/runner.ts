@@ -7,8 +7,10 @@ import {
   assertNativeRecords,
   checkpoints,
   clippedHeaderControls,
+  clippedModeOptions,
   expectAccountInitials,
   expectAccountName,
+  expectHomeEmpty,
   expectRows,
   nativeHttpReachable,
   selectTab,
@@ -69,6 +71,8 @@ let browser: Browser | undefined;
 const fixture = startFixtureServer(18090, matrixMode);
 /** Window widths at which Companies' header must keep every control in view. */
 const COMPANIES_WIDTHS = [520, 480, 440, 400, 360, 320];
+/** Window widths at which Home's mode switch must show every option's name. */
+const HOME_MODE_WIDTHS = [420, 400, 360, 320];
 const timeoutMs = matrixMode ? 90 * 60_000 : 240_000;
 // Bound even a wedged WebDriver request or shutdown. The shell owns namespace
 // and profile cleanup, so forced exit cannot leave an app or fixture listening.
@@ -152,6 +156,23 @@ async function expectHeaderFits(
     );
   }
   await capture(prefix);
+}
+
+/** The mode options still cut off once the switch has had 5s to settle. */
+async function settledModeOptions(session: Browser) {
+  let clipped: string[] = [];
+  try {
+    await session.waitUntil(
+      async () => {
+        clipped = await clippedModeOptions(session);
+        return clipped.length === 0;
+      },
+      { timeout: 5000 }
+    );
+  } catch {
+    // Timed out: report what was still cut off.
+  }
+  return clipped;
 }
 
 try {
@@ -452,6 +473,26 @@ try {
     .$('[aria-label="Search email"]')
     .waitForDisplayed({ timeout: 30_000 });
 
+  // Home's Auto/Chat/Code switch shrinks with the composer in a narrow window;
+  // each option must still show its whole name so Chat and Code stay apart.
+  await browser.$('[data-sidebar-next-item="home"]').click();
+  await browser
+    .$('[aria-label="Conversation mode"]')
+    .waitForDisplayed({ timeout: 30_000 });
+  // Every width is checked before failing, so one run shows each one cut off.
+  const cutModes: string[] = [];
+  for (const width of [...HOME_MODE_WIDTHS, windowSize.width]) {
+    await browser.setWindowSize(width, 900);
+    const clipped = await settledModeOptions(browser);
+    await capture(`home-mode-switch-${width}`);
+    if (clipped.length > 0) cutModes.push(`${width}px: ${clipped.join('; ')}`);
+  }
+  await browser.setWindowSize(windowSize.width, windowSize.height);
+  assert.deepEqual(cutModes, [], 'Home mode switch cut off');
+  console.log(
+    `PASS: Home mode switch shows Auto, Chat and Code in full at ${HOME_MODE_WIDTHS.join(', ')}px`
+  );
+
   // Calendar's header shows Search events as a field in a wide pane and as a
   // button in a narrow one, where it wraps its controls onto a second row;
   // Search must stay inside it there too, and off New when it wraps onto a
@@ -497,6 +538,9 @@ try {
     'the restored window'
   );
   console.log('PASS: Calendar header fits 440px to 320px windows');
+  // Home loads its (empty) feed online, so it has something to keep offline.
+  await expectHomeEmpty(browser, { offline: false });
+  console.log('PASS: Home shows its empty feed online');
   // The offline checks below select Email's views.
   await browser.$('button[aria-label="Email"]').click();
   await browser
@@ -516,6 +560,15 @@ try {
   );
   // Native storage still works with the API listener gone.
   await assertNativeRecords(browser);
+  if (!matrixMode) {
+    // Home keeps the feed it last showed instead of a load error.
+    await expectHomeEmpty(browser, { offline: true });
+    console.log('PASS: offline Home keeps its last feed');
+    await browser.$('button[aria-label="Email"]').click();
+    await browser
+      .$('[aria-label="Search email"]')
+      .waitForDisplayed({ timeout: 30_000 });
+  }
   if (matrixMode) {
     await browser.setTimeout({ script: 120_000 });
     const preview = await browser.executeAsync(
@@ -631,6 +684,8 @@ try {
     await settings.execute((element) => element.click());
     await expectAccountName(browser, { first: 'Offline', last: 'Fixture' });
     console.log('PASS: offline reload keeps the account name');
+    await expectHomeEmpty(browser, { offline: true });
+    console.log("PASS: offline reload keeps Home's last feed");
   } else {
     console.log(
       'PASS: disconnected API with native cache reads (filter regression not run)'

@@ -2,6 +2,7 @@
  * @vitest-environment jsdom
  */
 
+import { emailTabSearchUpdate } from '@app/features/email-view/email-route';
 import type { SearchOperatorValues } from '@app/features/next-soup/core/search-operator-completions';
 import type { SearchOperatorLookup } from '@app/features/next-soup/core/search-operator-filters';
 import { fireEvent, render, screen } from '@solidjs/testing-library';
@@ -19,6 +20,7 @@ const VALUES: SearchOperatorValues = {
   people: [{ id: 'u1', email: 'pine.martin@example.com', name: 'Pine Martin' }],
   tags: [],
   inboxes: [],
+  ownInboxes: [],
   channels: [{ id: 'c1', name: 'launchpad' }],
 };
 const view = vi.hoisted(() => ({
@@ -26,9 +28,15 @@ const view = vi.hoisted(() => ({
   awaiting: false,
   people: undefined as SearchOperatorValues['people'] | undefined,
   channelsLoading: false,
+  // Every channel joined, as the server names them, while the channel list
+  // still pages in.
+  joined: [] as { id: string; name: string | null }[],
 
   setSearchText: vi.fn(),
   focusSearchField: vi.fn(),
+  openWithSplit: vi.fn(() => ({ status: 'navigating' })),
+  // The split showing Mail, when one is open.
+  openMail: undefined as { id: string; activate: () => void } | undefined,
 }));
 
 vi.mock('@app/features/command/Launcher', () => ({
@@ -53,6 +61,30 @@ vi.mock('@ui/components/Hotkey', () => ({
   getNormalizedKeyString: () => '⌘K',
 }));
 vi.mock('./FolderDropZone', () => ({ FolderDropZone: () => null }));
+vi.mock('@queries/email/labels', () => ({
+  useEmailUserLabelsQuery: () => ({
+    isSuccess: true,
+    data: {
+      labels: [
+        { id: 'l1', name: 'Receipts', type: 'User' },
+        { id: 'l2', name: 'INBOX', type: 'System' },
+        { id: 'l3', name: 'IMPORTANT', type: 'System' },
+      ],
+    },
+  }),
+}));
+vi.mock('@app/signal/splitLayout', () => ({
+  globalSplitManager: () => ({
+    findOpenView: (content: { id: string }) =>
+      content.id === 'mail' && view.openMail
+        ? { topLevelSplit: view.openMail }
+        : undefined,
+  }),
+}));
+vi.mock('@components/app/split-layout/layout', async (importOriginal) => ({
+  ...(await importOriginal<object>()),
+  useSplitLayout: () => ({ openWithSplit: view.openWithSplit }),
+}));
 vi.mock('./soup-view-context', () => ({
   useSoupView: () => ({
     activeTab: () => undefined,
@@ -76,6 +108,13 @@ vi.mock('./filters-bar/search-operator-values', () => ({
 }));
 vi.mock('@core/context/user', () => ({
   useUserId: () => () => 'macro|me@example.com',
+  useIsAuthenticated: () => () => true,
+}));
+vi.mock('@queries/channel/joined-names', () => ({
+  joinedChannelNamesQueryOptions: (userId: string) => ({
+    queryKey: ['joined-channel-names', userId],
+    queryFn: async () => view.joined,
+  }),
 }));
 // The contacts directory the people resolver reads: whom each name names, or
 // a failed read. A name it doesn't list names nobody.
@@ -101,10 +140,13 @@ beforeEach(() => {
   view.awaiting = false;
   view.people = undefined;
   view.channelsLoading = false;
+  view.joined = [];
   directory.people = {};
   directory.asked = [];
   view.setSearchText.mockReset();
   view.focusSearchField.mockReset();
+  view.openWithSplit.mockClear();
+  view.openMail = undefined;
 });
 
 function renderSearch() {
@@ -160,7 +202,7 @@ describe('Search with nothing found', () => {
     view.awaiting = true;
     renderSearch();
     const state = screen.getByRole('status');
-    expect(state.textContent).toContain('No results for "-budget"');
+    expect(state.textContent).toContain('No results for “-budget”');
     expect(state.textContent).toContain(
       'Words after a minus are left out. Add a word to search for.'
     );
@@ -180,12 +222,53 @@ describe('Search with nothing found', () => {
     expect(view.focusSearchField).toHaveBeenCalled();
   });
 
+  it('offers the closest channel before the channel list has paged it in', async () => {
+    view.text = 'budget in:#boatz';
+    view.joined = [{ id: 'c9', name: 'boats' }];
+    renderSearch();
+    expect(screen.getByRole('status').textContent).toContain(
+      'No channel named “boatz”.'
+    );
+    fireEvent.click(
+      await screen.findByRole('button', { name: 'Did you mean #boats?' })
+    );
+    expect(view.setSearchText).toHaveBeenCalledWith('budget in:#boats');
+  });
+
+  it('names a channel or label for in: without #, with the closest', () => {
+    view.text = 'budget in:launchpd';
+    renderSearch();
+    expect(screen.getByRole('status').textContent).toContain(
+      'No channel or label named “launchpd”.'
+    );
+    fireEvent.click(
+      screen.getByRole('button', { name: 'Did you mean #launchpad?' })
+    );
+    expect(view.setSearchText).toHaveBeenCalledWith('budget in:#launchpad');
+  });
+
+  it('names nothing an in: without # reaches, a channel or a label', () => {
+    for (const text of [
+      'budget in:launchpad',
+      'budget in:receipts',
+      // A label the provider made reaches mail too.
+      'budget in:important',
+    ]) {
+      view.text = text;
+      const { unmount } = renderSearch();
+      expect(screen.getByRole('status').textContent, text).toContain(
+        'Try a different query'
+      );
+      unmount();
+    }
+  });
+
   it('names no channel while channels are still loading', () => {
     view.text = 'budget in:#launch';
     view.channelsLoading = true;
     renderSearch();
     const state = screen.getByRole('status');
-    expect(state.textContent).toContain('No results for "budget in:#launch"');
+    expect(state.textContent).toContain('No results for “budget in:#launch”');
     expect(state.textContent).toContain('Try a different query');
     expect(state.textContent).not.toContain('No channel named');
     expect(screen.queryByRole('button', { name: /Did you mean/ })).toBeNull();
@@ -280,5 +363,107 @@ describe('a person named in a search that found nothing', () => {
     await settle();
     expect(directory.asked).toEqual([]);
     expect(state()).not.toContain('No person named');
+  });
+});
+
+describe('Search in a folder its index never holds', () => {
+  it('says the search does not reach Trash and opens Mail there', () => {
+    view.text = 'in:trash invoice';
+    renderSearch();
+    expect(screen.getByRole('status').textContent).toContain(
+      'Search doesn’t reach Trash'
+    );
+    expect(screen.getByRole('status').textContent).not.toContain(
+      'Try a different query'
+    );
+
+    fireEvent.click(screen.getByRole('button', { name: 'Open Trash' }));
+    expect(view.openWithSplit).toHaveBeenCalledWith(
+      { type: 'component', id: 'mail' },
+      expect.objectContaining({
+        preferNewSplit: false,
+        // A Mail split already open takes the folder.
+        allowDuplicate: false,
+        search: emailTabSearchUpdate('trash'),
+      })
+    );
+  });
+
+  it('opens the folder in a Mail split already open, leaving Search', () => {
+    const activate = vi.fn();
+    view.openMail = { id: 'split-mail', activate };
+    view.text = 'in:trash';
+    renderSearch();
+    fireEvent.click(screen.getByRole('button', { name: 'Open Trash' }));
+    expect(view.openWithSplit).toHaveBeenCalledWith(
+      expect.objectContaining({ id: 'mail' }),
+      expect.objectContaining({
+        handle: view.openMail,
+        allowDuplicate: false,
+        search: emailTabSearchUpdate('trash'),
+      })
+    );
+    expect(activate).toHaveBeenCalled();
+  });
+
+  it('opens Mail beside Search with Shift', () => {
+    view.text = 'in:spam';
+    renderSearch();
+    expect(screen.getByRole('status').textContent).toContain(
+      'Search doesn’t reach Spam'
+    );
+    fireEvent.click(screen.getByRole('button', { name: 'Open Spam' }), {
+      shiftKey: true,
+    });
+    expect(view.openWithSplit).toHaveBeenCalledWith(
+      expect.objectContaining({ id: 'mail' }),
+      expect.objectContaining({
+        handle: undefined,
+        preferNewSplit: true,
+        allowDuplicate: false,
+        search: emailTabSearchUpdate('spam'),
+      })
+    );
+  });
+
+  it('with Shift, still takes a Mail split already open', () => {
+    const activate = vi.fn();
+    view.openMail = { id: 'split-mail', activate };
+    view.text = 'in:spam';
+    renderSearch();
+    fireEvent.click(screen.getByRole('button', { name: 'Open Spam' }), {
+      shiftKey: true,
+    });
+    expect(view.openWithSplit).toHaveBeenCalledWith(
+      expect.objectContaining({ id: 'mail' }),
+      expect.objectContaining({
+        handle: view.openMail,
+        preferNewSplit: false,
+        allowDuplicate: false,
+        search: emailTabSearchUpdate('spam'),
+      })
+    );
+    expect(activate).toHaveBeenCalled();
+  });
+
+  it('says nothing of Trash for a search that leaves mail out', () => {
+    view.text = 'type:task in:trash';
+    renderSearch();
+    expect(screen.getByRole('status').textContent).not.toContain(
+      'Search doesn’t reach'
+    );
+    expect(screen.queryByRole('button', { name: 'Open Trash' })).toBeNull();
+  });
+
+  it('reads the last in: as Mail does, and leaving a folder out changes nothing', () => {
+    for (const text of ['in:trash in:inbox invoice', '-in:trash invoice']) {
+      view.text = text;
+      const { unmount } = renderSearch();
+      expect(screen.getByRole('status').textContent, text).toContain(
+        'Try a different query'
+      );
+      expect(screen.queryByRole('button', { name: /^Open / }), text).toBeNull();
+      unmount();
+    }
   });
 });

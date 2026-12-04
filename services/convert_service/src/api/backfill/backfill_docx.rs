@@ -1,11 +1,12 @@
 use std::{
-    collections::HashMap,
+    collections::{HashMap, HashSet},
     io::{Cursor, Write},
 };
 
 use anyhow::Context;
 use axum::{
     Json,
+    body::Bytes,
     extract::{self, State},
     http::StatusCode,
     response::{IntoResponse, Response},
@@ -19,8 +20,63 @@ use model::{
     response::ErrorResponse,
 };
 use s3_key::{build_docx_to_pdf_converted_document_key, build_temp_docx_key};
+use serde::{Deserialize, Serialize};
+use utoipa::ToSchema;
 
 use crate::api::context::{ApiContext, AuthorizationService};
+use crate::docx_files::{self, MAX_DOCUMENT_IDS};
+
+/// The documents a backfill converts when it names them, instead of paging
+/// over every DOCX.
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize, ToSchema)]
+#[serde(try_from = "DocxBackfillBody")]
+pub(crate) struct DocxBackfillRequest {
+    /// One to 100 document ids; a repeated id counts once.
+    pub(crate) document_ids: Vec<String>,
+}
+
+#[derive(Deserialize)]
+struct DocxBackfillBody {
+    document_ids: Vec<String>,
+}
+
+impl TryFrom<DocxBackfillBody> for DocxBackfillRequest {
+    type Error = String;
+
+    fn try_from(body: DocxBackfillBody) -> Result<Self, Self::Error> {
+        let mut seen = HashSet::new();
+        let document_ids: Vec<String> = body
+            .document_ids
+            .into_iter()
+            .filter(|id| seen.insert(id.clone()))
+            .collect();
+        if document_ids.is_empty() {
+            return Err("document_ids must name at least one document".to_string());
+        }
+        if document_ids.len() > MAX_DOCUMENT_IDS {
+            return Err(format!(
+                "document_ids takes at most {MAX_DOCUMENT_IDS} ids, got {}",
+                document_ids.len()
+            ));
+        }
+        Ok(Self { document_ids })
+    }
+}
+
+/// What a backfill by document id did with each id it was given.
+#[derive(Debug, Default, PartialEq, Eq, Serialize, ToSchema)]
+pub(crate) struct DocxBackfillSummary {
+    /// Rebuilt from their stored parts and queued for conversion.
+    pub(crate) enqueued: Vec<String>,
+    /// Nothing queued: the converted PDF already exists, the document has no
+    /// stored parts, or a part could not be read (logged).
+    pub(crate) skipped: Vec<String>,
+    /// Could not be checked, rebuilt or queued (logged).
+    pub(crate) failed: Vec<String>,
+    /// Not a live, uploaded DOCX with a bill of materials: missing, in the
+    /// trash, never uploaded or unzipped, or another file type.
+    pub(crate) not_found: Vec<String>,
+}
 
 /// Backfill docx all
 #[utoipa::path(
@@ -34,21 +90,64 @@ use crate::api::context::{ApiContext, AuthorizationService};
             ("limit" = i64, Query, description = "The maximum number of documents to retreive. Default 10, max 500"),
             ("offset" = i64, Query, description = "The offset to start from. Default 0."),
         ),
+        request_body(
+            content = Option<DocxBackfillRequest>,
+            description = "Optional. With document_ids, converts only those documents and ignores limit and offset; without a body, pages over every DOCX.",
+            content_type = "application/json",
+        ),
         responses(
-            (status = 200, description = "success", body = String),
+            (status = 200, description = "success: the next offset as text when paging (0 after the last page), or a summary of each id when converting named documents", content(
+                (String = "text/plain"),
+                (DocxBackfillSummary = "application/json"),
+            )),
+            (status = 400, description = "invalid document_ids", body = ErrorResponse),
             (status = 401, description = "unauthorized", body = ErrorResponse),
             (status = 500, description = "internal server error", body = ErrorResponse),
         )
     )]
-#[tracing::instrument(skip(ctx, _internal_authorization))]
+#[tracing::instrument(skip(ctx, _internal_authorization, body))]
 pub async fn handler(
     State(ctx): State<ApiContext>,
     _internal_authorization: MacroAuthorizationExtractor<AuthorizationService, InternalOnly>,
     extract::Query(pagination): extract::Query<PaginationQueryParams>,
+    body: Bytes,
 ) -> Result<Response, Response> {
+    // Callers that page send no body (some with a JSON content type), so an
+    // empty body keeps paging.
+    if !body.is_empty() {
+        let request: DocxBackfillRequest = serde_json::from_slice(&body).map_err(|e| {
+            (
+                StatusCode::BAD_REQUEST,
+                Json(ErrorResponse {
+                    message: e.to_string().into(),
+                }),
+            )
+                .into_response()
+        })?;
+        let summary = backfill_document_ids(
+            &ctx.db,
+            &ctx.s3_client,
+            &ctx.sqs_client,
+            &ctx.config.document_storage_bucket,
+            &request,
+        )
+        .await
+        .map_err(|e| {
+            tracing::error!(error=?e, "unable to backfill documents by id");
+            (
+                StatusCode::INTERNAL_SERVER_ERROR,
+                Json(ErrorResponse {
+                    message: "unable to get documents".into(),
+                }),
+            )
+                .into_response()
+        })?;
+        return Ok((StatusCode::OK, Json(summary)).into_response());
+    }
+
     let pagination = Pagination::from_query_params(pagination);
     let (documents, total_count) =
-        macro_db_client::convert::get_docx_files(&ctx.db, pagination.limit, pagination.offset)
+        docx_files::get_docx_files(&ctx.db, pagination.limit, pagination.offset)
             .await
             .map_err(|e| {
                 tracing::error!(error=?e, "unable to get documents");
@@ -61,38 +160,13 @@ pub async fn handler(
                     .into_response()
             })?;
 
-    let total_chunks = documents.len() / 25;
-    for (processed_chunks, chunk) in documents.chunks(25).enumerate() {
-        tracing::info!("processing chunk {}/{}", processed_chunks, total_chunks);
-        let chunk_result = futures::stream::iter(chunk.iter())
-            .then(|doc| {
-                let s3_client = ctx.s3_client.clone();
-                let document_storage_bucket = ctx.config.document_storage_bucket.to_string();
-
-                async move { process_docx(&s3_client, &document_storage_bucket, doc).await }
-            })
-            .collect::<Vec<Result<Option<ConvertQueueMessage>, (String, anyhow::Error)>>>()
-            .await;
-        tracing::trace!("chunk processed");
-
-        for result in chunk_result {
-            match result {
-                Ok(Some(convert_queue_message)) => {
-                    if let Err(e) = ctx
-                        .sqs_client
-                        .enqueue_convert_queue_message(convert_queue_message)
-                        .await
-                    {
-                        tracing::error!(error=?e, "unable to enqueue message");
-                    }
-                }
-                Ok(None) => {}
-                Err((document_id, e)) => {
-                    tracing::error!(error=?e, document_id=%document_id, "unable to process document");
-                }
-            }
-        }
-    }
+    process_documents(
+        &ctx.s3_client,
+        &ctx.sqs_client,
+        &ctx.config.document_storage_bucket,
+        &documents,
+    )
+    .await;
 
     // Only include the next offset if there are more documents to fetch
     let next_offset = if pagination.offset + pagination.limit < total_count {
@@ -102,6 +176,84 @@ pub async fn handler(
     };
 
     Ok((StatusCode::OK, next_offset.unwrap_or(0).to_string()).into_response())
+}
+
+/// Converts the named documents that are live, uploaded DOCX files, each
+/// through [`process_docx`] as a paged backfill does, and says what happened
+/// to every id.
+#[tracing::instrument(skip_all, fields(requested = request.document_ids.len()), err)]
+pub(crate) async fn backfill_document_ids(
+    db: &sqlx::PgPool,
+    s3_client: &s3_client::S3,
+    sqs_client: &sqs_client::SQS,
+    document_storage_bucket: &str,
+    request: &DocxBackfillRequest,
+) -> anyhow::Result<DocxBackfillSummary> {
+    let documents = docx_files::get_docx_files_by_ids(db, &request.document_ids).await?;
+    let found: HashSet<&str> = documents
+        .iter()
+        .map(|document| document.document_id.as_str())
+        .collect();
+
+    let mut summary =
+        process_documents(s3_client, sqs_client, document_storage_bucket, &documents).await;
+    summary.not_found = request
+        .document_ids
+        .iter()
+        .filter(|id| !found.contains(id.as_str()))
+        .cloned()
+        .collect();
+    Ok(summary)
+}
+
+/// Rebuilds each document's DOCX from its stored parts and queues it for
+/// conversion, 25 at a time.
+async fn process_documents(
+    s3_client: &s3_client::S3,
+    sqs_client: &sqs_client::SQS,
+    document_storage_bucket: &str,
+    documents: &[DocumentMetadata],
+) -> DocxBackfillSummary {
+    let mut summary = DocxBackfillSummary::default();
+    let total_chunks = documents.len() / 25;
+    for (processed_chunks, chunk) in documents.chunks(25).enumerate() {
+        tracing::info!("processing chunk {}/{}", processed_chunks, total_chunks);
+        let chunk_result = futures::stream::iter(chunk.iter())
+            .then(|doc| async move {
+                (
+                    doc.document_id.clone(),
+                    process_docx(s3_client, document_storage_bucket, doc).await,
+                )
+            })
+            .collect::<Vec<(
+                String,
+                Result<Option<ConvertQueueMessage>, (String, anyhow::Error)>,
+            )>>()
+            .await;
+        tracing::trace!("chunk processed");
+
+        for (document_id, result) in chunk_result {
+            match result {
+                Ok(Some(convert_queue_message)) => {
+                    if let Err(e) = sqs_client
+                        .enqueue_convert_queue_message(convert_queue_message)
+                        .await
+                    {
+                        tracing::error!(error=?e, "unable to enqueue message");
+                        summary.failed.push(document_id);
+                    } else {
+                        summary.enqueued.push(document_id);
+                    }
+                }
+                Ok(None) => summary.skipped.push(document_id),
+                Err((document_id, e)) => {
+                    tracing::error!(error=?e, document_id=%document_id, "unable to process document");
+                    summary.failed.push(document_id);
+                }
+            }
+        }
+    }
+    summary
 }
 
 /// Processes a single document, storing the zipped docx file in s3 to be converted by the convert service
@@ -222,3 +374,6 @@ async fn zip_bom_parts(parts: Vec<BomPartWithContent>) -> anyhow::Result<Vec<u8>
 
     Ok(data)
 }
+
+#[cfg(test)]
+mod test;

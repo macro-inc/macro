@@ -763,9 +763,9 @@ function registerMentionsPlugin(
       COMMAND_PRIORITY_NORMAL
     ),
 
-    registerInlineMenuTrigger(editor, '@', () => {
-      editor.dispatchCommand(TYPE_AT_SYMBOL_COMMAND, undefined);
-    }),
+    registerInlineMenuTrigger(editor, '@', () =>
+      editor.dispatchCommand(TYPE_AT_SYMBOL_COMMAND, undefined)
+    ),
 
     editor.registerCommand(
       TYPE_AT_SYMBOL_COMMAND,

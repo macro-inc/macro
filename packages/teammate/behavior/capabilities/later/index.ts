@@ -3,7 +3,7 @@
  * and a call only talk, so anything longer is handed here as a job, and the
  * agent is woken for it on its own, with time to do it, and reports back
  * where it was asked. A job is a digest in the agent's repository
- * (`jobs/digest.ts`, `state/jobs/<id>.json`): it survives a restart and a
+ * (`jobs/file.ts`, `.jobs/<id>.md`): it survives a restart and a
  * lost computer, can be handed over from any process, and says what the
  * person waiting on it has been told. One job runs at a time; the rest wait
  * their turn in order.
@@ -11,9 +11,10 @@
 import { behavior } from '@macro-inc/muppet/core/behavior';
 import { module } from '@macro-inc/muppet/core/capability';
 import type { Clock } from '@macro-inc/muppet/utilities/time';
-import { passthrough, type Trace } from '../../agent/claude.ts';
+import { passthrough, type Trace } from '../../agent/trace.ts';
 import type { Acknowledged, Work, WorkRequest } from '../../contracts.ts';
 import { fill } from '../../prompt/fill.ts';
+import { AlreadyAnswered } from '../chat/receipts.ts';
 import type { Committer } from '../heartbeat/committer.ts';
 import {
   acknowledged,
@@ -22,6 +23,7 @@ import {
   type Digest,
   finalOf,
   finished,
+  type Priority,
   queuePosition,
   type Report,
   reported,
@@ -35,6 +37,7 @@ import noReport from './no-report.md' with { type: 'text' };
 import reportText from './report.md' with { type: 'text' };
 import reportThread from './report-thread.md' with { type: 'text' };
 import taskText from './task.md' with { type: 'text' };
+import { taskBody, taskTitle } from './task-text.ts';
 
 /** Posts a line where a job reports: its thread, or the conversation. Resolves to the posted message's id. */
 export type Post = (
@@ -70,7 +73,9 @@ export const deliver = async (
       text
     );
     return { status: 'posted', messageId };
-  } catch {
+  } catch (error) {
+    // A reply run that already answered there: that answer was the one.
+    if (error instanceof AlreadyAnswered) return { status: 'none' };
     return { status: 'failed' };
   }
 };
@@ -126,7 +131,7 @@ export const later = ({
       const traceparent = span.traceparent();
       const digest = created({
         id: jobId,
-        label: asked.label,
+        label: taskTitle(asked.label),
         request: request(asked, jobId),
         ...(asked.channelId === undefined
           ? {}
@@ -138,6 +143,8 @@ export const later = ({
             }),
         now: clock.now(),
         ...(traceparent === undefined ? {} : { traceparent }),
+        ...(asked.priority === undefined ? {} : { priority: asked.priority }),
+        ...(asked.computer === undefined ? {} : { computer: asked.computer }),
       });
       // Saved first: only then may anyone be told the agent is on it.
       await jobs.change(jobId, () => digest);
@@ -160,7 +167,10 @@ export const later = ({
       // task that can't be made leaves the job as it is, said on the span.
       if (tasks !== undefined && asked.channelId !== undefined)
         try {
-          const taskId = await tasks.create(asked.label, asked.task);
+          const taskId = await tasks.create(
+            taskTitle(asked.label),
+            taskBody(asked.task)
+          );
           await jobs.change(jobId, (now) =>
             now === undefined
               ? undefined
@@ -185,28 +195,42 @@ export const later = ({
     }),
   inFlight: async () => {
     const { digests, invalid } = await jobs.list();
-    const text = statusText(digests, clock.now());
-    return invalid.length === 0
-      ? text
-      : `${text}\n- unreadable job files, not run: ${invalid.join(', ')}`;
+    return [
+      statusText(digests, clock.now()),
+      // Someone's record: shown with why, never run, never overwritten.
+      ...invalid.map(
+        ({ id, error }) =>
+          `- job file .jobs/${id}.md can't be read, so it isn't run: ${error}. Fix the file so it is a job again.`
+      ),
+    ].join('\n');
   },
 });
 
 /**
  * Hands yourself a task to do in a run of its own, and returns its id at
- * once. You work on one task at a time: a task handed over while another
- * runs waits its turn, and `listLater` says where it is in line.
+ * once. A few tasks run at once, the most urgent first, and only one of
+ * them on the computer: a task handed over when that is full waits its
+ * turn, and `listLater` says where it is in line and why it waits.
  *
- * Use it for anything longer than a lookup, and for anything on your
- * computer (the browser, a CAPTCHA, the desktop): a reply run or a call only
- * talks, and is ended after a few minutes. `task` must stand alone (what
- * was asked, by whom, the facts you found, what done looks like), because
- * the run that does it won't remember this one. `label` is a few words
- * naming it. With `channelId`, and `root` for a thread, the run reports back
+ * Use it for anything longer than a few quick reads, first, before looking
+ * anything up, and for anything on your computer (the browser, a CAPTCHA,
+ * the desktop): a reply run or a call only talks, and is ended after a few
+ * minutes. `task` must stand alone (what was asked, by whom, the facts you
+ * already have, what done looks like), because the run that does it won't
+ * remember this one. `label` is the task's title: a short imperative about
+ * the work, naming people by first name ("Ask Bo about leaving calls when
+ * alone"). With `channelId`, and `root` for a thread, the run reports back
  * there, and `ack` is required: the line saying you're on it (or that it is
  * next, after what you are doing now), which is posted there for you only
- * once the task is saved. Don't post your own. `ack` in the result says
- * whether it got there.
+ * once the task is saved. Don't post your own: a reply run answers once, so
+ * a post of yours after it is refused, and an ack after yours is not posted.
+ * `ack` in the result says whether it got there ('none' when you had
+ * already answered there). Handing over several tasks in one place, name
+ * them all in the first one's `ack`: only that one is posted.
+ * `priority` is urgent, high, normal (the default) or low; urgent goes
+ * first but never stops a running task. Set `computer: true` for anything
+ * on your computer (the browser, a CAPTCHA, the desktop): only one such
+ * task runs at a time.
  */
 export const doLater = async (
   { work }: Pick<LaterContext, 'work'>,
@@ -216,6 +240,8 @@ export const doLater = async (
     readonly channelId?: string;
     readonly root?: string;
     readonly ack?: string;
+    readonly priority?: Priority;
+    readonly computer?: boolean;
   }
 ): Promise<{ readonly id: string; readonly ack: Acknowledged }> => {
   if (asked.task.trim() === '') throw new Error('task: empty');
@@ -261,11 +287,14 @@ const report = async (
     if (digest === undefined) throw new Error(`taskId: no task ${taskId}`);
     if (finalOf(digest) !== undefined || finished(digest))
       throw new Error(`${taskId} is already finished`);
-    // A blocker after an answer is news, even word for word: compare with
-    // what was said since the last answer only.
+    // A milestone after an answer is news: compare with what was said since
+    // the last answer only. A blocker said again word for word is not, even
+    // after one: the message that resumed the job wasn't an answer to it
+    // (any message in its conversation resumes it), so it is kept back and
+    // the job waits on the post it repeats.
     const since = digest.answers.at(-1)?.at;
     const earlier =
-      since === undefined
+      since === undefined || kind === 'blocker'
         ? digest.reports
         : digest.reports.filter(
             ({ at: when }) =>

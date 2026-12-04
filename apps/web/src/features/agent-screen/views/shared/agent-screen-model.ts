@@ -2,6 +2,7 @@ import type { Accessor } from 'solid-js';
 import type { Size } from '../../core/geometry';
 import type { ScreenInputController } from '../../primitives/screen-input';
 import type { ScreenSessionController } from '../../primitives/screen-session';
+import type { TakeOverPromptController } from '../../primitives/take-over-prompt';
 
 /** Everything the desktop and phone views render from, built once by the route. */
 export type AgentScreenModel = {
@@ -11,6 +12,8 @@ export type AgentScreenModel = {
   canDrive: Accessor<boolean>;
   session: ScreenSessionController;
   input: ScreenInputController;
+  /** "Take control?", asked when a watcher clicks or types on the picture. */
+  takeOverPrompt: TakeOverPromptController;
   setContainerSize: (size: Size) => void;
   /** The driver's display name, while someone drives. */
   driverName: Accessor<string | undefined>;

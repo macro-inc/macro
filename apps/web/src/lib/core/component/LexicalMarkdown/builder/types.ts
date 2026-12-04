@@ -5,6 +5,7 @@ import type { EditorType } from '@macro-inc/lexical-core';
 import type { HistoryItem } from '@queries/history/history';
 import type { LexicalEditor, SerializedEditorState } from 'lexical';
 import type { Store } from 'solid-js/store';
+import type { MentionPeople } from '../component/menu/MentionsMenu/hooks/useUsersMention';
 import type { MentionBucketId } from '../component/menu/MentionsMenu/MentionsMenuController';
 import type { createLexicalWrapper } from '../context/LexicalWrapperContext';
 import type {
@@ -44,8 +45,9 @@ export interface MentionsOptions {
   sourceDocumentId?: string;
   /** Override entity data source (e.g. sandbox data for onboarding). Bypasses quickAccess. */
   entities?: () => import('@core/context/quickAccess').EntityItem[];
-  /** Explicit people scope. Undefined uses the personal directory; [] never widens. */
-  users?: () => import('@core/user/types').IUser[] | undefined;
+  /** Explicit people scope. Undefined uses the personal directory; [] never
+   * widens; a conversation's people wait for its members to load. */
+  users?: () => MentionPeople | undefined;
   /** Decorate/filter the current window or explicit scope, not a directory catalog. */
   transformUsers?: (
     users: readonly import('@core/user/types').IUser[]

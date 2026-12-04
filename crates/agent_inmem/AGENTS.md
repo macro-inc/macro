@@ -124,6 +124,11 @@ MCP catalog lacks any `mcp__macro_internal__` code tool fails
 
 ## Gotchas
 
+- The fast model's opening line (`outbound/rig_engine/opener.rs`) races only
+  streamed, Macro-funded, non-Gemini-4 turns of sessions without instructions
+  (`opens_replies`). It never reads a session's instructions, so a persona
+  would contradict it; such a session, like one read whole, is told none is
+  shown (`opener::NOT_OPENED`).
 - A native tool call held for owner approval must watch `request_context.cancel`
   (`check_unless_cancelled`): the agent loop waits for running tools on cancel,
   so an unwatched hold keeps a stopped turn alive.
@@ -163,8 +168,12 @@ MCP catalog lacks any `mcp__macro_internal__` code tool fails
   prompt: it sits before the history, so changing it misses the cache for the
   whole conversation. A turn's SDK documentation rides on the request that
   received it (`domain::turn_docs`, remembered per session in memory like
-  skills, at most `DOCS_PER_SESSION_BYTES` per session) so the history before
-  it stays cached; measure with `measure_prompt_cache_turns`.
+  skills) so the history before it stays cached. Never edit or drop an earlier
+  request's documentation: that changes the prompt ahead of the rest of the
+  history and the whole conversation is written to the cache again. A request
+  carries only the catalog and entity sections no earlier request holds; a
+  summary is what forgets them. Measure with `measure_prompt_cache_turns`
+  (Anthropic) and `measure_openai_prompt_cache_turns` (gpt-6.2-sol).
 - Replay tool calls using `_meta.macro.toolName`; ACP titles may be human-readable
   MCP labels, so only use the title for older frames without tool-name metadata.
   An MCP tool's `mcp__<server>__<tool>` name rebuilds as the `McpToolCall` the

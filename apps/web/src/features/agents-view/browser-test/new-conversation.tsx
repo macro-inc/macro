@@ -1,5 +1,6 @@
 import '@app/index.css';
 import { MobileSettingsProvider } from '@app/features/settings/context/mobile-settings';
+import { applyTheme } from '@app/features/theme/utils/themeUtils';
 import { AnalyticsContextProvider } from '@app/lib/analytics/analytics-context';
 import { PosthogProvider } from '@app/lib/analytics/posthog';
 import { CURSOR_BOT_PRINCIPAL_ID } from '@core/constant/cursorAgent';
@@ -14,7 +15,9 @@ import type {
   UserItem,
 } from '@core/context/quickAccess/types';
 import { UserContextProvider } from '@core/context/user';
+import { isTouchDevice } from '@core/mobile/isTouchDevice';
 import { EntityProvider } from '@entity';
+import { authKeys } from '@queries/auth/keys';
 import { botProfileKeys } from '@queries/bots/keys';
 import { staticChannelDirectory } from '@queries/channel/directory';
 import { queryClient as client } from '@queries/client';
@@ -24,6 +27,8 @@ import { createSignal, For } from 'solid-js';
 import { render } from 'solid-js/web';
 import { buildAgentRoster } from '../core/roster';
 import { NewChatPage, type StartConversation } from '../views/NewChatPage';
+import { seedAiUsage } from './usage-fixture';
+import '../agents-view.css';
 
 const PEOPLE: UserItem[] = [
   ['Macro', MACRO_AGENT_PRINCIPAL_ID, 'macro'],
@@ -77,19 +82,36 @@ const ROSTER = buildAgentRoster({
   cursorDefaultModel: 'cursor-default',
 });
 
+// `?compact` mounts the phone's floating accessory composer, as the Agents
+// view does on touch; otherwise the full new-conversation page.
+const COMPACT = new URLSearchParams(location.search).has('compact');
+// `?usage=low` or `?usage=out` shows AI usage running low or out.
+const USAGE = new URLSearchParams(location.search).get('usage');
+
 /** The Agents page's new-conversation composer, with a log of what it starts. */
 function Fixture() {
   const [started, setStarted] = createSignal<StartConversation[]>([]);
   const agentName = (botId: string | undefined) =>
     ROSTER.find((agent) => agent.botId === botId)?.name ?? 'Macro';
+  const page = (compact: boolean) => (
+    <NewChatPage
+      compact={compact}
+      autoFocus={false}
+      roster={ROSTER}
+      rosterLoading={false}
+      onStart={(start) => setStarted((all) => [...all, start])}
+      onOpenRoster={() => {}}
+    />
+  );
   return (
     <main class="min-h-screen bg-page p-4 text-ink">
-      <NewChatPage
-        roster={ROSTER}
-        rosterLoading={false}
-        onStart={(start) => setStarted((all) => [...all, start])}
-        onOpenRoster={() => {}}
-      />
+      {COMPACT ? (
+        <div class="agents-view-portal agents-scope fixed inset-x-0 bottom-[calc(var(--safe-bottom,0px)+16px)] min-w-0 px-4">
+          {page(true)}
+        </div>
+      ) : (
+        page(false)
+      )}
       <section aria-label="Started" class="mx-auto mt-6 max-w-2xl text-sm">
         <For each={started()}>
           {(start) => (
@@ -103,11 +125,22 @@ function Fixture() {
   );
 }
 
+document.documentElement.dataset.touchDevice = String(isTouchDevice());
+// `?light` shows the light theme; otherwise the default dark one.
+if (new URLSearchParams(location.search).has('light'))
+  applyTheme('Macro Light');
 const root = document.getElementById('root');
 if (!root) throw new Error('Fixture root missing');
 // EntityProvider installs the app's own client, so the profiles are seeded
 // there for the mention chips to read; the outer provider shares it.
 client.setDefaultOptions({ queries: { retry: false } });
+// Model catalogs load only for a signed-in viewer; the tests answer them.
+if (USAGE) seedAiUsage(client, USAGE);
+client.setQueryData(authKeys.userInfo.queryKey, {
+  id: 'macro|viewer@example.com',
+  email: 'viewer@example.com',
+  authenticated: true,
+});
 // Mention chips show an agent's current name from its profile.
 for (const person of PEOPLE) {
   if (!person.id.startsWith('bot|')) continue;

@@ -132,6 +132,10 @@ const SENDS: &[(&str, &str)] = &[
         "POST",
         "/agent-sessions/{id}/code-executions/{id}/connected-apps/servers",
     ),
+    // An agent teammate's own app calls.
+    ("POST", "/teammates/me/connected-apps/{id}/{id}/calls"),
+    // A server added to a teammate's connections, which it then calls.
+    ("POST", "/teammates/{id}/connectors"),
     ("POST", "/call/{id}"),
     ("POST", "/call/meetings"),
     ("PATCH", "/call/meetings/{id}"),
@@ -243,6 +247,7 @@ pub const POST_READS: &[(&str, &str)] = &[
     ("POST", "/ai-cost/usage"),
     ("POST", "/chats/history_batch_messages"),
     ("POST", "/decisions"),
+    ("POST", "/decisions/batch"),
     ("POST", "/preview"),
     ("POST", "/email/messages/batch"),
     ("POST", "/v1/user_notifications/item/bulk"),

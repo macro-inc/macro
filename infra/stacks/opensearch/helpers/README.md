@@ -115,6 +115,12 @@ field matches nothing. From the mapping on, new and edited messages are found
 by their links; earlier ones gain them when search-processing backfills their
 channels (`POST /internal/backfill/channels`).
 
+`pattern` keeps `_` inside a word, so search-processing writes each `_` of a
+link as U+FF3F, which it splits at: a word joined by underscores
+(`wiki/Solar_System`) is found on its own. That needs no mapping change. A
+message written before keeps the word whole, found by the joined words from
+their start, until it is written again or its channel is backfilled.
+
 ## Manual provisioning
 
 Provision indices and aliases manually using the canonical declarations in

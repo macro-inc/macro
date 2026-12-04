@@ -4,6 +4,9 @@ import type { ApiLabel } from '@service-email/generated/schemas';
 import type {
   GithubPullRequestCheckRun,
   GithubPullRequestComment,
+  GithubPullRequestReview,
+  GithubPullRequestReviewDecision,
+  GithubPullRequestUser,
   SoupCountedReaction,
   SoupLabel,
   SoupMessageAttachment,
@@ -85,12 +88,24 @@ export type GithubPullRequestEntity = ForeignEntityBase & {
     labels: GithubPullRequestLabel[];
     authorLogin?: string;
     authorId?: number;
-    /** The pull request description (body), when stored. */
+    authorGithubUserId?: string;
+    githubCreatedAt?: string;
+    githubUpdatedAt?: string;
     description?: string;
-    /** The branch carrying the pull request's changes, when stored. */
     headBranch?: string;
-    /** Whether the pull request is a draft, when known. */
+    baseBranch?: string;
+    defaultBranch?: string;
     draft?: boolean;
+    assignees?: GithubPullRequestUser[];
+    requestedReviewers?: GithubPullRequestUser[];
+    requestedReviewerGithubUserIds?: string[];
+    reviews?: GithubPullRequestReview[];
+    reviewDecision?: GithubPullRequestReviewDecision | null;
+    hasConflicts?: boolean;
+    mergedBy?: GithubPullRequestUser | null;
+    closedBy?: GithubPullRequestUser | null;
+    mergedAt?: string | null;
+    closedAt?: string | null;
   };
 };
 
@@ -463,7 +478,10 @@ export type CrmContactEntity = EntityBase & {
   hidden: boolean;
 };
 
-/** A Macro Database. Not a Soup entity: it has no view history, so `createdAt` is its only timestamp. */
+/**
+ * A Macro Database. An opt-in Soup kind: a list gets databases only by naming
+ * them in `databaseFilter`. It has no view history.
+ */
 export type DatabaseEntity = EntityBase & {
   type: 'database';
   /** What the viewer may do with the database. */
@@ -488,7 +506,7 @@ export type TeamEntity = EntityBase & {
   type: 'team';
 };
 
-/** A Macro Form. Like a database, not a Soup entity: `createdAt` is its only timestamp. */
+/** A Macro Form. Like a database, an opt-in Soup kind (`formFilter`) with no view history. */
 export type FormEntity = EntityBase & {
   type: 'form';
   /** What the viewer may do: view responds, edit builds and reads responses. */

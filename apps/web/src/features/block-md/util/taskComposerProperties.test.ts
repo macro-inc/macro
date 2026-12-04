@@ -1,5 +1,5 @@
 import { initialTaskPinDefinitionIds } from '@app/features/task-composer/property-defaults';
-import { captureTaskTemplate } from '@app/features/task-templates/core/template';
+import { captureTemplate } from '@app/features/templates/core/contents';
 import { SYSTEM_PROPERTY_IDS } from '@property/constants';
 import { usePropertySelection } from '@property/hooks/usePropertySelection';
 import { toPropertyDefinitionDomain } from '@property/utils/transforms';
@@ -216,7 +216,7 @@ it('captures and pins host-controlled fields without adding duplicate property p
     );
     composer.setPropertyValues('contacts', { valueType: 'ENTITY', refs: null });
     const ids = composer.selectedPropertyIds();
-    const captured = captureTaskTemplate(
+    const captured = captureTemplate(
       {
         propertyIds: ids,
         propertyDefaults: structuredClone(unwrap(composer.propertyValues)),

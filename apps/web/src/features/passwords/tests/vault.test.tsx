@@ -786,6 +786,7 @@ it('never opens an edit on an item the viewer may only view', async () => {
     sharedWithTeam: false,
     canManage: false,
     canEdit: false,
+    credentialUse: null,
     createdAt: '2026-01-01T00:00:00Z',
     updatedAt: '2026-01-01T00:00:00Z',
     lastUsedAt: null,

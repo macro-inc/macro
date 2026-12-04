@@ -1,3 +1,4 @@
+import { useCustomersEntry } from '@app/features/crm/customers-entry';
 import { useFeatureFlag } from '@app/lib/analytics/posthog';
 import { t } from '@app/lib/i18n';
 import { getIconConfig } from '@core/component/EntityIcon';
@@ -28,7 +29,6 @@ import GitPullRequestIcon from '@icon/system/regular/git-pull-request.svg';
 import LockIcon from '@icon/system/regular/lock.svg';
 import PlugIcon from '@icon/system/regular/plug.svg';
 import { useCurrentTeamQuery } from '@queries/team/teams';
-import { crmAccessAllowed } from '@service-storage/crm-access-authority';
 import { createMemo } from 'solid-js';
 import type { MobileDockIcon } from './MobileDockButton';
 import type { MobileNavViewId } from './mobile-nav-views';
@@ -158,11 +158,12 @@ export function useMobileDockViews() {
   const passwordsAvailable = () =>
     passwords().enabled && team.isSuccess && Boolean(team.data?.team);
   const external = useFeatureFlag(enableWhatsappLinked);
+  const customers = useCustomersEntry();
   return createMemo(() =>
     MOBILE_DOCK_VIEWS.filter(
       (view) => view.id !== 'reviews' || reviews().enabled
     )
-      .filter((view) => view.id !== 'companies' || crmAccessAllowed())
+      .filter((view) => view.id !== 'companies' || customers())
       .filter((view) => view.id !== 'passwords' || passwordsAvailable())
       .filter((view) => view.id !== 'external' || external().enabled)
   );

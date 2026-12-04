@@ -1,8 +1,12 @@
 import { describe, expect, test } from 'bun:test';
+import { tmpdir } from 'node:os';
 import { addresses } from '../addresses.ts';
+import { shell } from '../index.ts';
+import { output } from '../shell.ts';
 import {
   configured,
   exitCodes,
+  hiding,
   NotConfigured,
   runFiles,
   startFlushLimitMs,
@@ -10,19 +14,14 @@ import {
   startup,
 } from '../startup.ts';
 
-const reserved = ['agent'];
-
 describe('startup', () => {
   test('a hosted agent reads its credentials from the file it is given', () => {
     expect(
-      startup(
-        {
-          AGENT_WORKSPACE: '/home/macro/agent/workspace',
-          MUPPET_CREDENTIALS_FILE:
-            '/run/credentials/macro-agent.service/agent.env',
-        },
-        reserved
-      )
+      startup({
+        AGENT_WORKSPACE: '/home/macro/agent/workspace',
+        MUPPET_CREDENTIALS_FILE:
+          '/run/credentials/macro-agent.service/agent.env',
+      })
     ).toEqual({
       kind: 'configured',
       value: {
@@ -40,53 +39,67 @@ describe('startup', () => {
 
   test("drives the browser the image names, or the computer's default", () => {
     expect(
-      startup(
-        {
-          AGENT_WORKSPACE: '/w',
-          MUPPET_CREDENTIALS_FILE: '/c',
-          MUPPET_BROWSER_CDP_URL: 'http://127.0.0.1:9333',
-        },
-        reserved
-      )
+      startup({
+        AGENT_WORKSPACE: '/w',
+        MUPPET_CREDENTIALS_FILE: '/c',
+        MUPPET_BROWSER_CDP_URL: 'http://127.0.0.1:9333',
+      })
     ).toMatchObject({
       kind: 'configured',
       value: { browserEndpoint: 'http://127.0.0.1:9333' },
     });
     expect(
-      startup(
-        {
-          AGENT_WORKSPACE: '/w',
-          MUPPET_CREDENTIALS_FILE: '/c',
-          MUPPET_BROWSER_CDP_URL: '9333',
-        },
-        reserved
-      )
+      startup({
+        AGENT_WORKSPACE: '/w',
+        MUPPET_CREDENTIALS_FILE: '/c',
+        MUPPET_BROWSER_CDP_URL: '9333',
+      })
     ).toEqual({
       kind: 'invalid',
       message: 'MUPPET_BROWSER_CDP_URL is not an http(s) URL',
     });
   });
 
-  test('a self-hosted agent keeps SOPS when it asks for it', () => {
+  test('marks the browser busy where the image watches, and nowhere when it names no place', () => {
     expect(
-      startup({ AGENT_WORKSPACE: '/w', MUPPET_CREDENTIALS: 'sops' }, reserved)
+      startup({
+        AGENT_WORKSPACE: '/w',
+        MUPPET_CREDENTIALS_FILE: '/c',
+        MUPPET_BROWSER_BUSY_DIRECTORY: '/run/macro-agent/browser-busy',
+      })
     ).toMatchObject({
       kind: 'configured',
-      value: { credentials: { kind: 'sops' } },
+      value: { browserBusy: '/run/macro-agent/browser-busy' },
+    });
+    expect(
+      startup({
+        AGENT_WORKSPACE: '/w',
+        MUPPET_CREDENTIALS_FILE: '/c',
+        MUPPET_BROWSER_BUSY_DIRECTORY: 'browser-busy',
+      })
+    ).toEqual({
+      kind: 'invalid',
+      message: 'MUPPET_BROWSER_BUSY_DIRECTORY is not an absolute path',
+    });
+  });
+
+  test("the enrollment's credentials file is the only source: asking for SOPS still needs it", () => {
+    expect(
+      startup({ AGENT_WORKSPACE: '/w', MUPPET_CREDENTIALS: 'sops' })
+    ).toEqual({
+      kind: 'invalid',
+      message: 'MUPPET_CREDENTIALS_FILE is not set',
     });
   });
 
   test("a script's process reaches Macro through the agent's relay, with names and no values", () => {
     expect(
-      startup(
-        {
-          AGENT_WORKSPACE: '/w',
-          MUPPET_RELAY_URL: 'http://127.0.0.1:4000',
-          MUPPET_RELAY_TOKEN: 'capability',
-          MUPPET_CREDENTIAL_NAMES: 'MACRO_API_KEY,OTHER',
-        },
-        reserved
-      )
+      startup({
+        AGENT_WORKSPACE: '/w',
+        MUPPET_RELAY_URL: 'http://127.0.0.1:4000',
+        MUPPET_RELAY_TOKEN: 'capability',
+        MUPPET_CREDENTIAL_NAMES: 'MACRO_API_KEY,OTHER',
+      })
     ).toMatchObject({
       kind: 'configured',
       value: {
@@ -102,15 +115,12 @@ describe('startup', () => {
 
   test("a script's process gets the web app its parent was enrolled with", () => {
     expect(
-      startup(
-        {
-          AGENT_WORKSPACE: '/w',
-          MUPPET_RELAY_URL: 'http://127.0.0.1:4000',
-          MUPPET_RELAY_TOKEN: 'capability',
-          MUPPET_WEB_APP_URL: 'http://localhost:3005',
-        },
-        reserved
-      )
+      startup({
+        AGENT_WORKSPACE: '/w',
+        MUPPET_RELAY_URL: 'http://127.0.0.1:4000',
+        MUPPET_RELAY_TOKEN: 'capability',
+        MUPPET_WEB_APP_URL: 'http://localhost:3005',
+      })
     ).toMatchObject({
       kind: 'configured',
       value: {
@@ -120,45 +130,33 @@ describe('startup', () => {
   });
 
   test('names the variable that is missing', () => {
-    expect(startup({ MUPPET_CREDENTIALS_FILE: '/f' }, reserved)).toEqual({
+    expect(startup({ MUPPET_CREDENTIALS_FILE: '/f' })).toEqual({
       kind: 'invalid',
       message: 'AGENT_WORKSPACE is not set',
     });
-    expect(startup({ AGENT_WORKSPACE: '/w' }, reserved)).toEqual({
+    expect(startup({ AGENT_WORKSPACE: '/w' })).toEqual({
       kind: 'invalid',
       message: 'MUPPET_CREDENTIALS_FILE is not set',
     });
     expect(
-      startup({ AGENT_WORKSPACE: '/w', MUPPET_CREDENTIALS: 'vault' }, reserved)
-    ).toMatchObject({
-      kind: 'invalid',
-      message: expect.stringContaining('MUPPET_CREDENTIALS'),
-    });
-    expect(
-      startup(
-        { AGENT_WORKSPACE: '/w', MUPPET_RELAY_URL: 'http://127.0.0.1:1' },
-        reserved
-      )
+      startup({ AGENT_WORKSPACE: '/w', MUPPET_RELAY_URL: 'http://127.0.0.1:1' })
     ).toEqual({ kind: 'invalid', message: 'MUPPET_RELAY_TOKEN is not set' });
   });
 
   test('adds the stdio MCP servers it is given', () => {
     expect(
-      startup(
-        {
-          AGENT_WORKSPACE: '/w',
-          MUPPET_CREDENTIALS_FILE: '/f',
-          MUPPET_MCP_SERVERS_JSON: JSON.stringify({
-            computer: {
-              command: '/bin/computer-use-linux',
-              args: ['--display', ':1'],
-              env: { DISPLAY: ':1' },
-            },
-            bare: { command: 'bare-mcp' },
-          }),
-        },
-        reserved
-      )
+      startup({
+        AGENT_WORKSPACE: '/w',
+        MUPPET_CREDENTIALS_FILE: '/f',
+        MUPPET_MCP_SERVERS_JSON: JSON.stringify({
+          computer: {
+            command: '/bin/computer-use-linux',
+            args: ['--display', ':1'],
+            env: { DISPLAY: ':1' },
+          },
+          bare: { command: 'bare-mcp' },
+        }),
+      })
     ).toMatchObject({
       kind: 'configured',
       value: {
@@ -175,20 +173,13 @@ describe('startup', () => {
     });
   });
 
-  test('refuses MCP servers that are not JSON, the wrong shape, or shadow its own', () => {
-    for (const json of [
-      '{not json',
-      JSON.stringify({ x: { args: [] } }),
-      JSON.stringify({ agent: { command: 'impostor' } }),
-    ]) {
-      const configured = startup(
-        {
-          AGENT_WORKSPACE: '/w',
-          MUPPET_CREDENTIALS_FILE: '/f',
-          MUPPET_MCP_SERVERS_JSON: json,
-        },
-        reserved
-      );
+  test('refuses MCP servers that are not JSON or the wrong shape', () => {
+    for (const json of ['{not json', JSON.stringify({ x: { args: [] } })]) {
+      const configured = startup({
+        AGENT_WORKSPACE: '/w',
+        MUPPET_CREDENTIALS_FILE: '/f',
+        MUPPET_MCP_SERVERS_JSON: json,
+      });
       expect(configured).toMatchObject({
         kind: 'invalid',
         message: expect.stringContaining('MUPPET_MCP_SERVERS_JSON'),
@@ -204,11 +195,8 @@ describe('sandbox', () => {
     CREDENTIALS_DIRECTORY: '/run/credentials/macro-agent.service',
   };
 
-  test("under systemd credentials, children run in bubblewrap with the credentials hidden and harnessd's state read-only", () => {
-    const started = startup(
-      { ...hosted, HARNESSD_STATE_DIRECTORY: '/home/.system/harnessd/claude' },
-      reserved
-    );
+  test('under systemd credentials, children run in bubblewrap with the credentials hidden', () => {
+    const started = startup(hosted);
     expect(started.kind === 'configured' && started.value.sandbox).toEqual([
       'bwrap',
       '--dev-bind',
@@ -216,18 +204,107 @@ describe('sandbox', () => {
       '/',
       '--tmpfs',
       '/run/credentials/macro-agent.service',
+      '--bind',
+      '/w',
+      '/w',
+      '--bind',
+      '/w/.git',
+      '/w/.git',
       '--ro-bind',
-      '/home/.system/harnessd/claude',
-      '/home/.system/harnessd/claude',
+      '/w/.git/config',
+      '/w/.git/config',
+      '--ro-bind-try',
+      '/w/.git/hooks',
+      '/w/.git/hooks',
       '--',
     ]);
   });
 
-  test("on a computer, harnessd's state directory must be named, or the agent doesn't start", () => {
-    expect(startup(hosted, reserved)).toEqual({
-      kind: 'invalid',
-      message: 'HARNESSD_STATE_DIRECTORY is not set',
+  const bwrap = Bun.which('bwrap');
+  const usable =
+    bwrap !== null &&
+    Bun.spawnSync([bwrap, '--dev-bind', '/', '/', '--', 'true']).exitCode === 0;
+
+  test.skipIf(!usable)(
+    "a child can't write the checkout's git config or hooks, or move its .git aside, and still commits",
+    async () => {
+      const root = (
+        await output(shell, ['mktemp', '-d', `${tmpdir()}/hiding.XXXXXX`])
+      ).trim();
+      try {
+        const workspace = `${root}/workspace`;
+        const credentials = `${root}/credentials`;
+        await output(shell, ['mkdir', '-p', credentials]);
+        await Bun.write(`${credentials}/agent.env`, 'MACRO_REPO_TOKEN=t\n');
+        await output(shell, ['git', 'init', '-q', '-b', 'main', workspace]);
+        const identity = {
+          GIT_AUTHOR_NAME: 't',
+          GIT_AUTHOR_EMAIL: 't@t',
+          GIT_COMMITTER_NAME: 't',
+          GIT_COMMITTER_EMAIL: 't@t',
+        };
+        const child = (script: string) =>
+          shell.run([...hiding(credentials, workspace), 'sh', '-c', script], {
+            cwd: workspace,
+            env: identity,
+          });
+        const config = await Bun.file(`${workspace}/.git/config`).text();
+        for (const script of [
+          'echo "[core] fsmonitor = x" >> .git/config',
+          'git config core.fsmonitor x',
+          'echo x > .git/hooks/pre-commit',
+          'mv .git .git-moved',
+          `mv ${workspace} ${workspace}-moved`,
+          `cat ${credentials}/agent.env`,
+        ])
+          expect((await child(script)).code).not.toBe(0);
+        expect(await Bun.file(`${workspace}/.git/config`).text()).toBe(config);
+        expect(
+          (
+            await child(
+              'echo hi > f && git add f && git commit -qm f && git branch b && git branch -D b && git rev-parse HEAD'
+            )
+          ).code
+        ).toBe(0);
+      } finally {
+        await output(shell, ['rm', '-rf', root]);
+      }
+    }
+  );
+});
+
+describe('git remote', () => {
+  const hosted = {
+    AGENT_WORKSPACE: '/w',
+    MUPPET_CREDENTIALS_FILE: '/c',
+  };
+
+  test('the launcher names the remote and the helper it trusts, both or neither', () => {
+    const remote = {
+      AGENT_GIT_REMOTE_URL: 'https://git.test/agent.git',
+      AGENT_GIT_CREDENTIAL_HELPER: '!git-credential-agent /c',
+    };
+    const started = startup({ ...hosted, ...remote });
+    expect(started.kind === 'configured' && started.value.gitRemote).toEqual({
+      url: 'https://git.test/agent.git',
+      credentialHelper: '!git-credential-agent /c',
     });
+    const off = startup(hosted);
+    expect(off.kind === 'configured' && off.value.gitRemote).toBeUndefined();
+    expect(
+      startup({ ...hosted, AGENT_GIT_REMOTE_URL: remote.AGENT_GIT_REMOTE_URL })
+    ).toEqual({
+      kind: 'invalid',
+      message: 'AGENT_GIT_CREDENTIAL_HELPER is not set',
+    });
+    for (const url of ['ssh://git.test/a.git', 'https://u:p@git.test/a.git'])
+      expect(
+        startup({ ...hosted, ...remote, AGENT_GIT_REMOTE_URL: url })
+      ).toEqual({
+        kind: 'invalid',
+        message:
+          'AGENT_GIT_REMOTE_URL is not an http(s) URL without credentials',
+      });
   });
 });
 

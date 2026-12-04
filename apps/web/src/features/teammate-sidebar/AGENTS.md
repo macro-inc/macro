@@ -1,0 +1,83 @@
+# Teammate sidebar
+
+## What it is
+
+The right sidebar in a 1:1 DM with an agent teammate (`enable-agent-teammates`):
+face header, status, and one pane at a time (Tasks, Computer, Mail, Access,
+Costs). Walkthrough: `docs/agent-guide/channels.md` (agent teammates).
+
+## Start here
+
+- `views/teammate-sidebar.tsx`: `useDmTeammate`, the provider (open state and
+  pane, persisted on desktop), the header toggle, and the frame around the
+  conversation that measures whether the sidebar docks.
+- `teammate-sidebar-panel.tsx`: the device switch: the desktop column
+  (`views/teammate-sidebar-panel.tsx`) or the bottom sheet
+  (`views/mobile/teammate-sidebar.tsx`).
+- The desktop column is built from the left sidebar's parts: a
+  `Resize.Panel` in the frame's `Resize.Zone` (1px dragging divider,
+  `collapsed` when hidden, width saved in `macro:pref:teammate-sidebar:width`,
+  bounds in `core/layout.ts`), `ViewSidebar.Root`/`Header`/`Control`, and in
+  a narrow pane an overlay with `CollapseTransition` and no scrim. A narrow
+  pane starts with it hidden (the frame reports it through `setNarrow`).
+  Don't give it a one-off container or handle.
+- `views/shared/teammate-sidebar-body.tsx`: header, pane switcher, panes.
+- `primitives/teammate-edits.ts`: what owners and admins change from the
+  head (`components/teammate-identity.tsx`) and the DM header's avatar
+  (`views/teammate-header-face.tsx`, in Chat's `ChannelDetailTitle` and the channel split's `ChannelTopLeft`): the face through the creator's
+  `PortraitPicker` (`views/shared/teammate-face-dialog.tsx`, stored with
+  `storeFace` as its picture), the name and the role, all through
+  `PATCH /team_agents/{agent}` (`useUpdateTeamAgentMutation`). Everyone else
+  sees them read only. The head's ⋯ (`TeammateIdentity`'s `menu`) holds
+  Remove agent for the same viewers, with Members' confirmation
+  (`features/settings/views/remove-team-agent.tsx`); once removed the
+  teammate is no longer the team's, so the sidebar goes and the DM stays.
+- `views/panes/`: one file per pane.
+
+## Scope
+
+- Owns: the sidebar's frame, state and panes.
+- Not here: the task list (`features/tasks-view`, embedded through
+  `TasksViewProvider`), the screen session (`features/agent-screen`,
+  `AgentScreenScope` + `ScreenControls`), password review requests
+  (`features/passwords/queries/agent-requests.ts`, `forAgent`), the Access
+  pane's account manager row (`features/account-manager/account-manager-access-row.tsx`), the teammate
+  mailbox and costs reads (`lib/queries/team-agents`).
+
+## Gotchas
+
+- Hosts (`ChannelDetail`, the channel block, the agent creator's hosts)
+  mount the provider and frame around the whole conversation, header
+  included where the host draws one, so the sidebar runs the full height
+  and opening it never remounts the conversation.
+- The frame, panel and head render in the conversation's own pass (no
+  lazy import above them); only each pane's code loads lazily, behind
+  `PaneLoading`.
+- A teammate DM's header, split title and composer placeholder read the
+  teammate's name through `useConversationName` (the team's agents cache,
+  which a rename updates), not the channel directory's DM name.
+- The Tasks pane reads its list again on the gateway's
+  `team_agent_tasks_changed` for its teammate (`useTeamAgentTasksChanged`,
+  `lib/queries/team-agents/activity.ts`), which agent_harness_service sends
+  to the DM's viewers when a task assigned to the teammate changes. It has
+  no poll: a push missed while the socket was down shows on the next change
+  or the next time the pane opens.
+- The portrait editor opens on `TeamAgent.portrait` (the look the picture was
+  drawn from); saving a drawn face sends it with `avatarUrl`, an upload sends
+  `portrait: null`.
+- Empty and error states go through `PaneMessage`/`PaneError`, which fill
+  the pane and sit a fixed distance below its top in every pane.
+- The agent creator's draft DM mounts `TeammateSidebarProvider` with a
+  `draft` (no `teammate`): `teammateSubject` is then the draft, and
+  `TeammateSidebarBody` shows its face, role and "Not added yet", with no
+  panes until the agent exists.
+- In a teammate DM the header's account manager button and the in-chat
+  account manager cards are off (`useTeammateSidebar()?.teammate()`); the
+  Access pane's row replaces them.
+- Mail and Costs are owner/admin reads through `/team_agents/{agent}/…`;
+  agents still only reach their own mailbox (`crates/agent_mailbox/AGENTS.md`).
+
+## Checks
+
+- `bun run test src/features/teammate-sidebar` (from `apps/web`)
+- Browser: `bunx playwright test --config src/features/teammate-sidebar/browser-test/playwright.config.ts`

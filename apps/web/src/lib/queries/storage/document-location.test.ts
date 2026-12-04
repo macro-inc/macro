@@ -2,6 +2,7 @@ import { err, ok } from 'neverthrow';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { queryClient } from '../client';
 import {
+  fetchDocumentLocation,
   waitForDocumentContentReady,
   waitForDocumentPresignedUrlReady,
   waitForDocumentSyncServiceReady,
@@ -126,4 +127,45 @@ describe('sync-service readiness', () => {
       expect(await waitForReady(args)).toEqual(pending);
     }
   );
+});
+
+describe('content that can’t be prepared', () => {
+  const failed = {
+    type: 'presignedUrl',
+    content: { state: 'failed', failure: 'damaged' },
+  } as const;
+  const waitArgs = {
+    documentId: 'doc-1',
+    versionId: 3,
+    timeoutMs: 1000,
+    initialDelayMs: 0,
+    maxDelayMs: 0,
+  };
+
+  it('stops waiting at the first failed answer and keeps it for location readers', async () => {
+    mocks.getLocation.mockResolvedValue(ok({ data: failed }));
+
+    expect(await waitForDocumentPresignedUrlReady(waitArgs)).toEqual(failed);
+    expect(mocks.getLocation).toHaveBeenCalledOnce();
+
+    const read = await fetchDocumentLocation({ documentId: 'doc-1' });
+    expect(read.isOk() && read.value).toEqual(failed);
+    expect(mocks.getLocation).toHaveBeenCalledOnce();
+  });
+
+  it('keeps waiting on a failed answer that names no reason', async () => {
+    mocks.getLocation
+      .mockResolvedValueOnce(
+        ok({ data: { ...failed, content: { state: 'failed' } } })
+      )
+      .mockResolvedValue(
+        ok({ data: { ...failed, content: { state: 'ready' } } })
+      );
+
+    expect(await waitForDocumentPresignedUrlReady(waitArgs)).toEqual({
+      ...failed,
+      content: { state: 'ready' },
+    });
+    expect(mocks.getLocation).toHaveBeenCalledTimes(2);
+  });
 });

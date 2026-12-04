@@ -192,7 +192,7 @@ describe('describeRun', () => {
       { name: 'Resolve build ref', conclusion: 'success' },
       { name: 'Build AppImage', conclusion: 'failure' },
       { name: 'Build macOS DMG', conclusion: 'cancelled' },
-      { name: 'Publish desktop installers', conclusion: 'skipped' },
+      { name: 'Publish Linux installer', conclusion: 'skipped' },
     ];
     assert.equal(
       describeRun(run, failedJobs(jobs)),

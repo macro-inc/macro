@@ -257,6 +257,7 @@ export function ProjectsList(props: ProjectsListProps) {
           <EntitySelectionToolbarModal
             selectedCount={list.selection.count()}
             onClose={interaction.selection.clear}
+            list={() => grid}
           />
         </Show>
       </div>

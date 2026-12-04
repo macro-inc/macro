@@ -12,22 +12,34 @@ import {
   type Browser,
   type BrowserContext,
   type Dialog,
+  errors,
   type Locator,
   type Page,
   chromium as playwright,
 } from 'playwright-core';
+import { z } from 'zod';
 import { maskSecrets } from '../../redaction/index.ts';
 import {
+  type AriaRole,
+  type FastAct,
   maskSeen,
   mostSnapshot,
   mostText,
   type Places,
   type Seen,
   type Step,
+  staleMark,
   type TabInfo,
   type Target,
   wrapped,
 } from './browse.ts';
+import type { BrowserEvent } from './events.ts';
+import {
+  type FieldKind,
+  fieldRefs,
+  type Observed,
+  observe,
+} from './fast/observe.ts';
 import { readWithin, writeWithin } from './files.ts';
 
 /** How long an action waits for its element before it fails with the page as it is. */
@@ -46,7 +58,7 @@ type Live = {
   readonly browser: Browser;
   readonly context: BrowserContext;
   page: Page;
-  readonly events: string[];
+  readonly events: BrowserEvent[];
   dialog: Dialog | undefined;
   /** The tab the open dialog is on. */
   dialogPage: Page | undefined;
@@ -92,6 +104,64 @@ const locate = (page: Page, target: Target): Locator => {
 
 const control = 2;
 
+/** How long a fast-loop action waits for its element: the loop decides again rather than wait. */
+const fastActionMs = 2_500;
+/** How long after typing into a combobox the loop waits for its suggestions, at most. */
+const suggestionsWithinMs = 400;
+/** How long a fast-loop WAIT waits. */
+const fastWaitMs = 500;
+/** How far a fast-loop scroll goes, as a share of the viewport's height. */
+const scrollShare = 0.8;
+
+/** A wait that may run out: the loop goes on with the page as it is. Anything else is an error. */
+const unlessTimedOut = (error: unknown): void => {
+  if (!(error instanceof errors.TimeoutError)) throw error;
+};
+
+/** A navigation the action started destroys the page's scripts mid-wait: the page has moved on, which is settled enough. */
+const unlessNavigated = (error: unknown): void => {
+  if (
+    !(
+      error instanceof Error &&
+      /context was destroyed|navigat/i.test(error.message)
+    )
+  )
+    throw error;
+};
+
+/** What a snapshot shows in place of a hidden value: the code the fast loop typed. */
+const hiddenValue = '…[hidden: the code from your mailbox]';
+
+/** What a field takes, from its `type`, `autocomplete` and `inputmode`: never typed by a model when a password. */
+const fieldKind = async (field: Locator): Promise<FieldKind | undefined> => {
+  const [type, autocomplete, inputMode] = await Promise.all([
+    field.getAttribute('type', { timeout: fastActionMs }),
+    field.getAttribute('autocomplete', { timeout: fastActionMs }),
+    field.getAttribute('inputmode', { timeout: fastActionMs }),
+  ]);
+  if (
+    type === 'password' ||
+    /current-password|new-password/.test(autocomplete ?? '')
+  )
+    return 'password';
+  if (/one-time-code/.test(autocomplete ?? '')) return 'code';
+  if (
+    type === 'email' ||
+    /\bemail\b/.test(autocomplete ?? '') ||
+    inputMode === 'email'
+  )
+    return 'email';
+  return undefined;
+};
+
+const ViewportSchema = z.object({ width: z.number(), height: z.number() });
+
+/** A role the snapshot named, as Playwright's getByRole takes it. */
+const RoleSchema = z.custom<AriaRole>((value) => typeof value === 'string');
+
+/** Elements whose value is their `value`, not their text. */
+const formFields: readonly string[] = ['input', 'textarea', 'select'];
+
 /** Opens the session; nothing connects until the first step. */
 export const browserSession = ({
   endpoint,
@@ -106,7 +176,10 @@ export const browserSession = ({
     page.on('dialog', (dialog) => {
       session.dialog = dialog;
       session.dialogPage = page;
-      session.events.push(`a ${dialog.type()} dialog opened`);
+      session.events.push({
+        name: 'computer.browser.dialog',
+        type: dialog.type(),
+      });
       session.dialogShown?.();
     });
     // Answered elsewhere (the owner, a script's own connection): only that dialog.
@@ -116,7 +189,11 @@ export const browserSession = ({
       session.dialogPage = undefined;
     });
     page.on('close', () => {
-      session.events.push(`a tab closed: ${page.url()}`);
+      session.events.push({
+        name: 'computer.browser.tab',
+        change: 'closed',
+        url: page.url(),
+      });
       if (session.dialogPage === page) {
         session.dialog = undefined;
         session.dialogPage = undefined;
@@ -160,9 +237,11 @@ export const browserSession = ({
     context.on('page', (opened) => {
       watch(session, opened);
       session.page = opened;
-      session.events.push(
-        `a new tab opened and is now current: ${opened.url() || 'loading'}`
-      );
+      session.events.push({
+        name: 'computer.browser.tab',
+        change: 'opened',
+        url: opened.url(),
+      });
     });
     // Playwright doesn't take over downloads in a browser it attached to, so
     // the browser saves them itself, here, and says when each is done.
@@ -177,7 +256,11 @@ export const browserSession = ({
       if (name === undefined || state === 'inProgress') return;
       names.delete(guid);
       if (state !== 'completed') {
-        session.events.push(`a download was canceled: ${name}`);
+        session.events.push({
+          name: 'computer.browser.download',
+          change: 'canceled',
+          file: name,
+        });
         return;
       }
       // Saved under its guid; named so two downloads of one file never collide.
@@ -191,8 +274,13 @@ export const browserSession = ({
       );
       session.events.push(
         moved
-          ? `download saved: ${path}`
-          : `a download couldn't be saved: ${name}`
+          ? {
+              name: 'computer.browser.download',
+              change: 'saved',
+              file: name,
+              path,
+            }
+          : { name: 'computer.browser.download', change: 'failed', file: name }
       );
     });
     await cdp.send('Browser.setDownloadBehavior', {
@@ -280,10 +368,13 @@ export const browserSession = ({
     {
       snapshot = true,
       from = live.page,
+      hidden = [],
     }: {
       readonly snapshot?: boolean;
       /** The tab the result describes: the one its data came from. */
       readonly from?: Page;
+      /** Values the snapshot shows as `hiddenValue`. */
+      readonly hidden?: readonly string[];
     } = {}
   ): Promise<Seen> => {
     const page = from;
@@ -296,7 +387,9 @@ export const browserSession = ({
             message: live.dialog.message(),
             defaultValue: live.dialog.defaultValue(),
           };
-    const base = { url: page.url(), title, ...more };
+    const pages = live.context.pages();
+    const tab = { index: pages.indexOf(page), count: pages.length };
+    const base = { url: page.url(), title, tab, ...more };
     const events = () => ({ events: live.events.splice(0) });
     if (dialog !== undefined) return { ...base, ...events(), dialog };
     if (!snapshot) return { ...base, ...events() };
@@ -310,7 +403,11 @@ export const browserSession = ({
       return seen(live, more, { snapshot: false, from: page });
     // Masked before it is cut or written: a cut can't split a token, and the
     // file the agent reads has none either. `step` counts them on its span.
-    const { value: full, count: snapshotMasked } = maskSecrets(taken);
+    const { value: masked, count: snapshotMasked } = maskSecrets(taken);
+    const full = hidden.reduce(
+      (text, value) => text.replaceAll(value, hiddenValue),
+      masked
+    );
     live.snapshots++;
     if (full.length <= mostSnapshot)
       return { ...base, ...events(), snapshot: full, snapshotMasked };
@@ -459,6 +556,156 @@ export const browserSession = ({
     }
   };
 
+  /** The fast loop's view of the current tab: one snapshot with boxes, then the secret fields' types. */
+  const observed = async (live: Live): Promise<Observed> => {
+    const page = live.page;
+    const opens = dialogOpens(live);
+    const read = Promise.all([
+      page.ariaSnapshot({ mode: 'ai', boxes: true, timeout: snapshotWithinMs }),
+      page
+        .evaluate('({ width: innerWidth, height: innerHeight })')
+        .then((value) => ViewportSchema.parse(value)),
+    ]);
+    const got = await Promise.race([read, opens.shown]).finally(opens.done);
+    if (got === 'dialog')
+      throw new Error(
+        'a dialog is open: answer it (answerDialog) before anything else'
+      );
+    const [taken, viewport] = got;
+    // Masked before any model reads it: refs and roles stay, so steps still act on the real element.
+    const snapshot = maskSecrets(taken).value;
+    live.snapshots++;
+    const kinds = await Promise.all(
+      fieldRefs(snapshot, viewport).map(
+        async (ref) =>
+          [
+            ref,
+            // A field whose kind can't be read counts as a password: never typed by a model.
+            await fieldKind(page.getByRef(ref)).catch(
+              (): FieldKind => 'password'
+            ),
+          ] as const
+      )
+    );
+    const of = (kind: FieldKind) =>
+      kinds.flatMap(([ref, each]) => (each === kind ? [ref] : []));
+    return observe({
+      url: page.url(),
+      title: maskSecrets(await page.title().catch(() => '')).value,
+      snapshot,
+      viewport,
+      secrets: of('password'),
+      codes: of('code'),
+      emails: of('email'),
+    });
+  };
+
+  /** A short settle for the fast loop: a navigation's DOM, two frames, and a combobox's suggestions. */
+  const settleQuickly = async (page: Page, typedInCombobox: boolean) => {
+    await page
+      .waitForLoadState('domcontentloaded', { timeout: loadedWithinMs })
+      .catch(unlessTimedOut);
+    if (typedInCombobox)
+      await page
+        .getByRole('option')
+        .first()
+        .waitFor({ state: 'visible', timeout: suggestionsWithinMs })
+        .catch(unlessTimedOut);
+    else
+      await page
+        .evaluate(
+          'new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)))'
+        )
+        .catch(unlessNavigated);
+  };
+
+  /**
+   * One fast-loop operation on the node it was decided on. It refuses
+   * (`Stale`) when the tab moved to another URL or the node is gone or now
+   * something else; Playwright's own checks refuse a hidden, disabled or
+   * covered one. Then the next observation.
+   */
+  const fastAct = async (live: Live, act: FastAct): Promise<Seen> => {
+    await refuseWhileDialog(live);
+    const page = live.page;
+    if (act.expect !== undefined && page.url() !== act.expect.url)
+      throw new Error(`${staleMark} the page moved on since the decision`);
+    const node = act.ref === undefined ? undefined : page.getByRef(act.ref);
+    if (node !== undefined && act.expect !== undefined) {
+      // A locator's own ariaSnapshot would forget the page's refs: match by role and name instead.
+      const role = RoleSchema.parse(act.expect.role);
+      const same = await node
+        .and(
+          page.getByRole(role, {
+            name: act.expect.name,
+            exact: true,
+          })
+        )
+        .count();
+      if (same === 0)
+        throw new Error(`${staleMark} the element changed since the decision`);
+    }
+    const opens = dialogOpens(live);
+    const run = async (): Promise<void> => {
+      const target = () => {
+        if (node === undefined)
+          throw new Error(`${act.operation} needs an element`);
+        return node;
+      };
+      const given = (value: string | undefined, what: string): string => {
+        if (value === undefined)
+          throw new Error(`${act.operation} needs ${what}`);
+        return value;
+      };
+      switch (act.operation) {
+        case 'CLICK':
+          return target().click({ timeout: fastActionMs });
+        case 'TYPE_TEXT':
+          // A code split over one box per character moves focus on each key.
+          if (act.keys === true) {
+            await target().click({ timeout: fastActionMs });
+            return target().pressSequentially(given(act.text, 'text'), {
+              delay: 40,
+              timeout: fastActionMs * 4,
+            });
+          }
+          return target().fill(given(act.text, 'text'), {
+            timeout: fastActionMs,
+          });
+        case 'SELECT':
+          await target().selectOption(
+            { label: given(act.option, 'an option') },
+            { timeout: fastActionMs }
+          );
+          return;
+        case 'SCROLL_UP':
+        case 'SCROLL_DOWN': {
+          // The agent's own browser has no fixed viewport: ask the page.
+          const { height } = ViewportSchema.parse(
+            await page.evaluate('({ width: innerWidth, height: innerHeight })')
+          );
+          const sign = act.operation === 'SCROLL_UP' ? -1 : 1;
+          return page.mouse.wheel(0, sign * height * scrollShare);
+        }
+        case 'WAIT':
+          return page.waitForTimeout(fastWaitMs);
+      }
+    };
+    try {
+      await Promise.race([run(), opens.shown]);
+    } catch (error) {
+      opens.done();
+      throw await failed(live, error);
+    }
+    opens.done();
+    if (live.dialog !== undefined) return seen(live, {}, { snapshot: false });
+    await settleQuickly(
+      live.page,
+      act.operation === 'TYPE_TEXT' && act.expect?.role === 'combobox'
+    );
+    return seen(live, { observed: await observed(live) }, { snapshot: false });
+  };
+
   const run = async (live: Live, action: Step): Promise<Seen> => {
     switch (action.kind) {
       case 'open':
@@ -466,7 +713,7 @@ export const browserSession = ({
           page.goto(action.url, { timeout: navigationTimeoutMs })
         );
       case 'snapshot':
-        return seen(live);
+        return seen(live, {}, { hidden: action.hidden ?? [] });
       case 'click':
         return act(live, (page) =>
           action.double === true
@@ -597,6 +844,15 @@ export const browserSession = ({
         }
         return seen(live, {}, { snapshot: false });
       }
+      case 'observe':
+        await refuseWhileDialog(live);
+        return seen(
+          live,
+          { observed: await observed(live) },
+          { snapshot: false }
+        );
+      case 'act':
+        return fastAct(live, action.act);
       case 'page': {
         const page = live.page;
         return seen(
@@ -611,27 +867,52 @@ export const browserSession = ({
   // One step at a time: two scripts' steps on one tab would take each other's
   // events, dialogs and current tab.
   let queue: Promise<unknown> = Promise.resolve();
-  const one = async (
-    action: Step,
+  const inTurn = <Value>(
+    work: (live: Live) => Promise<Value>,
     ready?: () => Promise<void>
-  ): Promise<Seen> => {
-    const live = await session();
-    await current(live);
-    // Its turn has come: who drives may have changed while it waited.
-    await ready?.();
-    return run(live, action);
+  ): Promise<Value> => {
+    const one = async (): Promise<Value> => {
+      const live = await session();
+      await current(live);
+      // Its turn has come: who drives may have changed while it waited.
+      await ready?.();
+      // The tab the agent works in is the one on its screen, so its owner
+      // watches and can take over the real page, never a background tab.
+      await live.page.bringToFront();
+      return work(live);
+    };
+    const next = queue.then(one, one);
+    queue = next.catch(() => undefined);
+    return next;
+  };
+
+  /**
+   * The value of a field (an input's value, else its text) on the current
+   * tab: for the agent's own process to store in the vault, never to return
+   * to a script or the model.
+   */
+  const fieldValue = async (live: Live, target: Target): Promise<string> => {
+    await refuseWhileDialog(live);
+    const locator = locate(live.page, target);
+    // A form field holds its value; anything else (a token shown as text)
+    // holds it as its text.
+    const element = await locator.evaluate(
+      (found: { readonly localName: string }) => found.localName,
+      undefined,
+      { timeout: actionTimeoutMs }
+    );
+    return formFields.includes(element)
+      ? locator.inputValue({ timeout: actionTimeoutMs })
+      : locator.innerText({ timeout: actionTimeoutMs });
   };
 
   return {
     /** Does one step on the current tab, after any step already running. */
-    step: (action: Step, ready?: () => Promise<void>): Promise<Seen> => {
-      const next = queue.then(
-        () => one(action, ready),
-        () => one(action, ready)
-      );
-      queue = next.catch(() => undefined);
-      return next;
-    },
+    step: (action: Step, ready?: () => Promise<void>): Promise<Seen> =>
+      inTurn((live) => run(live, action), ready),
+    /** Reads one element's value, in turn with the steps. Never for a script or the model. */
+    read: (target: Target, ready?: () => Promise<void>): Promise<string> =>
+      inTurn((live) => fieldValue(live, target), ready),
     /** Disconnects; the browser keeps running. */
     close: async () => {
       const current = live;

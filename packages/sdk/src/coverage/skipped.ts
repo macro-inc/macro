@@ -25,6 +25,12 @@ import type { Sdk as StorageSdk } from '../../generated/storage/sdk.gen';
 import type { Sdk as UnfurlSdk } from '../../generated/unfurl/sdk.gen';
 
 export const agentHarnessExcluded = [
+  // An agent teammate's own connected apps: called by the teammate runtime
+  // (packages/teammate), not by SDK users.
+  'callOwnConnectedAppTool',
+  'listOwnConnectedAppTools',
+  'listOwnConnectedApps',
+  'searchOwnConnectedAppTools',
   'classify', // Command K inference is app-internal.
   'extract', // Command K inference is app-internal.
   'loadAgentModelsHandler',
@@ -43,10 +49,16 @@ export const agentHarnessExcluded = [
   'startClaudeSignIn', // Computer account credentials are managed in the app.
   'getAgentVoices', // The agent voice picker is an admin app flow.
   'getAgentVoiceSample', // The agent voice picker is an admin app flow.
+  // An agent teammate's computer keeps its browser network: it reads it,
+  // renews its residential proxy lease and reports a failing proxy.
+  'getOwnTeamAgentBrowserNetwork',
+  'renewOwnTeamAgentBrowserProxy',
+  'reportOwnTeamAgentBrowserProxyFailed',
 ] as const satisfies readonly (keyof AgentHarnessSdk)[];
 
-export const agentHarnessBacklog =
-  [] as const satisfies readonly (keyof AgentHarnessSdk)[];
+export const agentHarnessBacklog = [
+  'listTeamAgentBrowserNetworkEvents', // The teammate's Activity pane reads it in the app.
+] as const satisfies readonly (keyof AgentHarnessSdk)[];
 
 export const authExcluded = [
   'appleLogin',
@@ -79,6 +91,10 @@ export const authExcluded = [
   'getCodexConnection',
   'getCursorApiKey',
   'getGithubPullRequestMergeability',
+  // PR page lifecycle controls follow the existing web-only GitHub actions.
+  'getGithubPullRequestMergeOptions',
+  // Internal progress reader for the same web-only PR lifecycle actions.
+  'getGithubPullRequestMergeStatus',
   'getGtmInviteOffer',
   'getLegacyUserPermissions',
   'getPermissions',
@@ -142,6 +158,7 @@ export const authExcluded = [
   'sendTeamDomainNotice',
   'sessionCreation',
   'sessionLogin',
+  'setGithubPullRequestAutoMerge',
   'setGithubPullRequestDraft',
   'setGithubPullRequestState',
   'setSystemStatus',
@@ -157,24 +174,27 @@ export const authExcluded = [
 ];
 
 export const authBacklog = [
-  'createTeamAgent', // Inviting an agent teammate buys a computer; an admin app flow for now.
+  'createTeamAgent', // Inviting an agent teammate gets it a computer; an admin app flow for now.
   'deleteTeamAgent', // Removing an agent teammate releases its computer; an admin app flow for now.
   'listTeamAgents', // Agent teammates fit a team entity; wrap with the team namespace later.
   'getTeamAgentVoice', // An agent teammate's call voice is an admin app setting for now.
   'setTeamAgentVoice', // An agent teammate's call voice is an admin app setting for now.
-  'cancelTeamComputer', // Computer billing and lifecycle controls belong to the app.
+  'getTeamAgentBrowserCountry', // An agent teammate's browser exit country is an admin app setting.
+  'setTeamAgentBrowserCountry', // An agent teammate's browser exit country is an admin app setting.
+  'updateTeamAgent', // Renaming or re-describing an agent teammate is an admin app flow in its sidebar for now.
+  'getTeamAgentMailbox', // A team admin's read-only view of an agent teammate's mail, in the app's teammate sidebar.
+  'listTeamAgentMail', // A team admin's read-only view of an agent teammate's mail, in the app's teammate sidebar.
+  'getTeamAgentMailMessage', // A team admin's read-only view of an agent teammate's mail, in the app's teammate sidebar.
+  'getTeamAgentCosts', // An agent teammate's costs, shown to team admins in the app's teammate sidebar.
   'completeTeamComputerSetup', // The guided computer setup is an app flow.
   'listTeamComputerUsage', // Computer usage graphs belong to the app.
-  'listTeamComputerOffers', // Computer checkout offers belong to the app.
-  'listTeamComputerPurchaseOffers', // The buy dialog's offers belong to the app.
+  'getTeamComputerOffer', // The buy dialog's offer belongs to the app.
   'getTeamComputerRollout', // Whether the app shows computers is an app gate.
-  'listTeamComputers', // Computer billing and lifecycle controls belong to the app.
-  'restoreTeamComputer', // Computer billing and lifecycle controls belong to the app.
-  'purchaseTeamComputer', // Computer checkout belongs to the app.
-  'releaseTeamComputer', // Computer billing and lifecycle controls belong to the app.
+  'listTeamComputers', // Computer lifecycle controls belong to the app.
+  'purchaseTeamComputer', // Getting a computer belongs to the app.
+  'releaseTeamComputer', // Computer lifecycle controls belong to the app.
   'retryTeamComputer', // Computer provisioning recovery belongs to the app.
   'setTeamComputerPower', // Computer lifecycle controls belong to the app.
-  'undoCancelTeamComputer', // Computer billing and lifecycle controls belong to the app.
 ] as const satisfies readonly (keyof AuthSdk)[];
 
 export const calendarExcluded = [
@@ -199,6 +219,13 @@ export const cognitionExcluded = [
   'removeConnector',
   'startConnectorConnect',
   'updateConnector',
+  // The same, for an agent teammate's connections, by its owner.
+  'addManagedConnectorServer',
+  'completeManagedConnectorConnect',
+  'listManagedConnectors',
+  'removeManagedConnector',
+  'startManagedConnectorConnect',
+  'updateManagedConnector',
   'callTool',
   'getBatchPreview',
   'getChatHistoryBatchMessagesHandler',
@@ -228,14 +255,8 @@ export const cognitionExcluded = [
   'updateToolResponse',
 ] as const satisfies readonly (keyof CognitionSdk)[];
 
-export const cognitionBacklog = [
-  // Database syncs; the SDK wrappers come in the follow-up pull request.
-  'createDatabaseSync',
-  'deleteDatabaseSync',
-  'listDatabaseSyncSources',
-  'listDatabaseSyncs',
-  'runDatabaseSync',
-] as const satisfies readonly (keyof CognitionSdk)[];
+export const cognitionBacklog =
+  [] as const satisfies readonly (keyof CognitionSdk)[];
 
 export const connectionExcluded = [
   'batchSendMessageHandler',
@@ -367,6 +388,14 @@ export const storageExcluded = [
   // The company Team tab's paging; SDK callers read a company's whole contact
   // list with listCompanyContacts.
   'listCompanyContactsPage',
+  // Whether a person's calls are recorded is their own app setting; programs
+  // are refused, so it has no SDK surface.
+  'getCallRecordingSettings',
+  'setCallRecordingSettings',
+  // Stopping and resuming a call's recording is its owner's decision, made in
+  // the call; programs are refused, so neither has SDK surface.
+  'stopCallRecording',
+  'resumeCallRecording',
   // Slack archive imports are browser-admin workflows, not SDK surface in v1.
   'cancelSlackImport',
   'completeSlackImportUploads',
@@ -453,6 +482,7 @@ export const storageExcluded = [
   'passwordsAgentAccessRequests',
   'passwordsAgentResolveRequest',
   'passwordsAgentRevoke',
+  'passwordsClearCredentialUse',
   'passwordsCopy',
   'passwordsCopyUsername',
   'passwordsCreate',
@@ -479,6 +509,7 @@ export const storageExcluded = [
   'passwordsTotp',
   'passwordsUpdate',
   'passwordsUsername',
+  'passwordsVaultReadiness',
   'patchViewHandler',
   'postItemsSoup',
   'postItemsSoupAstGrouped',
