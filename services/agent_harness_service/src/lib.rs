@@ -2549,6 +2549,7 @@ pub async fn run() -> anyhow::Result<()> {
             activity::outbound::pg_activity_repo::PgActivityRepo::new(pool.clone()),
             entity_access.clone(),
             MacroAuthorizationState::new(Arc::new(authorization_service.clone())),
+            ai_tools::build_properties_service(pool.clone(), entity_access.clone()),
         ),
     );
     let agent_git_tasks = tokio_util::task::TaskTracker::new();

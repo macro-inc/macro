@@ -96,6 +96,10 @@ async fn activity_updates_streams_recorded_events() {
         .data(Arc::new(
             entity_access::domain::ports::NoOpEntityAccessService,
         ))
+        .data(
+            Arc::new(activity::domain::property_visibility::NoActivityPropertyVisibility)
+                as Arc<dyn activity::domain::property_visibility::ActivityPropertyVisibility>,
+        )
         .finish();
     let mut responses = Box::pin(schema.execute_stream(
         async_graphql::Request::new(
@@ -145,6 +149,10 @@ async fn activity_updates_streams_content_free_invalidation() {
         .data(Arc::new(
             entity_access::domain::ports::NoOpEntityAccessService,
         ))
+        .data(
+            Arc::new(activity::domain::property_visibility::NoActivityPropertyVisibility)
+                as Arc<dyn activity::domain::property_visibility::ActivityPropertyVisibility>,
+        )
         .finish();
     let mut responses = Box::pin(schema.execute_stream(
         async_graphql::Request::new(
@@ -197,6 +205,10 @@ async fn activity_updates_reports_slow_consumers() {
         .data(Arc::new(
             entity_access::domain::ports::NoOpEntityAccessService,
         ))
+        .data(
+            Arc::new(activity::domain::property_visibility::NoActivityPropertyVisibility)
+                as Arc<dyn activity::domain::property_visibility::ActivityPropertyVisibility>,
+        )
         .finish();
     let mut responses = Box::pin(
         schema.execute_stream(
@@ -236,6 +248,10 @@ async fn activity_updates_requires_an_authenticated_user() {
         .data(Arc::new(
             entity_access::domain::ports::NoOpEntityAccessService,
         ))
+        .data(
+            Arc::new(activity::domain::property_visibility::NoActivityPropertyVisibility)
+                as Arc<dyn activity::domain::property_visibility::ActivityPropertyVisibility>,
+        )
         .finish();
     let mut responses = Box::pin(schema.execute_stream(async_graphql::Request::new(
         "subscription { activityUpdates { __typename } }",
@@ -245,4 +261,78 @@ async fn activity_updates_requires_an_authenticated_user() {
         .await
         .expect("error response");
     assert!(!response.errors.is_empty());
+}
+
+struct MutableDefinitions {
+    owner: MacroUserIdStr<'static>,
+    readable: std::sync::atomic::AtomicBool,
+}
+impl ActivityPropertyVisibility for MutableDefinitions {
+    fn visible_properties<'a>(
+        &'a self,
+        viewer: Option<&'a model_owner::Owner>,
+        ids: &'a [Uuid],
+    ) -> activity::domain::property_visibility::PropertyVisibilityFuture<'a> {
+        Box::pin(async move {
+            let owner =
+                matches!(viewer, Some(model_owner::Owner::User(user)) if user == &self.owner);
+            Ok(ids
+                .iter()
+                .copied()
+                .filter(|id| {
+                    *id == Uuid::from_u128(102)
+                        || (owner && self.readable.load(std::sync::atomic::Ordering::Relaxed))
+                })
+                .collect())
+        })
+    }
+}
+
+#[tokio::test]
+async fn queued_property_changes_recheck_definition_access() {
+    let owner = MacroUserIdStr::parse_from_str("macro|owner@example.com").unwrap();
+    let teammate = MacroUserIdStr::parse_from_str("macro|teammate@example.com").unwrap();
+    let definitions = MutableDefinitions {
+        owner: owner.clone(),
+        readable: std::sync::atomic::AtomicBool::new(true),
+    };
+    let access = entity_access::domain::ports::NoOpEntityAccessService;
+    let mut row = record(&owner);
+    row.action = RecordedAction::Known(Action::PropertyChanged(activity::PropertyChange {
+        property: Uuid::from_u128(101).to_string(),
+        from: Some(serde_json::json!("old private value")),
+        to: Some(serde_json::json!("new private value")),
+    }));
+    assert!(
+        record_visible(&access, &definitions, &owner, &row)
+            .await
+            .unwrap()
+    );
+    assert!(
+        !record_visible(&access, &definitions, &teammate, &row)
+            .await
+            .unwrap()
+    );
+    definitions
+        .readable
+        .store(false, std::sync::atomic::Ordering::Relaxed);
+    assert!(
+        !record_visible(&access, &definitions, &owner, &row)
+            .await
+            .unwrap()
+    );
+    let RecordedAction::Known(Action::PropertyChanged(change)) = &mut row.action else {
+        unreachable!()
+    };
+    change.property = Uuid::from_u128(102).to_string();
+    assert!(
+        record_visible(&access, &definitions, &owner, &row)
+            .await
+            .unwrap()
+    );
+    assert!(
+        record_visible(&access, &definitions, &teammate, &row)
+            .await
+            .unwrap()
+    );
 }
