@@ -16,3 +16,4 @@ emails or notifications. Export parsing and the job ledger live in
 - `tests/archive_import/process_recovery.rs` kills the process mid-import, and
   `kill_boundaries.sql` encodes the exact points it resumes from: a new write
   step likely needs a new boundary there.
+- Take channel message-write admission before the historical write transaction and hold it through checkpoint commit. Reference repair rechecks its unfenced candidate under the write fence, skipping changed, locked or ineligible jobs with a keyset cursor that resets only at the end of the keyspace.

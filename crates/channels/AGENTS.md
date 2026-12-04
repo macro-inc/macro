@@ -35,6 +35,7 @@ method.
   that bot posted for the caller (`Message::posted_by_bot_for`).
 - In an agent DM, a mention notifies only the DM's members.
 - DM invitation emails stay distinct from channel invites; don't merge templates.
+- Channel-message tools keep `MessageError::Contended` as an actionable retry message; never expose database details.
 
 ## Related
 

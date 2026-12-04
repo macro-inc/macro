@@ -42,3 +42,4 @@ module; features compose non-trivially (`ai_tools` pulls in `outbound`).
   fence or stale statistics read every Source row.
 - Realtime sync is `services/sync_service`; discussion comments are the
   `messages` toolset (only the mark-placing `CommentOnText` lives here).
+- Discussion tools and the text-comment route keep `MessageError`'s retry guidance (safe 503 with `Retry-After: 1`).

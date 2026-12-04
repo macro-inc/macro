@@ -16,3 +16,4 @@ storage belong to `channels` and `chat`.
 - Channel publications go through a coalesced outbox
   (`src/outbound/pg_slack_import_repo/channel_updates.rs`) written in the same
   transaction as the import's changes.
+- `references::peek_next` gives only an unlocked identity: recheck it with `next_for_job_in` under the job fence before patching a message.

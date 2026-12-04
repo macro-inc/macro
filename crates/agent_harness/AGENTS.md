@@ -41,6 +41,7 @@ credentials → `crates/agent_egress`; ACP wire protocol →
   other-actor turn.
 - Every `<m-agent-context>` states `<you>` (the bot) and `<current_time>` in the
   sender's zone; models have no other source, so no composition path drops them.
+- Reply reconciliation takes `SessionAnnouncer::with_write_admission` (reply work per parent, four at a time, under its own key; not the write admission) before the journal lease, then rechecks the parent under it; each message write takes the parent's write permit for its own transaction. Either refusal is `ReplyBusy`: the reply stays pending with its reserved IDs. A `Contended` prompt-context read is retryable, never a deleted or forbidden origin.
 
 ## Related
 

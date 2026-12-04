@@ -38,5 +38,7 @@ declares topics and dispatches.
   with the primary-backed `src/outbound/entity_access_audience.rs`. Keep raw
   cursors when filtering.
 - External chats are excluded from activity ranking and Soup.
+- `ActivityTimeline::read_ids` hydrates at most 200 ids, keeping entity scope and the owner's activity selection.
+- `ActivityReceipt` carries optional timeline sequences; the materializer forwards them to publishers only after storage commits.
 
 Docs: `docs/architecture/agent-activity-correlation.md`.

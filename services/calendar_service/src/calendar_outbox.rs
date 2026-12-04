@@ -10,6 +10,7 @@ use calendar_events::domain::{
     service::GoogleCalendarSyncScheduler,
 };
 use chrono::Utc;
+use messages::domain::changes::{ChannelChangeLogPruner, ChannelChangeLogRetention};
 use sqlx::PgPool;
 use uuid::Uuid;
 
@@ -30,24 +31,29 @@ struct OutboxRow {
 
 /// Continuously schedule due syncs, reap wedged jobs, publish calendar outbox
 /// rows to calendar's own backfill queue, and hourly prune the calendar
-/// change log and turn off Google calendars whose grant lacks the calendar
-/// capability.
+/// and channel change logs and turn off Google calendars whose grant lacks
+/// the calendar capability. A channel prune round is bounded; while old rows
+/// remain it runs again a round interval later instead of an hour later, even
+/// while a calendar backlog skips the wait between rounds.
 ///
 /// Row locks are held through each SQS batch publish. A crash after publish
 /// but before commit can duplicate a message, so every consumer remains
 /// idempotent by calendar job id.
-pub async fn run<R, P>(
+pub async fn run<R, P, C>(
     db: PgPool,
     queue: CalendarBackfillQueueClient,
     scheduler: GoogleCalendarSyncScheduler<R>,
     retention: CalendarChangeLogRetention<P>,
+    channel_retention: ChannelChangeLogRetention<C>,
     calendar_sync_enabled: bool,
     cancellation_token: tokio_util::sync::CancellationToken,
 ) where
     R: GoogleCalendarSyncRepository,
     P: CalendarChangeLogPruner,
+    C: ChannelChangeLogPruner,
 {
     let mut next_retention = tokio::time::Instant::now();
+    let mut next_channel_retention = next_retention;
     loop {
         if cancellation_token.is_cancelled() {
             return;
@@ -55,20 +61,47 @@ pub async fn run<R, P>(
         // With calendar sync disabled, outbox rows keep accumulating
         // unpublished and due syncs never re-arm — enabling the flag later
         // resumes everything without a migration.
+        let prune = tokio::time::Instant::now() >= next_retention;
+        let mut more = false;
         if calendar_sync_enabled {
-            let prune = tokio::time::Instant::now() >= next_retention;
-            let more = run_round(&db, &queue, &scheduler, &retention, prune, ROUND_LIMIT).await;
-            if prune {
-                next_retention = tokio::time::Instant::now() + CHANGE_LOG_RETENTION_INTERVAL;
-            }
-            if more {
-                continue;
-            }
+            more = run_round(&db, &queue, &scheduler, &retention, prune, ROUND_LIMIT).await;
+        }
+        if prune {
+            next_retention = tokio::time::Instant::now() + CHANGE_LOG_RETENTION_INTERVAL;
+        }
+        // Channels do not depend on the calendar switch.
+        if tokio::time::Instant::now() >= next_channel_retention {
+            let round = channel_retention
+                .run_once(Utc::now())
+                .await
+                .inspect_err(|error| {
+                    tracing::error!(error = ?error, "failed to prune the channel change log");
+                })
+                .ok();
+            next_channel_retention =
+                next_channel_prune(tokio::time::Instant::now(), round.is_some_and(|r| r.more));
+        }
+        // A calendar round that published its limit starts the next at once.
+        if more {
+            continue;
         }
         tokio::select! {
             _ = tokio::time::sleep(ROUND_INTERVAL) => {}
             _ = cancellation_token.cancelled() => return,
         }
+    }
+}
+
+/// When the channel change log is pruned next: a round interval later while a
+/// bounded round left old rows behind, otherwise after the usual interval. The
+/// deadline, not the calendar loop, paces a backlog: a calendar round that
+/// fills its limit starts the next at once, and must not take ten more
+/// 10,000-row deletes with it each time.
+fn next_channel_prune(now: tokio::time::Instant, more: bool) -> tokio::time::Instant {
+    if more {
+        now + ROUND_INTERVAL
+    } else {
+        now + CHANGE_LOG_RETENTION_INTERVAL
     }
 }
 

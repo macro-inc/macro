@@ -42,6 +42,7 @@ never in HTTP handlers.
 - `GET /call/{channel_id}` is the legacy get-or-create; new callers use
   `POST /call/{channel_id}` and `POST /call/record/{call_id}/join` (never
   creates). Accept bodyless joins sent with a JSON content type.
+- Call archive/delete appends the call-root change (`channel_change_db_utils`) last, before deletion triggers drop its channel; take the channel write permit before the transaction and hold it through commit.
 
 ## Checks
 

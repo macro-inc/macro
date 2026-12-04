@@ -42,6 +42,7 @@ sharing, the session log and queue, naming, archiving. Runtimes live in
   already-initialized shared runtime.
 - Activity summaries read only reader-visible labels;
   `disable-agent-activity-summary` is the kill switch.
+- Retryable reply admission stays `ReplyBusy` over HTTP (503, `Retry-After: 1`, safe body, cause in tracing); never fold it into the generic internal error.
 
 Docs: [notifications](../../docs/design/agent-session-notifications.md),
 [alerts runbook](../../docs/runbooks/agent-sessions.md).

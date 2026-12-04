@@ -46,3 +46,4 @@ guide](../../docs/development/database.md), `migration-review` and
 - GitHub stack refresh finds every source copy across repository casing through
   the partial `idx_foreign_entity_github_lower_key`;
   `github_pull_request.code_review_stack` is nullable for older rows and writers.
+- `channel_change_counters`/`channel_change_log` belong to `crates/channel_change_db_utils`; callers append in their own transaction. Retention keeps counters.
