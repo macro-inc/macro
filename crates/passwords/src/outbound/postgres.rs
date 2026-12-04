@@ -265,7 +265,18 @@ fn decode(
             .map(serde_json::from_value)
             .transpose()
             .map_err(|_| Error::Unavailable)?,
+        card_brand: None,
     })
+}
+/// Attach a stored card brand. A brand only a newer binary knows reads as
+/// none, so a rollback still lists the item; it shows the generic card icon
+/// until that binary is back.
+fn with_card_brand(mut record: Record, brand: Option<String>, version: Option<i32>) -> Record {
+    record.card_brand = brand
+        .and_then(|brand| brand.parse().ok())
+        .zip(version)
+        .map(|(brand, version)| DerivedCardBrand { brand, version });
+    record
 }
 // `list` and `matching` spell their row cap (500) as a literal, which sqlx
 // needs; keep it the vault's list and match limits.
@@ -729,30 +740,33 @@ impl Repository for PgRepository {
         let search = search.trim().to_lowercase();
         let rows = if search.is_empty() {
             // Everything visible, newest first: the primary key's order.
-            sqlx::query!(r#"SELECT metadata,user_id,grants,deleting,revision,totp_key_id,credential_use FROM password_item_entities WHERE team_id=$1 AND deleted_at IS NULL AND NOT deleting AND EXISTS(SELECT 1 FROM team_user membership JOIN "User" profile ON profile.id=membership.user_id WHERE membership.team_id=$1 AND membership.user_id=$2 AND NOT profile."isAgent") AND (user_id=$2 OR grants @> $3 OR grants @> $4 OR EXISTS(SELECT 1 FROM team_user WHERE team_id=$1 AND user_id=$2 AND team_role IN ('owner','admin'))) ORDER BY id DESC LIMIT 500"#,team.0,actor.user_id.as_ref(),user_grant,team_grant)
+            sqlx::query!(r#"SELECT metadata,user_id,grants,deleting,revision,totp_key_id,credential_use,card_brand,card_brand_version FROM password_item_entities WHERE team_id=$1 AND deleted_at IS NULL AND NOT deleting AND EXISTS(SELECT 1 FROM team_user membership JOIN "User" profile ON profile.id=membership.user_id WHERE membership.team_id=$1 AND membership.user_id=$2 AND NOT profile."isAgent") AND (user_id=$2 OR grants @> $3 OR grants @> $4 OR EXISTS(SELECT 1 FROM team_user WHERE team_id=$1 AND user_id=$2 AND team_role IN ('owner','admin'))) ORDER BY id DESC LIMIT 500"#,team.0,actor.user_id.as_ref(),user_grant,team_grant)
                 .fetch_all(&mut *transaction)
                 .await
                 .map_err(database_error)?
                 .into_iter()
-                .map(|row| (row.metadata, row.user_id, row.grants, row.deleting, row.revision, row.totp_key_id, row.credential_use))
+                .map(|row| ((row.metadata, row.user_id, row.grants, row.deleting, row.revision, row.totp_key_id, row.credential_use), (row.card_brand, row.card_brand_version)))
                 .collect::<Vec<_>>()
         } else {
             resemblance_threshold(&mut transaction).await?;
             // Through the team's trigram index on name and URL: those that
             // contain the search first, then those it resembles (a typo, or
             // a longer search around a name), then newest. Never values.
-            sqlx::query!(r#"SELECT metadata,user_id,grants,deleting,revision,totp_key_id,credential_use FROM password_item_entities WHERE team_id=$1 AND deleted_at IS NULL AND NOT deleting AND EXISTS(SELECT 1 FROM team_user membership JOIN "User" profile ON profile.id=membership.user_id WHERE membership.team_id=$1 AND membership.user_id=$3 AND NOT profile."isAgent") AND (user_id=$3 OR grants @> $4 OR grants @> $5 OR EXISTS(SELECT 1 FROM team_user WHERE team_id=$1 AND user_id=$3 AND team_role IN ('owner','admin'))) AND ((lower(metadata->>'name') || ' ' || lower(COALESCE(metadata->>'url',''))) LIKE lower($2) ESCAPE '\' OR $6 <% (lower(metadata->>'name') || ' ' || lower(COALESCE(metadata->>'url','')))) ORDER BY (lower(metadata->>'name') || ' ' || lower(COALESCE(metadata->>'url',''))) LIKE lower($2) ESCAPE '\' DESC, word_similarity($6, lower(metadata->>'name') || ' ' || lower(COALESCE(metadata->>'url',''))) DESC, similarity($6, lower(metadata->>'name') || ' ' || lower(COALESCE(metadata->>'url',''))) DESC, id DESC LIMIT 500"#,team.0,pattern,actor.user_id.as_ref(),user_grant,team_grant,search)
+            sqlx::query!(r#"SELECT metadata,user_id,grants,deleting,revision,totp_key_id,credential_use,card_brand,card_brand_version FROM password_item_entities WHERE team_id=$1 AND deleted_at IS NULL AND NOT deleting AND EXISTS(SELECT 1 FROM team_user membership JOIN "User" profile ON profile.id=membership.user_id WHERE membership.team_id=$1 AND membership.user_id=$3 AND NOT profile."isAgent") AND (user_id=$3 OR grants @> $4 OR grants @> $5 OR EXISTS(SELECT 1 FROM team_user WHERE team_id=$1 AND user_id=$3 AND team_role IN ('owner','admin'))) AND ((lower(metadata->>'name') || ' ' || lower(COALESCE(metadata->>'url',''))) LIKE lower($2) ESCAPE '\' OR $6 <% (lower(metadata->>'name') || ' ' || lower(COALESCE(metadata->>'url','')))) ORDER BY (lower(metadata->>'name') || ' ' || lower(COALESCE(metadata->>'url',''))) LIKE lower($2) ESCAPE '\' DESC, word_similarity($6, lower(metadata->>'name') || ' ' || lower(COALESCE(metadata->>'url',''))) DESC, similarity($6, lower(metadata->>'name') || ' ' || lower(COALESCE(metadata->>'url',''))) DESC, id DESC LIMIT 500"#,team.0,pattern,actor.user_id.as_ref(),user_grant,team_grant,search)
                 .fetch_all(&mut *transaction)
                 .await
                 .map_err(database_error)?
                 .into_iter()
-                .map(|row| (row.metadata, row.user_id, row.grants, row.deleting, row.revision, row.totp_key_id, row.credential_use))
+                .map(|row| ((row.metadata, row.user_id, row.grants, row.deleting, row.revision, row.totp_key_id, row.credential_use), (row.card_brand, row.card_brand_version)))
                 .collect::<Vec<_>>()
         };
         transaction.commit().await.map_err(database_error)?;
         rows.into_iter()
             .map(
-                |(metadata, user_id, grants, deleting, revision, totp_key_id, credential_use)| {
+                |(
+                    (metadata, user_id, grants, deleting, revision, totp_key_id, credential_use),
+                    (card_brand, card_brand_version),
+                )| {
                     decode(
                         metadata,
                         user_id,
@@ -762,6 +776,7 @@ impl Repository for PgRepository {
                         totp_key_id,
                         credential_use,
                     )
+                    .map(|record| with_card_brand(record, card_brand, card_brand_version))
                 },
             )
             .collect()
@@ -775,7 +790,7 @@ impl Repository for PgRepository {
         let mut transaction = self.bounded_transaction().await?;
         let user_grant = serde_json::json!([{"kind":"user","id":actor.user_id.as_ref()}]);
         let team_grant = serde_json::json!([{"kind":"team","id":team.0.to_string()}]);
-        let rows=sqlx::query!(r#"SELECT metadata,user_id,grants,deleting,revision,totp_key_id,credential_use FROM password_item_entities WHERE team_id=$1 AND deleted_at IS NULL AND NOT deleting AND EXISTS(SELECT 1 FROM team_user membership JOIN "User" profile ON profile.id=membership.user_id WHERE membership.team_id=$1 AND membership.user_id=$3 AND NOT profile."isAgent") AND (user_id=$3 OR grants @> $4 OR grants @> $5 OR EXISTS(SELECT 1 FROM team_user WHERE team_id=$1 AND user_id=$3 AND team_role IN ('owner','admin'))) AND lower(metadata->>'name') = ANY($2::text[]) ORDER BY id DESC LIMIT 500"#,team.0,names,actor.user_id.as_ref(),user_grant,team_grant).fetch_all(&mut *transaction).await.map_err(database_error)?;
+        let rows=sqlx::query!(r#"SELECT metadata,user_id,grants,deleting,revision,totp_key_id,credential_use,card_brand,card_brand_version FROM password_item_entities WHERE team_id=$1 AND deleted_at IS NULL AND NOT deleting AND EXISTS(SELECT 1 FROM team_user membership JOIN "User" profile ON profile.id=membership.user_id WHERE membership.team_id=$1 AND membership.user_id=$3 AND NOT profile."isAgent") AND (user_id=$3 OR grants @> $4 OR grants @> $5 OR EXISTS(SELECT 1 FROM team_user WHERE team_id=$1 AND user_id=$3 AND team_role IN ('owner','admin'))) AND lower(metadata->>'name') = ANY($2::text[]) ORDER BY id DESC LIMIT 500"#,team.0,names,actor.user_id.as_ref(),user_grant,team_grant).fetch_all(&mut *transaction).await.map_err(database_error)?;
         transaction.commit().await.map_err(database_error)?;
         rows.into_iter()
             .map(|row| {
@@ -788,6 +803,7 @@ impl Repository for PgRepository {
                     row.totp_key_id,
                     row.credential_use,
                 )
+                .map(|record| with_card_brand(record, row.card_brand, row.card_brand_version))
             })
             .collect()
     }
@@ -809,7 +825,7 @@ impl Repository for PgRepository {
         self.store_favorite(actor, team, item, favorite).await
     }
     async fn get(&self, team: TeamId, item: ItemId) -> Result<Record, Error> {
-        let row=sqlx::query!(r#"SELECT metadata,user_id,grants,(deleting OR deleted_at IS NOT NULL) AS "deleting!",revision,totp_key_id,credential_use FROM password_item_entities WHERE team_id=$1 AND id=$2"#,team.0,item.0).fetch_optional(&self.pool).await.map_err(|_|Error::Unavailable)?.ok_or(Error::NotFound)?;
+        let row=sqlx::query!(r#"SELECT metadata,user_id,grants,(deleting OR deleted_at IS NOT NULL) AS "deleting!",revision,totp_key_id,credential_use,card_brand,card_brand_version FROM password_item_entities WHERE team_id=$1 AND id=$2"#,team.0,item.0).fetch_optional(&self.pool).await.map_err(|_|Error::Unavailable)?.ok_or(Error::NotFound)?;
         decode(
             row.metadata,
             row.user_id,
@@ -819,6 +835,41 @@ impl Repository for PgRepository {
             row.totp_key_id,
             row.credential_use,
         )
+        .map(|record| with_card_brand(record, row.card_brand, row.card_brand_version))
+    }
+    #[tracing::instrument(skip_all,err,name="passwords.card_brand.store",fields(team_id=%team.0,item_id=%item.0,version=brand.version,stored=tracing::field::Empty))]
+    async fn set_card_brand(
+        &self,
+        team: TeamId,
+        item: ItemId,
+        brand: DerivedCardBrand,
+    ) -> Result<bool, Error> {
+        let name: &'static str = brand.brand.into();
+        // Found by primary key and updated by ctid, as `update_record.sql`
+        // does, so stale statistics can't route it through a team-wide index.
+        // A row whose version moved on keeps the brand it has: the brand is
+        // the number's at `version` only.
+        let stored = sqlx::query!(
+            r#"WITH target AS MATERIALIZED (
+                   SELECT ctid FROM password_item_entities WHERE team_id=$1 AND id=$2 FOR UPDATE
+               )
+               UPDATE password_item_entities item SET card_brand=$3,card_brand_version=$4
+               FROM target
+               WHERE item.ctid=target.ctid AND item.version=$4 AND item.deleted_at IS NULL
+                 AND NOT item.deleting
+                 AND (item.card_brand,item.card_brand_version) IS DISTINCT FROM ($3,$4)"#,
+            team.0,
+            item.0,
+            name,
+            brand.version,
+        )
+        .execute(&self.pool)
+        .await
+        .map_err(database_error)?
+        .rows_affected()
+            == 1;
+        tracing::Span::current().record("stored", stored);
+        Ok(stored)
     }
     async fn save(&self, record: &Record, expected_version: Option<i32>) -> Result<(), Error> {
         let mut transaction = self.bounded_transaction().await?;

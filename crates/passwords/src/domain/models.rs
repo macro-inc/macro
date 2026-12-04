@@ -143,6 +143,9 @@ pub struct ItemView {
     /// agent; read-only here, cleared through `DELETE items/{item}/credential-use`.
     #[serde(rename = "credentialUse")]
     pub credential_use: Option<super::agent::credential::CredentialUse>,
+    /// The card's network, read from its current number; absent for other
+    /// kinds and for cards not saved or revealed since brands were recorded.
+    pub card_brand: Option<CardBrand>,
 }
 impl std::ops::Deref for ItemView {
     type Target = ItemMetadata;
@@ -259,6 +262,10 @@ pub struct Record {
     /// Pinned agent credential use. Absent in intents written before it existed.
     #[serde(default)]
     pub credential_use: Option<super::agent::credential::CredentialUse>,
+    /// Brand of the card's number, stored beside the record and never in a
+    /// write intent: it is derived from values, which intents don't hold.
+    #[serde(skip)]
+    pub card_brand: Option<DerivedCardBrand>,
 }
 /// Folder names are metadata only.
 #[derive(Clone, Debug, Serialize, Deserialize, utoipa::ToSchema)]

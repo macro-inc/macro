@@ -29,6 +29,13 @@ impl PasswordService {
             .collect::<std::collections::HashSet<_>>()
             .len();
         record.metadata.shared = record.metadata.share_count > 0;
+        let card_brand = record
+            .card_brand
+            .filter(|derived| {
+                matches!(record.metadata.kind, ItemKind::Card)
+                    && derived.version == record.metadata.version
+            })
+            .map(|derived| derived.brand);
         ItemView {
             can_manage: record.user_id == actor.user_id || admin,
             can_edit: admin || Self::permission(actor, record.metadata.team_id, &record, true),
@@ -37,8 +44,32 @@ impl PasswordService {
                     && grant.id == record.metadata.team_id.0.to_string()
             }),
             credential_use: record.credential_use,
+            card_brand,
             metadata: record.metadata,
         }
+    }
+    /// Store the brand of a card's number at `version`, when the number has
+    /// one. True when it changed what readers show.
+    async fn remember_card_brand(
+        &self,
+        record: &mut Record,
+        version: i32,
+        values: &SecretValues,
+    ) -> Result<bool, Error> {
+        if !matches!(record.metadata.kind, ItemKind::Card) {
+            return Ok(false);
+        }
+        let Some(brand) = CardBrand::detect(&values.password) else {
+            return Ok(false);
+        };
+
+        let derived = DerivedCardBrand { brand, version };
+        let changed = self
+            .repository
+            .set_card_brand(record.metadata.team_id, record.metadata.id, derived)
+            .await?;
+        record.card_brand = Some(derived);
+        Ok(changed)
     }
     async fn metadata(&self, actor: &Actor, record: Record) -> Result<ItemView, Error> {
         let admin = self
@@ -412,7 +443,7 @@ impl PasswordService {
             Err(error) => return Err(error),
         }
         let now = Utc::now();
-        let record = Record {
+        let mut record = Record {
             user_id: actor.user_id.clone(),
             grants: if command.private {
                 vec![]
@@ -427,6 +458,7 @@ impl PasswordService {
             revision: 0,
             totp_key_id: None,
             credential_use: None,
+            card_brand: None,
             metadata: ItemMetadata {
                 id,
                 team_id: team,
@@ -451,6 +483,9 @@ impl PasswordService {
             .write(team, id, 0, command.operation_id, &command.values)
             .await?;
         self.reconcile(team, id).await?;
+        let version = record.metadata.version;
+        self.remember_card_brand(&mut record, version, &command.values)
+            .await?;
         self.repository
             .audit(team, id, actor, Action::Create, command.operation_id)
             .await?;
@@ -506,6 +541,9 @@ impl PasswordService {
             .write(team, item, expected, command.operation_id, &command.values)
             .await?;
         self.reconcile(team, item).await?;
+        let version = record.metadata.version;
+        self.remember_card_brand(&mut record, version, &command.values)
+            .await?;
         self.repository
             .audit(team, item, actor, Action::Update, command.operation_id)
             .await?;
@@ -589,7 +627,7 @@ impl PasswordService {
     ) -> Result<Revealed, Error> {
         self.reveal(actor, team, item, version, true).await
     }
-    #[tracing::instrument(skip_all,err,name="passwords.reveal",fields(team_id=%team.0,item_id=%item.0,copy))]
+    #[tracing::instrument(skip_all,err,name="passwords.reveal",fields(team_id=%team.0,item_id=%item.0,copy,card_brand_filled=tracing::field::Empty))]
     /// Reveal or copy an authorized version after current human and item authorization.
     pub async fn reveal(
         &self,
@@ -622,6 +660,19 @@ impl PasswordService {
             .await?;
         let values = self.provider.read(team, item, version).await?;
         self.recheck_disclosure(actor, team, item, None).await?;
+
+        // A card saved before brands were recorded (or by a binary that
+        // doesn't record them) gets its brand the first time its current
+        // number is revealed.
+        let brand_current = record
+            .card_brand
+            .is_some_and(|derived| derived.version == record.metadata.version);
+        if version == record.metadata.version && !brand_current {
+            let filled = self
+                .remember_card_brand(&mut record, version, &values)
+                .await?;
+            tracing::Span::current().record("card_brand_filled", filled);
+        }
         Ok(Revealed { values, version })
     }
     /// List provider version metadata for an authorized item.

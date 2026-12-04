@@ -458,6 +458,7 @@ async fn delayed_enrollment_cannot_replace_live_key_or_survive_retirement_cleanu
                     updated_at: now,
                     last_used_at: None,
                 },
+                card_brand: None,
             },
             None,
         )

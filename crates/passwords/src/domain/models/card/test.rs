@@ -1,7 +1,9 @@
 use serde_json::json;
 use uuid::Uuid;
 
-use crate::domain::models::{CardExpiry, Error, ItemKind, SecretValues, WriteItem};
+use crate::domain::models::{
+    CardBrand, CardExpiry, Error, ItemKind, SecretString, SecretValues, WriteItem,
+};
 
 #[test]
 fn values_saved_before_card_expiry_still_read() {
@@ -181,4 +183,34 @@ fn a_typed_expiry_wins_over_a_legacy_field() {
         serde_json::to_value(&values).unwrap()["cardExpiry"],
         json!({"year": 2030, "month": 12})
     );
+}
+
+#[test]
+fn a_card_number_names_its_network() {
+    for (number, expected) in [
+        ("4242424242424242", Some(CardBrand::Visa)),
+        ("4242 4242 4242 4242", Some(CardBrand::Visa)),
+        ("4026-0000-0000-0002", Some(CardBrand::Visa)),
+        ("5555555555554444", Some(CardBrand::Mastercard)),
+        ("2223003122003222", Some(CardBrand::Mastercard)),
+        ("378282246310005", Some(CardBrand::AmericanExpress)),
+        ("6011111111111117", Some(CardBrand::Discover)),
+        ("30569309025904", Some(CardBrand::DinersClub)),
+        ("3530111333300000", Some(CardBrand::Jcb)),
+        ("6200000000000005", Some(CardBrand::UnionPay)),
+        ("6759649826438453", Some(CardBrand::Maestro)),
+        ("2200000000000004", Some(CardBrand::Mir)),
+        ("5019717010103742", Some(CardBrand::Other)),
+        // Prefix only: a mistyped check digit still names the network.
+        ("4242424242424241", Some(CardBrand::Visa)),
+        ("9999999999999999", None),
+        ("", None),
+        ("4242 abcd", None),
+    ] {
+        assert_eq!(
+            CardBrand::detect(&SecretString(number.into())),
+            expected,
+            "{number}"
+        );
+    }
 }

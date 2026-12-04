@@ -59,6 +59,7 @@ pub(crate) async fn folder_fixture(pool: PgPool) -> (PgRepository, Actor, Record
             updated_at: now,
             last_used_at: None,
         },
+        card_brand: None,
     };
     let repository = PgRepository::new(pool).expect("repository");
     repository.save(&record, None).await.expect("item");

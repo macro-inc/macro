@@ -665,10 +665,35 @@ impl Repository for FakeRepository {
                     *team != record.metadata.team_id || *item != record.metadata.id
                 });
         }
+        // Like the table, a save never writes the card brand column.
+        let stored_brand = records
+            .get(&record.metadata.id.0)
+            .and_then(|current| current.card_brand);
         let mut record = record.clone();
         record.revision += 1;
+        record.card_brand = stored_brand;
         records.insert(record.metadata.id.0, record);
         Ok(())
+    }
+    async fn set_card_brand(
+        &self,
+        team: TeamId,
+        item: ItemId,
+        brand: DerivedCardBrand,
+    ) -> Result<bool, Error> {
+        let mut records = self.records.lock().expect("fixture lock");
+        let Some(record) = records.get_mut(&item.0) else {
+            return Ok(false);
+        };
+        if record.metadata.team_id != team
+            || record.deleting
+            || record.metadata.version != brand.version
+            || record.card_brand == Some(brand)
+        {
+            return Ok(false);
+        }
+        record.card_brand = Some(brand);
+        Ok(true)
     }
     async fn delete(&self, team: TeamId, item: ItemId) -> Result<(), Error> {
         self.favorites

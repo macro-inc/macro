@@ -61965,6 +61965,22 @@
           }
         }
       },
+      "PasswordCardBrand": {
+        "type": "string",
+        "description": "A payment card's network, derived from its number when the number is\nwritten or revealed. Not secret: at most the number's first digit or two.",
+        "enum": [
+          "visa",
+          "mastercard",
+          "american_express",
+          "discover",
+          "diners_club",
+          "jcb",
+          "union_pay",
+          "maestro",
+          "mir",
+          "other"
+        ]
+      },
       "PasswordCardExpiry": {
         "type": "object",
         "description": "Card expiry: the last month the card can be used.",
@@ -62548,6 +62564,17 @@
               "canManage": {
                 "type": "boolean",
                 "description": "Whether this caller may change grants or delete the team item now."
+              },
+              "cardBrand": {
+                "oneOf": [
+                  {
+                    "type": "null"
+                  },
+                  {
+                    "$ref": "#/components/schemas/PasswordCardBrand",
+                    "description": "The card's network, read from its current number; absent for other\nkinds and for cards not saved or revealed since brands were recorded."
+                  }
+                ]
               },
               "credentialUse": {
                 "oneOf": [
