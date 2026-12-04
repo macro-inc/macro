@@ -156,6 +156,10 @@ async fn detail_stack_keeps_stored_order_and_never_trusts_stored_macro_ids() {
     let record = stored_record(&team(), metadata);
     let foreign_entities = StubForeignEntityService::with_records(vec![record.clone()]);
     let rows = StubPullRequestRows::default();
+    let mut typed = GithubPullRequestRow::from_metadata(&record.metadata).unwrap();
+    typed.github_key = record.foreign_entity_id.to_uppercase();
+    typed.title = Some("Current typed title".into());
+    rows.rows.lock().unwrap().push(typed);
     let items: Vec<_> = [6, 7]
         .into_iter()
         .map(|number| CodeReviewStackItem {
@@ -181,12 +185,12 @@ async fn detail_stack_keeps_stored_order_and_never_trusts_stored_macro_ids() {
         .unwrap()
         .insert(record.foreign_entity_id.clone(), record.id);
     let service = service(&foreign_entities, &rows);
-    let stack = service
+    let result = service
         .get_pull_request(view_receipt(&record))
         .await
-        .unwrap()
-        .stack
         .unwrap();
+    assert_eq!(result.title.as_deref(), Some("Current typed title"));
+    let stack = result.stack.unwrap();
     assert_eq!(stack.position, 2);
     assert_eq!(
         stack

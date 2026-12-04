@@ -407,35 +407,54 @@ impl<F: ForeignEntityService, R: GithubPullRequestRepository> GithubPullRequestS
         if record.foreign_entity_source != GITHUB_PULL_REQUEST_FOREIGN_ENTITY_SOURCE {
             return Err(GithubPullRequestError::NotFound(record.id));
         }
-        let row = self
-            .repo
-            .pull_request_row(&record.foreign_entity_id)
-            .await
-            .map_err(repository_error)?;
-
-        let mut stored = StoredGithubPullRequest::from_record(&record, row)?;
-        stored.stack = if let Some(repository_id) = record
+        let repository_id = record
             .metadata
             .get("repositoryId")
             .and_then(serde_json::Value::as_u64)
             .and_then(|id| i64::try_from(id).ok())
-            .filter(|id| *id > 0)
-        {
+            .filter(|id| *id > 0);
+        let mut row = self
+            .repo
+            .pull_request_row(&record.foreign_entity_id)
+            .await
+            .map_err(repository_error)?;
+        if let Some(repository_id) = repository_id {
+            row = row.filter(|row| row.repository_id == Some(repository_id));
+            if row.is_none()
+                && let Some(number) = record
+                    .metadata
+                    .get("number")
+                    .and_then(serde_json::Value::as_u64)
+                    .and_then(|number| i64::try_from(number).ok())
+                && let Some(key) = self
+                    .repo
+                    .github_key_for(repository_id, number)
+                    .await
+                    .map_err(repository_error)?
+                && key.eq_ignore_ascii_case(&record.foreign_entity_id)
+            {
+                row = self
+                    .repo
+                    .pull_request_row(&key)
+                    .await
+                    .map_err(repository_error)?
+                    .filter(|row| row.repository_id == Some(repository_id));
+            }
+        }
+        let stored_identity = row
+            .as_ref()
+            .and_then(|row| row.repository_id.map(|id| (row.github_key.clone(), id)));
+        let mut stored = StoredGithubPullRequest::from_record(&record, row)?;
+        stored.stack = if let Some((key, repository_id)) = stored_identity {
             self.repo
-                .stored_stacks(
-                    repository_id,
-                    std::slice::from_ref(&record.foreign_entity_id),
-                )
+                .stored_stacks(repository_id, std::slice::from_ref(&key))
                 .await
                 .map_err(repository_error)?
                 .into_values()
                 .next()
                 .flatten()
         } else {
-            self.repo
-                .stored_stack(&record.foreign_entity_id)
-                .await
-                .map_err(repository_error)?
+            None
         };
         let Some(viewer) = viewer else {
             stored.stack = None;

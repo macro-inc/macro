@@ -68,7 +68,7 @@ async fn listing_resolves_stored_stack_ids_in_the_requested_source(pool: PgPool)
     let viewer = "macro|viewer@example.com";
     let other = "macro|other@example.com";
     let anchor = "owner/repo/pull/7";
-    let member = "owner/repo/pull/8";
+    let member = "OWNER/REPO/pull/8";
     let mut member_in_source = None;
     let mut member_in_other_source = None;
     for source in [viewer, other] {
@@ -98,6 +98,16 @@ async fn listing_resolves_stored_stack_ids_in_the_requested_source(pool: PgPool)
     )
     .await
     .unwrap();
+    repo.upsert_row(
+        &GithubPullRequestWrite::from_metadata(&json!({
+            "githubKey": member, "owner": "owner", "repo": "repo", "number": 8,
+            "repositoryId": 99, "status": "open",
+            "url": "https://github.com/owner/repo/pull/8", "displayName": "owner/repo#8"
+        }))
+        .unwrap(),
+    )
+    .await
+    .unwrap();
     let stack = CodeReviewStack {
         id: "native".into(),
         source: CodeReviewStackSource::ProviderNative,
@@ -121,12 +131,20 @@ async fn listing_resolves_stored_stack_ids_in_the_requested_source(pool: PgPool)
             },
         ],
     };
+    let mut member_stack = stack.clone();
+    member_stack.position = 2;
     repo.update_stacks(
         99,
-        &[GithubPullRequestStackUpdate {
-            github_key: anchor.to_uppercase(),
-            stack: Some(stack),
-        }],
+        &[
+            GithubPullRequestStackUpdate {
+                github_key: anchor.to_uppercase(),
+                stack: Some(stack),
+            },
+            GithubPullRequestStackUpdate {
+                github_key: member.into(),
+                stack: Some(member_stack),
+            },
+        ],
     )
     .await
     .unwrap();
@@ -148,6 +166,15 @@ async fn listing_resolves_stored_stack_ids_in_the_requested_source(pool: PgPool)
         .unwrap();
     assert_eq!(
         anchor_record.metadata["stack"]["items"][1]["macroPrId"],
+        json!(member_in_source.unwrap())
+    );
+    let member_record = rows
+        .iter()
+        .find(|row| row.foreign_entity_id == member)
+        .unwrap();
+    assert_eq!(member_record.metadata["stack"]["position"], 2);
+    assert_eq!(
+        member_record.metadata["stack"]["items"][1]["macroPrId"],
         json!(member_in_source.unwrap())
     );
     let other_rows = repo
@@ -189,4 +216,35 @@ async fn listing_resolves_stored_stack_ids_in_the_requested_source(pool: PgPool)
         .find(|row| row.foreign_entity_id == anchor)
         .unwrap();
     assert!(anchor_record.metadata.get("stack").is_none());
+}
+
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+async fn hydration_rejects_each_ambiguous_key_without_truncating_other_keys(pool: PgPool) {
+    sqlx::query!("INSERT INTO github_pull_request (github_key, repository_id, number, owner, repo, review_decision) SELECT 'owner/repo/pull/' || n, 99, n, 'owner', 'repo', 'approved' FROM generate_series(1,100) n")
+        .execute(&pool).await.unwrap();
+    sqlx::query!("INSERT INTO github_pull_request (github_key, repository_id, number, owner, repo, review_decision) VALUES ('OWNER/REPO/pull/1',100,1,'owner','repo','approved'), ('OWNER/REPO/pull/2',100,2,'owner','repo','approved'), ('Owner/Repo/pull/1',101,1,'owner','repo','approved')")
+        .execute(&pool).await.unwrap();
+    let foreign_repo = PgForeignEntityRepo::new(pool.clone());
+    let mut records = Vec::new();
+    for number in 1..=100 {
+        let key = format!("owner/repo/pull/{number}");
+        let mut request = create_request_for_source(&key, "github_pull_request", "viewer", "user");
+        request.metadata["repositoryId"] = json!(99);
+        request.metadata["reviewDecision"] = json!("source");
+        records.push(
+            foreign_repo
+                .create_foreign_entity(Uuid::now_v7(), request)
+                .await
+                .unwrap(),
+        );
+    }
+    let repo = PgGithubPullRequestRepo::new(pool);
+    repo.hydrate_review_metadata(&mut records, None)
+        .await
+        .unwrap();
+    assert_eq!(records[0].metadata["reviewDecision"], "source");
+    assert_eq!(records[1].metadata["reviewDecision"], "source");
+    for record in &records[2..] {
+        assert_eq!(record.metadata["reviewDecision"], "approved");
+    }
 }

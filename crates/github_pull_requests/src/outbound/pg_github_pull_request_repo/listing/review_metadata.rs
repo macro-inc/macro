@@ -27,6 +27,8 @@ impl PgGithubPullRequestRepo {
             let keys: Vec<_> = batch
                 .iter()
                 .map(|entity| entity.foreign_entity_id.to_ascii_lowercase())
+                .collect::<std::collections::BTreeSet<_>>()
+                .into_iter()
                 .collect();
             let mut tx = self.pool.begin().await?;
             sqlx::query!("SET LOCAL statement_timeout = '5s'")
@@ -34,10 +36,16 @@ impl PgGithubPullRequestRepo {
                 .await?;
             let rows = sqlx::query!(
                 r#"
-                SELECT github_key, repository_id, review_decision, requested_reviewer_github_user_ids, reviews, code_review_stack
-                FROM github_pull_request
-                WHERE lower(github_key) = ANY($1::text[])
-                LIMIT 101
+                SELECT matched.github_key, matched.repository_id, matched.review_decision,
+                       matched.requested_reviewer_github_user_ids, matched.reviews, matched.code_review_stack
+                FROM unnest($1::text[]) AS requested(github_key)
+                CROSS JOIN LATERAL (
+                    SELECT github_key, repository_id, review_decision,
+                           requested_reviewer_github_user_ids, reviews, code_review_stack
+                    FROM github_pull_request
+                    WHERE lower(github_key) = requested.github_key
+                    LIMIT 2
+                ) AS matched
                 "#,
                 &keys,
             )
@@ -75,7 +83,11 @@ impl PgGithubPullRequestRepo {
                     if snapshot.items.len() <= 1000
                         && matches!(entity.stored_for_auth_entity.as_str(), "team" | "user")
                     {
-                        let keys = snapshot.github_keys(&entity.foreign_entity_id);
+                        let keys = snapshot
+                            .github_keys(&entity.foreign_entity_id)
+                            .into_iter()
+                            .map(|key| key.to_ascii_lowercase())
+                            .collect::<Vec<_>>();
                         let cache_key = (
                             snapshot.id.clone(),
                             entity.stored_for_id.clone(),
@@ -91,7 +103,7 @@ impl PgGithubPullRequestRepo {
                         }
                         let ids = &resolved[&cache_key];
                         snapshot.set_macro_ids(&keys, ids);
-                        ids.contains_key(&entity.foreign_entity_id)
+                        ids.contains_key(&entity.foreign_entity_id.to_ascii_lowercase())
                     } else {
                         false
                     }
