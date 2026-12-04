@@ -181,6 +181,26 @@ test.describe('the Team out of office teammate picker', () => {
       isMobile: true,
     });
 
+    // The phone sidebar had no Configure, so a phone always showed the
+    // first five teammates and could not change them.
+    test("Configure in the sidebar's Team section opens the picker and counts who it shows", async ({
+      page,
+    }) => {
+      await openPicker(page);
+      const team = page.getByRole('region', { name: 'Team' });
+      const row = team.getByRole('button', {
+        name: 'Configure team calendars',
+      });
+      await expect(row).toContainText('Configure');
+      await expect(row).toContainText(String(FIRST_FIVE.length));
+
+      await row.tap();
+      await page.getByRole('button', { name: 'Select all' }).tap();
+      await page.getByRole('button', { name: 'Done' }).tap();
+      await expect(shown(page)).toHaveText(TEAMMATES.join(' '));
+      await expect(row).toContainText(String(TEAMMATES.length));
+    });
+
     test('picks wait for Done, and Cancel leaves the teammates as they were', async ({
       page,
     }) => {
