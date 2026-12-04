@@ -101,9 +101,10 @@ pub struct EntityName(String);
 pub struct MethodKey(String);
 
 /// A name that is not an entity name or method key.
+/// It doesn't quote the name: names come from agents' programs.
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-#[error("{0:?} is not a valid {1}")]
-pub struct InvalidName(pub String, pub &'static str);
+#[error("not a valid {0}")]
+pub struct InvalidName(pub &'static str);
 
 /// `[a-z][a-z0-9-]*`.
 fn entity_name(input: &str) -> IResult<&str, &str> {
@@ -157,7 +158,7 @@ impl EntityName {
     pub fn parse(value: &str) -> Result<Self, InvalidName> {
         parse_whole(value, entity_name)
             .map(|name| Self(name.to_owned()))
-            .ok_or_else(|| InvalidName(value.to_owned(), "SDK entity name"))
+            .ok_or(InvalidName("SDK entity name"))
     }
 
     /// The name.
@@ -171,7 +172,7 @@ impl MethodKey {
     pub fn parse(value: &str) -> Result<Self, InvalidName> {
         parse_whole(value, method_key)
             .map(|key| Self(key.to_owned()))
-            .ok_or_else(|| InvalidName(value.to_owned(), "SDK method key"))
+            .ok_or(InvalidName("SDK method key"))
     }
 
     /// The key.
