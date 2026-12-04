@@ -1136,6 +1136,13 @@ preselect that Google account. The consent callback explains that it is finishin
 the connection, provides `Back to app`, and restores the previous layout on completion.
 It applies the grant even if the old inbox list is still loading.
 
+An AI event draft shows and edits its times in the zone the agent gave it, or
+the person's own when it gave none, as the composer does a new event (a time in
+that zone's repeated daylight-saving hour stays in the device's zone): a device
+in another zone still reads the agent's noon New York as noon New York, with
+its repeat rule's weekday there, and creating it keeps the agent's zone unless
+the person changed it.
+
 An AI event draft defaults to the primary inbox's primary calendar. If that calendar
 is disconnected or still syncing, the draft offers reconnection or an explicit
 calendar choice and disables submission until a usable calendar is selected. It
