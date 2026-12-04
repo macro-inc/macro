@@ -24,7 +24,7 @@ import {
 } from '@macro-inc/graphics/loro';
 import { fetchDocumentMetadata } from '@queries/storage/document-metadata';
 import type { LoroDoc } from 'loro-crdt';
-import { createSignal, onCleanup, Show } from 'solid-js';
+import { createSignal, Match, onCleanup, Show, Switch } from 'solid-js';
 import { match } from 'ts-pattern';
 import { CanvasBlockEmbed } from './block-embed-adapter';
 import { createCanvasClipboard } from './clipboard';
@@ -82,6 +82,10 @@ const importFailureMessage = (failure: ArtifactImportFailure) =>
     .with({ kind: 'too-large' }, ({ name }) => `${name} is too large to import`)
     .with({ kind: 'read-only' }, () => 'This canvas cannot be changed')
     .with({ kind: 'unreadable' }, () => 'That file could not be opened')
+    .with(
+      { kind: 'deck-not-offered' },
+      () => 'That project is a slide deck, which cannot be imported yet'
+    )
     .exhaustive();
 
 /** A canvas holding slides opens as a deck; any other as the board. */
@@ -91,6 +95,19 @@ const initialMode = (editor: GraphicsEditor): CanvasMode =>
   )
     ? 'slides'
     : 'canvas';
+
+/**
+ * Where a canvas opens: on its slides only when decks are offered; undefined
+ * for one that would, while that is not known yet.
+ */
+const openingMode = (
+  opensOnSlides: boolean,
+  decks: boolean | undefined
+): CanvasMode | undefined => {
+  if (!opensOnSlides) return 'canvas';
+  if (decks === undefined) return undefined;
+  return decks ? 'slides' : 'canvas';
+};
 
 export function CanvasNextEditor(props: {
   documentId: string;
@@ -102,6 +119,11 @@ export function CanvasNextEditor(props: {
   isEmbedded?: boolean;
   /** Opened as a deck: it opens on its slides, and a new one on its first. */
   deck?: boolean;
+  /**
+   * Whether decks are offered: the Slides view and importing Claude decks.
+   * Undefined while that is not known yet.
+   */
+  decks: boolean | undefined;
   fitOnLoad?: boolean;
   onReady?: (editor: GraphicsEditor, finishText: () => void) => void;
   /** Where artifacts' pictures go; the static file service unless a test says. */
@@ -163,6 +185,11 @@ export function CanvasNextEditor(props: {
       )
     );
   const component = createArtifactComponents(editor);
+  // Read once: a slide added later does not turn a board into a deck.
+  const opensOnSlides = !!props.deck || initialMode(editor) === 'slides';
+  /** Undefined while it waits to learn whether decks are offered. */
+  const readOnlyMode = () =>
+    props.isEmbedded ? 'canvas' : openingMode(opensOnSlides, props.decks);
   return (
     <ArtifactLibraryContext.Provider
       value={{
@@ -203,25 +230,22 @@ export function CanvasNextEditor(props: {
             <Show
               when={isTouchDevice()}
               fallback={
-                <Show
-                  when={
-                    !props.isEmbedded &&
-                    (props.deck || initialMode(editor) === 'slides')
-                  }
-                  fallback={
+                <Switch>
+                  <Match when={readOnlyMode() === 'slides'}>
+                    <ReadOnlyDeckView
+                      editor={editor}
+                      fitOnLoad={props.fitOnLoad}
+                      presence={presence}
+                    />
+                  </Match>
+                  <Match when={readOnlyMode() === 'canvas'}>
                     <CanvasReadOnlyView
                       editor={editor}
                       fitOnLoad={props.fitOnLoad}
                       presence={presence}
                     />
-                  }
-                >
-                  <ReadOnlyDeckView
-                    editor={editor}
-                    fitOnLoad={props.fitOnLoad}
-                    presence={presence}
-                  />
-                </Show>
+                  </Match>
+                </Switch>
               }
             >
               {/* Inside a document the canvas keeps its controls within the
@@ -253,6 +277,7 @@ export function CanvasNextEditor(props: {
             measureText={measurement.measure}
             fitOnLoad={props.fitOnLoad}
             deck={props.deck}
+            decks={props.decks}
             canEdit={() => props.canEdit}
             onFinishReady={(finish) => {
               finishText = finish;
@@ -271,6 +296,7 @@ function EditableCanvasNext(props: {
   measureText: TextMeasurer;
   fitOnLoad?: boolean;
   deck?: boolean;
+  decks: boolean | undefined;
   canEdit: () => boolean;
   onFinishReady: (finish: () => void) => void;
 }) {
@@ -308,13 +334,18 @@ function EditableCanvasNext(props: {
     { canvasId: props.documentId, center }
   );
   const artifacts = useArtifactLibrary();
-  const [mode, setMode] = createSignal<CanvasMode>(
-    props.deck ? 'slides' : initialMode(editor)
-  );
+  const opensOnSlides = !!props.deck || initialMode(editor) === 'slides';
+  const [chosen, setMode] = createSignal<CanvasMode>();
+  /** Undefined while it waits to learn whether decks are offered. */
+  const mode = (): CanvasMode | undefined =>
+    props.decks === false
+      ? 'canvas'
+      : (chosen() ?? openingMode(opensOnSlides, props.decks));
   const importer = createArtifactImport(state, {
     uploadImage: (file) =>
       artifacts.images?.upload(file) ?? Promise.resolve(undefined),
     library: artifacts.library,
+    decks: () => props.decks === true,
     editWith: () => artifacts.editWith,
   });
   /** Bring in a Claude project: a deck opens as slides, a design on the board. */
@@ -397,29 +428,29 @@ function EditableCanvasNext(props: {
     <Show
       when={isTouchDevice()}
       fallback={
-        <Show
-          when={mode() === 'slides'}
-          fallback={
+        <Switch>
+          <Match when={mode() === 'slides'}>
+            <SlidesView
+              editor={editor}
+              editable={props.canEdit()}
+              startDeck={props.deck}
+              onMode={setMode}
+              importing={importer.busy()}
+              onImport={(files) =>
+                fireAndForget(importProject(files), 'canvas-artifact-import')
+              }
+              onRefused={(message) => toast.alert(message)}
+            />
+          </Match>
+          <Match when={mode() === 'canvas'}>
             <CanvasView
               {...view}
-              onMode={setMode}
+              onMode={props.decks ? setMode : undefined}
               importing={importer.busy()}
               onImport={importProject}
             />
-          }
-        >
-          <SlidesView
-            editor={editor}
-            editable={props.canEdit()}
-            startDeck={props.deck}
-            onMode={setMode}
-            importing={importer.busy()}
-            onImport={(files) =>
-              fireAndForget(importProject(files), 'canvas-artifact-import')
-            }
-            onRefused={(message) => toast.alert(message)}
-          />
-        </Show>
+          </Match>
+        </Switch>
       }
     >
       <MobileCanvasView {...view} />

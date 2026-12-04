@@ -141,6 +141,7 @@ function CanvasDocumentSession(
             canEdit={!!doc && canEdit()}
             isEmbedded={props.isNested}
             deck={props.deck}
+            decks={props.decks}
             fitOnLoad={!location()}
             onReady={(current, finishText) => {
               setEditor(current);

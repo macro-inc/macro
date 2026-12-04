@@ -905,6 +905,59 @@ test.describe('Decks', () => {
   });
 });
 
+// Decks are behind the `enable-slides` flag; off, a canvas is the board it
+// was before them.
+test.describe('Decks not offered', () => {
+  test('a canvas of slides stays on its board, with no Slides tab', async ({
+    page,
+  }) => {
+    await open(page, '?decks=off&deck&slides=3');
+    await expect(page.getByLabel('Graphics canvas')).toBeVisible();
+    await expect(page.locator('[data-canvas-slides-view]')).toHaveCount(0);
+    await expect(page.getByRole('radiogroup', { name: 'View' })).toHaveCount(0);
+    // A new deck gets no first slide: only the Slides view adds it.
+    expect(await artifactHtml(page)).toHaveLength(3);
+  });
+
+  test('a viewer sees a canvas of slides as its board', async ({ page }) => {
+    await open(page, '?decks=off&view&slides=3');
+    await expect(page.getByLabel('Graphics canvas')).toBeVisible();
+    await expect(page.locator('[data-canvas-slides-view]')).toHaveCount(0);
+  });
+
+  test('refuses a Claude deck before storing its pictures, and still imports a design', async ({
+    page,
+  }) => {
+    await open(page, '?decks=off');
+    await importProject(page, 'deck', syntheticDeck(3).files);
+    await expect(
+      page.getByText(
+        'That project is a slide deck, which cannot be imported yet'
+      )
+    ).toBeVisible();
+    expect(await artifactHtml(page)).toHaveLength(0);
+    expect(await page.evaluate(() => window.slidesFixture.uploads)).toEqual([]);
+
+    await importProject(page, 'design', syntheticDesign(2).files);
+    await expect
+      .poll(async () => (await artifactHtml(page)).length)
+      .toBeGreaterThan(0);
+    await expect(page.locator('[data-canvas-slides-view]')).toHaveCount(0);
+  });
+
+  test('a deck waits for the flag rather than opening on its board', async ({
+    page,
+  }) => {
+    await open(page, '?decks=pending&deck');
+    await expect(page.locator('[data-canvas-slides-view]')).toHaveCount(0);
+    await expect(page.getByRole('radiogroup', { name: 'View' })).toHaveCount(0);
+    await expect(page.getByLabel('Graphics canvas')).toHaveCount(0);
+
+    await page.evaluate(() => window.slidesFixture.offerDecks(true));
+    await expect(page.getByTestId('slides-pager')).toHaveText('1 / 1');
+  });
+});
+
 test.describe('Canvas text', () => {
   test('aligns text from the panel, as one step', async ({ page }) => {
     await open(page);

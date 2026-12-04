@@ -114,7 +114,12 @@ before and after clicking inside the frame. For an agent, `ReadCanvas` returns
 project's menu) creates a canvas opened as a deck: on desktop it opens on Slides
 with a 16:9 title slide, and **Add slide**'s menu adds a slide in one of seven
 layouts in the deck's style. A viewer sees the slides read-only, with a switch
-to the board. On touch a deck opens as its canvas.
+to the board. On touch a deck opens as its canvas. Decks are behind the
+`enable-slides` PostHog flag (on in development-mode builds, PR previews
+included; production builds follow PostHog, where only the internal cohort has
+it): off, there is no **New deck**, no
+Slides tab, every canvas opens on its board, and importing a deck is refused
+while a design canvas still imports.
 
 On desktop the editor's top bar has **Canvas** and **Slides** tabs (radios); a
 canvas that holds slides opens on Slides. **Import** in either takes a Claude

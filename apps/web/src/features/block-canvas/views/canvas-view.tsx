@@ -130,9 +130,12 @@ function CanvasToolbar() {
   );
 }
 
-/** The top left: the switch to the deck, and bringing in Claude projects. */
+/**
+ * The top left: the switch to the deck where decks are offered, and bringing
+ * in Claude projects.
+ */
 function CanvasModeBar(props: {
-  onMode: (mode: CanvasMode) => void;
+  onMode?: (mode: CanvasMode) => void;
   importing: boolean;
   onImport: (files: File[]) => Promise<boolean>;
 }) {
@@ -140,7 +143,9 @@ function CanvasModeBar(props: {
   return (
     <Layer depth={2}>
       <div class="absolute left-4 top-4 z-30 flex items-center gap-1 rounded-xl border border-edge-muted bg-surface p-1 shadow-lg">
-        <CanvasModeTabs mode="canvas" onMode={props.onMode} />
+        <Show when={props.onMode}>
+          {(onMode) => <CanvasModeTabs mode="canvas" onMode={onMode()} />}
+        </Show>
         <ClaudeImportButton
           busy={props.importing}
           onFiles={(files) =>
@@ -176,7 +181,8 @@ function CanvasArtifactEditor(props: { id: string; onClose: () => void }) {
 /** The editable canvas on desktop. */
 export function CanvasView(
   props: CanvasViewProps & {
-    onMode: (mode: CanvasMode) => void;
+    /** Switch to the deck; absent where decks are not offered. */
+    onMode?: (mode: CanvasMode) => void;
     importing: boolean;
     /** Bring in Claude project files; true once they are on the canvas, selected. */
     onImport: (files: File[]) => Promise<boolean>;

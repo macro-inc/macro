@@ -2,6 +2,7 @@ import '../../../index.css';
 import { applyTheme } from '@app/features/theme/utils/themeUtils';
 import { AnalyticsContextProvider } from '@app/lib/analytics/analytics-context';
 import { PosthogProvider } from '@app/lib/analytics/posthog';
+import { ToastRegion } from '@core/component/Toast/ToastRegion';
 import { UserContextProvider } from '@core/context/user';
 import { attachGlobalDOMScope, useHotKeyRoot } from '@core/hotkey/hotkeys';
 import {
@@ -14,7 +15,7 @@ import { queryClient } from '@queries/client';
 import { QueryClientProvider } from '@tanstack/solid-query';
 import { DragDropProvider } from '@thisbeyond/solid-dnd';
 import { LoroDoc } from 'loro-crdt';
-import type { JSX } from 'solid-js';
+import { createSignal, type JSX } from 'solid-js';
 import { render } from 'solid-js/web';
 import { CanvasNextEditor } from '../canvas-next';
 import type { ArtifactImageStore } from '../context/artifact-library';
@@ -35,6 +36,8 @@ declare global {
       release: (name: string) => void;
       /** The canvas's shared styles, by name, as the document stores them. */
       styles: () => Readonly<Record<string, unknown>>;
+      /** Answer whether decks are offered, as the flag does once it loads. */
+      offerDecks: (offered: boolean) => void;
     };
   }
 }
@@ -104,6 +107,11 @@ doc.import(createCanvasSeed(initial, 'slides-fixture'));
 const editable = !params.has('view');
 // `?deck` opens it as the Slides block does.
 const deck = params.has('deck');
+// Decks are offered unless `?decks=off`; `?decks=pending` leaves that unknown
+// until the test answers, as a flag that has not loaded yet does.
+const [decks, setDecks] = createSignal<boolean | undefined>(
+  params.get('decks') === 'pending' ? undefined : params.get('decks') !== 'off'
+);
 window.slidesFixture = {
   uploads,
   ids,
@@ -113,6 +121,7 @@ window.slidesFixture = {
     waiting.delete(name);
   },
   styles: () => doc.getMap('artifactStyles').toJSON(),
+  offerDecks: setDecks,
 };
 
 applyTheme('Macro Light');
@@ -144,12 +153,14 @@ render(
                   doc={doc}
                   canEdit={editable}
                   deck={deck}
+                  decks={decks()}
                   fitOnLoad={false}
                   images={images}
                   onReady={(editor) => {
                     window.slidesFixture.editor = editor;
                   }}
                 />
+                <ToastRegion />
               </DragDropProvider>
             </UserContextProvider>
           </QueryClientProvider>

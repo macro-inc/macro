@@ -14,6 +14,7 @@ import {
   enableAiEditor,
   enableFigViewer,
   enablePsdEditor,
+  enableSlides,
   isFeatureEnabled,
 } from '@core/constant/featureFlags';
 import { pressedKeys } from '@core/hotkey/state';
@@ -367,6 +368,7 @@ function ProjectCreateDialog(props: {
     if (spec.blockName === 'psd') return isFeatureEnabled(enablePsdEditor);
     if (spec.blockName === 'fig') return isFeatureEnabled(enableFigViewer);
     if (spec.blockName === 'ai') return isFeatureEnabled(enableAiEditor);
+    if (spec.blockName === 'slides') return isFeatureEnabled(enableSlides);
     return true;
   };
 
@@ -423,6 +425,7 @@ function MenuContent(props: { projectId: string; name: string }) {
     if (spec.blockName === 'psd') return isFeatureEnabled(enablePsdEditor);
     if (spec.blockName === 'fig') return isFeatureEnabled(enableFigViewer);
     if (spec.blockName === 'ai') return isFeatureEnabled(enableAiEditor);
+    if (spec.blockName === 'slides') return isFeatureEnabled(enableSlides);
     return true;
   };
 

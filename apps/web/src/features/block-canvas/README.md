@@ -149,6 +149,13 @@ draw a tile, so a board of a hundred artifacts stays light. A canvas of 24
 artifacts or fewer runs them all however small (`primitives/create-few-artifacts.ts`),
 as a design canvas does.
 
+Decks are behind the `enable-slides` flag (`useDecksOffered`, passed to
+`CanvasDocument` as `decks`). Off, **New deck** leaves every create menu, the
+Canvas/Slides tabs go, a canvas (the `slides` alias included) opens on its board
+for editors and viewers, and Import refuses a deck (`deck-not-offered`); design
+canvases still import. A canvas that would open on its slides renders nothing
+until PostHog answers. Hosts other than the block pass the flag themselves.
+
 **Editing inside an artifact** (`primitives/create-artifact-editing.ts`): with an
 edit token, `core/artifact-runtime/edit-bridge.js` runs before the artifact's
 scripts and removes itself from the page first, so their code cannot read the
@@ -204,6 +211,8 @@ detached hotkey scope, so undo, Delete and duplicate act on its element, never o
 the canvas behind it. `InspectorSelect` writes only a value that differs from the one
 shown and keeps its options' identity while their contents hold (FE-58).
 
+The fixture's `?decks=off` turns decks off and `?decks=pending` leaves the flag
+unanswered until `window.slidesFixture.offerDecks` sets it.
 `browser-test/slides.browser.e2e.ts` imports a generated 24-slide deck and a
 120-board design (`browser-test/claude-projects.ts`) into `slides.html` and drives
 navigation, element restyling and undo, the hidden edit token, a second deck in

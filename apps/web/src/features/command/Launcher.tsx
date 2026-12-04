@@ -18,6 +18,7 @@ import {
   enableCarouselCreateMenu,
   enableFigViewer,
   enablePsdEditor,
+  enableSlides,
   isFeatureEnabled,
 } from '@core/constant/featureFlags';
 import {
@@ -371,6 +372,7 @@ export function runCreateAction(
       }).catch(reportCreateBlockError);
       return;
     case 'slides':
+      if (!isFeatureEnabled(enableSlides)) return;
       // A deck is a canvas opened as its slides; the first one is added as
       // it opens.
       createBlock({
@@ -795,6 +797,7 @@ const createBlocks = (
     get label() {
       return t('create.slidesLabel');
     },
+    enabled: () => isFeatureEnabled(enableSlides),
     icon: getIconConfig('slides').icon,
     description: () => t('create.slidesDescription'),
     get launcherHint() {
@@ -972,10 +975,12 @@ export function useCreateMenuBlocks(
   const psdFlag = useFeatureFlag(enablePsdEditor);
   const figFlag = useFeatureFlag(enableFigViewer);
   const aiFlag = useFeatureFlag(enableAiEditor);
+  const slidesFlag = useFeatureFlag(enableSlides);
   return createMemo(() => {
     psdFlag();
     figFlag();
     aiFlag();
+    slidesFlag();
     return (source() ?? commands).filter((block) => {
       return block.enabled?.() ?? true;
     });

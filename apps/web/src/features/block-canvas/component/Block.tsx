@@ -18,6 +18,7 @@ import type { CanvasData } from '../definition';
 import { CanvasHeader } from '../views/canvas-header';
 import { MobileCanvasHeader } from '../views/mobile/canvas-header';
 import { CanvasDocument, type CanvasDocumentMethods } from './CanvasDocument';
+import { useDecksOffered } from './use-decks-offered';
 
 export type BlockCanvasProps = {
   view?: CanvasView;
@@ -30,6 +31,7 @@ export default function BlockCanvas(props: BlockCanvasProps) {
   const isNested = useIsNestedBlock();
   // The Slides block is a canvas opened as its deck.
   const deck = useBlockAliasedName() === 'slides';
+  const decks = useDecksOffered();
   const canEdit = useCanEdit();
   const file = blockFileSignal.get;
   const blockHandle = blockHandleSignal.get;
@@ -49,6 +51,7 @@ export default function BlockCanvas(props: BlockCanvasProps) {
           canEdit={canEdit()}
           isNested={isNested}
           deck={deck}
+          decks={decks()}
           view={props.view}
           locationParams={locationParams}
           registerMethods={registerMethods}

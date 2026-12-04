@@ -69,13 +69,17 @@ export type ArtifactImportFailure =
   | ArtifactImportError
   | { kind: 'read-only' }
   /** A picked archive could not be opened. */
-  | { kind: 'unreadable' };
+  | { kind: 'unreadable' }
+  /** The project is a slide deck, and decks are not offered here. */
+  | { kind: 'deck-not-offered' };
 
 export interface ArtifactImportSource {
   /** Stores an image and returns the id it is served under. */
   uploadImage: (file: File) => Promise<string | undefined>;
   /** The canvas's shared styles and components. */
   library: () => ArtifactLibrary;
+  /** Whether slide decks may come in; design canvases always may. */
+  decks: () => boolean;
   /**
    * Makes a change to the scene with library edits in the same step of
    * history. Absent where the canvas cannot be edited.
@@ -370,6 +374,8 @@ export function createArtifactImport(
         (span) => readProject(files, span)
       );
       if (read.isErr()) return fail(read.error);
+      if (read.value.value.kind === 'deck' && !source.decks())
+        return fail({ kind: 'deck-not-offered' });
       // What the canvas cannot take is refused before its images are stored.
       const fitting = withinCanvasLimits(read.value.value);
       if (fitting.isErr()) return fail(fitting.error);
