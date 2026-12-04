@@ -46,6 +46,7 @@ macro_rules! from_name {
 
 /// Text direction (`ST_TextVerticalType`), as `formatBody` takes it.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, EnumString, IntoStaticStr)]
+#[cfg_attr(test, derive(strum::EnumIter))]
 #[cfg_attr(feature = "typescript", derive(specta::Type))]
 #[serde(rename_all = "camelCase")]
 #[strum(serialize_all = "camelCase")]
@@ -73,6 +74,7 @@ from_name!(TextDirectionName);
 
 /// Vertical alignment of a table cell's text.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, EnumString, IntoStaticStr)]
+#[cfg_attr(test, derive(strum::EnumIter))]
 #[cfg_attr(feature = "typescript", derive(specta::Type))]
 #[serde(rename_all = "camelCase")]
 #[strum(serialize_all = "camelCase")]
@@ -92,6 +94,7 @@ from_name!(CellAnchor);
 
 /// A chart's first plot type.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, EnumString, IntoStaticStr)]
+#[cfg_attr(test, derive(strum::EnumIter))]
 #[cfg_attr(feature = "typescript", derive(specta::Type))]
 #[serde(rename_all = "camelCase")]
 #[strum(serialize_all = "camelCase")]
@@ -129,6 +132,7 @@ from_name!(ChartKind);
 
 /// How a bar, line, or area chart's series combine.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, EnumString, IntoStaticStr)]
+#[cfg_attr(test, derive(strum::EnumIter))]
 #[cfg_attr(feature = "typescript", derive(specta::Type))]
 #[serde(rename_all = "camelCase")]
 #[strum(serialize_all = "camelCase")]
@@ -150,6 +154,7 @@ from_name!(ChartGrouping);
 
 /// Where a chart's legend sits.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, EnumString, IntoStaticStr)]
+#[cfg_attr(test, derive(strum::EnumIter))]
 #[cfg_attr(feature = "typescript", derive(specta::Type))]
 #[serde(rename_all = "camelCase")]
 #[strum(serialize_all = "camelCase")]
@@ -173,6 +178,7 @@ from_name!(LegendPosition);
 
 /// What a media shape plays.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, EnumString, IntoStaticStr)]
+#[cfg_attr(test, derive(strum::EnumIter))]
 #[cfg_attr(feature = "typescript", derive(specta::Type))]
 #[serde(rename_all = "camelCase")]
 #[strum(serialize_all = "camelCase")]
@@ -190,6 +196,7 @@ from_name!(MediaKind);
 
 /// Horizontal alignment of a paragraph.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, EnumString, IntoStaticStr)]
+#[cfg_attr(test, derive(strum::EnumIter))]
 #[cfg_attr(feature = "typescript", derive(specta::Type))]
 #[serde(rename_all = "camelCase")]
 #[strum(serialize_all = "camelCase")]
@@ -215,6 +222,7 @@ from_name!(ParagraphAlign);
 /// their colors (`duotone:#1F3864`, `duotone:#000000,#FFC000`) and come back
 /// as `Unrecognized`, spelled exactly as `setPictureFormat` takes them.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, EnumString, IntoStaticStr)]
+#[cfg_attr(test, derive(strum::EnumIter))]
 #[cfg_attr(feature = "typescript", derive(specta::Type))]
 #[serde(rename_all = "camelCase")]
 #[strum(serialize_all = "camelCase")]
@@ -242,6 +250,7 @@ from_name!(PictureRecolor);
 
 /// Whether a shadow falls outside or inside the shape.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, EnumString, IntoStaticStr)]
+#[cfg_attr(test, derive(strum::EnumIter))]
 #[cfg_attr(feature = "typescript", derive(specta::Type))]
 #[serde(rename_all = "camelCase")]
 #[strum(serialize_all = "camelCase")]
@@ -259,6 +268,7 @@ from_name!(ShadowKind);
 
 /// A shadow from PowerPoint's gallery.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, EnumString, IntoStaticStr)]
+#[cfg_attr(test, derive(strum::EnumIter))]
 #[cfg_attr(feature = "typescript", derive(specta::Type))]
 #[serde(rename_all = "camelCase")]
 #[strum(serialize_all = "camelCase")]
@@ -318,6 +328,7 @@ from_name!(ShadowPreset);
 
 /// A reflection from PowerPoint's gallery.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, EnumString, IntoStaticStr)]
+#[cfg_attr(test, derive(strum::EnumIter))]
 #[cfg_attr(feature = "typescript", derive(specta::Type))]
 #[serde(rename_all = "camelCase")]
 #[strum(serialize_all = "camelCase")]
@@ -361,6 +372,7 @@ from_name!(ReflectionPreset);
 
 /// The group a table style belongs to in PowerPoint's gallery.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, EnumString, IntoStaticStr)]
+#[cfg_attr(test, derive(strum::EnumIter))]
 #[cfg_attr(feature = "typescript", derive(specta::Type))]
 #[serde(rename_all = "camelCase")]
 #[strum(serialize_all = "camelCase")]

@@ -1,5 +1,6 @@
 use super::*;
 use crate::inspect::MediaOutline;
+use strum::IntoEnumIterator;
 
 #[test]
 fn an_unrecognized_name_is_written_back_as_it_came() {
@@ -136,4 +137,66 @@ fn every_gallery_preset_is_a_named_variant() {
             preset.name
         );
     }
+}
+
+#[test]
+fn every_known_name_is_spelled_the_same_on_the_wire_and_when_read() {
+    fn check<Name>(names: impl Iterator<Item = Name>, read: fn(&str) -> Name)
+    where
+        Name: Serialize + PartialEq + std::fmt::Debug,
+    {
+        for name in names {
+            let wire = serde_json::to_value(&name).unwrap();
+            let spelled = wire.as_str().unwrap().to_owned();
+            assert_eq!(read(&spelled), name, "{spelled}");
+        }
+    }
+    check(
+        TextDirectionName::iter().filter(|n| !matches!(n, TextDirectionName::Unrecognized(_))),
+        TextDirectionName::from_name,
+    );
+    check(
+        CellAnchor::iter().filter(|n| !matches!(n, CellAnchor::Unrecognized(_))),
+        CellAnchor::from_name,
+    );
+    check(
+        ChartKind::iter().filter(|n| !matches!(n, ChartKind::Unrecognized(_))),
+        ChartKind::from_name,
+    );
+    check(
+        ChartGrouping::iter().filter(|n| !matches!(n, ChartGrouping::Unrecognized(_))),
+        ChartGrouping::from_name,
+    );
+    check(
+        LegendPosition::iter().filter(|n| !matches!(n, LegendPosition::Unrecognized(_))),
+        LegendPosition::from_name,
+    );
+    check(
+        MediaKind::iter().filter(|n| !matches!(n, MediaKind::Unrecognized(_))),
+        MediaKind::from_name,
+    );
+    check(
+        ParagraphAlign::iter().filter(|n| !matches!(n, ParagraphAlign::Unrecognized(_))),
+        ParagraphAlign::from_name,
+    );
+    check(
+        PictureRecolor::iter().filter(|n| !matches!(n, PictureRecolor::Unrecognized(_))),
+        PictureRecolor::from_name,
+    );
+    check(
+        ShadowKind::iter().filter(|n| !matches!(n, ShadowKind::Unrecognized(_))),
+        ShadowKind::from_name,
+    );
+    check(
+        ShadowPreset::iter().filter(|n| !matches!(n, ShadowPreset::Unrecognized(_))),
+        ShadowPreset::from_name,
+    );
+    check(
+        ReflectionPreset::iter().filter(|n| !matches!(n, ReflectionPreset::Unrecognized(_))),
+        ReflectionPreset::from_name,
+    );
+    check(
+        TableStyleCategory::iter().filter(|n| !matches!(n, TableStyleCategory::Unrecognized(_))),
+        TableStyleCategory::from_name,
+    );
 }
