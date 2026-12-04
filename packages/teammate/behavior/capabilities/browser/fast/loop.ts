@@ -2,7 +2,7 @@
  * The fast inner loop: Claude hands it a subgoal, and it runs observe →
  * one Jev decision cycle → execute on the observed node → observe, until
  * the subgoal looks done or it needs Claude. It hands back on DONE (Claude
- * checks), BLOCKED, an unsure decision, no progress, a human check, a
+ * checks; never while a visible password field is empty), BLOCKED, an unsure decision, no progress, a human check, a
  * password field, a code or a value it can't get, or too many steps.
  * Model output only picks among observed operations and refs, and becomes a
  * typed field value; never a selector, a coordinate or code.
@@ -361,6 +361,22 @@ export const runSubgoal = (
             return {
               end: 'unsure',
               detail: `unsure what to do next (${operation} at ${operationPick.probability.toFixed(2)}${targetSays})`,
+            };
+          }
+          // The decision model can call a form done with its password still
+          // empty (it typed the name and email, then stopped): a visible,
+          // empty password field is never done, it is the caller's to paste.
+          const emptySecret = controls.find(
+            (control) =>
+              observed.secrets.includes(control.ref) &&
+              control.states.includes('empty')
+          );
+          if (operation === 'DONE' && emptySecret !== undefined) {
+            span.set('browser.fast.outcome', 'secret_field');
+            span.set('browser.fast.done_refused', 'empty_secret');
+            return {
+              end: 'secret_field',
+              detail: `a password field is still empty (ref ${emptySecret.ref}, ${quoted(emptySecret.name)}): copySecret and pasteInto it, then run the subgoal again`,
             };
           }
           if (operation === 'DONE') {
