@@ -75,6 +75,24 @@ test('Tasks lists the tasks assigned to the teammate', async ({ page }) => {
   expect(errors).toEqual([]);
 });
 
+test('Tasks rows leave the title room: no Assignees or Project column', async ({
+  page,
+}) => {
+  const { sidebar } = await open(page, 'pane=tasks');
+  const tasks = sidebar.locator('[data-teammate-tasks]');
+  const title = tasks.getByText('Tag the RDS snapshots with owners');
+  await expect(title).toBeVisible();
+  // Every task here is the teammate's, so neither column says anything a
+  // row needs; at the pane's default width they left the title ~8 letters.
+  const areas = await tasks
+    .getByRole('row')
+    .first()
+    .evaluate((row) => getComputedStyle(row).gridTemplateAreas);
+  expect(areas).not.toContain('assignees');
+  expect(areas).not.toContain('initiative');
+  expect((await title.boundingBox())?.width ?? 0).toBeGreaterThan(150);
+});
+
 test('switching panes keeps one pane at a time', async ({ page }) => {
   const { sidebar } = await open(page, 'pane=tasks');
   await choose(sidebar, 'costs');

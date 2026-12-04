@@ -108,6 +108,7 @@ export function TaskList(props: TaskListProps) {
     state,
     calendar,
     showTaskProject,
+    showTaskAssignees,
     setState,
     source,
     list,
@@ -228,7 +229,9 @@ export function TaskList(props: TaskListProps) {
   const visibleRows = source.items;
   const columns = () =>
     TASK_LIST_COLUMNS.filter(
-      (column) => column !== 'initiative' || showTaskProject()
+      (column) =>
+        (column !== 'initiative' || showTaskProject()) &&
+        (column !== 'assignees' || showTaskAssignees())
     );
   const columnCount = () => columns().length;
   const [assigningProjectTasks, setAssigningProjectTasks] =
@@ -660,6 +663,7 @@ export function TaskList(props: TaskListProps) {
                                   props.referencePropertyIds
                                 }
                                 showProject={showTaskProject()}
+                                showAssignees={showTaskAssignees()}
                                 calendar={calendar}
                                 rowId={entityRow().id}
                                 entity={entityRow().entity}
