@@ -1,4 +1,4 @@
-import { createRoot } from 'solid-js';
+import { createRoot, createSignal } from 'solid-js';
 import { describe, expect, it, vi } from 'vitest';
 import { createDriveInlineEdit } from './drive-inline-edit';
 import { createDriveUndoManager } from './drive-undo';
@@ -6,7 +6,7 @@ import { createDriveUndoManager } from './drive-undo';
 describe('drive-inline-edit', () => {
   it('ensures only one inline edit is active and guards commits while pending', async () => {
     await createRoot(async (dispose) => {
-      const edit = createDriveInlineEdit();
+      const edit = createDriveInlineEdit({ visit: () => undefined });
       expect(edit.isEditing()).toBe(false);
 
       edit.startRename({
@@ -23,10 +23,15 @@ describe('drive-inline-edit', () => {
       expect(edit.renaming()).toBeUndefined();
       expect(edit.creatingFolder()?.surface).toBe('list');
 
-      let resolveCommit!: (value: string) => void;
+      // A write that fails keeps the field open for a retry.
+      expect(await edit.runCommit(async () => false)).toBe(false);
+      expect(edit.isPending()).toBe(false);
+      expect(edit.creatingFolder()?.surface).toBe('list');
+
+      let resolveCommit!: (saved: boolean) => void;
       const commitPromise = edit.runCommit(
         () =>
-          new Promise<string>((resolve) => {
+          new Promise<boolean>((resolve) => {
             resolveCommit = resolve;
           })
       );
@@ -35,12 +40,33 @@ describe('drive-inline-edit', () => {
       // Ignores edits while commit is in flight
       edit.cancelAll();
       expect(edit.isPending()).toBe(true);
-      resolveCommit('ok');
+      resolveCommit(true);
       const result = await commitPromise;
-      expect(result).toBe('ok');
+      expect(result).toBe(true);
       expect(edit.isPending()).toBe(false);
       expect(edit.isEditing()).toBe(false);
 
+      dispose();
+    });
+  });
+
+  it('closes a field whose write fails after Drive moved elsewhere', async () => {
+    await createRoot(async (dispose) => {
+      const [visit, setVisit] = createSignal({});
+      const edit = createDriveInlineEdit({ visit });
+      edit.startCreateFolder({ parentId: 'a', surface: 'list' });
+
+      let resolveCommit!: (saved: boolean) => void;
+      const commitPromise = edit.runCommit(
+        () =>
+          new Promise<boolean>((resolve) => {
+            resolveCommit = resolve;
+          })
+      );
+      setVisit({});
+      resolveCommit(false);
+      expect(await commitPromise).toBe(false);
+      expect(edit.isEditing()).toBe(false);
       dispose();
     });
   });

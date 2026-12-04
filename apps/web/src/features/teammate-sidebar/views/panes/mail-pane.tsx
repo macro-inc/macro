@@ -12,11 +12,14 @@ import {
 import type { TeamAgentMailboxFailure } from '@service-auth/generated/schemas/teamAgentMailboxFailure';
 import type {
   TeamAgent,
+  TeamAgentMail,
   TeamAgentMailSummary,
 } from '@service-auth/team-agents';
 import { Button, CopyButton, Item } from '@ui';
 import { createSignal, For, Match, Show, Switch } from 'solid-js';
 import { match } from 'ts-pattern';
+import { MailBody } from '../../components/mail-body';
+import type { MailBodyContent } from '../../core/mail-body';
 import { retryWhen } from '../../core/mailbox-setup';
 import {
   PaneError,
@@ -48,10 +51,19 @@ function formatMailTime(value: string | null | undefined): string {
   }).format(new Date(value));
 }
 
+/** The one place a read's message becomes the body the pane shows. */
+function mailBody(message: TeamAgentMail): MailBodyContent {
+  return {
+    html: message.htmlBody,
+    replylessHtml: message.replylessHtmlBody,
+    text: message.textBody,
+  };
+}
+
 /**
  * The teammate's own mailbox, read-only: its address, its recent mail, and
- * one message at a time. The mail is the agent's own and untrusted, so it
- * shows as plain text.
+ * one message at a time. The mail is the agent's own and untrusted: an HTML
+ * body goes through the email renderer with remote images blocked.
  */
 export function MailPane(props: { agent: TeamAgent }) {
   const agentUserId = () => props.agent.userId;
@@ -321,9 +333,7 @@ function MailMessage(props: {
                   </dd>
                 </Show>
               </dl>
-              <p class="whitespace-pre-wrap wrap-anywhere text-sm text-ink">
-                {current().textBody ?? ''}
-              </p>
+              <MailBody body={mailBody(current())} />
             </article>
           )}
         </Match>

@@ -1,6 +1,7 @@
+import { t } from '@app/lib/i18n';
+import { toast } from '@core/component/Toast/Toast';
 import type { BackgroundEffect } from '@core/media/background-effect';
 import { fireAndForget } from '@core/util/fireAndForget';
-import { createClient, fetchExchange } from '@urql/core';
 import { err, ok } from 'neverthrow';
 import { createRoot, createSignal, type ParentProps } from 'solid-js';
 import { createCallMediaPermissions } from '../../primitives/call-media-permissions';
@@ -30,6 +31,7 @@ const [screenSharing, setScreenSharing] = createSignal(
   ['local', 'both'].includes(params.get('share') ?? '')
 );
 const [shareAudio, setShareAudio] = createSignal(false);
+const [left, setLeft] = createSignal(false);
 const [noiseSuppressed, setNoiseSuppressed] = createSignal(false);
 
 function videoTrack(name: string, portrait = false) {
@@ -222,9 +224,15 @@ recordingConsent.connecting({
 if (!recordingConsent.hasConsent(callId))
   recordingConsent.joined(callId, { microphone: true, camera: false });
 // `recording=owner` joins as the call's owner, who may stop the recording;
-// `recordingStop=fail` refuses the stop, and the `fixture-recording-stopped`
+// `recordingLatency=<ms>` is how long the server takes to answer a stop or
+// resume (300 ms by default); `recordingStop=fail` refuses the stop, and the
+// `fixture-recording-stopped`
 // event is the owner stopping it from elsewhere. `stopped=true` joins after
-// the owner stopped it; `recordingResume=fail` refuses a resume, and the
+// the owner stopped it; `recordingResume=fail` refuses a resume,
+// `recordingResume=rollback` announces it and then the stop that undoes it
+// before refusing it, `recordingResume=late-fail` answers it and, a moment
+// later, announces the stop that undoes it as the server does when the
+// recorder won't start, and the
 // `fixture-recording-resumed` event (its detail: whether the owner asks
 // consent) is the owner resuming it from elsewhere. As CallContext does, a
 // resume takes down what someone who never agreed publishes and asks again.
@@ -235,25 +243,51 @@ function askConsentAgainOnResume(id: string, consentRequired: boolean) {
   fireAndForget(toggleVideo(false), 'call-fixture-consent-again');
   setScreenSharing(false);
 }
+const recordingLatency = Number(params.get('recordingLatency') ?? 300);
+const answerAfter = (ms: number) =>
+  new Promise((resolve) => setTimeout(resolve, ms));
 const recording = createRoot(() =>
   createCallRecording({
     connect: async () => {},
     activeCallId: () => callId,
     room: () => null,
     stopCallRecording: async (id) => {
-      await new Promise((resolve) => setTimeout(resolve, 300));
+      await answerAfter(recordingLatency);
       return params.get('recordingStop') === 'fail'
         ? err([{ code: 'INTERNAL_SERVER_ERROR', message: 'stop failed' }])
         : ok({ callId: id, stoppedAt: new Date().toISOString() });
     },
     resumeCallRecording: async (id) => {
-      await new Promise((resolve) => setTimeout(resolve, 300));
-      return params.get('recordingResume') === 'fail'
-        ? err([{ code: 'INTERNAL_SERVER_ERROR', message: 'resume failed' }])
-        : ok({ callId: id, resumedAt: new Date().toISOString() });
+      await answerAfter(recordingLatency);
+      const outcome = params.get('recordingResume');
+      if (outcome === 'late-fail')
+        setTimeout(
+          () =>
+            window.dispatchEvent(
+              new CustomEvent('fixture-recording-stopped', { detail: true })
+            ),
+          1_000
+        );
+      if (outcome === 'rollback') {
+        // As the server does when the recorder won't start: everyone hears
+        // of the resume, then of the stop that undoes it, then it fails.
+        window.dispatchEvent(
+          new CustomEvent('fixture-recording-resumed', { detail: false })
+        );
+        await new Promise((resolve) => setTimeout(resolve, 300));
+        window.dispatchEvent(
+          new CustomEvent('fixture-recording-stopped', { detail: true })
+        );
+      }
+      if (outcome === 'fail' || outcome === 'rollback')
+        return err([
+          { code: 'INTERNAL_SERVER_ERROR', message: 'resume failed' },
+        ]);
+      return ok({ callId: id, resumedAt: new Date().toISOString() });
     },
     onStopped: recordingConsent.stopped,
     onResumed: askConsentAgainOnResume,
+    onResumeFailed: () => toast.failure(t('calls.resumeRecordingFailed')),
   })
 );
 // `recording=stopped` joins a call whose owner already stopped its recording,
@@ -280,8 +314,9 @@ async function joinFixtureCall() {
   if (params.get('recording') === 'stopped') recording.markStopped(callId);
 }
 fireAndForget(joinFixtureCall(), 'call-fixture-recording');
-window.addEventListener('fixture-recording-stopped', () =>
-  recording.markStopped(callId)
+// Its detail: whether a resume that failed stopped it.
+window.addEventListener('fixture-recording-stopped', (event) =>
+  recording.markStopped(callId, (event as CustomEvent<boolean>).detail === true)
 );
 window.addEventListener('fixture-recording-resumed', (event) =>
   recording.markResumed(
@@ -310,14 +345,13 @@ async function toggleVideo(enabled?: boolean) {
 const call = {
   activeCallId: () => callId,
   hasRecordingConsent: () => recordingConsent.hasConsent(callId),
-  isRecorded: () => recordingConsent.recorded(callId),
-  recordingNoticeOpen: () => recordingConsent.noticeOpen(callId),
+  // As CallContext does: the notice belongs to a call still joined.
+  recordingNoticeOpen: () => !left() && recordingConsent.noticeOpen(callId),
   consentToRecording: async () => {
     const media = recordingConsent.consent(callId);
     if (media.microphone) await toggleAudio(true);
     if (media.camera) await toggleVideo(true);
   },
-  declineRecording: () => recordingConsent.decline(),
   get pin() {
     pin ??= createCallPin({
       callId: () => callId,
@@ -334,11 +368,16 @@ const call = {
   callLifecycle: {
     getState: () => ({ t: 'active', call: { channelId, callId } }),
     onLeave: () => () => {},
+    // Leaving, as the recording notice's Disconnect does.
+    leave: async () => {
+      setLeft(true);
+      return { callEnded: false };
+    },
   },
   leaveCall: async () => {},
   joinError: () => null,
   activeChannelId: () => channelId,
-  isInCall: () => true,
+  isInCall: () => !left(),
   trackVersion: () => 0,
   connectionState: () => 'connected',
   room: () => room,
@@ -390,6 +429,7 @@ const call = {
   isSharedWithTeam: () => false,
   recording: {
     status: recording.status,
+    pending: recording.pending,
     canStop: recording.canStop,
     stop: recording.stop,
     markStopped: recording.markStopped,
@@ -407,15 +447,3 @@ export const useCallContext = () => {
   return call;
 };
 export const useCallContextOptional = () => call;
-
-// Only transport and the feature flag are substituted; the Work controller stays real.
-export const useFeatureFlag = () => () => ({
-  enabled: params.get('work') !== 'off',
-  loading: false,
-});
-const client = createClient({
-  url: '/fixture/work',
-  exchanges: [fetchExchange],
-});
-export const getGraphqlSoupClient = () => client;
-export const subscribeGraphqlSoupReconnected = () => () => undefined;

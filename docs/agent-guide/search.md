@@ -2,7 +2,10 @@
 
 ## Search
 
-Sidebar `Search` button → `/app/search` with a focused query box. Until you type,
+Sidebar `Search` button → `/app/search` with a focused query box. The sidebar and
+`/` open it empty every time, as the phone dock does, unless a split already
+shows Search: that split comes forward as it is. Back still returns to
+an earlier search, and Shift opens another empty one beside. Until you type,
 desktop Search lists nothing and shows its empty state, which points to `⌘K`
 (Ctrl+K elsewhere) for the command menu. Results (led by a `Best Matches` group)
 filter live as you type; no Enter needed. `Ctrl+K` is usually faster for
@@ -93,7 +96,15 @@ the highlighted row, and Escape hides them until the next edit. As in Mail's
 field, every edit counts, the same text typed again included: the rows come
 back after Escape and open with none highlighted. Focus coming back to the
 field also opens them unhighlighted, but leaves rows hidden with Escape
-hidden. The rows offer no value the search
+hidden. In the Search view Escape closes one thing per press: open rows (or
+the @ people menu), then what is typed, keeping the cursor in the field, and
+in an empty field the field itself (`escapeClears`, a hotkey on a scope of
+the field's box with `TOKENS.soup.clearSearch`, which the clear button's
+**Clear search** tooltip shows and Command K lists). A key clears only while
+focus is in the field or on its clear button, since the scope stays active
+when focus drops to the page (Enter) or moves to the sidebar rail; Escape in
+the results never clears the query.
+Command K's **Search for** and find in a channel keep their own Escape. The rows offer no value the search
 already names: no kind or file type for `type:`, by any of its names (beside
 `type:meeting`, no `type:calendar`), and no person or tag it already has, whatever
 its case or quotes (beside `from:me`, neither `from:me` nor the addresses of
@@ -101,7 +112,12 @@ the inboxes the person owns; someone who shared their inbox with the person
 is still offered, as `from:me` leaves that inbox out), on desktop and phone
 alike. Inside a box that scrolls
 (Command K's card) the rows take the room left below the field and scroll
-within it, keeping the highlighted row in view while the field stays put. With
+within it, keeping the highlighted row in view while the field stays put. The
+Search view lists them above the results, as Mail lists its own
+(`suggestionsHost`, a slot `SoupView` keeps between its header and the list),
+so they move the results down rather than cover them. A press or tap in the
+results takes focus from the field before its click; the rows stay until that
+click is over, so it lands on the result that was pressed. With
 no row highlighted, Enter and
 Tab write the first row while an operator is still being typed (`assignee:pi`,
 `type:`); a plain word, or an operator typed whole beside a longer one
@@ -291,7 +307,12 @@ answers: one-to-one DMs whose person matches first, then by how well the name
 matches (whole name, first word, start of a word, inside a word), with group
 chats after other kinds. The other matching chats fold behind an `N more chats`
 row under them, which lists them in place (Enter or a click) until the text
-changes; other name matches start `More Results`. A search narrowed to one type
+changes or `Show less` (the same row, now under the last chat, its caret turned
+up and `aria-expanded`) folds them again; ArrowLeft or H on one of the listed
+chats folds them too, leaving keyboard focus on the last best match. In Search
+H collapses whatever ArrowLeft would (a result's shown matches, the listed
+chats) before it means Remind me, which it still means where nothing is open;
+other list views keep H for tasks only. Other name matches start `More Results`. A search narrowed to one type
 by `type:` lists every match without folding. They match the query's words
 only and follow `type:`; they are not listed while another operator narrows the
 search (a status, a tag, a channel, a sender), which name matches cannot be
@@ -399,6 +420,32 @@ becomes 24px), preserving row height and text alignment.
 A name written as a channel, `#launch`, searches Channels for `launch` from All
 or Channels, in mobile name search as in Cmd+K; `#` alone lists recent channels.
 
+A search word holding `@` also finds a channel or DM by the address of another
+active member, in every kind of channel, case-insensitively and in part
+(`ana@example.com`, `ana@`, `@example.com`; quoted, the whole address); words
+without `@` match names as before, and every word must match. A minus word
+holding `@` leaves such channels out. Only channels the searcher is in match,
+and their own address matches none. The server runs it in the channel name
+search (`match_channel_names.sql`, one member probe per channel and address
+word, under a 5 s statement timeout only then), which Search, the SDK's
+`channels.search` and the agent's NameSearch use, with the query's phrase
+quotes left out (`simple_channel::search_names`), so a quoted phrase matches
+as its words; `in:#` names match whole
+channel names only (`member_address: None`). The client
+applies the same rule to its local rows with `memberAddressMatch`
+(`core/util/member-address-match.ts`), through `createFreshSearch`'s
+`getMemberAddresses`: Quick Access, Cmd+K and phone name search, the Search
+view's and Chat sidebar's local matches (`createSearchState`'s `viewerId`), and
+`in:#ana@`, which offers her channels and writes `in:#<name>`. In the Search
+view a named channel whose name holds none of the typed words shows the address
+beside it (`search.memberAddress`, from `onlyMemberAddressMatch`, drawn by
+`EntityTitle`); a DM or a group named after its people doesn't. Local rows
+match a quoted address in part, as they match names loosely, and leave out a
+channel by a minus address (`leavesOutRow`) on the Search view and in Cmd+K's
+search draft. The search field (`SearchbarInput`) passes `keepsAsText`
+to its mentions: `@ana` still opens the people menu, while a dot or a second
+`@` (`@example.com`) turns it back into text that searches.
+
 For a nonempty query, **Search full text for “…”** appears above name results,
 including when there are no matches. It retains the query and category and stays
 in full-text mode while editing or switching categories. Clearing the query,
@@ -414,7 +461,9 @@ still match it as a prefix.
 A channel or DM message also matches the words of the web links it shares,
 whether its text shows the URL or a label: the names in the host
 (`sketchpad` finds `app.sketchpad.example`), the domain (`sketchpad.example`) and
-the words of the path. A message found only through a link shows that link as
+the words of the path, each word of a name joined by underscores included
+(`system` finds `wiki/Solar_System`; a message indexed before December 2026
+holds the joined name whole until its channel is reindexed). A message found only through a link shows that link as
 its snippet, with the match highlighted. `http`, `https`, `www`, `com`, `org`,
 `net` or the start of one, typed alone, find only messages whose text holds
 them.

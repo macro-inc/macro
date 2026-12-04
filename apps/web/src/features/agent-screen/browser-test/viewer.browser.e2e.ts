@@ -662,7 +662,7 @@ test.describe('the agent status line', () => {
     });
   });
 
-  test('the real DM top bar: the running agent’s line as a fixed-width chip, a dot when narrow', async ({
+  test('the real DM top bar: the running agent’s line after the tabs, cut as it narrows', async ({
     page,
   }) => {
     test.setTimeout(240_000);
@@ -670,8 +670,13 @@ test.describe('the agent status line', () => {
     page.on('pageerror', (error) => errors.push(error.message));
     await page.route('**/__macro_dev/**', (route) => route.abort());
     const chip = page.locator('[data-agent-dm-chip="activity"]');
+    const tabs = page.getByLabel('Channel sections').first();
+    const panelToggle = page.getByRole('button', {
+      name: /teammate details/,
+    });
+    const call = page.getByRole('button', { name: 'Call' });
 
-    await page.goto(`${dmHeader}?agent=working&width=900`, {
+    await page.goto(`${dmHeader}?agent=working&teammate&width=1100`, {
       waitUntil: 'networkidle',
     });
     await expect(chip).toHaveText('Solving the CAPTCHA on the sign-in page…');
@@ -681,52 +686,64 @@ test.describe('the agent status line', () => {
       'title',
       'Solving the CAPTCHA on the sign-in page…'
     );
+    // Left, right after the tabs, before every action.
+    const chipBox = (await chip.boundingBox())!;
+    const tabsBox = (await tabs.boundingBox())!;
+    expect(chipBox.x).toBeGreaterThanOrEqual(tabsBox.x + tabsBox.width);
+    expect(chipBox.x - (tabsBox.x + tabsBox.width)).toBeLessThan(24);
+    // The side panel's own button, right of Call, not in its group.
+    await expect(panelToggle).toBeVisible();
+    if (await call.isVisible()) {
+      const callBox = (await call.boundingBox())!;
+      const toggleBox = (await panelToggle.boundingBox())!;
+      expect(toggleBox.x).toBeGreaterThan(callBox.x + callBox.width);
+    }
+    // Framed on its own, not inside Call's group.
+    if (await call.isVisible()) {
+      expect(
+        await page.evaluate(
+          ([toggle, callButton]) =>
+            (toggle as Element | null)?.closest('[role="group"]') !==
+            (callButton as Element | null)?.closest('[role="group"]'),
+          [await panelToggle.elementHandle(), await call.elementHandle()]
+        )
+      ).toBe(true);
+    }
     await shot(page, 'status-dm-header-wide-light');
 
-    // The chip is as wide for a short line as for a long one, cut with an
-    // ellipsis, so where the header drops it to its dot never depends on
-    // the line: scan the widths for both lines and compare.
-    const compactFrom: Record<string, number | undefined> = {};
-    for (const agent of ['working', 'long'] as const) {
-      await page.goto(`${dmHeader}?agent=${agent}&width=900`, {
+    // A long line gives up width with an ellipsis as the header narrows;
+    // the agent's name stays whole.
+    let cutAt: number | undefined;
+    for (let width = 900; width >= 440 && cutAt === undefined; width -= 40) {
+      await page.goto(`${dmHeader}?agent=long&teammate&width=${width}`, {
         waitUntil: 'networkidle',
       });
       await expect(chip).toBeVisible();
       await page.evaluate(() => document.fonts.ready);
-      compactFrom[`${agent}-chip`] = (await chip.boundingBox())?.width;
-      for (let width = 900; width >= 400; width -= 20) {
-        await page.goto(`${dmHeader}?agent=${agent}&width=${width}`, {
-          waitUntil: 'networkidle',
-        });
-        await expect(chip).toBeVisible();
-        await page.evaluate(() => document.fonts.ready);
-        if ((await chip.getAttribute('data-compact')) !== null) {
-          compactFrom[agent] = width;
-          break;
-        }
-      }
+      const cut = await chip
+        .locator('.truncate')
+        .evaluate((span) => span.scrollWidth > span.clientWidth);
+      if (cut) cutAt = width;
     }
-    expect(compactFrom.working, JSON.stringify(compactFrom)).toBeDefined();
-    expect(compactFrom.long).toBe(compactFrom.working);
-    expect(compactFrom['long-chip']).toBe(compactFrom['working-chip']);
-
-    // Narrow: the dot, with the line as its tooltip; the name stays whole.
-    await page.goto(`${dmHeader}?agent=working&width=420`, {
-      waitUntil: 'networkidle',
-    });
-    await expect(chip).toHaveAttribute('data-compact', '');
+    expect(cutAt).toBeDefined();
     await expect(chip).toHaveAttribute(
       'title',
-      'Solving the CAPTCHA on the sign-in page…'
+      'Comparing the quarterly vendor invoices against the purchase orders'
     );
     const title = page.getByText('Eve', { exact: true });
     await expect(title).toBeVisible();
     expect(
       await title.evaluate((span) => span.scrollWidth > span.clientWidth)
     ).toBe(false);
+    await shot(page, 'status-dm-header-cut-light');
+
+    await page.goto(`${dmHeader}?agent=working&teammate&width=420`, {
+      waitUntil: 'networkidle',
+    });
+    await expect(title).toBeVisible();
     await shot(page, 'status-dm-header-narrow-light');
 
-    await page.goto(`${dmHeader}?agent=idle&width=900&theme=dark`, {
+    await page.goto(`${dmHeader}?agent=idle&teammate&width=1100&theme=dark`, {
       waitUntil: 'networkidle',
     });
     await expect(chip).toHaveText('Next: Weekly report, Monday 9:00');
@@ -748,9 +765,20 @@ test.describe('the agent status line', () => {
       const errors: string[] = [];
       page.on('pageerror', (error) => errors.push(error.message));
       await page.route('**/__macro_dev/**', (route) => route.abort());
-      await page.goto(`${dmHeader}?agent=long&width=374`, {
+      await page.goto(`${dmHeader}?agent=long&teammate&width=374`, {
         waitUntil: 'networkidle',
       });
+      // The side panel's own island, right of Call.
+      const panelToggle = page.getByRole('button', {
+        name: /teammate details/,
+      });
+      await expect(panelToggle).toBeVisible();
+      const call = page.getByRole('button', { name: 'Call' });
+      if (await call.isVisible()) {
+        const callBox = (await call.boundingBox())!;
+        const toggleBox = (await panelToggle.boundingBox())!;
+        expect(toggleBox.x).toBeGreaterThan(callBox.x + callBox.width);
+      }
       const line = page.locator('[data-agent-dm-activity="working"]');
       await expect(line).toHaveText(
         'Comparing the quarterly vendor invoices against the purchase orders'

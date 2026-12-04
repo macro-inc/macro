@@ -1,5 +1,6 @@
 import { draftEditorHtml } from '@app/features/email-compose/core/draft-editor-html';
 import { plainTextToHtml } from '@app/features/email-compose/core/plain-text-to-html';
+import type { ReplyType } from '@app/features/email-compose/core/reply-type';
 import { ReplyInputView } from '@app/features/email-compose/views/reply-input';
 import type { EmailMessage } from '@app/features/email-message/core/email-message';
 import { fireAndForget } from '@core/util/fireAndForget';
@@ -14,9 +15,11 @@ import {
   Show,
   untrack,
 } from 'solid-js';
+import { match } from 'ts-pattern';
 import { isPersonalMessage } from '../../email-message/core/is-personal-message';
 import { useEmailThreadState } from '../context/email-thread-state-context';
 import { useEmailThreadViewContext } from '../context/email-thread-view-context';
+import { openEmailReplyComposerForMessage } from '../primitives/reply-actions';
 import { revealMessageAfterLayout } from '../primitives/scroll-to-message';
 
 interface ThreadReplyInputProps {
@@ -117,9 +120,25 @@ function ThreadReplyInputSession(props: ThreadReplyInputProps) {
   const typingElsewhere = () =>
     !mounted && isEditableInput(document.activeElement);
 
+  // R or Reply pressed while the reply was sending answers the reply sent.
+  function replyToSent(newMessageId: string, replyType: ReplyType) {
+    const messages = ctx.messages.list();
+    const message = messages.find((shown) =>
+      ctx.messages.sameMessage(newMessageId, shown.db_id)
+    );
+    if (!message) return false;
+    return openEmailReplyComposerForMessage({
+      ctx,
+      isTouch: viewContext.thread.isTouch(),
+      message,
+      replyType,
+      isLastMessage: messages.at(-1)?.db_id === message.db_id,
+    });
+  }
+
   async function afterSend(
     newMessageId: string | null,
-    sent?: { queuedOffline: boolean }
+    sent?: { queuedOffline: boolean; replyNext?: ReplyType }
   ) {
     // Collapse the input after sending (Gmail-style).
     props.setShowReply?.(false);
@@ -130,9 +149,12 @@ function ThreadReplyInputSession(props: ThreadReplyInputProps) {
     }
     if (!newMessageId) return;
 
-    if (!typingElsewhere()) focusMessage(newMessageId);
+    const typing = typingElsewhere();
+    if (!typing) focusMessage(newMessageId);
+    const replying =
+      !typing && !!sent?.replyNext && replyToSent(newMessageId, sent.replyNext);
     await ctx.query.refetch();
-    if (typingElsewhere()) return;
+    if (replying || typingElsewhere()) return;
     revealMessageAfterLayout(
       newMessageId,
       ctx.messages.list(),
@@ -183,10 +205,16 @@ function ThreadReplyInputSession(props: ThreadReplyInputProps) {
                   clear: ctx.replyRequest.clear,
                 },
                 exitToThread: (target) => {
-                  const id =
-                    target === 'last'
-                      ? ctx.messages.list().at(-1)?.db_id
-                      : ctx.messages.focusedId();
+                  const id = match(target)
+                    .with('last', () => ctx.messages.list().at(-1)?.db_id)
+                    // With no message selected, the one it answers.
+                    .with(
+                      'selected',
+                      () =>
+                        ctx.messages.focusedId() ?? props.replyingTo()?.db_id
+                    )
+                    .with('replied', () => replyTargetId())
+                    .exhaustive();
                   if (!id) return false;
                   return focusMessage(id);
                 },
