@@ -10,6 +10,7 @@ import {
   MACRO_AGENT_NAME,
   MACRO_HARNESS_NAME,
 } from '@core/constant/macroAgent';
+import { isMacroCoderId } from '@core/constant/macroCoder';
 import { isMacroNewId } from '@core/constant/macroNew';
 import {
   type AgentKind,
@@ -93,6 +94,12 @@ export type RosterAgent = {
   /** The persisted record behind a user-made agent; absent for system ones. */
   persisted?: PersistedAgentLike;
 };
+
+/** What the model selector reads of the agent it shows. */
+export type SelectorAgent = Pick<
+  RosterAgent,
+  'id' | 'botId' | 'name' | 'avatarUrl' | 'defaultModel'
+>;
 
 export type RosterInput = {
   agents: readonly PersistedAgentLike[];
@@ -320,4 +327,25 @@ export function rosterAgentForMention(
   }
   const botId = mentionedId.slice('bot|'.length);
   return roster.find((agent) => agent.botId === botId);
+}
+
+/**
+ * The agent a running session's model selector names: the session's bot, or
+ * nothing for Macro's own bots, whose sessions are shown by their model.
+ */
+export function sessionSelectorAgent(
+  botId: string | undefined,
+  bot: { name: string; avatarUrl?: string | null } | undefined
+): SelectorAgent | undefined {
+  if (!botId || isMacroNewId(botId) || isMacroAgentId(botId)) return;
+  if (isMacroCoderId(botId)) return;
+  const bare = botId.startsWith('bot|') ? botId.slice('bot|'.length) : botId;
+  // The name arrives with the fold; until then the model stands in.
+  if (!bot) return;
+  return {
+    id: bare,
+    botId: bare,
+    name: bot.name,
+    avatarUrl: bot.avatarUrl ?? undefined,
+  };
 }

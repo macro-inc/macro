@@ -17,6 +17,7 @@ import {
  */
 
 import { isMacroHarness } from '@app/features/agents-view/core/agent-kind';
+import { sessionSelectorAgent } from '@app/features/agents-view/core/roster';
 import { useOptionalChanges } from '@app/features/changes/context/changes-controller';
 import { createChatUsage } from '@app/features/usage/chat-usage';
 import {
@@ -69,6 +70,7 @@ export function AgentComposer(props: {
   const Input = props.input ?? AgentInput;
   const {
     session,
+    bot,
     selectModel,
     displayName,
     userId,
@@ -173,6 +175,9 @@ export function AgentComposer(props: {
     const option = effort();
     return option ? changingConfig(messages(), option.id) : undefined;
   };
+
+  // The agent the session runs as; Macro's own sessions show their model.
+  const selectorAgent = () => sessionSelectorAgent(session()?.botId, bot());
 
   const sessionModel = (): string | undefined => {
     const model = metadata()?.model ?? undefined;
@@ -421,6 +426,7 @@ export function AgentComposer(props: {
             <div class="min-w-0">
               <UnifiedModelSelector
                 state={{
+                  agent: selectorAgent(),
                   model:
                     changingModel(messages(), metadata()?.model ?? null) ??
                     sessionModel(),

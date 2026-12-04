@@ -94,6 +94,7 @@ vi.mock('@queries/agents/capabilities', () => ({
 vi.mock('../context/AgentSessionContext', () => ({
   useAgentSession: () => ({
     session: () => mocks.session(),
+    bot: () => undefined,
     displayName: (id: string) => id,
     userId: () => 'viewer',
     interactions: { pending: () => [], canAnswer: () => false },
