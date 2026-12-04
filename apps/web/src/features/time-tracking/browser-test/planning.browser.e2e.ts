@@ -172,6 +172,13 @@ test.describe('desktop pill and panel', () => {
       const where = await panel.boundingBox();
       await change();
       await expect.poll(top).not.toBeCloseTo(pillAt, 0);
+      // The panel is placed a frame after its anchor moves.
+      await page.evaluate(
+        () =>
+          new Promise((resolve) =>
+            requestAnimationFrame(() => requestAnimationFrame(resolve))
+          )
+      );
       const after = await panel.boundingBox();
       expect(after?.x).toBeCloseTo(where?.x ?? 0, 0);
       expect(after?.y).toBeCloseTo(where?.y ?? 0, 0);
