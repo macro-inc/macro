@@ -1,5 +1,6 @@
 import { expect, test } from 'bun:test';
 import { invoke } from '../../../../test/invoke.ts';
+import { wakeStops } from '../../../agent/wake.ts';
 import { memoryDisk } from '../../../context/test/fakes.ts';
 import { requestKey, type SteerPorts } from '../context.ts';
 import { deliverNotes } from '../deliver.ts';
@@ -43,6 +44,7 @@ const ports = (wakeId: string | undefined): SteerPorts => {
     notes: left,
     running,
     deliver: deliverNotes({ notes: left, running, clock }),
+    stops: wakeStops(),
     wakeId: () => wakeId,
   };
 };
