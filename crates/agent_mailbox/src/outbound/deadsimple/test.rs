@@ -193,6 +193,36 @@ async fn reads_a_message_with_its_html_body_as_the_provider_sent_it() {
 }
 
 #[tokio::test]
+async fn a_message_without_a_scan_verdict_reads_as_high_risk() {
+    let (server, adapter) = adapter().await;
+    Mock::given(method("GET"))
+        .and(path(format!("/v1/inboxes/{}/messages/msg-1", inbox_id().0)))
+        .respond_with(ResponseTemplate::new(200).set_body_json(json!({
+            "data": {
+                "message_id": "msg-1",
+                "inbox_id": inbox_id().0,
+                "thread_id": "thread-1",
+                "direction": "inbound",
+                "from_email": "someone@example.com",
+                "to": ["nova@example.net"],
+                "subject": "Hello",
+                "text_body": "Hi there.",
+                "created_at": "2026-12-01T16:20:00Z",
+                "headers": {}
+            }
+        })))
+        .mount(&server)
+        .await;
+
+    let message = adapter
+        .read_message(&inbox_id(), &ProviderMessageId("msg-1".to_owned()))
+        .await
+        .unwrap();
+
+    assert_eq!(message.injection_risk, InjectionRisk::High);
+}
+
+#[tokio::test]
 async fn deleting_an_inbox_already_gone_succeeds() {
     let (server, adapter) = adapter().await;
     Mock::given(method("DELETE"))

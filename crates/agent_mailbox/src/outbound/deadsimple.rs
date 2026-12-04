@@ -206,7 +206,7 @@ struct Message {
     text_body: Option<String>,
     html_body: Option<String>,
     created_at: Option<chrono::DateTime<chrono::Utc>>,
-    /// `none`, `low`, `medium` or `high`; absent on providers that don't scan.
+    /// `none`, `low`, `medium` or `high`; absent when the message was not scanned.
     #[serde(default)]
     injection_risk: Option<String>,
     /// Header name to value (a string, or a list for a repeated header).
@@ -233,14 +233,15 @@ fn headers(raw: serde_json::Map<String, serde_json::Value>) -> BTreeMap<String, 
         .collect()
 }
 
-/// The provider's verdict; an unknown one counts as the riskiest, so a
-/// renamed level never lets mail through the screen.
+/// The provider's verdict; a missing or unknown one counts as the riskiest,
+/// so neither an unscanned message nor a renamed level lets mail through the
+/// screen.
 fn injection_risk(raw: Option<&str>) -> InjectionRisk {
     match raw {
-        None | Some("none") => InjectionRisk::None,
+        Some("none") => InjectionRisk::None,
         Some("low") => InjectionRisk::Low,
         Some("medium") => InjectionRisk::Medium,
-        Some(_) => InjectionRisk::High,
+        None | Some(_) => InjectionRisk::High,
     }
 }
 
